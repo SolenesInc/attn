@@ -270,27 +270,6 @@ func (p ProfileStore) GetSessionExit(id protocol.SessionID) *protocol.TerminalEx
 	return p.store.GetSessionExit(id)
 }
 
-func (p ProfileStore) GetSessionAnnotationDraft(id protocol.SessionID) (*SessionAnnotationDraft, error) {
-	if err := p.requireSession(id); err != nil {
-		return nil, err
-	}
-	return p.store.GetSessionAnnotationDraft(id)
-}
-
-func (p ProfileStore) SaveSessionAnnotationDraft(id protocol.SessionID, annotationsJSON, note string, generation int, now time.Time) error {
-	if err := p.requireSession(id); err != nil {
-		return err
-	}
-	return p.store.SaveSessionAnnotationDraft(id, annotationsJSON, note, generation, now)
-}
-
-func (p ProfileStore) ClearSessionAnnotationDraft(id protocol.SessionID, generation int, now time.Time) error {
-	if err := p.requireSession(id); err != nil {
-		return err
-	}
-	return p.store.ClearSessionAnnotationDraft(id, generation, now)
-}
-
 func (p ProfileStore) GetSessionActivity(id protocol.SessionID) SessionActivity {
 	if !p.OwnsSession(id) {
 		return SessionActivity{}
@@ -642,13 +621,6 @@ func (p ProfileStore) AskCommandRuns(askID string) ([]AskCommandRun, error) {
 		return nil, err
 	}
 	return p.store.AskCommandRuns(askID)
-}
-
-func (p ProfileStore) SaveAskDraft(id string, draft protocol.AskDraft, at time.Time) error {
-	if _, err := p.GetOpenAsk(id); err != nil {
-		return err
-	}
-	return p.store.SaveAskDraft(id, draft, at)
 }
 
 func (p ProfileStore) ReplyToAsk(id string, reply protocol.AskReply, answer *inbox.Item, at time.Time, facts ...BusEvent) error {

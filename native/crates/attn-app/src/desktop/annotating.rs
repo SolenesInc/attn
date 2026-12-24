@@ -35,7 +35,7 @@ pub(super) fn layers(
     t: &Tokens,
 ) -> Vec<El> {
     let shows_sent = matches!(marking.outcome, Some(Outcome::Sent { .. }));
-    let panel = (!marking.marks.is_empty() || shows_sent)
+    let panel = (!marking.written.marks.is_empty() || shows_sent)
         .then(|| panel(id, marking, slot, send_key, unreachable, t));
     let notice = marking.notice.as_ref().map(|n| notice(id, n, slot, t));
     let popup = marking
@@ -427,8 +427,8 @@ fn compose(id: &str, popup: &Popup, mark: &crate::terminal::Annotation, t: &Toke
         .width(None)
         .label("Annotation comment")
         .placeholder("What should change here?")
-        .on_change(move |state: &mut State, tx: &mut Tx| {
-            draft::comment_edited(state, &changed, tx);
+        .on_change(move |state: &mut State, _: &mut Tx| {
+            draft::comment_edited(state, &changed);
         })
         .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             on_comment_key(state, &keyed, ev, tx)
@@ -505,7 +505,7 @@ fn panel(
     unreachable: Option<&str>,
     t: &Tokens,
 ) -> El {
-    let count = marking.marks.len();
+    let count = marking.written.marks.len();
     let (dragged, measured) = (id.to_owned(), id.to_owned());
     let cards = Stack::tight()
         .key(format!("terminal.{id}.annotation.cards"))
@@ -514,20 +514,17 @@ fn panel(
         .scroll(rune::ScrollSpec {
             stick_bottom: false,
         })
-        .children(marking.marks.iter().map(|m| card(id, m, t)))
+        .children(marking.written.marks.iter().map(|m| card(id, m, t)))
         .scroll_bar_styled(attn_ui::scroll_bar(t));
-    let (edited, changed, keyed) = (id.to_owned(), id.to_owned(), id.to_owned());
+    let (edited, keyed) = (id.to_owned(), id.to_owned());
     let note = area_box(
-        attn_ui::system::resizable_text_area(&marking.note, move |state: &mut State| {
+        attn_ui::system::resizable_text_area(&marking.written.note, move |state: &mut State| {
             state.terminals.note(&edited)
         })
         .key(format!("terminal.{id}.annotation.note.field"))
         .width(None)
         .label("Note sent with these annotations")
         .placeholder("Anything else to say with these?")
-        .on_change(move |state: &mut State, tx: &mut Tx| {
-            draft::edited(state, &changed, tx);
-        })
         .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             if ev.key == Key::Enter && (ev.mods.cmd || ev.mods.ctrl) {
                 draft::send(state, &keyed, tx);
@@ -671,8 +668,8 @@ fn card(id: &str, mark: &Annotation, t: &Tokens) -> El {
         IconSize::Small,
     )
     .size(Size::Small)
-    .on_press(move |state: &mut State, tx: &mut Tx| {
-        draft::remove_card(state, &removed, &gone, tx);
+    .on_press(move |state: &mut State, _: &mut Tx| {
+        draft::remove_card(state, &removed, &gone);
     })
     .build(t);
     Card::new(format!("terminal.{id}.annotation.card.{}.face", mark.id))

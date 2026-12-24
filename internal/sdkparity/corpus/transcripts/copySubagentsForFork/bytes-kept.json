@@ -61,6 +61,10 @@
         "content": [],
         "time": "2026-01-03T00:00:00.000Z"
       }
-    ]
+    ],
+    "folders": {
+      "<root>/dst/F": "700",
+      "<root>/dst/F/subagents": "700"
+    }
   }
 }

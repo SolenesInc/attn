@@ -11,7 +11,7 @@ mod world;
 
 pub use daemon::{
     Answer, ArtifactReceiver, CLIENT_TOKEN, Daemon, INSTANCE, IntoReplies, Marker, Request,
-    Traffic, built_in_harnesses, message,
+    Traffic, built_in_harnesses, message, push,
 };
 pub use frames::drawn;
 pub use machine::{mac, platform};

@@ -29,8 +29,10 @@ func (h modelTestHost) Setting(s *setting.Setting) string {
 
 type modelTestSessions struct{ harness.HostSessions }
 
-func (modelTestSessions) InstructionsVersion(harness.SessionID) int                  { return 0 }
-func (modelTestSessions) BotInstructionsNote(harness.SessionID, *int) (string, *int) { return "", nil }
+func (modelTestSessions) InstructionsVersion(harness.SessionID) int { return 0 }
+func (modelTestSessions) BotNotes(_ context.Context, _ harness.SessionID, told harness.BotTold) ([]string, harness.BotTold) {
+	return nil, told
+}
 
 func (h modelTestHost) Sessions() harness.HostSessions { return modelTestSessions{} }
 

@@ -1,68 +1,36 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use attn_protocol::{
-    ChatDraft, Draft, DraftOwner, DraftSaveResultMessage, DraftUpdatedMessage, InitialStateMessage,
-    Session,
-};
+use attn_protocol::{ChatDraft, Draft, InitialStateMessage, Session};
 use attn_testkit::tree::{pane, row as split};
-use attn_testkit::{Answer, Daemon, Target, World, message};
+use attn_testkit::{Answer, Daemon, Target, World};
 use serde_json::{Value, json};
 
 use super::chat_pictures::{attached, composed, paste, png, sends, taken};
 use super::chat_tile::{
     SESSION, arrange, chat_session, draft_saves, emit, idle, rows, talked, timeline, with_chat,
 };
+use super::drafts::{Drafts, draft, pushed};
 use super::dropped_files::{arrived, drop_on_chat, on_the_outpost, with_studio};
 
-/// The chat's draft as the daemon holds it, which outlives the app.
-type Held = Arc<Mutex<Option<Draft>>>;
-
-fn keeping(daemon: Daemon, held: &Held) -> Daemon {
-    let held = held.clone();
-    daemon.on("draft_save", move |r| {
-        let draft: Draft = serde_json::from_value(r["draft"].clone()).unwrap();
-        let mut held = held.lock().unwrap();
-        let generation = held.as_ref().map_or(0, |draft| draft.generation);
-        let stale = draft.generation <= generation;
-        let result = message(DraftSaveResultMessage {
-            request_id: r["request_id"].as_str().unwrap().into(),
-            success: !stale,
-            stale: stale.then_some(true),
-            generation: draft.generation.max(generation),
-            ..DraftSaveResultMessage::new()
-        });
-        if stale {
-            return vec![result];
-        }
-        *held = Some(draft.clone());
-        vec![result, message(saved(draft))]
-    });
+fn keeping(daemon: Daemon, held: &Drafts) -> Daemon {
+    held.keep(&daemon);
     daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
     daemon
 }
 
-fn saved(draft: Draft) -> DraftUpdatedMessage {
-    DraftUpdatedMessage {
-        profile_id: "work".into(),
-        draft,
-        ..DraftUpdatedMessage::new()
-    }
-}
-
-fn launch(daemon: Daemon, held: &Held, data: &Path) -> World {
+fn launch(daemon: Daemon, held: &Drafts, data: &Path) -> World {
     launch_with(daemon, held, data, chat_session(None), |state| state)
 }
 
 fn launch_with(
     daemon: Daemon,
-    held: &Held,
+    held: &Drafts,
     data: &Path,
     session: Session,
     shape: impl FnOnce(InitialStateMessage) -> InitialStateMessage,
 ) -> World {
-    let drafts = held.lock().unwrap().clone().map(|draft| vec![draft]);
+    let drafts = Some(held.all());
     let daemon = with_chat(keeping(daemon, held), session, |state| {
         shape(InitialStateMessage { drafts, ..state })
     });
@@ -80,15 +48,11 @@ fn write(world: &mut World, text: &str) {
 
 fn written(generation: i64, text: &str) -> Draft {
     Draft {
-        owner: DraftOwner {
-            kind: "chat".into(),
-            id: SESSION.into(),
-        },
-        generation,
         chat: Some(ChatDraft {
             text: text.into(),
             ..ChatDraft::default()
         }),
+        ..draft("chat", SESSION, generation)
     }
 }
 
@@ -98,7 +62,7 @@ fn copies(data: &Path) -> usize {
 
 #[test]
 fn a_prompt_with_its_list_and_picture_comes_back_after_the_app_quits() {
-    let (held, data) = (Held::default(), tempfile::tempdir().unwrap());
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let daemon = Daemon::scripted();
     daemon.on("attachment_put", taken);
     let mut world = launch(daemon, &held, data.path());
@@ -126,30 +90,30 @@ fn a_prompt_with_its_list_and_picture_comes_back_after_the_app_quits() {
 
 #[test]
 fn a_formatted_prompt_the_daemon_never_got_comes_back_formatted() {
-    let (held, data) = (Held::default(), tempfile::tempdir().unwrap());
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let mut world = launch(Daemon::scripted(), &held, data.path());
     write(&mut world, "- match this");
     let said = composed(&world);
     drop(world);
-    assert!(held.lock().unwrap().is_none());
+    assert!(held.all().is_empty());
 
     let mut world = launch(Daemon::scripted(), &held, data.path());
     assert_eq!(composed(&world), said);
     draft_saves(&mut world);
-    let chat = held.lock().unwrap().clone().unwrap().chat.unwrap();
+    let chat = held.get("chat", SESSION).unwrap().chat.unwrap();
     assert_eq!(chat.blocks.unwrap()[0].kind, "bullet");
 }
 
 #[test]
 fn a_picture_still_uploading_and_words_not_yet_saved_come_back_and_the_upload_starts_again() {
-    let (held, data) = (Held::default(), tempfile::tempdir().unwrap());
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let daemon = Daemon::scripted();
     daemon.on("attachment_put", |_| Vec::<Value>::new());
     let mut world = launch(daemon, &held, data.path());
     paste(&mut world, &png(40, 30));
     write(&mut world, "is the one");
     drop(world);
-    assert!(held.lock().unwrap().is_none());
+    assert!(held.all().is_empty());
 
     let daemon = Daemon::scripted();
     daemon.on("attachment_put", taken);
@@ -167,7 +131,7 @@ fn a_picture_still_uploading_and_words_not_yet_saved_come_back_and_the_upload_st
 
 #[test]
 fn a_picture_whose_upload_the_connection_cut_goes_up_again_when_it_returns() {
-    let (held, data) = (Held::default(), tempfile::tempdir().unwrap());
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let daemon = Daemon::scripted();
     daemon.on("attachment_put", |_| Vec::<Value>::new());
     let mut world = launch(daemon, &held, data.path());
@@ -195,7 +159,7 @@ fn a_picture_whose_upload_the_connection_cut_goes_up_again_when_it_returns() {
 
 #[test]
 fn a_message_that_waited_for_its_file_comes_back_and_the_file_is_brought_again() {
-    let (held, data) = (Held::default(), tempfile::tempdir().unwrap());
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let launch = || {
         let daemon = Daemon::scripted();
         daemon.on("file_bring", |_| Vec::<Value>::new());
@@ -224,7 +188,7 @@ fn a_message_that_waited_for_its_file_comes_back_and_the_file_is_brought_again()
 
 #[test]
 fn a_sent_prompt_does_not_come_back_when_the_app_quits_right_after() {
-    let (held, data) = (Held::default(), tempfile::tempdir().unwrap());
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let mut world = launch(Daemon::scripted(), &held, data.path());
     write(&mut world, "ship it");
     draft_saves(&mut world);
@@ -237,8 +201,20 @@ fn a_sent_prompt_does_not_come_back_when_the_app_quits_right_after() {
 }
 
 #[test]
+fn an_emptied_prompt_leaves_no_copy_on_this_machine_once_the_daemon_has_it() {
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
+    let mut world = launch(Daemon::scripted(), &held, data.path());
+    write(&mut world, "ship it");
+    draft_saves(&mut world);
+    press_send(&mut world);
+    draft_saves(&mut world);
+    assert!(held.get("chat", SESSION).unwrap().chat.is_none());
+    assert_eq!(copies(data.path()), 0);
+}
+
+#[test]
 fn a_message_that_waited_for_the_daemon_returns_to_the_composer_and_is_not_sent() {
-    let (held, data) = (Held::default(), tempfile::tempdir().unwrap());
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let mut world = launch(Daemon::scripted(), &held, data.path());
     go_offline(&mut world);
     write(&mut world, "run the tests");
@@ -255,7 +231,7 @@ fn a_message_that_waited_for_the_daemon_returns_to_the_composer_and_is_not_sent(
 
 #[test]
 fn a_message_whose_answer_the_connection_cut_is_not_lost_with_the_app() {
-    let (held, data) = (Held::default(), tempfile::tempdir().unwrap());
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let daemon = Daemon::scripted();
     let mut world = launch(daemon, &held, data.path());
     world.daemon.answer_in_turn("chat_send", [Answer::Hold]);
@@ -272,7 +248,7 @@ fn a_message_whose_answer_the_connection_cut_is_not_lost_with_the_app() {
 
 #[test]
 fn a_composer_goes_with_its_chat_to_a_window_of_its_own_and_back_while_its_picture_uploads() {
-    let (held, data) = (Held::default(), tempfile::tempdir().unwrap());
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let daemon = Daemon::scripted();
     daemon.on("attachment_put", |_| Vec::<Value>::new());
     let mut world = launch(daemon, &held, data.path());
@@ -293,7 +269,7 @@ fn a_composer_goes_with_its_chat_to_a_window_of_its_own_and_back_while_its_pictu
     world.settle();
     draft_saves(&mut world);
     assert_eq!(composed_in(&world, &window), "Picture 1 is the one, right?");
-    let saved = held.lock().unwrap().clone().unwrap().chat.unwrap();
+    let saved = held.get("chat", SESSION).unwrap().chat.unwrap();
     assert_eq!(saved.text, "Picture 1 is the one, right?");
     assert_eq!(copies(data.path()), 0);
 
@@ -304,7 +280,7 @@ fn a_composer_goes_with_its_chat_to_a_window_of_its_own_and_back_while_its_pictu
 
 #[test]
 fn a_saved_prompt_stays_as_it_is_when_its_chat_pops_out_and_comes_back() {
-    let (held, data) = (Held::default(), tempfile::tempdir().unwrap());
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let mut world = launch(Daemon::scripted(), &held, data.path());
     write(&mut world, "half a thought");
     draft_saves(&mut world);
@@ -324,32 +300,32 @@ fn a_saved_prompt_stays_as_it_is_when_its_chat_pops_out_and_comes_back() {
 #[test]
 fn words_written_offline_join_the_ones_another_device_saved_meanwhile() {
     let (held, data) = (
-        Arc::new(Mutex::new(Some(written(1, "draft ")))),
+        Drafts::holding([written(1, "draft ")]),
         tempfile::tempdir().unwrap(),
     );
     let mut world = launch(Daemon::scripted(), &held, data.path());
     go_offline(&mut world);
     write(&mut world, "written on the train");
     drop(world);
-    *held.lock().unwrap() = Some(written(2, "from the phone"));
+    held.hold(written(2, "from the phone"));
 
     let mut world = launch(Daemon::scripted(), &held, data.path());
     let joined = "from the phone\n\ndraft written on the train";
     assert_eq!(composed(&world), joined);
     draft_saves(&mut world);
-    let held = held.lock().unwrap().clone().unwrap();
+    let held = held.get("chat", SESSION).unwrap();
     assert_eq!(held.generation, 3);
     assert_eq!(held.chat.unwrap().text, joined);
 }
 
 #[test]
 fn a_composer_follows_what_another_window_saves() {
-    let (held, data) = (Held::default(), tempfile::tempdir().unwrap());
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let mut world = launch(Daemon::scripted(), &held, data.path());
-    world.daemon.emit(saved(written(4, "typed elsewhere")));
+    world.daemon.emit(pushed(written(4, "typed elsewhere")));
     world.settle();
     assert_eq!(composed(&world), "typed elsewhere");
-    world.daemon.emit(saved(Draft {
+    world.daemon.emit(pushed(Draft {
         chat: None,
         ..written(5, "")
     }));

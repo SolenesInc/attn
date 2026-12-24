@@ -628,7 +628,6 @@ func (s *Store) openSessionLocked(id protocol.SessionID) (*protocol.Session, boo
 
 var sessionOwnedTables = []string{
 	"session_runtime",
-	"session_annotation_drafts",
 	"session_exit_screens",
 	"session_focus",
 	"session_launches",

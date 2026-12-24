@@ -1275,7 +1275,14 @@ fn status_line(state: &State, launcher: &Launcher, address: &Address) -> Option<
                 Listing::Failed(error) => {
                     Some((format!("{name} could not list {dir}: {error}"), true))
                 }
+                Listing::Refused(why) => Some((why.clone(), true)),
                 Listing::Listed { .. } => None,
+            }
+        }
+        Address::Browse { path, .. } => {
+            match launcher.listing(state, None, &split_browse(path).0)? {
+                Listing::Refused(why) => Some((why.clone(), true)),
+                _ => None,
             }
         }
         _ => None,

@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/ask"
 	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -281,17 +282,30 @@ func (d *Daemon) revertBot(profile, ref, what string, only int, from protocol.Se
 	return reverted, nil
 }
 
-func (d *Daemon) botInstructionsNote(session protocol.SessionID, sent *int) (string, *int) {
+func (d *Daemon) botNotes(ctx context.Context, session protocol.SessionID, told harness.BotTold) ([]string, harness.BotTold) {
 	b, ok := d.botRunning(session)
 	if !ok {
-		return "", nil
+		return nil, told
 	}
-	note, _, err := d.othersChangedInstructions(b, sent)
-	if err != nil {
-		d.logf("bots: read what changed in the instructions of %s since version %d: %v", b.ID, *sent, err)
-		return "", nil
+	var notes []string
+	if note, _, err := d.othersChangedInstructions(b, told.Instructions); err != nil {
+		d.logf("bots: read what changed in the instructions of %s since version %d: %v", b.ID, *told.Instructions, err)
+	} else {
+		told.Instructions = &b.InstructionsVersion
+		if note != "" {
+			notes = append(notes, note)
+		}
 	}
-	return note, &b.InstructionsVersion
+	if b.SessionID != string(session) {
+		return notes, told
+	}
+	if changed, newest, err := d.othersChangedRoutines(ctx, b, told.RoutineChanges); err != nil {
+		d.logf("bots: read what changed in the routines of %s: %v", b.ID, err)
+	} else {
+		told.RoutineChanges = &newest
+		notes = append(notes, changed...)
+	}
+	return notes, told
 }
 
 // othersChangedInstructions is the note on what others changed in the bot's instructions since version had, "" for none,

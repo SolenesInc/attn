@@ -1,0 +1,20 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "a1"
+    ]
+  },
+  "files": {
+    "src": [
+      "x"
+    ]
+  },
+  "want": {
+    "warnings": [
+      "Couldn't list the subagents to copy: ENOTDIR"
+    ]
+  }
+}

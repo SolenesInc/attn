@@ -152,7 +152,13 @@ func indexRootViaWalk(root string, others notebooksOfOthers, cap int, extensions
 		}
 		name := d.Name()
 		if d.IsDir() {
-			if skippedDirName(name) || name == "node_modules" || others.startAt(top+strings.TrimPrefix(at, root)) {
+			if skippedDirName(name) || name == "node_modules" {
+				return fs.SkipDir
+			}
+			if len(others.others) == 0 {
+				return nil
+			}
+			if info, err := d.Info(); err != nil || others.startAt(top+strings.TrimPrefix(at, root), info) {
 				return fs.SkipDir
 			}
 			return nil

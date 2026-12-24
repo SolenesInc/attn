@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
@@ -27,6 +28,13 @@ func (p ProfileStore) Drafts() ([]protocol.Draft, error) {
 	return p.store.drafts(p.profileID)
 }
 
+func (p ProfileStore) Draft(owner protocol.DraftOwner) (*protocol.Draft, error) {
+	if !p.valid() {
+		return nil, ErrProfileRequired
+	}
+	return p.store.draft(p.profileID, owner)
+}
+
 func (p ProfileStore) SaveDraft(draft protocol.Draft, at time.Time) error {
 	if !p.valid() {
 		return ErrProfileRequired
@@ -41,26 +49,55 @@ func (s *Store) drafts(profileID string) ([]protocol.Draft, error) {
 	if s.home.db == nil {
 		return drafts, nil
 	}
-	rows, err := s.home.db.Query(`SELECT content FROM drafts WHERE profile_id = ? ORDER BY kind, id`, profileID)
+	rows, err := s.home.db.Query(`SELECT kind, id, content FROM drafts WHERE profile_id = ? ORDER BY kind, id`, profileID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var content string
-		if err := rows.Scan(&content); err != nil {
+		var kind, id, content string
+		if err := rows.Scan(&kind, &id, &content); err != nil {
 			return nil, err
 		}
-		var draft protocol.Draft
-		if err := json.Unmarshal([]byte(content), &draft); err != nil {
-			return nil, fmt.Errorf("read a draft of profile %s: %w", profileID, err)
+		if draft, ok := readDraft(kind, id, content); ok {
+			drafts = append(drafts, draft)
 		}
-		drafts = append(drafts, draft)
 	}
 	return drafts, rows.Err()
 }
 
+func (s *Store) draft(profileID string, owner protocol.DraftOwner) (*protocol.Draft, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.home.db == nil {
+		return nil, nil
+	}
+	var content string
+	err := s.home.db.QueryRow(`SELECT content FROM drafts WHERE profile_id = ? AND kind = ? AND id = ?`, profileID, owner.Kind, owner.ID).Scan(&content)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	draft, ok := readDraft(string(owner.Kind), owner.ID, content)
+	if !ok {
+		return nil, nil
+	}
+	return &draft, nil
+}
+
+func readDraft(kind, id, content string) (protocol.Draft, bool) {
+	var draft protocol.Draft
+	if err := json.Unmarshal([]byte(content), &draft); err != nil {
+		log.Printf("[store] the %s draft of %s does not read, so it shows as none: %v", kind, id, err)
+		return protocol.Draft{}, false
+	}
+	return draft, true
+}
+
 func (s *Store) saveDraft(profileID string, draft protocol.Draft, at time.Time) error {
+	draft.Files = nil
 	content, err := json.Marshal(draft)
 	if err != nil {
 		return err
@@ -95,16 +132,23 @@ func (s *Store) saveDraft(profileID string, draft protocol.Draft, at time.Time) 
 }
 
 func draftOwnerLivesTx(tx *sql.Tx, profileID string, owner protocol.DraftOwner) error {
+	var living *sql.Row
 	switch owner.Kind {
 	case protocol.DraftKindChat:
-		var lives bool
-		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sessions WHERE id = ? AND profile_id = ? AND closed_at = '')`, owner.ID, profileID).Scan(&lives); err != nil {
-			return err
-		}
-		if !lives {
-			return ErrDraftOwnerGone
-		}
-		return nil
+		living = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sessions WHERE id = ? AND profile_id = ? AND closed_at = '')`, owner.ID, profileID)
+	case protocol.DraftKindAsk:
+		living = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM asks WHERE id = ? AND `+openAsk+`)`, owner.ID)
+	case protocol.DraftKindAnnotations:
+		living = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sessions WHERE id = ? AND profile_id = ?)`, owner.ID, profileID)
+	default:
+		return fmt.Errorf("unknown draft kind %q", owner.Kind)
 	}
-	return fmt.Errorf("unknown draft kind %q", owner.Kind)
+	var lives bool
+	if err := living.Scan(&lives); err != nil {
+		return err
+	}
+	if !lives {
+		return ErrDraftOwnerGone
+	}
+	return nil
 }

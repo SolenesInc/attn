@@ -6347,6 +6347,215 @@
           }
         },
         {
+          "id": "routine-note",
+          "delivery": "message_fragment",
+          "description": "In front of the next prompt of a bot's chat, after someone other than the bot changed one of its routines.",
+          "body": {
+            "kind": "text",
+            "id": "automation.routine-note",
+            "source": "content/automation/routine-note.md",
+            "bindings": [
+              {
+                "name": "text",
+                "node": {
+                  "kind": "join",
+                  "children": [
+                    {
+                      "kind": "choose",
+                      "condition": {
+                        "field": {
+                          "name": "reverted",
+                          "kind": "flag",
+                          "description": "The one change was the user's Revert of the bot's change."
+                        },
+                        "test": "enabled"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "automation.bot-routine-reverted",
+                          "source": "content/automation/bot-routine-reverted.md",
+                          "bindings": [
+                            {
+                              "name": "name",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "definition",
+                                  "kind": "text",
+                                  "description": "Automation name."
+                                },
+                                "quote": true
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "text",
+                          "id": "automation.bot-routine-changed",
+                          "source": "content/automation/bot-routine-changed.md",
+                          "bindings": [
+                            {
+                              "name": "name",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "definition",
+                                  "kind": "text",
+                                  "description": "Automation name."
+                                },
+                                "quote": true
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "condition": {
+                        "field": {
+                          "name": "removed",
+                          "kind": "text",
+                          "description": "The lines others removed that are still gone, one per line; blank when none."
+                        },
+                        "test": "present"
+                      },
+                      "children": [
+                        {
+                          "kind": "join",
+                          "separator": "\n",
+                          "children": [
+                            {
+                              "kind": "compose"
+                            },
+                            {
+                              "kind": "text",
+                              "id": "automation.change-removed",
+                              "source": "content/automation/change-removed.md",
+                              "bindings": [
+                                {
+                                  "name": "removed",
+                                  "node": {
+                                    "kind": "input",
+                                    "field": {
+                                      "name": "removed",
+                                      "kind": "text",
+                                      "description": "The lines others removed that are still gone, one per line; blank when none."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "condition": {
+                        "field": {
+                          "name": "added",
+                          "kind": "text",
+                          "description": "The lines others added that are still there, one per line; blank when none."
+                        },
+                        "test": "present"
+                      },
+                      "children": [
+                        {
+                          "kind": "join",
+                          "separator": "\n",
+                          "children": [
+                            {
+                              "kind": "compose"
+                            },
+                            {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "reverted",
+                                  "kind": "flag",
+                                  "description": "The one change was the user's Revert of the bot's change."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "text",
+                                  "id": "automation.change-restored",
+                                  "source": "content/automation/change-restored.md",
+                                  "bindings": [
+                                    {
+                                      "name": "added",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "added",
+                                          "kind": "text",
+                                          "description": "The lines others added that are still there, one per line; blank when none."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "automation.change-added",
+                                  "source": "content/automation/change-added.md",
+                                  "bindings": [
+                                    {
+                                      "name": "added",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "added",
+                                          "kind": "text",
+                                          "description": "The lines others added that are still there, one per line; blank when none."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "condition": {
+                        "field": {
+                          "name": "something_removed",
+                          "kind": "flag",
+                          "description": "Lines were removed, or attn no longer keeps the text from before the change."
+                        },
+                        "test": "enabled"
+                      },
+                      "children": [
+                        {
+                          "kind": "join",
+                          "separator": "\n",
+                          "children": [
+                            {
+                              "kind": "compose"
+                            },
+                            {
+                              "kind": "text",
+                              "id": "automation.change-no-longer-applies",
+                              "source": "content/automation/change-no-longer-applies.md"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "id": "routine-result",
           "delivery": "user_message",
           "description": "What a run in a routine chat answered, handed to the bot in its bot chat as attn's note.",
@@ -12881,5 +13090,5 @@
       ]
     }
   ],
-  "definitions_hash": "07fcba3f69aa40b6b293e6ea4500df0c97a0fbbf20ded68ee917f12d0452c7ba"
+  "definitions_hash": "0f34062ad1a70157b5656bc185f9b8784d4a79189942d812541446fb62df5612"
 }

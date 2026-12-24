@@ -226,9 +226,11 @@ func (d *Daemon) talkSinceLastRun(ctx context.Context, log *chatlog.Log, routine
 	var had *int
 	if ran {
 		since = saidAt(last.Data)
-		if had, err = runs.BotInstructionsSent(ctx, &last.Seq); err != nil {
+		told, err := runs.BotTold(ctx, &last.Seq)
+		if err != nil {
 			return "", 0, err
 		}
+		had = told.Instructions
 	}
 	talk, instructions, err := newestTalk(ctx, botChat, since)
 	if err != nil {

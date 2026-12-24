@@ -1,8 +1,5 @@
 use attn_client::Connection;
 use attn_protocol::{
-    SessionAnnotationsClearMessage, SessionAnnotationsClearResultMessage,
-    SessionAnnotationsGetMessage, SessionAnnotationsGetResultMessage,
-    SessionAnnotationsSaveMessage, SessionAnnotationsSaveResultMessage,
     SessionAnnotationsSubmitMessage, SessionAnnotationsSubmitResultMessage,
     SessionMessagesGetMessage, SessionMessagesGetResultMessage,
 };
@@ -10,13 +7,11 @@ use attn_ui::system::LongText;
 use rune::Tx;
 
 use crate::State;
-use crate::terminal::{Anchor, Annotation, Miss, Notice, Outcome, Popup, Transcript};
+use crate::draft_keeping::{Kept, follow as follow_draft, save_due, take_daemons};
+use crate::terminal::{Anchor, Annotation, Miss, Notice, Outcome, Popup, Transcript, Written};
 
 /// How long a drag that marked nothing says why.
 const NOTICE_SECONDS: f64 = 5.0;
-/// How long typing in the note pauses before the note is saved: measured to clear an ordinary gap
-/// between keystrokes, 100 to 250 ms.
-const NOTE_PAUSE: f64 = 0.4;
 /// How long the panel says the marks went before it closes.
 const SENT_SECONDS: f64 = 2.2;
 
@@ -24,14 +19,31 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     if state.facts.connection != Connection::Connected {
         return;
     }
-    for (id, session, messages, draft) in state.terminals.markings_wanting() {
-        if messages {
-            fetch_messages(state, &id, &session, tx);
-        }
-        if draft {
-            fetch_draft(state, &id, &session, tx);
+    for (id, session) in state.terminals.markings_wanting() {
+        fetch_messages(state, &id, &session, tx);
+    }
+}
+
+/// Follows what is written about each session's messages. Answers whether one changed.
+pub(crate) fn keep_drafts(state: &mut State, now: f64, tx: &mut Tx) -> bool {
+    let (facts, shared) = (state.facts.clone(), state.shared.clone());
+    let Some(root) = shared.draft_copies() else {
+        return false;
+    };
+    let mut changed = false;
+    let mut due = Vec::new();
+    for (session, written) in state.terminals.all_written() {
+        if let Some(followed) = follow_draft(written, session, (&facts, root), None, now) {
+            changed |= followed.changed;
+            due.push((session.to_owned(), followed.due));
         }
     }
+    save_due::<Written>(state, due, tx);
+    state.terminals.forget_saved();
+    if changed {
+        state.terminals.redraw();
+    }
+    changed
 }
 
 fn fetch_messages(state: &mut State, id: &str, session: &str, tx: &mut Tx) {
@@ -76,70 +88,6 @@ fn fetch_messages(state: &mut State, id: &str, session: &str, tx: &mut Tx) {
             };
             marking.transcript = transcript;
             marking.set_messages(result.messages);
-        },
-        tx,
-    );
-}
-
-fn fetch_draft(state: &mut State, id: &str, session: &str, tx: &mut Tx) {
-    let Some(marking) = state.terminals.marking_mut(id) else {
-        return;
-    };
-    marking.wants_draft = false;
-    let (id, session) = (id.to_owned(), session.to_owned());
-    let session_id = session.clone();
-    state.ask(
-        move |request_id| SessionAnnotationsGetMessage {
-            request_id,
-            session_id,
-            ..SessionAnnotationsGetMessage::new()
-        },
-        move |state, answer, _| {
-            let Some(stored) = answer
-                .parse::<SessionAnnotationsGetResultMessage>()
-                .filter(|r| r.success)
-            else {
-                return;
-            };
-            if let Some(marking) = state
-                .terminals
-                .marking_mut(&id)
-                .filter(|m| m.session == session)
-            {
-                marking.hydrate(
-                    &stored.annotations,
-                    stored.note.as_deref().unwrap_or(""),
-                    stored.generation,
-                );
-            }
-        },
-        tx,
-    );
-}
-
-pub(crate) fn persist(state: &mut State, id: &str, tx: &mut Tx) {
-    let Some(marking) = state.terminals.marking_mut(id) else {
-        return;
-    };
-    marking.generation += 1;
-    marking.save_due = None;
-    let save = SessionAnnotationsSaveMessage {
-        session_id: marking.session.clone(),
-        annotations: marking.marks.iter().map(|m| m.wire()).collect(),
-        note: Some(marking.note.text.clone()),
-        generation: marking.generation,
-        ..SessionAnnotationsSaveMessage::new()
-    };
-    let (id, session) = (id.to_owned(), marking.session.clone());
-    state.ask(
-        move |request_id| SessionAnnotationsSaveMessage { request_id, ..save },
-        move |state, answer, tx| {
-            let stale = answer
-                .parse::<SessionAnnotationsSaveResultMessage>()
-                .is_some_and(|r| !r.success && r.stale == Some(true));
-            if stale {
-                fetch_draft(state, &id, &session, tx);
-            }
         },
         tx,
     );
@@ -229,7 +177,7 @@ pub(crate) fn missed(state: &mut State, id: &str, miss: Miss, at: (f32, f32), tx
 }
 
 pub(crate) fn expire(state: &mut State, now: f64) -> bool {
-    state.terminals.expire_notices(now)
+    state.terminals.expire_notices(now) | state.terminals.expire_outcomes(now)
 }
 
 fn close(state: &mut State, id: &str, tx: &mut Tx) {
@@ -251,14 +199,9 @@ pub(crate) fn dismiss(state: &mut State, id: &str, tx: &mut Tx) {
         close(state, id, tx);
         return;
     };
-    let restored = annotation.comment != before;
     annotation.comment = before;
-    let empty = annotation.label.is_empty() && annotation.comment.is_empty();
-    if empty {
+    if annotation.label.is_empty() && annotation.comment.is_empty() {
         marking.remove(&mark);
-    }
-    if restored || empty {
-        persist(state, id, tx);
     }
     close(state, id, tx);
 }
@@ -323,7 +266,6 @@ pub(crate) fn pick_label(state: &mut State, id: &str, label: &str, tx: &mut Tx) 
     if bare && uncommented && !writing {
         marking.remove(&mark);
     }
-    persist(state, id, tx);
     if uncommented && !writing {
         close(state, id, tx);
     }
@@ -354,7 +296,6 @@ pub(crate) fn save_comment(state: &mut State, id: &str, tx: &mut Tx) {
             marking.remove(&mark);
         }
     }
-    persist(state, id, tx);
     close(state, id, tx);
 }
 
@@ -367,7 +308,6 @@ pub(crate) fn remove(state: &mut State, id: &str, mark: &str, tx: &mut Tx) {
     if shown {
         close(state, id, tx);
     }
-    persist(state, id, tx);
 }
 
 pub(crate) fn measured(state: &mut State, id: &str, size: (f32, f32)) -> bool {
@@ -454,15 +394,7 @@ impl Popup {
     }
 }
 
-pub(crate) fn edited(state: &mut State, id: &str, tx: &mut Tx) {
-    let due = tx.clock() + NOTE_PAUSE;
-    if let Some(marking) = state.terminals.marking_mut(id) {
-        marking.save_due = Some(due);
-        tx.wake_at(due);
-    }
-}
-
-pub(crate) fn comment_edited(state: &mut State, id: &str, tx: &mut Tx) {
+pub(crate) fn comment_edited(state: &mut State, id: &str) {
     let Some(marking) = state.terminals.marking_mut(id) else {
         return;
     };
@@ -473,25 +405,6 @@ pub(crate) fn comment_edited(state: &mut State, id: &str, tx: &mut Tx) {
     if let Some(annotation) = marking.mark_mut(&mark) {
         annotation.comment = comment;
     }
-    edited(state, id, tx);
-}
-
-pub(crate) fn flush(state: &mut State, id: &str, tx: &mut Tx) {
-    let waiting = state
-        .terminals
-        .marking(id)
-        .is_some_and(|m| m.save_due.is_some());
-    if waiting {
-        persist(state, id, tx);
-    }
-}
-
-pub(crate) fn due(state: &mut State, now: f64, tx: &mut Tx) -> bool {
-    let (notes, sent) = state.terminals.annotations_due(now);
-    for id in &notes {
-        flush(state, id, tx);
-    }
-    !notes.is_empty() || sent
 }
 
 pub(crate) fn send_key(state: &mut State, tx: &mut Tx) {
@@ -501,7 +414,7 @@ pub(crate) fn send_key(state: &mut State, tx: &mut Tx) {
     let has_marks = state
         .terminals
         .marking(&id)
-        .is_some_and(|m| !m.marks.is_empty());
+        .is_some_and(|m| !m.written.marks.is_empty());
     if has_marks {
         send(state, &id, tx);
     }
@@ -511,7 +424,7 @@ pub(crate) fn send(state: &mut State, id: &str, tx: &mut Tx) {
     let sending_now = state
         .terminals
         .marking(id)
-        .is_none_or(|m| m.marks.is_empty() || m.outcome == Some(Outcome::Sending));
+        .is_none_or(|m| m.written.marks.is_empty() || m.outcome == Some(Outcome::Sending));
     let unreachable = state
         .terminals
         .marking(id)
@@ -520,28 +433,22 @@ pub(crate) fn send(state: &mut State, id: &str, tx: &mut Tx) {
         return;
     }
     let marking = state.terminals.marking_mut(id).expect("checked above");
-    let mut edited = false;
     if let Some(popup) = marking.popup.take().filter(|p| p.writing) {
         let comment = popup.comment.text.trim().to_owned();
         if let Some(mark) = marking.mark_mut(&popup.mark) {
-            edited = mark.comment != comment;
             mark.comment = comment;
             if mark.comment.is_empty() && mark.label.is_empty() {
                 marking.remove(&popup.mark);
-                edited = true;
             }
         }
     }
-    if marking.save_due.is_some() || edited {
-        persist(state, id, tx);
-    }
     tx.blur();
     let marking = state.terminals.marking_mut(id).expect("checked above");
-    let sending = marking.marks.clone();
+    let sending = marking.written.marks.clone();
     if sending.is_empty() {
         return;
     }
-    let note = marking.note.text.trim().to_owned();
+    let note = marking.written.note.text.trim().to_owned();
     let quoted: Vec<crate::annotations::Quoted> = sending
         .iter()
         .map(|m| crate::annotations::Quoted {
@@ -598,116 +505,44 @@ fn sent(
         )),
         Some(_) => None,
     };
+    let delivered = outcome.is_none();
+    if delivered {
+        let stored = (state.facts.drafts).get(Written::KIND, session).cloned();
+        let written = state.terminals.written_or_parted(session);
+        take_daemons(written, stored.as_deref());
+        written.spend(sending, note);
+    }
     let Some(marking) = state
         .terminals
         .marking_mut(id)
         .filter(|m| m.session == session)
     else {
-        if outcome.is_none() {
-            keep_unsent(state, session, sending, note, tx);
-        }
         return;
     };
     if let Some(outcome) = outcome {
         marking.outcome = Some(outcome);
         return;
     }
-    let delivered = delivered_unchanged(&marking.marks, sending);
-    marking.marks.retain(|m| !delivered.contains(&m.id));
-    if !note.is_empty() && marking.note.text.trim() == note {
-        marking.note = LongText::default();
-    }
-    let kept = marking.marks.len();
     let until = tx.clock() + SENT_SECONDS;
     marking.outcome = Some(Outcome::Sent {
         count: sending.len(),
-        kept,
+        kept: marking.written.marks.len(),
         until,
     });
     tx.wake_at(until);
-    if kept > 0 || !marking.note.text.trim().is_empty() {
-        persist(state, id, tx);
-        return;
+}
+
+impl Written {
+    /// Lets go of what a send delivered, and keeps what was changed since.
+    fn spend(&mut self, sent: &[Annotation], note: &str) {
+        self.marks.retain(|mark| {
+            !(sent.iter())
+                .any(|s| s.id == mark.id && s.label == mark.label && s.comment == mark.comment)
+        });
+        if !note.is_empty() && self.note.text.trim() == note {
+            self.note = LongText::default();
+        }
     }
-    marking.generation += 1;
-    let (generation, id) = (marking.generation, id.to_owned());
-    let session_id = session.to_owned();
-    state.ask(
-        move |request_id| SessionAnnotationsClearMessage {
-            request_id,
-            session_id,
-            generation,
-            ..SessionAnnotationsClearMessage::new()
-        },
-        move |state, answer, _| {
-            let Some(cleared) = answer.parse::<SessionAnnotationsClearResultMessage>() else {
-                return;
-            };
-            if let Some(marking) = state.terminals.marking_mut(&id) {
-                marking.generation = marking.generation.max(cleared.generation);
-            }
-        },
-        tx,
-    );
-}
-
-fn delivered_unchanged(current: &[Annotation], sent: &[Annotation]) -> Vec<String> {
-    current
-        .iter()
-        .filter(|m| {
-            sent.iter()
-                .any(|s| s.id == m.id && s.label == m.label && s.comment == m.comment)
-        })
-        .map(|m| m.id.clone())
-        .collect()
-}
-
-fn keep_unsent(state: &mut State, session: &str, sending: &[Annotation], note: &str, tx: &mut Tx) {
-    let (sending, note) = (sending.to_vec(), note.to_owned());
-    let (session, session_id) = (session.to_owned(), session.to_owned());
-    state.ask(
-        move |request_id| SessionAnnotationsGetMessage {
-            request_id,
-            session_id,
-            ..SessionAnnotationsGetMessage::new()
-        },
-        move |state, answer, tx| {
-            let Some(stored) = answer
-                .parse::<SessionAnnotationsGetResultMessage>()
-                .filter(|r| r.success)
-            else {
-                return;
-            };
-            let mut marking = crate::terminal::Marking::new(session.clone());
-            let stored_note = stored.note.clone().unwrap_or_default();
-            marking.hydrate(&stored.annotations, &stored_note, stored.generation);
-            let delivered = delivered_unchanged(&marking.marks, &sending);
-            let kept: Vec<_> = marking
-                .marks
-                .iter()
-                .filter(|m| !delivered.contains(&m.id))
-                .map(Annotation::wire)
-                .collect();
-            let note = if !note.is_empty() && stored_note.trim() == note {
-                String::new()
-            } else {
-                stored_note
-            };
-            let save = SessionAnnotationsSaveMessage {
-                session_id: session.clone(),
-                annotations: kept,
-                note: Some(note),
-                generation: stored.generation + 1,
-                ..SessionAnnotationsSaveMessage::new()
-            };
-            state.ask(
-                move |request_id| SessionAnnotationsSaveMessage { request_id, ..save },
-                |_, _, _| {},
-                tx,
-            );
-        },
-        tx,
-    );
 }
 
 pub(crate) fn open_card(state: &mut State, id: &str, mark: &str, at: (f32, f32), tx: &mut Tx) {
@@ -730,7 +565,7 @@ pub(crate) fn open_card(state: &mut State, id: &str, mark: &str, at: (f32, f32),
     );
 }
 
-pub(crate) fn remove_card(state: &mut State, id: &str, mark: &str, tx: &mut Tx) {
+pub(crate) fn remove_card(state: &mut State, id: &str, mark: &str) {
     let Some(marking) = state.terminals.marking_mut(id) else {
         return;
     };
@@ -738,5 +573,4 @@ pub(crate) fn remove_card(state: &mut State, id: &str, mark: &str, tx: &mut Tx) 
     if marking.popup.as_ref().is_some_and(|p| p.mark == mark) {
         marking.popup = None;
     }
-    persist(state, id, tx);
 }

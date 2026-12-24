@@ -196,11 +196,11 @@ Some SDK functions read transcripts without Claude Code: `copyTranscriptForFork`
 | `links`, `modes` | symbolic links and what each points to, and the permissions of files and folders in octal; the replay test skips a case with `modes` when it runs as root |
 | `now`, `timeZone` | the clock and the zone `readUsageStats` counts its days by; without a zone, UTC |
 | `refuse`, `lose` | the files `createFile` fails for with `EACCES`, and those it says it wrote and did not |
-| `want` | the result, the error, the output's bytes, the files created with their folder, bytes and time, and the warnings |
+| `want` | the result, the error, the output's bytes, the files created with their folder, bytes and time (a link's own), the folders the call made with their permissions, and the warnings |
 
 A transcript is a list of lines: a JSON object for its compact text, a string for any other line, and `{"$text": …}` or `{"$bytes": "<base64>"}` for bytes that end without a newline or are not UTF-8.
 
-`sdk-parity transcripts` runs every case, or the files named, through the reference and the port, writes the reference's answers into the cases, and fails when the port's differ. The reference runs the cases in one node process, but each `readUsageStats` case in its own, with `<root>` as the config folder. `TestEveryTranscriptCaseReplays` runs the port over the committed cases. Results compare by meaning, and bytes, files and warnings exactly. An error compares only as one, since its text is the port's own. The reference also gives a subagent's copy its source's access time, which the port leaves alone and no case can show, because reading a file changes it.
+`sdk-parity transcripts` runs every case, or the files named, through the reference and the port, writes the reference's answers into the cases, and fails when the port's differ. The reference runs the cases in one node process, but each `readUsageStats` case in its own, with `<root>` as the config folder. `TestEveryTranscriptCaseReplays` runs the port over the committed cases. Results compare by meaning, and bytes, files and warnings exactly. An error compares only as one, since its text is the port's own. The reference also gives a subagent's copy its source's access time, where the port sets the time of the copy. No case can show it, because reading a file changes it.
 
 ## The manifest
 

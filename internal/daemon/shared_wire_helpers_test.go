@@ -717,29 +717,12 @@ func seedReaderDocument(app *testworld.Peer, seedID string) protocol.SeedDocumen
 		protocol.EventSeedDocumentGetResult, func(r protocol.SeedDocumentGetResultMessage) bool { return r.RequestID == requestID })
 }
 
-func saveSessionAnnotations(app *testworld.Peer, sessionID string, generation int, marks []protocol.SessionAnnotation, note string) protocol.SessionAnnotationsSaveResultMessage {
-	app.T.Helper()
-	requestID := uuid.NewString()
-	return testworld.Request(app, protocol.SessionAnnotationsSaveMessage{
-		Cmd: protocol.CmdSessionAnnotationsSave, RequestID: requestID, SessionID: protocol.SessionID(sessionID),
-		Generation: generation, Annotations: marks, Note: protocol.Ptr(note),
-	}, protocol.EventSessionAnnotationsSaveResult, func(r protocol.SessionAnnotationsSaveResultMessage) bool { return r.RequestID == requestID })
-}
-
-func clearSessionAnnotations(app *testworld.Peer, sessionID string, generation int) protocol.SessionAnnotationsClearResultMessage {
-	app.T.Helper()
-	requestID := uuid.NewString()
-	return testworld.Request(app, protocol.SessionAnnotationsClearMessage{
-		Cmd: protocol.CmdSessionAnnotationsClear, RequestID: requestID, SessionID: protocol.SessionID(sessionID), Generation: generation,
-	}, protocol.EventSessionAnnotationsClearResult, func(r protocol.SessionAnnotationsClearResultMessage) bool { return r.RequestID == requestID })
-}
-
-func getSessionAnnotations(app *testworld.Peer, sessionID string) protocol.SessionAnnotationsGetResultMessage {
-	app.T.Helper()
-	requestID := uuid.NewString()
-	return testworld.Request(app, protocol.SessionAnnotationsGetMessage{
-		Cmd: protocol.CmdSessionAnnotationsGet, RequestID: requestID, SessionID: protocol.SessionID(sessionID),
-	}, protocol.EventSessionAnnotationsGetResult, func(r protocol.SessionAnnotationsGetResultMessage) bool { return r.RequestID == requestID })
+func annotationsDraft(session string, generation int, marks []protocol.SessionAnnotation, note string) protocol.Draft {
+	draft := protocol.Draft{Owner: protocol.DraftOwner{Kind: protocol.DraftKindAnnotations, ID: session}, Generation: generation, Annotations: &protocol.AnnotationsDraft{Marks: marks}}
+	if note != "" {
+		draft.Annotations.Note = protocol.Ptr(note)
+	}
+	return draft
 }
 
 // codexReportsItsRun has a working fake Codex report its run in its program status, as Codex does. A title alone counts

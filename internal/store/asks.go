@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"slices"
 	"time"
 
@@ -23,14 +22,6 @@ var (
 	ErrAskSeedClosed = errors.New("the seed the ask is about is no longer open")
 )
 
-type StaleAskDraftError struct {
-	Generation int
-}
-
-func (e *StaleAskDraftError) Error() string {
-	return fmt.Sprintf("the ask's draft is already at generation %d", e.Generation)
-}
-
 type Ask struct {
 	ID         string
 	SessionID  protocol.SessionID
@@ -45,7 +36,6 @@ type Ask struct {
 	Amendments []AskAmendment
 	References []protocol.AskReference
 	Reply      *protocol.AskReply
-	Draft      *protocol.AskDraft
 }
 
 type AskAmendment struct {
@@ -56,7 +46,7 @@ type AskAmendment struct {
 
 const (
 	askedColumns = "id, session_id, address, subject, markdown, base_dir, host, cwd, created_at, re_ask_id, re_subject, re_answer, re_answered_at"
-	askColumns   = askedColumns + ", answered_at, answers, note, dismissed, COALESCE((SELECT draft FROM ask_drafts WHERE ask_id = asks.id), '')"
+	askColumns   = askedColumns + ", answered_at, answers, note, dismissed"
 )
 
 const (
@@ -150,6 +140,10 @@ func (s *Store) askExists(query string, args ...any) (bool, error) {
 
 func (s *Store) AsksTo(to who.Address) ([]Ask, error) {
 	return s.queryAsks("SELECT "+askColumns+" FROM asks WHERE address = ? ORDER BY created_at, id", to.String())
+}
+
+func (s *Store) OpenAsks() ([]Ask, error) {
+	return s.queryAsks("SELECT " + askColumns + " FROM asks WHERE " + openAsk + " ORDER BY created_at, id")
 }
 
 func (s *Store) OpenAsksTo(to who.Address) ([]Ask, error) {
@@ -282,43 +276,6 @@ func (s *Store) AmendAsk(id string, amendment AskAmendment, facts ...BusEvent) e
 	return tx.Commit()
 }
 
-func (s *Store) SaveAskDraft(id string, draft protocol.AskDraft, at time.Time) error {
-	encoded, err := json.Marshal(draft)
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.home.db == nil {
-		return ErrAskNotOpen
-	}
-	tx, err := s.home.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var open int
-	if err := tx.QueryRow("SELECT count(*) FROM asks WHERE id = ? AND "+openAsk, id).Scan(&open); err != nil {
-		return err
-	}
-	if open == 0 {
-		return ErrAskNotOpen
-	}
-	var stored int
-	err = tx.QueryRow("SELECT generation FROM ask_drafts WHERE ask_id = ?", id).Scan(&stored)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	if err == nil && draft.Generation <= stored {
-		return &StaleAskDraftError{Generation: stored}
-	}
-	if _, err := tx.Exec("INSERT INTO ask_drafts (ask_id, generation, draft, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(ask_id) DO UPDATE SET generation = excluded.generation, draft = excluded.draft, updated_at = excluded.updated_at",
-		id, draft.Generation, string(encoded), at.UTC().Format(sortableTimeFormat)); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 func (s *Store) GetOpenAsk(id string) (Ask, error) {
 	a, err := s.getAsk(id, " AND "+openAsk)
 	if errors.Is(err, ErrAskGone) {
@@ -408,9 +365,6 @@ func replyToAsk(tx *sql.Tx, profileID, id string, reply protocol.AskReply, answe
 	}
 	if err := expectOpenAsk(tx.Exec("UPDATE asks SET answered_at = ?, answers = ?, note = ?, dismissed = ? WHERE id = ? AND "+openAsk,
 		at.UTC().Format(sortableTimeFormat), string(answers), protocol.Deref(reply.Note), protocol.Deref(reply.Dismissed), id)); err != nil {
-		return err
-	}
-	if _, err := tx.Exec("DELETE FROM ask_drafts WHERE ask_id = ?", id); err != nil {
 		return err
 	}
 	ids := make([]string, len(reply.Attachments))
@@ -547,18 +501,11 @@ func changedAsks(db rowsQuerier, query string, args ...any) ([]string, error) {
 
 func scanAsk(row interface{ Scan(...any) error }) (Ask, error) {
 	var a Ask
-	var address, reAskID, reSubject, reAnswer, reAnsweredAt, answeredAt, answers, note, draft string
+	var address, reAskID, reSubject, reAnswer, reAnsweredAt, answeredAt, answers, note string
 	var dismissed bool
 	if err := row.Scan(&a.ID, &a.SessionID, &address, &a.Subject, &a.Markdown, &a.BaseDir, &a.Host, &a.Cwd, &a.CreatedAt,
-		&reAskID, &reSubject, &reAnswer, &reAnsweredAt, &answeredAt, &answers, &note, &dismissed, &draft); err != nil {
+		&reAskID, &reSubject, &reAnswer, &reAnsweredAt, &answeredAt, &answers, &note, &dismissed); err != nil {
 		return Ask{}, err
-	}
-	if draft != "" {
-		a.Draft = &protocol.AskDraft{}
-		if err := json.Unmarshal([]byte(draft), a.Draft); err != nil {
-			log.Printf("[store] ask %s: its draft does not read, so it shows without one: %v", a.ID, err)
-			a.Draft = nil
-		}
 	}
 	if reAskID != "" {
 		a.Re = &protocol.AskThread{AskID: reAskID, Subject: nonEmptyPtr(reSubject), Answer: nonEmptyPtr(reAnswer), AnsweredAt: nonEmptyPtr(reAnsweredAt)}

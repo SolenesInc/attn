@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 type Kind string
@@ -59,7 +61,7 @@ const ruleDelegateFinished = "delegate_finished"
 var rules = []rule{
 	{"tool_open", Open, LabelAsksYou, "a question or an approval waits on the user", func(f Facts) bool { return f.OpenTool != nil }},
 	{"turn_owed", Open, LabelUnreadReport, "the agent's turn is already open to the user", func(f Facts) bool { return f.TurnOwed }},
-	{"ask_open", Open, LabelAsksYou, "the agent sent an ask since its turn last opened or settled", sentAnAsk},
+	{"ask_open", Open, LabelAsksYou, "an ask from the agent waits on the user", HasOpenAsk},
 	{ruleDelegateFinished, Finished, LabelFinished, "the stake is done, nothing runs, and the dispatcher watches it", delegateFinished},
 	{"background_young", Quiet, "", "a background task started under 20 min ago", youngBackground},
 	{"wake_registered", Quiet, "", "something registered will wake the agent", wakeRegistered},
@@ -86,8 +88,20 @@ func RuleNames() []string {
 	return names
 }
 
-func sentAnAsk(f Facts) bool {
-	return slices.ContainsFunc(f.Wakes, func(w Wake) bool { return w.Kind == WakeAsk && w.SentSinceTurn })
+func HasOpenAsk(f Facts) bool {
+	return slices.ContainsFunc(f.Wakes, func(w Wake) bool { return w.Kind == WakeAsk })
+}
+
+func SessionActive(state protocol.SessionState) bool {
+	switch state {
+	case protocol.SessionStateWorking,
+		protocol.SessionStateLaunching,
+		protocol.SessionStateScheduled,
+		protocol.SessionStateRecoverable:
+		return true
+	default:
+		return false
+	}
 }
 
 func delegateFinished(f Facts) bool {
@@ -101,7 +115,9 @@ func youngBackground(f Facts) bool {
 }
 
 func wakeRegistered(f Facts) bool {
-	if slices.ContainsFunc(f.Delegates, func(d Delegate) bool { return d.Live && d.ReportsHere }) {
+	if slices.ContainsFunc(f.Delegates, func(d Delegate) bool {
+		return d.Live && d.ReportsHere && (d.Active || SessionActive(d.State))
+	}) {
 		return true
 	}
 	if slices.ContainsFunc(f.WatchedPRs, func(pr PR) bool { return pr.State == "open" }) {
@@ -112,7 +128,10 @@ func wakeRegistered(f Facts) bool {
 		case WakeWait, WakeSnooze:
 			return true
 		case WakeWatchedSeed:
-			return w.TenderLive != nil && *w.TenderLive
+			if w.TenderActive != nil {
+				return *w.TenderActive
+			}
+			return w.TenderLive != nil && *w.TenderLive && SessionActive(w.TenderState)
 		default:
 			return false
 		}

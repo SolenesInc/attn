@@ -97,8 +97,14 @@ func (j judgedFacts) judgedStop(checkpoint attention.Checkpoint, view sessionmon
 	return checkpoint == attention.CheckpointDaemonStart && !j.stop.IsZero() && j.stop.Equal(view.LastModelRequestAt.V)
 }
 
-func (j judgedFacts) suppresses(checkpoint attention.Checkpoint, view sessionmonitor.View, key string, supervisorOn bool) bool {
+func (j judgedFacts) suppresses(checkpoint attention.Checkpoint, view sessionmonitor.View, facts attention.Facts, key string, supervisorOn bool) bool {
 	if supervisorOn && j.verdict.Decider == attention.DeciderNone && j.failure == attention.FailureSupervisorOff {
+		return false
+	}
+	if attention.HasOpenAsk(facts) && (j.key != key || j.verdict.Verdict != string(attention.Open)) {
+		return false
+	}
+	if j.verdict.Decider == "rule:wake_registered" && attention.Rules(facts).Decider != "rule:wake_registered" {
 		return false
 	}
 	return j.key == key || j.judgedStop(checkpoint, view)
@@ -210,17 +216,30 @@ func userRunOccurred(previous, view sessionmonitor.View) bool {
 
 func (d *Daemon) observeAttention(session protocol.SessionID, previous, view sessionmonitor.View) func() {
 	record := d.store.Get(session)
+	state, before := view.State.V, previous.State.V
 	if !d.attentionWatches(record) {
+		if record != nil && d.home.Active() && state.Sequence != before.Sequence {
+			d.observeUnwatchedAttention(session, record, view)
+		}
 		return nil
 	}
-	state, before := view.State.V, previous.State.V
 	userRan := userRunOccurred(previous, view)
 	if (state.Sequence != before.Sequence && state.State == protocol.SessionStateWorking && before.State != protocol.SessionStateWorking || userRan) && !view.NotificationRun.V {
 		d.endFinished(session)
 	}
+	turnClosed := previous.Turn.V.OpenedAt.After(previous.Turn.V.SettledAt) &&
+		!view.Turn.V.OpenedAt.After(view.Turn.V.SettledAt) &&
+		!d.snoozing(view.Turn.V.SnoozedUntil)
 	if state.Sequence != before.Sequence {
 		d.clearDeferredNonElapsed(session)
 		d.armAttentionStop(session, view)
+	} else if turnClosed {
+		if d.hasUnansweredAsks(session) {
+			d.clearDeferredNonElapsed(session)
+			d.armAttentionStopAfter(session, view, attentionStopWait, true)
+		} else if restingAt(state.State) {
+			d.recheckQuietWatchersOfSession(session, "")
+		}
 	}
 	if userRan {
 		d.resolveAttentionFollowUps(session, followUpTyped)
@@ -235,6 +254,10 @@ func (d *Daemon) observeAttention(session protocol.SessionID, previous, view ses
 }
 
 func (d *Daemon) armAttentionStop(session protocol.SessionID, view sessionmonitor.View) {
+	d.armAttentionStopAfter(session, view, attentionStopWait, false)
+}
+
+func (d *Daemon) armAttentionStopAfter(session protocol.SessionID, view sessionmonitor.View, wait time.Duration, requireOpenAsk bool) {
 	a := &d.home.attention
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -249,13 +272,13 @@ func (d *Daemon) armAttentionStop(session protocol.SessionID, view sessionmonito
 	if a.stops == nil {
 		a.stops = map[protocol.SessionID]stepclock.Timer{}
 	}
-	a.stops[session] = d.clock.AfterFunc(AttentionStopTimer, attentionStopWait, func() {
+	a.stops[session] = d.clock.AfterFunc(AttentionStopTimer, wait, func() {
 		d.life.Do("attentionStop", func() {
 			a.mu.Lock()
 			delete(a.stops, session)
 			a.mu.Unlock()
 			current, _ := d.sessionRuntimeView(session)
-			if current.State.V.Sequence == stopped && d.stoppedWithNoTurn(current) {
+			if current.State.V.Sequence == stopped && d.stoppedWithNoTurn(current) && (!requireOpenAsk || d.hasUnansweredAsks(session)) {
 				d.attentionCheckpoint(session, attention.CheckpointStop)
 			}
 		})
@@ -682,8 +705,14 @@ func (d *Daemon) resumeSessionAttention(session *protocol.Session, now time.Time
 	if !d.stoppedWithNoTurn(view) {
 		return
 	}
-	if remaining := attentionStopWait - now.Sub(view.State.V.Since); remaining > 0 {
-		d.armAttentionStop(session.ID, view)
+	since := view.State.V.Since
+	reopenAsk := false
+	if d.hasUnansweredAsks(session.ID) && view.Turn.V.SettledAt.After(since) {
+		since = view.Turn.V.SettledAt
+		reopenAsk = true
+	}
+	if remaining := attentionStopWait - now.Sub(since); remaining > 0 {
+		d.armAttentionStopAfter(session.ID, view, remaining, reopenAsk)
 		return
 	}
 	d.attentionCheckpoint(session.ID, checkpoint)
@@ -732,7 +761,7 @@ func (d *Daemon) attentionCheckpoint(session protocol.SessionID, checkpoint atte
 	a.mu.Lock()
 	judged := a.judged[session]
 	a.mu.Unlock()
-	if judged.suppresses(checkpoint, view, key, d.on(setting.AttentionSupervisor)) {
+	if judged.suppresses(checkpoint, view, facts, key, d.on(setting.AttentionSupervisor)) {
 		d.clearDeferred(session, checkpoint)
 		return false
 	}
@@ -753,12 +782,138 @@ func (d *Daemon) attentionCheckpoint(session protocol.SessionID, checkpoint atte
 		return false
 	}
 	entry := attentionVerdictEntry(session, now, facts, key, stopJudgedBy(checkpoint, view), verdict)
-	if !d.actOnAttentionVerdict(entry, facts, verdict) {
+	acted, notified := d.actOnAttentionVerdict(entry, facts, verdict)
+	if !acted {
 		d.deferAttention(session, checkpoint)
 		return false
 	}
 	d.clearDeferred(session, checkpoint)
+	if restingAt(currentView.State.V.State) && !attention.ClosesAgent(entry.Decider) && entry.Decider != "rule:wake_registered" {
+		d.recheckQuietWatchers(session, facts, notified)
+	}
 	return false
+}
+
+func (d *Daemon) observeUnwatchedAttention(session protocol.SessionID, record *protocol.Session, view sessionmonitor.View) {
+	a := &d.home.attention
+	a.mu.Lock()
+	if timer := a.stops[session]; timer != nil {
+		timer.Stop()
+		delete(a.stops, session)
+	}
+	hasQuiet := a.hasQuietWatcherLocked(session)
+	a.mu.Unlock()
+	if !hasQuiet || !restingAt(view.State.V.State) {
+		return
+	}
+	if len(d.quietWatchersFor(session, d.sessionAttentionSubjects(record), "")) == 0 {
+		return
+	}
+	stopped := view.State.V.Sequence
+	a.mu.Lock()
+	if timer := a.stops[session]; timer != nil {
+		timer.Stop()
+	}
+	if a.stops == nil {
+		a.stops = map[protocol.SessionID]stepclock.Timer{}
+	}
+	a.stops[session] = d.clock.AfterFunc(AttentionStopTimer, attentionStopWait, func() {
+		d.life.Do("attentionUnwatchedStop", func() {
+			a.mu.Lock()
+			delete(a.stops, session)
+			a.mu.Unlock()
+			current, _ := d.sessionRuntimeView(session)
+			if current.State.V.Sequence == stopped && restingAt(current.State.V.State) {
+				d.recheckQuietWatchersOfSession(session, "")
+			}
+		})
+	})
+	a.mu.Unlock()
+}
+
+func (a *attentionCheckpoints) hasQuietWatcherLocked(except protocol.SessionID) bool {
+	for watcher, judged := range a.judged {
+		if watcher != except && a.stops[watcher] == nil && judged.verdict.Verdict == string(attention.Quiet) {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Daemon) sessionAttentionSubjects(record *protocol.Session) []string {
+	subjects := []string{string(record.ID)}
+	for _, id := range d.attentionTendedSeeds(record) {
+		if id != "" {
+			subjects = append(subjects, id)
+		}
+	}
+	return subjects
+}
+
+func (d *Daemon) quietWatchersFor(session protocol.SessionID, subjects []string, skip protocol.SessionID) []protocol.SessionID {
+	a := &d.home.attention
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var touched []protocol.SessionID
+	for watcher, judged := range a.judged {
+		if watcher == session || watcher == skip || a.stops[watcher] != nil || judged.verdict.Verdict != string(attention.Quiet) {
+			continue
+		}
+		if slices.ContainsFunc(subjects, func(s string) bool { return slices.Contains(judged.subjects, s) }) {
+			touched = append(touched, watcher)
+		}
+	}
+	return touched
+}
+
+func (d *Daemon) recheckQuietWatchersOfSession(session protocol.SessionID, skip protocol.SessionID) {
+	if !d.home.Active() {
+		return
+	}
+	record := d.store.Get(session)
+	if record == nil {
+		return
+	}
+	a := &d.home.attention
+	a.mu.Lock()
+	hasQuiet := a.hasQuietWatcherLocked(session)
+	a.mu.Unlock()
+	if !hasQuiet {
+		return
+	}
+	d.spawnQuietWatcherRecheck(d.quietWatchersFor(session, d.sessionAttentionSubjects(record), skip))
+}
+
+func (d *Daemon) recheckQuietWatchers(session protocol.SessionID, facts attention.Facts, skip protocol.SessionID) {
+	if !d.home.Active() {
+		return
+	}
+	subjects := []string{string(session)}
+	if facts.Stake != nil && facts.Stake.ID != "" {
+		subjects = append(subjects, facts.Stake.ID)
+	}
+	for _, seed := range facts.Tended {
+		if seed.ID != "" {
+			subjects = append(subjects, seed.ID)
+		}
+	}
+	d.spawnQuietWatcherRecheck(d.quietWatchersFor(session, subjects, skip))
+}
+
+func (d *Daemon) spawnQuietWatcherRecheck(touched []protocol.SessionID) {
+	if len(touched) == 0 {
+		return
+	}
+	d.spawnHeld("attentionWatchers", func(homeCtx context.Context) {
+		for _, watcher := range touched {
+			if homeCtx.Err() != nil {
+				return
+			}
+			if view, _ := d.sessionRuntimeView(watcher); d.stoppedWithNoTurn(view) {
+				d.attentionCheckpoint(watcher, attention.CheckpointFactChange)
+			}
+		}
+	})
 }
 
 func attentionViewChanged(before, after sessionmonitor.View) bool {

@@ -192,7 +192,7 @@ fn code_view(state: &Reading, _: &mut rune::Cx<Reading>) -> rune::El {
     let kit = attn_ui::kit(&t);
     rune_kit::Markdown::new("```sh\nmake check\n```")
         .style(attn_ui::system::document_style(&t))
-        .build(&kit)
+        .build(kit)
 }
 
 /// The least a code block's edge must weigh to be seen: its width in device pixels times its

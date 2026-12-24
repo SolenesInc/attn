@@ -65,33 +65,15 @@ func TestSessionAnnotationsSurviveARestartWithTheirSessionAndGoWhenItIsPruned(t 
 		{ID: "a1", MessageKey: "msg-old", End: 15, Quote: "an earlier turn", QuickLabelID: protocol.Ptr("consider-alternatives")},
 		{ID: "a2", MessageKey: "msg-new", End: 15, Quote: "the newest turn", QuickLabelID: protocol.Ptr("consider-alternatives")},
 	}
-	for _, session := range []string{talked, untouched} {
-		if saved := saveSessionAnnotations(app, session, 1, marks, "Split this into two PRs."); !saved.Success {
-			t.Fatalf("save for %s = %+v", session, saved)
+	written := annotationsDraft(talked, 1, marks, "Split this into two PRs.")
+	for _, draft := range []protocol.Draft{written, annotationsDraft(untouched, 1, marks, "Never read again.")} {
+		if saved := keepDraft(app, draft); !saved.Success {
+			t.Fatalf("saving %+v = %+v", draft, saved)
 		}
 	}
 
 	w.restart()
-	app = w.App()
-
-	if got := getSessionAnnotations(app, untouched); len(got.Annotations) != 0 || got.Note != nil || got.Generation != 0 {
-		t.Errorf("draft of the pruned session = %+v, want it gone back to generation 0", got)
-	}
-	got := getSessionAnnotations(app, talked)
-	if !reflect.DeepEqual(got.Annotations, marks) || protocol.Deref(got.Note) != "Split this into two PRs." || got.Generation != 1 {
-		t.Fatalf("draft of the recoverable session = %+v, want both marks in order with the note at generation 1", got)
-	}
-	if saved := saveSessionAnnotations(app, talked, 2, marks[:1], ""); !saved.Success {
-		t.Fatalf("save without a note = %+v", saved)
-	}
-	if got := getSessionAnnotations(app, talked); len(got.Annotations) != 1 || got.Note != nil {
-		t.Errorf("draft saved without a note = %+v, want one mark and no note", got)
-	}
-	saveSessionAnnotations(app, talked, 3, marks, "Keep the old import path.")
-	if cleared := clearSessionAnnotations(app, talked, 4); !cleared.Success {
-		t.Fatalf("clear = %+v", cleared)
-	}
-	if got := getSessionAnnotations(app, talked); len(got.Annotations) != 0 || got.Note != nil || got.Generation != 4 {
-		t.Errorf("draft after the clear = %+v, want no marks and no note at generation 4", got)
+	if drafts := w.App().Initial.Drafts; !reflect.DeepEqual(drafts, []protocol.Draft{written}) {
+		t.Fatalf("after a restart that pruned %s the app reads %+v, want only %+v", untouched, drafts, written)
 	}
 }

@@ -1,7 +1,7 @@
 // The transcript cases: runs each case through the genuine TS Agent SDK's functions that read transcripts without
 // Claude Code, and writes what came out. scripts/sdk-parity makes the files and reads the answers.
 // Usage: node transcripts.mjs <transcripts-run.json>
-import { createReadStream, createWriteStream, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -30,12 +30,15 @@ const calls = {
         const file = { folder, name, content: Buffer.from(content).toString('base64') };
         answer.created.push(file);
         if (c.lose?.includes(name)) return;
-        mkdirSync(folder, { recursive: true });
         writeFileSync(join(folder, name), content);
       },
       warn: (message) => answer.warnings.push(message),
     });
-    for (const file of answer.created) file.time = statSync(join(file.folder, file.name), { throwIfNoEntry: false })?.mtime.toISOString();
+    for (const file of answer.created) {
+      try {
+        file.time = lstatSync(join(file.folder, file.name)).mtime.toISOString();
+      } catch {}
+    }
   },
   readUsageStats: (c) => sdk.readUsageStats(c.options),
 };

@@ -506,7 +506,7 @@ func (fx *effects) steered(l claudesdk.CommandLifecycle) {
 	for _, s := range sent[first:] {
 		waits := slices.IndexFunc(fx.stored, func(in chatlog.Input) bool { return in.ID == s.Input })
 		if carried(s) && waits >= 0 {
-			fx.m.turn.Take(fx.st, &fx.stored, fx.stored[waits], prompt, nil, fx.at())
+			fx.m.turn.Take(fx.st, &fx.stored, fx.stored[waits], prompt, harness.BotTold{}, fx.at())
 			fx.s.Replied = false
 		}
 	}

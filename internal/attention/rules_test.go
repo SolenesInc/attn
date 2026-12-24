@@ -35,7 +35,7 @@ var ruleRows = []struct {
 	{"pos-7742f723-r2", "ask_open", Open, LabelAsksYou, Facts{
 		State: protocol.SessionStateIdle, RunStartedBy: RunStartedByUser,
 		Background: Background{Reported: true, Tasks: []Task{{Kind: "subagent", AgentType: "general-purpose", WakesAgent: "exit", Age: Age(3 * time.Second)}}},
-		Wakes:      []Wake{{Kind: WakeAsk, Subject: "a-cgfbb1", SentSinceTurn: true, Waited: age(18 * time.Second)}},
+		Wakes:      []Wake{{Kind: WakeAsk, Subject: "a-cgfbb1", Waited: age(18 * time.Second)}},
 		Launch:     LaunchedByUser, ResultGoesTo: ResultToUser,
 	}},
 	{"pos-6d773479-r20", "delegate_finished", Finished, LabelFinished, Facts{
@@ -51,7 +51,7 @@ var ruleRows = []struct {
 	{"pos-14087774-r21", "wake_registered", Quiet, "", Facts{
 		State: protocol.SessionStateIdle, RunStartedBy: RunStartedByNotification, Background: nothingRunning,
 		Launch: LaunchedByDelegation, ResultGoesTo: ResultToNobody, Stake: &Seed{ID: "s-gt54ef", Status: "harvested"},
-		Delegates: []Delegate{{Session: "968dbe2e", Stake: "s-0gyggj", Live: true, ReportsHere: true}},
+		Delegates: []Delegate{{Session: "968dbe2e", Stake: "s-0gyggj", Live: true, State: protocol.SessionStateWorking, Active: true, ReportsHere: true}},
 	}},
 	{"pos-c8793d4c-r1", "", Unsure, "", Facts{
 		State: protocol.SessionStateIdle, RunStartedBy: RunStartedByNotification, Background: nothingRunning,
@@ -92,5 +92,55 @@ func TestRulesNeverTrustUnknownBackground(t *testing.T) {
 	young.Background.Reported = false
 	if got := Rules(young); got.Decider == "rule:background_young" {
 		t.Errorf("unreported tasks were judged %s", got)
+	}
+}
+
+func TestWakeRegisteredRequiresAnActiveDelegateOrTender(t *testing.T) {
+	live, inactive, active := true, false, true
+	cases := []struct {
+		name        string
+		facts       Facts
+		wantDecider string
+		wantVerdict Kind
+	}{
+		{
+			name: "stopped reporting delegate falls through to the model",
+			facts: Facts{
+				State: protocol.SessionStateIdle, RunStartedBy: RunStartedByNotification, Background: nothingRunning,
+				Delegates: []Delegate{{Session: "d1", Stake: "s-1", Live: true, State: protocol.SessionStateIdle, Active: false, ReportsHere: true}},
+			},
+			wantDecider: DeciderNone, wantVerdict: Unsure,
+		},
+		{
+			name: "idle delegate whose own subtree is active stays quiet",
+			facts: Facts{
+				State: protocol.SessionStateIdle, RunStartedBy: RunStartedByNotification, Background: nothingRunning,
+				Delegates: []Delegate{{Session: "d1", Stake: "s-1", Live: true, State: protocol.SessionStateIdle, Active: true, ReportsHere: true}},
+			},
+			wantDecider: "rule:wake_registered", wantVerdict: Quiet,
+		},
+		{
+			name: "watched seed with stopped tender falls through to the model",
+			facts: Facts{
+				State: protocol.SessionStateIdle, RunStartedBy: RunStartedByNotification, Background: nothingRunning,
+				Wakes: []Wake{{Kind: WakeWatchedSeed, Seed: "s-1", SeedStatus: "growing", TenderLive: &live, TenderState: protocol.SessionStateIdle, TenderActive: &inactive}},
+			},
+			wantDecider: DeciderNone, wantVerdict: Unsure,
+		},
+		{
+			name: "watched seed with transitively active tender stays quiet",
+			facts: Facts{
+				State: protocol.SessionStateIdle, RunStartedBy: RunStartedByNotification, Background: nothingRunning,
+				Wakes: []Wake{{Kind: WakeWatchedSeed, Seed: "s-1", SeedStatus: "growing", TenderLive: &live, TenderState: protocol.SessionStateIdle, TenderActive: &active}},
+			},
+			wantDecider: "rule:wake_registered", wantVerdict: Quiet,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Rules(tc.facts); got.Kind != tc.wantVerdict || got.Decider != tc.wantDecider {
+				t.Errorf("Rules() = %s, want %s by %s", got, tc.wantVerdict, tc.wantDecider)
+			}
+		})
 	}
 }

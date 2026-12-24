@@ -28,6 +28,7 @@ mod deep_link;
 pub mod desktop;
 mod diagnostic_report;
 mod dispatch;
+mod draft_keeping;
 mod draft_local;
 mod draft_sync;
 mod editor;
@@ -698,11 +699,10 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         | ((asks_open || state.window.asks.panels.has_drawn())
             && asks::panel::follow_drawn(state, tx))
         | recounted;
-    asks::save_drafts(state, now, tx);
-    let followed = chat::save_drafts(state, now, tx);
+    let followed = draft_keeping::poll(state, now, tx);
     let unanswered = asks::give_up_unanswered(state, now, tx);
     annotations::draft::follow(state, tx);
-    let expired = annotations::draft::expire(state, now) | annotations::draft::due(state, now, tx);
+    let expired = annotations::draft::expire(state, now);
     let launched = (state.window.launch_desktop.is_active() && launch_desktop::poll(state, tx))
         | launcher::follow_highlight(state, answered, tx);
     let browsed = launcher::tick(state, tx) | opener::browse_due(state, tx);
@@ -818,8 +818,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let answered = requests::drain(state, tx);
     let mut vis = visibility::SurfaceVisibility::of(state, tx);
     let synced_terminals = sync_terminal_visibility(state, &vis, tx);
-    asks::save_drafts(state, now, tx);
-    let followed = chat::save_drafts(state, now, tx);
+    let followed = draft_keeping::poll(state, now, tx);
 
     let parked = state
         .window
@@ -827,9 +826,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         .as_ref()
         .is_none_or(|tile| tile.leaf.is_empty());
     if parked {
-        let expired = annotations::draft::expire(state, now)
-            | annotations::draft::due(state, now, tx)
-            | shell::expire(state, now, tx);
+        let expired = annotations::draft::expire(state, now) | shell::expire(state, now, tx);
         let noted = notebook::has_pending_work(state) && notebook::follow(state, now, tx);
         let drafted = (!state.drafts.is_idle() && markdown::drafts::follow(state, now, tx))
             | markdown::annotating::expire(state, now)
@@ -854,9 +851,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             _ => (false, false, false, false, false),
         };
     annotations::draft::follow(state, tx);
-    let expired = annotations::draft::expire(state, now)
-        | annotations::draft::due(state, now, tx)
-        | shell::expire(state, now, tx);
+    let expired = annotations::draft::expire(state, now) | shell::expire(state, now, tx);
     let reviewed = (is_review || state.readings.reviews.has_tiles()) && review::follow(state, tx);
     let noted = (is_notebook_or_md || notebook::has_pending_work(state))
         && notebook::follow(state, now, tx);

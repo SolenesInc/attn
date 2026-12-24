@@ -8,19 +8,34 @@ import (
 	"slices"
 )
 
+type folderOnDisk struct {
+	path string
+	info os.FileInfo
+}
+
+func folderOnDiskAt(root string) folderOnDisk {
+	resolved := canonicalizeForComparison(root)
+	info, _ := os.Stat(resolved)
+	return folderOnDisk{path: resolved, info: info}
+}
+
+func (f folderOnDisk) is(resolved string, info os.FileInfo) bool {
+	return f.path == resolved || (f.info != nil && info != nil && os.SameFile(f.info, info))
+}
+
 type notebooksOfOthers struct {
-	own    string
-	others []string
+	own    folderOnDisk
+	others []folderOnDisk
 }
 
 func (d *Daemon) notebooksOfOthers(profileID string) notebooksOfOthers {
 	var n notebooksOfOthers
 	if own, err := d.notebookRoot(profileID); err == nil {
-		n.own = canonicalizeForComparison(own)
+		n.own = folderOnDiskAt(own)
 	}
 	for root := range d.notebookRoots() {
-		if resolved := canonicalizeForComparison(root); !pathWithin(n.own, resolved) {
-			n.others = append(n.others, resolved)
+		if folder := folderOnDiskAt(root); !n.own.is(folder.path, folder.info) {
+			n.others = append(n.others, folder)
 		}
 	}
 	return n
@@ -42,7 +57,18 @@ func (n notebooksOfOthers) hold(path string) bool {
 }
 
 func (n notebooksOfOthers) holdResolved(resolved string) bool {
-	return !pathWithin(n.own, resolved) && slices.ContainsFunc(n.others, func(root string) bool { return pathWithin(root, resolved) })
+	for folder := resolved; ; folder = filepath.Dir(folder) {
+		info, _ := os.Stat(folder)
+		if n.own.is(folder, info) {
+			return false
+		}
+		if n.startAt(folder, info) {
+			return true
+		}
+		if folder == filepath.Dir(folder) {
+			return false
+		}
+	}
 }
 
 func (n notebooksOfOthers) without(root string, paths []string) []string {
@@ -51,8 +77,8 @@ func (n notebooksOfOthers) without(root string, paths []string) []string {
 	})
 }
 
-func (n notebooksOfOthers) startAt(resolved string) bool {
-	return slices.Contains(n.others, resolved)
+func (n notebooksOfOthers) startAt(resolved string, info os.FileInfo) bool {
+	return slices.ContainsFunc(n.others, func(other folderOnDisk) bool { return other.is(resolved, info) })
 }
 
 func (n notebooksOfOthers) foldersHeldUnder(root string) func(relDir string) bool {
@@ -72,11 +98,12 @@ func (n notebooksOfOthers) foldersHeldUnder(root string) func(relDir string) boo
 		}
 		parent := find(path.Dir(relDir))
 		found := folder{resolved: parent.resolved + string(filepath.Separator) + path.Base(relDir)}
-		if info, err := os.Lstat(found.resolved); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		info, _ := os.Lstat(found.resolved)
+		if info != nil && info.Mode()&os.ModeSymlink != 0 {
 			found.resolved = canonicalizeForComparison(found.resolved)
 			found.held = n.holdResolved(found.resolved)
 		} else {
-			found.held = found.resolved != n.own && (parent.held || n.startAt(found.resolved))
+			found.held = !n.own.is(found.resolved, info) && (parent.held || n.startAt(found.resolved, info))
 		}
 		known[relDir] = found
 		return found

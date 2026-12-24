@@ -14,12 +14,12 @@ use attn_protocol::{
     CalloutShowRequestMessage, CalloutStep, CrewCharterDocument, CrewCharterGetResultMessage,
     CrewHandoffsGetResultMessage, CrewMember, DelegationChoice, DelegationFallback,
     DelegationPreferences, DelegationPreferencesResultMessage, DelegationRole, DelegationSelection,
-    Desktop, DesktopPane, DesktopTileContentMessage, DirectoryEntry, FileActivity,
-    FsIndexResultMessage, GardenBed, GetCommandUsageResultMessage, GetRepoInfoResultMessage,
-    Harness, HarnessModel, HarnessModelsResultMessage, InitialStateMessage,
-    InstallCodexUpdateResultMessage, LaunchDesktopResultMessage, LaunchDesktopSetting, LaunchStep,
-    MachineAgents, MachineCapacity, MachineDisk, MachineReading, MachineVitals,
-    MachinesReadResultMessage, ModuleScreen, ModuleSourceEvent, Notification,
+    Desktop, DesktopPane, DesktopTileContentMessage, DirectoryEntry, DraftSaveResultMessage,
+    FileActivity, FsIndexResultMessage, GardenBed, GetCommandUsageResultMessage,
+    GetRepoInfoResultMessage, Harness, HarnessModel, HarnessModelsResultMessage,
+    InitialStateMessage, InstallCodexUpdateResultMessage, LaunchDesktopResultMessage,
+    LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity, MachineDisk, MachineReading,
+    MachineVitals, MachinesReadResultMessage, ModuleScreen, ModuleSourceEvent, Notification,
     NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView, PhoneLink,
     PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage, RecentLocation,
     RecentLocationsResultMessage, RecordCommandUsageResultMessage, RefreshPRsResultMessage,
@@ -27,8 +27,7 @@ use attn_protocol::{
     ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
     ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
     ReviewRow, ReviewStop, Seed, SeedCheck, SeedContinuation, SeedDocument,
-    SeedDocumentGetResultMessage, SeedEdge, SeedNote, SeedPlotProgress, Session,
-    SessionAnnotationsGetResultMessage, SessionAnnotationsSaveResultMessage, SessionLaunch,
+    SeedDocumentGetResultMessage, SeedEdge, SeedNote, SeedPlotProgress, Session, SessionLaunch,
     SessionLedgerEntry, SessionListResult, SessionListResultMessage, SessionMessage,
     SessionMessagesGetResultMessage, SessionPullRequest, SessionReopen, SessionReopenResultMessage,
     SessionUsage, SessionUsageModel, SharedCodexBlocker, SharedCodexState, TerminalBinding,
@@ -2928,34 +2927,25 @@ fn terminal_overlays(dark: bool) {
         sessions[0].id = "s0".into();
     }
     let daemon = scripted().state(state);
-    daemon
-        .on("session_messages_get", |_: &Request| {
-            message(SessionMessagesGetResultMessage {
-                session_id: "s0".into(),
-                success: true,
-                status: "ready".into(),
-                messages: vec![SessionMessage {
-                    key: "m1".into(),
-                    markdown: MESSAGE.into(),
-                }],
-                ..SessionMessagesGetResultMessage::new()
-            })
+    daemon.on("session_messages_get", |_: &Request| {
+        message(SessionMessagesGetResultMessage {
+            session_id: "s0".into(),
+            success: true,
+            status: "ready".into(),
+            messages: vec![SessionMessage {
+                key: "m1".into(),
+                markdown: MESSAGE.into(),
+            }],
+            ..SessionMessagesGetResultMessage::new()
         })
-        .on("session_annotations_get", |_: &Request| {
-            message(SessionAnnotationsGetResultMessage {
-                session_id: "s0".into(),
-                success: true,
-                note: Some(String::new()),
-                ..SessionAnnotationsGetResultMessage::new()
-            })
+    });
+    daemon.on("draft_save", |r: &Request| {
+        message(DraftSaveResultMessage {
+            success: true,
+            generation: r["draft"]["generation"].as_i64().unwrap(),
+            ..DraftSaveResultMessage::new()
         })
-        .on("session_annotations_save", |_: &Request| {
-            message(SessionAnnotationsSaveResultMessage {
-                session_id: "s0".into(),
-                success: true,
-                ..SessionAnnotationsSaveResultMessage::new()
-            })
-        });
+    });
     let mut world = start(daemon);
     deliver(&mut world, "/repo/plan.md", DOCUMENT, None);
     write(

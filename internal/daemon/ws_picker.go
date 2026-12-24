@@ -57,7 +57,7 @@ func parseBrowseInput(input string) (directory string, prefix string, homePath s
 	return filepath.Clean(directory), strings.ToLower(expanded[lastSlash+1:]), homePath, nil
 }
 
-func listDirectoryEntries(dirToQuery string, prefix string, extensions []string) ([]protocol.DirectoryEntry, error) {
+func listDirectoryEntries(dirToQuery string, prefix string, extensions []string, others notebooksOfOthers) ([]protocol.DirectoryEntry, error) {
 	entries, err := os.ReadDir(dirToQuery)
 	if err != nil {
 		return nil, err
@@ -65,6 +65,7 @@ func listDirectoryEntries(dirToQuery string, prefix string, extensions []string)
 
 	prefix = strings.ToLower(prefix)
 	wanted := normalizeExtensions(extensions)
+	resolved := canonicalizeForComparison(dirToQuery)
 	var listed []protocol.DirectoryEntry
 	for _, entry := range entries {
 		info, err := entry.Info()
@@ -75,7 +76,7 @@ func listDirectoryEntries(dirToQuery string, prefix string, extensions []string)
 		isDir := info.IsDir()
 		switch {
 		case isDir:
-			if skippedDirName(name) {
+			if skippedDirName(name) || others.startAt(filepath.Join(resolved, name), info) {
 				continue
 			}
 		case len(wanted) == 0 || !info.Mode().IsRegular() || !matchesExtension(name, wanted):
@@ -165,6 +166,7 @@ func (d *Daemon) handleBrowseDirectoryWS(call appCall, msg *protocol.BrowseDirec
 		})
 		return
 	}
+	msg.ProfileID = protocol.Ptr(call.profile)
 	result, err := Call[protocol.BrowseDirectoryResultMessage](context.Background(), d.router(), *msg)
 	if err != nil {
 		result = protocol.BrowseDirectoryResultMessage{Event: protocol.EventBrowseDirectoryResult, InputPath: msg.InputPath, Error: protocol.Ptr(err.Error())}
@@ -187,7 +189,12 @@ func (d *Daemon) browseDirectoryHere(_ context.Context, msg protocol.BrowseDirec
 		return result, nil
 	}
 	result.Directory = dirToQuery
-	entries, err := listDirectoryEntries(dirToQuery, prefix, msg.Extensions)
+	others := d.notebooksOfOthers(protocol.Deref(msg.ProfileID))
+	if err := others.refuse(dirToQuery); err != nil {
+		result.Error, result.Refused = protocol.Ptr(err.Error()), protocol.Ptr(true)
+		return result, nil
+	}
+	entries, err := listDirectoryEntries(dirToQuery, prefix, msg.Extensions, others)
 	if err != nil {
 		result.Entries = nil
 		result.Error = protocol.Ptr(err.Error())
@@ -197,16 +204,24 @@ func (d *Daemon) browseDirectoryHere(_ context.Context, msg protocol.BrowseDirec
 	return result, nil
 }
 
-func (d *Daemon) handleInspectPathWS(client *wsClient, msg *protocol.InspectPathMessage) {
+func (d *Daemon) handleInspectPathWS(call appCall, msg *protocol.InspectPathMessage) {
+	msg.ProfileID = protocol.Ptr(call.profile)
 	result, err := Call[protocol.InspectPathResultMessage](context.Background(), d.router(), *msg)
 	if err != nil {
 		result = protocol.InspectPathResultMessage{Event: protocol.EventInspectPathResult, Inspection: &protocol.PathInspection{InputPath: msg.Path}, Error: protocol.Ptr(err.Error())}
 	}
 	result.RequestID = msg.RequestID
-	d.sendToClient(client, &result)
+	d.sendToClient(call.client, &result)
 }
 
 func (d *Daemon) inspectPathHere(ctx context.Context, msg protocol.InspectPathMessage) (protocol.InspectPathResultMessage, error) {
+	asked, _, err := expandPickerPath(msg.Path)
+	if err != nil {
+		return protocol.InspectPathResultMessage{}, err
+	}
+	if err := d.refuseOtherProfilesNotebook(protocol.Deref(msg.ProfileID), asked); err != nil {
+		return protocol.InspectPathResultMessage{Event: protocol.EventInspectPathResult, Error: protocol.Ptr(err.Error()), Refused: protocol.Ptr(true)}, nil
+	}
 	inspection, err := gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskPicker, Lane: gitInteractive}, func(ctx context.Context, gitClient *git.Client) (*protocol.PathInspection, error) {
 		return inspectPickerPath(ctx, gitClient, msg.Path)
 	})

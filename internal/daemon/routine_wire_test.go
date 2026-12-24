@@ -422,7 +422,7 @@ func TestEveryAnswerInARoutineChatIsHandedToTheBotWhoeverStartedTheRun(t *testin
 
 	r.run("Rent check")
 	last := r.HeadlessTask()
-	runBot[protocol.Routine](t, r.cli, "routine remove", command.RoutineRemoveArgs{Bot: r.bot.ID, Routine: "Rent check"})
+	r.asBot("routine remove", command.RoutineRemoveArgs{Routine: "Rent check"})
 	last.Answer("Paid again.")
 	r.takesNote("Paid again.")
 	r.awaitOutcome(rent.ID, "answered")

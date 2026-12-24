@@ -99,11 +99,11 @@ func (b *changedBot) reads(words string) string {
 	return read
 }
 
-func (b *changedBot) requireNote(when, words, note string) {
+func (b *changedBot) requireNote(when, words string, notes ...string) {
 	b.t.Helper()
-	read := b.reads(words)
-	if strings.Count(read, "<attn-note kind=") != 1 || !strings.HasSuffix(strings.TrimSuffix(strings.TrimSuffix(read, words), "\n\n"), note) {
-		b.t.Fatalf("%s the bot's agent reads %q, want in front of %q the note\n%s", when, read, words, note)
+	read, want := b.reads(words), strings.Join(notes, "\n\n")
+	if strings.Count(read, "<attn-note kind=") != len(notes) || !strings.HasSuffix(strings.TrimSuffix(strings.TrimSuffix(read, words), "\n\n"), want) {
+		b.t.Fatalf("%s the bot's agent reads %q, want in front of %q\n%s", when, read, words, want)
 	}
 }
 

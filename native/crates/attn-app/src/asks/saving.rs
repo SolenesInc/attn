@@ -1,50 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use attn_client::Connection;
-use attn_protocol::{AskAnswer, AskDraft, AskDraftSaveMessage, AskDraftSaveResultMessage};
+use attn_client::Facts;
+use attn_protocol::{AskAnswer, AskDraft};
 use attn_ui::system::LongText;
 use rune::{TextEdit, Tx};
 use serde_json::Value;
 
 use super::{Answer, Draft, Stop, attach};
 use crate::State;
-use crate::draft_sync::{DraftSync, Due, PAUSE, Saved};
+use crate::draft_keeping::{Keeping, Kept, follow, joined, save_due};
+use crate::draft_local::{LocalCopy, Place};
 
-pub(super) fn restore(state: &mut State) {
-    for ask in state.facts.asks.iter().filter(|a| a.reply.is_none()) {
-        let Some(stored) = &ask.draft else {
-            continue;
-        };
-        let held = ask.draft_files.as_deref().unwrap_or_default();
-        if let Some(existing) = state.window.asks.drafts.get_mut(&ask.id) {
-            for file in &mut existing.files {
-                file.arrived(held);
-            }
-            let current_form = existing.form();
-            if !existing
-                .saving
-                .can_adopt_remote(stored.generation, &current_form)
-            {
-                continue;
-            }
-            existing.adopt(stored, held);
-            let adopted_form = existing.form();
-            existing.saving.set_synced(stored.generation, adopted_form);
-            continue;
-        }
-        let mut draft = Draft {
-            answers: restored_answers(&stored.answers),
-            note: LongText::new(stored.note.clone().unwrap_or_default()),
-            files: restored_files(stored, held),
-            ..Draft::default()
-        };
-        let form = draft.form();
-        draft.saving = DraftSync::restored(stored.generation, form);
-        state.window.asks.drafts.insert(ask.id.clone(), draft);
-    }
-}
-
-fn restored_files(stored: &AskDraft, held: &[attn_protocol::AskDraftFile]) -> Vec<attach::File> {
+fn restored_files(stored: &AskDraft) -> Vec<attach::File> {
     let on_note = stored
         .attachments
         .iter()
@@ -58,7 +25,7 @@ fn restored_files(stored: &AskDraft, held: &[attn_protocol::AskDraftFile]) -> Ve
     });
     on_note
         .chain(on_questions)
-        .map(|(id, stop)| attach::File::named_by_draft(id, stop, held))
+        .map(|(id, stop)| attach::File::named_by_draft(id, stop))
         .collect()
 }
 
@@ -78,78 +45,68 @@ fn restored_answers(answers: &[AskAnswer]) -> BTreeMap<String, Answer> {
         .collect()
 }
 
-pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
-    if state.facts.connection != Connection::Connected {
-        for draft in state.window.asks.drafts.values_mut() {
-            draft.saving.on_disconnected();
+/// Makes room for the draft of each open ask, and lets go of the drafts whose ask took its answer
+/// or closed. What another profile's asks still have to save stays.
+pub(crate) fn follow_drafts(state: &mut State) {
+    let (facts, shared) = (state.facts.clone(), state.shared.clone());
+    let drafts = &mut state.window.asks.drafts;
+    for ask in facts.asks.iter().filter(|ask| ask.reply.is_none()) {
+        let stored = facts.drafts.get(Draft::KIND, &ask.id);
+        if stored.is_some_and(|stored| stored.ask.is_some()) {
+            drafts.entry(ask.id.clone()).or_default();
         }
-        return;
     }
-    let mut ready = Vec::new();
-    let mut wake = f64::INFINITY;
+    drafts.retain(|id, draft| {
+        if (facts.asks.iter()).any(|ask| ask.id == *id && ask.reply.is_none()) {
+            return true;
+        }
+        let profile = &draft.keeping.profile;
+        if !profile.is_empty() && *profile != facts.drafts.profile {
+            return draft.holds_unsaved();
+        }
+        (draft.keeping).owner_gone(shared.draft_copies(), Draft::KIND, id);
+        false
+    });
+}
+
+/// Follows the draft of every ask. Answers whether one changed.
+pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
+    let (facts, shared) = (state.facts.clone(), state.shared.clone());
+    let Some(root) = shared.draft_copies() else {
+        return false;
+    };
+    let mut changed = false;
+    let (mut due, mut arrived, mut coming) = (Vec::new(), Vec::new(), Vec::new());
     for (id, draft) in &mut state.window.asks.drafts {
-        let form = draft.form();
-        draft.saving.note(form, now, PAUSE);
-        match draft.saving.due(now) {
-            Due::Now => ready.push(id.clone()),
-            Due::At(at) => wake = wake.min(at),
-            Due::Nothing => {}
+        let Some(followed) = follow(draft, id, (&facts, root), None, now) else {
+            continue;
+        };
+        changed |= followed.changed;
+        due.push((id.clone(), followed.due));
+        if !followed.reached {
+            continue;
+        }
+        let held = (facts.drafts.get(Draft::KIND, id)).and_then(|stored| stored.files.as_deref());
+        let mut came = false;
+        for file in &mut draft.files {
+            came |= file.arrived(held.unwrap_or_default());
+            if file.uploading() && draft.keeping.carry(&file.id) {
+                coming.push((id.clone(), file.id.clone()));
+            }
+        }
+        if came {
+            arrived.push(id.clone());
         }
     }
-    for id in ready {
-        save(state, &id, tx);
+    changed |= !arrived.is_empty();
+    save_due::<Draft>(state, due, tx);
+    for (ask, file) in coming {
+        attach::put(state, ask, file, tx);
     }
-    if wake.is_finite() {
-        tx.wake_at(wake);
+    for ask in arrived {
+        super::uploaded(state, &ask, tx);
     }
-}
-
-fn save(state: &mut State, id: &str, tx: &mut Tx) {
-    let Some(draft) = state.window.asks.drafts.get_mut(id) else {
-        return;
-    };
-    let current = draft.form();
-    let Some(sending) = draft.saving.begin(current) else {
-        return;
-    };
-    let generation = sending.generation;
-    let message = AskDraftSaveMessage {
-        ask_id: id.to_owned(),
-        draft: draft.kept_with_generation(generation),
-        ..AskDraftSaveMessage::new()
-    };
-    let id = id.to_owned();
-    state.ask(
-        move |request_id| AskDraftSaveMessage {
-            request_id,
-            ..message
-        },
-        move |state, answer, tx| {
-            let saved = match answer.parse::<AskDraftSaveResultMessage>() {
-                None => Saved::Lost,
-                Some(r) if r.stale == Some(true) && r.generation >= generation => {
-                    Saved::Stale(r.generation)
-                }
-                Some(r) if r.success => Saved::Done(r.generation),
-                Some(r) if is_open(state, &id) => {
-                    Saved::Refused(r.error.unwrap_or_else(|| "the daemon refused it".into()))
-                }
-                Some(_) => Saved::OwnerGone,
-            };
-            let Some(draft) = state.window.asks.drafts.get_mut(&id) else {
-                return;
-            };
-            let next = draft.saving.answered(sending, saved);
-            if next && state.facts.connection == Connection::Connected {
-                save(state, &id, tx);
-            }
-        },
-        tx,
-    );
-}
-
-fn is_open(state: &State, id: &str) -> bool {
-    (state.facts.asks.iter()).any(|ask| ask.id == id && ask.reply.is_none())
+    changed
 }
 
 fn adopt_text(edit: &mut TextEdit, text: &str) {
@@ -158,8 +115,82 @@ fn adopt_text(edit: &mut TextEdit, text: &str) {
     }
 }
 
-impl Draft {
-    fn adopt(&mut self, stored: &AskDraft, held: &[attn_protocol::AskDraftFile]) {
+impl Kept for Draft {
+    const KIND: &'static str = "ask";
+
+    fn find<'a>(state: &'a mut State, ask: &str) -> Option<&'a mut Draft> {
+        state.window.asks.drafts.get_mut(ask)
+    }
+
+    fn profile<'a>(facts: &'a Facts, ask: &str) -> Option<&'a str> {
+        let open = (facts.asks.iter()).any(|a| a.id == ask && a.reply.is_none());
+        (open && !facts.drafts.profile.is_empty()).then_some(&facts.drafts.profile)
+    }
+
+    fn restore(state: &mut State, ask: &str, place: &Place, copy: LocalCopy) {
+        let draft = (state.window.asks.drafts)
+            .entry(ask.to_owned())
+            .or_default();
+        draft.adopt(&copy.draft);
+        for file in &mut draft.files {
+            if let Some(path) = copy.sources.get(&file.id) {
+                file.resume_from_path(path);
+            } else if copy.uploading.contains(&file.id)
+                && let Ok(png) = std::fs::read(place.bytes_at(&file.id))
+            {
+                file.resume_from_png(png.into(), &state.pictures);
+            }
+        }
+        draft.keeping = Keeping::unconfirmed(&state.facts.drafts.profile, copy);
+    }
+
+    fn keeping(&self) -> &Keeping {
+        &self.keeping
+    }
+
+    fn keeping_mut(&mut self) -> &mut Keeping {
+        &mut self.keeping
+    }
+
+    /// The answers and the note, with every file: one still uploading is named too, so no window
+    /// sends the answer without it.
+    fn form(&self) -> Value {
+        let kept = AskDraft {
+            answers: self.kept_answers(),
+            note: written(&self.note),
+            attachments: self.file_ids(&Stop::Note),
+        };
+        if kept.answers.is_empty() && kept.note.is_none() && kept.attachments.is_none() {
+            return Value::Null;
+        }
+        serde_json::to_value(kept).unwrap_or(Value::Null)
+    }
+
+    fn copy(&self, form: &Value) -> LocalCopy {
+        LocalCopy {
+            draft: form.clone(),
+            uploading: (self.pasted().iter())
+                .map(|(id, _)| (*id).to_owned())
+                .collect(),
+            sources: (self.files.iter())
+                .filter_map(|file| Some((file.id.clone(), file.coming_from()?.to_owned())))
+                .collect(),
+            ..LocalCopy::default()
+        }
+    }
+
+    fn in_transit(&self) -> bool {
+        self.files.iter().any(attach::File::uploading)
+    }
+
+    fn pasted(&self) -> Vec<(&str, &[u8])> {
+        (self.files.iter())
+            .filter_map(|file| Some((file.id.as_str(), file.coming_png()?)))
+            .collect()
+    }
+
+    fn adopt(&mut self, form: &Value) {
+        let stored: AskDraft = serde_json::from_value(form.clone()).unwrap_or_default();
         let mut answers = restored_answers(&stored.answers);
         for key in self.answers.keys() {
             answers.entry(key.clone()).or_default();
@@ -179,35 +210,47 @@ impl Draft {
         }
         adopt_text(&mut self.note, stored.note.as_deref().unwrap_or_default());
         let mut before = std::mem::take(&mut self.files);
-        self.files = restored_files(stored, held)
+        self.files = restored_files(&stored)
             .into_iter()
             .map(|next| {
-                let own = before
-                    .iter()
-                    .position(|file| file.id == next.id && file.uploaded_here());
-                match own {
-                    Some(at) => {
-                        let mut file = before.swap_remove(at);
-                        file.stop = next.stop;
-                        file
-                    }
-                    None => next,
-                }
+                let Some(at) = before.iter().position(|file| file.id == next.id) else {
+                    return next;
+                };
+                let mut file = before.swap_remove(at);
+                file.stop = next.stop;
+                file
             })
             .collect();
     }
 
-    pub(super) fn refusal(&self) -> Option<&str> {
-        self.saving.last_error()
-    }
-
-    pub(super) fn kept_with_generation(&self, generation: i64) -> AskDraft {
-        AskDraft {
-            generation,
-            answers: self.kept_answers(),
-            note: written(&self.note),
-            attachments: self.file_ids(&Stop::Note),
+    fn join(&mut self, form: &Value) {
+        let mut theirs = Draft::default();
+        theirs.adopt(form);
+        for (key, theirs) in theirs.answers {
+            let answer = self.answers.entry(key).or_default();
+            if answer.picked.is_empty() && answer.other.text.is_empty() {
+                answer.picked = theirs.picked;
+                answer.other = theirs.other;
+            }
+            if answer.condition.is_none() {
+                answer.condition = theirs.condition;
+            }
+            let text = joined(&theirs.text.text, &answer.text.text);
+            adopt_text(&mut answer.text, &text);
         }
+        let note = joined(&theirs.note.text, &self.note.text);
+        adopt_text(&mut self.note, &note);
+        for file in theirs.files {
+            if self.files.iter().all(|ours| ours.id != file.id) {
+                self.files.push(file);
+            }
+        }
+    }
+}
+
+impl Draft {
+    pub(super) fn refusal(&self) -> Option<&str> {
+        self.keeping.sync.last_error()
     }
 
     fn kept_answers(&self) -> Vec<AskAnswer> {
@@ -239,14 +282,6 @@ impl Draft {
     fn file_ids(&self, stop: &Stop) -> Option<Vec<String>> {
         let ids: Vec<String> = self.files_on(stop).map(|f| f.id.clone()).collect();
         (!ids.is_empty()).then_some(ids)
-    }
-
-    fn form(&self) -> Value {
-        let kept = self.kept_with_generation(0);
-        if kept.answers.is_empty() && kept.note.is_none() && kept.attachments.is_none() {
-            return Value::Null;
-        }
-        serde_json::to_value(kept).unwrap_or(Value::Null)
     }
 }
 

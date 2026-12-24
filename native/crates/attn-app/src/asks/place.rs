@@ -106,9 +106,9 @@ impl At {
         &self,
     ) -> impl Fn(&mut State, &ClipboardContent, &mut Tx) -> bool + 'static {
         let at = self.clone();
-        move |state, content, tx| match at.in_panel() {
-            true => super::paste_into_field(state, content, tx),
-            false => super::paste_into_field_of(state, &at.ask, content, tx),
+        move |state, content, _| match at.in_panel() {
+            true => super::paste_into_field(state, content),
+            false => super::paste_into_field_of(state, &at.ask, content),
         }
     }
 }

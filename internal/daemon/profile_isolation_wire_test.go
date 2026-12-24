@@ -248,13 +248,8 @@ func TestWSProfileGateBlocksCrossProfileAccess(t *testing.T) {
 			t.Fatalf("session_messages_get cross-profile: %+v", msgs)
 		}
 
-		ann := testworld.Request(appA, protocol.SessionAnnotationsGetMessage{
-			Cmd: protocol.CmdSessionAnnotationsGet, RequestID: "ann-b", SessionID: protocol.SessionID(sessB),
-		}, protocol.EventSessionAnnotationsGetResult, func(m protocol.SessionAnnotationsGetResultMessage) bool {
-			return m.RequestID == "ann-b"
-		})
-		if ann.Success || protocol.Deref(ann.Error) == "" {
-			t.Fatalf("session_annotations_get cross-profile: %+v", ann)
+		if saved := keepDraft(appA, annotationsDraft(sessB, 1, []protocol.SessionAnnotation{}, "not yours")); saved.Success || protocol.Deref(saved.Error) == "" {
+			t.Fatalf("draft_save of another profile's annotations: %+v", saved)
 		}
 
 		unreg := testworld.Request(appA, protocol.UnregisterMessage{

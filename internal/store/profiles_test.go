@@ -489,14 +489,6 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 				return countRows(`SELECT COUNT(*) FROM ask_command_runs WHERE ask_id = ? OR session_id = ?`, f.askIDs[0], f.sessionID)
 			},
 		},
-		"ask_drafts": {
-			seed: func(f profileFixture) {
-				mustExec(`INSERT INTO ask_drafts (ask_id, generation, draft, updated_at) VALUES (?, 1, '{}', ?)`, f.askIDs[0], now)
-			},
-			count: func(f profileFixture) int {
-				return countRows(`SELECT COUNT(*) FROM ask_drafts WHERE ask_id = ?`, f.askIDs[0])
-			},
-		},
 		"ask_references": {
 			seed: func(f profileFixture) {
 				mustExec(`INSERT INTO ask_references (ask_id, amendment, seq, kind, text, host, path, line) VALUES (?, 0, 1, 'file', 'ref', ?, '/tmp/a', 1)`, f.askIDs[0], selfID)
@@ -621,14 +613,6 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 			},
 			count: func(f profileFixture) int {
 				return countRows(`SELECT COUNT(*) FROM automation_review_request_edges WHERE definition_id = ?`, f.defID)
-			},
-		},
-		"session_annotation_drafts": {
-			seed: func(f profileFixture) {
-				mustExec(`INSERT INTO session_annotation_drafts (session_id, annotations_json, generation, updated_at) VALUES (?, '[]', 1, ?)`, f.sessionID, now)
-			},
-			count: func(f profileFixture) int {
-				return countRows(`SELECT COUNT(*) FROM session_annotation_drafts WHERE session_id = ?`, f.sessionID)
 			},
 		},
 		"session_exit_screens": {

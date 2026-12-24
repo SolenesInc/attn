@@ -1,0 +1,95 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "zz"
+    ]
+  },
+  "files": {
+    "dst/F.jsonl": [
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "t1",
+              "content": "launched"
+            }
+          ]
+        },
+        "toolUseResult": {
+          "status": "async_launched",
+          "agentId": "t"
+        }
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "t1",
+              "content": "launched"
+            }
+          ]
+        },
+        "toolUseResult": {
+          "status": "async_launched",
+          "agentId": "v"
+        }
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "t1",
+              "content": "launched"
+            }
+          ]
+        },
+        "toolUseResult": {
+          "status": "async_launched",
+          "agentId": "w"
+        }
+      },
+      {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "t1",
+              "content": "launched"
+            }
+          ]
+        },
+        "toolUseResult": {
+          "status": "async_launched",
+          "agentId": "y"
+        }
+      }
+    ],
+    "src/S/subagents/agent-t.txt": [],
+    "src/S/subagents/agent-v.meta.json.tmp": [],
+    "src/S/subagents/agent-w": [],
+    "src/S/subagents/agent-y.": []
+  },
+  "want": {
+    "warnings": [
+      "agent-t.jsonl is unreadable or over the size limit",
+      "agent-v.jsonl is unreadable or over the size limit",
+      "agent-w.jsonl is unreadable or over the size limit",
+      "agent-y.jsonl is unreadable or over the size limit",
+      "agent-zz.jsonl is unreadable or over the size limit"
+    ]
+  }
+}

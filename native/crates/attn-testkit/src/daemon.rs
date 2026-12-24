@@ -69,6 +69,15 @@ pub fn message(message: impl serde::Serialize) -> Value {
     serde_json::to_value(message).expect("a protocol message serializes")
 }
 
+const PUSHED: &str = "$pushed";
+
+/// An event a handler sends beside its reply, which answers no request.
+pub fn push(event: impl serde::Serialize) -> Value {
+    let mut event = message(event);
+    event[PUSHED] = Value::Bool(true);
+    event
+}
+
 /// What the daemon has exchanged with the app on its newest connection, numbered from 1 in
 /// the order the app opened them. `queued` counts messages as the script hands them over,
 /// the hang-up, and the pong answering each ping; `received` counts commands once the script
@@ -353,7 +362,8 @@ impl Daemon {
         self.shared.pulse.clone()
     }
 
-    /// Answers each `cmd` the app sends. The replies get the request's `request_id`.
+    /// Answers each `cmd` the app sends. The replies get the request's `request_id`, except a
+    /// [`push`].
     pub fn on<R: IntoReplies>(
         &self,
         cmd: &str,
@@ -761,6 +771,9 @@ fn queue(shared: &Shared, (id, to): &(usize, mpsc::UnboundedSender<Out>), out: O
 }
 
 fn correlate(request: &Request, mut reply: Value) -> Value {
+    if (reply.as_object_mut()).is_some_and(|fields| fields.remove(PUSHED).is_some()) {
+        return reply;
+    }
     if let (Some(id), Some(fields)) = (request.get("request_id"), reply.as_object_mut()) {
         let unnamed = fields
             .get("request_id")

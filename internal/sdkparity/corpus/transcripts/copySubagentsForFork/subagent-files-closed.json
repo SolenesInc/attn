@@ -1,0 +1,83 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "a1",
+      "b2"
+    ]
+  },
+  "files": {
+    "src/S/subagents/agent-a1.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "a1",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-b2.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "b2",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-b2.meta.json": [
+      {
+        "agentType": "general-purpose",
+        "finished": true
+      }
+    ]
+  },
+  "modes": {
+    "src/S/subagents/agent-a1.jsonl": "000",
+    "src/S/subagents/agent-b2.meta.json": "000"
+  },
+  "want": {
+    "created": [
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-b2.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-b2.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "b2",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "folders": {
+      "<root>/dst": "700",
+      "<root>/dst/F": "700",
+      "<root>/dst/F/subagents": "700"
+    },
+    "warnings": [
+      "agent-a1.jsonl is unreadable or over the size limit"
+    ]
+  }
+}

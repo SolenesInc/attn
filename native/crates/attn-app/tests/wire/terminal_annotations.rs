@@ -2,14 +2,15 @@ use crate::wire::mac;
 use std::time::Duration;
 
 use attn_protocol::{
-    SessionAnnotation, SessionAnnotationsClearResultMessage, SessionAnnotationsGetResultMessage,
-    SessionAnnotationsSaveResultMessage, SessionAnnotationsSubmitResultMessage, SessionMessage,
-    SessionMessagesChangedMessage, SessionMessagesGetResultMessage,
+    AnnotationsDraft, Draft, InitialStateMessage, Session, SessionAnnotation,
+    SessionAnnotationsSubmitResultMessage, SessionMessage, SessionMessagesChangedMessage,
+    SessionMessagesGetResultMessage,
 };
 use attn_testkit::{Answer, Daemon, Target, World, message};
 use rune::Mods;
 use serde_json::{Value, json};
 
+use super::drafts::{Drafts, draft, pushed};
 use super::terminal::{attn_scheme, cell, output, pane, showing};
 use super::terminal_view::{copied, view};
 
@@ -45,34 +46,49 @@ fn messages_result(messages: &[(&str, &str)], status: &str) -> SessionMessagesGe
     }
 }
 
-fn draft_result(annotations: Vec<SessionAnnotation>, generation: i64) -> Value {
-    message(SessionAnnotationsGetResultMessage {
-        session_id: "s1".into(),
-        success: true,
-        annotations,
-        note: Some(String::new()),
-        generation,
-        ..SessionAnnotationsGetResultMessage::new()
-    })
+fn session(id: &str) -> Session {
+    Session {
+        id: id.into(),
+        agent: "claude".into(),
+        profile_id: "work".into(),
+        ..Session::default()
+    }
 }
 
-fn saved() -> Value {
-    message(SessionAnnotationsSaveResultMessage {
-        session_id: "s1".into(),
-        success: true,
-        ..SessionAnnotationsSaveResultMessage::new()
-    })
+fn held(id: &str, generation: i64, marks: Vec<SessionAnnotation>, note: &str) -> Draft {
+    Draft {
+        annotations: Some(AnnotationsDraft {
+            marks,
+            note: (!note.is_empty()).then(|| note.to_owned()),
+        }),
+        ..draft("annotations", id, generation)
+    }
+}
+
+fn beside_drafts(home: &Drafts, state: InitialStateMessage) -> InitialStateMessage {
+    InitialStateMessage {
+        sessions: Some(vec![session("s1"), session("s2")]),
+        drafts: Some(home.all()),
+        ..state
+    }
 }
 
 /// An agent terminal of session s1, whose daemon holds `messages` and an empty draft.
 fn agent(messages: &'static [(&'static str, &'static str)], status: &'static str) -> Daemon {
-    let daemon = Daemon::scripted().state(showing(vec![agent_pane()], "daemon-1"));
-    daemon
-        .on("session_messages_get", move |_| {
-            message(messages_result(messages, status))
-        })
-        .on("session_annotations_get", |_| draft_result(Vec::new(), 0))
-        .on("session_annotations_save", |_| saved());
+    agent_on(&Drafts::default(), messages, status)
+}
+
+fn agent_on(
+    home: &Drafts,
+    messages: &'static [(&'static str, &'static str)],
+    status: &'static str,
+) -> Daemon {
+    let state = showing(vec![agent_pane()], "daemon-1");
+    let daemon = Daemon::scripted().state(beside_drafts(home, state));
+    home.keep(&daemon);
+    daemon.on("session_messages_get", move |_| {
+        message(messages_result(messages, status))
+    });
     daemon
 }
 
@@ -131,22 +147,25 @@ fn alt_click(world: &mut World, at: (u16, u16)) {
     world.gesture(|app| app.hold(Mods::default()));
 }
 
-/// The drafts the app saved, without their request ids or mark ids.
+/// The drafts the app saved, without their mark ids.
 fn saves(world: &World) -> Vec<Value> {
     world
         .daemon
-        .sent_of("session_annotations_save")
+        .sent_of("draft_save")
         .into_iter()
         .map(|mut r| {
-            let r = r.as_object_mut().unwrap();
-            r.remove("request_id");
-            r.remove("cmd");
-            for mark in r["annotations"].as_array_mut().unwrap() {
+            let mut draft = r["draft"].take();
+            let marks = draft.pointer_mut("/annotations/marks");
+            for mark in marks.and_then(Value::as_array_mut).into_iter().flatten() {
                 mark.as_object_mut().unwrap().remove("id");
             }
-            Value::Object(r.clone())
+            draft
         })
         .collect()
+}
+
+fn pause(world: &mut World) {
+    world.advance(Duration::from_millis(400));
 }
 
 fn click(world: &mut World, key: &str) {
@@ -162,7 +181,6 @@ fn mark_on_cache(world: &mut World) {
 fn an_alt_drag_over_the_agents_message_marks_it_and_a_label_saves_the_draft() {
     let mut world = started(agent(&[("m1", MESSAGE)], "ready"));
     assert_eq!(world.daemon.sent_of("session_messages_get").len(), 1);
-    assert_eq!(world.daemon.sent_of("session_annotations_get").len(), 1);
 
     mark_on_cache(&mut world);
     let state = annotations(&mut world);
@@ -189,20 +207,20 @@ fn an_alt_drag_over_the_agents_message_marks_it_and_a_label_saves_the_draft() {
 
     click(&mut world, "terminal.r1.annotation.label.i-agree");
     assert_eq!(annotations(&mut world)["popup"], Value::Null);
+    pause(&mut world);
     assert_eq!(
         saves(&world),
         [json!({
-            "session_id": "s1",
-            "annotations": [{
+            "owner": {"kind": "annotations", "id": "s1"},
+            "generation": 1,
+            "annotations": {"marks": [{
                 "message_key": "m1",
                 "start": 4,
                 "end": 21,
                 "quote": "cache keeps every",
                 "quick_label_id": "i-agree",
                 "comment": "",
-            }],
-            "note": "",
-            "generation": 1,
+            }]},
         })]
     );
     assert!(world.runtime_is_at_rest());
@@ -244,18 +262,15 @@ fn stored_mark(label: &str) -> SessionAnnotation {
 
 #[test]
 fn a_changed_message_list_is_fetched_again_and_a_mark_draws_once_its_message_arrives() {
-    let daemon = Daemon::scripted().state(showing(vec![agent_pane()], "daemon-1"));
-    daemon
-        .answer_in_turn(
-            "session_messages_get",
-            [
-                Answer::Reply(message(messages_result(&[], "discovering"))),
-                Answer::Reply(message(messages_result(&[("m1", MESSAGE)], "ready"))),
-            ],
-        )
-        .on("session_annotations_get", |_| {
-            draft_result(vec![stored_mark("i-agree")], 1)
-        });
+    let home = Drafts::holding([held("s1", 1, vec![stored_mark("i-agree")], "")]);
+    let daemon = agent_on(&home, &[], "discovering");
+    daemon.answer_in_turn(
+        "session_messages_get",
+        [
+            Answer::Reply(message(messages_result(&[], "discovering"))),
+            Answer::Reply(message(messages_result(&[("m1", MESSAGE)], "ready"))),
+        ],
+    );
     let mut world = started(daemon);
     assert_eq!(violet(&mut world), []);
 
@@ -270,45 +285,91 @@ fn a_changed_message_list_is_fetched_again_and_a_mark_draws_once_its_message_arr
 }
 
 #[test]
-fn a_reconnect_fetches_the_messages_and_the_draft_again() {
+fn a_reconnect_fetches_the_messages_again_and_shows_the_draft_the_daemon_holds_by_then() {
     let mut world = started(agent(&[("m1", MESSAGE)], "ready"));
+    let home = Drafts::holding([held("s1", 1, vec![stored_mark("cut-this")], "")]);
+    let state = showing(vec![agent_pane()], "daemon-1");
+    world.daemon.answer_hello_with(beside_drafts(&home, state));
     world.reconnect();
     world.settle();
     assert_eq!(world.daemon.sent_of("session_messages_get").len(), 2);
-    assert_eq!(world.daemon.sent_of("session_annotations_get").len(), 2);
+    assert_eq!(annotations(&mut world)["marks"][0]["label"], "cut-this");
     assert!(world.runtime_is_at_rest());
 }
 
 #[test]
-fn a_save_the_daemon_holds_a_newer_draft_for_reads_that_draft() {
-    let daemon = Daemon::scripted().state(showing(vec![agent_pane()], "daemon-1"));
-    daemon
-        .on("session_messages_get", |_| {
-            message(messages_result(&[("m1", MESSAGE)], "ready"))
-        })
-        .answer_in_turn(
-            "session_annotations_get",
-            [
-                Answer::Reply(draft_result(Vec::new(), 0)),
-                Answer::Reply(draft_result(vec![stored_mark("cut-this")], 7)),
-            ],
-        )
-        .on("session_annotations_save", |_| {
-            message(SessionAnnotationsSaveResultMessage {
-                session_id: "s1".into(),
-                success: false,
-                stale: Some(true),
-                ..SessionAnnotationsSaveResultMessage::new()
-            })
-        });
-    let mut world = started(daemon);
-    mark_on_cache(&mut world);
-    click(&mut world, "terminal.r1.annotation.label.i-agree");
+fn a_mark_another_window_saves_shows_here_and_one_made_here_meanwhile_stays() {
+    let mut world = started(agent(&[("m1", MESSAGE)], "ready"));
+    let theirs = |generation, label| pushed(held("s1", generation, vec![stored_mark(label)], ""));
+    world.daemon.emit(theirs(7, "cut-this"));
+    world.settle();
     let state = annotations(&mut world);
     assert_eq!(state["generation"], 7);
-    assert_eq!(state["marks"][0]["id"], "a1");
     assert_eq!(state["marks"][0]["label"], "cut-this");
+    pause(&mut world);
+    assert!(saves(&world).is_empty(), "what came in was saved back");
+
+    click(&mut world, "terminal.r1.annotation.note.field");
+    world.gesture(|app| app.type_text("Look again"));
+    world.daemon.emit(theirs(8, "i-agree"));
+    world.settle();
+    assert_eq!(annotations(&mut world)["note"], "Look again");
+    pause(&mut world);
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn words_refused_for_a_newer_draft_this_app_has_not_seen_are_sent_again_past_it() {
+    let (home, data) = (Drafts::default(), tempfile::tempdir().unwrap());
+    let daemon = agent_on(&home, &[("m1", MESSAGE)], "ready");
+    let mut world = World::start_with_data_dir(daemon, data.path().to_owned());
+    world.open_desktop();
+    output(&world, 1, format!("{MESSAGE}\r\n").as_bytes());
+    world.settle();
+    mark_on_cache(&mut world);
+    click(&mut world, "terminal.r1.annotation.label.i-agree");
+    home.hold(held("s1", 5, vec![stored_mark("cut-this")], ""));
+    pause(&mut world);
+
+    let kept = home.get("annotations", "s1").unwrap();
+    assert!(kept.generation > 5, "the refused marks were dropped");
+    let marks = kept.annotations.unwrap().marks;
+    assert_eq!(marks[0].quick_label_id.as_deref(), Some("i-agree"));
+    assert_eq!(annotations(&mut world)["marks"][0]["label"], "i-agree");
+    assert_eq!(copies(data.path()), 0);
+}
+
+fn copies(data: &std::path::Path) -> usize {
+    std::fs::read_dir(data.join("drafts/work/annotations")).map_or(0, |entries| entries.count())
+}
+
+#[test]
+fn marks_and_a_note_the_daemon_never_got_come_back_when_the_app_starts_again() {
+    let (home, data) = (Drafts::default(), tempfile::tempdir().unwrap());
+    let start = || {
+        let daemon = agent_on(&home, &[("m1", MESSAGE)], "ready");
+        let mut world = World::start_with_data_dir(daemon, data.path().to_owned());
+        world.open_desktop();
+        output(&world, 1, format!("{MESSAGE}\r\n").as_bytes());
+        world.settle();
+        world
+    };
+    let mut world = start();
+    typing_a_comment(&mut world, "Rows go after a minute");
+    click(&mut world, "terminal.r1.annotation.note.field");
+    world.gesture(|app| app.type_text("Look again"));
+    drop(world);
+    assert!(home.all().is_empty());
+
+    let mut world = start();
+    let state = annotations(&mut world);
+    assert_eq!(state["marks"][0]["comment"], "Rows go after a minute");
+    assert_eq!(state["marks"][0]["label"], "this-is-wrong");
+    assert_eq!(state["note"], "Look again");
+    pause(&mut world);
+    let kept = home.get("annotations", "s1").unwrap().annotations.unwrap();
+    assert_eq!(kept.note.as_deref(), Some("Look again"));
+    assert_eq!(copies(data.path()), 0);
 }
 
 #[test]
@@ -349,15 +410,6 @@ fn submit_answers(daemon: &Daemon, success: bool, status: &'static str) {
     });
 }
 
-fn cleared(world: &World) -> Vec<Value> {
-    world
-        .daemon
-        .sent_of("session_annotations_clear")
-        .iter()
-        .map(|r| r["generation"].clone())
-        .collect()
-}
-
 /// The send key: ⌘Enter on macOS, Ctrl+Shift+Enter elsewhere.
 fn send_key() -> &'static str {
     if mac() {
@@ -371,14 +423,6 @@ fn send_key() -> &'static str {
 fn the_send_key_sends_the_marks_and_the_note_as_one_message_and_clears_the_draft() {
     let daemon = agent(&[("m1", MESSAGE)], "ready");
     submit_answers(&daemon, true, "delivered");
-    daemon.on("session_annotations_clear", |r| {
-        message(SessionAnnotationsClearResultMessage {
-            session_id: "s1".into(),
-            success: true,
-            generation: r["generation"].as_i64().unwrap(),
-            ..SessionAnnotationsClearResultMessage::new()
-        })
-    });
     let mut world = started(daemon);
     mark_on_cache(&mut world);
     click(&mut world, "terminal.r1.annotation.label.this-is-wrong");
@@ -392,7 +436,10 @@ fn the_send_key_sends_the_marks_and_the_note_as_one_message_and_clears_the_draft
     click(&mut world, "terminal.r1.annotation.note.field");
     world.gesture(|app| app.type_text("Look again"));
     world.advance(Duration::from_millis(400));
-    assert_eq!(saves(&world).last().unwrap()["note"], "Look again");
+    assert_eq!(
+        saves(&world).last().unwrap()["annotations"]["note"],
+        "Look again"
+    );
 
     let terminal = cell(&world, 30, 4);
     world.gesture(|app| app.click_at(terminal));
@@ -411,7 +458,8 @@ fn the_send_key_sends_the_marks_and_the_note_as_one_message_and_clears_the_draft
         state["outcome"],
         json!({"kind": "sent", "count": 1, "kept": 0})
     );
-    assert_eq!(cleared(&world), [json!(3)]);
+    let last = saves(&world).pop().unwrap();
+    assert_eq!(last["annotations"], Value::Null, "the daemon's draft went");
     assert_eq!(violet(&mut world), []);
 
     world.advance(Duration::from_millis(2200));
@@ -457,42 +505,15 @@ fn a_comment_being_written_when_a_send_is_refused_is_saved_with_the_draft() {
     let state = annotations(&mut world);
     assert_eq!(state["outcome"], json!({"kind": "skipped"}));
     assert_eq!(state["marks"][0]["comment"], "Rows go after a minute");
+    pause(&mut world);
     let last = saves(&world).pop().unwrap();
     assert_eq!(
-        last["annotations"][0]["comment"], "Rows go after a minute",
+        last["annotations"]["marks"][0]["comment"], "Rows go after a minute",
         "the daemon holds the comment, so a relaunch or another terminal reads it back"
     );
     assert_eq!(submitted(&world).len(), 1);
     world.advance(Duration::from_millis(400));
     assert!(world.runtime_is_at_rest());
-}
-
-/// The draft the daemon keeps: its marks, its note and its generation.
-type Stored = std::sync::Arc<std::sync::Mutex<(Vec<SessionAnnotation>, String, i64)>>;
-
-fn remembering() -> Daemon {
-    remembering_in(Stored::default())
-}
-
-/// An agent terminal of session s1 whose daemon keeps the last draft saved in `stored` and
-/// hands it back.
-fn remembering_in(stored: Stored) -> Daemon {
-    let (kept, read) = (stored.clone(), stored);
-    let daemon = agent(&[("m1", MESSAGE)], "ready");
-    daemon
-        .on("session_annotations_save", move |r| {
-            let annotations = serde_json::from_value(r["annotations"].clone()).unwrap();
-            let note = r["note"].as_str().unwrap_or_default().to_owned();
-            *kept.lock().unwrap() = (annotations, note, r["generation"].as_i64().unwrap());
-            saved()
-        })
-        .on("session_annotations_get", move |_| {
-            let (annotations, note, generation) = read.lock().unwrap().clone();
-            let mut draft = draft_result(annotations, generation);
-            draft["note"] = json!(note);
-            draft
-        });
-    daemon
 }
 
 /// Types `comment` into a new mark's popup, without keeping it.
@@ -527,7 +548,7 @@ fn arranged(world: &mut World, current: &str, panes: Vec<attn_protocol::DesktopP
 
 #[test]
 fn a_comment_being_typed_is_kept_through_a_desktop_switch_and_back() {
-    let mut world = started(remembering());
+    let mut world = started(agent(&[("m1", MESSAGE)], "ready"));
     typing_a_comment(&mut world, "Rows go after a minute");
 
     arranged(&mut world, "d2", vec![agent_pane()]);
@@ -547,7 +568,7 @@ fn a_comment_being_typed_is_kept_through_a_desktop_switch_and_back() {
 
 #[test]
 fn escape_while_writing_puts_back_the_comment_the_mark_had() {
-    let mut world = started(remembering());
+    let mut world = started(agent(&[("m1", MESSAGE)], "ready"));
     typing_a_comment(&mut world, "Rows go after a minute");
     world.gesture(|app| app.press("mod+enter"));
 
@@ -562,31 +583,26 @@ fn escape_while_writing_puts_back_the_comment_the_mark_had() {
     let state = annotations(&mut world);
     assert_eq!(state["popup"], Value::Null);
     assert_eq!(state["marks"][0]["comment"], "Rows go after a minute");
+    pause(&mut world);
     let last = saves(&world).pop().unwrap();
-    assert_eq!(last["annotations"][0]["comment"], "Rows go after a minute");
+    assert_eq!(
+        last["annotations"]["marks"][0]["comment"],
+        "Rows go after a minute"
+    );
     world.advance(Duration::from_millis(400));
     assert!(world.runtime_is_at_rest());
 }
 
 #[test]
 fn a_note_typed_just_before_clear_is_saved_to_its_session_and_the_new_session_shows_its_own() {
-    let daemon = agent(&[("m1", MESSAGE)], "ready");
-    daemon
-        .on("session_messages_get", |r| {
-            message(SessionMessagesGetResultMessage {
-                session_id: r["session_id"].as_str().unwrap().into(),
-                ..messages_result(&[("m1", MESSAGE)], "ready")
-            })
+    let home = Drafts::holding([held("s2", 1, Vec::new(), "their own")]);
+    let daemon = agent_on(&home, &[("m1", MESSAGE)], "ready");
+    daemon.on("session_messages_get", |r| {
+        message(SessionMessagesGetResultMessage {
+            session_id: r["session_id"].as_str().unwrap().into(),
+            ..messages_result(&[("m1", MESSAGE)], "ready")
         })
-        .on("session_annotations_get", |r| {
-            let session = r["session_id"].as_str().unwrap();
-            message(SessionAnnotationsGetResultMessage {
-                session_id: session.into(),
-                success: true,
-                note: Some(if session == "s2" { "their own" } else { "" }.into()),
-                ..SessionAnnotationsGetResultMessage::new()
-            })
-        });
+    });
     let mut world = started(daemon);
     mark_on_cache(&mut world);
     click(&mut world, "terminal.r1.annotation.label.i-agree");
@@ -604,10 +620,10 @@ fn a_note_typed_just_before_clear_is_saved_to_its_session_and_the_new_session_sh
             ..attn_protocol::ProfileArrangementChangedMessage::new()
         });
     world.settle();
-    let last = saves(&world).last().unwrap().clone();
+    let kept = home.get("annotations", "s1").unwrap().annotations.unwrap();
     assert_eq!(
-        (&last["session_id"], &last["note"], &last["generation"]),
-        (&json!("s1"), &json!("Look again"), &json!(2)),
+        (kept.note.as_deref(), kept.marks.len()),
+        (Some("Look again"), 1),
         "the note goes to the session it was typed for"
     );
     let state = annotations(&mut world);
@@ -616,7 +632,7 @@ fn a_note_typed_just_before_clear_is_saved_to_its_session_and_the_new_session_sh
         (&json!("s2"), &json!("their own"), &json!([]))
     );
     world.advance(Duration::from_millis(400));
-    assert_eq!(saves(&world).len(), 2, "nothing more is saved");
+    assert_eq!(saves(&world).len(), 1, "nothing more is saved");
     assert!(world.runtime_is_at_rest());
 }
 
@@ -667,10 +683,12 @@ fn a_send_while_one_is_unanswered_sends_nothing_and_a_mark_and_note_changed_mean
     );
     let last = saves(&world).last().unwrap().clone();
     assert_eq!(
-        (&last["note"], &last["annotations"][0]["quick_label_id"]),
+        (
+            &last["annotations"]["note"],
+            &last["annotations"]["marks"][0]["quick_label_id"]
+        ),
         (&json!("First, then more"), &json!("this-is-wrong"))
     );
-    assert!(world.daemon.sent_of("session_annotations_clear").is_empty());
     world.advance(Duration::from_millis(2200));
     assert!(world.runtime_is_at_rest());
 }
@@ -750,14 +768,8 @@ fn only_this_sessions_changed_window_is_read_again_and_an_older_read_answering_l
 
 #[test]
 fn a_mark_whose_message_was_not_yet_drawn_draws_once_the_agent_prints_it_under_long_output() {
-    let daemon = Daemon::scripted().state(showing(vec![agent_pane()], "daemon-1"));
-    daemon
-        .on("session_messages_get", |_| {
-            message(messages_result(&[("m1", MESSAGE)], "ready"))
-        })
-        .on("session_annotations_get", |_| {
-            draft_result(vec![stored_mark("i-agree")], 1)
-        });
+    let home = Drafts::holding([held("s1", 1, vec![stored_mark("i-agree")], "")]);
+    let daemon = agent_on(&home, &[("m1", MESSAGE)], "ready");
     let mut world = World::start(daemon);
     world.open_desktop();
     let lines: Vec<u8> = (0..300)
@@ -793,19 +805,13 @@ fn popped_out(out: bool) -> attn_protocol::Desktop {
 
 #[test]
 fn an_agent_in_its_own_window_is_marked_and_sent_from_there_and_its_draft_comes_back_with_it() {
-    let daemon = remembering_in(Stored::default()).state(attn_protocol::InitialStateMessage {
+    let state = InitialStateMessage {
         desktops: Some(vec![popped_out(true)]),
         ..showing(Vec::new(), "daemon-1")
-    });
+    };
+    let home = Drafts::default();
+    let daemon = agent_on(&home, &[("m1", MESSAGE)], "ready").state(beside_drafts(&home, state));
     submit_answers(&daemon, true, "delivered");
-    daemon.on("session_annotations_clear", |r| {
-        message(SessionAnnotationsClearResultMessage {
-            session_id: "s1".into(),
-            success: true,
-            generation: r["generation"].as_i64().unwrap(),
-            ..SessionAnnotationsClearResultMessage::new()
-        })
-    });
     let mut world = World::start(daemon);
     world.open_desktop();
     let windows = world.tile_windows();
@@ -843,15 +849,19 @@ fn an_agent_in_its_own_window_is_marked_and_sent_from_there_and_its_draft_comes_
 
     drag(&mut world, (4, 0), (20, 0));
     click_in(&mut world, "terminal.r1.annotation.label.this-is-wrong");
+    pause(&mut world);
     assert_eq!(
-        saves(&world).last().unwrap()["annotations"][0]["quick_label_id"],
+        saves(&world).last().unwrap()["annotations"]["marks"][0]["quick_label_id"],
         "this-is-wrong",
         "the window saves the draft it marked"
     );
     click_in(&mut world, "terminal.r1.annotation.note.field");
     world.tile_gesture(&window, |app| app.type_text("Look again"));
     world.advance(Duration::from_millis(400));
-    assert_eq!(saves(&world).last().unwrap()["note"], "Look again");
+    assert_eq!(
+        saves(&world).last().unwrap()["annotations"]["note"],
+        "Look again"
+    );
     assert!(
         world
             .screen()
@@ -912,22 +922,14 @@ fn an_offline_sessions_marks_stay_and_say_its_machine_is_unreachable_with_no_sen
         reach: reach.into(),
         ..attn_protocol::OutpostInfo::default()
     };
-    let mut state = showing(vec![agent_pane()], "daemon-1");
-    state.sessions = Some(vec![attn_protocol::Session {
-        id: "s1".into(),
-        agent: "claude".into(),
+    let home = Drafts::holding([held("s1", 1, vec![stored_mark("cut-this")], "")]);
+    let mut state = beside_drafts(&home, showing(vec![agent_pane()], "daemon-1"));
+    state.sessions = Some(vec![Session {
         host: Some("studio-id".into()),
-        ..attn_protocol::Session::default()
+        ..session("s1")
     }]);
     state.outposts = Some(vec![studio("reachable")]);
-    let daemon = Daemon::scripted().state(state);
-    daemon
-        .on("session_messages_get", |_| {
-            message(messages_result(&[("m1", MESSAGE)], "ready"))
-        })
-        .on("session_annotations_get", |_| {
-            draft_result(vec![stored_mark("cut-this")], 1)
-        });
+    let daemon = agent_on(&home, &[("m1", MESSAGE)], "ready").state(state);
     let mut world = started(daemon);
     let shows = |world: &World, key: &str| world.screen().find(Target::key(key)).is_some();
     let lose = |world: &mut World, reach: &str| {

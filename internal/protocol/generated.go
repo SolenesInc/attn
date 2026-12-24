@@ -523,6 +523,14 @@ type AnalyticsOutboxRow struct {
 	Record string `json:"record"`
 }
 
+type AnnotationsDraft struct {
+	// Marks corresponds to the JSON schema field "marks".
+	Marks []SessionAnnotation `json:"marks"`
+
+	// Note corresponds to the JSON schema field "note".
+	Note *string `json:"note,omitempty,omitzero"`
+}
+
 type AppPerformance struct {
 	// CpuMs corresponds to the JSON schema field "cpu_ms".
 	CpuMs int `json:"cpu_ms"`
@@ -825,12 +833,6 @@ type Ask struct {
 	// Cwd corresponds to the JSON schema field "cwd".
 	Cwd *string `json:"cwd,omitempty,omitzero"`
 
-	// Draft corresponds to the JSON schema field "draft".
-	Draft *AskDraft `json:"draft,omitempty,omitzero"`
-
-	// DraftFiles corresponds to the JSON schema field "draft_files".
-	DraftFiles []AskDraftFile `json:"draft_files,omitempty,omitzero"`
-
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
 
@@ -1087,56 +1089,8 @@ type AskDraft struct {
 	// Attachments corresponds to the JSON schema field "attachments".
 	Attachments []string `json:"attachments,omitempty,omitzero"`
 
-	// Generation corresponds to the JSON schema field "generation".
-	Generation int `json:"generation"`
-
 	// Note corresponds to the JSON schema field "note".
 	Note *string `json:"note,omitempty,omitzero"`
-}
-
-type AskDraftFile struct {
-	// Attachment corresponds to the JSON schema field "attachment".
-	Attachment Attachment `json:"attachment"`
-
-	// Ready corresponds to the JSON schema field "ready".
-	Ready bool `json:"ready"`
-}
-
-type AskDraftSaveMessage struct {
-	// AskID corresponds to the JSON schema field "ask_id".
-	AskID string `json:"ask_id"`
-
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Draft corresponds to the JSON schema field "draft".
-	Draft AskDraft `json:"draft"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-}
-
-type AskDraftSaveResultMessage struct {
-	// AskID corresponds to the JSON schema field "ask_id".
-	AskID string `json:"ask_id"`
-
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// Generation corresponds to the JSON schema field "generation".
-	Generation int `json:"generation"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// Stale corresponds to the JSON schema field "stale".
-	Stale *bool `json:"stale,omitempty,omitzero"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
 }
 
 type AskFollowUpMessage struct {
@@ -2753,6 +2707,9 @@ type BrowseDirectoryMessage struct {
 	// InputPath corresponds to the JSON schema field "input_path".
 	InputPath string `json:"input_path"`
 
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 }
@@ -2775,6 +2732,9 @@ type BrowseDirectoryResultMessage struct {
 
 	// InputPath corresponds to the JSON schema field "input_path".
 	InputPath string `json:"input_path"`
+
+	// Refused corresponds to the JSON schema field "refused".
+	Refused *bool `json:"refused,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -8134,8 +8094,17 @@ type DocumentSort struct {
 }
 
 type Draft struct {
+	// Annotations corresponds to the JSON schema field "annotations".
+	Annotations *AnnotationsDraft `json:"annotations,omitempty,omitzero"`
+
+	// Ask corresponds to the JSON schema field "ask".
+	Ask *AskDraft `json:"ask,omitempty,omitzero"`
+
 	// Chat corresponds to the JSON schema field "chat".
 	Chat *ChatDraft `json:"chat,omitempty,omitzero"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files []DraftFile `json:"files,omitempty,omitzero"`
 
 	// Generation corresponds to the JSON schema field "generation".
 	Generation int `json:"generation"`
@@ -8144,8 +8113,18 @@ type Draft struct {
 	Owner DraftOwner `json:"owner"`
 }
 
+type DraftFile struct {
+	// Attachment corresponds to the JSON schema field "attachment".
+	Attachment Attachment `json:"attachment"`
+
+	// Ready corresponds to the JSON schema field "ready".
+	Ready bool `json:"ready"`
+}
+
 type DraftKind string
 
+const DraftKindAnnotations DraftKind = "annotations"
+const DraftKindAsk DraftKind = "ask"
 const DraftKindChat DraftKind = "chat"
 
 type DraftOwner struct {
@@ -10137,6 +10116,9 @@ type InboxRingRecord struct {
 	// Captures corresponds to the JSON schema field "captures".
 	Captures []string `json:"captures,omitempty,omitzero"`
 
+	// KeepTurn corresponds to the JSON schema field "keep_turn".
+	KeepTurn *bool `json:"keep_turn,omitempty,omitzero"`
+
 	// Notice corresponds to the JSON schema field "notice".
 	Notice *SupervisorNotice `json:"notice,omitempty,omitzero"`
 
@@ -10329,6 +10311,9 @@ type InspectPathMessage struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 }
@@ -10342,6 +10327,9 @@ type InspectPathResultMessage struct {
 
 	// Inspection corresponds to the JSON schema field "inspection".
 	Inspection *PathInspection `json:"inspection,omitempty,omitzero"`
+
+	// Refused corresponds to the JSON schema field "refused".
+	Refused *bool `json:"refused,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -18877,120 +18865,6 @@ type SessionAnnotation struct {
 
 	// Start corresponds to the JSON schema field "start".
 	Start int `json:"start"`
-}
-
-type SessionAnnotationsClearMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Generation corresponds to the JSON schema field "generation".
-	Generation int `json:"generation"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// SessionID corresponds to the JSON schema field "session_id".
-	SessionID SessionID `json:"session_id"`
-}
-
-type SessionAnnotationsClearResultMessage struct {
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// Generation corresponds to the JSON schema field "generation".
-	Generation int `json:"generation"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// SessionID corresponds to the JSON schema field "session_id".
-	SessionID SessionID `json:"session_id"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
-}
-
-type SessionAnnotationsGetMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// SessionID corresponds to the JSON schema field "session_id".
-	SessionID SessionID `json:"session_id"`
-}
-
-type SessionAnnotationsGetResultMessage struct {
-	// Annotations corresponds to the JSON schema field "annotations".
-	Annotations []SessionAnnotation `json:"annotations"`
-
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// Generation corresponds to the JSON schema field "generation".
-	Generation int `json:"generation"`
-
-	// Note corresponds to the JSON schema field "note".
-	Note *string `json:"note,omitempty,omitzero"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// SessionID corresponds to the JSON schema field "session_id".
-	SessionID SessionID `json:"session_id"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
-}
-
-type SessionAnnotationsSaveMessage struct {
-	// Annotations corresponds to the JSON schema field "annotations".
-	Annotations []SessionAnnotation `json:"annotations"`
-
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Generation corresponds to the JSON schema field "generation".
-	Generation int `json:"generation"`
-
-	// Note corresponds to the JSON schema field "note".
-	Note *string `json:"note,omitempty,omitzero"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// SessionID corresponds to the JSON schema field "session_id".
-	SessionID SessionID `json:"session_id"`
-}
-
-type SessionAnnotationsSaveResultMessage struct {
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// Generation corresponds to the JSON schema field "generation".
-	Generation int `json:"generation"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// SessionID corresponds to the JSON schema field "session_id".
-	SessionID SessionID `json:"session_id"`
-
-	// Stale corresponds to the JSON schema field "stale".
-	Stale *bool `json:"stale,omitempty,omitzero"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
 }
 
 type SessionAnnotationsSubmitMessage struct {

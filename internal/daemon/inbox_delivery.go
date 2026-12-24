@@ -619,7 +619,7 @@ func (d *Daemon) ringSessionLocked(ctx context.Context, session protocol.Session
 			input.Turn = sessionmonitor.TurnUse(paste.turn)
 			input.From, input.Ask, input.Shown = paste.from, paste.ask, paste.shown
 			at := d.clock.Now()
-			input.Ring = &protocol.InboxRingRecord{Address: who.ToSession(session).String(), Addresses: inboxAddressStrings(addresses), SessionID: protocol.Ptr(session), ProfileID: holder.ProfileID, Stamp: store.InboxRingStamp(at), Typed: paste.typed, Notified: paste.notified, Captures: paste.captures, AuthorizedSeeds: paste.authorizedSeeds, Turn: paste.turn, Notice: paste.notice}
+			input.Ring = &protocol.InboxRingRecord{Address: who.ToSession(session).String(), Addresses: inboxAddressStrings(addresses), SessionID: protocol.Ptr(session), ProfileID: holder.ProfileID, Stamp: store.InboxRingStamp(at), Typed: paste.typed, Notified: paste.notified, Captures: paste.captures, AuthorizedSeeds: paste.authorizedSeeds, Turn: paste.turn, Notice: paste.notice, KeepTurn: optionalTrue(d.hasUnansweredAsks(session))}
 			run := d.store.GetAgentDriverRun(session)
 			if run.Route == "direct" && run.RunID != "" {
 				input.ExpectedDriverRun = run.RunID
@@ -651,6 +651,9 @@ func (d *Daemon) ringSessionLocked(ctx context.Context, session protocol.Session
 			return receipt, err
 		}
 		finishingStart, waitsForPrompt, ringHeldUntil = pending.FinishingStart, pending.BellWaitsForPrompt, pending.HeldUntil
+		if pending.Message.Ring != nil {
+			pending.Message.Ring.KeepTurn = optionalTrue(d.hasUnansweredAsks(session))
+		}
 		placement = d.placeDelivery(ctx, session, sessionmonitor.DeliveryFromMessage(pending.Message))
 		if !retried && len(pending.LapsedTurns) > 0 && placement.Stage == sessionmonitor.Deferred && sessionmonitor.TargetRunningTurn(placement.Err) {
 			if err := d.clearPendingDoorbell(session, bell); err != nil {

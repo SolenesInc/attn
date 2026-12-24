@@ -293,8 +293,8 @@ func (h hostSessions) LaunchInfo(id harness.SessionID, agent harness.ID) harness
 		Unprompted:    route == launchcontract.ApprovalRouteBypass || !intent.UnattendedLaunch.IsZero(),
 	}
 }
-func (h hostSessions) BotInstructionsNote(id harness.SessionID, sent *int) (string, *int) {
-	return h.d.botInstructionsNote(id, sent)
+func (h hostSessions) BotNotes(ctx context.Context, id harness.SessionID, told harness.BotTold) ([]string, harness.BotTold) {
+	return h.d.botNotes(ctx, id, told)
 }
 func (h hostSessions) InstructionsVersion(id harness.SessionID) int {
 	return h.d.instructionsVersion(protocol.SessionID(id))

@@ -76,7 +76,7 @@ struct Browse {
     host: Option<String>,
     entries: Vec<Entry>,
     listing: bool,
-    failed: bool,
+    failed: Option<String>,
 }
 
 struct Entry {
@@ -223,8 +223,8 @@ pub(crate) fn rows(state: &State) -> (Vec<Row>, String) {
             "No folder to resolve this path against."
         } else if opener.browse.listing || opener.browse.at.is_some() {
             "Listing…"
-        } else if opener.browse.failed {
-            "That folder could not be listed."
+        } else if let Some(reason) = &opener.browse.failed {
+            reason
         } else {
             "Nothing here matches."
         };
@@ -353,16 +353,25 @@ pub(crate) fn browse_due(state: &mut State, tx: &mut Tx) -> bool {
             if opener.opening != opening || now.as_ref() != Some(&asked) {
                 return;
             }
-            let result = answer
-                .parse::<BrowseDirectoryResultMessage>()
-                .filter(|r| r.success);
+            let (result, failed) = match answer.parse::<BrowseDirectoryResultMessage>() {
+                Some(result) if result.success => (Some(result), None),
+                other => (
+                    None,
+                    Some(
+                        other
+                            .filter(|r| r.refused == Some(true))
+                            .and_then(|r| r.error)
+                            .unwrap_or_else(|| "That folder could not be listed.".to_owned()),
+                    ),
+                ),
+            };
             let home = result
                 .as_ref()
                 .and_then(|r| r.home_path.clone())
                 .unwrap_or_default();
             opener.browse = Browse {
                 host: asked.1.clone(),
-                failed: result.is_none(),
+                failed,
                 entries: result
                     .map(|r| r.entries)
                     .unwrap_or_default()

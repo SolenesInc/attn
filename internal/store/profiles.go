@@ -704,7 +704,7 @@ func deleteProfileAsks(tx *sql.Tx, profileID, ownedAddressesJSON string) ([]stri
 		if err != nil {
 			return nil, err
 		}
-		for _, table := range []string{"ask_drafts", "ask_references", "ask_amendments", "ask_command_runs"} {
+		for _, table := range []string{"ask_references", "ask_amendments", "ask_command_runs"} {
 			if _, err := tx.Exec(`DELETE FROM `+table+` WHERE ask_id IN (SELECT value FROM json_each(?))`, askIDsJSON); err != nil {
 				return nil, err
 			}
@@ -778,7 +778,6 @@ func deleteProfileAutomations(tx *sql.Tx, profileID string) error {
 
 func deleteProfileSessionAux(tx *sql.Tx, profileID string) error {
 	for _, table := range []string{
-		"session_annotation_drafts",
 		"session_exit_screens",
 		"session_focus",
 		"session_launches",

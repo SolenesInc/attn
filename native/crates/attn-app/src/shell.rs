@@ -60,6 +60,8 @@ pub struct Window {
     /// A control of this window has focus, so no tile reads as holding it.
     pub(crate) control_focused: bool,
     pub(crate) desk: crate::desktop::Desk,
+    /// The profile whose drafts on this machine were handed back.
+    pub(crate) draft_copies_read: String,
     pub(crate) tile_requests: crate::tile_agent::Requests,
     pub(crate) search: crate::palette::Search,
     pub agent_list_open: bool,

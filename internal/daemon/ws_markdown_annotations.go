@@ -122,23 +122,29 @@ func (d *Daemon) handleMarkdownAnnotationsGet(client *wsClient, msg *protocol.Ma
 		sourceErr = d.requireSeedInProfile(source.seedID, client.selectedProfile(), false)
 	}
 	path, host, seedID := annotationSourcePointers(source)
-	handler := newAnnotationDraftHandler(d, client, markdownAnnotationDraftAccessors(d.store, source.draftKey.Host), "document source",
-		func(result annotationDraftResult[protocol.MarkdownAnnotation]) protocol.MarkdownAnnotationsGetResultMessage {
-			if sourceErr != nil {
-				result.err = protocol.Ptr("markdown_annotations_get: " + sourceErr.Error())
-				result.success = false
-			}
-			return protocol.MarkdownAnnotationsGetResultMessage{
-				Event: protocol.EventMarkdownAnnotationsGetResult, RequestID: msg.RequestID,
-				DocumentUri: source.documentURI, SourceKind: source.kind, Path: path, Host: host, SeedID: seedID,
-				Annotations: result.annotations, Generation: result.generation, Success: result.success, Error: result.err,
-			}
-		})
-	key := source.draftKey.Path
-	if sourceErr != nil {
-		key = ""
+	result := protocol.MarkdownAnnotationsGetResultMessage{
+		Event: protocol.EventMarkdownAnnotationsGetResult, RequestID: msg.RequestID,
+		DocumentUri: source.documentURI, SourceKind: source.kind, Path: path, Host: host, SeedID: seedID,
+		Annotations: []protocol.MarkdownAnnotation{},
 	}
-	handler.get("markdown_annotations_get", key, decodeMarkdownAnnotations)
+	defer func() { d.sendToClient(client, result) }()
+	if sourceErr != nil {
+		result.Error = protocol.Ptr("markdown_annotations_get: " + sourceErr.Error())
+		return
+	}
+	draft, err := d.store.GetMarkdownAnnotationDraft(source.draftKey)
+	if err != nil {
+		d.logf("markdown_annotations_get: %s: %v", source.draftKey, err)
+		result.Error = protocol.Ptr(err.Error())
+		return
+	}
+	annotations, err := decodeMarkdownAnnotations(draft.Annotations)
+	if err != nil {
+		d.logf("markdown_annotations_get: %s: corrupt stored draft: %v", source.draftKey, err)
+		result.Error = protocol.Ptr("stored annotation draft is corrupt: " + err.Error())
+		return
+	}
+	result.Success, result.Annotations, result.Generation = true, annotations, draft.Generation
 }
 
 func (d *Daemon) handleMarkdownAnnotationsSave(client *wsClient, msg *protocol.MarkdownAnnotationsSaveMessage) {

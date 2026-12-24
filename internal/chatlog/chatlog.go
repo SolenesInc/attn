@@ -287,12 +287,12 @@ type InputChange interface{ inputChange() }
 type Take struct{ Input Input }
 
 // Move takes an input to its end state. Prompt is the input whose prompt carried it to the agent, when that is another.
-// BotInstructions is the version of its bot's instructions that the agent has after it, nil when attn knows of none.
+// BotTold is what the agent has been told of its bot after it.
 type Move struct {
-	ID              string
-	To              InputState
-	Prompt          string
-	BotInstructions *int
+	ID      string
+	To      InputState
+	Prompt  string
+	BotTold harness.BotTold
 }
 
 // MarkUnsent takes back the prompt that input ID began, with every input it carried.
@@ -851,7 +851,7 @@ func (w *writer) input(ch InputChange) (bool, error) {
 		}
 		if ch.To == InputSent {
 			return true, w.one(fmt.Sprintf("input %q is not stored", ch.ID),
-				`UPDATE input SET state = ?, prompt = ?, bot_instructions_version = ?, ring_settled = 1 WHERE chat = ? AND id = ? AND state = ?`, string(ch.To), ch.Prompt, ch.BotInstructions, w.chat, ch.ID, string(InputStored))
+				`UPDATE input SET state = ?, prompt = ?, bot_instructions_version = ?, bot_routines_entry = ?, ring_settled = 1 WHERE chat = ? AND id = ? AND state = ?`, string(ch.To), ch.Prompt, ch.BotTold.Instructions, ch.BotTold.RoutineChanges, w.chat, ch.ID, string(InputStored))
 		}
 		return true, w.one(fmt.Sprintf("input %q is not stored", ch.ID),
 			`UPDATE input SET state = ?, ring_settled = CASE WHEN ring = '' THEN 1 ELSE 0 END WHERE chat = ? AND id = ? AND state = ?`, string(ch.To), w.chat, ch.ID, string(InputStored))
@@ -1276,16 +1276,19 @@ func (c *Chat) InputsWithPrefix(ctx context.Context, prefix string) ([]Input, er
 	return readInputsWhere(ctx, c.log.read, `chat = ? AND id >= ? AND id < ?`, c.id, prefix, upper)
 }
 
-// BotInstructionsSent is the version of its bot's instructions that the chat's agent had after the last prompt it read,
-// nil when no prompt recorded one. No prompt after the entry at until counts, such as Head.Owed: a harness that comes back
-// to the chat read none after it. One that is new to the chat is told of it from the start, so the chat's first prompt counts.
-func (c *Chat) BotInstructionsSent(ctx context.Context, until *int64) (*int, error) {
-	const last = `(SELECT i.bot_instructions_version FROM input i JOIN entry e ON e.chat = i.chat AND e.id = ?3 || i.id
-		WHERE i.chat = ?1 AND i.state = ?2 AND i.bot_instructions_version IS NOT NULL`
-	var version *int
-	err := c.log.read.QueryRowContext(ctx, `SELECT COALESCE(`+last+` AND (?4 IS NULL OR e.seq <= ?4) ORDER BY e.seq DESC LIMIT 1), `+last+` ORDER BY e.seq LIMIT 1))`,
-		c.id, string(InputSent), HandedEntry, until).Scan(&version)
-	return version, err
+// BotTold is what the chat's agent had been told of its bot with the last prompt it read, nil where no prompt recorded it.
+// No prompt after the entry at until counts, such as Head.Owed: a harness that comes back to the chat read none after it.
+// One that is new to the chat is told of it from the start, so the chat's first prompt counts.
+func (c *Chat) BotTold(ctx context.Context, until *int64) (harness.BotTold, error) {
+	last := func(column string) string {
+		sent := `(SELECT i.` + column + ` FROM input i JOIN entry e ON e.chat = i.chat AND e.id = ?3 || i.id
+			WHERE i.chat = ?1 AND i.state = ?2 AND i.` + column + ` IS NOT NULL`
+		return `COALESCE(` + sent + ` AND (?4 IS NULL OR e.seq <= ?4) ORDER BY e.seq DESC LIMIT 1), ` + sent + ` ORDER BY e.seq LIMIT 1))`
+	}
+	var told harness.BotTold
+	err := c.log.read.QueryRowContext(ctx, `SELECT `+last("bot_instructions_version")+`, `+last("bot_routines_entry"),
+		c.id, string(InputSent), HandedEntry, until).Scan(&told.Instructions, &told.RoutineChanges)
+	return told, err
 }
 
 func (c *Chat) EndsAfter(ctx context.Context, after int64) (bool, error) {

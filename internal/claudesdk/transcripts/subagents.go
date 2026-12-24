@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -28,7 +29,8 @@ type SubagentCopyOptions struct {
 	SourceFile string   `json:"sourceFile"`
 	ForkFile   string   `json:"forkFile"`
 	AgentIDs   []string `json:"agentIds"`
-	// CreateFile writes one file of the fork. The copy goes on with the next subagent when it fails.
+	// CreateFile writes one file of the fork, whose folder is there by then. The copy goes on with the next subagent
+	// when it fails.
 	CreateFile func(folder, name, content string) error `json:"-"`
 	Warn       func(message string)                     `json:"-"`
 }
@@ -37,7 +39,9 @@ type SubagentCopyOptions struct {
 // launched, and those that they launched. It reads each transcript whole, and gives each copy its source's time.
 func CopySubagentsForFork(o SubagentCopyOptions) {
 	c := subagentCopy{o: o, from: subagentFolder(o.SourceFile), to: subagentFolder(o.ForkFile), queued: map[string]bool{}, trusted: map[string]bool{}}
-	c.list()
+	if !c.list() {
+		return
+	}
 	c.first()
 	for len(c.queue) > 0 {
 		next := c.queue[0]
@@ -71,16 +75,26 @@ func transcriptName(id string) string { return "agent-" + id + ".jsonl" }
 
 func metaName(id string) string { return "agent-" + id + ".meta.json" }
 
-// list finds the subagents of the source. One whose transcript is gone still has its meta, and comes last.
-func (c *subagentCopy) list() {
+// list finds the subagents of the source, and reports whether the copy goes on, as it does without a folder. Any
+// file named for one stands for a subagent, and one without a transcript comes last.
+func (c *subagentCopy) list() bool {
+	for _, folder := range []string{filepath.Dir(c.from), c.from} {
+		if info, err := os.Lstat(folder); err == nil && !info.IsDir() {
+			return false
+		}
+	}
+	entries, err := os.ReadDir(c.from)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		c.o.Warn("Couldn't list the subagents to copy: " + errorCode(err))
+		return false
+	}
 	written := map[string]time.Time{}
-	entries, _ := os.ReadDir(c.from)
 	for _, e := range entries {
-		id, _ := strings.CutPrefix(e.Name(), "agent-")
-		id, _, _ = strings.Cut(id, ".")
-		if e.Name() != transcriptName(id) && e.Name() != metaName(id) {
+		id, ok := strings.CutPrefix(e.Name(), "agent-")
+		if !ok {
 			continue
 		}
+		id, _, _ = strings.Cut(id, ".")
 		at := written[id]
 		if info, err := e.Info(); err == nil && e.Name() == transcriptName(id) {
 			at = info.ModTime()
@@ -90,6 +104,7 @@ func (c *subagentCopy) list() {
 	c.present = slices.SortedFunc(maps.Keys(written), func(a, b string) int {
 		return cmp.Or(written[b].Compare(written[a]), strings.Compare(transcriptName(a), transcriptName(b)))
 	})
+	return true
 }
 
 func (c *subagentCopy) first() {
@@ -143,7 +158,10 @@ func (c *subagentCopy) copy(s queuedSubagent) {
 
 // write reports whether the fork's files were created, which they are even when giving them their time fails.
 func (c *subagentCopy) write(s queuedSubagent, transcript os.FileInfo, content []byte) (created bool, err error) {
-	metaInfo, metaContent, hadMeta := readSubagentFile(filepath.Join(c.from, metaName(s.id)))
+	if err := makeFolder(c.to); err != nil {
+		return false, err
+	}
+	metaInfo, metaContent, _ := readSubagentFile(filepath.Join(c.from, metaName(s.id)))
 	meta := c.meta(s, metaContent)
 	if meta != "" {
 		if err := c.o.CreateFile(c.to, metaName(s.id), meta); err != nil {
@@ -156,17 +174,38 @@ func (c *subagentCopy) write(s queuedSubagent, transcript os.FileInfo, content [
 	if err := c.keepTime(transcriptName(s.id), transcript); err != nil {
 		return true, err
 	}
-	if meta == "" || !hadMeta {
+	if meta == "" || metaInfo == nil {
 		return true, nil
 	}
 	return true, c.keepTime(metaName(s.id), metaInfo)
 }
 
-// keepTime gives a copy its source's time, as the order of a later fork's subagents follows it.
-func (c *subagentCopy) keepTime(name string, source os.FileInfo) error {
-	return os.Chtimes(filepath.Join(c.to, name), time.Time{}, source.ModTime().Round(time.Millisecond))
+// makeFolder fails with the codes of Node's recursive mkdir, since a warning names them.
+func makeFolder(path string) error {
+	err := os.MkdirAll(path, 0o700)
+	if !errors.Is(err, syscall.ENOTDIR) && !errors.Is(err, syscall.EEXIST) {
+		return err
+	}
+	if _, err := os.Lstat(path); errors.Is(err, syscall.ELOOP) {
+		return err
+	} else if err != nil {
+		return syscall.ENOTDIR
+	}
+	if _, err := os.Stat(path); err != nil {
+		return err
+	}
+	return syscall.EEXIST
 }
 
+// keepTime gives a copy its source's time, as the order of a later fork's subagents follows it. Where the copy is a
+// link, the file it points to keeps its own.
+func (c *subagentCopy) keepTime(name string, source os.FileInfo) error {
+	accessed := unix.NsecToTimeval(time.Now().UnixNano())
+	modified := unix.NsecToTimeval(source.ModTime().Round(time.Millisecond).UnixNano())
+	return unix.Lutimes(filepath.Join(c.to, name), []unix.Timeval{accessed, modified})
+}
+
+// readSubagentFile returns what it knows of a file that it cannot read.
 func readSubagentFile(path string) (os.FileInfo, []byte, bool) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSubagentTranscript {
@@ -254,7 +293,7 @@ func stoppedMeta(f fields, finished, builtIn bool) fields {
 }
 
 func launchedIn(path string) ([]string, error) {
-	f, err := os.Open(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, err
 	}

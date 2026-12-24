@@ -26,6 +26,7 @@ use serde_json::Value;
 use super::composer_md::Chip;
 use super::{Tiles, composer_md, files};
 use crate::State;
+use crate::draft_keeping::Kept;
 use crate::markdown::images;
 use crate::requests::{Answer, Failure, Refused};
 use crate::settings::route::ChipWords;
@@ -93,7 +94,7 @@ pub(super) struct Message {
     after_turn: bool,
 }
 
-pub(super) struct Talk {
+pub(crate) struct Talk {
     pub(super) draft: TextEdit,
     /// Every picture pasted since the last send. The chips in `draft` say which of them go.
     pub(super) pictures: Vec<Attached>,
@@ -111,7 +112,7 @@ pub(super) struct Talk {
     pub(super) history_nav: Option<HistoryNav>,
     slash_index: usize,
     caret_after_typing: Option<usize>,
-    pub(super) keeping: super::drafts::Keeping,
+    pub(super) keeping: crate::draft_keeping::Keeping,
 }
 
 impl Default for Talk {
@@ -133,7 +134,7 @@ impl Default for Talk {
             history_nav: None,
             slash_index: 0,
             caret_after_typing: None,
-            keeping: super::drafts::Keeping::default(),
+            keeping: crate::draft_keeping::Keeping::default(),
         }
     }
 }

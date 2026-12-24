@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "2a6d2068b0db";
+pub const PROTOCOL_VERSION: &str = "1d6d5be33655";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -410,6 +410,13 @@ pub struct AnalyticsOutboxRow {
     pub record: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AnnotationsDraft {
+    #[serde(deserialize_with = "null_as_default")]
+    pub marks: Vec<SessionAnnotation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AppPerformance {
     pub cpu_ms: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -738,10 +745,6 @@ pub struct Ask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub draft: Option<AskDraft>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub draft_files: Option<Vec<AskDraftFile>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub id: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -1013,72 +1016,8 @@ pub struct AskDraft {
     pub answers: Vec<AskAnswer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<String>>,
-    pub generation: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct AskDraftFile {
-    pub attachment: Attachment,
-    pub ready: bool,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AskDraftSaveMessage {
-    pub ask_id: String,
-    pub cmd: String,
-    pub draft: AskDraft,
-    pub request_id: String,
-}
-
-impl Default for AskDraftSaveMessage {
-    fn default() -> Self {
-        Self {
-            ask_id: Default::default(),
-            cmd: "ask_draft_save".to_string(),
-            draft: Default::default(),
-            request_id: Default::default(),
-        }
-    }
-}
-
-impl AskDraftSaveMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AskDraftSaveResultMessage {
-    pub ask_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    pub generation: i64,
-    pub request_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stale: Option<bool>,
-    pub success: bool,
-}
-
-impl Default for AskDraftSaveResultMessage {
-    fn default() -> Self {
-        Self {
-            ask_id: Default::default(),
-            error: Default::default(),
-            event: "ask_draft_save_result".to_string(),
-            generation: Default::default(),
-            request_id: Default::default(),
-            stale: Default::default(),
-            success: Default::default(),
-        }
-    }
-}
-
-impl AskDraftSaveResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskFollowUpMessage {
@@ -3018,6 +2957,8 @@ pub struct BrowseDirectoryMessage {
     pub host: Option<String>,
     pub input_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
@@ -3028,6 +2969,7 @@ impl Default for BrowseDirectoryMessage {
             extensions: Default::default(),
             host: Default::default(),
             input_path: Default::default(),
+            profile_id: Default::default(),
             request_id: Default::default(),
         }
     }
@@ -3051,6 +2993,8 @@ pub struct BrowseDirectoryResultMessage {
     pub home_path: Option<String>,
     pub input_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub success: bool,
 }
@@ -3064,6 +3008,7 @@ impl Default for BrowseDirectoryResultMessage {
             event: "browse_directory_result".to_string(),
             home_path: Default::default(),
             input_path: Default::default(),
+            refused: Default::default(),
             request_id: Default::default(),
             success: Default::default(),
         }
@@ -9302,9 +9247,20 @@ pub struct DocumentSort {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Draft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotations: Option<AnnotationsDraft>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<AskDraft>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat: Option<ChatDraft>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<DraftFile>>,
     pub generation: i64,
     pub owner: DraftOwner,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DraftFile {
+    pub attachment: Attachment,
+    pub ready: bool,
 }
 pub type DraftKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12067,6 +12023,8 @@ pub struct InboxRingRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub captures: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_turn: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notice: Option<SupervisorNotice>,
     pub notified: bool,
     pub profile_id: String,
@@ -12306,6 +12264,8 @@ pub struct InspectPathMessage {
     pub host: Option<String>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
@@ -12315,6 +12275,7 @@ impl Default for InspectPathMessage {
             cmd: "inspect_path".to_string(),
             host: Default::default(),
             path: Default::default(),
+            profile_id: Default::default(),
             request_id: Default::default(),
         }
     }
@@ -12334,6 +12295,8 @@ pub struct InspectPathResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inspection: Option<PathInspection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub success: bool,
 }
@@ -12344,6 +12307,7 @@ impl Default for InspectPathResultMessage {
             error: Default::default(),
             event: "inspect_path_result".to_string(),
             inspection: Default::default(),
+            refused: Default::default(),
             request_id: Default::default(),
             success: Default::default(),
         }
@@ -21237,184 +21201,6 @@ pub struct SessionAnnotation {
     pub quick_label_id: Option<String>,
     pub quote: String,
     pub start: i64,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SessionAnnotationsClearMessage {
-    pub cmd: String,
-    pub generation: i64,
-    pub request_id: String,
-    pub session_id: SessionID,
-}
-
-impl Default for SessionAnnotationsClearMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "session_annotations_clear".to_string(),
-            generation: Default::default(),
-            request_id: Default::default(),
-            session_id: Default::default(),
-        }
-    }
-}
-
-impl SessionAnnotationsClearMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SessionAnnotationsClearResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    pub generation: i64,
-    pub request_id: String,
-    pub session_id: SessionID,
-    pub success: bool,
-}
-
-impl Default for SessionAnnotationsClearResultMessage {
-    fn default() -> Self {
-        Self {
-            error: Default::default(),
-            event: "session_annotations_clear_result".to_string(),
-            generation: Default::default(),
-            request_id: Default::default(),
-            session_id: Default::default(),
-            success: Default::default(),
-        }
-    }
-}
-
-impl SessionAnnotationsClearResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SessionAnnotationsGetMessage {
-    pub cmd: String,
-    pub request_id: String,
-    pub session_id: SessionID,
-}
-
-impl Default for SessionAnnotationsGetMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "session_annotations_get".to_string(),
-            request_id: Default::default(),
-            session_id: Default::default(),
-        }
-    }
-}
-
-impl SessionAnnotationsGetMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SessionAnnotationsGetResultMessage {
-    #[serde(deserialize_with = "null_as_default")]
-    pub annotations: Vec<SessionAnnotation>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    pub generation: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-    pub request_id: String,
-    pub session_id: SessionID,
-    pub success: bool,
-}
-
-impl Default for SessionAnnotationsGetResultMessage {
-    fn default() -> Self {
-        Self {
-            annotations: Default::default(),
-            error: Default::default(),
-            event: "session_annotations_get_result".to_string(),
-            generation: Default::default(),
-            note: Default::default(),
-            request_id: Default::default(),
-            session_id: Default::default(),
-            success: Default::default(),
-        }
-    }
-}
-
-impl SessionAnnotationsGetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SessionAnnotationsSaveMessage {
-    #[serde(deserialize_with = "null_as_default")]
-    pub annotations: Vec<SessionAnnotation>,
-    pub cmd: String,
-    pub generation: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-    pub request_id: String,
-    pub session_id: SessionID,
-}
-
-impl Default for SessionAnnotationsSaveMessage {
-    fn default() -> Self {
-        Self {
-            annotations: Default::default(),
-            cmd: "session_annotations_save".to_string(),
-            generation: Default::default(),
-            note: Default::default(),
-            request_id: Default::default(),
-            session_id: Default::default(),
-        }
-    }
-}
-
-impl SessionAnnotationsSaveMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SessionAnnotationsSaveResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    pub generation: i64,
-    pub request_id: String,
-    pub session_id: SessionID,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stale: Option<bool>,
-    pub success: bool,
-}
-
-impl Default for SessionAnnotationsSaveResultMessage {
-    fn default() -> Self {
-        Self {
-            error: Default::default(),
-            event: "session_annotations_save_result".to_string(),
-            generation: Default::default(),
-            request_id: Default::default(),
-            session_id: Default::default(),
-            stale: Default::default(),
-            success: Default::default(),
-        }
-    }
-}
-
-impl SessionAnnotationsSaveResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionAnnotationsSubmitMessage {

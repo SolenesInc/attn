@@ -71,7 +71,6 @@ CREATE TABLE artifact_versions ( artifact_id TEXT NOT NULL REFERENCES artifacts(
 CREATE TABLE artifacts ( id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, owner_seed_id TEXT, owner_session_id TEXT, name TEXT NOT NULL, created_at_ms INTEGER NOT NULL, withdrawn_at_ms INTEGER, CHECK ((owner_seed_id IS NULL) != (owner_session_id IS NULL)) );
 CREATE TABLE ask_amendments ( ask_id TEXT NOT NULL, seq INTEGER NOT NULL, markdown TEXT NOT NULL, amended_at TEXT NOT NULL, PRIMARY KEY (ask_id, seq) );
 CREATE TABLE ask_command_runs ( ask_id TEXT NOT NULL, command INTEGER NOT NULL, run INTEGER NOT NULL, session_id TEXT NOT NULL, host TEXT NOT NULL, state TEXT NOT NULL, exit_code INTEGER, duration_ms INTEGER, why TEXT NOT NULL DEFAULT '', started_at TEXT NOT NULL, PRIMARY KEY (ask_id, command, run) );
-CREATE TABLE ask_drafts ( ask_id TEXT NOT NULL PRIMARY KEY, generation INTEGER NOT NULL, draft TEXT NOT NULL, updated_at TEXT NOT NULL );
 CREATE TABLE ask_references ( ask_id TEXT NOT NULL, amendment INTEGER NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, host TEXT NOT NULL, path TEXT NOT NULL, line INTEGER NOT NULL, PRIMARY KEY (ask_id, amendment, seq) );
 CREATE TABLE asks ( id TEXT PRIMARY KEY, session_id TEXT NOT NULL, address TEXT NOT NULL, subject TEXT NOT NULL, markdown TEXT NOT NULL, base_dir TEXT NOT NULL, created_at TEXT NOT NULL , answered_at TEXT NOT NULL DEFAULT '', answers TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', default_due_at TEXT NOT NULL DEFAULT '', re_ask_id TEXT NOT NULL DEFAULT '', re_subject TEXT NOT NULL DEFAULT '', re_answer TEXT NOT NULL DEFAULT '', re_answered_at TEXT NOT NULL DEFAULT '', host TEXT NOT NULL DEFAULT '', cwd TEXT NOT NULL DEFAULT '', dismissed INTEGER NOT NULL DEFAULT 0, put_away INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE attachments ( attachment_id TEXT NOT NULL PRIMARY KEY, profile_id TEXT NOT NULL, owner_kind TEXT NOT NULL, owner_id TEXT NOT NULL, name TEXT NOT NULL, media_type TEXT NOT NULL DEFAULT '', byte_count INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0 );
@@ -145,7 +144,6 @@ CREATE TABLE schema_migrations ( version INTEGER PRIMARY KEY, applied_at TEXT NO
 CREATE TABLE secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE seed_waits ( seed_id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, tender TEXT NOT NULL, note TEXT NOT NULL, deadline INTEGER NOT NULL, conditions TEXT NOT NULL DEFAULT '[]', set_at TEXT NOT NULL, set_by TEXT NOT NULL, ended TEXT NOT NULL DEFAULT '' , resume_blocked_reason TEXT NOT NULL DEFAULT '');
 CREATE TABLE sent_phone_pushes ( id TEXT NOT NULL, profile_id TEXT NOT NULL, session_id TEXT NOT NULL, phone_id TEXT NOT NULL, sent_at_ms INTEGER NOT NULL, inline_reply INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (id, profile_id, phone_id) );
-CREATE TABLE session_annotation_drafts ( session_id TEXT PRIMARY KEY, annotations_json TEXT NOT NULL, generation INTEGER NOT NULL, tombstone_generation INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL , note TEXT NOT NULL DEFAULT '');
 CREATE TABLE session_exit_screens ( session_id TEXT PRIMARY KEY, text TEXT NOT NULL DEFAULT '', cols INTEGER NOT NULL DEFAULT 0, rows INTEGER NOT NULL DEFAULT 0, exit_code INTEGER NOT NULL DEFAULT 0, exit_signal TEXT NOT NULL DEFAULT '', exited_at TEXT NOT NULL );
 CREATE TABLE session_focus (session_id TEXT PRIMARY KEY, focused_at TEXT NOT NULL);
 CREATE TABLE session_launches ( session_id TEXT PRIMARY KEY, request TEXT NOT NULL, steps TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL );
@@ -166,11 +164,12 @@ CREATE TABLE update_runs ( id TEXT PRIMARY KEY, target_build TEXT NOT NULL DEFAU
 CREATE TABLE vents ( id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, session_id TEXT NOT NULL, turn TEXT NOT NULL, text TEXT NOT NULL, context TEXT NOT NULL, created_at TEXT NOT NULL, withdrawn_at TEXT, dismissed_at TEXT , planted_seed_id TEXT, outbox_seq INTEGER, sent_at TEXT, kind TEXT NOT NULL DEFAULT 'attn');
 CREATE TRIGGER ask_amendments_die_with_their_ask AFTER DELETE ON asks BEGIN DELETE FROM ask_amendments WHERE ask_id = OLD.id; END;
 CREATE TRIGGER ask_command_runs_die_with_their_ask AFTER DELETE ON asks BEGIN DELETE FROM ask_command_runs WHERE ask_id = OLD.id; END;
-CREATE TRIGGER ask_drafts_die_with_their_ask AFTER DELETE ON asks BEGIN DELETE FROM ask_drafts WHERE ask_id = OLD.id; END;
+CREATE TRIGGER ask_drafts_die_with_their_ask AFTER DELETE ON asks BEGIN DELETE FROM drafts WHERE kind = 'ask' AND id = OLD.id; END;
+CREATE TRIGGER ask_drafts_end_with_the_answer AFTER UPDATE OF answered_at ON asks WHEN NEW.answered_at != '' BEGIN DELETE FROM drafts WHERE kind = 'ask' AND id = NEW.id; END;
 CREATE TRIGGER ask_files_die_with_their_ask AFTER DELETE ON asks BEGIN UPDATE attachments SET state = 'discarded' WHERE owner_kind = 'ask' AND owner_id = OLD.id AND state IN ('staged', 'ready'); END;
 CREATE TRIGGER ask_references_die_with_their_ask AFTER DELETE ON asks BEGIN DELETE FROM ask_references WHERE ask_id = OLD.id; END;
-CREATE TRIGGER chat_drafts_die_with_their_chat AFTER DELETE ON sessions BEGIN DELETE FROM drafts WHERE kind = 'chat' AND id = OLD.id; END;
 CREATE TRIGGER chat_drafts_end_with_their_chat AFTER UPDATE OF closed_at ON sessions WHEN NEW.closed_at != '' BEGIN DELETE FROM drafts WHERE kind = 'chat' AND id = NEW.id; END;
+CREATE TRIGGER drafts_die_with_their_session AFTER DELETE ON sessions BEGIN DELETE FROM drafts WHERE kind IN ('chat', 'annotations') AND id = OLD.id; END;
 CREATE TRIGGER launch_automation_deleted AFTER UPDATE OF deleted_at ON automation_definitions WHEN NEW.deleted_at != '' BEGIN DELETE FROM launch_desktops WHERE kind = 'automation' AND item_id = NEW.id; END;
 CREATE TRIGGER launch_review_crew_insert AFTER INSERT ON crew_members BEGIN UPDATE profile_migration SET revision = revision + 1 WHERE phase = 'launch_required'; END;
 CREATE TRIGGER launch_review_crew_update AFTER UPDATE ON crew_members WHEN OLD.profile_id != NEW.profile_id OR OLD.name != NEW.name BEGIN UPDATE profile_migration SET revision = revision + 1 WHERE phase = 'launch_required'; END;

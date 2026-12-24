@@ -701,12 +701,55 @@ fn recents_from_an_earlier_opening_are_not_highlighted_and_a_bare_enter_starts_n
 }
 
 #[test]
+fn a_typed_folder_that_may_not_be_browsed_says_why_and_starts_nothing() {
+    let mut world = open("main_repo");
+    let refusal = "/theirs is in another profile's Notebook";
+    world.daemon.on("browse_directory", move |_| {
+        message(BrowseDirectoryResultMessage {
+            success: false,
+            error: Some(refusal.into()),
+            refused: Some(true),
+            ..BrowseDirectoryResultMessage::new()
+        })
+    });
+    world.daemon.on("inspect_path", move |_| {
+        message(InspectPathResultMessage {
+            success: false,
+            error: Some(refusal.into()),
+            refused: Some(true),
+            ..InspectPathResultMessage::new()
+        })
+    });
+    type_path(&mut world, "new-session", "/theirs/");
+    assert!(
+        world
+            .screen()
+            .to_string()
+            .contains("/theirs is in another profile's Notebook")
+    );
+
+    press(&mut world, Key::Enter);
+    assert_eq!(alert(&world).as_deref(), Some(refusal));
+    assert!(launched(&world).is_empty());
+    rest(&mut world);
+}
+
+#[test]
 fn a_typed_folder_that_is_missing_is_reported_without_starting() {
     let mut world = open("main_repo");
+    let raw = "open /missing: no such file or directory";
+    world.daemon.on("browse_directory", move |_| {
+        message(BrowseDirectoryResultMessage {
+            success: false,
+            error: Some(raw.into()),
+            ..BrowseDirectoryResultMessage::new()
+        })
+    });
     world.daemon.on("inspect_path", |r| {
         inspected(r["path"].as_str().unwrap(), false)
     });
-    type_path(&mut world, "new-session", "/missing");
+    type_path(&mut world, "new-session", "/missing/");
+    assert!(!world.screen().to_string().contains(raw));
 
     press(&mut world, Key::Enter);
 
@@ -714,7 +757,7 @@ fn a_typed_folder_that_is_missing_is_reported_without_starting() {
         alert(&world).as_deref(),
         Some("Directory not found: /missing")
     );
-    assert_eq!(field(&world, "new-session"), "/missing");
+    assert_eq!(field(&world, "new-session"), "/missing/");
     assert!(launched(&world).is_empty());
     rest(&mut world);
 }

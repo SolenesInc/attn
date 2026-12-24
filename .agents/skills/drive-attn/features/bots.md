@@ -17,7 +17,7 @@ commands.
 - `bot-page`: the bot's page beside its chat.
 - `routine-edit`: make, list, read, change, remove or revert a bot's routine, on a cron or once at a set time. It runs on the home's clock unless it names a time zone.
 - `routine-page`: the page's Routines tab lists a bot's routines with their state, schedule and switch, and makes, changes, runs and removes them. A routine that was removed, or whose one time has passed, leaves the list.
-- `routine-change`: each change of a routine is a change card in the bot chat. Revert undoes the newest one, and on a removal brings the routine back.
+- `routine-change`: each change of a routine is a change card in the bot chat. Revert undoes the newest one, and on a removal brings the routine back. After a change that the bot did not make, its next prompt starts with a note of the lines removed and added, which the chat does not show.
 - `routine-failed`: a run that could not finish places one line in the bot chat with why and **Open run**. The bot's row reads unread and the phone rings, unless the user has the chat in front.
 - `routine-run`: when a routine is due, or on `routine run`, the bot runs its prompt in the routine chat, with the newest part of the bot chat and the lines that anyone but the bot removed from the routine or added since the last run. Its answer reaches the bot chat as a note, `NO_REPLY` hands over nothing, and `routine show` reads how each run ended.
 - `routine-hidden`: a routine chat is in no sidebar, queue, Sessions screen or phone list, and its turn never opens.
@@ -45,7 +45,7 @@ Needs `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
 - `attn bot ls|show|new|set|revert|remove` and the `bot_*` script functions (`internal/catalog/content/bot.yaml`).
 - `attn routine ls|show|new|set|remove|run|revert` and the `routine_*` script functions (`internal/catalog/content/routine.yaml`), each with `--bot <bot>`, which the bot's own agent leaves out.
 - `bot: <id>` in an automation's definition, beside `member` and `launch`; `attn automation list` shows routines with their bot ([automations.md](automations.md)).
-- Prompts: the text every bot reads, with what a note from attn is and when to make a routine (`internal/prompts/content/session/bot-tools.md`), a run's prompt (`internal/prompts/content/automation/routine-run.md`), what it says of a changed routine (`routine-changed.md`, `routine-reverted.md` and the `change-*.md` files beside it), the note with its result (`internal/prompts/content/automation/routine-result.md`) and the inbox note (`internal/prompts/content/session/inbox-note.md`).
+- Prompts: the text every bot reads, with what a note from attn is and when to make a routine (`internal/prompts/content/session/bot-tools.md`), a run's prompt (`internal/prompts/content/automation/routine-run.md`), what it says of a changed routine (`routine-changed.md`, `routine-reverted.md` and the `change-*.md` files beside it, and `routine-note.md` for the bot chat), the note with its result (`internal/prompts/content/automation/routine-result.md`) and the inbox note (`internal/prompts/content/session/inbox-note.md`).
 
 ### Triggers
 
