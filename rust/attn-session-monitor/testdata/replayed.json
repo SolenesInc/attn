@@ -1,4 +1,87 @@
 {
+ "a text while the harness starts, which no recording holds": {
+  "1": [
+   {
+    "auto settle": [
+     "",
+     false,
+     false
+    ],
+    "awaiting": false,
+    "background": 0,
+    "branch": "",
+    "broadcast": false,
+    "cause": "",
+    "completion": 0,
+    "conversation": "640995cf-73c3-4aee-8fb2-f57f730410ac",
+    "cost": {},
+    "cost known": false,
+    "judged": "",
+    "live": true,
+    "notification": [
+     false,
+     false
+    ],
+    "overtime": "",
+    "pending": "",
+    "prompt owed": false,
+    "quiet": true,
+    "reason": "",
+    "request": "@0",
+    "run": 0,
+    "seen": "@0",
+    "silent": false,
+    "since": "@0",
+    "state": "launching",
+    "titles": [
+     "",
+     ""
+    ],
+    "touch": false,
+    "turn": {
+     "agent": "",
+     "capture": "",
+     "opened": "",
+     "requested": "",
+     "settled": "",
+     "settled by": "",
+     "snoozed until": ""
+    },
+    "user run": false,
+    "user stop": false
+   },
+   {
+    "awaiting": true,
+    "judged": "@0",
+    "prompt owed": true
+   }
+  ],
+  "input": [
+   {
+    "error": "session input waits for the harness to start",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   }
+  ],
+  "saves of 724e588f-0bcd-4dc9-9d65-ba076d1ffedb": [
+   {
+    "state": [
+     "launching",
+     "launching"
+    ]
+   },
+   {
+    "state": [
+     "launching",
+     "launching"
+    ]
+   }
+  ],
+  "watchers": [
+   "0 0 0 0 0 0 0 0 0 0"
+  ]
+ },
  "daemon 1": {
   "1": [
    {
@@ -126,6 +209,22 @@
     },
     "user run": false,
     "user stop": false
+   }
+  ],
+  "input": [
+   [
+    "4a6c7e63-64d5-42a9-9279-55e04acfc643",
+    "\u001b[200~Leave the staging database alone; I am resetting it myself tonight.\u001b[201~"
+   ],
+   [
+    "4a6c7e63-64d5-42a9-9279-55e04acfc643",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
    }
   ],
   "saves of cbf0850c-ce72-4e26-a861-411d2add5b4a": [
@@ -281,6 +380,22 @@
    },
    {
     "state": "working"
+   }
+  ],
+  "input": [
+   [
+    "",
+    "\u001b[200~and now?\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
    }
   ],
   "saves of 9773b0aa-fdb1-4cba-9747-f05928deee54": [
@@ -599,6 +714,22 @@
     "tokens": {}
    }
   ],
+  "input": [
+   [
+    "",
+    "\u001b[200~start the server\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
+   }
+  ],
   "saves of 0b2e8973-e5bb-4f84-a1be-290f732b6ca9": [
    {
     "state": [
@@ -822,6 +953,22 @@
    },
    {
     "reason": "background_parked"
+   }
+  ],
+  "input": [
+   [
+    "",
+    "\u001b[200~start the checks\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
    }
   ],
   "saves of 5c52a732-cb75-4a2a-932b-64d5075cc9c0": [
@@ -1074,6 +1221,22 @@
     "reason": "",
     "since": "@1",
     "state": "idle"
+   }
+  ],
+  "input": [
+   [
+    "",
+    "\u001b[200~hello\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
    }
   ],
   "saves of 4cf2cc36-6718-4f66-baac-651dd6794d1f": [
@@ -1477,6 +1640,22 @@
     "user stop": true
    }
   ],
+  "input": [
+   [
+    "",
+    "\u001b[200~and now?\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
+   }
+  ],
   "saves of 9a3a68d7-76c5-4e1a-beb0-c9a61127ce67": [
    {
     "state": [
@@ -1694,6 +1873,14 @@
    },
    {
     "state": "idle"
+   }
+  ],
+  "input": [
+   {
+    "error": "the session has no link that compacts its conversation",
+    "held": false,
+    "stage": 2,
+    "uncertain": false
    }
   ],
   "saves of 5bfbf999-6cb9-4171-8670-047fdf30074a": [
@@ -2786,6 +2973,20 @@
     "reason": "at_prompt"
    }
   ],
+  "input": [
+   [
+    "f13a8c6c-360a-4925-aceb-bb59a9b15499",
+    "add a discount field\r"
+   ],
+   [
+    "f13a8c6c-360a-4925-aceb-bb59a9b15499",
+    "/clear\r"
+   ],
+   [
+    "f13a8c6c-360a-4925-aceb-bb59a9b15499",
+    "now the tests\r"
+   ]
+  ],
   "saves of 142b85f5-394c-42bb-9ac2-017932128a34": [
    {
     "cost": {},
@@ -3412,6 +3613,28 @@
      "settled by": "",
      "snoozed until": ""
     }
+   }
+  ],
+  "input": [
+   {
+    "error": "the target takes input only through its terminal, and attn never types a steer or an interrupt, since typed text reads as the user",
+    "held": false,
+    "stage": 2,
+    "uncertain": false
+   },
+   [
+    "52c4cd38-e71f-43d6-8602-01c5b906e7b9",
+    "\u001b[200~📬 You have unread items in your attn inbox. Run attn agent inbox to read them.\u001b[201~"
+   ],
+   [
+    "52c4cd38-e71f-43d6-8602-01c5b906e7b9",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
    }
   ],
   "saves of 05fd6965-c23c-4c1a-b913-4fb4a67d1720": [
@@ -4574,6 +4797,34 @@
     }
    }
   ],
+  "input": [
+   [
+    "4e89c440-8889-47a0-baa1-5a4827a83dde",
+    "find the flaky checkout test\r"
+   ],
+   [
+    "4e89c440-8889-47a0-baa1-5a4827a83dde",
+    "/new\r"
+   ],
+   [
+    "4e89c440-8889-47a0-baa1-5a4827a83dde",
+    "inspect a second task\r"
+   ],
+   [
+    "",
+    "\u001b[200~Feedback on your last message.\n\n## 1. 🔍 Verify this\n\n> the parser already handles this\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
+   }
+  ],
   "saves of 3628afe9-e0bf-455c-bf6f-b475fdb42e6c": [
    {
     "state": [
@@ -5428,6 +5679,52 @@
     "state": "idle",
     "user stop": true
    }
+  ],
+  "input": [
+   [
+    "26d3accc-c789-4baa-afd9-3b114a28ceda",
+    "prompt asks rm -rf build|npm publish\r"
+   ],
+   [
+    "26d3accc-c789-4baa-afd9-3b114a28ceda",
+    "approve\r"
+   ],
+   [
+    "26d3accc-c789-4baa-afd9-3b114a28ceda",
+    "approve\r"
+   ],
+   [
+    "26d3accc-c789-4baa-afd9-3b114a28ceda",
+    "prompt hold\r"
+   ],
+   {
+    "error": "the target takes input only through its terminal, and attn never types a steer or an interrupt, since typed text reads as the user",
+    "held": false,
+    "stage": 2,
+    "uncertain": false
+   },
+   [
+    "26d3accc-c789-4baa-afd9-3b114a28ceda",
+    "release\r"
+   ],
+   [
+    "26d3accc-c789-4baa-afd9-3b114a28ceda",
+    "prompt hold\r"
+   ],
+   {
+    "error": "the target takes input only through its terminal, and attn never types a steer or an interrupt, since typed text reads as the user",
+    "held": false,
+    "stage": 2,
+    "uncertain": false
+   },
+   [
+    "26d3accc-c789-4baa-afd9-3b114a28ceda",
+    "prompt fail\r"
+   ],
+   [
+    "26d3accc-c789-4baa-afd9-3b114a28ceda",
+    "prompt ask deploy to production\r"
+   ]
   ],
   "saves of af105ebc-f4f7-4d03-9f96-415278ad6f11": [
    {
@@ -6811,6 +7108,64 @@
     "user stop": true
    }
   ],
+  "input": [
+   [
+    "a111247e-e325-44c9-b447-ebd47f4f5a5a",
+    "prompt run echo call-1 $(\"$ATTN_WRAPPER_PATH\" presence --session-id)\r"
+   ],
+   [
+    "a111247e-e325-44c9-b447-ebd47f4f5a5a",
+    "prompt mcp attn_record {\"script\":\"console.log('call-2 ' + presence().session_id)\"}\r"
+   ],
+   [
+    "ff84e9b2-f260-4d73-9ccc-5f6fa2a9f008",
+    "prompt run echo call-3 $(\"$ATTN_WRAPPER_PATH\" presence --session-id)\r"
+   ],
+   [
+    "ff84e9b2-f260-4d73-9ccc-5f6fa2a9f008",
+    "prompt mcp attn_record {\"script\":\"console.log('call-4 ' + presence().session_id)\"}\r"
+   ],
+   [
+    "ff84e9b2-f260-4d73-9ccc-5f6fa2a9f008",
+    "open ses_attne37245f07cbc4f5c505383\r"
+   ],
+   [
+    "ff84e9b2-f260-4d73-9ccc-5f6fa2a9f008",
+    "prompt run echo call-5 $(\"$ATTN_WRAPPER_PATH\" presence --session-id)\r"
+   ],
+   [
+    "ff84e9b2-f260-4d73-9ccc-5f6fa2a9f008",
+    "prompt mcp attn_record {\"script\":\"console.log('call-6 ' + presence().session_id)\"}\r"
+   ],
+   [
+    "ff84e9b2-f260-4d73-9ccc-5f6fa2a9f008",
+    "prompt ask npm publish\r"
+   ],
+   [
+    "ff84e9b2-f260-4d73-9ccc-5f6fa2a9f008",
+    "approve\r"
+   ],
+   [
+    "a111247e-e325-44c9-b447-ebd47f4f5a5a",
+    "prompt child run echo call-7 $(\"$ATTN_WRAPPER_PATH\" presence --session-id)\r"
+   ],
+   [
+    "a111247e-e325-44c9-b447-ebd47f4f5a5a",
+    "prompt child mcp attn_record {\"script\":\"console.log('call-8 ' + presence().session_id)\"}\r"
+   ],
+   [
+    "a111247e-e325-44c9-b447-ebd47f4f5a5a",
+    "fork\r"
+   ],
+   [
+    "a111247e-e325-44c9-b447-ebd47f4f5a5a",
+    "prompt run echo call-9 $(\"$ATTN_WRAPPER_PATH\" presence --session-id)\r"
+   ],
+   [
+    "a111247e-e325-44c9-b447-ebd47f4f5a5a",
+    "prompt mcp attn_record {\"script\":\"console.log('call-10 ' + presence().session_id)\"}\r"
+   ]
+  ],
   "saves of 41228e57-75a4-4992-8e33-504ef0550db3": [
    {
     "cost": {},
@@ -7893,7 +8248,7 @@
    },
    {
     "auto settle": [
-     "later",
+     "later+15s",
      false,
      false
     ]
@@ -7950,11 +8305,21 @@
    },
    {
     "auto settle": [
-     "later",
+     "later+15s",
      false,
      false
     ]
    }
+  ],
+  "input": [
+   [
+    "cd7817af-5b48-4fcf-98b2-e939325bd208",
+    "fix the flaky test\r"
+   ],
+   [
+    "cd7817af-5b48-4fcf-98b2-e939325bd208",
+    "now the other one\r"
+   ]
   ],
   "saves of s1": [
    {
@@ -8226,6 +8591,28 @@
    {
     "reason": "at_prompt",
     "state": "idle"
+   }
+  ],
+  "input": [
+   [
+    "afc72a26-bf49-4704-a335-23bad3207af6",
+    "prompt hold\r"
+   ],
+   {
+    "error": "the session has no link that compacts its conversation",
+    "held": false,
+    "stage": 2,
+    "uncertain": false
+   },
+   [
+    "afc72a26-bf49-4704-a335-23bad3207af6",
+    "release\r"
+   ],
+   {
+    "error": "the session has no link that compacts its conversation",
+    "held": false,
+    "stage": 2,
+    "uncertain": false
    }
   ],
   "saves of 51473128-beca-4e98-bb08-66e012f8e86b": [
@@ -8678,6 +9065,34 @@
       "unclassified_cache_write_tokens": 0
      }
     }
+   }
+  ],
+  "input": [
+   {
+    "error": "session input requires a prompt-ready session, got working",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got working",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   [
+    "81206879-05a2-45fb-b6a4-7d3ebefef311",
+    "\u001b[200~📬 You have unread items in your attn inbox. Read them with `attn_record({script: 'agent_inbox()'})`.\u001b[201~"
+   ],
+   [
+    "81206879-05a2-45fb-b6a4-7d3ebefef311",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
    }
   ],
   "saves of 710f5874-05a6-4c5f-aa51-9f3e3e6b4bc2": [
@@ -9265,6 +9680,22 @@
    {
     "state": "pending_approval",
     "user run": false
+   }
+  ],
+  "input": [
+   [
+    "",
+    "\u001b[200~run git status\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
    }
   ],
   "saves of dd6e76eb-b2ed-4566-bce1-bb679863ea0a": [
@@ -10435,6 +10866,12 @@
     "state": "waiting_input"
    }
   ],
+  "input": [
+   [
+    "2f79e041-2aa9-4962-9d4c-d3f17de70f42",
+    "now in euros\r"
+   ]
+  ],
   "saves of 0a10b667-81f0-4546-8375-e9be6ceb338d": [
    {
     "state": [
@@ -11485,6 +11922,114 @@
       }
      }
     }
+   }
+  ],
+  "input": [
+   {
+    "error": "the session has no link that compacts its conversation",
+    "held": false,
+    "stage": 2,
+    "uncertain": false
+   },
+   {
+    "error": "the session has no link that compacts its conversation",
+    "held": false,
+    "stage": 2,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   [
+    "cdd7b7f0-2a52-4416-ae17-19164e575b5b",
+    "\u001b[200~attn resumed you because the wait on seed s-xjt3cq \"Investigate the tracked task.\" reached its deadline, or something it waits on happened first. The wait ends once you have read what woke you. The us\u001b[201~"
+   ],
+   [
+    "cdd7b7f0-2a52-4416-ae17-19164e575b5b",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   [
+    "f125c704-6fee-43cb-bdcd-fe689ab1ad17",
+    "\u001b[200~attn resumed you because the wait on seed s-xjt3cq \"Investigate the tracked task.\" reached its deadline, or something it waits on happened first. The wait ends once you have read what woke you. The us\u001b[201~"
+   ],
+   [
+    "f125c704-6fee-43cb-bdcd-fe689ab1ad17",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
    }
   ],
   "saves of b27ae281-79a5-404a-a1de-a66d63596f45": [
@@ -12592,6 +13137,20 @@
     "cost known": true
    }
   ],
+  "input": [
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   }
+  ],
   "saves of 8932659e-5742-4514-b3fe-7d1d5ffd360b": [
    {
     "state": [
@@ -12901,6 +13460,54 @@
      "settled by": "",
      "snoozed until": ""
     }
+   }
+  ],
+  "input": [
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   {
+    "error": "session input requires a prompt-ready session, got launching",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
+   },
+   [
+    "ac6f90f7-a0a9-4360-bbb0-4f0d111ca358",
+    "\u001b[200~attn resumed you because the wait on seed s-pk16fq \"Investigate the tracked task.\" reached its deadline, or something it waits on happened first. The wait ends once you have read what woke you. The us\u001b[201~"
+   ],
+   [
+    "ac6f90f7-a0a9-4360-bbb0-4f0d111ca358",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
+   },
+   [
+    "ac6f90f7-a0a9-4360-bbb0-4f0d111ca358",
+    "\u001b[200~🙋 The user answered the ask \"Which store should keep the cache?\" (a-dhte0z).\n\n## 1. Which store should keep the cache?\n\nAnswer: Postgres (the recommended choice)\n\n---\n\nThey have likely moved on and wi\u001b[201~"
+   ],
+   [
+    "ac6f90f7-a0a9-4360-bbb0-4f0d111ca358",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
    }
   ],
   "saves of c7aeaccb-5561-4a8b-84d5-ab4c066ecfc8": [
@@ -14362,6 +14969,12 @@
     "user run": false
    }
   ],
+  "input": [
+   [
+    "6b32f42c-6b4c-45b9-b341-fae28921b374",
+    "run the migration\r"
+   ]
+  ],
   "saves of 65e0afe1-d504-4b9a-94ff-a487f7d9961e": [
    {
     "state": [
@@ -14626,6 +15239,12 @@
     "state": "pending_approval",
     "user run": false
    }
+  ],
+  "input": [
+   [
+    "e0b6015c-351e-48e3-83a2-1ac0a8354303",
+    "run the migration\r"
+   ]
   ],
   "saves of d906205d-5538-40f2-a852-fbcaf0b4a542": [
    {
@@ -14892,6 +15511,12 @@
     "user run": false
    }
   ],
+  "input": [
+   [
+    "eeb369e0-cbc9-42c3-b83e-5fbe2792e8d1",
+    "run the migration\r"
+   ]
+  ],
   "saves of 168ce00e-53d1-42a0-9611-b8dae59a054b": [
    {
     "state": [
@@ -15121,7 +15746,7 @@
    },
    {
     "auto settle": [
-     "later",
+     "later+15s",
      false,
      false
     ]
@@ -15135,7 +15760,7 @@
    },
    {
     "auto settle": [
-     "later",
+     "later+15s",
      false,
      false
     ]
@@ -15149,7 +15774,7 @@
    },
    {
     "auto settle": [
-     "later",
+     "later+15s",
      false,
      false
     ]
@@ -15170,6 +15795,12 @@
      "snoozed until": ""
     }
    }
+  ],
+  "input": [
+   [
+    "5eee4018-f3ad-4bfd-8d56-ddf709784705",
+    "fix the flaky test\r"
+   ]
   ],
   "saves of s1": [
    {
@@ -15634,6 +16265,20 @@
      }
     }
    }
+  ],
+  "input": [
+   [
+    "52cb343b-7215-4f1f-b18c-4f4ead3313d6",
+    "next\r"
+   ],
+   [
+    "52cb343b-7215-4f1f-b18c-4f4ead3313d6",
+    "next\r"
+   ],
+   [
+    "52cb343b-7215-4f1f-b18c-4f4ead3313d6",
+    "next\r"
+   ]
   ],
   "saves of a7b367d8-0a02-4928-9522-39dc60bb0cc1": [
    {
@@ -16928,6 +17573,16 @@
     "user stop": false
    }
   ],
+  "input": [
+   [
+    "9f780e1f-4c7f-48fd-ad2d-14a32429c1ad",
+    "plan the release\r"
+   ],
+   [
+    "a90f32e3-de8e-44e3-938e-c9c58f61560a",
+    "/resume 9f780e1f-4c7f-48fd-ad2d-14a32429c1ad\r"
+   ]
+  ],
   "saves of 17068ed3-4239-4be0-b462-d82c15b5e6e2": [
    {
     "state": [
@@ -17451,6 +18106,20 @@
    {
     "live": false
    }
+  ],
+  "input": [
+   [
+    "59f05b06-abaf-4865-ae62-75892d13f860",
+    "cat\r"
+   ],
+   [
+    "59f05b06-abaf-4865-ae62-75892d13f860",
+    "\u0004"
+   ],
+   [
+    "59f05b06-abaf-4865-ae62-75892d13f860",
+    "exit\r"
+   ]
   ],
   "saves of 9e2a25f0-b239-46aa-9725-cf5bb79fb108": [
    {
@@ -19144,6 +19813,36 @@
     "tokens": {}
    }
   ],
+  "input": [
+   [
+    "",
+    "\u001b[200~Run your routine \"Rent check\" (due Thu 24 Dec 2026 16:45 UTC). The user does not see\nthis conversation.\n\n- Your chat with the user goes on while you run. It works in the same folder and can change\n  t\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
+   },
+   [
+    "",
+    "\u001b[200~<attn-note kind=\"routine\" name=\"Rent check\" at=\"16:45\" session=\"3e87025f-3964-462e-b92e-da2c10666ac8\">\nThe rent is paid.\nSee [rent.md].\n</attn-note>\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
+   }
+  ],
   "saves of 3e87025f-3964-462e-b92e-da2c10666ac8": [
    {
     "state": [
@@ -19565,6 +20264,16 @@
      }
     }
    }
+  ],
+  "input": [
+   [
+    "00a01f35-080d-4ca6-972c-ca2b3378164d",
+    "find the flaky checkout test\r"
+   ],
+   [
+    "00a01f35-080d-4ca6-972c-ca2b3378164d",
+    "lock the tax lookup\r"
+   ]
   ],
   "saves of 0c203b0d-abac-4d9f-8c74-0ca538e06829": [
    {
@@ -20112,6 +20821,12 @@
     "started": "@0",
     "tokens": {}
    }
+  ],
+  "input": [
+   [
+    "7733ac3f-00a3-445d-b1bb-d1ce7ec1854f",
+    "find the flaky checkout test\r"
+   ]
   ],
   "saves of 0be2f64a-0ad1-4aea-83ee-0ad2b9c27c17": [
    {
@@ -20942,6 +21657,22 @@
     "pending": ""
    }
   ],
+  "input": [
+   [
+    "",
+    "\u001b[200~Run your routine \"Rent check\" (due Thu 24 Dec 2026 16:45 UTC). The user does not see\nthis conversation.\n\n- Your chat with the user goes on while you run. It works in the same folder and can change\n  t\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
+   }
+  ],
   "saves of 2a08087f-6772-4088-abe3-79561ebb814c": [
    {
     "state": [
@@ -21297,6 +22028,36 @@
     }
    }
   ],
+  "input": [
+   [
+    "",
+    "\u001b[200~run rm -rf build\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
+   },
+   [
+    "",
+    "\u001b[200~still there?\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
+   }
+  ],
   "saves of 04f3cf48-6ca3-42a4-88de-82dc512dab0f": [
    {
     "state": [
@@ -21612,6 +22373,42 @@
       }
      }
     }
+   }
+  ],
+  "input": [
+   [
+    "",
+    "\u001b[200~ask rm -rf build\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
+   },
+   [
+    "",
+    "\u001b[200~ask git status\u001b[201~"
+   ],
+   [
+    "",
+    "\r"
+   ],
+   {
+    "error": "",
+    "held": false,
+    "stage": 1,
+    "uncertain": false
+   },
+   {
+    "error": "session input blocked by pending approval",
+    "held": false,
+    "stage": 0,
+    "uncertain": false
    }
   ],
   "saves of e8d528ca-2aa3-4d1b-8c94-81e8d13705ea": [

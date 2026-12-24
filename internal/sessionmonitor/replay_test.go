@@ -294,7 +294,28 @@ func (r *replayer) call(method reflect.Value, recorded []any) {
 			args = append(args, arg)
 		}
 	}
-	method.Call(args)
+	for _, answer := range method.Call(args) {
+		if placed, ok := answer.Interface().(Attempt); ok {
+			said := ""
+			if placed.Err != nil {
+				said = placed.Err.Error()
+			}
+			r.typed(map[string]any{"stage": placed.Stage, "error": r.unrooted(said), "held": placed.Held, "uncertain": placed.Uncertain})
+		}
+	}
+}
+
+func (r *replayer) unrooted(text string) string { return strings.ReplaceAll(text, r.root, "$W") }
+
+func (r *replayer) typed(input any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.answers["input"] = append(r.answers["input"], input)
+}
+
+func (r *replayer) Input(_ context.Context, terminal harness.TerminalID, data []byte) error {
+	r.typed([]any{terminal, string(data)})
+	return nil
 }
 
 func nothing(kind reflect.Type) reflect.Value {
@@ -463,7 +484,7 @@ func (r *replayer) step(at time.Time) string {
 		return label
 	}
 	if at.After(now) {
-		return "later"
+		return fmt.Sprintf("later+%ds", int(at.Sub(r.starts[len(r.starts)-1]).Seconds())/5*5)
 	}
 	for k, start := range slices.Backward(r.starts) {
 		if !at.Before(start) {
@@ -648,7 +669,8 @@ func (r *replayer) ReadScreen(_ context.Context, terminal harness.TerminalID) (s
 	return answer[0].(string), recordedError(answer[1])
 }
 
-func (r *replayer) PlaceInput(_ context.Context, terminal harness.TerminalID, _ []byte, _ time.Duration) error {
+func (r *replayer) PlaceInput(_ context.Context, terminal harness.TerminalID, data []byte, _ time.Duration) error {
+	r.typed([]any{terminal, r.unrooted(string(data))})
 	if answer, ok := r.answer("PlaceInput", string(terminal)); ok {
 		return recordedError(answer[0])
 	}

@@ -269,7 +269,14 @@ impl Replayer {
                 }
                 m.set_terminals(text(a(0)), terminals);
             }
-            "Place" => drop(m.place(&ctx, self.delivery(a(0))).await),
+            "Place" => {
+                let placed = m.place(&ctx, self.delivery(a(0))).await;
+                let error = placed.err.map(|err| self.unrooted(&err.to_string()));
+                self.typed(json!({
+                    "stage": placed.stage as u8, "error": error.unwrap_or_default(),
+                    "held": placed.held, "uncertain": placed.uncertain,
+                }));
+            }
             "RecordPTY" => {
                 let seen = pty::Observation {
                     source: text(&a(0)["Source"]),
@@ -480,7 +487,8 @@ impl Replayer {
             return label.clone();
         }
         if at > now {
-            return "later".into();
+            let away = at.duration_since(*told.starts.last().unwrap()).unwrap();
+            return format!("later+{}s", away.as_secs() / 5 * 5);
         }
         let step = told.starts.iter().rposition(|start| at >= *start);
         step.map_or("before".into(), |step| format!("@{step}"))
@@ -791,6 +799,15 @@ impl Replayer {
         told.queued.get_mut(&(kind.to_string(), key))?.pop_front()
     }
 
+    fn unrooted(&self, text: &str) -> String {
+        text.replace(self.root.to_str().unwrap(), "$W")
+    }
+
+    fn typed(&self, input: Value) {
+        let mut told = self.told.lock();
+        told.answers.entry("input".into()).or_default().push(input);
+    }
+
     fn said(&self, monitor: usize, answer: Value) {
         let mut told = self.told.lock();
         let said = told.answers.entry(monitor.to_string()).or_default();
@@ -997,9 +1014,10 @@ impl Host for ReplayedHost {
     fn input<'a>(
         &'a self,
         _ctx: &'a CancelCtx,
-        _terminal: &'a str,
-        _data: &'a [u8],
+        terminal: &'a str,
+        data: &'a [u8],
     ) -> BoxFuture<'a, Result<(), Error>> {
+        self.typed(json!([terminal, String::from_utf8_lossy(data)]));
         Box::pin(async { Ok(()) })
     }
 
@@ -1007,9 +1025,13 @@ impl Host for ReplayedHost {
         &'a self,
         _ctx: &'a CancelCtx,
         terminal: &'a str,
-        _data: &'a [u8],
+        data: &'a [u8],
         _within: Duration,
     ) -> BoxFuture<'a, Result<(), Error>> {
+        self.typed(json!([
+            terminal,
+            self.unrooted(&String::from_utf8_lossy(data))
+        ]));
         Box::pin(async move {
             let answer = self.answer("PlaceInput", terminal);
             answer.map_or(Ok(()), |answer| failure(&answer[0]))

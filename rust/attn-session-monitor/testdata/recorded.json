@@ -4071,5 +4071,17 @@
   {"op":"SetTerminals","m":1,"a":["c252ea5f-f5e8-4c32-b227-be83189c05cb",[]]},
   {"op":"Forget","m":1},
   {"op":"Registry.DropPendingConversations","a":["codex-server-e5cc5166"]}
+ ]},
+ {"name": "a text while the harness starts, which no recording holds", "lines": [
+  {"op":"Registry.Reuse","a":[null,{"Conversation":"640995cf-73c3-4aee-8fb2-f57f730410ac","Launch":{"Agent":"claude","Conversation":{"NativeID":"640995cf-73c3-4aee-8fb2-f57f730410ac"},"Cost":{},"Directory":"$W/work/api","Known":true,"LastSeen":"now","Lifetime":"terminal","Profile":"profile-97631410-49e6-434a-8747-80a52ccfa37a","StartedAt":"now","State":"launching","StateSince":"now","StateUpdated":"now"},"Policy":{"AutoSettle":{"Arm":30000,"Countdown":15000},"Signals":{"ForkStart":"fork","Heartbeat":20000,"ReportsBackgroundTasks":true,"ReportsSteps":true,"ReportsTools":true,"StopsClassified":true,"StopsReadable":true,"Titles":"claude-titles","TurnStarts":1}},"Session":"724e588f-0bcd-4dc9-9d65-ba076d1ffedb","Terminal":"640995cf-73c3-4aee-8fb2-f57f730410ac"}]},
+  {"op":"Registry.Start","a":[null,{"Conversation":"640995cf-73c3-4aee-8fb2-f57f730410ac","Launch":{"Agent":"claude","Conversation":{"NativeID":"640995cf-73c3-4aee-8fb2-f57f730410ac"},"Cost":{},"Directory":"$W/work/api","Known":true,"LastSeen":"now","Lifetime":"terminal","Profile":"profile-97631410-49e6-434a-8747-80a52ccfa37a","StartedAt":"now","State":"launching","StateSince":"now","StateUpdated":"now"},"Policy":{"AutoSettle":{"Arm":30000,"Countdown":15000},"Signals":{"ForkStart":"fork","Heartbeat":20000,"ReportsBackgroundTasks":true,"ReportsSteps":true,"ReportsTools":true,"StopsClassified":true,"StopsReadable":true,"Titles":"claude-titles","TurnStarts":1}},"Session":"724e588f-0bcd-4dc9-9d65-ba076d1ffedb","Terminal":"640995cf-73c3-4aee-8fb2-f57f730410ac"}]},
+  {"op":"SetTerminals","m":1,"a":["724e588f-0bcd-4dc9-9d65-ba076d1ffedb",["640995cf-73c3-4aee-8fb2-f57f730410ac"]]},
+  {"op":"ReportTerminalTitle","m":1,"a":[""]},
+  {"op":"Arm","m":1},
+  {"op":"SetConversation","m":1,"a":[{"NativeID":"640995cf-73c3-4aee-8fb2-f57f730410ac"}]},
+  {"op":"Restart","m":1,"a":[{"Agent":"claude","Conversation":{"NativeID":"640995cf-73c3-4aee-8fb2-f57f730410ac"},"Directory":"$W/work/api","Known":true,"LastModelRequestAt":"now","LastSeen":"now","Lifetime":"terminal","Profile":"profile-97631410-49e6-434a-8747-80a52ccfa37a","StartedAt":"now","State":"launching","StateSince":"now","StateUpdated":"now"},{"ConversationEvidence":{"InitialPromptOwed":true},"TerminalEvidence":{"ReviewerInLoop":true}}]},
+  {"op":"Launched","m":1,"a":["now"]},
+  {"op":"HarnessStarting","m":1,"a":["claude"]},
+  {"op":"Place","m":1,"a":[{"ID":"inbox-ring/mail","Source":"inbox-ring","BypassInitialGate":true,"Placement":2,"Text":"Mail.","Voice":"1"}]}
  ]}
 ]

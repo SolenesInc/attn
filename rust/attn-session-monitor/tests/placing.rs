@@ -4,9 +4,10 @@
 use std::future::poll_fn;
 use std::sync::Arc;
 use std::task::Poll;
+use std::time::Duration;
 
 use attn_harness::harness::Voice;
-use attn_rt::CancelCtx;
+use attn_rt::{CancelCtx, clock};
 use attn_session_monitor::*;
 use support::world::{Gate, HUB, Session, session};
 
@@ -44,6 +45,25 @@ async fn the_user_types_only_after_the_enter_of_a_text_on_a_lane_that_was_reset(
     typing.await.unwrap();
     placing.await.unwrap();
     assert_eq!(*world.typed.lock(), ["mail", "\r", "x"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_text_waits_while_the_user_types_unless_it_may_go_over_what_they_type() {
+    let Session { world, monitor, .. } = session(Policy::default()).await;
+    let now = clock::process().now();
+    *world.typed_at.lock() = Some(now - QUIET_WINDOW + Duration::from_secs(1));
+    let typing = place(&monitor, mail("mail")).await.unwrap();
+    assert_eq!(typing.stage, Stage::Deferred);
+    assert!(matches!(typing.err, Some(InputError::UserTyping(Some(_)))));
+    assert!(world.typed.lock().is_empty(), "attn typed over the user");
+
+    let mut answer = mail("answer");
+    answer.allow_user_composer = true;
+    assert_eq!(place(&monitor, answer).await.unwrap().stage, Stage::Placed);
+    *world.typed_at.lock() = Some(now - QUIET_WINDOW);
+    let quiet = place(&monitor, mail("mail")).await.unwrap();
+    assert_eq!(quiet.stage, Stage::Placed);
+    assert_eq!(*world.typed.lock(), ["answer", "\r", "mail", "\r"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

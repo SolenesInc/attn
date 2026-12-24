@@ -52,6 +52,7 @@ impl Gate {
 
 #[derive(Default)]
 pub struct World {
+    pub typed_at: Mutex<Option<SystemTime>>,
     pub typed: Mutex<Vec<String>>,
     pub paste: Mutex<Option<Arc<Gate>>>,
     pub enter: Mutex<Option<Arc<Gate>>>,
@@ -310,7 +311,7 @@ impl Host for TestHost {
     fn note_key(&self, _terminal: &str, _at: SystemTime) {}
 
     fn last_key(&self, _terminal: &str) -> Option<SystemTime> {
-        None
+        *self.world.typed_at.lock()
     }
 
     fn enqueue_title<'a>(
