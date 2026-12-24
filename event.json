@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A phone of another profile learns of a surface's changes after asking to open it",
+  "at": "2026-12-24T11:26:40.912Z",
+  "detail": "Found by review-main pass 231 (unit D, seed s-qecrhw), confirmed by a fresh verifier with a wire test. Culprit: ce6d94a7c4f92021ead66dddce646d01bf234990, head 753508defbf9941eae1d7491a48c6ba8f5d39138.\n\nLocation: internal/daemon/surface_session.go:181, internal/daemon/home_gateway_surfaces.go:40-62, internal/daemon/home_gateway_watches.go:54-60.\n\nTrigger: profile A has a live surface. A phone paired to profile B sends surface_open for that id (for example from a pasted attn://surface link in one of B's asks or chats). The open holds the id; the lookup in B fails and sends surface_changed closed without releasing the hold. Every later change or close of A's surface calls noteChanged without the profile id, which wakes phones of every profile.\n\nEffect: profile isolation breaks. B's phone can tell a live surface id of A from a missing one, sees the time of every edit and the close, and gets cross-profile wakeups over the Cloud Relay.\n\nA fix needs: scope the surface noteChanged to the profile (as draftChanged does), release the hold when the lookup fails (as homeGatewayArtifactOpen does), and in TestAPhoneReachesOnlyItsOwnProfilesSurfacesAndTheFilesTheyShow assert that the stranger hears no surface_changed instead of looping past the closed frame.\n"
+}
