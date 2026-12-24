@@ -1,0 +1,912 @@
+{
+ "callers": "[{ATTN_CODEX_SHARED_PROFILE CODEX_THREAD_ID} {ATTN_OPENCODE_PROFILE OPENCODE_SESSION_ID}]",
+ "compact": {
+  "agy|claude-haiku-4-5|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "agy|claude-haiku-4-5|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "agy|claude-opus-5|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "agy|claude-opus-5|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "agy|gpt-6.1-sol|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "agy|gpt-6.1-sol|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "agy||": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "agy||true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "attnx|claude-haiku-4-5|": "0 0 1 15999 100000 100000 100000 100000 100000 100000 100000 100000 ",
+  "attnx|claude-haiku-4-5|true": "0 0 1 15999 100000 100000 100000 100000 100000 100000 100000 100000 ",
+  "attnx|claude-opus-5|": "0 0 1 15999 100000 106667 200000 258400 272000 872000 872000 872000 ",
+  "attnx|claude-opus-5|true": "0 0 1 15999 100000 106667 200000 258400 272000 872000 872000 872000 ",
+  "attnx|gpt-6.1-sol|": "0 0 0 14399 90000 96000 180000 232560 244800 900000 272000 0 ",
+  "attnx|gpt-6.1-sol|true": "0 0 0 14399 90000 96000 180000 232560 244800 900000 272000 0 ",
+  "attnx||": "0 0 0 14399 90000 96000 180000 232560 244800 900000 272000 0 ",
+  "attnx||true": "0 0 0 14399 90000 96000 180000 232560 244800 900000 272000 0 ",
+  "claude|claude-haiku-4-5|": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
+  "claude|claude-haiku-4-5|true": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
+  "claude|claude-opus-5|": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
+  "claude|claude-opus-5|true": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
+  "claude|gpt-6.1-sol|": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
+  "claude|gpt-6.1-sol|true": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
+  "claude||": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
+  "claude||true": "0 0 -32999 -17001 67000 73667 167000 225400 239000 967000 1017000 9223372036854742807 ",
+  "codex|claude-haiku-4-5|": "0 0 0 15156 94736 101052 189473 244800 257684 947368 994736 0 ",
+  "codex|claude-haiku-4-5|true": "0 0 0 14314 89473 95438 178947 231200 243368 894736 939473 97088126703734481 ",
+  "codex|claude-opus-5|": "0 0 0 15156 94736 101052 189473 244800 257684 947368 994736 0 ",
+  "codex|claude-opus-5|true": "0 0 0 14314 89473 95438 178947 231200 243368 894736 939473 97088126703734481 ",
+  "codex|gpt-6.1-sol|": "0 0 0 15156 94736 101052 189473 244800 257684 947368 994736 0 ",
+  "codex|gpt-6.1-sol|true": "0 0 0 14314 89473 95438 178947 231200 243368 894736 939473 97088126703734481 ",
+  "codex||": "0 0 0 15156 94736 101052 189473 244800 257684 947368 994736 0 ",
+  "codex||true": "0 0 0 14314 89473 95438 178947 231200 243368 894736 939473 97088126703734481 ",
+  "nobody|claude-haiku-4-5|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "nobody|claude-haiku-4-5|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "nobody|claude-opus-5|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "nobody|claude-opus-5|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "nobody|gpt-6.1-sol|": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "nobody|gpt-6.1-sol|true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "nobody||": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "nobody||true": "0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "opencode|claude-haiku-4-5|": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
+  "opencode|claude-haiku-4-5|true": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
+  "opencode|claude-opus-5|": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
+  "opencode|claude-opus-5|true": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
+  "opencode|gpt-6.1-sol|": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
+  "opencode|gpt-6.1-sol|true": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
+  "opencode||": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
+  "opencode||true": "0 0 -15999 -1 84000 90667 170000 219640 231200 850000 892500 9131138316486228050 ",
+  "pi|claude-haiku-4-5|": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
+  "pi|claude-haiku-4-5|true": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
+  "pi|claude-opus-5|": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
+  "pi|claude-opus-5|true": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
+  "pi|gpt-6.1-sol|": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
+  "pi|gpt-6.1-sol|true": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
+  "pi||": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 ",
+  "pi||true": "0 0 -16383 -385 83616 90283 183616 242016 255616 983616 1033616 9223372036854759423 "
+ },
+ "definitions": {
+  "agy": {
+   "download": {
+    "version": "1.5.27",
+    "archives": {
+     "darwin-amd64": {
+      "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.27-6126849739325440/darwin-x64/cli_mac_x64.tar.gz",
+      "digest": "sha512:bb9490c4279769d4e5a0c9e8719ef16e77a40815bc42f5ea5a7f67c6b93148d39c8e8ced5faacdd225532967f7b42bf6363dd525b9974a443bd0d30f5e75289a"
+     },
+     "darwin-arm64": {
+      "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.27-6126849739325440/darwin-arm/cli_mac_arm64.tar.gz",
+      "digest": "sha512:3a6b3b50c27d2977439518818bfedb18f76df7248be7b0a9fe8cfdc2fd70e1fdd761be1fff08ef58311f9b90484ae80cf169d00a4925ecbdd8307875423b1ff2"
+     },
+     "linux-amd64": {
+      "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.27-6126849739325440/linux-x64/cli_linux_x64.tar.gz",
+      "digest": "sha512:10e4b681c388e020d56f25e07c1838d5dee2a23a57b2cd36bc354c02a58d212b6cbc3b0b7e713c8acd697ac1e74317abbd60aeebb6351ae21c3a158c7ecef8be"
+     },
+     "linux-arm64": {
+      "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.27-6126849739325440/linux-arm/cli_linux_arm64.tar.gz",
+      "digest": "sha512:a3fd0c0844122e9c49471dca97064a34767291243466465be87ade0a258c2f3f36b206b3d0b3c4d281464a8541f56f8675c179952bb258b75d018b95e4d2bf23"
+     }
+    }
+   },
+   "efforts": 1,
+   "env": [
+    [],
+    [],
+    [],
+    []
+   ],
+   "flags": "false|true|false|true|false|true|false|true|false|true|false",
+   "harness": "agy|agy|4350d6f4e4da867e2cb988d6efb9aa82|agy|Antigravity|4350d6f4e4da867e2cb988d6efb9aa82||/home/me/.agents/skills|agy",
+   "kinds": {
+    "": "",
+    "$review": "",
+    "review": "",
+    "skill": "",
+    "skill:review": ""
+   },
+   "login": null,
+   "logout": null,
+   "modes": {
+    "accept_edits": "accept-edits",
+    "auto": "auto",
+    "yolo": "accept-edits"
+   },
+   "offered": [
+    "accept_edits",
+    "auto",
+    "yolo"
+   ],
+   "picked": {
+    "": "yolo",
+    "accept_edits": "accept_edits",
+    "auto": "auto",
+    "never": "accept_edits",
+    "yolo": "yolo"
+   },
+   "texts": "acp||acp||mcp_attn_|call_mcp_tool||antigravity systemPrompt append||mcp_attn_attn_record mcp_attn_skill mcp_attn_ask mcp_attn_tell"
+  },
+  "attnx": {
+   "download": null,
+   "efforts": 2,
+   "env": [
+    [],
+    [],
+    [],
+    []
+   ],
+   "flags": "false|true|false|true|true|false|false|true|false|false|false",
+   "harness": "attnx|attnx||||||/home/me/.agents/skills|attnx",
+   "kinds": {
+    "": "",
+    "$review": "",
+    "review": "",
+    "skill": "",
+    "skill:review": ""
+   },
+   "login": null,
+   "logout": null,
+   "modes": {
+    "accept_edits": "files",
+    "yolo": "*"
+   },
+   "offered": [
+    "accept_edits",
+    "yolo"
+   ],
+   "picked": {
+    "": "yolo",
+    "accept_edits": "accept_edits",
+    "auto": "accept_edits",
+    "never": "accept_edits",
+    "yolo": "yolo"
+   },
+   "texts": "attnx-serve|attnx_chat_enabled|||mcp__attn__|||||mcp__attn__attn_record mcp__attn__skill mcp__attn__ask mcp__attn__tell"
+  },
+  "claude": {
+   "download": null,
+   "efforts": 2,
+   "env": [
+    [],
+    [],
+    [],
+    []
+   ],
+   "flags": "false|true|false|true|true|false|false|true|false|false|false",
+   "harness": "claude|Claude Code|16831dde51ce30d41c4ede0c0e8a67f6|claude|Claude|16831dde51ce30d41c4ede0c0e8a67f6||/home/me/.claude/skills|claude",
+   "kinds": {
+    "": "",
+    "$review": "",
+    "review": "",
+    "skill": "",
+    "skill:review": ""
+   },
+   "login": null,
+   "logout": null,
+   "modes": {
+    "accept_edits": "acceptEdits",
+    "auto": "auto",
+    "yolo": "bypassPermissions"
+   },
+   "offered": [
+    "accept_edits",
+    "auto",
+    "yolo"
+   ],
+   "picked": {
+    "": "yolo",
+    "accept_edits": "accept_edits",
+    "auto": "auto",
+    "never": "accept_edits",
+    "yolo": "yolo"
+   },
+   "texts": "stream-json||||mcp__attn__|||||mcp__attn__attn_record mcp__attn__skill mcp__attn__ask mcp__attn__tell"
+  },
+  "codex": {
+   "download": {
+    "version": "2.13.0",
+    "npm": [
+     "@agentclientprotocol/codex-acp@2.13.0",
+     "@openai/codex@0.172.0"
+    ]
+   },
+   "efforts": 1,
+   "env": [
+    [],
+    [
+     "CODEX_CONFIG={\"features\":{\"async_compaction\":{\"enabled\":true,\"model_async_compact_threshold_percent\":85}},\"suppress_unstable_features_warning\":true}"
+    ],
+    [
+     "CODEX_CONFIG={\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp?a=\\u003cb\\u003e\\u0026c\"}"
+    ],
+    [
+     "CODEX_CONFIG={\"features\":{\"async_compaction\":{\"enabled\":true,\"model_async_compact_threshold_percent\":85}},\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp?a=\\u003cb\\u003e\\u0026c\",\"suppress_unstable_features_warning\":true}"
+    ]
+   ],
+   "flags": "true|true|true|true|false|false|false|true|false|false|false",
+   "harness": "codex|Codex|5fba9f738fa91f16bf94809ee792493f|openai|ChatGPT|b7ba981d74e2031637e5af348bd9f72c||/home/me/.agents/skills|openai",
+   "kinds": {
+    "": "command",
+    "$review": "skill",
+    "review": "command",
+    "skill": "command",
+    "skill:review": "command"
+   },
+   "login": [
+    "true",
+    "codex",
+    "login --device-auth"
+   ],
+   "logout": [
+    "true",
+    "codex",
+    "logout"
+   ],
+   "modes": {
+    "accept_edits": "workspace-write",
+    "auto": "agent",
+    "yolo": "workspace-write"
+   },
+   "offered": [
+    "accept_edits",
+    "auto",
+    "yolo"
+   ],
+   "picked": {
+    "": "yolo",
+    "accept_edits": "accept_edits",
+    "auto": "auto",
+    "never": "accept_edits",
+    "yolo": "yolo"
+   },
+   "texts": "acp||||||$|||"
+  },
+  "opencode": {
+   "download": {
+    "version": "2.4.5",
+    "archives": {
+     "darwin-amd64": {
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-darwin-x64.zip",
+      "digest": "sha256:22dd67fc7d02acae1e9d0a3241fc39212aad43357bfee97bd2344f8da2bf1c86"
+     },
+     "darwin-arm64": {
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-darwin-arm64.zip",
+      "digest": "sha256:97077ee772f5ec5f6a5ab9c8365b1022c3fe83368f4aec83d38eb544dfb3400e"
+     },
+     "linux-amd64": {
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-x64.tar.gz",
+      "digest": "sha256:51a439e5522d4dd05c2ac8e97cf3cfddeffdc3d4116f644acb901741d940fdff"
+     },
+     "linux-arm64": {
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-arm64.tar.gz",
+      "digest": "sha256:d9728b00903624972871c9c19d5c66a1851f8499d532c93666acf5a465454a5e"
+     }
+    }
+   },
+   "efforts": 0,
+   "env": [
+    [
+     "OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}}"
+    ],
+    [
+     "OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}}"
+    ],
+    [
+     "OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}}"
+    ],
+    [
+     "OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}}"
+    ]
+   ],
+   "flags": "false|true|false|false|false|false|false|true|true|false|false",
+   "harness": "opencode|OpenCode||||||/home/me/.agents/skills|opencode",
+   "kinds": {
+    "": "",
+    "$review": "",
+    "review": "",
+    "skill": "",
+    "skill:review": ""
+   },
+   "login": [
+    "false",
+    "",
+    "auth login"
+   ],
+   "logout": [
+    "false",
+    "",
+    "auth logout"
+   ],
+   "modes": {
+    "accept_edits": "accept-edits",
+    "yolo": "build"
+   },
+   "offered": [
+    "accept_edits",
+    "yolo"
+   ],
+   "picked": {
+    "": "yolo",
+    "accept_edits": "accept_edits",
+    "auto": "accept_edits",
+    "never": "accept_edits",
+    "yolo": "yolo"
+   },
+   "texts": "acp||acp|||||||"
+  },
+  "pi": {
+   "download": {
+    "version": "0.0.36",
+    "npm": [
+     "pi-acp@0.0.36",
+     "@earendil-works/pi-coding-agent@1.3.0"
+    ]
+   },
+   "efforts": 1,
+   "env": [
+    [],
+    [],
+    [],
+    []
+   ],
+   "flags": "false|true|true|true|false|false|true|true|false|false|false",
+   "harness": "pi|Pi||||||/home/me/.agents/skills|pi",
+   "kinds": {
+    "": "command",
+    "$review": "command",
+    "review": "command",
+    "skill": "command",
+    "skill:review": "skill"
+   },
+   "login": null,
+   "logout": null,
+   "modes": {
+    "yolo": ""
+   },
+   "offered": [
+    "yolo"
+   ],
+   "picked": {
+    "": "yolo",
+    "accept_edits": "yolo",
+    "auto": "yolo",
+    "never": "yolo",
+    "yolo": "yolo"
+   },
+   "texts": "acp|||pi|||skill:||piAcp startupInfo|"
+  }
+ },
+ "facts": {
+  "ATTN_AGENT_CLAUDE_HOOKS=0| CLAUDE |chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0| CLAUDE |new": {
+   "facts": "false|true|true|true|true|true",
+   "millis": "1500|0",
+   "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
+   "signals": "false|false|false|false|false|false|true|true|false|false",
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0| CLAUDE |terminal": {
+   "facts": "false|true|true|true|true|true",
+   "millis": "1500|0",
+   "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
+   "signals": "false|false|false|false|false|false|true|true|false|false",
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|Codex|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|Codex|new": {
+   "facts": "false|true|true|true|false|true",
+   "millis": "500|60000",
+   "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
+   "signals": "true|false|true|false|false|true|true|true|true|false",
+   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|Codex|terminal": {
+   "facts": "false|true|true|true|false|true",
+   "millis": "500|60000",
+   "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
+   "signals": "true|false|true|false|false|true|true|true|true|false",
+   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|agy|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|agy|new": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|agy|terminal": null,
+  "ATTN_AGENT_CLAUDE_HOOKS=0|attnx|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|attnx|new": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|attnx|terminal": null,
+  "ATTN_AGENT_CLAUDE_HOOKS=0|claude|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|claude|new": {
+   "facts": "false|true|true|true|true|true",
+   "millis": "1500|0",
+   "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
+   "signals": "false|false|false|false|false|false|true|true|false|false",
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|claude|terminal": {
+   "facts": "false|true|true|true|true|true",
+   "millis": "1500|0",
+   "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
+   "signals": "false|false|false|false|false|false|true|true|false|false",
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|codex|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|codex|new": {
+   "facts": "false|true|true|true|false|true",
+   "millis": "500|60000",
+   "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
+   "signals": "true|false|true|false|false|true|true|true|true|false",
+   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|codex|terminal": {
+   "facts": "false|true|true|true|false|true",
+   "millis": "500|60000",
+   "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
+   "signals": "true|false|true|false|false|true|true|true|true|false",
+   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|nobody|chat": null,
+  "ATTN_AGENT_CLAUDE_HOOKS=0|nobody|new": null,
+  "ATTN_AGENT_CLAUDE_HOOKS=0|nobody|terminal": null,
+  "ATTN_AGENT_CLAUDE_HOOKS=0|opencode|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|false|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "opencode|ATTN_OPENCODE_CHAT_EXECUTABLE|opencode|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|opencode|new": {
+   "facts": "false|true|false|false|false|false",
+   "millis": "0|0",
+   "options": "true|true|false|true|false|true|true|true|true|true|false|false|false",
+   "signals": "false|false|false|false|false|false|false|false|false|false",
+   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE||||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|opencode|terminal": {
+   "facts": "false|true|false|false|false|false",
+   "millis": "0|0",
+   "options": "true|true|false|true|false|true|true|true|true|true|false|false|false",
+   "signals": "false|false|false|false|false|false|false|false|false|false",
+   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE||||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|pi|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|pi|new": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CLAUDE_HOOKS=0|pi|terminal": null,
+  "ATTN_AGENT_CLAUDE_HOOKS=0||chat": null,
+  "ATTN_AGENT_CLAUDE_HOOKS=0||new": null,
+  "ATTN_AGENT_CLAUDE_HOOKS=0||terminal": null,
+  "ATTN_AGENT_CODEX_RESUME=0| CLAUDE |chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0| CLAUDE |new": {
+   "facts": "false|true|true|true|true|true",
+   "millis": "1500|0",
+   "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
+   "signals": "true|false|true|true|true|false|true|true|false|false",
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0| CLAUDE |terminal": {
+   "facts": "false|true|true|true|true|true",
+   "millis": "1500|0",
+   "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
+   "signals": "true|false|true|true|true|false|true|true|false|false",
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|Codex|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|Codex|new": {
+   "facts": "false|true|true|true|false|true",
+   "millis": "500|60000",
+   "options": "false|true|true|false|false|true|true|true|true|false|true|true|false",
+   "signals": "true|false|true|false|false|true|true|true|true|false",
+   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|Codex|terminal": {
+   "facts": "false|true|true|true|false|true",
+   "millis": "500|60000",
+   "options": "false|true|true|false|false|true|true|true|true|false|true|true|false",
+   "signals": "true|false|true|false|false|true|true|true|true|false",
+   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|agy|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|agy|new": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|agy|terminal": null,
+  "ATTN_AGENT_CODEX_RESUME=0|attnx|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|attnx|new": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|attnx|terminal": null,
+  "ATTN_AGENT_CODEX_RESUME=0|claude|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|claude|new": {
+   "facts": "false|true|true|true|true|true",
+   "millis": "1500|0",
+   "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
+   "signals": "true|false|true|true|true|false|true|true|false|false",
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|claude|terminal": {
+   "facts": "false|true|true|true|true|true",
+   "millis": "1500|0",
+   "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
+   "signals": "true|false|true|true|true|false|true|true|false|false",
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|codex|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|codex|new": {
+   "facts": "false|true|true|true|false|true",
+   "millis": "500|60000",
+   "options": "false|true|true|false|false|true|true|true|true|false|true|true|false",
+   "signals": "true|false|true|false|false|true|true|true|true|false",
+   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|codex|terminal": {
+   "facts": "false|true|true|true|false|true",
+   "millis": "500|60000",
+   "options": "false|true|true|false|false|true|true|true|true|false|true|true|false",
+   "signals": "true|false|true|false|false|true|true|true|true|false",
+   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|nobody|chat": null,
+  "ATTN_AGENT_CODEX_RESUME=0|nobody|new": null,
+  "ATTN_AGENT_CODEX_RESUME=0|nobody|terminal": null,
+  "ATTN_AGENT_CODEX_RESUME=0|opencode|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|false|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "opencode|ATTN_OPENCODE_CHAT_EXECUTABLE|opencode|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|opencode|new": {
+   "facts": "false|true|false|false|false|false",
+   "millis": "0|0",
+   "options": "true|true|false|true|false|true|true|true|true|true|false|false|false",
+   "signals": "false|false|false|false|false|false|false|false|false|false",
+   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE||||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|opencode|terminal": {
+   "facts": "false|true|false|false|false|false",
+   "millis": "0|0",
+   "options": "true|true|false|true|false|true|true|true|true|true|false|false|false",
+   "signals": "false|false|false|false|false|false|false|false|false|false",
+   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE||||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|pi|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|pi|new": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp|||||||",
+   "tiers": "map[]"
+  },
+  "ATTN_AGENT_CODEX_RESUME=0|pi|terminal": null,
+  "ATTN_AGENT_CODEX_RESUME=0||chat": null,
+  "ATTN_AGENT_CODEX_RESUME=0||new": null,
+  "ATTN_AGENT_CODEX_RESUME=0||terminal": null,
+  "| CLAUDE |chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
+   "tiers": "map[]"
+  },
+  "| CLAUDE |new": {
+   "facts": "false|true|true|true|true|true",
+   "millis": "1500|0",
+   "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
+   "signals": "true|false|true|true|true|false|true|true|false|false",
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+  },
+  "| CLAUDE |terminal": {
+   "facts": "false|true|true|true|true|true",
+   "millis": "1500|0",
+   "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
+   "signals": "true|false|true|true|true|false|true|true|false|false",
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+  },
+  "|Codex|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
+   "tiers": "map[]"
+  },
+  "|Codex|new": {
+   "facts": "false|true|true|true|false|true",
+   "millis": "500|60000",
+   "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
+   "signals": "true|false|true|false|false|true|true|true|true|false",
+   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+  },
+  "|Codex|terminal": {
+   "facts": "false|true|true|true|false|true",
+   "millis": "500|60000",
+   "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
+   "signals": "true|false|true|false|false|true|true|true|true|false",
+   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+  },
+  "|agy|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
+   "tiers": "map[]"
+  },
+  "|agy|new": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
+   "tiers": "map[]"
+  },
+  "|agy|terminal": null,
+  "|attnx|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
+   "tiers": "map[]"
+  },
+  "|attnx|new": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
+   "tiers": "map[]"
+  },
+  "|attnx|terminal": null,
+  "|claude|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
+   "tiers": "map[]"
+  },
+  "|claude|new": {
+   "facts": "false|true|true|true|true|true",
+   "millis": "1500|0",
+   "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
+   "signals": "true|false|true|true|true|false|true|true|false|false",
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+  },
+  "|claude|terminal": {
+   "facts": "false|true|true|true|true|true",
+   "millis": "1500|0",
+   "options": "true|true|true|false|true|true|true|true|true|false|true|true|true",
+   "signals": "true|false|true|true|true|false|true|true|false|false",
+   "texts": "claude|ATTN_CLAUDE_EXECUTABLE||fable|\u001b[1;5F||||claude-titles|fork",
+   "tiers": "map[deep:opus/ light:haiku/ standard:sonnet/]"
+  },
+  "|codex|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
+   "tiers": "map[]"
+  },
+  "|codex|new": {
+   "facts": "false|true|true|true|false|true",
+   "millis": "500|60000",
+   "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
+   "signals": "true|false|true|false|false|true|true|true|true|false",
+   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+  },
+  "|codex|terminal": {
+   "facts": "false|true|true|true|false|true",
+   "millis": "500|60000",
+   "options": "true|true|true|false|false|true|true|true|true|false|true|true|false",
+   "signals": "true|false|true|false|false|true|true|true|true|false",
+   "texts": "codex|ATTN_CODEX_EXECUTABLE||||ATTN_CODEX_SHARED_PROFILE|CODEX_THREAD_ID|codex-server-00e13ed7|codex-titles|",
+   "tiers": "map[deep:gpt-6.1-sol/ light:gpt-6-luna/low standard:gpt-6.1-terra/]"
+  },
+  "|nobody|chat": null,
+  "|nobody|new": null,
+  "|nobody|terminal": null,
+  "|opencode|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|false|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "opencode|ATTN_OPENCODE_CHAT_EXECUTABLE|opencode|||||||",
+   "tiers": "map[]"
+  },
+  "|opencode|new": {
+   "facts": "false|true|false|false|false|false",
+   "millis": "0|0",
+   "options": "true|true|false|true|false|true|true|true|true|true|false|false|false",
+   "signals": "false|false|false|false|false|false|false|false|false|false",
+   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE||||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
+   "tiers": "map[]"
+  },
+  "|opencode|terminal": {
+   "facts": "false|true|false|false|false|false",
+   "millis": "0|0",
+   "options": "true|true|false|true|false|true|true|true|true|true|false|false|false",
+   "signals": "false|false|false|false|false|false|false|false|false|false",
+   "texts": "opencode|ATTN_OPENCODE_EXECUTABLE||||ATTN_OPENCODE_PROFILE|OPENCODE_SESSION_ID|opencode-server-00e13ed7||",
+   "tiers": "map[]"
+  },
+  "|pi|chat": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp|||||||",
+   "tiers": "map[]"
+  },
+  "|pi|new": {
+   "facts": "true|true|true|true|false|true",
+   "millis": "0|0",
+   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "signals": "false|true|false|false|false|false|false|false|false|false",
+   "texts": "pi-acp|ATTN_PI_CHAT_EXECUTABLE|node_modules/.bin/pi-acp|||||||",
+   "tiers": "map[]"
+  },
+  "|pi|terminal": null,
+  "||chat": null,
+  "||new": null,
+  "||terminal": null
+ },
+ "ids": [
+  "claude",
+  "codex",
+  "agy",
+  "opencode",
+  "pi",
+  "attnx"
+ ]
+}

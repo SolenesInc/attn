@@ -1,0 +1,2 @@
+pub const PROFILE_ENV: &str = "ATTN_OPENCODE_PROFILE";
+pub const CONVERSATION_ENV: &str = "OPENCODE_SESSION_ID";

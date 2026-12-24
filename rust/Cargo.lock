@@ -116,6 +116,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
+name = "attn-adapters"
+version = "0.0.0"
+dependencies = [
+ "attn-claude-sdk",
+ "attn-foundation",
+ "attn-harness",
+ "attn-network",
+ "attn-protocol",
+ "attn-rt",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
 name = "attn-asks"
 version = "0.0.0"
 dependencies = [

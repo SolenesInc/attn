@@ -1,0 +1,19 @@
+[package]
+name = "attn-adapters"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-claude-sdk = { path = "../attn-claude-sdk" }
+attn-foundation = { path = "../attn-foundation" }
+attn-harness = { path = "../attn-harness" }
+attn-network = { path = "../attn-network" }
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-rt = { path = "../attn-rt" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
+sha2 = "0.11.1"

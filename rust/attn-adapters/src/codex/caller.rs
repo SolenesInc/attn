@@ -1,0 +1,2 @@
+pub const SHARED_PROFILE_ENV: &str = "ATTN_CODEX_SHARED_PROFILE";
+pub const THREAD_ENV: &str = "CODEX_THREAD_ID";
