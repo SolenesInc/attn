@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A #t= link to a recording attached to a seed does not open on the seed page",
+  "at": "2026-12-24T07:19:18.592Z",
+  "detail": "Found by review-main pass 229 (unit D, seed s-e8hs0j), confirmed by a fresh verifier, inferred from code. Culprit: 3b17d42fee1519a32446e5bfc1e4a228e3a35760, head 103ca9df82b83464fdf2437d4fb0e16a1dd58e9f.\n\nLocation: native/crates/attn-app/src/markdown/links.rs:218-240, with caller native/crates/attn-app/src/garden/sheet.rs:396-410.\n\nTrigger: attach a recording (say demo.mp4) to a seed and link it with a start time in the seed body, `[scene](demo.mp4#t=450)`. garden/sheet.rs builds the link Document with an empty path, the seed id and nothing placed. Document::verdict and Document::file call Document::seed_file with `demo.mp4#t=450`, which rejects any target containing # and returns None; resolve_with_root also returns None when the document path is empty.\n\nEffect: the #t=<seconds> link that this commit introduces and documents does not work for recordings attached to a seed: the link is drawn unstyled with no open action, and clicking it says attn cannot open demo.mp4#t=450.\n\nA fix needs: strip the fragment in seed-file link resolution (keep the bare-filename safety checks and image source validation), so that the attached file resolves while the start time still reaches files::open; add a wire or unit test for a seed-file link with #t=<seconds>.\n"
+}
