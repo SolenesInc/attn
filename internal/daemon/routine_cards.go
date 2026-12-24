@@ -10,6 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -112,10 +113,58 @@ func (d *Daemon) announceFailedRun(ctx context.Context, b bot.Bot, definition st
 	}
 	session := protocol.SessionID(b.SessionID)
 	d.keepBotLastLine(b, d.botLastSaid(ctx, session).row)
+	if failure.notStarted && d.showRoutineStart(session, protocol.StateWaitingInput, run.ID) {
+		return nil
+	}
 	if _, err := d.monitorCommand(session, "surface", time.Time{}, ""); err != nil {
 		d.logf("routines: open the turn of %s for the failed run %s: %v", b.Name, run.ID, err)
 	}
 	return nil
+}
+
+func (d *Daemon) showRoutineStart(botChat protocol.SessionID, state, detail string) bool {
+	return d.applyState(botChat, sessionmonitor.Change{
+		State: state, Cause: sessionmonitor.RoutineStart{}, Origin: sessionmonitor.Origin{Source: sessionmonitor.StateSourceLink, Detail: detail},
+	})
+}
+
+// routineAgentStarted rests the bot that waits for the user since a run did not start, unless its own chat ends in a failure.
+func (d *Daemon) routineAgentStarted(routineChat protocol.SessionID) {
+	b, ok := d.botRunning(routineChat)
+	if !ok {
+		return
+	}
+	session := protocol.SessionID(b.SessionID)
+	view, ok := d.sessionRuntimeView(session)
+	if !ok || view.State.V.State != protocol.SessionStateWaitingInput {
+		return
+	}
+	end, _, err := d.newestEnd(d.life.Context(), session)
+	if err != nil {
+		d.logf("routines: read how the chat of %s ended: %v", b.Name, err)
+		return
+	}
+	if !couldNotFinish(string(end.Outcome)) {
+		d.showRoutineStart(session, protocol.StateIdle, string(routineChat))
+	}
+}
+
+func (d *Daemon) newestEnd(ctx context.Context, session protocol.SessionID) (chatlog.End, bool, error) {
+	log, err := d.chatLog()
+	if err != nil {
+		return chatlog.End{}, false, err
+	}
+	chat := log.Chat(string(session))
+	seq, err := chat.LastEnd(ctx)
+	if err != nil || seq == 0 {
+		return chatlog.End{}, false, err
+	}
+	read, err := chat.Ends(ctx, seq-1)
+	if err != nil || len(read.Entries) == 0 {
+		return chatlog.End{}, false, err
+	}
+	end, ok := read.Entries[len(read.Entries)-1].Data.(chatlog.End)
+	return end, ok, nil
 }
 
 func couldNotFinish(outcome string) bool {

@@ -150,7 +150,24 @@ type botSaid struct {
 	row  string
 	asks bool
 	card string
+	seq  int64
 	at   time.Time
+}
+
+func (d *Daemon) failedRunIsNewest(ctx context.Context, session protocol.SessionID, said botSaid) bool {
+	if said.card == "" {
+		return false
+	}
+	log, err := d.chatLog()
+	if err != nil {
+		return false
+	}
+	ended, err := log.Chat(string(session)).ShownEndAfter(ctx, said.seq)
+	if err != nil {
+		d.logf("bots: read whether a run of the chat %s ended after its newest card: %v", session, err)
+		return false
+	}
+	return !ended
 }
 
 func (d *Daemon) botLastSaid(ctx context.Context, session protocol.SessionID) botSaid {
@@ -185,7 +202,7 @@ func (d *Daemon) botLastSaid(ctx context.Context, session protocol.SessionID) bo
 func saidBy(last chatlog.Entry) botSaid {
 	switch said := last.Data.(type) {
 	case chatlog.Card:
-		return botSaid{line: said.Text, asks: strings.HasPrefix(last.ID, chatlog.CardEntry+botAskCards), card: last.ID, at: time.UnixMilli(said.At)}
+		return botSaid{line: said.Text, asks: strings.HasPrefix(last.ID, chatlog.CardEntry+botAskCards), card: last.ID, seq: last.Seq, at: time.UnixMilli(said.At)}
 	case chatlog.Assistant:
 		return botSaid{line: bot.FirstLine(statemarker.Strip(said.Text)), at: time.UnixMilli(said.At)}
 	}

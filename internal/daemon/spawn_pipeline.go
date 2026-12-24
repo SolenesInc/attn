@@ -595,6 +595,14 @@ func (d *Daemon) abandonSpawn(req *spawnRequest, plan *spawnPlan, previousLifeti
 	plan.rollback(d, req.msg.ID)
 }
 
+func (d *Daemon) makesBot(req *spawnRequest) bool {
+	if req.policy.bot != nil {
+		return true
+	}
+	_, stored := d.botOfSession(req.msg.ID)
+	return stored && req.policy.resumesLaunch
+}
+
 func (d *Daemon) addSpawnedSession(req *spawnRequest, session *protocol.Session) error {
 	if made := req.policy.bot; made != nil {
 		return d.store.AddBotChat(session, *made, busFact(FactBotChanged, made.ID))
@@ -1091,6 +1099,7 @@ func (d *Daemon) buildAgentSpawnLaunch(req *spawnRequest, plan *spawnPlan) (*Age
 	launch.AddedTerminal = req.addsTerminal
 	launch.FreshCost = req.existingSession == nil && req.resumeSessionID == ""
 	launch.WorkedFolders = d.workedFolders(req.profile.ID)
+	launch.KeepsFailedStart = d.makesBot(req)
 	plan.spawnOpts = withLifecycleID(plan.spawnOpts)
 	return launch, nil
 }

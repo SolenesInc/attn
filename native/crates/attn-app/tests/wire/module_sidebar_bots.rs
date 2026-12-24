@@ -2,7 +2,8 @@
 //! screen that replaces it.
 
 use attn_protocol::{
-    BotsUpdatedMessage, InitialStateMessage, SessionRegisteredMessage, SettingsUpdatedMessage,
+    BotsUpdatedMessage, InitialStateMessage, SessionRegisteredMessage, SessionStateChangedMessage,
+    SettingsUpdatedMessage,
 };
 use attn_testkit::tree::row;
 use attn_testkit::{Answer, Node, Target, World};
@@ -12,6 +13,7 @@ use serde_json::{Value, json};
 use super::bots::{
     arrangement, bot, bot_desktop, bot_session, change_profile, deliver_empty_chat, with_bots,
 };
+use super::chat_tile::press_chord;
 use super::module_kept_data::every_module_of;
 use super::module_sidebar_actions::{MODULE_SCREEN, click, has, sent, started, started_sized};
 use super::modules::the_sessions_module;
@@ -322,6 +324,111 @@ fn the_plus_of_the_sessions_screen_in_a_tile_opens_the_name_card_in_the_sidebar(
         assert_eq!(keyboard.name.as_deref(), Some("Make a bot"), "{case}");
         assert!(!in_the_tile(&keyboard), "{case}");
     }
+}
+
+/// How the bot's row reads, such as `unread, idle`.
+fn reads(world: &World, name: &str) -> Option<String> {
+    let screen = world.screen();
+    let at = Target::role("list-item").name(format!("Open {name}"));
+    screen.find(at)?.value
+}
+
+#[test]
+fn a_bot_whose_agent_did_not_start_opens_on_why_and_its_row_waits_for_the_user_until_a_retry() {
+    in_each_sidebar(bots, |world, place| {
+        world.daemon.answer_in_turn("bot_new", [Answer::Hold]);
+        press_the_plus(world);
+        world.gesture(|app| app.type_text("Quill"));
+        press(world, Key::Enter);
+        let asked = world.daemon.sent_of("bot_new")[0].clone();
+        world.daemon.reply_to(
+            &asked,
+            json!({ "event": "command_outcome", "outcome": "ok" }),
+        );
+        let mut waiting = bot_session("s-quill", "quill", "Quill", "waiting_input");
+        waiting.turn_owed = Some(true);
+        world.daemon.emit(SessionRegisteredMessage {
+            session: waiting.clone(),
+            ..SessionRegisteredMessage::new()
+        });
+        world.daemon.emit(BotsUpdatedMessage {
+            profile_id: "work".into(),
+            bots: vec![bot("quill", "Quill", "s-quill")],
+            ..BotsUpdatedMessage::new()
+        });
+        world.settle();
+        assert!(!has(world, FIELD) && !has(world, REFUSAL), "{place}");
+        let shown = world.daemon.sent_of("desktop_show_session");
+        assert_eq!(shown[0]["session_id"], "s-quill", "{place} opens its chat");
+        let chat = bot_desktop("s-quill", "Quill", &[], 2);
+        world.daemon.reply_to(&shown[0], arrangement(chat));
+        world.settle();
+        let why = "attn cannot read its key for agent tools: permission denied";
+        let end = json!({"_tag": "end", "id": "end/start", "entry": 1, "outcome": "failed",
+            "reason": "unsent", "notStarted": true, "harness": "claude", "message": why});
+        world.daemon.deliver(
+            "wire-client/s-quill",
+            1,
+            true,
+            &json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": [end], "state": {"status": "idle"}}}]),
+        );
+        world.settle();
+
+        let part = |part: &str| format!("tile.p-bot.chat.failed.end/start.{part}");
+        let named = |name: &str| {
+            let key = Target::key(part(name));
+            world.screen().get(key).name.unwrap_or_default()
+        };
+        assert_eq!(named("card"), "Quill did not start", "{place}");
+        assert_eq!(named("error"), why, "{place}");
+        assert!(!has(world, "tile.p-bot.bot.empty"), "{place}");
+        assert!(has(world, "tile.p-bot.bot.page"), "{place}");
+        assert_eq!(
+            middle(world, &part("card")),
+            middle(world, "tile.p-bot"),
+            "{place}: the only thing in the chat stands in its middle"
+        );
+        let keyboard = world.screen().focused().and_then(|node| node.key);
+        assert_eq!(keyboard.as_deref(), Some("tile.p-bot.chat.composer"));
+        let read = reads(world, "Quill").unwrap_or_default();
+        assert!(read.ends_with("waiting_input"), "{place}: {read}");
+
+        click(world, "tile.p-bot.chat.retry");
+        press_chord(world, "mod+enter");
+        let retried = sent(world, "chat_continue", &["session_id"]);
+        let once = json!({ "session_id": "s-quill" });
+        assert_eq!(retried, json!([once, once]), "{place}");
+        let continued = json!({"_tag": "notice", "id": "continue/end/start", "entry": 2,
+            "event": "continued"});
+        world.daemon.deliver(
+            "wire-client/s-quill",
+            2,
+            true,
+            &json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": [end, continued], "state": {"status": "idle"}}}]),
+        );
+        world.settle();
+        assert!(!has(world, "tile.p-bot.chat.retry"), "{place}");
+        assert!(
+            middle(world, &part("card")) < middle(world, "tile.p-bot"),
+            "{place}: with more in the chat the card stands among the rows"
+        );
+        waiting.state = "idle".into();
+        waiting.turn_owed = Some(false);
+        world.daemon.emit(SessionStateChangedMessage {
+            session: waiting,
+            ..SessionStateChangedMessage::new()
+        });
+        world.settle();
+        let read = reads(world, "Quill").unwrap_or_default();
+        assert!(read.ends_with("idle"), "{place}: {read}");
+    });
+}
+
+/// How far from the left the middle of `key` is, in whole points.
+fn middle(world: &World, key: &str) -> i32 {
+    let [x, _, w, _] = (world.screen().bounds(Target::key(key)))
+        .unwrap_or_else(|| panic!("{key} is not on the screen"));
+    (x + w / 2.0).round() as i32
 }
 
 /// The names of the bots' rows top to bottom.

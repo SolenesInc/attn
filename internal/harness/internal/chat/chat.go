@@ -500,7 +500,7 @@ func (c *Chat) report(head chatlog.Head, working, turned, waiting bool) {
 		c.rested = last.endSeq
 		switch {
 		case err != nil || last.end == nil:
-		case turned && last.end.Outcome == chatlog.Failed:
+		case turned && (last.end.Outcome == chatlog.Failed || last.end.NotStarted):
 			event.Turn = harness.TurnFailed
 		case background && last.end.Outcome.Completed():
 			answered := last.end.Outcome == chatlog.Answered
@@ -516,6 +516,17 @@ func (c *Chat) report(head chatlog.Head, working, turned, waiting bool) {
 	if !working {
 		pausepoint.At(pausepoint.ChatRunEndReported)
 	}
+}
+
+// reportStarted reports the agent that started with nothing to do after one that did not start.
+func (c *Chat) reportStarted(head chatlog.Head) {
+	c.reportMu.Lock()
+	defer c.reportMu.Unlock()
+	if c.working || head.Position <= c.reported {
+		return
+	}
+	c.reported = head.Position
+	c.h.host.Events().Turn(harness.FromSession(c.id), c.h.host.Clock().Wall(), harness.TurnEvent{Turn: harness.TurnEnded, Epoch: c.epoch(), Seq: uint64(head.Position), Silent: true})
 }
 
 func restsAfterRestart(state protocol.SessionState) bool {
@@ -856,6 +867,47 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 	}
 }
 
+const firstStart = "end/start"
+
+// showNotStarted shows at the entry id that the chat's agent did not start, with no words waiting for it.
+func (c *Chat) showNotStarted(ctx context.Context, id string, reason error) error {
+	c.h.host.Logf("%s: chat %s: start its agent: %v", c.h.def.ID(), c.id, reason)
+	end := NotStarted(c.h.def.ID(), reason.Error())
+	end.At = c.Now()
+	_, shown, err := c.log.Entry(ctx, id)
+	if err != nil {
+		return err
+	}
+	var entry chatlog.Change = chatlog.Add{ID: id, Data: end}
+	if shown {
+		entry = chatlog.Set{ID: id, Data: end}
+	}
+	head, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{entry}})
+	if err != nil {
+		return err
+	}
+	c.report(head, false, true, false)
+	return nil
+}
+
+// startAgain starts the agent that did not start at the entry failed, which no words waited for.
+func (c *Chat) startAgain(ctx context.Context, failed string, notice chatlog.Change) error {
+	if err := c.start(ctx); err != nil {
+		return errors.Join(err, c.showNotStarted(ctx, failed, err))
+	}
+	head, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{notice}, StoppedAt: ptr(int64(0))})
+	if errors.Is(err, chatlog.ErrConflict) {
+		return errContinuedAlready
+	}
+	if err != nil {
+		return err
+	}
+	c.reportStarted(head)
+	return nil
+}
+
+var errContinuedAlready = errors.New("the chat's last run was continued already")
+
 // NotStarted ends the run of words that no agent read, because id's agent did not start.
 func NotStarted(id harness.ID, why string) chatlog.End {
 	return chatlog.End{Outcome: chatlog.Failed, StopReason: StopUnsent, NotStarted: true, Message: why, Harness: string(id)}
@@ -899,22 +951,26 @@ func (c *Chat) resume(ctx context.Context) error {
 		return err
 	}
 	id := "continue/" + run.endID
+	notice := chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeContinued, Author: ptr(c.h.person()), ByAttn: speech.ByAttn(), At: c.Now()}}
+	if run.end.StopReason == StopUnsent && len(run.prompt) == 0 {
+		c.clearStartRefusal()
+		return c.startAgain(ctx, run.endID, notice)
+	}
 	inputs := []chatlog.Input{{ID: id, Author: attnAuthor, Turn: harness.Queue, Text: run.facts(), From: &fromAttn}}
-	if run.end.StopReason == StopUnsent && len(run.prompt) > 0 {
+	if run.end.StopReason == StopUnsent {
 		inputs = run.resend(id)
 	}
 	var taken []chatlog.InputChange
 	for _, in := range inputs {
 		taken = append(taken, chatlog.Take{Input: in})
 	}
-	notice := chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeContinued, Author: ptr(c.h.person()), ByAttn: speech.ByAttn(), At: c.Now()}}
 	_, err = c.log.Commit(ctx, chatlog.Batch{
 		Inputs:    taken,
 		Entries:   []chatlog.Change{notice},
 		StoppedAt: ptr(int64(0)),
 	})
 	if errors.Is(err, chatlog.ErrConflict) {
-		return errors.New("the chat's last run was continued already")
+		return errContinuedAlready
 	}
 	if err != nil {
 		return err

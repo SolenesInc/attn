@@ -50,6 +50,16 @@ pub(super) fn of(facts: &Facts, session: &str, chat: &Chat, row: &Row) -> Option
     })
 }
 
+/// The card of a failed start that is all the chat holds, high in the chat's place.
+pub(super) fn alone(facts: &Facts, chat: &Chat, at: (&str, &str), t: &Tokens) -> Option<El> {
+    let mut rows = chat.rows();
+    let (Some(row), None, true) = (rows.next(), rows.next(), chat.whole()) else {
+        return None;
+    };
+    let run = of(facts, at.1, chat, row).filter(|run| run.step.is_some())?;
+    Some(LaunchCard::placed(card(&run, at, row, t), t))
+}
+
 pub(super) fn card(run: &FailedRun, (pane, session): (&str, &str), row: &Row, t: &Tokens) -> El {
     let key = format!("tile.{pane}.chat.failed.{}", row.id());
     let error = Some(text(row.value(), "message")).filter(|error| !error.is_empty());

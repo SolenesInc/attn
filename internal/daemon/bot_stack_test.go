@@ -113,3 +113,23 @@ func TestABotsAgentStartsWithItsInstructionsStartsAgainWithEachChangeKeepsThemTh
 		t.Fatalf("after attn bot set --model the bot ran on %q at %q, want claude-opus-fake at high", fourth.Model, fourth.Effort)
 	}
 }
+
+func TestBotNewMakesABotWhoseHarnessIsGoneAndSaysThatItDidNotStart(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s.Start()
+	app := s.App()
+	turnBotsOn(t, app)
+	gone := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setSetting(t, app, "claude_chat_executable", gone)
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	made := s.Attn("bot", "new", "Quill")
+	if _, why, _ := strings.Cut(made.Stdout, "did not start: "); made.Code != 0 || !strings.Contains(why, gone) || !strings.Contains(why, "a message to it tries again") {
+		t.Fatalf("attn bot new (exit %d) prints:\n%s%s\nwant the bot made, and that it did not start for a reason that names %s", made.Code, made.Stdout, made.Stderr, gone)
+	}
+}

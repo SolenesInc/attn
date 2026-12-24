@@ -826,6 +826,7 @@ pub(crate) fn body(
                     )
                 }))
         });
+    let failed_start = failed_run::alone(facts, chat, (pane, session), t);
     let scroll_pill = tile.away_from_bottom.then(|| {
         let pane_s = pane.to_owned();
         let pill = chat_scroll_to_end(format!("tile.{pane}.chat.scroll_to_end"), t)
@@ -843,7 +844,7 @@ pub(crate) fn body(
         .on_layout_tx(move |state: &mut State, [_, y, w, h], tx: &mut Tx| {
             record_viewport(state, &measure_session, y, w, h, tx)
         })
-        .child(empty_bot.unwrap_or(rows))
+        .child(failed_start.or(empty_bot).unwrap_or(rows))
         .children(minimap_layer)
         .children(scroll_pill);
     let offline = state_line::offline_banner(pane, chat, facts, t);

@@ -74,6 +74,9 @@ fn summary(bot: &BotRecord) -> String {
     let mut out = format!("{} ({})\n", bot.name, bot.id);
     let _ = writeln!(out, "chat: {}", bot.session_id);
     let _ = writeln!(out, "folder: {}", bot.folder);
+    if let Some(why) = &bot.not_started {
+        let _ = writeln!(out, "did not start: {why}\na message to it tries again");
+    }
     out
 }
 

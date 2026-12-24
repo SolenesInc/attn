@@ -786,7 +786,7 @@ func TestARoutineRunWhoseAgentCannotStartReadsWhy(t *testing.T) {
 	if failed := r.awaitRun(rent.ID, "failed", func(run protocol.RoutineRun) bool { return run.State == "failed" }); protocol.Deref(failed.Outcome) != "failed" || !strings.Contains(protocol.Deref(failed.Line), "Not a directory") {
 		t.Errorf("the run whose agent could not start reads %+v, want failed with the reason", failed)
 	} else {
-		r.awaitOwed("after the agent could not start", "")
+		r.awaitWaiting("after the agent could not start", "")
 		line := "Rent check · " + r.dueClock(failed) + " · did not start: " + protocol.Deref(failed.Line)
 		if card := r.requireRunCards("after the agent could not start", line)[0]; !card.NotStarted || card.Session != nil {
 			t.Errorf("the card's subject is %+v, want a run that did not start and opens no session", card)

@@ -38,6 +38,7 @@ type AgentLaunch struct {
 	FreshCost            bool
 	StartedAt            time.Time
 	WorkedFolders        foldertrust.Worked
+	KeepsFailedStart     bool
 }
 
 func encodeAgentLaunch(launch *AgentLaunch) (*string, error) {
@@ -111,6 +112,7 @@ func launchRequestOf(sessionID protocol.SessionID, opts ptybackend.SpawnOptions,
 		Executable: opts.Executable, Unattended: opts.UnattendedLaunch,
 		Guidance: launch.Context, AwarenessDirs: launch.AwarenessDirs,
 		Lifecycle: opts.LifecycleID, Owner: launch.Owner,
+		KeepsFailedStart: launch.KeepsFailedStart,
 	}
 	switch {
 	case reload:
