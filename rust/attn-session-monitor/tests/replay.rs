@@ -108,7 +108,7 @@ struct Told {
     monitors: Vec<Weak<Monitor>>,
     signals: HashMap<String, Signals>,
     owners: HashMap<String, String>,
-    keys: HashMap<String, SystemTime>,
+    keys: HashMap<String, Duration>,
     queued: HashMap<(String, String), VecDeque<Vec<Value>>>,
     starts: Vec<SystemTime>,
     labels: HashMap<SystemTime, String>,
@@ -1078,11 +1078,11 @@ impl Host for ReplayedHost {
         })
     }
 
-    fn note_key(&self, terminal: &str, at: SystemTime) {
+    fn note_key(&self, terminal: &str, at: Duration) {
         self.told.lock().keys.insert(terminal.into(), at);
     }
 
-    fn last_key(&self, terminal: &str) -> Option<SystemTime> {
+    fn last_key(&self, terminal: &str) -> Option<Duration> {
         self.told.lock().keys.get(terminal).copied()
     }
 

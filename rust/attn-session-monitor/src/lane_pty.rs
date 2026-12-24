@@ -56,12 +56,12 @@ impl Monitor {
         lane: u64,
     ) -> Attempt {
         let host = &self.registry.host;
-        if self.lock().awaiting_harness {
-            return Attempt::deferred(InputError::HarnessStarting);
-        }
         let terminal = self.primary_terminal().await;
         {
-            let mut locked = self.lock();
+            let mut locked = self.await_submit(false).await;
+            if locked.awaiting_harness {
+                return Attempt::deferred(InputError::HarnessStarting);
+            }
             if !locked.delivery_target_matches(delivery) {
                 return Attempt::failed(InputError::other(TARGET_CHANGED));
             }

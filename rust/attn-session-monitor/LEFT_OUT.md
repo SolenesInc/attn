@@ -13,7 +13,8 @@ Nothing is left out. These answers and habits differ from Go's.
 ## Answers that differ
 
 - A text that attn places is typed without a lock on the monitor. The user's keys wait for its Enter as they do in Go, and other calls do not wait: a report that arrives between the text and its Enter is taken then, and in Go after the Enter.
-- A delivery whose driver run or conversation changes while the live terminals are asked for is refused. Go asks for them under its lock, so there the change waits.
+- A delivery whose driver run or conversation changes while the live terminals are asked for is refused. Go asks for them under its lock, so there the change waits. A harness that starts again in that time defers the delivery, and so does a question, a fence, a reset or a compact before a close that comes before the harness is asked to take it.
+- Only the time since the user typed or was active is measured on the monotonic clock, as Go measures it. The transcript's quiet window, discovery deadline and duplicate window use the wall clock, because a wrong one after the machine's clock is set heals by itself.
 - A report that arrives while `Registry::reuse` awaits the launch of a session the store does not know is lost. Go holds its lock there. None of the 847 starts recorded from Go's Wire tests was of such a session.
 - A save of the conversation's progress that equals the last one is not written again. Go compares pointers and writes some twice.
 - Times in the saved JSON are in UTC. Go writes them in the machine's zone. Both read either.

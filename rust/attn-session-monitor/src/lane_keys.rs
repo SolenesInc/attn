@@ -1,6 +1,5 @@
-use std::time::{Duration, SystemTime};
-
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::registry::{Locked, Monitor};
 
@@ -9,27 +8,25 @@ impl Locked<'_> {
         if !is_composer_keystroke(source, data) {
             return false;
         }
-        let now = self.now();
+        let now = self.host().clock().monotonic();
         self.host().note_key(terminal, now);
         self.activity_at = Some(now);
         true
     }
 
-    pub(crate) fn quiet_remaining(&self, last: Option<SystemTime>, within: Duration) -> Duration {
+    pub(crate) fn quiet_remaining(&self, last: Option<Duration>, within: Duration) -> Duration {
         let Some(last) = last else {
             return Duration::ZERO;
         };
-        match self.now().duration_since(last) {
-            Ok(passed) => within.saturating_sub(passed),
-            Err(ahead) => within + ahead.duration(),
-        }
+        let passed = self.host().clock().monotonic().saturating_sub(last);
+        within.saturating_sub(passed)
     }
 }
 
 impl Monitor {
     pub fn note_activity(self: &Arc<Self>) {
         let mut locked = self.lock();
-        locked.activity_at = Some(locked.now());
+        locked.activity_at = Some(locked.host().clock().monotonic());
     }
 }
 

@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use attn_foundation::logging::Logger;
 use attn_git::git::BranchInfo;
@@ -267,9 +267,9 @@ impl Host for MonitorHost {
         Arc::new(NoHarness)
     }
 
-    fn note_key(&self, _: &str, _: SystemTime) {}
+    fn note_key(&self, _: &str, _: Duration) {}
 
-    fn last_key(&self, _: &str) -> Option<SystemTime> {
+    fn last_key(&self, _: &str) -> Option<Duration> {
         None
     }
 
