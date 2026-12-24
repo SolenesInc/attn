@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Rust harness_hosts tests could not build attn-pty-host on Ubuntu",
+  "at": "2026-12-24T15:23:08.517Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51610111603",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "4e946a12dae7476bcb64a35856776483b0f120bf"
+}
