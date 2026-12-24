@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Built-in bots module fails its script check (run.luau:8)",
+  "at": "2026-12-24T06:24:01.741Z",
+  "fixesBug": "886b66e0ca52d01a6de6ae6dbadbdf3d93bc739c"
+}
