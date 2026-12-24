@@ -13,7 +13,7 @@ use attn_tile::store::Change;
 use attn_tile::{AskPart, AsksOf, Called, Data, Given, Keep, Kept, Outcome, Saved, Scripts};
 use attn_ui::blocks::Stack;
 use attn_ui::colors::scheme_for;
-use attn_ui::system::{Button, Type, words};
+use attn_ui::system::{Button, RING_REACH, Type, words};
 #[cfg(any(target_os = "ios", target_os = "android"))]
 use rune::embed::{EmbedFrame, LayerHost};
 use rune::{AppSpec, Cx, El, Key, KeyEvent, Mods, TouchPhase, Tx, Waker, col};
@@ -261,12 +261,13 @@ impl Phone {
     }
 
     fn wanted_height(&self) -> f32 {
-        if self.scripts.returned_nil(&()) {
+        if self.height == 0.0 || self.scripts.returned_nil(&()) {
             return 0.0;
         }
+        let drawn = self.height + 2.0 * RING_REACH;
         match self.scripts.popovers(&()).is_empty() {
-            true => self.height,
-            false => self.height + POPOVER_ROOM,
+            true => drawn,
+            false => drawn + POPOVER_ROOM,
         }
     }
 
@@ -319,7 +320,18 @@ fn ask_link(phone: &Phone, part: &AskPart) -> Option<El> {
 }
 
 /// A card has no frame of its own: it draws on the page of the phone's chat, `page` in
-/// `mobile/app/src/ui.ts`, as a card on the desktop draws on the chat's.
+/// `mobile/app/src/ui.ts`, as a card on the desktop draws on the chat's. The app lets the view
+/// reach [`RING_REACH`] outside the card, so the ring of a focused field is not cut.
+#[allow(clippy::disallowed_methods)]
+fn on_page(card: El, dark: bool) -> El {
+    let page = rune::color::hex(if dark { "#121211" } else { "#f6f6f4" });
+    let around = col().w_full().h_full().padding(RING_REACH).child(card);
+    match page {
+        Some(page) => around.fill(page),
+        None => around,
+    }
+}
+
 fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
     let body = phone.module.as_ref().map(|module| {
         phone.scripts.draw_screen(
@@ -336,22 +348,17 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
             },
         )
     });
-    let page = if phone.dark { "#121211" } else { "#f6f6f4" };
-    let ground = (phone.fits.then(|| rune::color::hex(page)).flatten())
-        .unwrap_or_else(|| scheme_for(None).colors(cx.system_dark()).ui.bg_tile);
-    let screen = col().w_full().h_full().fill(ground);
     let popovers = phone.scripts.popovers(&());
-    if !phone.fits {
-        return screen.children(body).children(popovers);
+    if phone.fits {
+        let card = col()
+            .w_full()
+            .on_measure(|phone: &mut Phone, [_, _, _, h]| phone.height = h)
+            .children(body);
+        return on_page(card, phone.dark).children(popovers);
     }
-    screen
-        .child(
-            col()
-                .w_full()
-                .on_measure(|phone: &mut Phone, [_, _, _, h]| phone.height = h)
-                .children(body),
-        )
-        .children(popovers)
+    let t = scheme_for(None).colors(cx.system_dark()).ui;
+    let tile = col().w_full().h_full().fill(t.bg_tile);
+    tile.children(body).children(popovers)
 }
 
 fn poll(phone: &mut Phone, now: f64, tx: &mut Tx) -> bool {

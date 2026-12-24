@@ -158,6 +158,9 @@ const cardNews = (pairingId: string, instance: string, { module, screen, subject
     ).pipe(Stream.map((view) => Message.Changed({ view }))),
   )
 
+/** The native view draws this much outside a card, for the focus ring of a field: `RING_REACH` in `attn-ui`. */
+const ringReach = 4
+
 const Row = Schema.declare((input): input is ChatCardRow => typeof input === 'object')
 
 /** A module's card in a chat. It shows the row's text line while its module does not run or draws nothing. */
@@ -242,7 +245,7 @@ export const Card = Native.component({
             .prop('moduleFiles', JSON.stringify(view.files))
             .prop('moduleSubject', row.subject === undefined ? '' : JSON.stringify(row.subject))
             .prop('moduleKept', view.kept)
-            .style({ height: Math.max(1, height) })
+            .style({ height: Math.max(1, height), margin: -ringReach })
             .on('ready', () => Message.Readied())
             .on('height', (event: { readonly height: number }) => Message.Measured({ height: event.height }))
             .on('ask', ({ asks }: { readonly asks: string }) => Message.Asked({ asks }))
