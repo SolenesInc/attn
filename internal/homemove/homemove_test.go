@@ -3,8 +3,13 @@ package homemove_test
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -319,6 +324,125 @@ func TestApplyAndRollbackLeaveMachineDBUntouchedOnBothSides(t *testing.T) {
 			t.Fatalf("machine.db modified by SideTo Rollback: %q", got)
 		}
 	})
+}
+
+const interruptedMove = "ATTN_TEST_INTERRUPTED_MOVE"
+
+func TestInterruptedMoveChild(t *testing.T) {
+	dataRoot := os.Getenv(interruptedMove)
+	if dataRoot == "" {
+		return
+	}
+	if limit, err := strconv.ParseUint(os.Getenv("ATTN_TEST_FILE_LIMIT"), 10, 64); err == nil {
+		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: limit, Max: limit}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dbPath := filepath.Join(dataRoot, "home.db")
+	record, applied, err := homemove.Apply(dataRoot, dbPath, homemove.ApplyHooks{})
+	if err == nil && !applied {
+		_, err = homemove.Rollback(dataRoot, dbPath, record.ID)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func interruptMove(t *testing.T, dataRoot, fault, stop string) {
+	t.Helper()
+	child := exec.Command(os.Args[0], "-test.run=^TestInterruptedMoveChild$", "-test.v")
+	child.Env = append(os.Environ(), interruptedMove+"="+dataRoot, fault)
+	said, err := child.CombinedOutput()
+	if err == nil || !strings.Contains(err.Error()+string(said), stop) {
+		t.Fatalf("with %s the move ended with %v, want %q: %s", fault, err, stop, said)
+	}
+}
+
+func TestAMoveStoppedByAFullDiskWhileItKeepsAFileGivesTheWholeFileBack(t *testing.T) {
+	const limit = 64 << 10
+	for _, name := range homemove.RewrittenFiles {
+		t.Run(name, func(t *testing.T) {
+			dataRoot := t.TempDir()
+			dbPath := filepath.Join(dataRoot, "home.db")
+			const moveID = "m-kept"
+			if err := homemove.Write(dataRoot, homemove.Record{ID: moveID, Side: homemove.SideTo, HomeID: "home-1", Step: homemove.StepCommitted,
+				Enrollment: enrollment.Record{Role: enrollment.RoleHome, HomeID: "home-1", HomeDaemonID: "daemon-to", MachineID: "machine-to"}}); err != nil {
+				t.Fatal(err)
+			}
+			writeNote(t, homemove.StagedDatabase(dataRoot, moveID), "the move's")
+			writeNote(t, dbPath, "own home")
+			own, live := strings.Repeat("own ", limit), filepath.Join(dataRoot, name)
+			if err := os.MkdirAll(filepath.Dir(live), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(live, []byte(own), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			interruptMove(t, dataRoot, fmt.Sprintf("ATTN_TEST_FILE_LIMIT=%d", limit), "file too large")
+			if _, applied, err := homemove.Apply(dataRoot, dbPath, homemove.ApplyHooks{
+				BeforeApplied: func(homemove.Record) error { return os.WriteFile(live, []byte("the move's"), 0o600) },
+			}); err != nil || !applied {
+				t.Fatalf("Apply after the interrupted one = applied:%v err:%v", applied, err)
+			}
+			if _, err := homemove.Rollback(dataRoot, dbPath, moveID); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := os.ReadFile(live); err != nil || string(got) != own {
+				t.Fatalf("after Rollback %s holds %d bytes, %v; want the %d of before the move", name, len(got), err, len(own))
+			}
+		})
+	}
+}
+
+func TestARollbackThatDiesPastTheMirrorLeavesTheMachinesOwnMirrorLive(t *testing.T) {
+	for name, move := range map[string]struct {
+		side    homemove.Side
+		applied bool
+	}{
+		"old home":                        {homemove.SideFrom, true},
+		"old home, before it was applied": {homemove.SideFrom, false},
+		"target":                          {homemove.SideTo, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dataRoot := t.TempDir()
+			dbPath, mirror := filepath.Join(dataRoot, "home.db"), filepath.Join(dataRoot, "mirror.db")
+			const moveID = "m-mirror"
+			record := homemove.Record{ID: moveID, Side: move.side, HomeID: "home-1", Step: homemove.StepCommitted,
+				Enrollment: enrollment.Record{Role: enrollment.RoleHome, HomeID: "home-1", HomeDaemonID: "daemon-to", MachineID: "machine-to"}}
+			if err := homemove.Write(dataRoot, record); err != nil {
+				t.Fatal(err)
+			}
+			writeNote(t, dbPath, "own home")
+			writeNote(t, mirror, "own mirror")
+			staged := homemove.StagedDatabase(dataRoot, moveID)
+			if move.side == homemove.SideFrom {
+				staged = homemove.StagedMirror(dataRoot, moveID)
+			}
+			writeNote(t, staged, "the move's")
+			if move.applied {
+				var err error
+				if record, _, err = homemove.Apply(dataRoot, dbPath, homemove.ApplyHooks{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			record.Step = homemove.StepRollingBack
+			if err := homemove.Write(dataRoot, record); err != nil {
+				t.Fatal(err)
+			}
+
+			interruptMove(t, dataRoot, "ATTN_CRASH_AT=home-move-rollback-mirror", "signal: killed")
+			if _, err := homemove.Rollback(dataRoot, dbPath, moveID); err != nil {
+				t.Fatal(err)
+			}
+			if got := readNote(t, dbPath); got != "own home" {
+				t.Fatalf("home.db after the finished Rollback = %q, want own home", got)
+			}
+			if got := readNote(t, mirror); got != "own mirror" {
+				t.Fatalf("mirror.db after the finished Rollback = %q, want own mirror", got)
+			}
+		})
+	}
 }
 
 func writeNote(t *testing.T, path, note string) {
