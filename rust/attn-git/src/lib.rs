@@ -22,6 +22,8 @@
 //!   after 10 s.
 //! - The token goes only to the host, port and scheme it was meant for when GitHub redirects, where Go also gives it to
 //!   the host's other ports and to its subdomains.
+//! - An answer of GitHub or gh that nests more than 128 levels is an error, where Go reads 10,000. The shape of theirs is
+//!   fixed and shallow.
 //! - A PUT that GitHub redirects with 301 or 302 stays a PUT, where Go asks the new address with a GET and takes the answer
 //!   for a merge. GitHub redirects a PUT with 307, which both follow with a PUT.
 //! - `ALL_PROXY` counts for requests to GitHub, and a proxy is used for the loopback address too, unless `NO_PROXY` names it.
