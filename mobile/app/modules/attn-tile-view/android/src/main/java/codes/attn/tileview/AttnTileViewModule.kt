@@ -378,6 +378,11 @@ class TileField(context: Context) : EditText(context) {
   }
 }
 
+private const val ABOVE_FIELD = 24
+
+/** Clears the round buttons that `Floats` in `src/chat/ChatScreen.ts` draws 10 to 54 above the chat's lower edge, and the field's own frame. */
+private const val BELOW_FIELD = 72
+
 class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context, appContext), SurfaceHolder.Callback {
   private val onAsk by EventDispatcher()
   private val onReady by EventDispatcher<Map<String, String>>()
@@ -466,9 +471,8 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     if (!editing) return
     val seen = Rect(0, typing.translationY.toInt(), 1, typing.translationY.toInt() + typing.height)
     scroll.offsetDescendantRectToMyCoords(this, seen)
-    val room = (24 * density).toInt()
-    val over = seen.top - room - scroll.scrollY
-    val under = seen.bottom + room - scroll.scrollY - scroll.height
+    val over = seen.top - (ABOVE_FIELD * density).toInt() - scroll.scrollY
+    val under = seen.bottom + (BELOW_FIELD * density).toInt() - scroll.scrollY - scroll.height
     if (under > 0) scroll.smoothScrollBy(0, under) else if (over < 0) scroll.smoothScrollBy(0, over)
   }
 

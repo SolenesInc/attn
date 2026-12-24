@@ -372,6 +372,10 @@ final class TileDrag: UIGestureRecognizer, UIGestureRecognizerDelegate {
   }
 }
 
+private let aboveField: CGFloat = 24
+/// Clears the round buttons that `Floats` in `src/chat/ChatScreen.ts` draws 10 to 54 above the chat's lower edge, and the field's own frame.
+private let belowField: CGFloat = 72
+
 public final class AttnTileView: ExpoView {
   let onAsk = EventDispatcher()
   let onReady = EventDispatcher()
@@ -517,7 +521,8 @@ public final class AttnTileView: ExpoView {
 
   private func showField() {
     guard editing, let scroll else { return }
-    scroll.scrollRectToVisible(convert(field.frame.insetBy(dx: 0, dy: -24), to: scroll), animated: true)
+    let room = UIEdgeInsets(top: -aboveField, left: 0, bottom: -belowField, right: 0)
+    scroll.scrollRectToVisible(convert(field.frame.inset(by: room), to: scroll), animated: true)
   }
 
   private func followRoom() {
