@@ -17,7 +17,6 @@ use futures_util::future::join_all;
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
 use tokio::net::unix::pipe::Receiver;
-use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
 use super::server::{SHUTDOWN_GRACE, Server, Worktree, stamp_of, tail_of};
@@ -588,7 +587,7 @@ async fn await_server(ctx: &CancelCtx, entry: &Entry) -> Result<Arc<Server>, Ask
 /// that started, and waits for neither's output.
 async fn run_in(ctx: &CancelCtx, folder: &str, command: &[String]) -> Result<(), (String, String)> {
     let failed = |why: String| (why, String::new());
-    let mut starting = Command::new(&command[0]);
+    let mut starting = process::command(&command[0]);
     starting.args(&command[1..]).current_dir(folder);
     starting.process_group(0).stdin(Stdio::null());
     let piped = std::io::pipe().and_then(|(reader, writer)| {

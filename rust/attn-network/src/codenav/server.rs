@@ -15,7 +15,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncRead, AsyncReadExt, BufReader};
-use tokio::process::{Child, Command};
+use tokio::process::Child;
 use tokio::sync::Mutex as Turn;
 use tokio_util::sync::CancellationToken;
 
@@ -204,7 +204,7 @@ impl Server {
         reap_dir: &str,
         changed: Box<dyn Fn() + Send + Sync>,
     ) -> Result<(Server, Started), String> {
-        let mut command = Command::new(&program);
+        let mut command = process::command(&program);
         command
             .args(&def.command[1..])
             .current_dir(&key.folder)
