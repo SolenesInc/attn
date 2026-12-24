@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use attn_protocol::{ApprovalRule, ChatFrom, ChatPicture, ChatSlashCommandKind};
+use attn_rt::gojson::{self, is_default, write_float};
 use attn_rt::golang::quote;
-use attn_transcript::gojson::{self, is_default, write_float};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 

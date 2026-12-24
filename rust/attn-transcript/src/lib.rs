@@ -9,4 +9,4 @@ pub mod prompts;
 pub mod sessioncost;
 pub mod transcript;
 
-pub mod gojson;
+use attn_rt::gojson;

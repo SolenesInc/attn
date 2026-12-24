@@ -1,11 +1,12 @@
 use std::panic::resume_unwind;
 use std::thread;
 
-use attn_rt::golang::tolerant_json;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::Error};
 use serde_json::Value;
 use serde_json::value::RawValue;
+
+use crate::golang::tolerant_json;
 
 /// A float64 as Go's json.Marshal spells it.
 pub fn float(value: f64) -> String {
@@ -42,14 +43,30 @@ pub fn read<T: DeserializeOwned>(line: &[u8]) -> Option<T> {
 
 pub fn parse<T: DeserializeOwned>(text: &[u8]) -> serde_json::Result<T> {
     let text = tolerant_json(text);
+    refuse_too_deep(&text)?;
+    serde_json::from_str(&text)
+}
+
+/// `parse` for a type that can hold itself, to Go's depth. The type has to take more stack for its levels.
+pub fn parse_nested<T: DeserializeOwned>(text: &[u8]) -> serde_json::Result<T> {
+    let text = tolerant_json(text);
+    refuse_too_deep(&text)?;
+    let mut from = serde_json::Deserializer::from_str(&text);
+    from.disable_recursion_limit();
+    let value = T::deserialize(&mut from)?;
+    from.end()?;
+    Ok(value)
+}
+
+fn refuse_too_deep(text: &str) -> serde_json::Result<()> {
     let opened = text
         .bytes()
         .filter(|byte| matches!(byte, b'{' | b'['))
         .count();
-    if opened > MAX_DEPTH && depth(&text) > MAX_DEPTH {
+    if opened > MAX_DEPTH && depth(text) > MAX_DEPTH {
         return Err(serde::de::Error::custom("exceeded max depth"));
     }
-    serde_json::from_str(&text)
+    Ok(())
 }
 
 /// Go's json.RawMessage: a part of a line, to read once its shape is known. A null is a value here, and a name that the
@@ -84,19 +101,11 @@ impl Raw {
 }
 
 /// Structs that Go reads from JSON: a field left out, or null, stays at its zero value, and only an object is one of
-/// them. Those after the bar are kept as they are written.
+/// them. A field's type may name its own reader with `as "path"`. Those after the bar are kept as they are written.
+#[macro_export]
 macro_rules! from_json {
-    ($($(#[$on:meta])* $seen:vis struct $name:ident {
-        $($(#[$of:meta])* $of_seen:vis $field:ident: $kind:ty,)*
-        $(| $($(#[$raw_of:meta])* $raw_seen:vis $raw:ident,)*)?
-    })*) => {$(
-        #[derive(Debug, Default, serde::Deserialize)]
-        #[serde(default, remote = "Self")]
-        $(#[$on])*
-        $seen struct $name {
-            $(#[serde(deserialize_with = "attn_rt::golang::zero_if_null")] $(#[$of])* $of_seen $field: $kind,)*
-            $($($(#[$raw_of])* $raw_seen $raw: $crate::gojson::Raw,)*)?
-        }
+    ($($(#[$on:meta])* $seen:vis struct $name:ident { $($fields:tt)* })*) => {$(
+        $crate::from_json_fields! { { $(#[$on])* $seen struct $name } {} $($fields)* }
 
         impl<'de> serde::Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<$name, D::Error> {
@@ -123,9 +132,37 @@ macro_rules! from_json {
         }
     )*};
 }
-pub(crate) use from_json;
+pub use from_json;
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! from_json_fields {
+    ({ $($head:tt)* } { $($read:tt)* } $(| $($(#[$of:meta])* $seen:vis $raw:ident,)*)?) => {
+        #[derive(Debug, Default, serde::Deserialize)]
+        #[serde(default, remote = "Self")]
+        $($head)* {
+            $($read)*
+            $($($(#[$of])* $seen $raw: $crate::gojson::Raw,)*)?
+        }
+    };
+    ({ $($head:tt)* } { $($read:tt)* }
+        $(#[$of:meta])* $seen:vis $field:ident: $kind:ty as $reader:literal, $($rest:tt)*) => {
+        $crate::from_json_fields! { { $($head)* } {
+            $($read)*
+            #[serde(deserialize_with = $reader)] $(#[$of])* $seen $field: $kind,
+        } $($rest)* }
+    };
+    ({ $($head:tt)* } { $($read:tt)* }
+        $(#[$of:meta])* $seen:vis $field:ident: $kind:ty, $($rest:tt)*) => {
+        $crate::from_json_fields! { { $($head)* } {
+            $($read)*
+            #[serde(deserialize_with = "attn_rt::golang::zero_if_null")] $(#[$of])* $seen $field: $kind,
+        } $($rest)* }
+    };
+}
 
 /// The structs of `from_json` that derive `Serialize` too.
+#[macro_export]
 macro_rules! to_json {
     ($($name:ident),*) => {$(
         impl serde::Serialize for $name {
@@ -135,7 +172,7 @@ macro_rules! to_json {
         }
     )*};
 }
-pub(crate) use to_json;
+pub use to_json;
 
 /// Go's own limit.
 const MAX_DEPTH: usize = 10_000;

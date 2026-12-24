@@ -140,6 +140,18 @@ pub fn zero_if_null<'de, D: serde::Deserializer<'de>, T: Default + serde::Deseri
     Ok(Option::deserialize(from)?.unwrap_or_default())
 }
 
+/// A reference that Go holds in a value of its own: an empty text is that value's zero, as a null is.
+pub fn none_if_empty<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(
+    from: D,
+) -> Result<Option<T>, D::Error> {
+    use serde::Deserialize;
+    use serde::de::IntoDeserializer;
+    let text: Option<String> = Option::deserialize(from)?;
+    let text = text.filter(|text| !text.is_empty());
+    text.map(|text| T::deserialize(text.into_deserializer()))
+        .transpose()
+}
+
 /// Go's json.Marshal, which also escapes what HTML reads as markup. For JSON that is stored.
 pub fn json(value: &impl serde::Serialize) -> serde_json::Result<String> {
     Ok(escape_html(&serde_json::to_string(value)?))

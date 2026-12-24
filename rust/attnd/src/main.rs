@@ -1,6 +1,5 @@
 mod daemon;
 mod isolation;
-mod layouttree;
 mod pausepoints;
 mod pty;
 mod pty_launch;

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use attn_foundation::config;
+use attn_garden::layouttree::{DIRECTION_HORIZONTAL, DIRECTION_VERTICAL};
 use attn_protocol::{AttachSessionMessage, SpawnSessionMessage};
 use attn_rt::bus::Event;
 use attn_rt::files::{self, Fs};
@@ -11,7 +12,6 @@ use serde_json::json;
 use super::Daemon;
 use super::projections::*;
 use super::websocket::WsClient;
-use crate::layouttree::{DIRECTION_HORIZONTAL, DIRECTION_VERTICAL};
 use crate::pausepoints;
 use crate::ptybackend::SpawnOptions;
 use crate::store::{LaunchPlace, LaunchStep, Placed, Session, now};

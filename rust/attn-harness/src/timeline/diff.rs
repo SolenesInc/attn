@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_protocol::ChatSlashCommand;
-use attn_transcript::gojson::Decoded;
+use attn_rt::gojson::Decoded;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 

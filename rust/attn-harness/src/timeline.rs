@@ -70,7 +70,7 @@ impl Serialize for Timeline {
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Page {
-    #[serde(skip_serializing_if = "attn_transcript::gojson::is_default")]
+    #[serde(skip_serializing_if = "attn_rt::gojson::is_default")]
     pub before: i64,
     pub rows: Vec<Row>,
 }

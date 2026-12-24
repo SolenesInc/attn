@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
+use attn_garden::layouttree::encode_layout;
+use attn_garden::profiles::home_tree;
 use attn_rt::bus::{self, Event};
 use attn_rt::db::{self, DbError};
 use attn_rt::files::Fs;
@@ -22,9 +24,6 @@ pub use sessions::{ExitScreen, LaunchStep, Session, SessionClose, SessionProfile
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../internal/store/schema.sqlite.gz");
 const IMAGE_ID: &str = "00000000-0000-0000-0000-000000000000";
-/// Go's layouttree.EncodeLayout(profiles.HomeTree()), which internal/store's
-/// TestTheRustDaemonIsGivenTheLayoutGoGivesAFreshHomeDesktop holds equal.
-const HOME_TREE: &str = include_str!("../testdata/home_tree.json");
 // Go's pool holds 16 connections for all its reads. Here 8 read under the lock and 8 without it.
 const READERS: usize = 8;
 
@@ -169,6 +168,7 @@ fn copy_migrated_schema_with_identity(
     let mut conn = db::connect(fs, &staged, unconverted::home_setting)?;
     let tx = conn.transaction()?;
     let started = now();
+    let home_tree = encode_layout(&home_tree()).map_err(StoreError::Refused)?;
     let (profile, at) = (uuid::Uuid::new_v4().to_string(), golang::sortable(started));
     tx.execute("UPDATE profiles SET id = replace(id, ?1, ?2), current_desktop_id = replace(current_desktop_id, ?1, ?2), created_at = ?3", params![IMAGE_ID, profile, at])?;
     tx.execute("UPDATE desktops SET id = replace(id, ?1, ?2), profile_id = replace(profile_id, ?1, ?2), created_at = ?3, updated_at = ?3", params![IMAGE_ID, profile, at])?;
@@ -182,7 +182,7 @@ fn copy_migrated_schema_with_identity(
     )?;
     tx.execute(
         "UPDATE desktops SET tree_json = ? WHERE kind = 'home'",
-        [HOME_TREE],
+        [home_tree],
     )?;
     tx.execute(
         "UPDATE machines SET id = ?1, name = ?2, added_at = ?3 WHERE transport = 'self'",

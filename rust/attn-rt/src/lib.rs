@@ -4,6 +4,7 @@ pub mod clock;
 pub mod db;
 pub mod docstore;
 pub mod files;
+pub mod gojson;
 pub mod golang;
 pub mod keyed;
 pub mod lifetime;

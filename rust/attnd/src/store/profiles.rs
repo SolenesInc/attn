@@ -1,8 +1,13 @@
+use std::collections::HashSet;
+
+use attn_garden::layouttree::{
+    self, DEFAULT_SPLIT_RATIO, DIRECTION_HORIZONTAL, Node, Placement, default_layout,
+};
+use attn_garden::profiles::recent_then_position;
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 use serde::Serialize;
 
 use super::{Result, Store, StoreError};
-use crate::layouttree::{self, Node};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Profile {
@@ -137,11 +142,12 @@ fn scan_profile(row: &Row) -> rusqlite::Result<Profile> {
     })
 }
 
+fn new_split_id() -> String {
+    format!("split-{}", uuid::Uuid::new_v4())
+}
+
 fn decode_layout(desktop: &Desktop) -> Result<Node> {
-    if desktop.tree_json.is_empty() {
-        return Ok(Node::default());
-    }
-    serde_json::from_str(&desktop.tree_json)
+    layouttree::decode_layout(&desktop.tree_json)
         .map_err(|err| StoreError::Refused(format!("desktop {}: {err}", desktop.id)))
 }
 
@@ -172,13 +178,11 @@ fn write_arrangement(
         .collect();
     if !live.contains(&desktop.active_pane_id) {
         let main = layouttree::main_leaf_ids(&tree);
+        let in_main: HashSet<String> = main.iter().cloned().collect();
         let mut recent = history.clone();
-        recent.retain(|id| main.contains(id));
+        recent.retain(|id| in_main.contains(id));
         let closed = &desktop.active_pane_id;
-        desktop.active_pane_id = recent
-            .first()
-            .cloned()
-            .or_else(|| layouttree::next_in_position(previous, closed, &main, &recent))
+        desktop.active_pane_id = recent_then_position(previous, closed, &in_main, &recent)
             .or_else(|| main.iter().chain(&live).next().cloned())
             .unwrap_or_default();
     }
@@ -206,7 +210,7 @@ fn write_arrangement(
     desktop.tree_json = if layouttree::layout_empty(&tree) {
         String::new()
     } else {
-        serde_json::to_string(&tree).map_err(|err| StoreError::Refused(err.to_string()))?
+        layouttree::encode_layout(&tree).map_err(StoreError::Refused)?
     };
     desktop.revision += 1;
     let history = serde_json::to_string(&desktop.focus_history).unwrap_or_default();
@@ -223,7 +227,7 @@ pub fn remove_session_placement(tx: &Transaction, now: &str, session_id: &str) -
         let mut desktop = load_desktop(tx, &desktop_id)?;
         let previous = decode_layout(&desktop)?;
         desktop.panes.retain(|pane| pane.pane_id != pane_id);
-        let tree = layouttree::remove(&previous, &pane_id);
+        let tree = layouttree::remove(&previous, &pane_id).unwrap_or_else(|| previous.clone());
         write_arrangement(tx, now, &mut desktop, &previous, tree)?;
     }
     Ok(())
@@ -302,22 +306,32 @@ impl Store {
             let previous = decode_layout(&desktop)?;
             let pane_id = format!("pane-{}", uuid::Uuid::new_v4());
             let anchor_left = !place.anchor_pane_id.is_empty()
-                && !layouttree::leaf_ids(&previous).contains(&place.anchor_pane_id);
+                && !layouttree::has_leaf(&previous, &place.anchor_pane_id);
             let anchor = if anchor_left || place.anchor_pane_id.is_empty() {
                 &desktop.active_pane_id
             } else {
                 &place.anchor_pane_id
             };
             let tree = if layouttree::layout_empty(&previous) {
-                Some(layouttree::default_layout(&pane_id))
+                Some(default_layout(&pane_id))
             } else if anchor.is_empty() {
-                let tiles = previous.clone();
-                Some(layouttree::dock_beside(tiles, place.direction, &pane_id))
-            } else if place.direction == layouttree::DIRECTION_HORIZONTAL {
-                layouttree::split_below(&previous, anchor, &pane_id)
+                let beside_all =
+                    Placement::new(place.direction, false, &new_split_id(), DEFAULT_SPLIT_RATIO);
+                layouttree::place_leaf(&previous, "", &beside_all, default_layout(&pane_id))
+            } else if place.direction == DIRECTION_HORIZONTAL {
+                let (split_id, half) = (new_split_id(), DEFAULT_SPLIT_RATIO);
+                layouttree::split(
+                    &previous,
+                    anchor,
+                    &pane_id,
+                    &split_id,
+                    place.direction,
+                    half,
+                )
             } else {
-                let beside = (!anchor_left).then_some(anchor.as_str());
-                layouttree::place_column(&previous, beside, &pane_id)
+                let beside = if anchor_left { "" } else { anchor };
+                let column = default_layout(&pane_id);
+                layouttree::place_column(&previous, beside, false, column, new_split_id)
             };
             let tree = tree.ok_or_else(|| {
                 StoreError::NotFound(format!(

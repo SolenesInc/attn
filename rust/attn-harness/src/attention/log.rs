@@ -88,7 +88,7 @@ pub(super) fn write_probabilities<S: serde::Serializer>(
 
     impl Serialize for Float {
         fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-            attn_transcript::gojson::write_float(&self.0, to)
+            attn_rt::gojson::write_float(&self.0, to)
         }
     }
 

@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 attn-foundation = { path = "../attn-foundation" }
+attn-garden = { path = "../attn-garden" }
 attn-harness = { path = "../attn-harness" }
 attn-machine = { path = "../attn-machine" }
 attn-network = { path = "../attn-network" }
