@@ -1,8 +1,7 @@
 use std::time::SystemTime;
 
-use rusqlite::Transaction;
-
 use crate::error::{Doing, Result};
+use crate::jobs::{JobRecord, upsert_job};
 use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::parse_store_time;
@@ -41,11 +40,11 @@ fn legacy_task(row: &Row) -> rusqlite::Result<LegacyTaskRecord> {
 }
 
 impl Store {
-    /// Gives `adopt` each record that is not done, to write the job it becomes, and then empties the table. All or
-    /// nothing. It answers how many records there were.
+    /// Writes the job that `adopt` makes of each record that is not done, and then empties the table. All or nothing. It
+    /// answers how many records there were.
     pub async fn migrate_legacy_tasks(
         &self,
-        mut adopt: impl FnMut(&Transaction, LegacyTaskRecord) -> Result<()> + Send + 'static,
+        mut adopt: impl FnMut(LegacyTaskRecord) -> JobRecord + Send + 'static,
     ) -> Result<usize> {
         self.0
             .unlocked_write(move |files| {
@@ -63,7 +62,8 @@ impl Store {
                 let count = owed.len();
                 for record in owed {
                     let id = record.id.clone();
-                    adopt(&tx, record).doing(|| format!("store: migrate legacy task {id}"))?;
+                    upsert_job(&tx, &adopt(record))
+                        .doing(|| format!("store: migrate legacy task {id}"))?;
                 }
                 tx.exec("DELETE FROM tasks", [])
                     .doing(|| "store: clear legacy tasks")?;
