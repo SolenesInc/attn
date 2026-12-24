@@ -20,6 +20,7 @@ use rune::{AppSpec, Cx, El, Key, KeyEvent, Mods, TouchPhase, Tx, Waker, col};
 use serde_json::{Value, json};
 
 use editor::Editor;
+use pictures::Pictures;
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 use headless::{EmbedFrame, LayerHost};
@@ -31,6 +32,7 @@ mod editor;
 mod headless;
 #[cfg(target_os = "ios")]
 mod ios;
+mod pictures;
 #[cfg(all(test, not(any(target_os = "ios", target_os = "android"))))]
 mod tests;
 
@@ -63,10 +65,11 @@ pub struct Phone {
     saves: Vec<Saved>,
     fits: bool,
     height: f32,
+    pictures: Pictures,
 }
 
 impl Phone {
-    fn new(dark: bool) -> Phone {
+    fn new(dark: bool, scale: f32) -> Phone {
         let mut scripts = Scripts::default();
         scripts.keep_fields(|phone: &mut Phone| phone.scripts.fields_mut());
         scripts.draw_asks(AsksOf {
@@ -88,6 +91,7 @@ impl Phone {
             saves: Vec::new(),
             fits: false,
             height: 0.0,
+            pictures: Pictures::new(scale),
         }
     }
 
@@ -109,7 +113,21 @@ impl Phone {
                 log(&format!("{TILE}: {problem}"));
             }
         }
-        follow.changed
+        self.pictures.settle() || follow.changed
+    }
+
+    /// Asks the phone app for the pictures the screen came to draw, `{"id", "picture"}`, which it
+    /// answers with the `file` it saved each in.
+    fn want_pictures(&mut self) {
+        if !self.shown {
+            return;
+        }
+        let turn = self.scripts.pictures_drawn();
+        for src in (self.pictures).follow(turn, || self.scripts.pictures(&())) {
+            let id = ask_id();
+            self.pictures.ask(&id, &src);
+            self.asked.push(json!({ "id": id, "picture": src }));
+        }
     }
 
     fn tell_time(&mut self) {
@@ -156,8 +174,13 @@ impl Phone {
         self.waiting.insert(id, outcome);
     }
 
-    /// Takes how what a screen asked ended, `{"id", "outcome", "reason"?, "result"?}`.
+    /// Takes how what a screen asked ended, `{"id", "outcome", "reason"?, "result"?, "file"?}`.
     fn answer(&mut self, answer: &Value) {
+        let away = answer["outcome"].as_str() == Some("unknown");
+        let id = answer["id"].as_str().unwrap_or_default();
+        if (self.pictures).answer(id, answer["file"].as_str(), away) {
+            return;
+        }
         let Some(outcome) = (answer["id"].as_str()).and_then(|id| self.waiting.remove(id)) else {
             return;
         };
@@ -219,6 +242,7 @@ impl Phone {
             }
         }
         if fed["reset"].as_bool() == Some(true) {
+            self.pictures.ask_again();
             let gone: Vec<Vec<String>> = (self.fed.iter())
                 .filter(|path| path.first().map(String::as_str) == fed["module"].as_str())
                 .filter(|path| !put.contains(*path))
@@ -341,7 +365,7 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
             &module.name,
             &module.entry,
             &module.files,
-            None,
+            Some(phone.pictures.given()),
             Given {
                 dark: phone.dark,
                 subject: module.subject.clone(),
@@ -366,6 +390,7 @@ fn poll(phone: &mut Phone, now: f64, tx: &mut Tx) -> bool {
 }
 
 fn setup(phone: &mut Phone, waker: Waker) {
+    phone.pictures.start(waker.clone());
     phone.scripts.set_waker(waker);
 }
 
@@ -410,6 +435,7 @@ impl View {
         if drew {
             phone.update_ms = cpu_us as f64 / 1000.0;
         }
+        phone.want_pictures();
         let editor = phone.scripts.fields_mut().focused().map(Editor::of);
         let edited = editor != self.editor;
         self.editor = editor;
@@ -425,6 +451,9 @@ impl View {
 
     pub fn resize(&mut self, w: f32, h: f32, scale: f32) {
         self.host.resize((w, h), scale);
+        self.host
+            .runtime_mut()
+            .update(move |phone, _| phone.pictures.scale = scale);
     }
 
     pub fn touch(&mut self, id: u64, phase: i32, x: f32, y: f32, time: f64) {
@@ -505,6 +534,7 @@ impl View {
             if !shown {
                 phone.follow(tx.clock(), tx);
                 phone.saves.extend(phone.scripts.take_unsaved());
+                phone.pictures.let_go();
             }
         });
     }

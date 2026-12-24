@@ -8,7 +8,7 @@ pub const GROUP_HELP: &str = "usage: attn chat <command>\n\nActs on your own cha
 #[rustfmt::skip]
 pub fn help(verb: &str) -> &'static str {
     match verb {
-        "place" => "place <module>/<screen> [--subject <json>] --text <text> [--json]\n      Places a chat card in your own chat: a module screen drawn among the\n      messages. The screen must declare `place = \"chat\"`. The card is drawn\n      below your answer. A key ask, seed or bot in `--subject` must name one in\n      your profile.\n\n      Example: attn chat place notes/pinned --subject '{\"seed\":\"s-7k3f9m\"}' --text \"Pinned Clean up the flaky tests\"\n\nflags:\n  --subject <json>               what the screen is opened for, a JSON object\n  --text <text>                  the line shown where the screen cannot be drawn, such as the transcript\n  --json                         print the result as JSON\n",
+        "place" => "place <module>/<screen> [--subject <json>] --text <text> [--json]\n      Places a chat card in your own chat: a module screen drawn among the\n      messages, in the desktop app and on the phone. The screen must declare\n      `place = \"chat\"`. The card is drawn below your answer. A key ask, seed or\n      bot in `--subject` must name one in your profile.\n\n      Example: attn chat place notes/pinned --subject '{\"seed\":\"s-7k3f9m\"}' --text \"Pinned Clean up the flaky tests\"\n\nflags:\n  --subject <json>               what the screen is opened for, a JSON object\n  --text <text>                  the line shown where the screen cannot be drawn, such as the transcript\n  --json                         print the result as JSON\n",
         _ => panic!("unknown verb: {verb}"),
     }
 }

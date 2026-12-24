@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -281,6 +283,37 @@ func TestAPhoneReadsOnlyTheFilesAModulesSurfaceShows(t *testing.T) {
 	phone.refusedFile("a path the surface does not show", inbox, secret)
 	stranger := c.phone("stranger", createProfile(c.app, "Side").ID)
 	stranger.refusedFile("another profile's picture", inbox, picture)
+}
+
+func TestAPhoneReadsThePicturesOfAModuleOnlyWhileItShowsACardOfIt(t *testing.T) {
+	c := newCardWorld(t)
+	files := asPerson[protocol.ModuleFilesResult](t, c.cli, "module files", command.ModuleFilesArgs{Module: "desk"}).Path
+	content := flatPNG(t, 3, 2)
+	writeFileAt(t, filepath.Join(files, "photos", "shot.png"), content)
+	outside := filepath.Join(files, "..", "secret.png")
+	writeFileAt(t, outside, content)
+	if err := os.Symlink(outside, filepath.Join(files, "photos", "link.png")); err != nil {
+		t.Fatal(err)
+	}
+	card := homegateway.HomeGatewayFileShownBy{Module: protocol.Ptr("desk")}
+
+	phone := c.phone("phone", c.profile)
+	phone.refusedFile("a picture of a module whose card the phone does not show", card, "photos/shot.png")
+	phone.watches("desk")
+	phone.told("desk")
+	if read := phone.readFile(phone.opensFile(card, "photos/shot.png")); !reflect.DeepEqual(read, content) {
+		t.Fatalf("the picture read %d bytes, want its %d", len(read), len(content))
+	}
+	for _, src := range []string{"photos/gone.png", "photos/link.png", "../secret.png", outside} {
+		phone.refusedFile("a src outside the module's files", card, src)
+	}
+	phone.send(homegateway.HomeGatewayCardUnwatch{Cmd: "card_unwatch", Module: "desk"})
+	phone.refusedFile("a picture after the card is gone from view", card, "photos/shot.png")
+
+	stranger := c.phone("stranger", createProfile(c.app, "Side").ID)
+	stranger.watches("desk")
+	stranger.told("desk")
+	stranger.refusedFile("another profile's picture", card, "photos/shot.png")
 }
 
 func TestAPhonesCardRunsAttnsCommandsAsTheDesktopDoesAndNoneOfItsWindows(t *testing.T) {

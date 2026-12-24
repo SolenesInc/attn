@@ -82,7 +82,7 @@ pub unsafe extern "C" fn attn_tile_view_new(
         LayerHost::from_core_animation_layer(
             layer,
             &ios_spec(),
-            Phone::new(dark),
+            Phone::new(dark, scale),
             (w, h),
             scale,
             dark,

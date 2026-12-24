@@ -2,6 +2,7 @@ import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import { homeCardsApi } from 'attn-phone-core/link'
+import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { minutesAgo, now, personal, phone, role, session, testId, type World } from './world'
@@ -189,6 +190,36 @@ describe('a module’s card in a chat', () => {
           { id: 'r-1', outcome: 'ok', result: 3 },
           { id: 'w-1', outcome: 'refused', reason: 'votes are closed' },
           { id: 'r-2', outcome: 'unknown', reason: 'the connection dropped' },
+        ])
+      }),
+    ),
+  )
+
+  it.effect('saves the pictures that a script draws, and says why one is not there', () =>
+    inChat((w) =>
+      Effect.gen(function* () {
+        yield* drawn(w)
+        const picture = {
+          name: 'the harbour.png',
+          kind: HomeGatewayFileKind.Picture,
+          mediaType: 'image/png',
+          bytes: 3,
+          copyMadeAt: null,
+          path: 'p/the harbour.png',
+          uri: 'file:///files/p/the%20harbour.png',
+          keptUntil: now + 1000,
+        }
+        yield* asks(w, { id: 'p-1', picture: 'photos/the harbour.png' })
+        assert.deepStrictEqual(w.openedLinks().at(-1)!.link, {
+          target: 'photos/the harbour.png',
+          shownBy: { module: 'poll' },
+        })
+        yield* w.tellFile({ _tag: 'Saved', file: picture })
+        yield* asks(w, { id: 'p-2', picture: 'gone.png' })
+        yield* w.tellFile({ _tag: 'Failed', message: 'no such file', refused: true })
+        assert.deepStrictEqual(w.cardAnswers(), [
+          { id: 'p-1', outcome: 'ok', file: '/files/p/the harbour.png' },
+          { id: 'p-2', outcome: 'refused', reason: 'no such file' },
         ])
       }),
     ),

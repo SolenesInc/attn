@@ -108,7 +108,7 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_create(
             LayerHost::from_native_window(
                 window,
                 &spec(),
-                Phone::new(dark != 0),
+                Phone::new(dark != 0, scale),
                 (w, h),
                 scale,
                 dark != 0,

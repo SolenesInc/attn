@@ -21,6 +21,7 @@ import (
 	"github.com/victorarias/attn/internal/filetypes"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
+	"github.com/victorarias/attn/internal/setting"
 )
 
 // phoneReadsPicturePixels: of 6,781 PNGs in seeds two are 102.7 million pixels and the next largest 32.8 million. Making a
@@ -162,14 +163,26 @@ func (d *Daemon) openLinkedFile(conn *homeGatewayConn, shownBy homegateway.HomeG
 			return openFile{}, err
 		}
 		return d.openAddressed(ctx, profileID, shown.address(), nil)
-	case shownBy.Module != nil && shownBy.ModuleData != nil:
+	case shownBy.Module != nil && shownBy.ModuleData == nil:
+		return d.openCardPicture(conn, *shownBy.Module, target)
+	case shownBy.Module != nil:
 		shown, err := d.moduleShowsFile(profileID, *shownBy.Module, *shownBy.ModuleData, target)
 		if err != nil {
 			return openFile{}, err
 		}
 		return d.openAddressed(ctx, profileID, shown.address(), nil)
 	}
-	return openFile{}, errors.New("file_open names one ask, one message of a chat, one seed, one surface, or one module's data")
+	return openFile{}, errors.New("file_open names one ask, one message of a chat, one seed, one surface, or one module")
+}
+
+func (d *Daemon) openCardPicture(conn *homeGatewayConn, module, src string) (openFile, error) {
+	if !d.on(setting.ModulesEnabled) {
+		return openFile{}, setting.ModulesEnabled.Refusal()
+	}
+	if !conn.cards.watches(module) {
+		return openFile{}, fmt.Errorf("this phone shows no card of the module %s", module)
+	}
+	return d.openAddressed(conn.ctx, conn.phone.ProfileID, protocol.FileAddress{ModuleFile: &protocol.ModuleFileAddress{Module: module, Path: src}}, nil)
 }
 
 func (d *Daemon) openAskLink(ctx context.Context, profileID, askID, target string) (openFile, error) {

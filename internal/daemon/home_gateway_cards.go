@@ -82,6 +82,13 @@ func (c *phoneCards) unwatch(module string) {
 	}
 }
 
+func (c *phoneCards) watches(module string) bool {
+	c.cardsMu.Lock()
+	defer c.cardsMu.Unlock()
+	_, watched := c.subjects[module]
+	return watched
+}
+
 func (c *phoneCards) takeFresh(module string) bool {
 	c.cardsMu.Lock()
 	defer c.cardsMu.Unlock()

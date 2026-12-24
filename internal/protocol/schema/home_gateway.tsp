@@ -892,8 +892,8 @@ model HomeGatewayChatDraftSaveResult {
 }
 
 // Where the phone shows the link it follows: an ask, one message of a chat's
-// agent, a seed, or a surface. Exactly one of ask_id, session_id, seed_id and
-// surface_id is set.
+// agent, a seed, a surface or a module's card. Exactly one of ask_id, session_id,
+// seed_id, surface_id and module is set.
 // entry_id goes with session_id: the message's id in the chat's rows.
 model HomeGatewayFileShownBy {
   ask_id?: string;
@@ -903,8 +903,10 @@ model HomeGatewayFileShownBy {
   // Since api 39: the target is the src of one of the surface's media nodes, or
   // the file prop of one of its nodes.
   surface_id?: string;
-  // Since api 40: the surface is the one that module keeps in its data named
-  // module_data, and the target is as with surface_id.
+  // Since api 40: with module_data, the surface is the one that module keeps in
+  // its data of that name, and the target is as with surface_id. Without it, the
+  // target is the src of a picture that the module's script draws, a file of the
+  // module's own, and the phone must be watching the module with card_watch.
   module?: string;
   module_data?: string;
 }

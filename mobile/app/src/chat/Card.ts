@@ -14,7 +14,7 @@ import { Surface } from '../Surface'
 import { cardInstance, type CardAnswer, type CardView } from '../tileCards'
 import { tileView } from '../TileView'
 
-/** What a script asked for, as `View::take_asks` in `native/crates/attn-tile-mobile` gives it: a command or a write. */
+/** What a script asked for, as `View::take_asks` in `native/crates/attn-tile-mobile` gives it: a command, a write or a picture. */
 const CardAsk = Schema.Union([
   Schema.Struct({
     id: Schema.String,
@@ -27,8 +27,11 @@ const CardAsk = Schema.Union([
     path: Schema.Array(Schema.String),
     value: Schema.optionalKey(Schema.Unknown),
   }),
+  Schema.Struct({ id: Schema.String, picture: Schema.String }),
 ])
 type CardAsk = typeof CardAsk.Type
+type HomeAsk = Exclude<CardAsk, { picture: string }>
+const HomeAsk = Schema.declare((input): input is HomeAsk => typeof input === 'object')
 
 const readAsks = Schema.decodeSync(Schema.fromJsonString(Schema.Array(CardAsk)))
 
@@ -44,10 +47,12 @@ const Message = UiSchema.TaggedEnum({
 })
 type Message = typeof Message.Type
 
+const pathOf = (fileUri: string) => decodeURIComponent(fileUri.replace(/^file:\/\//, ''))
+
 const refused = (reason: string) => ({ outcome: 'refused', reason }) as const
 
 export class RunCard extends Command.Service<RunCard>()('attn/RunCard', {
-  args: { pairingId: Schema.String, instance: Schema.String, module: Schema.String, ask: CardAsk },
+  args: { pairingId: Schema.String, instance: Schema.String, module: Schema.String, ask: HomeAsk },
   success: Message,
 }) {
   static readonly layer = this.toLayer(
@@ -85,6 +90,37 @@ export class RunCard extends Command.Service<RunCard>()('attn/RunCard', {
           )
         return send(false)
       }
+    }),
+  )
+}
+
+/** Saves a picture that a script draws on this phone, and gives the native view its file. */
+export class ShowPicture extends Command.Service<ShowPicture>()('attn/ShowPicture', {
+  args: {
+    pairingId: Schema.String,
+    instance: Schema.String,
+    module: Schema.String,
+    id: Schema.String,
+    picture: Schema.String,
+  },
+  success: Schema.Void,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, instance, module, id, picture }) =>
+        phone.openFile(pairingId, { target: picture, shownBy: { module } }).pipe(
+          Stream.filter((news) => news._tag !== 'Receiving'),
+          Stream.take(1),
+          Stream.runForEach((news) =>
+            phone.answerCard(
+              instance,
+              news._tag === 'Saved'
+                ? { id, outcome: 'ok', file: pathOf(news.file.uri) }
+                : { id, outcome: news.refused ? 'refused' : 'unknown', reason: news.message },
+            ),
+          ),
+        )
     }),
   )
 }
@@ -184,11 +220,18 @@ export const Card = Native.component({
     Asked: ($, { asks }) => {
       const { pairingId, row } = $.props
       const { instance } = $.model
-      const asked = readAsks(asks).map((ask) => ({
-        ask,
-        opened: 'command' in ask ? pageOf(pairingId, ask.command, ask.args) : null,
-      }))
+      const all = readAsks(asks)
+      const asked = all.flatMap((ask) =>
+        'picture' in ask
+          ? []
+          : [{ ask, opened: 'command' in ask ? pageOf(pairingId, ask.command, ask.args) : null }],
+      )
       return $.set($.model).run(
+        ...all.flatMap((ask) =>
+          'picture' in ask
+            ? [ShowPicture.make({ pairingId, instance, module: row.module, ...ask }).pipe(Command.asNoop)]
+            : [],
+        ),
         ...asked.flatMap(({ ask, opened }) =>
           opened === null ? [RunCard.make({ pairingId, instance, module: row.module, ask })] : [],
         ),

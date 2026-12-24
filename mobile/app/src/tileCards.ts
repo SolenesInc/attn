@@ -14,6 +14,8 @@ export type CardAnswer = {
   readonly outcome: 'ok' | 'refused' | 'unknown'
   readonly reason?: string
   readonly result?: unknown
+  /** Where this phone saved the picture that the script draws. */
+  readonly file?: string
 }
 
 const StoredData = Schema.fromJsonString(Schema.Record(Schema.String, MachineData))

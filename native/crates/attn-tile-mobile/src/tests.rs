@@ -55,7 +55,7 @@ return {
 "#;
 
 fn module(name: &str, source: &str) -> View {
-    let mut view = View::new(LayerHost::new(spec(), Phone::new(true), SIZE));
+    let mut view = View::new(LayerHost::new(spec(), Phone::new(true, 1.0), SIZE));
     let entry = format!("{name}.luau");
     let files = json!({ entry.as_str(): source }).to_string();
     view.set_module(name, &entry, &files, "").unwrap();
@@ -212,7 +212,7 @@ fn feed(view: &mut View, module: &str, reset: bool, changes: &Value) {
 }
 
 fn vote(subject: &Value) -> View {
-    let mut view = View::new(LayerHost::new(spec(), Phone::new(true), SIZE));
+    let mut view = View::new(LayerHost::new(spec(), Phone::new(true, 1.0), SIZE));
     let files = json!({ "vote.luau": VOTE }).to_string();
     view.set_module("vote", "vote.luau", &files, &subject.to_string())
         .unwrap();
@@ -412,4 +412,58 @@ fn a_card_reports_its_own_height_whatever_the_views_is() {
     view.resize(300.0, 2000.0, 1.0);
     frames(&mut view);
     assert_eq!(view.frame().height, taller);
+}
+
+const POSTER: &str = r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.col({}, {
+			ui.image({ key = "shot", src = "photos/shot.png", alt = "The harbour", w = 120, h = 80 }),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn a_screens_picture_shows_from_the_file_the_phone_saved_and_is_let_go_while_hidden() {
+    let file = std::env::temp_dir().join(format!("attn-tile-mobile-{}.svg", std::process::id()));
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#f00"/></svg>"##;
+    std::fs::write(&file, svg).unwrap();
+    let held = |view: &View| view.host.runtime().state.pictures.bytes();
+    let gets = |view: &mut View, ended: Value| {
+        let ask = asked(view);
+        assert_eq!(ask["picture"], "photos/shot.png");
+        let mut ended = ended;
+        ended["id"] = ask["id"].clone();
+        answer(view, &ended);
+        view.host.runtime().state.pictures.wait();
+        frames(view);
+    };
+
+    let mut view = module("poster", POSTER);
+    view.shown(true);
+    frames(&mut view);
+    gets(
+        &mut view,
+        json!({ "outcome": "refused", "reason": "no such file" }),
+    );
+    assert!(says(&view, "The harbour"));
+    assert_eq!((held(&view), view.take_asks()), (0, None));
+
+    view.shown(false);
+    view.shown(true);
+    frames(&mut view);
+    gets(&mut view, json!({ "outcome": "ok", "file": file.to_str() }));
+    let bytes = held(&view);
+    assert!(bytes > 0, "the picture is decoded");
+    assert_eq!(view.take_asks(), None, "one read of it is enough");
+
+    view.shown(false);
+    assert_eq!(held(&view), 0, "a hidden view holds no picture");
+    view.shown(true);
+    frames(&mut view);
+    gets(&mut view, json!({ "outcome": "unknown" }));
+    assert_eq!(held(&view), bytes, "without the home, the saved file shows");
+    std::fs::remove_file(&file).unwrap();
 }
