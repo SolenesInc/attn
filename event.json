@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A home.db created by the Rust daemon has an empty Home desktop for the Default profile",
+  "at": "2026-12-24T03:18:20.841Z",
+  "detail": "Commit 62de1b86c350f54da7ad2679595d960791da8ffe (s-wnycy8), review-main pass 227, confirmed by a fresh verifier. Read from code. The Rust daemon is not shipped, so no person is affected today.\n\nWhere: rust/attnd/src/store.rs:113-141; internal/store/schema_image.go:158, 244-317; internal/profiles/home.go:59-70.\n\nTrigger: start the Rust attnd on a fresh data folder.\n\nWhy: copy_migrated_schema_with_identity copies schema.sqlite.gz, where the home desktop has tree_json empty, and stamps ids and timestamps but not tree_json. Go fills it with the encoded HomeTree. Every migration is marked applied, so Go opening that database later never repairs it: the Home desktop stays blank until desktop_reset_home.\n\nA fix needs: set tree_json of the home desktop to the same HomeTree layout as Go, with a test of a fresh Rust home.db.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/store.rs",
+    "line": 113
+  },
+  "culprit": "62de1b86c350f54da7ad2679595d960791da8ffe"
+}
