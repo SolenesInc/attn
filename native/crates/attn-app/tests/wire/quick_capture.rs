@@ -1422,6 +1422,32 @@ fn a_restored_file_of_any_length_arrives_whole() {
 }
 
 #[test]
+fn a_file_whose_last_chunk_arrived_as_the_daemon_stopped_is_finished_on_reconnect() {
+    let (daemon, kept) = home();
+    let mut world = World::start(daemon);
+    let bytes: Vec<u8> = (0..524_293).map(|i| i as u8).collect();
+    let path = world.data_dir().with_file_name("large.bin");
+    std::fs::write(&path, &bytes).unwrap();
+    open(&mut world);
+    let holding = held_puts(&world.daemon, &kept);
+    drop_file(&mut world, &path);
+    let put = world.daemon.sent_of("attachment_put")[0].clone();
+    let id = put["attachment_id"].as_str().unwrap().to_owned();
+    let home = kept.lock().unwrap().drafts.clone();
+    home.restore(&id, bytes.clone());
+    world.daemon.disconnect();
+    world.settle();
+
+    holding.store(false, std::sync::atomic::Ordering::Relaxed);
+    world.advance(Duration::from_secs(30));
+    assert!(home.has(&id), "the home was told the file is whole");
+    press(&mut world, "enter");
+    assert_eq!(kept.lock().unwrap().records[0].attachments[0].id, id);
+    assert!(home.bytes(&id).unwrap() == bytes);
+    rest(&mut world);
+}
+
+#[test]
 fn a_read_receipt_that_lands_while_a_page_loads_still_shows() {
     let (daemon, _) = home();
     let mut world = World::start(daemon);

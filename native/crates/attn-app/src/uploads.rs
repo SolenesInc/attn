@@ -360,13 +360,14 @@ pub(crate) fn upload<S: Keeper>(keeper: &mut S, file: Rc<Chunked<S>>, offset: u6
             return (file.ended)(keeper, refused, tx);
         }
     };
+    let last = offset + CHUNK >= file.size;
     let message = AttachmentPutMessage {
         owner: file.owner.clone(),
         attachment_id: file.id.clone(),
         name: file.name.clone(),
         offset: offset as i64,
         data_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
-        r#final: offset + CHUNK >= file.size,
+        r#final: last,
         ..AttachmentPutMessage::new()
     };
     keeper.ask(
@@ -387,9 +388,12 @@ pub(crate) fn upload<S: Keeper>(keeper: &mut S, file: Rc<Chunked<S>>, offset: u6
                         .and_then(|r| r.upload)
                         .ok_or_else(|| Failure::Refused("the daemon sent no upload receipt".into()))
                 })
-                .map(|upload| upload.next_offset.max(0) as u64);
+                .map(|held| {
+                    let whole = last || held.attachment.is_some();
+                    (held.next_offset.max(0) as u64, whole)
+                });
             match next {
-                Ok(next) if next < file.size => upload(keeper, file, next, tx),
+                Ok((next, whole)) if next < file.size || !whole => upload(keeper, file, next, tx),
                 Ok(_) => (file.ended)(keeper, Uploaded::Done, tx),
                 Err(why) => (file.ended)(keeper, Uploaded::Failed(why), tx),
             }
