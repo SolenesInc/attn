@@ -78,18 +78,22 @@ func startOn(t *testing.T, cli *fakeagent.ClaudeCLI, sc sdkparity.Scenario) (*qu
 	q, err := query.Start(context.Background(), query.Params{
 		Prompt:  query.Messages(input),
 		HostEnv: portdriver.HostEnv(sc),
-		Spawn: func(o claudesdk.SpawnOptions) (claudesdk.SpawnedProcess, error) {
-			p, err := cli.Start(append([]string{o.Command}, o.Args...), o.Env, o.Cwd)
-			if err != nil {
-				return nil, err
-			}
-			return standInProcess{p}, nil
-		},
+		Spawn:   spawnOn(cli),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return q, input
+}
+
+func spawnOn(cli *fakeagent.ClaudeCLI) claudesdk.SpawnClaudeCodeProcess {
+	return func(o claudesdk.SpawnOptions) (claudesdk.SpawnedProcess, error) {
+		p, err := cli.Start(append([]string{o.Command}, o.Args...), o.Env, o.Cwd)
+		if err != nil {
+			return nil, err
+		}
+		return standInProcess{p}, nil
+	}
 }
 
 type standInProcess struct{ p sdkparity.Process }

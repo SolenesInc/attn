@@ -53,12 +53,16 @@ func (p Prompt) messages() iter.Seq2[claudesdk.UserMessage, error] {
 }
 
 // send feeds p. The core has a string prompt before send returns, so ahead of any call its caller makes next
-// (lifecycle/call-right-after-prompt, startup-call-right-after-prompt, spare-call-right-after-claim).
-func (q *Query) send(p Prompt) {
+// (lifecycle/call-right-after-prompt, startup-call-right-after-prompt, spare-call-right-after-claim). It steps before
+// and a string prompt with no line of the CLI between them, as the SDK sends both in one turn of its event loop.
+func (q *Query) send(p Prompt, before ...claudesdk.Event) {
 	if p.text != nil {
-		q.feed(p)
+		q.step(append(before,
+			claudesdk.Send{At: now(), Message: claudesdk.StringPrompt(*p.text)},
+			claudesdk.EndInput{At: now(), StringPrompt: true})...)
 		return
 	}
+	q.step(before...)
 	go q.feed(p)
 }
 
@@ -70,7 +74,7 @@ func (q *Query) feed(p Prompt) {
 		}
 		q.step(claudesdk.Send{At: now(), Message: m})
 	}
-	q.step(claudesdk.EndInput{At: now(), StringPrompt: p.text != nil})
+	q.step(claudesdk.EndInput{At: now()})
 }
 
 func (q *Query) StreamInput(p Prompt) error {
