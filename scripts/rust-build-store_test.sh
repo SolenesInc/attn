@@ -8,7 +8,7 @@ export XDG_CACHE_HOME="$work/cache with spaces"
 store="$XDG_CACHE_HOME/attn/rust-builds"
 
 mkdir -p "$work/bin" "$work/repo/scripts/lib" "$work/repo/cli/attn/src"
-cp "$root/scripts/rust-cli.sh" "$work/repo/scripts/"
+cp "$root/scripts/rust-cli.sh" "$root/scripts/rust-zig-linker.sh" "$root/scripts/rust-zig-ar.sh" "$work/repo/scripts/"
 cp "$root/scripts/lib/rust-build-store.sh" "$root/scripts/lib/libghostty-vt.sh" "$root/scripts/lib/sha256.sh" "$work/repo/scripts/lib/"
 cp "$root/rust-toolchain.toml" "$work/repo/"
 printf '[workspace]\nmembers = ["attn"]\nresolver = "2"\n' > "$work/repo/cli/Cargo.toml"
@@ -75,6 +75,23 @@ bash "$work/second/scripts/rust-cli.sh" build --out "$work/out/second/attn" 2>/d
 [[ "$(cargo_runs)" == 6 ]]
 [[ -d "$first_entry" ]] || { echo 'eviction removed an entry a hit had just used' >&2; exit 1; }
 [[ ! -e "$second_entry" ]] || { echo 'an entry untouched for 7 days survived a store write' >&2; exit 1; }
+
+mkdir "$work/without-zig"
+for tool in /usr/bin/* /bin/*; do
+  case "${tool##*/}" in
+    zig | asdf | mise) ;;
+    *) ln -sf "$tool" "$work/without-zig/" ;;
+  esac
+done
+stored_before="$(find "$store/attn" -mindepth 1 -maxdepth 1 -type d | LC_ALL=C sort)"
+if env -u ZIG PATH="$work/bin:$work/without-zig" bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn --target x86_64-unknown-linux-gnu > "$work/no-zig.out" 2> "$work/no-zig.log"; then
+  echo "the store built for glibc 2.28 without zig: $(cat "$work/no-zig.out")" >&2
+  exit 1
+fi
+grep -q 'no zig found' "$work/no-zig.log" || { cat "$work/no-zig.log"; exit 1; }
+[[ "$(cargo_runs)" == 6 ]] || { echo 'cargo ran for a glibc 2.28 build although there is no zig' >&2; exit 1; }
+[[ "$(find "$store/attn" -mindepth 1 -maxdepth 1 -type d | LC_ALL=C sort)" == "$stored_before" ]]
+
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) vt_platform=darwin_arm64 ;;
   Linux-x86_64) vt_platform=linux_amd64 ;;

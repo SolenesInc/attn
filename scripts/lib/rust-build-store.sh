@@ -134,25 +134,27 @@ entry_for() {
   printf '%s/%s/%s' "$store" "$recipe" "$1"
 }
 
-link_env() {
+link_vars=()
+
+set_link_vars() {
   [[ -n "$link_target" ]] || return 0
   local triple_env upper zig
   triple_env="$(printf '%s' "$triple" | tr '-' '_')"
   upper="$(printf '%s' "$triple_env" | tr '[:lower:]' '[:upper:]')"
   zig="$(vt_zig)"
   [[ -n "$zig" ]] || die "cannot cross-build for $triple: no zig found"
-  printf '%s\n' \
-    "ATTN_RUST_LINK_TARGET=$link_target" \
-    "ZIG=$zig" \
-    "CC_$triple_env=$repo/scripts/rust-zig-linker.sh" \
-    "AR_$triple_env=$repo/scripts/rust-zig-ar.sh" \
+  link_vars=(
+    "ATTN_RUST_LINK_TARGET=$link_target"
+    "ZIG=$zig"
+    "CC_$triple_env=$repo/scripts/rust-zig-linker.sh"
+    "AR_$triple_env=$repo/scripts/rust-zig-ar.sh"
     "CARGO_TARGET_${upper}_LINKER=$repo/scripts/rust-zig-linker.sh"
+  )
 }
 
 cargo_build() {
-  local messages="$1" build_env=() line
-  while IFS= read -r line; do build_env+=("$line"); done < <(link_env)
-  build_env+=(${declared[@]+"${declared[@]}"})
+  local messages="$1"
+  local build_env=(${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"})
   local args=(cargo build --locked --message-format=json-render-diagnostics --target-dir "$target_dir" ${cargo_args[@]+"${cargo_args[@]}"})
   [[ -z "$link_target" ]] || args+=(--target "$triple")
   (
@@ -220,7 +222,7 @@ build_script_stdout() {
 }
 
 check_inputs() {
-  local messages="$1" built_dir="$2" profile_rel build_dirs=() build_dir build_outputs=() path paths root allowed outside=() name undeclared=() declared_names=" " line
+  local messages="$1" built_dir="$2" profile_rel build_dirs=() build_dir build_outputs=() path paths root allowed outside=() name undeclared=() declared_names=" "
   profile_rel="${built_dir##*"$target_dir"/}"
   while IFS= read -r build_dir; do
     [[ -n "$build_dir" ]] || continue
@@ -268,8 +270,7 @@ check_inputs() {
   while IFS= read -r run_dir; do
     script_vars+="$(build_script_stdout "$run_dir" | sed -n 's/^cargo::*rerun-if-env-changed=//p')"$'\n'
   done < <(grep -o '"out_dir":"[^"]*"' "$messages" | sed 's/^"out_dir":"\(.*\)\/out"$/\1/')
-  for entry in ${declared[@]+"${declared[@]}"}; do declared_names+="${entry%%=*} "; done
-  while IFS= read -r line; do declared_names+="${line%%=*} "; done < <(link_env)
+  for entry in ${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"}; do declared_names+="${entry%%=*} "; done
   while IFS= read -r name; do
     [[ -n "$name" && "$name" != RUSTUP_TOOLCHAIN ]] || continue
     [[ "$declared_names" != *" $name "* ]] || continue
@@ -316,6 +317,7 @@ provide() {
     touch "$entry"
     return
   fi
+  set_link_vars
   mkdir -p "$store"
   messages="$(mktemp "$store/.cargo-messages.XXXXXX")"
   trap 'rm -f "$messages"' EXIT
