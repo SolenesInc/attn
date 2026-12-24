@@ -198,7 +198,9 @@ impl<'a> Swap<'a> {
             if !self.exists(&kept) && self.exists(&live) {
                 self.make_dir(&filepath::dir(&kept))?;
                 let content = disk::read(self.fs, &live).map_err(|err| err.to_string())?;
-                disk::write(self.fs, &kept, content).map_err(|err| err.to_string())?;
+                let whole = format!("{kept}.tmp");
+                disk::write(self.fs, &whole, content).map_err(|err| err.to_string())?;
+                self.rename(&whole, &kept)?;
             }
         }
         Ok(())
@@ -249,12 +251,18 @@ impl<'a> Swap<'a> {
             self.swap_database(self.home, &kept, &join(&[&back, HOME_DB_NAME]))?;
         }
         let kept = pre_move_mirror(self.data_root, self.id);
-        let keep = join(&[&back, MIRROR_DB_NAME]);
+        let set_aside = join(&[&back, MIRROR_DB_NAME]);
+        let is_moves_mirror = || {
+            record.side == Side::From
+                && !self.exists(&staged_mirror(self.data_root, self.id))
+                && !self.exists(&set_aside)
+        };
         if self.exists(&kept) {
-            self.swap_database(&self.mirror, &kept, &keep)?;
-        } else if self.exists(&self.mirror) {
-            self.set_aside(&self.mirror, &keep)?;
+            self.swap_database(&self.mirror, &kept, &set_aside)?;
+        } else if self.exists(&self.mirror) && is_moves_mirror() {
+            self.set_aside(&self.mirror, &set_aside)?;
         }
+        crashpoint::at_blocking("home-move-rollback-mirror");
         let kept = join(&[&self.pre, chatlog::FILE_NAME]);
         if self.exists(&kept) {
             let keep = join(&[&back, chatlog::FILE_NAME]);

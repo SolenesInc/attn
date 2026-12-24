@@ -75,7 +75,13 @@ fn a_home_move_that_dies_at_its_crash_point() {
         prepare_database: &|_, _| Ok(()),
         before_applied: &|_| Ok(()),
     };
-    let passed = here(|fs| homemove::apply(fs, &root, &format!("{root}/home.db"), &hooks));
+    let db_path = format!("{root}/home.db");
+    let undoes =
+        std::env::var("ATTN_CRASH_AT").is_ok_and(|at| at.starts_with("home-move-rollback"));
+    let passed = here(|fs| match undoes {
+        true => homemove::rollback(fs, &root, &db_path, "m-1").map(Outcome::Applied),
+        false => homemove::apply(fs, &root, &db_path, &hooks).map_err(|err| err.why),
+    });
     println!("the move passed its crash point: {passed:?}");
 }
 

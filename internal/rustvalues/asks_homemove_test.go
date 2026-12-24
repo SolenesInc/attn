@@ -36,7 +36,13 @@ func TestHomeMoveChild(t *testing.T) {
 	if root == "" {
 		return
 	}
-	_, _, err := homemove.Apply(root, filepath.Join(root, "home.db"), homemove.ApplyHooks{})
+	dbPath := filepath.Join(root, "home.db")
+	var err error
+	if strings.HasPrefix(os.Getenv("ATTN_CRASH_AT"), "home-move-rollback") {
+		_, err = homemove.Rollback(root, dbPath, "m-1")
+	} else {
+		_, _, err = homemove.Apply(root, dbPath, homemove.ApplyHooks{})
+	}
 	t.Fatalf("the move passed its crash point: %v", err)
 }
 
@@ -162,6 +168,8 @@ func homeMoveScenes(t *testing.T) []string {
 		add(files, "apply", "apply", "rollback", "rollback", "apply")
 		add(files, "apply, notebook fails", "apply", "abort")
 		add(files, "rollback", "apply")
+		add(files, "apply", "crash at home-move-rollback-mirror", "rollback")
+		add(files, "crash at home-move-rollback-mirror", "rollback")
 		for i, point := range homeMoveCrashes {
 			add(files, "crash at "+point, "apply", "rollback")
 			add(files, "crash at "+point, "rollback")
