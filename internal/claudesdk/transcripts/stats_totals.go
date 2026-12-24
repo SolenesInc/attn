@@ -226,7 +226,7 @@ func streaks(activity map[string]DayActivity, now time.Time) UsageStreaks {
 	return s
 }
 
-var isoDate = regexp.MustCompile(`^(\d{4}|[+-]\d{6})(?:-(\d\d)(?:-(\d\d))?)?(?:T(\d\d):(\d\d)(?::(\d\d)(?:\.(\d+))?)?(Z|[+-]\d\d:\d\d)?)?$`)
+var isoDate = regexp.MustCompile(`^(\d{4}|[+-]\d{6})(?:-(\d\d)(?:-(\d\d))?)?(?:T(\d\d):(\d\d)(?::(\d\d)(?:\.(\d+))?)?(Z|([+-])(\d\d):(\d\d))?)?$`)
 
 // parseDate reads the date forms that ECMAScript defines. One with a time and no offset is in zone.
 func parseDate(s string, zone *time.Location) (time.Time, bool) {
@@ -250,16 +250,17 @@ func parseDate(s string, zone *time.Location) (time.Time, bool) {
 	if month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 && !midnight || minute > 59 || second > 59 {
 		return time.Time{}, false
 	}
-	switch offset := p[8]; {
+	switch offset, hours, minutes := p[8], part(10, 0), part(11, 0); {
+	case hours > 23 || minutes > 59:
+		return time.Time{}, false
 	case p[4] == "" || offset == "Z":
 		zone = time.UTC
 	case offset != "":
-		at, err := time.Parse("-07:00", offset)
-		if err != nil {
-			return time.Time{}, false
+		east := (hours*60 + minutes) * 60
+		if p[9] == "-" {
+			east = -east
 		}
-		_, seconds := at.Zone()
-		zone = time.FixedZone(offset, seconds)
+		zone = time.FixedZone(offset, east)
 	}
 	return time.Date(year, time.Month(month), day, hour, minute, second, millisecond*int(time.Millisecond), zone), true
 }

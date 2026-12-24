@@ -1,0 +1,126 @@
+{
+  "call": "readUsageStats",
+  "options": {},
+  "files": {
+    "projects/-work/a.jsonl": [
+      {
+        "type": "user",
+        "uuid": "u0",
+        "timestamp": "2026-12-22T10:00:00+24:00",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u1",
+        "timestamp": "2026-12-22T10:00:00+14:60",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u2",
+        "timestamp": "2026-12-22T10:00:00+23:59",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u3",
+        "timestamp": "2026-12-22T10:00:00-23:59",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u4",
+        "timestamp": "2026-12-22T10:00:00-00:00",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      },
+      {
+        "type": "user",
+        "uuid": "u5",
+        "timestamp": "2026-12-22T10:00:00-24:00",
+        "sessionId": "s",
+        "userType": "external",
+        "entrypoint": "cli",
+        "message": {
+          "role": "user",
+          "content": "q"
+        }
+      }
+    ]
+  },
+  "times": {
+    "projects/-work/a.jsonl": "2026-12-23T12:00:00Z"
+  },
+  "now": "2026-12-23T12:00:00.000Z",
+  "want": {
+    "result": {
+      "totalSessions": 1,
+      "totalMessages": 3,
+      "totalDays": 3,
+      "activeDays": 3,
+      "streaks": {
+        "currentStreak": 3,
+        "longestStreak": 3
+      },
+      "dailyActivity": [
+        {
+          "date": "2026-12-21",
+          "messageCount": 1,
+          "sessionCount": 1,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-22",
+          "messageCount": 1,
+          "sessionCount": 0,
+          "toolCallCount": 0
+        },
+        {
+          "date": "2026-12-23",
+          "messageCount": 1,
+          "sessionCount": 0,
+          "toolCallCount": 0
+        }
+      ],
+      "dailyModelTokens": [],
+      "longestSession": {
+        "sessionId": "a",
+        "duration": 86340000,
+        "messageCount": 3,
+        "timestamp": "2026-12-22T10:00:00+23:59"
+      },
+      "modelUsage": {},
+      "peakActivityDay": "2026-12-21",
+      "peakActivityHour": 10
+    }
+  }
+}
