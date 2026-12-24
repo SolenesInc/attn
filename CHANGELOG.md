@@ -24,6 +24,9 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   earlier save was still under way, was refused after the switch and lost. It is
   now written to its own file. Typing in a Collab document, a block document or a
   seed's plan and undoing an edit in a review survive a switch the same way.
+- **Typing in a block document that is still opening is kept.** Text typed in the
+  moment before the document finished opening, such as right after switching back
+  to its profile, disappeared.
 - **A chat in its own window hears every answer.** An answer that came back at
   once could go to the main window instead, so what the chat's window had asked
   for, such as saving an unsent prompt, never finished there.

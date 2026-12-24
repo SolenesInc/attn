@@ -33,32 +33,32 @@ impl BlockDocs {
 }
 
 pub(crate) fn attach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
-    let Some((load, path, host)) = state.notebook.surface(id).and_then(|s| {
+    let Some((load, path, host, shown)) = state.notebook.surface(id).and_then(|s| {
         let open = s.open()?;
-        if !matches!(open.draft, Draft::AttnDoc(_)) {
+        let Draft::AttnDoc(ed) = &open.draft else {
             return None;
-        }
+        };
         let (path, host) = match &open.home.site {
             Site::Notebook(_) => (open.path.clone(), None),
             Site::Folder(root) => (super::model::join_posix(root, &open.path), None),
             Site::Tile { host, root } => (super::model::join_posix(root, &open.path), host.clone()),
         };
-        Some((s.load, path, host))
+        Some((s.load, path, host, ed.doc.clone()))
     }) else {
         detach(state, id);
         return;
     };
 
     state.notebook.block_docs.reconnect_wanted.remove(id);
-    let (stale, since_rev, pending_op_id) = match state.notebook.block_docs.sessions.get_mut(id) {
-        Some(sess) => {
-            let stale = sess.mark_detached();
-            let since_rev = sess.since_rev();
-            let pending_op_id = sess.pending_op_id().map(str::to_owned);
-            (stale, since_rev, pending_op_id)
-        }
-        None => (None, None, None),
-    };
+    let sess = state
+        .notebook
+        .block_docs
+        .sessions
+        .entry(id.clone())
+        .or_insert_with(|| BlockOtSession::detached(shown));
+    let stale = sess.mark_detached();
+    let since_rev = sess.since_rev();
+    let pending_op_id = sess.pending_op_id().map(str::to_owned);
     if let Some((doc_id, client_id)) = stale {
         close_remote(state, doc_id, client_id);
     }
@@ -191,6 +191,12 @@ fn fall_back_to_file(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
         .is_some_and(super::model::Open::dirty);
     if dirty {
         super::edited(state, id, tx);
+    }
+}
+
+pub(crate) fn abandon_open(state: &mut State, id: &SurfaceId) {
+    if state.notebook.block_docs.attaching.contains_key(id) {
+        detach(state, id);
     }
 }
 

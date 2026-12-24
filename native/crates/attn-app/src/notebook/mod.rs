@@ -937,7 +937,8 @@ fn sync_shared(state: &mut State, tx: &mut Tx) -> bool {
     let mut changed = false;
     for reread in rereads {
         let sid = SurfaceId::Tile(reread.tile);
-        if let Some(surface) = state.notebook.surface_mut(&sid)
+        if !block_docs::has_session(state, &sid)
+            && let Some(surface) = state.notebook.surface_mut(&sid)
             && surface.host == reread.host
             && surface.root == reread.root
             && let Some(shown) = surface.open_mut()
@@ -1260,6 +1261,7 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
         return false;
     }
     let cached = cached_ref.clone();
+    let has_session = block_docs::has_session(state, id);
     let Some(surface) = state.notebook.surface_mut(id) else {
         return false;
     };
@@ -1284,6 +1286,7 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
                     path,
                     error: error.to_owned(),
                 };
+                block_docs::detach(state, id);
             }
         }
         return true;
@@ -1295,7 +1298,8 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
                 return false;
             }
             let had_error = open.save.error.take().is_some();
-            if !open.dirty()
+            if !has_session
+                && !open.dirty()
                 && open.save.writing.is_none()
                 && open.save.conflict.is_none()
                 && (!hash.is_empty() && open.hash != hash
