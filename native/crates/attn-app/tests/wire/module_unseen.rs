@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use attn_protocol::{
-    BotsUpdatedMessage, GardenSeedsUpdatedMessage, HarnessCatalogMessage, InitialStateMessage,
-    ModuleScreen, ModuleSourceEvent, PR, PRsUpdatedMessage, Session, SettingsUpdatedMessage,
-    TilePoint, TileRequestMessage,
+    BotsUpdatedMessage, CrewMember, CrewUpdatedMessage, GardenSeedsUpdatedMessage,
+    HarnessCatalogMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent, PR,
+    PRsUpdatedMessage, Session, SettingsUpdatedMessage, TilePoint, TileRequestMessage,
 };
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Daemon, Target, World, built_in_harnesses};
@@ -323,6 +323,18 @@ pub(super) fn a_pull_request() -> PRsUpdatedMessage {
     }
 }
 
+pub(super) fn a_crew_member() -> CrewUpdatedMessage {
+    CrewUpdatedMessage {
+        members: vec![CrewMember {
+            id: "scout".into(),
+            name: "Scout".into(),
+            profile_id: "work".into(),
+            ..CrewMember::default()
+        }],
+        ..CrewUpdatedMessage::new()
+    }
+}
+
 #[test]
 fn a_command_that_confirms_is_refused_out_of_view_and_asks_the_person_who_sees_its_tile() {
     for command in [
@@ -382,6 +394,7 @@ fn over_a_chat(command: &str) -> World {
         ..HarnessCatalogMessage::new()
     });
     world.daemon.emit(a_pull_request());
+    world.daemon.emit(a_crew_member());
     world.daemon.emit(ModuleSourceEvent {
         module: "board".into(),
         profile_id: "work".into(),
@@ -438,6 +451,14 @@ fn a_command_that_opens_attns_menu_is_refused_out_of_view() {
         (
             r#""session.snooze", { id = "sess-chat" }"#,
             "snooze.menu.snooze.30m",
+        ),
+        (
+            r#""desktop.moveTo", { id = "sess-chat" }"#,
+            "palette.dialog",
+        ),
+        (
+            r#""crew.details", { member = "scout" }"#,
+            "crew.roster.scout",
         ),
     ] {
         let mut world = over_a_chat(command);

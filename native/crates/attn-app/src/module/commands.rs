@@ -309,7 +309,7 @@ fn execute(
                     "attn.run(\"{command}\") needs member, the crew member's id"
                 ));
             };
-            let ran = on_member(state, command, &member, tx);
+            let ran = on_member(state, tile, command, &member, tx);
             ask_home(state, ran, outcome, tx);
         }
         Target::Bot => {
@@ -916,7 +916,13 @@ fn on_bot(state: &mut State, command: &str, args: &Args, tx: &mut Tx) -> Result<
     }
 }
 
-fn on_member(state: &mut State, command: &str, member: &str, tx: &mut Tx) -> Result<Ran, String> {
+fn on_member(
+    state: &mut State,
+    tile: &TileKey,
+    command: &str,
+    member: &str,
+    tx: &mut Tx,
+) -> Result<Ran, String> {
     let chief = crate::chief::view(state).filter(|c| c.key == member);
     let known = chief.is_some() || crate::crew::members(state).iter().any(|m| m.id == member);
     if !known {
@@ -945,12 +951,13 @@ fn on_member(state: &mut State, command: &str, member: &str, tx: &mut Tx) -> Res
                 ..CrewCloseMessage::new()
             },
         ),
-        _ if chief.is_some() => {
-            crate::sidebar::crew::charter(state, member, None, tx);
-            Ok(Ran::Here)
-        }
         _ => {
-            crate::sidebar::crew::details(state, member, None, tx);
+            screen_anchor(state, tile)?;
+            if chief.is_some() {
+                crate::sidebar::crew::charter(state, member, None, tx);
+            } else {
+                crate::sidebar::crew::details(state, member, None, tx);
+            }
             Ok(Ran::Here)
         }
     }
@@ -1185,6 +1192,7 @@ fn on_agent(
         "desktop.moveTo" => match crate::sidebar::pane_of(state, &id) {
             None => Err(format!("{name} is not in a tile")),
             Some((desktop, leaf)) => {
+                screen_anchor(state, tile)?;
                 crate::palette::open_move_to_desktop(state, desktop, leaf, tx);
                 Ok(Ran::Here)
             }

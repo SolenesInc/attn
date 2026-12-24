@@ -143,6 +143,11 @@ pub(crate) fn open(state: &mut State, member: Option<String>, tx: &mut Tx) {
 }
 
 pub(crate) fn open_on(state: &mut State, member: Option<String>, tab: Tab, tx: &mut Tx) {
+    if state.window.tile.is_some() {
+        return crate::desktop::open_main_then(state, move |state, tx| {
+            open_on(state, member, tab, tx);
+        });
+    }
     state.window.crew.place = Place {
         member,
         tab,

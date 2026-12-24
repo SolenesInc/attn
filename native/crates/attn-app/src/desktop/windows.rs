@@ -452,6 +452,20 @@ pub(crate) fn to_main(state: &State, update: Update) -> bool {
     state.shared.to_main(update)
 }
 
+pub(crate) fn open_main_then(
+    state: &State,
+    run: impl FnOnce(&mut State, &mut Tx) + Send + 'static,
+) {
+    to_main(
+        state,
+        Box::new(move |state: &mut State, tx: &mut Tx| {
+            state.window.desk.windows.main_hidden = false;
+            crate::frame::open_main();
+            run(state, tx);
+        }),
+    );
+}
+
 pub(crate) fn forward(state: &mut State, action: Action) -> bool {
     let Some(tile) = &state.window.tile else {
         return false;

@@ -7,12 +7,12 @@ use attn_protocol::{
     RenameResultMessage, Session, SettingsUpdatedMessage, TileRequestMessage,
 };
 use attn_testkit::tree::{pane, row};
-use attn_testkit::{Daemon, Driver, Screen, Target, World, built_in_harnesses, message};
+use attn_testkit::{Daemon, Driver, Screen, Target, World, built_in_harnesses, key_event, message};
 use serde_json::{Value, json};
 
 use super::bots::{bot, with_bots};
 use super::chat_tile::{arrange, chat_session, emit, idle, start_with, timeline};
-use super::module_unseen::{ASKS_ATTN, FAR, OVER_THE_WINDOW, a_pull_request};
+use super::module_unseen::{ASKS_ATTN, FAR, OVER_THE_WINDOW, a_crew_member, a_pull_request};
 
 const HOME_SESSION: &str = "sess-home";
 
@@ -85,6 +85,7 @@ impl Shown {
             ..HarnessCatalogMessage::new()
         });
         world.daemon.emit(a_pull_request());
+        world.daemon.emit(a_crew_member());
         world.daemon.emit(BotsUpdatedMessage {
             profile_id: "work".into(),
             bots: vec![bot("ledger", "Ledger", "chat-1")],
@@ -417,6 +418,40 @@ fn asks_for(place: Place, commands: &[Opens]) {
         closed(&shown);
         let sent = shown.world.daemon.sent_of(sends).len();
         assert_eq!(sent, sent_before + 1, "{place:?} {command} sends {sends}");
+    }
+}
+
+#[test]
+fn what_only_the_main_window_draws_opens_there_from_a_module_screen_in_another_window() {
+    for place in [Place::TileInItsOwnWindow, Place::CardInAChatInItsOwnWindow] {
+        for (command, opens) in [
+            (
+                r#""desktop.moveTo", { id = "sess-chat" }"#,
+                "palette.dialog",
+            ),
+            (
+                r#""crew.details", { member = "scout" }"#,
+                "crew.roster.scout",
+            ),
+        ] {
+            let mut shown = Shown::at(place);
+            shown.draws(ASKS_ATTN.replace("COMMAND", command));
+            shown.gesture(|app| app.click(Target::key("far.opens")));
+            let main = shown.world.screen();
+            assert!(
+                main.find(Target::key(opens)).is_some(),
+                "{place:?} {command}: {main}"
+            );
+            assert_eq!(shown.says().as_deref(), Some("ok: -"), "{command}");
+
+            let pop_out = rune::Chord::parse("mod+shift+o").expect("the pop out chord");
+            shown.gesture(|app| app.key(key_event(&pop_out)));
+            assert_eq!(
+                shown.world.daemon.sent_of("desktop_bring_back_leaf").len(),
+                1,
+                "{place:?} {command} leaves the tile's window its keys"
+            );
+        }
     }
 }
 
