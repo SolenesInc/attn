@@ -3,7 +3,8 @@
 # which stands in for TestASettingCommittedBeforeACrash..., which needs the
 # settings and the analytics that are not converted. Converting a feature adds
 # its tests here. Those of ./internal/ptybackend run on the Rust backend through
-# its driver. scripts/rust-target-tests.sh runs them.
+# its driver, and those of ./internal/bridge have a Rust daemon's side on the
+# other end of a Go one. scripts/rust-target-tests.sh runs them.
 ./cmd/attnd TestACommandWithNoDaemonNamesTheSocketAndInstanceItTried
 ./cmd/attnd TestADaemonStoppedWhileItsShellsPrintAndTakeInputFindsThemRunningAgain
 ./cmd/attnd TestAShellCommandThatEndedWhileTheDaemonWasDownComesBackIdle
@@ -11,6 +12,10 @@
 ./cmd/attnd TestAnAppConnectingDuringRestartRecoveryWaitsForTheRecoveredSessions
 ./cmd/attnd TestTheDaemonSocketAcceptsOnceItExistsAndReplacesAStaleOne
 ./cmd/attnd TestWhatTheUserTypesAtAHiddenPromptStaysOutOfEveryLog
+./internal/bridge TestABridgeCarriesEverythingBothWays
+./internal/bridge TestABridgeCutAnywhereEndsBothSidesAndTheNextCarriesOn
+./internal/bridge TestABridgeRefusesAPeerThatDoesNotFit
+./internal/bridge TestATransferItsReaderAbandonsGivesTheBridgeItsCreditBack
 ./internal/daemon TestABodyComesBackExactlyAsWritten
 ./internal/daemon TestABurstOfWritesReachesASlowReaderInAtMostTwoDeliveries
 ./internal/daemon TestAClientAttachingAfterALineWiderThanTheTerminalSeesTheLineWhole

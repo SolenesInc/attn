@@ -1,0 +1,194 @@
+use std::io;
+use std::sync::Arc;
+
+use attn_rt::CtxError;
+use attn_rt::golang::text::os_error;
+
+use super::hello::Refusal;
+use super::transport::RejectReason;
+
+/// What a bridge failed with: Go's words, and what Go's callers look for in the chain of errors behind them.
+#[derive(Clone, Debug)]
+pub struct Error {
+    text: String,
+    kind: Kind,
+}
+
+#[derive(Clone, Debug)]
+pub enum Kind {
+    Refused(Arc<Refusal>),
+    Rejected(CallRejected),
+    /// The bridge ended before the answer to an input came.
+    Unanswered,
+    Timeout,
+    Canceled,
+    ConnectionRefused,
+    /// The peer or the connection went away, Go's io.EOF among them.
+    Closed,
+    Unreachable,
+    PeerSpeaksSsh,
+    /// What the connection under the bridge failed with, in its owner's own type.
+    Connection(Arc<dyn std::error::Error + Send + Sync>),
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CallRejected {
+    pub kind: String,
+    pub reason: String,
+    /// None when the call ran and answered with an error.
+    pub code: Option<RejectReason>,
+}
+
+impl CallRejected {
+    pub fn transient(&self) -> bool {
+        matches!(
+            self.code,
+            Some(RejectReason::ConnectionFailed | RejectReason::ResourceShortage)
+        )
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        to.write_str(&self.text)
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl Error {
+    pub fn new(text: impl Into<String>) -> Error {
+        Error::of(Kind::Other, text)
+    }
+
+    pub(super) fn of(kind: Kind, text: impl Into<String>) -> Error {
+        let text = text.into();
+        Error { text, kind }
+    }
+
+    pub(super) fn eof() -> Error {
+        Error::of(Kind::Closed, "EOF")
+    }
+
+    pub(super) fn is_eof(&self) -> bool {
+        matches!(self.kind, Kind::Closed) && self.text == "EOF"
+    }
+
+    pub(super) fn unexpected_eof() -> Error {
+        Error::of(Kind::Closed, "unexpected EOF")
+    }
+
+    pub(super) fn timeout() -> Error {
+        Error::of(Kind::Timeout, "i/o timeout")
+    }
+
+    pub(super) fn unanswered() -> Error {
+        Error::of(Kind::Unanswered, "the bridge ended before the answer")
+    }
+
+    pub(super) fn rejected(rejected: CallRejected) -> Error {
+        let text = rejected.reason.clone();
+        Error::of(Kind::Rejected(rejected), text)
+    }
+
+    /// Go's fmt.Errorf("before: %w", err).
+    pub fn within(self, before: &str) -> Error {
+        Error {
+            text: format!("{before}: {}", self.text),
+            kind: self.kind,
+        }
+    }
+
+    pub fn kind(&self) -> &Kind {
+        &self.kind
+    }
+
+    pub fn refusal(&self) -> Option<&Arc<Refusal>> {
+        match &self.kind {
+            Kind::Refused(refusal) => Some(refusal),
+            _ => None,
+        }
+    }
+
+    /// The error of the connection's owner, such as how an ssh ended.
+    pub fn connection<T: std::error::Error + 'static>(&self) -> Option<&T> {
+        match &self.kind {
+            Kind::Connection(err) => err.downcast_ref(),
+            _ => None,
+        }
+    }
+
+    pub fn call_rejected(&self) -> Option<&CallRejected> {
+        match &self.kind {
+            Kind::Rejected(rejected) => Some(rejected),
+            _ => None,
+        }
+    }
+
+    /// Go's ErrorKind: the same words for each way the same thing goes wrong, so that a retry which fails alike is known.
+    pub fn error_kind(&self) -> String {
+        match &self.kind {
+            Kind::Refused(refusal) => format!("refused {}: {}", refusal.reason, refusal.detail),
+            Kind::Timeout => "timeout".into(),
+            Kind::ConnectionRefused => "connection refused".into(),
+            Kind::Closed | Kind::PeerSpeaksSsh => "connection closed".into(),
+            Kind::Unreachable => "unreachable".into(),
+            Kind::Rejected(_)
+            | Kind::Unanswered
+            | Kind::Canceled
+            | Kind::Connection(_)
+            | Kind::Other => self.text.clone(),
+        }
+    }
+}
+
+impl From<Arc<Refusal>> for Error {
+    fn from(refusal: Arc<Refusal>) -> Error {
+        let text = refusal.detail.clone();
+        Error::of(Kind::Refused(refusal), text)
+    }
+}
+
+impl From<Refusal> for Error {
+    fn from(refusal: Refusal) -> Error {
+        Arc::new(refusal).into()
+    }
+}
+
+impl From<CtxError> for Error {
+    fn from(err: CtxError) -> Error {
+        let kind = match err {
+            CtxError::DeadlineExceeded => Kind::Timeout,
+            CtxError::Canceled => Kind::Canceled,
+            CtxError::Cause(_) => Kind::Other,
+        };
+        Error::of(kind, err.to_string())
+    }
+}
+
+impl From<io::Error> for Error {
+    fn from(err: io::Error) -> Error {
+        let kind = match err.raw_os_error() {
+            Some(libc::ECONNREFUSED) => Kind::ConnectionRefused,
+            Some(libc::ECONNRESET | libc::ECONNABORTED | libc::EPIPE) => Kind::Closed,
+            Some(libc::EHOSTUNREACH | libc::ENETUNREACH | libc::EHOSTDOWN) => Kind::Unreachable,
+            Some(libc::ETIMEDOUT) => Kind::Timeout,
+            Some(_) => Kind::Other,
+            None => match err.kind() {
+                io::ErrorKind::TimedOut => Kind::Timeout,
+                io::ErrorKind::UnexpectedEof
+                | io::ErrorKind::BrokenPipe
+                | io::ErrorKind::ConnectionReset => Kind::Closed,
+                _ => Kind::Other,
+            },
+        };
+        let text = os_error(&err);
+        match err.into_inner() {
+            Some(under) if matches!(kind, Kind::Other) => {
+                Error::of(Kind::Connection(under.into()), text)
+            }
+            _ => Error::of(kind, text),
+        }
+    }
+}

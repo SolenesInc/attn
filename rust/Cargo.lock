@@ -307,6 +307,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "attn-links"
+version = "0.0.0"
+dependencies = [
+ "attn-adapters",
+ "attn-documents",
+ "attn-foundation",
+ "attn-harness",
+ "attn-machine",
+ "attn-network",
+ "attn-protocol",
+ "attn-ptyhost",
+ "attn-rt",
+ "attn-terminals",
+ "attnd-bridge-transport",
+ "base64 0.23.1",
+ "libc",
+ "parking_lot",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "attn-livedoc"
 version = "0.0.0"
 dependencies = [
@@ -608,6 +636,13 @@ version = "0.0.0"
 dependencies = [
  "tree-sitter",
  "tree-sitter-bash",
+]
+
+[[package]]
+name = "attnd-bridge-transport"
+version = "0.0.0"
+dependencies = [
+ "rustls",
 ]
 
 [[package]]

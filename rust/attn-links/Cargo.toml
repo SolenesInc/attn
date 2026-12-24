@@ -1,0 +1,35 @@
+[package]
+name = "attn-links"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+attn-documents = { path = "../attn-documents" }
+attn-foundation = { path = "../attn-foundation" }
+attn-adapters = { path = "../attn-adapters" }
+attn-harness = { path = "../attn-harness" }
+attn-machine = { path = "../attn-machine" }
+attn-network = { path = "../attn-network" }
+attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-ptyhost = { path = "../attn-ptyhost" }
+attn-rt = { path = "../attn-rt" }
+attn-terminals = { path = "../attn-terminals" }
+attnd-bridge-transport = { path = "../attnd-linked/bridge-transport" }
+base64 = "0.23.1"
+libc = "=0.2.191"
+parking_lot = "=0.12.5"
+reqwest = { version = "0.13.5", default-features = false }
+rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
+sha2 = "0.11.1"
+tokio = { version = "=1.55.0", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "=1.55.0", features = ["io-std", "macros", "rt-multi-thread", "test-util"] }

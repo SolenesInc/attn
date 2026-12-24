@@ -25,7 +25,7 @@ pub async fn client(proxies: Proxies) -> Result<Client, String> {
 }
 
 /// The code of an answer and the reason its server gave: `404 Not Found`.
-pub(crate) fn status_line(answer: &Response) -> String {
+pub fn status_line(answer: &Response) -> String {
     let status = answer.status();
     let given = answer.extensions().get::<ReasonPhrase>();
     let given = given.map(|reason| tolerant_text(reason.as_bytes()).into_owned());
