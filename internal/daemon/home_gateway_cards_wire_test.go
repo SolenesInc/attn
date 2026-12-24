@@ -46,6 +46,11 @@ func newCardWorld(t *testing.T) cardWorld {
 	t.Helper()
 	requireModuleChecker(t)
 	w, app, cli := newModulesWorld(t)
+	return cardWorldIn(t, w, app, cli)
+}
+
+func cardWorldIn(t *testing.T, w *world, app *testworld.Peer, cli *client.Client) cardWorld {
+	t.Helper()
 	setSetting(t, app, "phone_access_enabled", "true")
 	calls, profile := newDeskModule(t, w, app, cli)
 	folder := moduleFolder(t, cli, "desk")
@@ -400,4 +405,95 @@ func TestAPhonesCardRunsAttnsCommandsAsTheDesktopDoesAndNoneOfItsWindows(t *test
 	}
 	stranger := c.phone("stranger", createProfile(c.app, "Side").ID)
 	stranger.ended(stranger.runs("session.priority", s1(nil), nil), homegateway.HomeGatewayActionOutcomeRefused, "desk")
+}
+
+func TestEveryCommandOfAttnsThatACardRunsEnds(t *testing.T) {
+	requireModuleChecker(t)
+	gh := mockserver.New()
+	t.Cleanup(gh.Close)
+	gh.AddPR(mockserver.MockPR{Repo: "acme/shop", Number: 1, Title: "Add checkout", Role: "reviewer"})
+	t.Setenv("ATTN_MOCK_GH_URL", gh.URL)
+	t.Setenv("ATTN_MOCK_GH_TOKEN", "test-token")
+	r := newRoutineWorld(t)
+	placeSessions(t, r.world, r.app, r.cli, "s1")
+	setSetting(t, r.app, "queue_mode_enabled", "true")
+	c := cardWorldIn(t, r.world, r.app, r.cli)
+	refreshPRs(t, r.app)
+	pull := prNumbered(t, queryPRs(t, r.cli, ""), 1).ID
+	routine := r.hourly("Totals", "Add up the day.").ID
+	member := createCrew(t, r.cli, "Fern").ID
+	seeds := []string{plantSeed(t, r.world, "Add a discount field").ID, plantSeed(t, r.world, "Add a gift card field").ID}
+	for _, seed := range seeds {
+		runBotAs(t, r.cli, "s1", "seed tend", map[string]any{"seed": seed})
+		if _, err := r.cli.WithGardenProfile("", "s1").SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h", Stay: true}); err != nil {
+			t.Fatalf("wait on %s: %v", seed, err)
+		}
+	}
+	phone := c.phone("phone", c.profile)
+	phone.watches("desk")
+
+	const ok, refused = homegateway.HomeGatewayActionOutcomeOk, homegateway.HomeGatewayActionOutcomeRefused
+	phone.ended(phone.runs("routine.run", map[string]any{"routine": routine}, nil), ok, "")
+	r.HeadlessTask().Answer("NO_REPLY")
+	r.awaitRun(routine, "to end", func(run protocol.RoutineRun) bool { return run.Outcome != nil })
+	long := strings.Repeat("n", 500)
+	for _, ran := range []struct {
+		command string
+		args    map[string]any
+		outcome homegateway.HomeGatewayActionOutcome
+	}{
+		{"pr.refresh", nil, ok},
+		{"pr.mute", map[string]any{"id": pull}, ok},
+		{"pr.muteAuthor", map[string]any{"author": "octo"}, ok},
+		{"pr.muteRepo", map[string]any{"repo": "acme/cart"}, ok},
+		{"pr.merge", map[string]any{"id": pull}, ok},
+		{"seed.resumeHere", map[string]any{"id": seeds[0]}, refused},
+		{"seed.wakeNow", map[string]any{"id": seeds[0]}, ok},
+		{"seed.cancelWait", map[string]any{"id": seeds[1]}, ok},
+		{"whatsNew.dismiss", nil, ok},
+		{"chat.model", map[string]any{"id": r.bot.SessionID, "effort": "low"}, ok},
+		{"chat.model", map[string]any{"id": r.bot.SessionID, "model": "gpt-6.2-astra", "harness": "nothing"}, refused},
+		{"session.rename", map[string]any{"id": "s1", "name": long}, refused},
+		{"session.snooze", map[string]any{"id": "s1", "until": "1h"}, ok},
+		{"session.unsnooze", map[string]any{"id": "s1"}, ok},
+		{"session.cancelCountdown", map[string]any{"id": "s1"}, ok},
+		{"session.wait", map[string]any{"id": "s1", "until": "1h"}, refused},
+		{"session.phoneNotifications", map[string]any{"id": "s1", "level": "all"}, ok},
+		{"session.phoneNotifications", map[string]any{"id": "s1", "level": "default"}, ok},
+		{"session.reload", map[string]any{"id": "s1"}, refused},
+		{"session.close", map[string]any{"id": "s1"}, ok},
+		{"bot.new", map[string]any{"name": "Scribe"}, ok},
+		{"bot.new", map[string]any{"name": "Scribe"}, refused},
+		{"bot.set", map[string]any{"bot": "Scribe", "description": "Writes"}, ok},
+		{"bot.set", map[string]any{"bot": "nobody", "description": "Writes"}, refused},
+		{"bot.set", map[string]any{"bot": "Scribe", "description": "Writes well"}, ok},
+		{"bot.revert", map[string]any{"bot": "Scribe", "what": "description"}, ok},
+		{"bot.revert", map[string]any{"bot": "nobody", "what": "description"}, refused},
+		{"routine.new", map[string]any{"bot": r.bot.ID, "name": "Rent", "prompt": "Pay it.", "cron": "0 9 * * *"}, ok},
+		{"routine.new", map[string]any{"bot": r.bot.ID, "name": "Tax", "prompt": "Pay it.", "cron": "soon"}, refused},
+		{"routine.set", map[string]any{"routine": routine, "name": "Day totals"}, ok},
+		{"routine.set", map[string]any{"routine": 999, "name": "Day totals"}, refused},
+		{"routine.run", map[string]any{"routine": 999}, refused},
+		{"routine.revert", map[string]any{"routine": routine}, ok},
+		{"routine.revert", map[string]any{"routine": 999}, refused},
+		{"routine.remove", map[string]any{"routine": routine}, ok},
+		{"routine.remove", map[string]any{"routine": 999}, refused},
+		{"bot.remove", map[string]any{"bot": "Scribe"}, ok},
+		{"bot.remove", map[string]any{"bot": "Scribe"}, refused},
+		{"crew.start", map[string]any{"member": member}, ok},
+		{"crew.close", map[string]any{"member": member}, ok},
+	} {
+		result := phone.runs(ran.command, ran.args, func(run *homegateway.HomeGatewayModuleRun) { run.Confirmed = protocol.Ptr(true) })
+		if protocol.Deref(result.Outcome) != ran.outcome {
+			t.Errorf("%s %v ended as %s (%s), want %s", ran.command, ran.args, protocol.Deref(result.Outcome), protocol.Deref(result.Reason), ran.outcome)
+		}
+	}
+}
+
+func runBotAs(t *testing.T, cli *client.Client, session protocol.SessionID, name string, args any) {
+	t.Helper()
+	var out any
+	if err := cli.RunCommand(name, session, args, &out); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
 }
