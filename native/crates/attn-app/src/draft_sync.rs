@@ -110,7 +110,10 @@ impl DraftSync {
         if !known && unchanged_here {
             return Meeting::Theirs;
         }
-        self.queue = PendingMutations::new_latest_value(generation, 1);
+        self.queue.restart(generation);
+        if current_form == stored_form {
+            self.queue.clear_error();
+        }
         self.next_generation = generation;
         self.confirmed_form = stored_form.clone();
         self.last_seen_form = stored_form.clone();
@@ -170,6 +173,11 @@ impl DraftSync {
         })
     }
 
+    /// Lets what waits for a pause go at once.
+    pub(crate) fn hurry(&mut self) {
+        self.debounce_at = self.debounce_at.map(|_| f64::NEG_INFINITY);
+    }
+
     /// Takes the daemon's answer. Answers whether the next save goes out at once.
     pub(crate) fn answered(&mut self, sent: Sending, saved: Saved) -> bool {
         match saved {
@@ -189,6 +197,8 @@ impl DraftSync {
             }
             Saved::OwnerGone => {
                 self.queue.ack(&sent.op_id, sent.generation);
+                self.confirmed_form = sent.form;
+                self.sent_form = None;
                 false
             }
             Saved::Done(generation) => {

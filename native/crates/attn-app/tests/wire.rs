@@ -89,6 +89,7 @@ mod wire {
     mod desktop_order;
     mod desktops;
     mod diagnostic_report;
+    mod drafts;
     mod dropped_files;
     mod field_keys;
     mod file_links;

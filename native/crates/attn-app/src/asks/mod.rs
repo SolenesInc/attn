@@ -26,7 +26,7 @@ use crate::sidebar::queue;
 
 use place::{answer_with, brief, subject_adds, taken};
 pub(crate) use place::{part, reads};
-pub(crate) use saving::poll as save_drafts;
+pub(crate) use saving::{follow_drafts, poll as keep_drafts};
 pub(crate) use view::{
     ChipLevel, chip, chip_widths, document, follow_href, open_command_key, panel_surface_key,
     preview, run_scoped, sheet, title_button,
@@ -142,7 +142,7 @@ pub(crate) struct Draft {
     pub files: Vec<attach::File>,
     pub sends_after_upload: Option<ToChief>,
     taken: bool,
-    saving: crate::draft_sync::DraftSync,
+    keeping: crate::draft_keeping::Keeping,
     answer_submission: Option<AnswerSubmission>,
 }
 
@@ -370,19 +370,15 @@ pub(crate) fn active(state: &State, ask: &Ask) -> Stop {
         )
 }
 
-pub(crate) fn drop_on_sheet(state: &mut State, paths: &[std::path::PathBuf], tx: &mut Tx) {
+pub(crate) fn drop_on_sheet(state: &mut State, paths: &[std::path::PathBuf]) {
     if let Some(ask) = shown_open(state) {
         let to = attach_target(state, &ask);
-        attach::dropped(state, &ask.id, &to, paths, tx);
+        attach::dropped(state, &ask.id, &to, paths);
     }
 }
 
-pub(crate) fn paste_into_field(
-    state: &mut State,
-    content: &rune::ClipboardContent,
-    tx: &mut Tx,
-) -> bool {
-    paste(state, content, attach::Into::Field, tx)
+pub(crate) fn paste_into_field(state: &mut State, content: &rune::ClipboardContent) -> bool {
+    paste(state, content, attach::Into::Field)
 }
 
 pub(crate) fn paste_on_sheet(state: &mut State, content: &rune::ClipboardContent, tx: &mut Tx) {
@@ -390,31 +386,21 @@ pub(crate) fn paste_on_sheet(state: &mut State, content: &rune::ClipboardContent
         crate::keys::on_paste(state, content, tx);
         return;
     }
-    paste(state, content, attach::Into::Sheet, tx);
+    paste(state, content, attach::Into::Sheet);
 }
 
-fn paste(
-    state: &mut State,
-    content: &rune::ClipboardContent,
-    into: attach::Into,
-    tx: &mut Tx,
-) -> bool {
+fn paste(state: &mut State, content: &rune::ClipboardContent, into: attach::Into) -> bool {
     let Some(ask) = shown_open(state) else {
         return false;
     };
-    paste_to(state, &ask, content, into, tx)
+    paste_to(state, &ask, content, into)
 }
 
-fn paste_into_field_of(
-    state: &mut State,
-    ask: &str,
-    content: &rune::ClipboardContent,
-    tx: &mut Tx,
-) -> bool {
+fn paste_into_field_of(state: &mut State, ask: &str, content: &rune::ClipboardContent) -> bool {
     let Some(ask) = state.facts.asks.iter().find(|a| a.id == ask).cloned() else {
         return false;
     };
-    paste_to(state, &ask, content, attach::Into::Field, tx)
+    paste_to(state, &ask, content, attach::Into::Field)
 }
 
 fn paste_to(
@@ -422,10 +408,9 @@ fn paste_to(
     ask: &Ask,
     content: &rune::ClipboardContent,
     into: attach::Into,
-    tx: &mut Tx,
 ) -> bool {
     let to = attach_target(state, ask);
-    attach::paste(state, &ask.id, &to, content, into, tx)
+    attach::paste(state, &ask.id, &to, content, into)
 }
 
 pub(crate) fn attach_target(state: &State, ask: &Ask) -> Stop {
@@ -1489,18 +1474,6 @@ pub(crate) fn focus_active(state: &mut State, tx: &mut Tx) {
     state
         .window
         .focus_layer_target(Layer::Asks, target, ring, tx);
-}
-
-pub(crate) fn follow_drafts(state: &mut State) {
-    let open: Vec<String> = state
-        .facts
-        .asks
-        .iter()
-        .filter(|a| a.reply.is_none())
-        .map(|a| a.id.clone())
-        .collect();
-    state.window.asks.drafts.retain(|id, _| open.contains(id));
-    saving::restore(state);
 }
 
 fn sync_store(state: &mut State, tx: &mut Tx) -> bool {

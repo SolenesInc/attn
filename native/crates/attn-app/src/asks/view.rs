@@ -186,9 +186,9 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .map(|t| keyed_path(t.path()));
         })
         .on_drop_files(
-            |state: &mut State, paths: &[std::path::PathBuf], tx: &mut Tx| {
+            |state: &mut State, paths: &[std::path::PathBuf], _: &mut Tx| {
                 state.window.asks.dropping = false;
-                super::drop_on_sheet(state, paths, tx);
+                super::drop_on_sheet(state, paths);
             },
         )
         .on_drop_hover(|state: &mut State, over: bool, _: &mut Tx| {
@@ -2048,11 +2048,11 @@ fn drop_zone(at: &At, question: &str, files: &[&attach::File], dropping: bool, t
             )
         }))
         .on_drop_files(
-            move |state: &mut State, paths: &[std::path::PathBuf], tx: &mut Tx| {
+            move |state: &mut State, paths: &[std::path::PathBuf], _: &mut Tx| {
                 state.window.asks.dropping_on = None;
                 let to = Stop::Question(key.clone());
                 super::activate(state, &ask_id, to.clone());
-                attach::dropped(state, &ask_id, &to, paths, tx);
+                attach::dropped(state, &ask_id, &to, paths);
             },
         )
         .on_drop_hover(move |state: &mut State, over: bool, _: &mut Tx| {

@@ -3,14 +3,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use attn_protocol::{
-    AskDraftFile, AttachmentDiscardMessage, AttachmentOwner, AttachmentPutMessage,
-    AttachmentResultMessage,
+    AttachmentDiscardMessage, AttachmentOwner, AttachmentPutMessage, AttachmentResultMessage,
+    DraftFile,
 };
 use base64::Engine;
 use rune::{ClipboardContent, FileDialogOptions, Image, Tx};
 
 use super::Stop;
 use crate::State;
+use crate::markdown::images::Pictures;
 use crate::requests::Failure;
 
 /// The bytes one upload request carries, as Quick Capture's do.
@@ -18,6 +19,8 @@ pub(crate) const CHUNK: u64 = 524_288;
 
 /// The side of a pasted image's tile in the tray.
 pub(crate) const TILE: (f32, f32) = (84.0, 58.0);
+
+const PASTED: &str = "Pasted screenshot.png";
 
 enum Source {
     Path(PathBuf),
@@ -43,8 +46,8 @@ pub(crate) struct File {
 }
 
 impl File {
-    pub(super) fn named_by_draft(id: &str, stop: Stop, held: &[AskDraftFile]) -> File {
-        let mut file = File {
+    pub(super) fn named_by_draft(id: &str, stop: Stop) -> File {
+        File {
             id: id.to_owned(),
             name: "File".into(),
             size: 0,
@@ -52,27 +55,54 @@ impl File {
             stop,
             source: Source::Daemon,
             upload: Upload::Failed("it has not finished uploading".into()),
-        };
-        file.arrived(held);
-        file
+        }
     }
 
-    pub(super) fn arrived(&mut self, held: &[AskDraftFile]) {
-        if self.uploaded_here() {
-            return;
+    pub(super) fn resume_from_path(&mut self, path: &Path) {
+        self.name = file_name(path);
+        self.size = path.metadata().map_or(0, |meta| meta.len());
+        self.source = Source::Path(path.to_owned());
+        self.upload = Upload::Running;
+    }
+
+    pub(super) fn resume_from_png(&mut self, png: Arc<[u8]>, pictures: &Pictures) {
+        self.name = PASTED.into();
+        self.size = png.len() as u64;
+        self.picture = pictures.of_png(png.clone(), TILE.0.max(TILE.1));
+        self.source = Source::Png(png);
+        self.upload = Upload::Running;
+    }
+
+    /// Where a file still on its way is on this machine.
+    pub(super) fn coming_from(&self) -> Option<&Path> {
+        match &self.source {
+            Source::Path(path) if self.uploading() => Some(path),
+            _ => None,
         }
+    }
+
+    pub(super) fn coming_png(&self) -> Option<&[u8]> {
+        match &self.source {
+            Source::Png(png) if self.uploading() => Some(png),
+            _ => None,
+        }
+    }
+
+    /// Takes what the daemon says of this file. Answers whether that changed it.
+    pub(super) fn arrived(&mut self, held: &[DraftFile]) -> bool {
         let Some(held) = held.iter().find(|file| file.attachment.id == self.id) else {
-            return;
+            return false;
         };
-        self.name.clone_from(&held.attachment.name);
-        self.size = held.attachment.bytes.max(0) as u64;
-        if held.ready {
+        let named = matches!(self.source, Source::Daemon) && self.name != held.attachment.name;
+        if named {
+            self.name.clone_from(&held.attachment.name);
+            self.size = held.attachment.bytes.max(0) as u64;
+        }
+        let ended = held.ready && self.upload != Upload::Done;
+        if ended {
             self.upload = Upload::Done;
         }
-    }
-
-    pub(super) fn uploaded_here(&self) -> bool {
-        !matches!(self.source, Source::Daemon)
+        named || ended
     }
 
     pub(crate) fn uploading(&self) -> bool {
@@ -99,11 +129,10 @@ pub(crate) fn paste(
     to: &Stop,
     content: &ClipboardContent,
     into: Into,
-    tx: &mut Tx,
 ) -> bool {
     if !content.files().is_empty() {
         let files = content.files().iter().map(|p| on_disk(p)).collect();
-        add(state, ask, to, files, tx);
+        add(state, ask, to, files);
         return true;
     }
     if into == Into::Field && !content.text().is_empty() {
@@ -111,21 +140,15 @@ pub(crate) fn paste(
     }
     if let Some(image) = content.image() {
         let png: Arc<[u8]> = image.png().into();
-        add(
-            state,
-            ask,
-            to,
-            vec![("Pasted screenshot.png".into(), Source::Png(png))],
-            tx,
-        );
+        add(state, ask, to, vec![(PASTED.into(), Source::Png(png))]);
         return true;
     }
     false
 }
 
-pub(crate) fn dropped(state: &mut State, ask: &str, to: &Stop, paths: &[PathBuf], tx: &mut Tx) {
+pub(crate) fn dropped(state: &mut State, ask: &str, to: &Stop, paths: &[PathBuf]) {
     let files = paths.iter().map(|p| on_disk(p)).collect();
-    add(state, ask, to, files, tx);
+    add(state, ask, to, files);
 }
 
 pub(crate) fn pick(ask: &str, to: Stop, tx: &mut Tx) {
@@ -134,8 +157,8 @@ pub(crate) fn pick(ask: &str, to: Stop, tx: &mut Tx) {
         title: "Attach a file to your answer".into(),
         ..FileDialogOptions::default()
     };
-    tx.open_file(options, move |state: &mut State, chosen, tx| match chosen {
-        Ok(Some(path)) => add(state, &ask, &to, vec![on_disk(&path)], tx),
+    tx.open_file(options, move |state: &mut State, chosen, _| match chosen {
+        Ok(Some(path)) => add(state, &ask, &to, vec![on_disk(&path)]),
         Ok(None) => {}
         Err(why) => state.window.asks.error = Some((ask, format!("Cannot choose a file: {why}"))),
     });
@@ -160,7 +183,7 @@ pub(crate) fn file_size(path: &Path, name: &str) -> Result<u64, String> {
     }
 }
 
-fn add(state: &mut State, ask: &str, to: &Stop, files: Vec<(String, Source)>, tx: &mut Tx) {
+fn add(state: &mut State, ask: &str, to: &Stop, files: Vec<(String, Source)>) {
     for (name, source) in files {
         let size = match &source {
             Source::Path(path) => match file_size(path, &name) {
@@ -177,9 +200,8 @@ fn add(state: &mut State, ask: &str, to: &Stop, files: Vec<(String, Source)>, tx
             Source::Png(png) => state.pictures.of_png(png.clone(), TILE.0.max(TILE.1)),
             Source::Path(_) | Source::Daemon => None,
         };
-        let id = uuid::Uuid::new_v4().to_string();
         state.draft(ask).files.push(File {
-            id: id.clone(),
+            id: uuid::Uuid::new_v4().to_string(),
             name,
             size,
             picture,
@@ -187,7 +209,6 @@ fn add(state: &mut State, ask: &str, to: &Stop, files: Vec<(String, Source)>, tx
             source,
             upload: Upload::Running,
         });
-        put(state, ask.to_owned(), id, tx);
     }
 }
 
@@ -199,8 +220,11 @@ pub(crate) fn remove(state: &mut State, ask: &str, id: &str, tx: &mut Tx) {
         return;
     };
     let removed = draft.files.remove(at);
+    let carried = draft.keeping.carries(&removed.id);
     if !removed.uploading() {
         discard(state, ask.to_owned(), removed.id, tx);
+    } else if !carried {
+        discard_upload(state, &removed.id, tx);
     }
     super::uploaded(state, ask, tx);
 }
@@ -310,7 +334,7 @@ pub(crate) fn upload(state: &mut State, file: Rc<Chunked>, offset: u64, tx: &mut
     );
 }
 
-fn put(state: &mut State, ask: String, id: String, tx: &mut Tx) {
+pub(super) fn put(state: &mut State, ask: String, id: String, tx: &mut Tx) {
     let Some(file) = held(state, &ask, &id) else {
         return discard(state, ask, id, tx);
     };
@@ -331,16 +355,20 @@ fn put(state: &mut State, ask: String, id: String, tx: &mut Tx) {
             },
         );
     let (a, i) = (ask.clone(), id.clone());
-    let ended = Box::new(
-        move |state: &mut State, how: Uploaded, tx: &mut Tx| match how {
+    let ended = Box::new(move |state: &mut State, how: Uploaded, tx: &mut Tx| {
+        if let Some(draft) = state.window.asks.drafts.get_mut(&a) {
+            draft.keeping.transfer_ended(&i);
+        }
+        match how {
             Uploaded::Done => {
                 set(state, &a, &i, Upload::Done);
                 super::uploaded(state, &a, tx);
             }
-            Uploaded::Failed(why) => failed(state, &a, &i, why.into(), tx),
+            Uploaded::Failed(Failure::Lost(_)) => {}
+            Uploaded::Failed(Failure::Refused(why)) => failed(state, &a, &i, why, tx),
             Uploaded::Unwanted => discard(state, a.clone(), i.clone(), tx),
-        },
-    );
+        }
+    });
     let owner = AttachmentOwner {
         kind: "ask".into(),
         id: ask,

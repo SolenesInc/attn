@@ -782,6 +782,16 @@ pub struct Drafts {
     of: BTreeMap<String, BTreeMap<String, Arc<Draft>>>,
 }
 
+/// An upload that ends says so in the draft it belongs to, without a new generation.
+fn files_changed(held: &Draft, draft: &Draft) -> bool {
+    let files = |draft: &Draft| -> Vec<(String, bool)> {
+        (draft.files.iter().flatten())
+            .map(|file| (file.attachment.id.clone(), file.ready))
+            .collect()
+    };
+    files(held) != files(draft)
+}
+
 impl Drafts {
     fn all(profile: &str, drafts: Vec<Draft>) -> Drafts {
         let mut held = Drafts {
@@ -794,7 +804,11 @@ impl Drafts {
 
     fn take(&mut self, draft: Draft) -> bool {
         let kind = self.of.entry(draft.owner.kind.clone()).or_default();
-        if (kind.get(&draft.owner.id)).is_some_and(|held| held.generation >= draft.generation) {
+        let news = kind.get(&draft.owner.id).is_none_or(|held| {
+            draft.generation > held.generation
+                || draft.generation == held.generation && files_changed(held, &draft)
+        });
+        if !news {
             return false;
         }
         kind.insert(draft.owner.id.clone(), Arc::new(draft));

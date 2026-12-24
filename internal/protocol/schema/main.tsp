@@ -4060,76 +4060,6 @@ model SessionAnnotation {
   comment: string;
 }
 
-// Fetch a session's persisted annotations. The reply's generation is the
-// current floor — max(stored generation, tombstone) — so a re-mounting client
-// seeds its counter past any tombstone even when the list is empty.
-model SessionAnnotationsGetMessage {
-  cmd: "session_annotations_get";
-  session_id: SessionID;
-  request_id: string;
-}
-
-// Result of session_annotations_get.
-model SessionAnnotationsGetResultMessage {
-  event: "session_annotations_get_result";
-  request_id: string;
-  session_id: SessionID;
-  success: boolean;
-  error?: string;
-  annotations: SessionAnnotation[];
-  // The draft's note: what the user wants to say about the turn as a whole,
-  // alongside the marks on its parts. Empty when there is none.
-  note?: string;
-  generation: int32;
-}
-
-// Persist the full annotation list for a session, and the note that goes with
-// it. Whole-draft rather than per-annotation edits: the list is small, one
-// writer owns it, and a full save cannot leave the store holding half of an
-// edit.
-model SessionAnnotationsSaveMessage {
-  cmd: "session_annotations_save";
-  session_id: SessionID;
-  annotations: SessionAnnotation[];
-  // Saved with the marks and cleared with them, because it is one thing the
-  // user is composing and sends in one keystroke.
-  note?: string;
-  generation: int32;
-  request_id: string;
-}
-
-// Result of session_annotations_save.
-model SessionAnnotationsSaveResultMessage {
-  event: "session_annotations_save_result";
-  request_id: string;
-  session_id: SessionID;
-  success: boolean;
-  error?: string;
-  // The save carried a generation at or below the stored one or the tombstone.
-  // Benign: the client drops what it was holding and re-hydrates.
-  stale?: boolean;
-  generation: int32;
-}
-
-// Tombstone a session's annotations — what sending them to the agent does.
-// Idempotent, and works on a session that never had a row.
-model SessionAnnotationsClearMessage {
-  cmd: "session_annotations_clear";
-  session_id: SessionID;
-  generation: int32;
-  request_id: string;
-}
-
-// Result of session_annotations_clear.
-model SessionAnnotationsClearResultMessage {
-  event: "session_annotations_clear_result";
-  request_id: string;
-  session_id: SessionID;
-  success: boolean;
-  error?: string;
-  generation: int32;
-}
-
 // Deliver composed annotation feedback into a session — the same doorbell
 // primitive markdown annotations submit through: bracketed paste, a measured
 // gap, then Enter.
@@ -6980,31 +6910,10 @@ model Ask {
   created_at: string;
   re?: AskThread;
   reply?: AskReply;
-  // What the user has written for the open ask and not sent, as the native app
-  // last saved it. It goes when the ask is answered or closed.
-  draft?: AskDraft;
-  // The files the draft names, from the ask's own attachments. A file that is
-  // not ready never finished uploading.
-  draft_files?: AskDraftFile[];
   // No agent takes the answer: the asking session closed, or nobody tends the
   // seed and no answer resumes its tender. An answer or follow-up with
   // to_chief goes to the profile's Chief instead.
   stranded?: boolean;
-}
-
-// An unsent answer, saved whole. attachments name the note's files, uploaded
-// with attachment_put and owned by the ask. A save whose generation is not past
-// the stored one is refused.
-model AskDraft {
-  generation: safeint;
-  answers: AskAnswer[];
-  note?: string;
-  attachments?: string[];
-}
-
-model AskDraftFile {
-  attachment: Attachment;
-  ready: boolean;
 }
 
 // The earlier ask a follow-up ask follows, copied when the follow-up opens,
@@ -7353,29 +7262,16 @@ model AskFollowUpResultMessage {
   holder?: SessionID;
 }
 
-model AskDraftSaveMessage {
-  cmd: "ask_draft_save";
-  request_id: string;
-  ask_id: string;
-  draft: AskDraft;
-}
-
-// stale says the daemon holds a draft at generation or later, and kept it.
-model AskDraftSaveResultMessage {
-  event: "ask_draft_save_result";
-  request_id: string;
-  ask_id: string;
-  success: boolean;
-  error?: string;
-  stale?: boolean;
-  generation: safeint;
-}
-
 enum DraftKind {
   chat: "chat",
+  ask: "ask",
+  annotations: "annotations",
 }
 
-// Where a draft belongs. id names a chat's session.
+// Where a draft belongs. id names a chat's session, an ask, or the session whose
+// terminal is annotated. A chat's draft goes when the chat closes, an ask's when
+// the ask is answered or closed, and a session's annotations when attn forgets
+// the session.
 model DraftOwner {
   kind: DraftKind;
   id: string;
@@ -7389,6 +7285,31 @@ model Draft {
   owner: DraftOwner;
   generation: safeint;
   chat?: ChatDraft;
+  ask?: AskDraft;
+  annotations?: AnnotationsDraft;
+  // The files the draft names that were uploaded with attachment_put, as the
+  // daemon holds them now. The daemon fills it in and ignores it in a save.
+  files?: DraftFile[];
+}
+
+// ready says the upload finished.
+model DraftFile {
+  attachment: Attachment;
+  ready: boolean;
+}
+
+// An unsent answer. attachments name the note's files, owned by the ask.
+model AskDraft {
+  answers: AskAnswer[];
+  note?: string;
+  attachments?: string[];
+}
+
+// The marks on a session's messages in its terminal, and the note that goes with
+// them.
+model AnnotationsDraft {
+  marks: SessionAnnotation[];
+  note?: string;
 }
 
 // A chat's composer. marks and blocks are places in text, in UTF-8 bytes and in
@@ -7465,7 +7386,8 @@ model DraftSaveResultMessage {
   generation: safeint;
 }
 
-// One draft as just saved, sent to every app that shows the profile.
+// One draft as the daemon holds it, sent to every app that shows the profile when
+// it is saved and when a file it names arrives.
 model DraftUpdatedMessage {
   event: "draft_updated";
   profile_id: string;
@@ -12929,7 +12851,6 @@ alias DaemonEvent =
   | AskAnswerResultMessage
   | AskDismissResultMessage
   | AskFollowUpResultMessage
-  | AskDraftSaveResultMessage
   | DraftSaveResultMessage
   | DraftUpdatedMessage
   | DraftsUpdatedMessage

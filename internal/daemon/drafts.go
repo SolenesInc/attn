@@ -2,7 +2,7 @@ package daemon
 
 import (
 	"errors"
-	"fmt"
+	"slices"
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
@@ -27,33 +27,70 @@ func (d *Daemon) handleDraftSave(client *wsClient, msg *protocol.DraftSaveMessag
 	}
 	d.sendToClient(client, result)
 	if result.Success {
-		d.projectDraft(profileID, msg.Draft)
+		d.projectDraft(profileID, msg.Draft.Owner)
 	}
 }
 
-func (d *Daemon) projectDraft(profileID string, draft protocol.Draft) {
-	d.wsHub.PublishToProfile(profileID, &protocol.DraftUpdatedMessage{Event: protocol.EventDraftUpdated, ProfileID: profileID, Draft: draft})
+func (d *Daemon) projectDraft(profileID string, owner protocol.DraftOwner) {
+	d.projectSnapshot(protocol.EventDraftUpdated+":"+string(owner.Kind)+":"+owner.ID, func() {
+		draft, err := d.profileStore(profileID).Draft(owner)
+		if err != nil {
+			d.logf("drafts: reading the %s draft of %s: %v", owner.Kind, owner.ID, err)
+			return
+		}
+		if draft == nil {
+			return
+		}
+		draft.Files = d.draftFiles(profileID, *draft)
+		d.wsHub.PublishToProfile(profileID, &protocol.DraftUpdatedMessage{Event: protocol.EventDraftUpdated, ProfileID: profileID, Draft: *draft})
+	})
 }
 
 func (d *Daemon) saveDraft(profileID string, draft protocol.Draft) error {
 	ps := d.profileStore(profileID)
-	switch draft.Owner.Kind {
-	case protocol.DraftKindChat:
-		session := protocol.SessionID(draft.Owner.ID)
-		if !d.chat(ps.GetSession(session)) {
+	if draft.Owner.Kind == protocol.DraftKindChat {
+		if session := protocol.SessionID(draft.Owner.ID); !d.chat(ps.GetSession(session)) {
 			return harness.NoChat(session)
 		}
-	default:
-		return fmt.Errorf("unknown draft kind %q", draft.Owner.Kind)
 	}
 	return ps.SaveDraft(draft, d.clock.Now())
 }
 
 func (d *Daemon) requireDraftOwnerInProfile(selected string, owner protocol.DraftOwner) error {
-	if owner.Kind == protocol.DraftKindChat {
+	switch owner.Kind {
+	case protocol.DraftKindChat:
 		return d.requireChatInProfile(selected, protocol.SessionID(owner.ID))
+	case protocol.DraftKindAsk:
+		return d.requireAskInProfile(selected, owner.ID)
+	case protocol.DraftKindAnnotations:
+		return d.requireSessionInProfile(selected, protocol.SessionID(owner.ID))
 	}
 	return nil
+}
+
+func (d *Daemon) draftFiles(profileID string, draft protocol.Draft) []protocol.DraftFile {
+	if draft.Ask == nil {
+		return nil
+	}
+	owner := protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindAsk, ID: draft.Owner.ID}
+	ids := slices.Clone(draft.Ask.Attachments)
+	for _, answer := range draft.Ask.Answers {
+		ids = append(ids, answer.Attachments...)
+	}
+	ps := d.profileStore(profileID)
+	var files []protocol.DraftFile
+	for _, id := range ids {
+		a, err := ps.Attachment(id)
+		if err != nil {
+			d.logf("drafts: reading file %s of the draft of %s: %v", id, owner.ID, err)
+			continue
+		}
+		if a == nil || a.Owner != owner || (a.State != store.AttachmentStaged && a.State != store.AttachmentReady) {
+			continue
+		}
+		files = append(files, protocol.DraftFile{Attachment: a.Attachment, Ready: a.State == store.AttachmentReady})
+	}
+	return files
 }
 
 func (d *Daemon) draftsSnapshot(profileID string) *protocol.DraftsUpdatedMessage {
@@ -65,6 +102,9 @@ func (d *Daemon) draftsSnapshot(profileID string) *protocol.DraftsUpdatedMessage
 	if err != nil {
 		d.logf("drafts: reading the drafts of profile %s: %v", profileID, err)
 		return message
+	}
+	for i := range drafts {
+		drafts[i].Files = d.draftFiles(profileID, drafts[i])
 	}
 	message.Drafts = drafts
 	return message

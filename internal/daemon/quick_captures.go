@@ -138,7 +138,7 @@ func (d *Daemon) attachmentRequest(profileID string, msg any) (*protocol.Attachm
 	case *protocol.AttachmentPutMessage:
 		upload, err := d.attachmentPut(profileID, m)
 		if err == nil && m.Final && m.Owner.Kind == protocol.AttachmentOwnerKindAsk {
-			d.projectAsks()
+			d.projectDraft(profileID, protocol.DraftOwner{Kind: protocol.DraftKindAsk, ID: m.Owner.ID})
 		}
 		return &protocol.AttachmentResult{Upload: upload}, err
 	case *protocol.AttachmentDiscardMessage:

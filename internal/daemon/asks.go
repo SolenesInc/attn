@@ -379,7 +379,6 @@ func (d *Daemon) registerAskCommands(commands *commandRegistry) {
 		return holdsClient(client, msg)
 	}, servedInRecovery, d.handleAskDismiss)
 	onApp(commands, protocol.CmdAskGet, besideClient, servedInRecovery, d.handleAskGet).quiet()
-	onApp(commands, protocol.CmdAskDraftSave, holdsClient, servedInRecovery, d.handleAskDraftSave).quiet()
 	onApp(commands, protocol.CmdFileOpen, besideClient, servedInRecovery, d.handleFileOpen).quiet()
 	onAppCall(commands, protocol.CmdFileBring, besideClient, servedInRecovery, d.handleFileBring).quiet()
 	onApp(commands, protocol.CmdAskSeedMentions, besideClient, servedInRecovery, d.handleAskSeedMentions).quiet()
@@ -682,68 +681,6 @@ func (d *Daemon) answerArtifactNames(profileID string, msg *protocol.AskAnswerMe
 		}
 	}
 	return names
-}
-
-func (d *Daemon) handleAskDraftSave(client *wsClient, msg *protocol.AskDraftSaveMessage) {
-	result := protocol.AskDraftSaveResultMessage{Event: protocol.EventAskDraftSaveResult, RequestID: msg.RequestID, AskID: msg.AskID, Generation: msg.Draft.Generation}
-	var stale *store.StaleAskDraftError
-	switch err := d.saveAskDraft(msg, client.selectedProfile()); {
-	case errors.As(err, &stale):
-		result.Stale, result.Generation = protocol.Ptr(true), stale.Generation
-	case err != nil:
-		result.Error = protocol.Ptr(err.Error())
-	default:
-		result.Success = true
-	}
-	d.sendToClient(client, result)
-	if result.Success {
-		d.projectAsks()
-	}
-}
-
-func (d *Daemon) saveAskDraft(msg *protocol.AskDraftSaveMessage, profileID string) error {
-	ps := d.profileStore(profileID)
-	stored, err := ps.GetOpenAsk(strings.TrimSpace(msg.AskID))
-	if errors.Is(err, store.ErrAskNotOpen) || profiles.CodeOf(err) == profiles.CodeCrossProfile {
-		return errAskGone
-	}
-	if err != nil {
-		return err
-	}
-	shown, err := d.readAsk(stored)
-	if err != nil {
-		return err
-	}
-	if !askShownIn(profileID, shown.profileID) {
-		return errAskGone
-	}
-	err = ps.SaveAskDraft(stored.ID, msg.Draft, d.clock.Now())
-	if errors.Is(err, store.ErrAskNotOpen) || profiles.CodeOf(err) == profiles.CodeCrossProfile {
-		return errAskGone
-	}
-	return err
-}
-
-func (d *Daemon) draftFiles(profileID, askID string, draft *protocol.AskDraft) []protocol.AskDraftFile {
-	owner := protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindAsk, ID: askID}
-	var files []protocol.AskDraftFile
-	ids := slices.Clone(draft.Attachments)
-	for _, answer := range draft.Answers {
-		ids = append(ids, answer.Attachments...)
-	}
-	ps := d.profileStore(profileID)
-	for _, id := range ids {
-		a, err := ps.Attachment(id)
-		if err != nil {
-			d.logf("asks: reading file %s of the draft of %s: %v", id, askID, err)
-			continue
-		}
-		if a == nil || a.Owner != owner || (a.State != store.AttachmentStaged && a.State != store.AttachmentReady) {
-			continue
-		}
-		files = append(files, protocol.AskDraftFile{Attachment: a.Attachment, Ready: a.State == store.AttachmentReady})
-	}
-	return files
 }
 
 func (d *Daemon) answerFiles(profileID, askID string, ids []string) ([]protocol.Attachment, error) {
@@ -1463,11 +1400,7 @@ func (d *Daemon) asksSnapshot(profileID string, asks []shownAsk) *protocol.AsksU
 		if !askShownIn(profileID, a.profileID) {
 			continue
 		}
-		wire := a.wire
-		if draft := a.stored.Draft; draft != nil && a.stored.Reply == nil {
-			wire.Draft, wire.DraftFiles = draft, d.draftFiles(profileID, a.stored.ID, draft)
-		}
-		message.Asks = append(message.Asks, wire)
+		message.Asks = append(message.Asks, a.wire)
 	}
 	return message
 }

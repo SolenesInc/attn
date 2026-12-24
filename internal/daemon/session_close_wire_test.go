@@ -126,7 +126,7 @@ func TestAReopenedSessionComesBackWithItsDraftPullRequestsCostAndLaunchButNoOldT
 		return protocol.Deref(s.TurnOwed) && s.Usage != nil && s.Usage.TotalTokens == claudeTokens(question)
 	})
 	spent := owing.Usage.TotalTokens
-	if saved := saveSessionAnnotations(app, kept, 1, []protocol.SessionAnnotation{}, "the tax is wrong"); !saved.Success {
+	if saved := keepDraft(app, annotationsDraft(kept, 1, []protocol.SessionAnnotation{}, "the tax is wrong")); !saved.Success {
 		t.Fatalf("save annotation draft: %s", protocol.Deref(saved.Error))
 	}
 	if err := cli.RecordPullRequestCreated(protocol.SessionID(kept), "https://github.com/acme/shop/pull/7"); err != nil {
@@ -172,8 +172,8 @@ func TestAReopenedSessionComesBackWithItsDraftPullRequestsCostAndLaunchButNoOldT
 		t.Errorf("reopened session usage %+v with %d pull requests, want the %d tokens and one pull request it had before the close",
 			back.Usage, len(back.PullRequests), spent)
 	}
-	if note := protocol.Deref(getSessionAnnotations(app, kept).Note); note != "the tax is wrong" {
-		t.Errorf("annotation draft after the reopen = %q, want the one saved before the close", note)
+	if draft := draftOf(w.App().Initial.Drafts, protocol.DraftKindAnnotations, kept); draft == nil || protocol.Deref(draft.Annotations.Note) != "the tax is wrong" {
+		t.Errorf("annotation draft after the reopen = %+v, want the one saved before the close", draft)
 	}
 
 	app.TypeLine(kept, "add shipping")

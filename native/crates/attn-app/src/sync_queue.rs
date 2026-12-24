@@ -121,6 +121,14 @@ impl<Op> PendingMutations<Op> {
         }
     }
 
+    /// Forgets what waits and what is on its way, and keeps the last refusal to show.
+    pub(crate) fn restart(&mut self, confirmed_rev: i64) {
+        self.confirmed_rev = confirmed_rev;
+        self.in_flight = None;
+        self.queued.clear();
+        self.halted = false;
+    }
+
     pub(crate) fn clear_error(&mut self) {
         self.last_error = None;
     }

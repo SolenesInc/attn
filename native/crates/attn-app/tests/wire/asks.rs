@@ -184,10 +184,18 @@ fn start_with(asks: Vec<Ask>, sessions: Vec<Session>, settings: &[(&str, &str)])
 }
 
 pub(super) fn start_on(
-    mut state: InitialStateMessage,
+    state: InitialStateMessage,
     asks: Vec<Ask>,
     settings: &[(&str, &str)],
 ) -> World {
+    World::start(daemon_with(state, asks, settings))
+}
+
+pub(super) fn daemon_with(
+    mut state: InitialStateMessage,
+    asks: Vec<Ask>,
+    settings: &[(&str, &str)],
+) -> Daemon {
     state.asks = Some(asks);
     state.settings = Some(
         settings
@@ -212,7 +220,7 @@ pub(super) fn start_on(
             ..AskDismissResultMessage::new()
         })
     });
-    World::start(daemon)
+    daemon
 }
 
 pub(super) fn open_sheet(world: &mut World) {

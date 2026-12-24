@@ -450,15 +450,6 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdSessionMessagesGet: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireSessionInProfile(selected, msg.(*protocol.SessionMessagesGetMessage).SessionID)
 		}),
-		protocol.CmdSessionAnnotationsGet: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireSessionInProfile(selected, msg.(*protocol.SessionAnnotationsGetMessage).SessionID)
-		}),
-		protocol.CmdSessionAnnotationsSave: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireSessionInProfile(selected, msg.(*protocol.SessionAnnotationsSaveMessage).SessionID)
-		}),
-		protocol.CmdSessionAnnotationsClear: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireSessionInProfile(selected, msg.(*protocol.SessionAnnotationsClearMessage).SessionID)
-		}),
 		protocol.CmdSessionAnnotationsSubmit: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireSessionInProfile(selected, msg.(*protocol.SessionAnnotationsSubmitMessage).SessionID)
 		}),
@@ -739,9 +730,6 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 				return errAskForgotten
 			}
 			return nil
-		}),
-		protocol.CmdAskDraftSave: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireAskInProfile(selected, msg.(*protocol.AskDraftSaveMessage).AskID)
 		}),
 		protocol.CmdDraftSave: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireDraftOwnerInProfile(selected, msg.(*protocol.DraftSaveMessage).Draft.Owner)
@@ -1891,19 +1879,6 @@ func (d *Daemon) sendWSProfileRefusal(client *wsClient, cmd string, msg any, err
 			Event: protocol.EventSessionMessagesGetResult, RequestID: m.RequestID, SessionID: protocol.TrimID(m.SessionID),
 			Messages: []protocol.SessionMessage{}, Status: protocol.SessionMessageWindowStatusUnavailable, Error: protocol.Ptr(reason),
 		})
-	case *protocol.SessionAnnotationsGetMessage:
-		d.sendToClient(client, protocol.SessionAnnotationsGetResultMessage{
-			Event: protocol.EventSessionAnnotationsGetResult, RequestID: m.RequestID, SessionID: m.SessionID,
-			Annotations: []protocol.SessionAnnotation{}, Error: protocol.Ptr(reason),
-		})
-	case *protocol.SessionAnnotationsSaveMessage:
-		d.sendToClient(client, protocol.SessionAnnotationsSaveResultMessage{
-			Event: protocol.EventSessionAnnotationsSaveResult, RequestID: m.RequestID, SessionID: m.SessionID, Error: protocol.Ptr(reason),
-		})
-	case *protocol.SessionAnnotationsClearMessage:
-		d.sendToClient(client, protocol.SessionAnnotationsClearResultMessage{
-			Event: protocol.EventSessionAnnotationsClearResult, RequestID: m.RequestID, SessionID: m.SessionID, Error: protocol.Ptr(reason),
-		})
 	case *protocol.SessionAnnotationsSubmitMessage:
 		d.sendToClient(client, protocol.SessionAnnotationsSubmitResultMessage{
 			Event: protocol.EventSessionAnnotationsSubmitResult, RequestID: m.RequestID, SessionID: protocol.TrimID(m.SessionID),
@@ -2021,8 +1996,6 @@ func (d *Daemon) sendWSProfileRefusal(client *wsClient, cmd string, msg any, err
 		d.sendToClient(client, protocol.AskDismissResultMessage{Event: protocol.EventAskDismissResult, RequestID: m.RequestID, AskID: m.AskID, Error: protocol.Ptr(reason)})
 	case *protocol.AskFollowUpMessage:
 		d.sendToClient(client, protocol.AskFollowUpResultMessage{Event: protocol.EventAskFollowUpResult, RequestID: m.RequestID, AskID: m.AskID, Error: protocol.Ptr(reason)})
-	case *protocol.AskDraftSaveMessage:
-		d.sendToClient(client, protocol.AskDraftSaveResultMessage{Event: protocol.EventAskDraftSaveResult, RequestID: m.RequestID, AskID: m.AskID, Error: protocol.Ptr(reason)})
 	case *protocol.DraftSaveMessage:
 		d.sendToClient(client, protocol.DraftSaveResultMessage{Event: protocol.EventDraftSaveResult, RequestID: m.RequestID, Generation: m.Draft.Generation, Error: protocol.Ptr(reason)})
 	case *protocol.FileOpenMessage:

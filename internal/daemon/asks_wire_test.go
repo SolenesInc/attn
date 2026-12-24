@@ -582,6 +582,9 @@ func TestAsksBelongToTheAskingSessionsProfile(t *testing.T) {
 	if crossedFollowUp.Success || !strings.Contains(protocol.Deref(crossedFollowUp.Error), "no longer keeps") {
 		t.Fatalf("an app on another profile following up the open ask got %+v, want it refused as forgotten", crossedFollowUp)
 	}
+	if saved := keepDraft(sideApp, askDraft(homeAsk.ID, 1, &protocol.AskDraft{Note: protocol.Ptr("from the side")})); saved.Success {
+		t.Fatal("an app on another profile saved a draft of the ask")
+	}
 
 	selectProfile(app, side.ID)
 	testworld.Await(app, protocol.EventAsksUpdated, only(side.ID, sideAsk.ID))

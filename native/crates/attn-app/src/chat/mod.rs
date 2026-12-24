@@ -33,9 +33,9 @@ pub(crate) use cards::{
     asks_named, draw_cards, in_view as cards_in_view, screen_at as card_screen_at,
     shown as cards_shown, subjects_shown,
 };
-pub(crate) use drafts::poll as save_drafts;
+pub(crate) use drafts::poll as keep_drafts;
 pub(crate) use state_line::{model_id, next_change};
-pub(crate) use talk::{composer_key, model_target, session_of_target};
+pub(crate) use talk::{Talk, composer_key, model_target, session_of_target};
 
 const REMEMBERED_CAP: usize = 64;
 const TYPICAL_LINE: f32 = 15.0;
@@ -60,8 +60,6 @@ pub(crate) struct Tiles {
     dragged_over: Option<String>,
     cards_drawn: RefCell<BTreeMap<attn_client::TileKey, Option<El>>>,
     rules: rules::Rules,
-    /// The profile whose copies on this machine were handed back to its chats.
-    copies_read: String,
     covered: bool,
     revision: u64,
 }

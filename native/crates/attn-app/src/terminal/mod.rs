@@ -32,7 +32,7 @@ mod spoken;
 mod wheel;
 
 pub(crate) use annotating::{
-    Anchor, Annotation, Marking, Miss, Notice, Outcome, Popup, Transcript,
+    Anchor, Annotation, Marking, Miss, Notice, Outcome, Popup, Transcript, Written,
 };
 pub(crate) use blocks::Part;
 pub(crate) use filter::{Filtered, Filtering, filter_field_key};
@@ -257,6 +257,7 @@ pub struct Terminals {
     finds: HashMap<String, Finding>,
     images: kitty::Images,
     filters: HashMap<String, Filtering>,
+    parted: HashMap<String, Written>,
     unshown_comment: rune::TextEdit,
     said: Option<String>,
     ids: ids::Ids,
@@ -557,7 +558,7 @@ impl Terminals {
             self.images.forget(&id);
             self.latency.forget(&id);
             self.trace.lock().unwrap().forget(&id);
-            save_leaving_note(term.marking.as_ref(), &self.links.to(Reach::Home));
+            annotating::part(&mut self.parted, term.marking.take());
             let rides = &self.links.to(term.via);
             release(&id, &mut term, None, 0, rides);
             let mut screen = std::mem::take(&mut term.grid);
@@ -651,8 +652,11 @@ impl Terminals {
             term.place = place;
             let session = agent.filter(|s| !s.is_empty());
             if term.marking.as_ref().map(|m| &m.session) != session.as_ref() {
-                save_leaving_note(term.marking.as_ref(), &self.links.to(Reach::Home));
-                term.marking = session.map(annotating::Marking::new);
+                annotating::part(&mut self.parted, term.marking.take());
+                term.marking = session.map(|session| {
+                    let written = self.parted.remove(&session).unwrap_or_default();
+                    annotating::Marking::new(session, written)
+                });
             }
         }
         self.attach_waiting(now);
@@ -695,7 +699,7 @@ impl Terminals {
         if !up.home {
             return;
         }
-        self.refetch_markings();
+        self.refetch_messages();
         if facts.daemon_instance != self.daemon_instance {
             self.daemon_instance.clone_from(&facts.daemon_instance);
             for term in self.panes.values_mut() {
@@ -1802,12 +1806,6 @@ fn clamp(n: i64) -> u16 {
 
 fn cell_pixels(metrics: &Metrics) -> (u32, u32) {
     (metrics.cell_w as u32, metrics.cell_h as u32)
-}
-
-fn save_leaving_note(marking: Option<&annotating::Marking>, daemon: &Route) {
-    if let Some(save) = marking.and_then(annotating::Marking::leaving) {
-        let _ = daemon.send(&save);
-    }
 }
 
 fn exit_notice(code: i64, signal: Option<&str>) -> String {

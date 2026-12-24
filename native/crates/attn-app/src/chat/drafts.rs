@@ -1,53 +1,36 @@
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use attn_client::Connection;
-use attn_protocol::{
-    ChatDraft, ChatDraftBlock, ChatDraftFile, ChatDraftMark, ChatDraftPicture, Draft, DraftOwner,
-    DraftSaveMessage, DraftSaveResultMessage,
-};
+use attn_client::Facts;
+use attn_protocol::{ChatDraft, ChatDraftBlock, ChatDraftFile, ChatDraftMark, ChatDraftPicture};
 use rune::{Block, Mark, MarkRange, TextEdit, Tx};
 use serde_json::Value;
 
 use super::files;
 use super::talk::{Attached, Held, Talk};
 use crate::State;
+use crate::draft_keeping::{Keeping, Kept, follow, save_due};
 use crate::draft_local::{LocalCopy, Place};
-use crate::draft_sync::{DraftSync, Due, Meeting, PAUSE, Saved};
 use crate::markdown::images;
-
-const KIND: &str = "chat";
-
-/// How a chat's composer is kept: every change goes to this machine's disk, what is there goes to
-/// the daemon, and it leaves the disk when the daemon has all of it.
-#[derive(Default)]
-pub(super) struct Keeping {
-    sync: DraftSync,
-    profile: String,
-    met: bool,
-    read_at: Option<u64>,
-    copy: LocalCopy,
-    form: Value,
-    on_disk: Option<LocalCopy>,
-    transfers: HashSet<String>,
-}
-
-impl Keeping {
-    pub(super) fn transfer_ended(&mut self, id: &str) {
-        self.transfers.remove(id);
-    }
-}
 
 enum Transfer {
     Picture(String, PathBuf),
     File(String, PathBuf),
 }
 
-fn form_of(draft: Option<&ChatDraft>) -> Value {
-    (draft.filter(|draft| !draft.text.is_empty()))
-        .and_then(|draft| serde_json::to_value(draft).ok())
-        .unwrap_or(Value::Null)
+impl Transfer {
+    fn id(&self) -> &str {
+        match self {
+            Transfer::Picture(id, _) | Transfer::File(id, _) => id,
+        }
+    }
+}
+
+fn form_of(draft: &ChatDraft) -> Value {
+    if draft.text.is_empty() {
+        return Value::Null;
+    }
+    serde_json::to_value(draft).unwrap_or(Value::Null)
 }
 
 fn mark_words(mark: &Mark) -> Option<(&'static str, Option<&str>)> {
@@ -175,16 +158,6 @@ fn rewrite(edit: &mut TextEdit, draft: &ChatDraft) {
 }
 
 impl Talk {
-    /// What the daemon keeps: the words, and the pictures and files that have arrived. The label
-    /// of one still on its way goes as plain words.
-    fn draft_form(&self) -> Value {
-        let mut pictures = self.attached();
-        pictures.retain(|at| !self.uploading.contains(&at.held.picture.id));
-        let mut files = self.attached_files();
-        files.retain(|file| file.path.is_some());
-        form_of(Some(&written(&self.draft, &pictures, &files)))
-    }
-
     /// The composer that the messages waiting for an upload or a connection would fill.
     fn waiting(&self) -> Talk {
         let mut waiting = Talk::default();
@@ -192,15 +165,8 @@ impl Talk {
         waiting
     }
 
-    fn in_transit(&self) -> bool {
-        self.waiting_messages().next().is_some()
-            || !self.uploading.is_empty()
-            || self.coming_files().next().is_some()
-    }
-
-    fn adopt(&mut self, draft: Option<&ChatDraft>) {
-        let empty = ChatDraft::default();
-        let draft = draft.unwrap_or(&empty);
+    fn rewrite_from(&mut self, form: &Value) {
+        let draft = &serde_json::from_value::<ChatDraft>(form.clone()).unwrap_or_default();
         let mut mine = std::mem::take(&mut self.pictures);
         self.pictures = (draft.pictures.iter().flatten())
             .map(|at| {
@@ -226,203 +192,155 @@ impl Talk {
         self.forget_typing();
     }
 
-    /// Takes the daemon's draft when this composer follows it. Answers whether the composer changed.
-    fn follow_draft(&mut self, stored: Option<&Draft>) -> bool {
-        let generation = stored.map_or(0, |draft| draft.generation);
-        let chat = stored.and_then(|draft| draft.chat.as_ref());
-        if self.keeping.met {
-            if generation <= self.keeping.sync.generation() {
-                return false;
-            }
-            let current = self.draft_form();
-            if self.in_transit() || !self.keeping.sync.can_adopt_remote(generation, &current) {
-                return false;
-            }
-        } else {
-            self.keeping.met = true;
-            let (stored_form, current) = (form_of(chat), self.draft_form());
-            match self.keeping.sync.meet((generation, &stored_form), &current) {
-                Meeting::Ours => return false,
-                Meeting::Theirs => {}
-                Meeting::Both => {
-                    let mut theirs = Talk::default();
-                    theirs.adopt(chat);
-                    super::talk::give_back(self, [theirs.composed()]);
-                    return true;
-                }
-            }
-        }
-        self.adopt(chat);
-        let adopted = self.draft_form();
-        self.keeping.sync.set_synced(generation, adopted);
-        true
-    }
-
-    fn unconfirmed(&self) -> bool {
-        !self.keeping.sync.holds(&self.keeping.form)
-    }
-
-    /// Whether this window has something of the chat that the daemon does not.
-    pub(super) fn holds_unsaved(&self) -> bool {
-        self.keeping.on_disk.is_some()
-            || self.awaits_stopped_words()
-            || self.in_transit()
-            || !self.keeping.sync.holds(&self.draft_form())
-    }
-
-    fn read_composer(&mut self, revision: u64) {
-        if self.keeping.read_at == Some(revision) {
-            return;
-        }
-        self.keeping.read_at = Some(revision);
-        self.keeping.form = self.draft_form();
-        let waiting = self.waiting();
-        self.keeping.copy = LocalCopy {
-            draft: form_of(Some(&written(
-                &self.draft,
-                &self.attached(),
-                &self.attached_files(),
-            ))),
-            waiting: form_of(Some(&written(
-                &waiting.draft,
-                &waiting.pictures,
-                &waiting.files,
-            ))),
-            uploading: self.uploading.iter().cloned().collect(),
-            sources: (self.coming_files())
-                .filter_map(|file| Some((file.id.clone(), file.source.clone()?)))
-                .collect(),
-            ..LocalCopy::default()
-        };
-    }
-
-    /// Brings the disk up to date: what the daemon has not confirmed is there, and nothing else.
-    fn keep(&mut self, place: &Place) {
-        if !self.unconfirmed() && !self.in_transit() {
-            return self.leave_disk(place);
-        }
-        let keeping = &mut self.keeping;
-        keeping.copy.base = keeping.sync.generation();
-        if keeping.copy.sent.as_ref() != keeping.sync.sent_form() {
-            keeping.copy.sent = keeping.sync.sent_form().cloned();
-        }
-        if keeping.on_disk.as_ref() == Some(&keeping.copy) {
-            return;
-        }
-        let copy = keeping.copy.clone();
-        let waiting = self
-            .waiting_messages()
-            .flat_map(|message| &message.pictures);
-        let uploads = (self.pictures.iter().map(|at| &at.held))
-            .chain(waiting)
-            .filter(|held| self.uploading.contains(&held.picture.id))
-            .filter_map(|held| Some((held.picture.id.as_str(), held.png.as_deref()?)));
-        if let Err(why) = place.write(&copy, uploads) {
-            eprintln!("attn-app: a chat's draft was not written: {why}");
-        }
-        self.keeping.on_disk = Some(copy);
-    }
-
-    fn leave_disk(&mut self, place: &Place) {
-        if self.keeping.on_disk.take().is_some() {
-            place.remove();
-        }
+    /// The pictures and files that are on their way, with where each is on this machine.
+    fn coming(&self, place: &Place) -> Vec<Transfer> {
+        let pictures =
+            (self.uploading.iter()).map(|id| Transfer::Picture(id.clone(), place.bytes_at(id)));
+        let files = (self.coming_files())
+            .filter_map(|file| Some(Transfer::File(file.id.clone(), file.source.clone()?)));
+        pictures.chain(files).collect()
     }
 
     pub(super) fn chat_closed(&mut self, root: Option<&Path>, session: &str) {
-        if let Some(place) = root.and_then(|root| self.place(root, session)) {
-            self.leave_disk(&place);
-        }
+        self.keeping.owner_gone(root, Talk::KIND, session);
     }
 
     pub(super) fn kept_in(&self) -> &str {
         &self.keeping.profile
     }
+}
 
-    fn place(&self, root: &Path, session: &str) -> Option<Place> {
-        Place::of(root, (&self.keeping.profile, KIND, session))
+impl Kept for Talk {
+    const KIND: &'static str = "chat";
+
+    fn find<'a>(state: &'a mut State, session: &str) -> Option<&'a mut Talk> {
+        state.window.desk.chats.talks.get_mut(session)
     }
 
-    /// The pictures and files that are on their way and that nothing carries now: new ones, and
-    /// ones a lost connection or an earlier run of the app left.
-    fn transfers_due(&mut self, place: &Place) -> Vec<Transfer> {
-        let pictures = (self.uploading.iter())
-            .map(|id| (id, Transfer::Picture(id.clone(), place.bytes_at(id))));
-        let files = (self.coming_files())
-            .filter_map(|file| Some((&file.id, file.source.clone()?)))
-            .map(|(id, source)| (id, Transfer::File(id.clone(), source)));
-        let due: Vec<(String, Transfer)> = (pictures.chain(files))
-            .filter(|(id, _)| !self.keeping.transfers.contains(*id))
-            .map(|(id, transfer)| (id.clone(), transfer))
-            .collect();
-        (due.into_iter())
-            .map(|(id, transfer)| {
-                self.keeping.transfers.insert(id);
-                transfer
-            })
+    fn profile<'a>(facts: &'a Facts, session: &str) -> Option<&'a str> {
+        let chat = facts.sessions.iter().find(|s| s.id == session)?;
+        Some(&chat.profile_id)
+    }
+
+    fn restore(state: &mut State, session: &str, place: &Place, copy: LocalCopy) {
+        let profile = state.facts.drafts.profile.clone();
+        let mut waiting = Talk::default();
+        waiting.adopt(&copy.waiting);
+        let talk = super::talk::talk_of(state, session);
+        talk.adopt(&copy.draft);
+        super::talk::give_back(talk, [waiting.composed()]);
+        for file in &mut talk.files {
+            file.source = copy.sources.get(&file.id).cloned();
+        }
+        for Attached { held, .. } in &mut talk.pictures {
+            let id = &held.picture.id;
+            if copy.uploading.contains(id) {
+                talk.uploading.insert(id.clone());
+                held.png = std::fs::read(place.bytes_at(id)).ok().map(Arc::from);
+            }
+        }
+        talk.keeping = Keeping::unconfirmed(&profile, copy);
+        draw_pasted(state, session);
+        super::talk::changed(state);
+    }
+
+    fn keeping(&self) -> &Keeping {
+        &self.keeping
+    }
+
+    fn keeping_mut(&mut self) -> &mut Keeping {
+        &mut self.keeping
+    }
+
+    /// The words, and the pictures and files that have arrived. The label of one still on its way
+    /// goes as plain words.
+    fn form(&self) -> Value {
+        let mut pictures = self.attached();
+        pictures.retain(|at| !self.uploading.contains(&at.held.picture.id));
+        let mut files = self.attached_files();
+        files.retain(|file| file.path.is_some());
+        form_of(&written(&self.draft, &pictures, &files))
+    }
+
+    fn copy(&self, _: &Value) -> LocalCopy {
+        let waiting = self.waiting();
+        LocalCopy {
+            draft: form_of(&written(
+                &self.draft,
+                &self.attached(),
+                &self.attached_files(),
+            )),
+            waiting: form_of(&written(&waiting.draft, &waiting.pictures, &waiting.files)),
+            uploading: self.uploading.iter().cloned().collect(),
+            sources: (self.coming_files())
+                .filter_map(|file| Some((file.id.clone(), file.source.clone()?)))
+                .collect(),
+            ..LocalCopy::default()
+        }
+    }
+
+    fn in_transit(&self) -> bool {
+        self.waiting_messages().next().is_some()
+            || !self.uploading.is_empty()
+            || self.coming_files().next().is_some()
+    }
+
+    fn holds_unsaved(&self) -> bool {
+        self.awaits_stopped_words() || self.keeping.holds_unsaved(self)
+    }
+
+    fn follows(&self) -> bool {
+        !self.in_transit()
+    }
+
+    fn pasted(&self) -> Vec<(&str, &[u8])> {
+        let waiting = (self.waiting_messages()).flat_map(|message| &message.pictures);
+        (self.pictures.iter().map(|at| &at.held))
+            .chain(waiting)
+            .filter(|held| self.uploading.contains(&held.picture.id))
+            .filter_map(|held| Some((held.picture.id.as_str(), held.png.as_deref()?)))
             .collect()
+    }
+
+    fn adopt(&mut self, form: &Value) {
+        self.rewrite_from(form);
+    }
+
+    fn join(&mut self, form: &Value) {
+        let mut theirs = Talk::default();
+        theirs.adopt(form);
+        super::talk::give_back(self, [theirs.composed()]);
     }
 }
 
-/// Follows every chat's composer: to the disk, and from there to the daemon. Answers whether one
-/// changed.
+/// Follows every chat's composer. Answers whether one changed.
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
-    let read = read_copies(state);
     pass_on(state);
     let (facts, shared) = (state.facts.clone(), state.shared.clone());
     let Some(root) = shared.draft_copies() else {
-        return read;
+        return false;
     };
-    let connected = facts.connection == Connection::Connected;
     let chats = &mut state.window.desk.chats;
+    let revision = Some(chats.revision);
     let mut changed = false;
-    let mut ready = Vec::new();
+    let mut due = Vec::new();
     let mut transfers = Vec::new();
-    let mut wake = f64::INFINITY;
     for (session, talk) in &mut chats.talks {
-        if talk.keeping.profile.is_empty() {
-            let Some(chat) = facts.sessions.iter().find(|s| s.id == *session) else {
-                continue;
-            };
-            talk.keeping.profile = chat.profile_id.clone();
-        }
-        let Some(place) = talk.place(root, session) else {
+        let Some(followed) = follow(talk, session, (&facts, root), revision, now) else {
             continue;
         };
-        let reached = connected && facts.drafts.profile == talk.keeping.profile;
-        if reached {
-            let stored = facts.drafts.get(KIND, session).map(Arc::as_ref);
-            if talk.follow_draft(stored) {
-                changed = true;
-                talk.keeping.read_at = None;
-            }
-        } else if talk.keeping.met {
-            talk.keeping.met = false;
-            talk.keeping.sync.on_disconnected();
-        }
-        talk.read_composer(chats.revision);
-        talk.keep(&place);
-        if !reached {
-            continue;
-        }
-        let form = talk.keeping.form.clone();
-        let pause = if form.is_null() { 0.0 } else { PAUSE };
-        talk.keeping.sync.note(form, now, pause);
-        match talk.keeping.sync.due(now) {
-            Due::Now => ready.push(session.clone()),
-            Due::At(at) => wake = wake.min(at),
-            Due::Nothing => {}
-        }
-        for transfer in talk.transfers_due(&place) {
-            transfers.push((session.clone(), transfer));
+        changed |= followed.changed;
+        due.push((session.clone(), followed.due));
+        if followed.reached {
+            let mut coming = talk.coming(&followed.place);
+            coming.retain(|transfer| talk.keeping.carry(transfer.id()));
+            transfers.extend(coming.into_iter().map(|t| (session.clone(), t)));
         }
     }
     if changed {
         chats.revision += 1;
     }
-    for session in ready {
-        save(state, &session, tx);
-    }
+    save_due::<Talk>(state, due, tx);
     for (session, transfer) in transfers {
         match transfer {
             Transfer::Picture(id, path) => {
@@ -431,116 +349,7 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             Transfer::File(id, path) => files::bring(state, &session, (&id, &path), tx),
         }
     }
-    if wake.is_finite() {
-        tx.wake_at(wake);
-    }
-    changed || read
-}
-
-/// Sends the daemon what the disk has of a chat's composer.
-fn save(state: &mut State, session: &str, tx: &mut Tx) {
-    let shared = state.shared.clone();
-    let Some(talk) = state.window.desk.chats.talks.get_mut(session) else {
-        return;
-    };
-    let Some(place) = (shared.draft_copies()).and_then(|root| talk.place(root, session)) else {
-        return;
-    };
-    let Some(sending) = talk.keeping.sync.begin(talk.keeping.form.clone()) else {
-        return;
-    };
-    talk.keep(&place);
-    let generation = sending.generation;
-    let message = DraftSaveMessage {
-        draft: Draft {
-            owner: DraftOwner {
-                kind: KIND.into(),
-                id: session.to_owned(),
-            },
-            generation,
-            chat: serde_json::from_value(sending.form.clone()).ok(),
-        },
-        ..DraftSaveMessage::new()
-    };
-    let session = session.to_owned();
-    state.ask(
-        move |request_id| DraftSaveMessage {
-            request_id,
-            ..message
-        },
-        move |state, answer, tx| {
-            let saved = match answer.parse::<DraftSaveResultMessage>() {
-                None => Saved::Lost,
-                Some(r) if r.stale == Some(true) && r.generation >= generation => {
-                    Saved::Stale(r.generation)
-                }
-                Some(r) if r.success => Saved::Done(r.generation),
-                Some(r) => {
-                    let why = r.error.unwrap_or_else(|| "the daemon refused it".into());
-                    eprintln!("attn-app: a chat's draft was not saved: {why}");
-                    Saved::Refused(why)
-                }
-            };
-            let Some(talk) = state.window.desk.chats.talks.get_mut(&session) else {
-                return;
-            };
-            if talk.keeping.sync.answered(sending, saved) && talk.keeping.met {
-                save(state, &session, tx);
-            }
-        },
-        tx,
-    );
-}
-
-/// Hands what an earlier run of the app left on this machine back to its chats, once for each
-/// profile the window comes to.
-fn read_copies(state: &mut State) -> bool {
-    let shared = state.shared.clone();
-    let Some(root) = shared
-        .draft_copies()
-        .filter(|_| state.window.tile.is_none())
-    else {
-        return false;
-    };
-    let profile = state.facts.drafts.profile.clone();
-    if profile.is_empty() || state.window.desk.chats.copies_read == profile {
-        return false;
-    }
-    let mut restored = false;
-    for (session, place) in Place::all(root, &profile, KIND) {
-        if !state.facts.sessions.iter().any(|s| s.id == session) {
-            place.remove();
-        } else if let Some(copy) = place.read() {
-            restore(state, &session, &place, copy);
-            restored = true;
-        }
-    }
-    state.window.desk.chats.copies_read = profile;
-    restored
-}
-
-fn restore(state: &mut State, session: &str, place: &Place, copy: LocalCopy) {
-    let drafted = |form: &Value| serde_json::from_value::<ChatDraft>(form.clone()).ok();
-    let mut waiting = Talk::default();
-    waiting.adopt(drafted(&copy.waiting).as_ref());
-    let talk = super::talk::talk_of(state, session);
-    talk.keeping.sync = DraftSync::unconfirmed(copy.base, copy.sent.clone());
-    talk.keeping.met = false;
-    talk.adopt(drafted(&copy.draft).as_ref());
-    super::talk::give_back(talk, [waiting.composed()]);
-    for file in &mut talk.files {
-        file.source = copy.sources.get(&file.id).cloned();
-    }
-    for Attached { held, .. } in &mut talk.pictures {
-        let id = &held.picture.id;
-        if copy.uploading.contains(id) {
-            talk.uploading.insert(id.clone());
-            held.png = std::fs::read(place.bytes_at(id)).ok().map(Arc::from);
-        }
-    }
-    talk.keeping.on_disk = Some(copy);
-    draw_pasted(state, session);
-    super::talk::changed(state);
+    changed
 }
 
 /// Draws the pasted pictures of a composer whose upload has not ended, which no home can send yet.
@@ -599,12 +408,8 @@ fn pass_on(state: &mut State) {
 }
 
 fn receive(state: &mut State, session: &str, mut talk: Talk) {
-    talk.keeping.met = false;
-    talk.keeping.sync.on_disconnected();
-    talk.keeping.transfers.clear();
-    talk.keeping.read_at = None;
     let mine = super::talk::talk_of(state, session);
-    talk.keeping.on_disk = talk.keeping.on_disk.or(mine.keeping.on_disk.take());
+    talk.keeping.handed_over(&mut mine.keeping);
     mine.take_over(talk);
     draw_pasted(state, session);
     super::talk::changed(state);

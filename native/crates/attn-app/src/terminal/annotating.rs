@@ -1,13 +1,18 @@
 use std::collections::HashMap;
 
-use attn_protocol::{SessionAnnotation, SessionAnnotationsSaveMessage, SessionMessage};
+use attn_client::Facts;
+use attn_protocol::{AnnotationsDraft, SessionAnnotation, SessionMessage};
 use attn_term::align::{Alignment, RowRange, quotes_anchor};
 use attn_term::selection::Selection;
 use attn_term::{Overlay, OverlayKind, Vt};
 use attn_ui::colors::TerminalColors;
 use rune::TextEdit;
+use serde_json::Value;
 
 use super::{Term, Terminals};
+use crate::State;
+use crate::draft_keeping::{Keeping, Kept, joined};
+use crate::draft_local::{LocalCopy, Place};
 
 /// The violet annotated text is marked in.
 /// A mark's wash, 0.24 of the violet, and 0.42 while ⌥ holds the pointer over it.
@@ -34,6 +39,10 @@ pub(crate) struct Annotation {
 }
 
 impl Annotation {
+    fn says_something(&self) -> bool {
+        !self.label.is_empty() || !self.comment.is_empty()
+    }
+
     fn stored(wire: &SessionAnnotation) -> Option<Annotation> {
         if wire.id.is_empty() || wire.message_key.is_empty() {
             return None;
@@ -165,15 +174,108 @@ struct Cached {
     total: u32,
 }
 
+/// What the user wrote about a session's messages and has not sent: the marks, and the note that
+/// goes with them.
+#[derive(Default)]
+pub(crate) struct Written {
+    pub(crate) marks: Vec<Annotation>,
+    pub(crate) note: TextEdit,
+    pub(crate) keeping: Keeping,
+}
+
+impl Written {
+    fn read(form: &Value) -> Written {
+        let draft: AnnotationsDraft = serde_json::from_value(form.clone()).unwrap_or_default();
+        Written {
+            marks: draft.marks.iter().filter_map(Annotation::stored).collect(),
+            note: TextEdit::new(draft.note.unwrap_or_default()),
+            ..Written::default()
+        }
+    }
+}
+
+impl Kept for Written {
+    const KIND: &'static str = "annotations";
+
+    fn find<'a>(state: &'a mut State, session: &str) -> Option<&'a mut Written> {
+        state.terminals.written(session)
+    }
+
+    fn profile<'a>(facts: &'a Facts, session: &str) -> Option<&'a str> {
+        let session = facts.sessions.iter().find(|s| s.id == session)?;
+        Some(&session.profile_id)
+    }
+
+    fn restorable(_: &Facts, _: &str) -> bool {
+        true
+    }
+
+    fn restore(state: &mut State, session: &str, _: &Place, copy: LocalCopy) {
+        let profile = state.facts.drafts.profile.clone();
+        let written = state.terminals.written_or_parted(session);
+        written.adopt(&copy.draft);
+        written.keeping = Keeping::unconfirmed(&profile, copy);
+    }
+
+    fn keeping(&self) -> &Keeping {
+        &self.keeping
+    }
+
+    fn keeping_mut(&mut self) -> &mut Keeping {
+        &mut self.keeping
+    }
+
+    /// The marks that say something, and the note.
+    fn form(&self) -> Value {
+        let marks: Vec<SessionAnnotation> = (self.marks.iter())
+            .filter(|mark| mark.says_something())
+            .map(Annotation::wire)
+            .collect();
+        if marks.is_empty() && self.note.text.is_empty() {
+            return Value::Null;
+        }
+        let note = (!self.note.text.is_empty()).then(|| self.note.text.clone());
+        serde_json::to_value(AnnotationsDraft { marks, note }).unwrap_or(Value::Null)
+    }
+
+    fn adopt(&mut self, form: &Value) {
+        let theirs = Written::read(form);
+        self.marks.retain(|mark| !mark.says_something());
+        let mut marks = theirs.marks;
+        marks.append(&mut self.marks);
+        self.marks = marks;
+        if self.note.text != theirs.note.text {
+            self.note.replace_text(theirs.note.text.clone());
+        }
+    }
+
+    fn join(&mut self, form: &Value) {
+        let theirs = Written::read(form);
+        let mut marks = theirs.marks;
+        marks.retain(|theirs| self.marks.iter().all(|ours| ours.id != theirs.id));
+        marks.append(&mut self.marks);
+        self.marks = marks;
+        let note = joined(&theirs.note.text, &self.note.text);
+        self.note.replace_text(note);
+    }
+}
+
+/// Keeps what a terminal that goes has written until the daemon has it.
+pub(super) fn part(parted: &mut HashMap<String, Written>, marking: Option<Marking>) {
+    if let Some(mut marking) = marking
+        && marking.written.holds_unsaved()
+    {
+        marking.written.keeping.sync.hurry();
+        parted.insert(marking.session, marking.written);
+    }
+}
+
 pub(crate) struct Marking {
     pub(crate) session: String,
     messages: Vec<SessionMessage>,
     pub(crate) transcript: Transcript,
-    pub(crate) marks: Vec<Annotation>,
-    pub(crate) note: TextEdit,
-    pub(crate) generation: i64,
+    pub(crate) written: Written,
     pub(crate) wants_messages: bool,
-    pub(crate) wants_draft: bool,
     pub(crate) messages_asked: u64,
     aligned: HashMap<String, Cached>,
     spans: HashMap<String, (Seen, u16, u64)>,
@@ -183,34 +285,19 @@ pub(crate) struct Marking {
     pub(crate) popup: Option<Popup>,
     pub(crate) notice: Option<Notice>,
     pub(crate) outcome: Option<Outcome>,
-    pub(crate) save_due: Option<f64>,
     pub(crate) panel_at: Option<(f32, f32)>,
     pub(crate) panel_size: Option<(f32, f32)>,
     pub(crate) grab: Option<((f32, f32), [f32; 2])>,
 }
 
 impl Marking {
-    pub(crate) fn leaving(&self) -> Option<SessionAnnotationsSaveMessage> {
-        self.save_due?;
-        Some(SessionAnnotationsSaveMessage {
-            session_id: self.session.clone(),
-            annotations: self.marks.iter().map(Annotation::wire).collect(),
-            note: Some(self.note.text.clone()),
-            generation: self.generation + 1,
-            ..SessionAnnotationsSaveMessage::new()
-        })
-    }
-
-    pub(crate) fn new(session: String) -> Marking {
+    pub(crate) fn new(session: String, written: Written) -> Marking {
         Marking {
             session,
             messages: Vec::new(),
             transcript: Transcript::Discovering,
-            marks: Vec::new(),
-            note: TextEdit::default(),
-            generation: 0,
+            written,
             wants_messages: true,
-            wants_draft: true,
             messages_asked: 0,
             aligned: HashMap::new(),
             spans: HashMap::new(),
@@ -220,7 +307,6 @@ impl Marking {
             popup: None,
             notice: None,
             outcome: None,
-            save_due: None,
             panel_at: None,
             panel_size: None,
             grab: None,
@@ -229,6 +315,7 @@ impl Marking {
 
     pub(crate) fn state(&self) -> serde_json::Value {
         let marks: Vec<serde_json::Value> = self
+            .written
             .marks
             .iter()
             .map(|m| {
@@ -247,8 +334,8 @@ impl Marking {
             "session": self.session,
             "messages": self.messages.iter().map(|m| m.key.as_str()).collect::<Vec<_>>(),
             "marks": marks,
-            "note": self.note.text,
-            "generation": self.generation,
+            "note": self.written.note.text,
+            "generation": self.written.keeping.sync.generation(),
             "hovered": self.hovered,
             "popup": self.popup.as_ref().map(|p| serde_json::json!({
                 "mark": p.mark,
@@ -291,12 +378,6 @@ impl Marking {
         !self.messages.is_empty()
     }
 
-    pub(crate) fn hydrate(&mut self, marks: &[SessionAnnotation], note: &str, generation: i64) {
-        self.marks = marks.iter().filter_map(Annotation::stored).collect();
-        self.note = TextEdit::new(note);
-        self.generation = generation;
-    }
-
     pub(crate) fn add(&mut self, anchor: &Anchor) -> Option<&Annotation> {
         let markdown = &self
             .messages
@@ -304,7 +385,7 @@ impl Marking {
             .find(|m| m.key == anchor.message_key)?
             .markdown;
         let quote = utf16_slice(markdown, anchor.start, anchor.end)?.to_owned();
-        self.marks.push(Annotation {
+        self.written.marks.push(Annotation {
             id: uuid::Uuid::new_v4().to_string(),
             message_key: anchor.message_key.clone(),
             start: anchor.start,
@@ -313,21 +394,21 @@ impl Marking {
             label: String::new(),
             comment: String::new(),
         });
-        self.marks.last()
+        self.written.marks.last()
     }
 
     pub(crate) fn mark(&self, id: &str) -> Option<&Annotation> {
-        self.marks.iter().find(|m| m.id == id)
+        self.written.marks.iter().find(|m| m.id == id)
     }
 
     pub(crate) fn mark_mut(&mut self, id: &str) -> Option<&mut Annotation> {
-        self.marks.iter_mut().find(|m| m.id == id)
+        self.written.marks.iter_mut().find(|m| m.id == id)
     }
 
     pub(crate) fn remove(&mut self, id: &str) -> bool {
-        let before = self.marks.len();
-        self.marks.retain(|m| m.id != id);
-        self.marks.len() != before
+        let before = self.written.marks.len();
+        self.written.marks.retain(|m| m.id != id);
+        self.written.marks.len() != before
     }
 
     pub(crate) fn wrote(&mut self) {
@@ -380,10 +461,10 @@ impl Marking {
     }
 
     pub(crate) fn project(&mut self, vt: &mut Vt) -> Vec<(String, Vec<RowRange>)> {
-        if self.marks.is_empty() || self.messages.is_empty() {
+        if self.written.marks.is_empty() || self.messages.is_empty() {
             return Vec::new();
         }
-        let marks = self.marks.clone();
+        let marks = self.written.marks.clone();
         let mut washes = Vec::new();
         for mark in marks {
             let Some(rows) = self
@@ -555,7 +636,11 @@ impl Terminals {
             return false;
         };
         let cell = at.and_then(|at| super::selection::selection_cell(term, &metrics, at));
-        if term.marking.as_ref().is_none_or(|m| m.marks.is_empty()) {
+        if term
+            .marking
+            .as_ref()
+            .is_none_or(|m| m.written.marks.is_empty())
+        {
             return false;
         }
         let under = cell.and_then(|cell| Terminals::mark_under(term, cell));
@@ -584,21 +669,48 @@ impl Terminals {
         self.panes.get_mut(id)?.marking.as_mut()
     }
 
-    pub(crate) fn markings_wanting(&self) -> Vec<(String, String, bool, bool)> {
-        self.panes
-            .iter()
+    pub(crate) fn markings_wanting(&self) -> Vec<(String, String)> {
+        (self.panes.iter())
             .filter_map(|(id, term)| {
-                let m = term.marking.as_ref()?;
-                (m.wants_messages || m.wants_draft).then(|| {
-                    (
-                        id.clone(),
-                        m.session.clone(),
-                        m.wants_messages,
-                        m.wants_draft,
-                    )
-                })
+                let marking = term.marking.as_ref().filter(|m| m.wants_messages)?;
+                Some((id.clone(), marking.session.clone()))
             })
             .collect()
+    }
+
+    /// What is written about a session: in its terminal, or left behind by a terminal that went
+    /// before the daemon had all of it.
+    pub(crate) fn written(&mut self, session: &str) -> Option<&mut Written> {
+        let shown = (self.panes.values_mut())
+            .filter_map(|term| term.marking.as_mut())
+            .find(|marking| marking.session == session);
+        match shown {
+            Some(marking) => Some(&mut marking.written),
+            None => self.parted.get_mut(session),
+        }
+    }
+
+    pub(crate) fn written_or_parted(&mut self, session: &str) -> &mut Written {
+        if self.written(session).is_none() {
+            self.parted.insert(session.to_owned(), Written::default());
+        }
+        self.written(session).expect("parted above")
+    }
+
+    pub(crate) fn all_written(&mut self) -> impl Iterator<Item = (&str, &mut Written)> {
+        let shown = (self.panes.values_mut())
+            .filter_map(|term| term.marking.as_mut())
+            .map(|marking| (marking.session.as_str(), &mut marking.written));
+        let parted = (self.parted.iter_mut()).map(|(session, written)| (session.as_str(), written));
+        shown.chain(parted)
+    }
+
+    pub(crate) fn forget_saved(&mut self) {
+        self.parted.retain(|_, written| written.holds_unsaved());
+    }
+
+    pub(crate) fn redraw(&mut self) {
+        self.undrawn = true;
     }
 
     pub(super) fn messages_changed(&mut self, session: &str) {
@@ -652,16 +764,17 @@ impl Terminals {
                         )
                     }),
                     marks: m
+                        .written
                         .marks
                         .iter()
                         .map(|a| (a.id.clone(), a.label.clone(), a.comment.clone()))
                         .collect(),
                     slot: term.layout.slot.map(|(size, _)| bits(size)),
                     note: (
-                        m.note.text.clone(),
-                        m.note.anchor,
-                        m.note.focus,
-                        m.note.focused,
+                        m.written.note.text.clone(),
+                        m.written.note.anchor,
+                        m.written.note.focus,
+                        m.written.note.focused,
                     ),
                     outcome: m.outcome.as_ref().map(|o| format!("{o:?}")),
                     panel: (m.panel_at.map(bits), m.panel_size.map(bits)),
@@ -681,16 +794,9 @@ impl Terminals {
             .collect()
     }
 
-    pub(crate) fn annotations_due(&mut self, now: f64) -> (Vec<String>, bool) {
-        let mut notes = Vec::new();
+    pub(crate) fn expire_outcomes(&mut self, now: f64) -> bool {
         let mut sent = false;
-        for (id, term) in &mut self.panes {
-            let Some(marking) = term.marking.as_mut() else {
-                continue;
-            };
-            if marking.save_due.is_some_and(|due| now >= due) {
-                notes.push(id.clone());
-            }
+        for marking in self.panes.values_mut().filter_map(|t| t.marking.as_mut()) {
             if let Some(Outcome::Sent { until, .. }) = marking.outcome
                 && now >= until
             {
@@ -699,12 +805,12 @@ impl Terminals {
             }
         }
         self.undrawn |= sent;
-        (notes, sent)
+        sent
     }
 
     pub(crate) fn note(&mut self, id: &str) -> &mut TextEdit {
         match self.panes.get_mut(id).and_then(|t| t.marking.as_mut()) {
-            Some(marking) => &mut marking.note,
+            Some(marking) => &mut marking.written.note,
             None => &mut self.unshown_comment,
         }
     }
@@ -720,10 +826,9 @@ impl Terminals {
         gone
     }
 
-    pub(super) fn refetch_markings(&mut self) {
+    pub(super) fn refetch_messages(&mut self) {
         for marking in self.panes.values_mut().filter_map(|t| t.marking.as_mut()) {
             marking.wants_messages = true;
-            marking.wants_draft = true;
         }
     }
 }
