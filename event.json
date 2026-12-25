@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A build for one instance still accepts an update through a reverse outpost or a relayed app (Rust)",
+  "at": "2026-12-25T21:07:37.002Z",
+  "detail": "Trigger: an attnd built with make rust-app (ATTND_BUILT_FOR_INSTANCE, ATTN_CHANNEL=source) is a home with an enrolled reverse outpost, or gets start_update from a relayed app, and an agent runs attn update request.\n\nWhy it matters: update_builder(\"\") drops the error from update_plan(), which carries refuse_build_for_one_instance(), and returns the outpost. The request exits 0, stores a pending update_requests row and posts \"Update attn?\" with Update and Decline; Update then goes to the outpost instead of being refused, and when it is offline fails as unreachable with the request left open. e91e10931 promises that such a build refuses every update.\n\nFix: call refuse_build_for_one_instance()? at the start of update_builder; cover update request and start_update with ATTN_CHANNEL=source and an enrolled reverse outpost in tests/isolation.rs (rust-app-guard.sh builds without the channel and tests an empty home.db).\n\nConfirmed by the reviewer and a fresh verifier by running it at 11d43e37d; still on origin/main 23ee52de3c and origin/rust-daemon-train 87e625f4d9.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/home/update_run.rs",
+    "line": 342
+  },
+  "culprit": "e91e109313dd52b16631a38cd84b56c05ee0ee7d"
+}
