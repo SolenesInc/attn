@@ -208,7 +208,7 @@ pub struct PreviousRun {
 pub struct Recovery {
     recovering: bool,
     terminals_found: bool,
-    terminals_ready: bool,
+    terminals_ready: CancellationToken,
     pub waiting: Vec<Arc<WsClient>>,
     previous: Option<Arc<PreviousRun>>,
     began: SystemTime,
@@ -220,7 +220,7 @@ impl Recovery {
         Recovery {
             recovering: true,
             terminals_found: false,
-            terminals_ready: false,
+            terminals_ready: CancellationToken::new(),
             waiting: Vec::new(),
             previous: None,
             began: UNIX_EPOCH,
@@ -264,11 +264,20 @@ impl Daemon {
 
     /// Whether each terminal of the run before has moved to a host of this build, or stays on the one it has.
     pub fn terminals_ready(&self) -> bool {
-        self.recovery.lock().terminals_ready
+        self.recovery.lock().terminals_ready.is_cancelled()
     }
 
     pub fn set_terminals_ready(&self) {
-        self.recovery.lock().terminals_ready = true;
+        self.recovery.lock().terminals_ready.cancel();
+    }
+
+    /// Returns once the terminals are ready, before the rest of the recovery is over.
+    pub fn terminals_made_ready(&self) -> WaitForCancellationFutureOwned {
+        self.recovery
+            .lock()
+            .terminals_ready
+            .clone()
+            .cancelled_owned()
     }
 
     /// When this run began to recover. What started later is its own.
