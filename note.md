@@ -1,0 +1,1 @@
+The listed tests of the Rust daemon now build it in debug. A release build of it takes about 12 GB and half an hour on a busy shared machine, and every agent whose work touches those tests was paying that. Setting `ATTN_RUST_ATTND_PROFILE=release` builds it in release, and the comparison with the Go daemon, installs and measurements still do.
