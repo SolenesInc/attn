@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Codex bot_chat_shows test hang in Daemon (2)",
+  "at": "2026-12-25T21:59:34.648Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51841496542",
+  "repairs": "3d87ef0df"
+}
