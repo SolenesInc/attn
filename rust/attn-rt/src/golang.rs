@@ -540,9 +540,13 @@ pub fn float(value: f64) -> String {
 
 /// Go's json.Compact with HTML escapes, which is how json.Marshal writes a value it was given as JSON.
 pub fn compact_json(raw: &str) -> String {
+    escape_html(&compact_json_unescaped(raw))
+}
+
+/// As `compact_json` with an encoder that leaves HTML as it is.
+pub fn compact_json_unescaped(raw: &str) -> String {
     let (mut in_string, mut escaped) = (false, false);
-    let kept: String = raw
-        .chars()
+    raw.chars()
         .filter(|c| {
             let keep = in_string || !matches!(c, ' ' | '\t' | '\r' | '\n');
             match c {
@@ -553,8 +557,7 @@ pub fn compact_json(raw: &str) -> String {
             }
             keep
         })
-        .collect();
-    escape_html(&kept)
+        .collect()
 }
 
 pub fn rfc3339_nano(t: SystemTime) -> String {

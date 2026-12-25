@@ -441,7 +441,7 @@ impl Daemon {
         let reason = run.reason.as_deref().unwrap_or_default();
         match run.outcome.as_str() {
             "ok" => match run.result {
-                Some(result) => Then::answer(&result),
+                Some(result) => Ok(Then::as_written(result)),
                 None => Then::answer(&json!({})),
             },
             "refused" => {
