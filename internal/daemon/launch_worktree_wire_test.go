@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -364,6 +365,56 @@ func TestClosingAFailedStartThatAdoptedAnExistingWorktreeKeepsIt(t *testing.T) {
 	if branch := strings.TrimSpace(runGit(t, path, "branch", "--show-current")); branch != "feature/remote" {
 		t.Errorf("the worktree at %s is on %q after the failed start that adopted it was closed, want it kept", path, branch)
 	}
+}
+
+func TestALaunchWhoseGitFailedOnceKeepsTheUsersOwnBranchWhenItIsClosed(t *testing.T) {
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	onPath := t.TempDir()
+	armed := filepath.Join(onPath, "armed")
+	failsOnce := "#!/bin/sh\n" +
+		"if [ \"$*\" = 'rev-parse --verify --quiet --end-of-options refs/heads/feature/mine^{commit}' ] && mv '" + armed + "' '" + armed + ".taken' 2>/dev/null; then\n" +
+		"  echo 'fatal: too many open files' >&2; exit 128\n" +
+		"fi\n" +
+		"exec '" + realGit + "' \"$@\"\n"
+	if err := fakeagent.WriteExecutable(filepath.Join(onPath, "git"), []byte(failsOnce), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", onPath+string(os.PathListSeparator)+os.Getenv("PATH"))
+	w := newWorld(t, fakeagent.Plug)
+	app := w.App()
+	awaitTerminalOffered(app, "plug")
+	repo := newRepo(t, "shop")
+	runGit(t, repo, "branch", "feature/mine")
+	mine := runGit(t, repo, "rev-parse", "feature/mine")
+	w.RefusePlugLaunches("plug could not start: the model provider is unreachable")
+	if err := os.WriteFile(armed, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	failed := sendWorktreeSpawn(app, string(fakeagent.Plug), repo, protocol.LaunchWorktree{Branch: "feature/mine", Existing: protocol.Ptr(true)})
+	if result := awaitSpawnResult(app, failed); result.Success {
+		t.Fatalf("spawn_result = %+v, want the launch to fail", result)
+	}
+	if _, err := os.Stat(armed); !os.IsNotExist(err) {
+		t.Fatalf("the launch never asked git for its branch (%v), so nothing failed", err)
+	}
+	if path := filepath.Join(filepath.Dir(repo), "shop--feature-mine"); !os.IsNotExist(statError(path)) {
+		t.Errorf("the launch made %s although git could not say whether feature/mine was there", path)
+	}
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(failed)})
+	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return string(m.Session.ID) == failed })
+
+	if kept := strings.TrimSpace(runGit(t, repo, "for-each-ref", "--format=%(objectname)", "refs/heads/feature/mine")); kept != strings.TrimSpace(mine) {
+		t.Errorf("feature/mine is at %q after its failed launch was closed, want the user's branch kept at %s", kept, mine)
+	}
+}
+
+func statError(path string) error {
+	_, err := os.Stat(path)
+	return err
 }
 
 func TestClosingAFailedWorktreeLaunchKeepsTheWorktreeASessionStartedIn(t *testing.T) {

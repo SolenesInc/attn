@@ -105,6 +105,23 @@ impl Client {
         yes_or_exit_1(ctx, asked)
     }
 
+    /// "" for a local branch that is not there.
+    pub async fn branch_commit(&self, ctx: &CancelCtx, repo: &str, branch: &str) -> Result<String> {
+        let commit = format!("refs/heads/{branch}^{{commit}}");
+        let args = [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            &commit,
+        ];
+        match self.ask(ctx, Operation::Metadata, repo, &args).await {
+            Ok(out) => Ok(trimmed(&out)),
+            Err(err) if err.exited_with(1) => Ok(String::new()),
+            Err(err) => Err(err.within(&format!("look for branch {branch} in {repo}"))),
+        }
+    }
+
     pub async fn fetch_remote_branch(
         &self,
         ctx: &CancelCtx,

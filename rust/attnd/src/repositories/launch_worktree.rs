@@ -445,9 +445,10 @@ impl Daemon {
             self.await_surface_handler(ctx, provider, CREATE_PROVIDER)
                 .await?;
         }
+        let before = self.branch_commit(ctx, repo, branch).await?;
         launch.worktree.planned = request.path().await;
         launch.worktree.branch = branch.into();
-        launch.worktree.branch_existed = !self.branch_commit(ctx, repo, branch).await.is_empty();
+        launch.worktree.branch_existed = !before.is_empty();
         launch.progressed().await?;
         let Some(lease) = launch.lease.as_mut() else {
             return Err(Error::new("the launch holds no lease of its worktree"));
@@ -467,7 +468,8 @@ impl Daemon {
         };
         launch.worktree.put_back = made.put_back;
         if !launch.worktree.branch_existed {
-            launch.worktree.branch_made_at = self.branch_commit(ctx, repo, branch).await;
+            let made = self.made_branch_commit(ctx, launch.session, repo, branch);
+            launch.worktree.branch_made_at = made.await;
         }
         if !launch.worktree.branch_existed || launch.worktree.put_back {
             launch.progressed().await?;
@@ -499,7 +501,8 @@ impl Daemon {
         });
         finished.await?;
         if !launch.worktree.branch_existed && launch.worktree.branch_made_at.is_empty() {
-            launch.worktree.branch_made_at = self.branch_commit(ctx, repo, branch).await;
+            let made = self.made_branch_commit(ctx, launch.session, repo, branch);
+            launch.worktree.branch_made_at = made.await;
         }
         let mut setup = launch.worktree.providers.clone();
         for hook in &launch.worktree.after_create {
@@ -554,16 +557,29 @@ impl Daemon {
         made.error.map_or(Ok(()), |err| Err(Error::new(err)))
     }
 
-    /// The commit of a local branch, or "" when there is none or git cannot say.
-    async fn branch_commit(&self, ctx: &CancelCtx, repo: &str, branch: &str) -> String {
-        let name = &format!("refs/heads/{branch}")[..];
+    async fn branch_commit(&self, ctx: &CancelCtx, repo: &str, branch: &str) -> Result<String> {
         let git = &self.repositories.git;
         let commit = git.run(
             ctx,
             observing(GitLane::Interactive),
-            |ctx, client| async move { client.resolve_commit(&ctx, repo, name).await },
+            |ctx, client| async move { client.branch_commit(&ctx, repo, branch).await },
         );
-        commit.await.unwrap_or_default()
+        commit.await
+    }
+
+    /// "" when git cannot say, which keeps the branch when the launch is dropped.
+    async fn made_branch_commit(
+        &self,
+        ctx: &CancelCtx,
+        id: &str,
+        repo: &str,
+        branch: &str,
+    ) -> String {
+        let commit = self.branch_commit(ctx, repo, branch).await;
+        commit.unwrap_or_else(|err| {
+            self.logf(&format!("launch {id}: {err}"));
+            String::new()
+        })
     }
 
     /// Throws away the worktree that a dropped launch made, unless it is somebody else's.
@@ -661,7 +677,7 @@ impl Daemon {
         let branch_made = !made_at.is_empty()
             && !main_repo.is_empty()
             && !branch.is_empty()
-            && self.branch_commit(ctx, &main_repo, &branch).await == *made_at;
+            && self.made_branch_commit(ctx, id, &main_repo, &branch).await == *made_at;
         if !branch_made && !branch.is_empty() {
             self.logf(&format!(
                 "launch {id}: kept the branch {branch}, which the launch did not make or which moved since"

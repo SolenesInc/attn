@@ -108,6 +108,19 @@ func (c *Client) RefExists(ctx context.Context, repoDir, ref string) (bool, erro
 	return false, err
 }
 
+// BranchCommit answers "" for a local branch that is not there.
+func (c *Client) BranchCommit(ctx context.Context, repo, branch string) (string, error) {
+	out, err := c.outputWithEnv(ctx, OpMetadata, repo, nil, nil, "rev-parse", "--verify", "--quiet", "--end-of-options", "refs/heads/"+branch+"^{commit}")
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("look for branch %s in %s: %w", branch, repo, err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 func (c *Client) FetchRemoteBranch(ctx context.Context, repoDir, remote, branch string) error {
 	resolvedDir, err := c.ResolveRepoDir(ctx, repoDir)
 	if err != nil {

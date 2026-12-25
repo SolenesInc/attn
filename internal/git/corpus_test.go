@@ -368,6 +368,7 @@ var corpusCalls = map[string]corpusCall{
 	"checkedOutBranch": func(r *corpusRun, a []string) (any, error) { return r.client.CheckedOutBranch(r.ctx, a[0]) },
 	"listRemotes":      func(r *corpusRun, a []string) (any, error) { return r.client.ListRemotes(r.ctx, a[0]) },
 	"refExists":        func(r *corpusRun, a []string) (any, error) { return r.client.RefExists(r.ctx, a[0], a[1]) },
+	"branchCommit":     func(r *corpusRun, a []string) (any, error) { return r.client.BranchCommit(r.ctx, a[0], a[1]) },
 	"fetchBranch": func(r *corpusRun, a []string) (any, error) {
 		return done(r.client.FetchRemoteBranch(r.ctx, a[0], a[1], a[2]))
 	},

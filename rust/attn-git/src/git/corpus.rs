@@ -329,6 +329,7 @@ impl Run {
             "checkedOutBranch" => json!(client.checked_out_branch(ctx, a[0]).await?),
             "listRemotes" => listed_or_null(client.list_remotes(ctx, a[0]).await?),
             "refExists" => json!(client.ref_exists(ctx, a[0], a[1]).await?),
+            "branchCommit" => json!(client.branch_commit(ctx, a[0], a[1]).await?),
             "fetchBranch" => done(client.fetch_remote_branch(ctx, a[0], a[1], a[2]).await)?,
             "fetchRemotes" => done(client.fetch_remotes(ctx, a[0]).await)?,
             "pullRevision" => {

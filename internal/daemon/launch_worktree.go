@@ -275,9 +275,13 @@ func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) erro
 				return err
 			}
 		}
+		before, err := d.branchCommit(ctx, r.mainRepo, r.localBranch())
+		if err != nil {
+			return err
+		}
 		req.worktree.Planned = r.path()
 		req.worktree.Branch = r.localBranch()
-		req.worktree.BranchExisted = d.branchCommit(ctx, r.mainRepo, r.localBranch()) != ""
+		req.worktree.BranchExisted = before != ""
 		if err := d.recordLaunchProgress(req); err != nil {
 			return err
 		}
@@ -292,7 +296,7 @@ func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) erro
 			return err
 		}
 		if !req.worktree.BranchExisted {
-			req.worktree.BranchMadeAt = d.branchCommit(ctx, r.mainRepo, r.localBranch())
+			req.worktree.BranchMadeAt = d.madeBranchCommit(ctx, req.msg.ID, r.mainRepo, r.localBranch())
 		}
 		if !req.worktree.BranchExisted || req.worktree.PutBack {
 			if err := d.recordLaunchProgress(req); err != nil {
@@ -319,7 +323,7 @@ func (d *Daemon) finishPlannedWorktreeClaimed(ctx context.Context, req *spawnReq
 		return "", err
 	}
 	if !req.worktree.BranchExisted && req.worktree.BranchMadeAt == "" {
-		req.worktree.BranchMadeAt = d.branchCommit(ctx, r.mainRepo, branch)
+		req.worktree.BranchMadeAt = d.madeBranchCommit(ctx, req.msg.ID, r.mainRepo, branch)
 	}
 	setup := store.WorktreeSetup{Known: true, Plugins: slices.Clone(req.worktree.Providers)}
 	for _, hook := range req.worktree.AfterCreate {
@@ -370,12 +374,17 @@ func (d *Daemon) launchInWorktree(req *spawnRequest, path, branch string) error 
 	return d.recordLaunchProgress(req)
 }
 
-func (d *Daemon) branchCommit(ctx context.Context, repo, branch string) string {
-	commit, err := gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (string, error) {
-		return client.ResolveCommit(ctx, repo, "refs/heads/"+branch)
+func (d *Daemon) branchCommit(ctx context.Context, repo, branch string) (string, error) {
+	return gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (string, error) {
+		return client.BranchCommit(ctx, repo, branch)
 	})
+}
+
+// madeBranchCommit answers "" when git cannot say, which keeps the branch when the launch is dropped.
+func (d *Daemon) madeBranchCommit(ctx context.Context, id protocol.SessionID, repo, branch string) string {
+	commit, err := d.branchCommit(ctx, repo, branch)
 	if err != nil {
-		return ""
+		d.logf("launch %s: %v", id, err)
 	}
 	return commit
 }
@@ -442,7 +451,7 @@ func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *la
 			return nil
 		}
 		wt := &store.Worktree{Path: path, MainRepo: mainRepo, Branch: branch}
-		branchMade := worktree.BranchMadeAt != "" && mainRepo != "" && branch != "" && d.branchCommit(protection.Context(), mainRepo, branch) == worktree.BranchMadeAt
+		branchMade := worktree.BranchMadeAt != "" && mainRepo != "" && branch != "" && d.madeBranchCommit(protection.Context(), id, mainRepo, branch) == worktree.BranchMadeAt
 		if !branchMade && branch != "" {
 			d.logf("launch %s: kept the branch %s, which the launch did not make or which moved since", id, branch)
 		}
