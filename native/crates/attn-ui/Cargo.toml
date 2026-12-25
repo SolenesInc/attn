@@ -4,6 +4,10 @@ version = "0.0.0"
 edition.workspace = true
 publish = false
 
+[features]
+# The app that draws diagrams names those that do not draw.
+diagrams = ["rune-kit/mermaid"]
+
 [dependencies]
 pulldown-cmark = { version = "0.13", default-features = false }
 rune.workspace = true

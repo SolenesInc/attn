@@ -639,9 +639,7 @@ pub(crate) fn with_copy(
 
 /// `card`, saying so when its code is a diagram that did not draw.
 pub(crate) fn undrawn(card: El, frame: &CodeFrame<'_>, t: &Tokens) -> El {
-    let diagram = frame
-        .language
-        .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"));
+    let diagram = frame.language == Some(attn_ui::markdown::UNDRAWN_DIAGRAM);
     if frame.open || !diagram {
         return card;
     }

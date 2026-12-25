@@ -687,6 +687,24 @@ fn an_image_that_failed_stays_missing_until_its_document_changes() {
 }
 
 #[test]
+fn a_diagram_that_cannot_be_drawn_says_so_above_its_source() {
+    let mut world = start();
+    world.daemon.emit(content(
+        "```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\nnosuchdiagram\n  Todo\n```\n",
+    ));
+    world.settle();
+    let figures = world
+        .screen()
+        .all(Target::role("figure").name("Flowchart"))
+        .len();
+    assert_eq!(figures, 1, "{}", world.screen());
+    let shown = shown(&world);
+    let says = |words: &str| shown.iter().filter(|text| text.contains(words)).count();
+    assert_eq!(says("Diagram failed to render"), 1, "{shown:?}");
+    assert_eq!(says("nosuchdiagram"), 1, "{shown:?}");
+}
+
+#[test]
 fn a_diagram_node_wears_its_authors_colour_under_a_label_that_reads() {
     let mut world = start();
     world.daemon.emit(content(

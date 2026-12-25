@@ -1901,10 +1901,13 @@ fn mermaid_block(
             None,
             Some(width),
         );
-        let read = rune_kit::Markdown::new(source).code_frame({
-            let t = *t;
-            move |card, frame| crate::markdown::undrawn(card, frame, &t)
-        });
+        let written = attn_ui::markdown::as_written(&source);
+        let read = rune_kit::Markdown::new(source)
+            .input_transform(written)
+            .code_frame({
+                let t = *t;
+                move |card, frame| crate::markdown::undrawn(card, frame, &t)
+            });
         let read = crate::markdown::diagrams(read, bars.clone(), &style, t);
         attn_ui::system::dress(read.style(style), t).build(attn_ui::kit(t))
     });

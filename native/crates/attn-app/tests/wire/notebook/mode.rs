@@ -51,6 +51,21 @@ fn mermaid_fence_draws_as_a_diagram_in_the_editor_and_expands_on_click() {
 }
 
 #[test]
+fn a_mermaid_fence_that_cannot_be_drawn_says_so_in_the_editor() {
+    let source = "# Architecture\n\n```mermaid\nnosuchdiagram\n  Todo\n```\n\nClosing line.\n";
+    let disk = Disk::with(&[("knowledge/arch.md", source)]);
+    let world = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", "knowledge/arch.md")])),
+    );
+    assert!(
+        shows_line(&world, "Diagram failed to render"),
+        "{}",
+        world.screen()
+    );
+}
+
+#[test]
 fn a_hyphenated_name_in_inline_code_stays_on_one_line_of_the_editor() {
     let leads: Vec<String> = (8..=14).map(|n| "word ".repeat(n)).collect();
     let body: String = leads

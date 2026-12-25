@@ -1,10 +1,11 @@
 //! What a document reads as before Rune parses it: typographic punctuation and emoji shortcodes in
-//! its prose, the inline HTML tags attn draws, and its front matter as a fence.
+//! its prose, the inline HTML tags attn draws, its front matter as a fence, and a diagram that does
+//! not draw as code.
 
 use std::ops::Range;
 use std::rc::Rc;
 
-use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 use rune_kit::{InputEdit, InputTransform};
 
 mod prose;
@@ -13,6 +14,11 @@ pub use prose::EMOJI;
 
 /// The language of the fence a document's front matter reads as.
 pub const FRONT_MATTER: &str = "attn-front-matter";
+
+/// The language of the fence that a diagram which does not draw reads as.
+pub const UNDRAWN_DIAGRAM: &str = "mermaid-source";
+
+const DIAGRAM: &str = "mermaid";
 
 const FENCE: &str = "~~~~~~~~~~~~";
 
@@ -208,15 +214,41 @@ impl Rewrite<'_> {
             closed_at: None,
         };
         let mut in_code = false;
+        let mut diagram: Option<String> = None;
         for (event, range) in Parser::new_ext(source, options()).into_offset_iter() {
             match event {
-                Event::Start(Tag::CodeBlock(_)) => in_code = true,
-                Event::End(TagEnd::CodeBlock) => in_code = false,
-                Event::Text(_) if in_code => {}
+                Event::Start(Tag::CodeBlock(kind)) => {
+                    in_code = true;
+                    diagram = is_diagram(&kind).then(String::new);
+                }
+                Event::End(TagEnd::CodeBlock) => {
+                    in_code = false;
+                    if let Some(diagram) = diagram.take()
+                        && is_closed(&source[range.clone()])
+                        && !draws(&diagram)
+                    {
+                        rewrite.undrawn(&range);
+                    }
+                }
+                Event::Text(line) if in_code => {
+                    if let Some(diagram) = &mut diagram {
+                        diagram.push_str(&line);
+                    }
+                }
                 event => rewrite.read(event, range),
             }
         }
         rewrite.edits
+    }
+
+    fn undrawn(&mut self, fence: &Range<usize>) {
+        let opening = self.source[fence.clone()].lines().next().unwrap_or("");
+        let Some(at) = opening.to_ascii_lowercase().find(DIAGRAM) else {
+            return;
+        };
+        let at = fence.start + at;
+        self.edits
+            .push(InputEdit::new(at..at + DIAGRAM.len(), UNDRAWN_DIAGRAM));
     }
 
     fn read(&mut self, event: Event<'_>, range: Range<usize>) {
@@ -435,6 +467,28 @@ impl Rewrite<'_> {
             && hugs(first, before)
             && hugs(last, after)
     }
+}
+
+fn is_diagram(kind: &CodeBlockKind<'_>) -> bool {
+    matches!(kind, CodeBlockKind::Fenced(info)
+        if info.split_whitespace().next().is_some_and(|tag| tag.eq_ignore_ascii_case(DIAGRAM)))
+}
+
+#[cfg(feature = "diagrams")]
+fn draws(diagram: &str) -> bool {
+    rune_kit::mermaid::supported(diagram)
+}
+
+#[cfg(not(feature = "diagrams"))]
+fn draws(_: &str) -> bool {
+    true
+}
+
+fn is_closed(fence: &str) -> bool {
+    fence.trim_end().lines().skip(1).last().is_some_and(|last| {
+        let marks = last.trim_start_matches([' ', '\t', '>']);
+        marks.starts_with("```") || marks.starts_with("~~~")
+    })
 }
 
 fn around(source: &str, at: &Range<usize>) -> (Option<char>, Option<char>) {
