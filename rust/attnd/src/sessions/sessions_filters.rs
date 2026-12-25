@@ -1,7 +1,7 @@
 //! What the app keeps of how its user filters the list of sessions.
 
 use attn_foundation::setting::SESSIONS_FILTERS;
-use attn_rt::golang::{quote, timeparse};
+use attn_rt::golang::{self, quote, timeparse};
 use serde::Deserialize;
 
 use crate::daemon::Features;
@@ -12,13 +12,17 @@ const RANGES: [&str; 6] = ["any", "today", "yesterday", "7d", "30d", "custom"];
 #[derive(Deserialize, Default)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct SessionsFilters {
+    #[serde(deserialize_with = "golang::zero_if_null")]
     scope: String,
+    #[serde(deserialize_with = "golang::zero_if_null")]
     range: String,
+    #[serde(deserialize_with = "golang::zero_if_null")]
     custom_from: String,
+    #[serde(deserialize_with = "golang::zero_if_null")]
     custom_to: String,
-    #[serde(rename = "profileId")]
+    #[serde(rename = "profileId", deserialize_with = "golang::zero_if_null")]
     _profile_id: String,
-    #[serde(rename = "repository")]
+    #[serde(rename = "repository", deserialize_with = "golang::zero_if_null")]
     _repository: String,
 }
 
