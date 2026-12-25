@@ -178,7 +178,7 @@ impl Daemon {
         self.refuse_browser_from_outpost(&ctx, "open_browser")
             .await?;
         let named = self.named_browser_target(&caller, &args.tile).await?;
-        let opening = self.open_browser(&args.url, &caller.session, named);
+        let opening = self.open_browser(&args.url, &caller, named);
         opening.await.map_err(NotOpened)?;
         Then::answer(&BrowserOpenResult { url: args.url })
     }
@@ -192,8 +192,7 @@ impl Daemon {
         self.refuse_browser_from_outpost(ctx, "browser_control")
             .await?;
         asked.named = self.named_browser_target(caller, &asked.tile).await?;
-        asked.session.clone_from(&caller.session);
-        let controlled = self.run_browser_control(asked).await;
+        let controlled = self.run_browser_control(caller, asked).await;
         controlled.map_err(|err| format!("browser_control: {err}").into())
     }
 

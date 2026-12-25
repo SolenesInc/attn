@@ -525,7 +525,7 @@ impl Daemon {
             let asking = self.ask_placed_tiles(&tile.profile_id, &tile.name, tiles, request);
             return Ok(asking.await?.png.unwrap_or_default());
         }
-        if self.browser_host().is_none() {
+        if self.browser_host_for(&tile.profile_id).is_none() {
             let reason = "the attn app is not open, so no page can be pictured";
             return Err(refuse(CODE_APP_UNAVAILABLE, reason));
         }
@@ -535,7 +535,7 @@ impl Daemon {
             action: "screenshot".into(),
             ..BrowserControlRequestMessage::default()
         };
-        let taken = self.ask_browser_host(request, browser::DEFAULT_TIMEOUT);
+        let taken = self.ask_browser_host(&tile.profile_id, request, browser::DEFAULT_TIMEOUT);
         taken.await.map_err(|err| refuse(CODE_REFUSED, err))
     }
 

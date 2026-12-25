@@ -10,7 +10,6 @@ use attn_protocol::{BrowserControlRequestMessage, BrowserControlResultMessage};
 use attn_rt::golang;
 use attn_rt::golang::url::Url;
 use attn_rt::receive::{From, Holds, Recovery, Rules, everyone};
-use attn_store::StoreError;
 use serde_json::{Map, Value};
 
 use super::ANSWERS_A_REQUEST;
@@ -101,7 +100,6 @@ pub struct BrowserControl {
     pub params: Option<String>,
     pub selector: Option<String>,
     pub text: Option<String>,
-    pub session: String,
     /// The tile that the caller named.
     pub tile: String,
     pub named: Option<BrowserTarget>,
@@ -164,18 +162,30 @@ fn browser_action(action: &str) -> Result<String, String> {
 }
 
 impl Daemon {
-    pub(super) fn browser_host(&self) -> Option<Arc<WsClient>> {
-        self.hub.newest_client_matching(|client| {
+    /// The newest window that shows the profile. Without one the newest of all, which may keep a page of the profile.
+    pub(super) fn browser_host_for(&self, profile: &str) -> Option<Arc<WsClient>> {
+        let is_host = |client: &WsClient| {
             client.is_trusted() && client.has_capability(BROWSER_HOST_CAPABILITY)
-        })
+        };
+        let shows = |client: &WsClient| is_host(client) && client.selected_profile() == profile;
+        let showing = self.hub.newest_client_matching(|client| shows(client));
+        showing.or_else(|| self.hub.newest_client_matching(|client| is_host(client)))
     }
 
-    async fn browser_target_for(&self, session: &str) -> Result<BrowserTarget, StoreError> {
-        let location = self.current_agent_in_profile(session, "").await?;
+    async fn browser_target_for(&self, caller: &Caller) -> Result<BrowserTarget, HandlerError> {
+        let profile = match caller.profile.is_empty() {
+            true => String::new(),
+            false => {
+                let asked = self.resolve_garden_profile(&caller.session, &caller.profile, "");
+                asked.await?.id
+            }
+        };
+        let locating = self.current_agent_in_profile(&caller.session, &profile);
+        let location = locating.await?;
         if location.desktop.is_empty() {
             let profile = &location.profile;
             let reason = format!("profile {profile} has no current desktop to open the browser on");
-            return Err(StoreError::new(reason));
+            return Err(reason.into());
         }
         let store = self.store.for_profile(&location.profile);
         let desktop = store.get_desktop(&location.desktop).await?;
@@ -217,23 +227,23 @@ impl Daemon {
 
     async fn browser_target_of(
         &self,
-        session: &str,
+        caller: &Caller,
         named: Option<BrowserTarget>,
-    ) -> Result<BrowserTarget, StoreError> {
+    ) -> Result<BrowserTarget, HandlerError> {
         match named {
             Some(named) => Ok(named),
-            None => self.browser_target_for(session).await,
+            None => self.browser_target_for(caller).await,
         }
     }
 
     pub(super) async fn open_browser(
         &self,
         url: &str,
-        session: &str,
+        caller: &Caller,
         named: Option<BrowserTarget>,
     ) -> Result<(), HandlerError> {
         let url = validate_browser_url(url)?;
-        let target = self.browser_target_of(session, named).await?;
+        let target = self.browser_target_of(caller, named).await?;
         let tile = AgentTile {
             id: target.tile_id.clone(),
             kind: TILE_KIND_BROWSER.into(),
@@ -261,7 +271,7 @@ impl Daemon {
     }
 
     fn send_browser_navigation(&self, target: &BrowserTarget, url: &str) {
-        let Some(host) = self.browser_host() else {
+        let Some(host) = self.browser_host_for(&target.location.profile) else {
             return;
         };
         let now = self.clock.wall().duration_since(UNIX_EPOCH);
@@ -278,6 +288,7 @@ impl Daemon {
 
     pub(super) async fn run_browser_control(
         &self,
+        caller: &Caller,
         mut asked: BrowserControl,
     ) -> Result<String, String> {
         asked.action = browser_action(&asked.action)?;
@@ -315,7 +326,7 @@ impl Daemon {
             true => "that browser tile shows no page yet; open one in it first",
             false => "no browser tile is open for that session",
         };
-        let target = self.browser_target_of(&asked.session, named).await;
+        let target = self.browser_target_of(caller, named).await;
         let target = target.map_err(|err| err.to_string())?;
         if !target.is_open() {
             return Err(shows_nothing.into());
@@ -338,15 +349,17 @@ impl Daemon {
             text: asked.text,
             ..BrowserControlRequestMessage::default()
         };
-        self.ask_browser_host(request, timeout).await
+        let profile = &target.location.profile;
+        self.ask_browser_host(profile, request, timeout).await
     }
 
     pub(super) async fn ask_browser_host(
         &self,
+        profile: &str,
         mut request: BrowserControlRequestMessage,
         timeout: Duration,
     ) -> Result<String, String> {
-        let host = self.browser_host();
+        let host = self.browser_host_for(profile);
         let host = host.ok_or("no in-app browser host is connected")?;
         let pages = &self.desktops_files.browser_pages;
         let send = |id: &str| {
