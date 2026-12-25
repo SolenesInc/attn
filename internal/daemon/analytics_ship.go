@@ -251,6 +251,8 @@ func (d *Daemon) analyticsRegistration(ctx context.Context, ingest analytics.Ing
 	return registration, writeAnalyticsRegistration(d.dataRoot, registration)
 }
 
+var errNoInstallToken = errors.New("holds no install token; Forget this install on Settings › Analytics to start a new one")
+
 func readAnalyticsRegistration(dataRoot string) (analytics.Registration, bool, error) {
 	var registration analytics.Registration
 	path := filepath.Join(dataRoot, analyticsTokenFile)
@@ -262,7 +264,7 @@ func readAnalyticsRegistration(dataRoot string) (analytics.Registration, bool, e
 		return registration, false, err
 	}
 	if err := json.Unmarshal(data, &registration); err != nil || registration.Token == "" {
-		return registration, false, fmt.Errorf("%s holds no install token; Forget this install on Settings › Analytics to start a new one", path)
+		return analytics.Registration{}, false, fmt.Errorf("%s %w", path, errNoInstallToken)
 	}
 	return registration, true, nil
 }
@@ -289,42 +291,53 @@ func writeAnalyticsRegistration(dataRoot string, registration analytics.Registra
 
 func (d *Daemon) handleForgetAnalyticsInstall(client *wsClient, msg *protocol.ForgetAnalyticsInstallMessage) {
 	result := protocol.ForgetAnalyticsInstallResultMessage{Event: protocol.EventForgetAnalyticsInstallResult, RequestID: msg.RequestID}
-	if err := d.forgetAnalyticsInstall(context.Background()); err != nil {
+	serverCopyKept, err := d.forgetAnalyticsInstall(context.Background())
+	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
 	} else {
 		result.Success = true
+		result.ServerCopyKept = &serverCopyKept
 	}
 	d.sendToClient(client, result)
 }
 
-func (d *Daemon) forgetAnalyticsInstall(ctx context.Context) error {
+func (d *Daemon) forgetAnalyticsInstall(ctx context.Context) (serverCopyKept bool, err error) {
 	d.home.analyticsUpload.run.Lock()
 	defer d.home.analyticsUpload.run.Unlock()
 	registration, registered, err := readAnalyticsRegistration(d.dataRoot)
-	if err != nil {
-		return err
+	serverCopyKept = errors.Is(err, errNoInstallToken)
+	if err != nil && !serverCopyKept {
+		return false, err
+	}
+	serverCopy := "the server copy is deleted"
+	if serverCopyKept {
+		serverCopy = "the server copy stays, because the token file is damaged"
 	}
 	if registered {
 		err := analytics.NewIngest(config.AnalyticsIngestURL()).Delete(ctx, registration.Token)
 		if err != nil && !errors.Is(err, analytics.ErrUnknownInstall) {
-			return fmt.Errorf("%w. Nothing changed on this machine", err)
+			return false, fmt.Errorf("%w. Nothing changed on this machine", err)
 		}
 	}
-	for _, name := range []string{analyticsTokenFile, analyticsSecretFile} {
-		if err := os.Remove(filepath.Join(d.dataRoot, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("the server copy is deleted, but starting a new install failed: %w", err)
-		}
-	}
-	if err := d.stopAnalyticsMirror(); err != nil {
-		return fmt.Errorf("the server copy is deleted, but starting a new install failed: %w", err)
-	}
-	if _, err := d.analyticsSecret(); err != nil {
-		return fmt.Errorf("the server copy is deleted, but starting a new install failed: %w", err)
-	}
-	if err := d.store.DeleteUnsentAnalyticsRecords(); err != nil {
-		return fmt.Errorf("the server copy is deleted, but starting a new install failed: %w", err)
+	if err := d.startNewAnalyticsInstall(); err != nil {
+		return serverCopyKept, fmt.Errorf("%s, but starting a new install failed: %w", serverCopy, err)
 	}
 	d.configureAnalytics()
 	d.home.analyticsUpload.settle(nil, d.clock.Wall())
-	return nil
+	return serverCopyKept, nil
+}
+
+func (d *Daemon) startNewAnalyticsInstall() error {
+	for _, name := range []string{analyticsTokenFile, analyticsSecretFile} {
+		if err := os.Remove(filepath.Join(d.dataRoot, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	if err := d.stopAnalyticsMirror(); err != nil {
+		return err
+	}
+	if _, err := d.analyticsSecret(); err != nil {
+		return err
+	}
+	return d.store.DeleteUnsentAnalyticsRecords()
 }

@@ -8453,6 +8453,9 @@ type ForgetAnalyticsInstallResultMessage struct {
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 
+	// ServerCopyKept corresponds to the JSON schema field "server_copy_kept".
+	ServerCopyKept *bool `json:"server_copy_kept,omitempty,omitzero"`
+
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`
 }

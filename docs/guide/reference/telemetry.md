@@ -329,7 +329,10 @@ After Attn has sent something, **Settings → Analytics** offers **Forget this
 install** when you turn sharing off. **Forget this install** deletes what the
 server holds, then starts a new install with a new install id, token and subject
 secret. When Attn cannot reach the service, nothing changes and **Settings →
-Analytics** reports the failure. An outpost drops what it holds when it hears of
+Analytics** reports the failure. When the file with the install's token
+(`analytics-token` in Attn's data folder) is damaged, Attn cannot tell the service
+which install to delete: **Forget this install** then starts a new install, and
+what the server holds stays there. An outpost drops what it holds when it hears of
 the forget, and the home refuses those records until then. **Clear the local
 record** deletes the outbox on the home and each outpost, and dismissed vents. An
 outpost that is unreachable clears when it reconnects, and the home refuses what

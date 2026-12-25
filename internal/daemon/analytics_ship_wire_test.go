@@ -3,6 +3,8 @@ package daemon_test
 import (
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -114,8 +116,8 @@ func TestSharingUploadsTheOutboxToAttnIngestUntilTheUserForgetsTheInstall(t *tes
 		}
 
 		installs := clickHouse.Query(t, "SELECT install_id FROM installs")
-		if forget := forgetInstall(app); !forget.Success {
-			t.Fatalf("forget: %s", protocol.Deref(forget.Error))
+		if forget := forgetInstall(app); !forget.Success || protocol.Deref(forget.ServerCopyKept) {
+			t.Fatalf("forget: %+v, want it done and the server copy deleted", forget)
 		}
 		if events, left := clickHouse.Query(t, "SELECT count() FROM events"), clickHouse.Query(t, "SELECT count() FROM installs"); events != "0" || left != "0" {
 			t.Fatalf("after forget ClickHouse holds %s events and %s installs", events, left)
@@ -156,6 +158,35 @@ func TestForgettingWhileAttnIngestIsUnreachableChangesNothing(t *testing.T) {
 			t.Fatalf("a refused forget changed the installs from %v to %v", installs, now)
 		}
 		assertServerHoldsWhatWasSent(t, ingest.Events(), analyticsStatus(app))
+	})
+}
+
+func TestForgettingAnInstallWhoseTokenFileIsBrokenStartsANewOne(t *testing.T) {
+	ingest := testworld.StartFakeIngest(t)
+	inWorldUploadingTo(t, ingest.Link(t), func(t *testing.T, w *world) {
+		app := w.App()
+		setSetting(t, app, "analytics.enabled", "true")
+		sendAppAction(app, "settings_section", map[string]any{"section": "analytics"})
+		setSetting(t, app, "analytics.sharing_enabled", "true")
+		w.advance(0)
+		if err := os.WriteFile(filepath.Join(w.Dir, "analytics-token"), []byte(`{"install_id":"`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		recordAndAdvance(w, app, uploadInterval)
+		if refusal := protocol.Deref(analyticsStatus(app).LastRefusal); !strings.Contains(refusal, "Forget this install") {
+			t.Fatalf("with a broken token file the upload says %q, want the way out", refusal)
+		}
+
+		if forget := forgetInstall(app); !forget.Success || !protocol.Deref(forget.ServerCopyKept) {
+			t.Fatalf("forget, which the refusal asks for: %+v, want it done and the server copy kept", forget)
+		}
+		recordAndAdvance(w, app, uploadInterval)
+		if status := analyticsStatus(app); status.LastRefusal != nil || status.LastSentAt == nil {
+			t.Fatalf("after the forget the upload says %q and was last sent at %v", protocol.Deref(status.LastRefusal), protocol.Deref(status.LastSentAt))
+		}
+		if installs := ingest.Installs(); len(installs) != 2 {
+			t.Fatalf("attn-ingest knows the installs %v, want the lost one and a new one", installs)
+		}
 	})
 }
 

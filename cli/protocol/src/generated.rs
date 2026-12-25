@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "2bed9f4cc7a4";
+pub const PROTOCOL_VERSION: &str = "f1e26a8c4598";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -12439,6 +12439,8 @@ pub struct ForgetAnalyticsInstallResultMessage {
     pub event: String,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_copy_kept: Option<bool>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub success: bool,
 }
@@ -12449,6 +12451,7 @@ impl Default for ForgetAnalyticsInstallResultMessage {
             error: Default::default(),
             event: "forget_analytics_install_result".to_string(),
             request_id: Default::default(),
+            server_copy_kept: Default::default(),
             success: Default::default(),
         }
     }

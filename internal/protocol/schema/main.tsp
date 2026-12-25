@@ -2013,7 +2013,9 @@ model GetAnalyticsStatusResultMessage {
 
 // Delete everything attn-ingest holds for this install, then start a new
 // install: a new install id, token and subject secret. When attn-ingest cannot
-// be reached, nothing changes and the error says so.
+// be reached, nothing changes and the error says so. When this machine's token
+// file is damaged, attn-ingest cannot be told which install to delete: a new
+// install starts, and server_copy_kept says that the old one's data stays there.
 model ForgetAnalyticsInstallMessage {
   cmd: "forget_analytics_install";
   request_id: string;
@@ -2023,6 +2025,7 @@ model ForgetAnalyticsInstallResultMessage {
   event: "forget_analytics_install_result";
   request_id: string;
   success: boolean;
+  server_copy_kept?: boolean;
   error?: string;
 }
 

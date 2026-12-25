@@ -807,6 +807,27 @@ fn forget_and_turning_sharing_off_delete_the_server_copy_only_after_a_confirmati
 }
 
 #[test]
+fn forgetting_an_install_with_a_damaged_token_says_that_the_server_copy_stays() {
+    let mut world = sharing(
+        &[("analytics.sharing_enabled", "true")],
+        status(),
+        vec![plain_vent()],
+    );
+    world.daemon.on("forget_analytics_install", |r: &Request| {
+        message(ForgetAnalyticsInstallResultMessage {
+            request_id: request_id(r),
+            success: true,
+            server_copy_kept: Some(true),
+            ..ForgetAnalyticsInstallResultMessage::new()
+        })
+    });
+    press(&mut world, "m");
+    click(&mut world, "settings.analytics.forget");
+    click(&mut world, "settings.analytics.confirm.yes");
+    assert!(said(&world).contains("what the server holds stays there"));
+}
+
+#[test]
 fn new_vents_list_before_done_ones_and_the_selected_vent_shows_its_context() {
     let mut world = triage();
 

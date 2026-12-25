@@ -5,10 +5,10 @@ use std::collections::HashSet;
 
 use attn_protocol::{
     ClearAnalyticsRecordsMessage, ClearAnalyticsRecordsResultMessage,
-    ForgetAnalyticsInstallMessage, GetAnalyticsStatusMessage, GetAnalyticsStatusResultMessage,
-    ListAnalyticsRecordsMessage, ListAnalyticsRecordsResultMessage, PlantVentSeedMessage,
-    PlantVentSeedResultMessage, SetVentDismissedMessage, SetVentKindMessage, SetVentSendMessage,
-    UnplantVentSeedMessage, Vent,
+    ForgetAnalyticsInstallMessage, ForgetAnalyticsInstallResultMessage, GetAnalyticsStatusMessage,
+    GetAnalyticsStatusResultMessage, ListAnalyticsRecordsMessage,
+    ListAnalyticsRecordsResultMessage, PlantVentSeedMessage, PlantVentSeedResultMessage,
+    SetVentDismissedMessage, SetVentKindMessage, SetVentSendMessage, UnplantVentSeedMessage, Vent,
 };
 use rune::{Key, KeyEvent, Tx};
 
@@ -672,13 +672,15 @@ fn forget(state: &mut State, tx: &mut Tx) {
             request_id,
             ..ForgetAnalyticsInstallMessage::new()
         },
-        |state, _, tx| {
-            say(
-                state,
-                "Forgot this install",
-                Some("Forgot this install. The next upload starts a new one.".into()),
-                None,
-            );
+        |state, reply, tx| {
+            let result = reply.parse::<ForgetAnalyticsInstallResultMessage>();
+            let kept = result.is_some_and(|r| r.server_copy_kept == Some(true));
+            let detail = if kept {
+                "Started a new install. The file with the old one's token was damaged, so what the server holds stays there."
+            } else {
+                "Forgot this install. The next upload starts a new one."
+            };
+            say(state, "Forgot this install", Some(detail.into()), None);
             refresh(state, tx);
         },
         tx,
