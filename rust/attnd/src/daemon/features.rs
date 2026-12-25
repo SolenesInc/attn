@@ -416,10 +416,6 @@ impl Features {
     }
 
     /// Runs when a profile has been deleted.
-    #[expect(
-        dead_code,
-        reason = "no feature that keeps something of a profile is converted"
-    )]
     pub fn profile_deleted<F: Future<Output = ()> + Send + 'static>(
         &mut self,
         run: impl Fn(Arc<Daemon>, String) -> F + Send + Sync + 'static,

@@ -1,5 +1,7 @@
 //! Making worktrees on the machine that has the repository, and the mark of the delegation that owns one.
 
+use std::sync::Arc;
+
 use attn_git::git::{DELEGATION_OWNER_FILE, Operation, generate_worktree_path};
 use attn_git::{Error, Result, disk};
 use attn_protocol::{
@@ -14,7 +16,7 @@ use super::checkout_coordinator::{CheckoutKey, LeaseKind, canonical};
 use super::git_executor::{GitTask, GitTaskKind};
 use super::worktree::WorktreeRequest;
 use super::worktree_maintenance::{CleanupProtection, ForegroundProtection};
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Features};
 use crate::plugins::awaited::{AFTER_CREATE, AfterCreate, BEFORE_CREATE};
 
 pub const DELEGATION: GitTask = GitTask::interactive(GitTaskKind::Delegation);
@@ -42,6 +44,22 @@ impl NotAdopted {
             NotAdopted::Unclaimed(err) | NotAdopted::Failed(err) => err,
         }
     }
+}
+
+pub fn register(f: &mut Features) {
+    let c = &mut f.commands;
+    c.machine(
+        false,
+        |d: Arc<Daemon>, ctx, m: CreateWorktreeMessage| async move {
+            Ok(d.create_worktree_here(&ctx, m).await)
+        },
+    );
+    c.machine(
+        false,
+        |d: Arc<Daemon>, ctx, m: CreateWorktreeFromBranchMessage| async move {
+            Ok(d.create_worktree_from_branch_here(&ctx, m).await)
+        },
+    );
 }
 
 fn text(value: Option<String>) -> String {

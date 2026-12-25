@@ -14,12 +14,22 @@ use attn_rt::CancelCtx;
 use attn_rt::golang::{filepath, rfc3339_nano};
 
 use super::checkout_coordinator::canonical;
+use super::error_of;
 use super::worktree_machine::DELEGATION;
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Features};
 
 /// Round trips to an outpost took 35-89 ms in the bridge receipts.
 const REMOTE_INSPECT_TRIPWIRE: Duration = Duration::from_secs(10);
 const REMOTE_INSPECT_TIMER: &str = "remote-checkout-inspect";
+
+pub fn register(f: &mut Features) {
+    f.commands.machine(
+        true,
+        |d: Arc<Daemon>, ctx, m: CheckoutInspectMessage| async move {
+            Ok(d.inspect_checkout_whole(&ctx, m).await?)
+        },
+    );
+}
 
 async fn canonical_checkout_path(path: &str) -> Result<String> {
     let path = canonical(path).await;
@@ -177,17 +187,8 @@ impl Daemon {
         let mut deadline = self
             .clock
             .new_timer(REMOTE_INSPECT_TIMER, REMOTE_INSPECT_TRIPWIRE);
-        let answer = async {
-            match self.is_here(&host) {
-                true => self.inspect_checkout_whole(ctx, msg).await,
-                false => self
-                    .call(ctx, msg)
-                    .await
-                    .map_err(|err| Error::new(err.to_string())),
-            }
-        };
         tokio::select! {
-            answered = answer => answered,
+            answered = self.call(ctx, msg) => answered.map_err(error_of),
             _ = deadline.fired() => Err(Error::new(format!(
                 "{host} did not answer checkout_inspect for {cwd} within {}s",
                 REMOTE_INSPECT_TRIPWIRE.as_secs()

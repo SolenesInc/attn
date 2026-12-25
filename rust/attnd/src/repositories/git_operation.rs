@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
 use attn_git::{Cause, Error};
-use attn_protocol::GitOperation;
+use attn_protocol::{GitOperation, WebSocketEvent};
 use attn_rt::CtxError;
 use attn_rt::golang::rfc3339_local;
 use serde::{Deserialize, Serialize};
@@ -10,7 +10,7 @@ use uuid::Uuid;
 use super::git_executor::{CLOSED, QUEUE_SATURATED};
 use super::worktree::{DeleteError, DeleteFailure};
 use super::worktree_maintenance::CLEANUP_PREEMPTED;
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Features};
 
 pub const GIT_OPERATION_STARTED: &str = "git.operation.started";
 pub const GIT_OPERATION_FINISHED: &str = "git.operation.finished";
@@ -22,6 +22,34 @@ pub const DELETE_WORKTREE: &str = "delete_worktree";
 pub const INTEGRATION_REF_UNRESOLVED: &str = "resolve integration ref";
 /// Go's errWorktreeStashCounts, by name.
 pub const STASHES_UNREADABLE: &str = "worktree stash counts unavailable";
+
+pub fn register(f: &mut Features) {
+    let facts = [GIT_OPERATION_STARTED, GIT_OPERATION_FINISHED];
+    f.projections.on(facts, |d, event| async move {
+        let envelope: GitOperationPayload = event.decode().unwrap_or_default();
+        let operation = match envelope.operation {
+            Some(operation) => Some(operation),
+            None => d.decode_fact(&event),
+        };
+        let Some(operation) = operation else { return };
+        let path = operation.path.as_deref().unwrap_or_default();
+        let profiles = match operation.kind.as_str() {
+            _ if !envelope.profiles.is_empty() => envelope.profiles,
+            REFRESH_REPOSITORY => d.repo_owner_profiles(path).await,
+            _ => d.worktree_owner_profiles(path, "").await,
+        };
+        let shown = match event.name == GIT_OPERATION_FINISHED {
+            true => "git_operation_finished",
+            false => "git_operation_started",
+        };
+        let message = WebSocketEvent {
+            event: shown.into(),
+            operation: Some(operation),
+            ..WebSocketEvent::default()
+        };
+        d.project_worktree_message(profiles, &message).await;
+    });
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GitOperationPayload {

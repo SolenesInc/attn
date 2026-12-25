@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_git::disk::{self, Walk};
@@ -8,13 +9,17 @@ use attn_git::{Error, Result};
 use attn_machine::machinehealth::DISK_FREE;
 use attn_machine::machinevitals::{Disk, read_process_command, read_process_paths};
 use attn_protocol::{
-    WorktreeRemovalDecision, WorktreeRemovalPreview, WorktreeRemovalPreviewProgress,
-    WorktreeRemovalVolume,
+    Response, WorktreeRemovalDecision, WorktreeRemovalPreview, WorktreeRemovalPreviewMessage,
+    WorktreeRemovalPreviewProgress, WorktreeRemovalPreviewProgressEvent,
+    WorktreeRemovalPreviewResultEvent, WorktreeRemovalVolume,
 };
 use attn_rt::golang::filepath::base;
 use attn_rt::golang::rfc3339;
+use attn_rt::receive::{Beside, From, Recovery, Rules, Scope, SocketCaller, within_profile};
+use attn_rt::socket::Conn;
 use attn_rt::{CancelCtx, files, pausepoint};
 use attn_store::*;
+use tokio::sync::mpsc;
 
 use super::checkout_coordinator::{CheckoutKey, CheckoutLease, path_at_or_below};
 use super::git_executor::GitLane;
@@ -28,7 +33,7 @@ use super::worktree_surface::normalized;
 use super::worktree_sweep_policy::{held_for_contents, kept_for_contents, kept_verdict};
 use super::worktree_unrecoverable::observing;
 use super::worktree_work::{AttnWork, MachineWork, live_branch_of};
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Features};
 use crate::pausepoints::WORKTREE_CONTENTS_READ;
 
 const ADDED_OUTSIDE_ATTN_REASON: &str =
@@ -249,13 +254,119 @@ pub async fn reclaimable_bytes(ctx: &CancelCtx, root: &str) -> Result<i64> {
     .await
 }
 
+pub fn register(f: &mut Features) {
+    f.commands.app(
+        Daemon::answer_worktree_removal_preview,
+        Beside,
+        own_view(),
+        Recovery::Served,
+        Rules::default(),
+    );
+    f.commands.socket_conn(
+        Daemon::serve_worktree_removal_preview,
+        own_view(),
+        Recovery::Served,
+    );
+}
+
+/// For a command that shows a caller what its own profile may see.
+pub fn own_view<M: Sync + 'static>() -> Scope<Daemon, M> {
+    within_profile(|_: &Daemon, _, _: &M| Box::pin(async { Ok(()) }))
+}
+
 fn ended(ctx: &CancelCtx) -> Result<()> {
     ctx.err().map_or(Ok(()), |err| Err(Error::ended(err)))
 }
 
 impl Daemon {
+    async fn answer_worktree_removal_preview(
+        self: Arc<Self>,
+        from: From<Self>,
+        m: WorktreeRemovalPreviewMessage,
+    ) {
+        let (ctx, connected) = self.life.ctx().with_cancel();
+        let access = WorktreeAccess::of(&ctx, &from.profile);
+        let progress = |progress| {
+            let progress = WorktreeRemovalPreviewProgressEvent {
+                request_id: m.request_id.clone(),
+                progress,
+                ..WorktreeRemovalPreviewProgressEvent::new()
+            };
+            self.send_to_client(&from.client, &progress);
+        };
+        let preview = self.preview_worktree_removals(&ctx, self.clock.wall(), &access, &progress);
+        tokio::pin!(preview);
+        let previewed = tokio::select! {
+            biased;
+            previewed = &mut preview => previewed,
+            () = from.client.written.cancelled() => {
+                connected.cancel();
+                preview.await
+            }
+        };
+        let mut result = WorktreeRemovalPreviewResultEvent {
+            request_id: m.request_id.clone(),
+            success: previewed.is_ok(),
+            ..WorktreeRemovalPreviewResultEvent::new()
+        };
+        match previewed {
+            Ok(preview) => result.worktree_removal_preview = Some(preview),
+            Err(err) => result.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &result);
+    }
+
+    async fn serve_worktree_removal_preview(
+        self: Arc<Self>,
+        from: SocketCaller,
+        _: WorktreeRemovalPreviewMessage,
+        mut conn: Conn,
+    ) {
+        let (ctx, connected) = self.life.ctx().with_cancel();
+        let access = WorktreeAccess::of(&ctx, &self.profile_of_caller(&from).await);
+        let (told, mut steps) = mpsc::unbounded_channel();
+        let progress = move |step| {
+            let _ = told.send(Response {
+                ok: true,
+                worktree_removal_preview_progress: Some(step),
+                ..Response::default()
+            });
+        };
+        let preview = self.preview_worktree_removals(&ctx, self.clock.wall(), &access, &progress);
+        tokio::pin!(preview);
+        let mut listening = true;
+        let previewed = loop {
+            tokio::select! {
+                biased;
+                Some(step) = steps.recv() => {
+                    let _ = conn.send(&step).await;
+                }
+                previewed = &mut preview => break previewed,
+                () = conn.hung_up(), if listening => {
+                    listening = false;
+                    connected.cancel();
+                }
+            }
+        };
+        while let Ok(step) = steps.try_recv() {
+            let _ = conn.send(&step).await;
+        }
+        let answer = match previewed {
+            Ok(preview) => Response {
+                ok: true,
+                worktree_removal_preview: Some(preview),
+                ..Response::default()
+            },
+            Err(err) => Response {
+                error: Some(err.to_string()),
+                ..Response::default()
+            },
+        };
+        let _ = conn.send(&answer).await;
+    }
+
     pub async fn preview_worktree_removals(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         now: SystemTime,
         access: &WorktreeAccess,
@@ -293,7 +404,7 @@ impl Daemon {
     }
 
     pub async fn decide_worktree_removals(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         now: SystemTime,
         decider: &Decider<'_>,
@@ -386,7 +497,7 @@ impl Daemon {
     }
 
     pub async fn read_worktree_evidence(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         rows: &[Worktree],
         lane: GitLane,
@@ -395,7 +506,7 @@ impl Daemon {
         if let Ok(processes) = &mut processes {
             processes.retain(|process| !process.git_file_watcher);
         }
-        let machine = self.work_on_this_machine().await;
+        let machine = self.work_on_this_machine(ctx).await;
         let mut listed: HashMap<&str, Option<Error>> = HashMap::new();
         let mut states = HashMap::new();
         for row in rows {

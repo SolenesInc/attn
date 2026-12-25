@@ -1,6 +1,6 @@
 mod awaited;
 mod launch;
-mod projections;
+pub mod projections;
 mod session_close;
 mod session_lifecycle;
 mod session_lifetime;

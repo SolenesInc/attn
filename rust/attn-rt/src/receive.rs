@@ -119,8 +119,9 @@ impl Refusal {
     }
 }
 
-type Check<D, M> =
-    Box<dyn for<'a> Fn(&'a D, &'a str, &'a M) -> Borrowed<'a, Result<(), Denied>> + Send + Sync>;
+type Check<D, M> = Box<
+    dyn for<'a> Fn(&'a Arc<D>, &'a str, &'a M) -> Borrowed<'a, Result<(), Denied>> + Send + Sync,
+>;
 
 /// Whom a command answers. There is no default, so every registration says it.
 pub struct Scope<D: ?Sized, M> {
@@ -139,6 +140,16 @@ pub fn everyone<D: ?Sized, M>(_reason: &'static str) -> Scope<D, M> {
 /// For a command about one profile's items: the check gets the caller's profile.
 pub fn within_profile<D: ?Sized, M>(
     check: impl for<'a> Fn(&'a D, &'a str, &'a M) -> Borrowed<'a, Result<(), Denied>>
+    + Send
+    + Sync
+    + 'static,
+) -> Scope<D, M> {
+    within_profile_shared(move |d, profile, message| check(d, profile, message))
+}
+
+/// The same for a check that calls a machine's part, for which it needs the daemon as its owners hold it.
+pub fn within_profile_shared<D: ?Sized, M>(
+    check: impl for<'a> Fn(&'a Arc<D>, &'a str, &'a M) -> Borrowed<'a, Result<(), Denied>>
     + Send
     + Sync
     + 'static,

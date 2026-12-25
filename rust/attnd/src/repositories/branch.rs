@@ -1,9 +1,11 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use attn_git::Result;
 use attn_git::git::Client;
 use attn_protocol::{GetRepoInfoMessage, GetRepoInfoResultMessage, RepoInfo};
 use attn_rt::CancelCtx;
+use attn_rt::receive::{Beside, From, Recovery, Rules, everyone};
 
 use super::checkout_coordinator::canonical;
 use super::git_executor::{GitTask, GitTaskKind};
@@ -15,6 +17,20 @@ const MONITOR_TIMER: &str = "daemon-branch-monitor";
 const MONITOR_EVERY: Duration = Duration::from_secs(15);
 
 pub fn register(f: &mut Features) {
+    let c = &mut f.commands;
+    c.app(
+        Daemon::answer_repo_info,
+        Beside,
+        everyone("git repository inspection on disk is machine-wide"),
+        Recovery::Served,
+        Rules::default(),
+    );
+    c.machine(
+        true,
+        |d: Arc<Daemon>, ctx, m: GetRepoInfoMessage| async move {
+            Ok(d.read_repo_info_here(&ctx, m).await?)
+        },
+    );
     f.step(Step::MonitorBranches, |d, _| async move {
         let monitoring = d.clone();
         d.life.go("monitorBranches", async move {
@@ -35,6 +51,17 @@ impl Daemon {
             }
         };
         self.snapshots.coalesce(checking).await;
+    }
+
+    async fn answer_repo_info(self: Arc<Self>, from: From<Self>, m: GetRepoInfoMessage) {
+        let request_id = m.request_id.clone();
+        let read = self.call(&CancelCtx::background(), m).await;
+        let read = read.unwrap_or_else(|err| GetRepoInfoResultMessage {
+            error: Some(err.to_string()),
+            ..GetRepoInfoResultMessage::new()
+        });
+        let result = GetRepoInfoResultMessage { request_id, ..read };
+        self.send_to_client(&from.client, &result);
     }
 
     pub async fn read_repo_info_here(

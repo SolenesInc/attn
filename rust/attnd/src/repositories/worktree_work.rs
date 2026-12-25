@@ -1,6 +1,7 @@
 //! Where attn worked: which sessions used which folder, and which folders seeds were worked on in.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_garden::garden::{Execution, closed};
@@ -8,15 +9,35 @@ use attn_git::git::WorktreeState;
 use attn_git::{Error, Result};
 use attn_protocol::{
     WorktreeCheckout, WorktreeLiveSession, WorktreeSeedExecution, WorktreeSeedOwners,
-    WorktreeSessionUse, WorktreeWork,
+    WorktreeSeedOwnersMessage, WorktreeSessionUse, WorktreeWork, WorktreeWorkMessage,
 };
+use attn_rt::CancelCtx;
 use attn_rt::golang::filepath::clean;
 use attn_rt::golang::{parse_rfc3339, rfc3339_nano};
 use attn_store::Worktree;
 
 use super::checkout_coordinator::path_at_or_below;
+use super::error_of;
 use super::worktree_surface::normalized;
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Features};
+
+pub fn register(f: &mut Features) {
+    let c = &mut f.commands;
+    c.machine(
+        true,
+        |d: Arc<Daemon>, ctx, _: WorktreeWorkMessage| async move {
+            Ok(d.worktree_work_here(&d.origin_host(&ctx)).await?)
+        },
+    );
+    c.machine(
+        true,
+        |d: Arc<Daemon>, ctx, m: WorktreeSeedOwnersMessage| async move {
+            let target = d.origin_host(&ctx);
+            let owners = d.worktree_seed_owners_here(&target, &m.main_repo, &m.worktrees);
+            Ok(owners.await?)
+        },
+    );
+}
 
 #[derive(Default)]
 pub struct MachineWork {
@@ -142,9 +163,10 @@ impl Daemon {
         a == b || (self.is_here(a) && self.is_here(b))
     }
 
-    pub async fn work_on_this_machine(&self) -> Result<MachineWork> {
-        let answer = self.worktree_work_here("").await;
-        let answer = answer.map_err(|err| err.within("reading where attn worked from the home"))?;
+    pub async fn work_on_this_machine(self: &Arc<Self>, ctx: &CancelCtx) -> Result<MachineWork> {
+        let answer = self.call(ctx, WorktreeWorkMessage::new()).await;
+        let answer: WorktreeWork = answer
+            .map_err(|err| error_of(err).within("reading where attn worked from the home"))?;
         let at = |text: &Option<String>| text.as_deref().and_then(parse_rfc3339);
         let mut work = MachineWork::default();
         for used in answer.session_uses {

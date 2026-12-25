@@ -1,22 +1,110 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use attn_git::git::expand_path;
 use attn_git::{Error, Result};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions};
-use attn_protocol::{Worktree, WorktreeListResult, WorktreeRepository, WorktreeSweepLogResult};
+use attn_protocol::{
+    Response, WebSocketEvent, Worktree, WorktreeKeepMessage, WorktreeKeepResult,
+    WorktreeListMessage, WorktreeListResult, WorktreeRefreshMessage, WorktreeRefreshResult,
+    WorktreeRepository, WorktreeSweepLogMessage, WorktreeSweepLogResult,
+};
 use attn_rt::golang::filepath::{clean, eval_symlinks};
+use attn_rt::golang::quote;
+use attn_rt::receive::{
+    Denied, From, Holds, Recovery, Refusal, Rules, Scope, SocketCaller, within_profile_shared,
+};
+use attn_rt::socket::Conn;
 use attn_rt::{CancelCtx, files};
-use attn_store::{WORKTREE_SWEEP_PINNED, WORKTREE_SWEEP_UNKNOWN};
+use attn_store::{SessionDirectoryUse, StoreError, WORKTREE_SWEEP_PINNED, WORKTREE_SWEEP_UNKNOWN};
 use parking_lot::Mutex;
 
 use super::checkout_coordinator::{canonical, path_at_or_below};
-use super::worktree_recovery::WorktreeAccess;
-use super::worktree_registry::wire_worktree;
+use super::worktree_recovery::{WorktreeAccess, of_client_profile, while_connected};
+use super::worktree_registry::{WORKTREE_STATE_CHANGED, wire_worktree};
+use super::worktree_removal_preview::own_view;
 use super::worktree_sweep::{SWEEP_KIND, wire_sweep_entry};
-use crate::daemon::Daemon;
+use crate::daemon::websocket::WsClient;
+use crate::daemon::{Daemon, Features};
 
 const DEFAULT_LIST_LIMIT: i64 = 20;
 const MAX_LIST_LIMIT: i64 = 5000;
+const LISTED: &str = "worktree_list_result";
+const KEPT: &str = "worktree_keep_result";
+
+pub fn register(f: &mut Features) {
+    const SERVED: Recovery = Recovery::Served;
+    let c = &mut f.commands;
+    c.app(
+        Daemon::answer_worktree_list,
+        Holds,
+        of_client_profile(|m: &WorktreeListMessage| m.profile.as_deref()),
+        SERVED,
+        Rules {
+            refuses: Some(|d, client, m, refusal| {
+                d.refuse_worktree_event(client, LISTED, &m.request_id, refusal)
+            }),
+            ..Rules::default()
+        },
+    );
+    c.app(
+        Daemon::answer_worktree_keep,
+        Holds,
+        of_kept_worktree(),
+        SERVED,
+        Rules {
+            refuses: Some(|d, client, m, refusal| {
+                d.refuse_worktree_event(client, KEPT, &m.request_id, refusal)
+            }),
+            ..Rules::default()
+        },
+    );
+    c.app(
+        Daemon::answer_worktree_sweep_log,
+        Holds,
+        own_view(),
+        SERVED,
+        Rules::default(),
+    );
+    c.app(
+        Daemon::answer_worktree_refresh,
+        Holds,
+        own_view(),
+        SERVED,
+        Rules::default(),
+    );
+    c.socket(
+        Daemon::serve_worktree_list,
+        of_client_profile(|m: &WorktreeListMessage| m.profile.as_deref()),
+        SERVED,
+    );
+    c.socket_conn(Daemon::serve_worktree_keep, of_kept_worktree(), SERVED);
+    c.socket(Daemon::serve_worktree_sweep_log, own_view(), SERVED);
+    c.socket(Daemon::serve_worktree_refresh, own_view(), SERVED);
+    f.projections
+        .on([WORKTREE_STATE_CHANGED], |d, event| async move {
+            let Some(worktree) = d.decode_fact::<Worktree>(&event) else {
+                return;
+            };
+            let profiles = d.owners_of(&worktree.path, &worktree.main_repo).await;
+            let changed = WebSocketEvent {
+                event: "worktree_state_changed".into(),
+                worktrees: Some(vec![worktree]),
+                ..WebSocketEvent::default()
+            };
+            d.project_worktree_message(profiles, &changed).await;
+        });
+    f.profile_deleted(|d, profile| async move {
+        d.repositories.worktree_creators.forget_profile(&profile);
+        d.hand_over_saved_worktrees(&profile).await;
+    });
+}
+
+fn of_kept_worktree() -> Scope<Daemon, WorktreeKeepMessage> {
+    within_profile_shared(|d: &Arc<Daemon>, profile, m: &WorktreeKeepMessage| {
+        Box::pin(d.require_worktree_access_in_profile(profile, &m.path))
+    })
+}
 
 /// Go's machine.normalize for this machine: "" for nothing.
 pub async fn normalized(path: &str) -> String {
@@ -147,8 +235,60 @@ impl Daemon {
                 owners.add(&row.owner);
             }
         }
-        self.add_workers(&mut owners, &[root]).await;
+        let uses = self.store.session_directory_uses().await;
+        let uses = uses.unwrap_or_default();
+        self.add_workers(&mut owners, &uses, &[root]).await;
         owners.0
+    }
+
+    /// Gives the saved worktrees of a deleted profile to the only other profile that worked there, or to nobody when
+    /// several did.
+    async fn hand_over_saved_worktrees(&self, deleted: &str) {
+        let handed = async {
+            let failed = |doing: &str, err: StoreError| format!("{doing}: {err}");
+            let mut rows = self
+                .store
+                .saved_checkouts("")
+                .await
+                .map_err(|err| failed("list saved checkouts", err))?;
+            rows.retain(|row| row.owner == deleted);
+            if rows.is_empty() {
+                return Ok(());
+            }
+            let live = self
+                .store
+                .list_profiles(false)
+                .await
+                .map_err(|err| failed("list live profiles for saved checkouts", err))?;
+            let uses =
+                self.store.session_directory_uses().await.map_err(|err| {
+                    failed("read session directory uses for saved checkouts", err)
+                })?;
+            for row in rows {
+                let mut workers = Owners::default();
+                let root = normalized(&row.path).await;
+                self.add_workers(&mut workers, &uses, &[root]).await;
+                let mut heirs = workers.0;
+                heirs.retain(|id| id != deleted && live.iter().any(|profile| profile.id == *id));
+                let heir = match &heirs[..] {
+                    [] => continue,
+                    [only] => only,
+                    _ => "",
+                };
+                let (generation, now) = (&row.generation, self.clock.wall());
+                let given = self.store.set_saved_checkout_owner(generation, heir, now);
+                if let Err(err) = given.await {
+                    self.logf(&format!(
+                        "delete profile {deleted}: reassign saved checkout {generation} to {}: {err}",
+                        quote(heir)
+                    ));
+                }
+            }
+            Ok::<(), String>(())
+        };
+        if let Err(err) = handed.await {
+            self.logf(&format!("delete profile {deleted}: {err}"));
+        }
     }
 
     pub async fn repo_owner_profiles(&self, repo: &str) -> Vec<String> {
@@ -171,16 +311,22 @@ impl Daemon {
         for row in saved.unwrap_or_default() {
             owners.add(&row.owner);
         }
-        self.add_workers(&mut owners, &roots).await;
+        let uses = self.store.session_directory_uses().await;
+        let uses = uses.unwrap_or_default();
+        self.add_workers(&mut owners, &uses, &roots).await;
         owners.0
     }
 
     /// The profiles whose sessions work or worked in one of the folders on this machine.
-    async fn add_workers(&self, owners: &mut Owners, roots: &[String]) {
+    async fn add_workers(
+        &self,
+        owners: &mut Owners,
+        uses: &[SessionDirectoryUse],
+        roots: &[String],
+    ) {
         let directories = &self.repositories.session_directories;
         let within = |dir: &str| roots.iter().any(|root| path_at_or_below(dir, root));
-        let uses = self.store.session_directory_uses().await;
-        for of in uses.unwrap_or_default() {
+        for of in uses {
             if self.is_here(&of.host) && within(&directories.canonical(&of.directory).await) {
                 owners.add(&of.profile);
             }
@@ -197,8 +343,204 @@ impl Daemon {
 }
 
 impl Daemon {
-    pub async fn worktree_list_result(
+    pub async fn require_worktree_access_in_profile(
+        self: &Arc<Self>,
+        profile: &str,
+        path: &str,
+    ) -> std::result::Result<(), Denied> {
+        let access = WorktreeAccess::of(self.life.ctx(), profile);
+        if path.trim().is_empty() || access.allows(self, "", path).await {
+            return Ok(());
+        }
+        Err(Denied {
+            reason: format!("worktree {path} belongs to another profile"),
+        })
+    }
+
+    /// The profiles of a worktree, else those of its repository.
+    pub async fn owners_of(&self, path: &str, main_repo: &str) -> Vec<String> {
+        let owners = self.worktree_owner_profiles(path, "").await;
+        match owners.is_empty() && !main_repo.is_empty() {
+            true => self.repo_owner_profiles(main_repo).await,
+            false => owners,
+        }
+    }
+
+    /// Tells the clients that show one of the profiles, or the only profile there is when nobody is named. An outpost
+    /// tells every client.
+    pub async fn project_worktree_message(
         &self,
+        mut profiles: Vec<String>,
+        message: &WebSocketEvent,
+    ) {
+        let everyone = self.enrollment_status().is_outpost();
+        if !everyone && profiles.is_empty() {
+            let live = self.store.list_profiles(false).await.unwrap_or_default();
+            if let [only] = &live[..] {
+                profiles.push(only.id.clone());
+            }
+        }
+        for client in self.hub.clients() {
+            if everyone || profiles.contains(&client.selected_profile()) {
+                self.send_to_client(&client, message);
+            }
+        }
+    }
+
+    fn refuse_worktree_event(
+        &self,
+        client: &Arc<WsClient>,
+        event: &str,
+        request_id: &Option<String>,
+        refusal: &Refusal,
+    ) {
+        let refused = WebSocketEvent {
+            event: event.into(),
+            request_id: request_id.clone(),
+            success: Some(false),
+            error: Some(refusal.reason().into()),
+            ..WebSocketEvent::default()
+        };
+        self.send_to_client(client, &refused);
+    }
+
+    async fn answer_worktree_list(self: Arc<Self>, from: From<Self>, m: WorktreeListMessage) {
+        let access = WorktreeAccess::of(self.life.ctx(), &from.profile);
+        let main_repo = m.main_repo.unwrap_or_default();
+        let listed = self.worktree_list_result(&main_repo, m.limit.unwrap_or_default(), &access);
+        let result = WebSocketEvent {
+            event: LISTED.into(),
+            request_id: m.request_id,
+            success: Some(true),
+            worktree_list_result: Some(listed.await),
+            ..WebSocketEvent::default()
+        };
+        self.send_to_client(&from.client, &result);
+    }
+
+    async fn serve_worktree_list(
+        self: Arc<Self>,
+        from: SocketCaller,
+        m: WorktreeListMessage,
+    ) -> Response {
+        let named = m.profile.as_deref().unwrap_or_default();
+        let profile = match self.socket_worktree_profile(&from, Some(named)).await {
+            Err(err) if !named.is_empty() => {
+                return Response {
+                    error: Some(err.to_string()),
+                    ..Response::default()
+                };
+            }
+            profile => profile.unwrap_or_default(),
+        };
+        let access = WorktreeAccess::of(self.life.ctx(), &profile);
+        let main_repo = m.main_repo.unwrap_or_default();
+        let listed = self.worktree_list_result(&main_repo, m.limit.unwrap_or_default(), &access);
+        Response {
+            ok: true,
+            worktree_list_result: Some(listed.await),
+            ..Response::default()
+        }
+    }
+
+    async fn answer_worktree_keep(self: Arc<Self>, from: From<Self>, m: WorktreeKeepMessage) {
+        let kept = self
+            .set_worktree_keep(self.life.ctx(), &m.path, m.keep)
+            .await;
+        let mut result = WebSocketEvent {
+            event: KEPT.into(),
+            request_id: m.request_id,
+            success: Some(kept.is_ok()),
+            ..WebSocketEvent::default()
+        };
+        match kept {
+            Ok(worktree) => result.worktrees = Some(vec![worktree]),
+            Err(err) => result.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &result);
+    }
+
+    async fn serve_worktree_keep(
+        self: Arc<Self>,
+        _: SocketCaller,
+        m: WorktreeKeepMessage,
+        mut conn: Conn,
+    ) {
+        let kept = while_connected(&self, &mut conn, async |ctx| {
+            self.set_worktree_keep(&ctx, &m.path, m.keep).await
+        });
+        let answer = match kept.await {
+            Ok(worktree) => Response {
+                ok: true,
+                worktree_keep_result: Some(WorktreeKeepResult { worktree }),
+                ..Response::default()
+            },
+            Err(err) => Response {
+                error: Some(err.to_string()),
+                ..Response::default()
+            },
+        };
+        let _ = conn.send(&answer).await;
+    }
+
+    async fn answer_worktree_sweep_log(
+        self: Arc<Self>,
+        from: From<Self>,
+        m: WorktreeSweepLogMessage,
+    ) {
+        let access = WorktreeAccess::of(self.life.ctx(), &from.profile);
+        let main_repo = m.main_repo.unwrap_or_default();
+        let read = self.worktree_sweep_log_result(&main_repo, m.limit.unwrap_or_default(), &access);
+        let result = WebSocketEvent {
+            event: "worktree_sweep_log_result".into(),
+            request_id: m.request_id,
+            success: Some(true),
+            worktree_sweep_log_result: Some(read.await),
+            ..WebSocketEvent::default()
+        };
+        self.send_to_client(&from.client, &result);
+    }
+
+    async fn serve_worktree_sweep_log(
+        self: Arc<Self>,
+        from: SocketCaller,
+        m: WorktreeSweepLogMessage,
+    ) -> Response {
+        let access = WorktreeAccess::of(self.life.ctx(), &self.profile_of_caller(&from).await);
+        let main_repo = m.main_repo.unwrap_or_default();
+        let read = self.worktree_sweep_log_result(&main_repo, m.limit.unwrap_or_default(), &access);
+        Response {
+            ok: true,
+            worktree_sweep_log_result: Some(read.await),
+            ..Response::default()
+        }
+    }
+
+    async fn answer_worktree_refresh(self: Arc<Self>, from: From<Self>, m: WorktreeRefreshMessage) {
+        let result = WebSocketEvent {
+            event: "worktree_refresh_result".into(),
+            request_id: m.request_id,
+            success: Some(self.queue_worktree_refresh().await),
+            ..WebSocketEvent::default()
+        };
+        self.send_to_client(&from.client, &result);
+    }
+
+    async fn serve_worktree_refresh(
+        self: Arc<Self>,
+        _: SocketCaller,
+        _: WorktreeRefreshMessage,
+    ) -> Response {
+        let queued = self.queue_worktree_refresh().await;
+        Response {
+            ok: true,
+            worktree_refresh_result: Some(WorktreeRefreshResult { queued }),
+            ..Response::default()
+        }
+    }
+
+    pub async fn worktree_list_result(
+        self: &Arc<Self>,
         main_repo: &str,
         limit: i64,
         access: &WorktreeAccess,
@@ -279,7 +621,7 @@ impl Daemon {
     }
 
     pub async fn worktree_sweep_log_result(
-        &self,
+        self: &Arc<Self>,
         main_repo: &str,
         limit: i64,
         access: &WorktreeAccess,

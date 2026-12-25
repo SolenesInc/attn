@@ -10,7 +10,7 @@ use crate::daemon::{Daemon, Features};
 use crate::repositories::session_pull_requests::SESSION_PULL_REQUEST_CHANGED;
 use crate::terminals::TERMINAL_BINDINGS_UPDATED;
 
-const SESSIONS_UPDATED: &str = "sessions_updated";
+pub const SESSIONS_UPDATED: &str = "sessions_updated";
 
 /// What the app is told of a session's facts.
 pub fn register(f: &mut Features) {

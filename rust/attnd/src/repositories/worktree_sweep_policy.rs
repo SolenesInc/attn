@@ -157,7 +157,7 @@ impl Daemon {
 
     /// Why the worktree stays after all, now that nothing else can touch it.
     async fn decide_removal_again(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         planned: &WorktreeState,
         decided: &RemovalDecision,

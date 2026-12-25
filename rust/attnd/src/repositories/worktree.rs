@@ -5,13 +5,19 @@ use attn_git::git::{ChangedWork, Client, WorktreeEntry, generate_worktree_path};
 use attn_git::{Error, Result, disk};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions};
 use attn_protocol::{
-    DeleteWorktreeMessage, DeleteWorktreeResultMessage, Worktree as WireWorktree,
-    WorktreeRemovalPlan,
+    Command, CreateWorktreeFromBranchMessage, CreateWorktreeMessage, CreateWorktreeResultMessage,
+    DeleteWorktreeMessage, DeleteWorktreeResultMessage, Response, Worktree as WireWorktree,
+    WorktreeCreation, WorktreeRemovalPlan, WorktreeRemovalPrepareMessage, WorktreeRemovedMessage,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::{filepath, rfc3339, rfc3339_local, zero_time};
+use attn_rt::receive::{
+    Beside, From, Recovery, Refusal, Rules, Scope, SocketCaller, within_profile_shared,
+};
 use attn_rt::{CancelCtx, files};
 use attn_store::{SAVED_CHECKOUT_SAVING, SetupPlugins, Worktree};
+use serde::Serialize;
+use serde_json::{Value, json};
 
 use super::checkout_coordinator::{
     CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
@@ -20,13 +26,19 @@ use super::git_executor::{GitLane, GitTask, GitTaskKind};
 use super::git_operation::DELETE_WORKTREE;
 use super::native_build_cache::PRUNE_KIND;
 use super::worktree_maintenance::{CleanupProtection, ForegroundProtection};
-use super::worktree_recovery::{WorktreeAccess, unsaved_preview};
+use super::worktree_recovery::{WorktreeAccess, of_client_profile, unsaved_preview};
 use super::worktree_registry::{WORKTREE_CREATED, WORKTREE_DELETED};
 use super::worktree_saved::{Removal, RemovalFailure, SavedReturn, kept};
 use super::worktree_surface::normalized;
 use super::worktree_unrecoverable::observing;
-use crate::daemon::Daemon;
+use super::{error_of, outcome};
+use crate::daemon::websocket::WsClient;
+use crate::daemon::{Daemon, Features};
 use crate::plugins::awaited::BeforeCreate;
+use crate::sessions::projections::SESSIONS_UPDATED;
+use crate::terminals::TERMINAL_BINDINGS_UPDATED;
+
+const WORKTREE_SESSIONS_REMOVED: &str = "worktree.sessions.removed";
 
 /// Why a worktree was not deleted, as the app tells them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,7 +82,7 @@ impl DeleteError {
     }
 }
 
-impl From<RemovalFailure> for DeleteError {
+impl std::convert::From<RemovalFailure> for DeleteError {
     fn from(failure: RemovalFailure) -> DeleteError {
         let (kind, unsaved) = match &failure {
             RemovalFailure::Kept(kept) => (kept.kind, kept.unsaved.clone()),
@@ -254,7 +266,247 @@ fn not_empty(value: &str) -> Option<String> {
     (!value.is_empty()).then(|| value.into())
 }
 
+pub fn register(f: &mut Features) {
+    let c = &mut f.commands;
+    c.app(
+        Daemon::answer_create_worktree,
+        Beside,
+        of_worktree_access(|m: &CreateWorktreeMessage| (text(&m.host), text(&m.path))),
+        Recovery::Served,
+        Rules {
+            refuses: Some(|d, client, m, refusal| {
+                d.refuse_worktree_creation(client, &m.request_id, refusal)
+            }),
+            ..Rules::default()
+        },
+    );
+    c.app(
+        Daemon::answer_create_worktree_from_branch,
+        Beside,
+        of_worktree_access(|m: &CreateWorktreeFromBranchMessage| (text(&m.host), text(&m.path))),
+        Recovery::Served,
+        Rules {
+            refuses: Some(|d, client, m, refusal| {
+                d.refuse_worktree_creation(client, &m.request_id, refusal)
+            }),
+            ..Rules::default()
+        },
+    );
+    c.app(
+        Daemon::answer_delete_worktree,
+        Beside,
+        of_client_profile(|m: &DeleteWorktreeMessage| m.profile.as_deref()),
+        Recovery::Served,
+        Rules {
+            refuses: Some(Daemon::refuse_delete_worktree),
+            ..Rules::default()
+        },
+    );
+    c.socket(
+        Daemon::serve_create_worktree,
+        of_worktree_access(|m: &CreateWorktreeMessage| (text(&m.host), text(&m.path))),
+        Recovery::Served,
+    );
+    c.socket(
+        Daemon::serve_delete_worktree,
+        of_client_profile(|m: &DeleteWorktreeMessage| m.profile.as_deref()),
+        Recovery::Served,
+    );
+    c.machine(
+        false,
+        |d: Arc<Daemon>, _, m: DeleteWorktreeMessage| async move {
+            Ok(d.delete_worktree_here(m).await)
+        },
+    );
+    c.machine(
+        false,
+        |d: Arc<Daemon>, ctx, m: WorktreeRemovalPrepareMessage| async move {
+            let target = d.origin_host(&ctx);
+            let plan = d.prepare_worktree_removal_here(&target, &m.main_repo, &m.path, &m.branch);
+            Ok(plan.await?)
+        },
+    );
+    c.machine(
+        false,
+        |d: Arc<Daemon>, ctx, m: WorktreeRemovedMessage| async move {
+            let target = d.origin_host(&ctx);
+            let (seeds, note) = (m.seeds.unwrap_or_default(), m.note.unwrap_or_default());
+            d.worktree_removed_here(&target, &m.path, &seeds, &note)
+                .await;
+            Ok(json!({}))
+        },
+    );
+    f.projections
+        .on([WORKTREE_SESSIONS_REMOVED], |d, _| async move {
+            d.project_snapshot(SESSIONS_UPDATED).await;
+            d.project_snapshot(TERMINAL_BINDINGS_UPDATED).await;
+        });
+}
+
+/// For a command that may name the folder of a worktree on this machine: one that the caller's profile may touch.
+fn of_worktree_access<M: Sync + 'static>(folder: fn(&M) -> (&str, &str)) -> Scope<Daemon, M> {
+    within_profile_shared(move |d: &Arc<Daemon>, profile, m: &M| {
+        let (host, path) = folder(m);
+        let path = if d.is_here(host) { path.trim() } else { "" };
+        Box::pin(d.require_worktree_access_in_profile(profile, path))
+    })
+}
+
 impl Daemon {
+    /// Makes the worktree on the machine that the message names. One that failed halfway may have a folder too.
+    async fn make_worktree<M: Command + Serialize + Send + 'static>(
+        self: &Arc<Self>,
+        asked: M,
+    ) -> WorktreeCreation {
+        let made = self.call(&CancelCtx::background(), asked).await;
+        made.unwrap_or_else(|err| WorktreeCreation {
+            error: Some(err.to_string()),
+            ..WorktreeCreation::default()
+        })
+    }
+
+    fn answer_worktree_creation(
+        &self,
+        client: &Arc<WsClient>,
+        request_id: Option<String>,
+        made: WorktreeCreation,
+    ) {
+        let result = CreateWorktreeResultMessage {
+            request_id,
+            success: made.error.is_none(),
+            path: Some(made.path),
+            error: made.error,
+            ..CreateWorktreeResultMessage::new()
+        };
+        self.send_to_client(client, &result);
+    }
+
+    fn refuse_worktree_creation(
+        &self,
+        client: &Arc<WsClient>,
+        request_id: &Option<String>,
+        refusal: &Refusal,
+    ) {
+        let result = CreateWorktreeResultMessage {
+            request_id: request_id.clone(),
+            error: Some(refusal.reason().into()),
+            ..CreateWorktreeResultMessage::new()
+        };
+        self.send_to_client(client, &result);
+    }
+
+    async fn answer_create_worktree(self: Arc<Self>, from: From<Self>, m: CreateWorktreeMessage) {
+        let (request_id, branch) = (m.request_id.clone(), m.branch.clone());
+        let (host, main_repo) = (text(&m.host).to_string(), m.main_repo.clone());
+        let made = self.make_worktree(m).await;
+        let path = &made.path;
+        match &made.error {
+            None => {
+                self.record_local_worktree_creator(&host, &main_repo, path, &from.profile)
+                    .await;
+                self.logf(&format!("Create worktree succeeded: {branch} at {path}"));
+            }
+            Some(err) => self.logf(&format!("Create worktree failed for {branch}: {err}")),
+        }
+        self.answer_worktree_creation(&from.client, request_id, made);
+    }
+
+    async fn answer_create_worktree_from_branch(
+        self: Arc<Self>,
+        from: From<Self>,
+        m: CreateWorktreeFromBranchMessage,
+    ) {
+        let (request_id, branch) = (m.request_id.clone(), m.branch.clone());
+        let (host, main_repo) = (text(&m.host).to_string(), m.main_repo.clone());
+        let made = self.make_worktree(m).await;
+        let path = &made.path;
+        match &made.error {
+            None => {
+                self.record_local_worktree_creator(&host, &main_repo, path, &from.profile)
+                    .await;
+                self.logf(&format!(
+                    "Create worktree from branch succeeded: {branch} at {path}"
+                ));
+            }
+            Some(err) => self.logf(&format!(
+                "Create worktree from branch failed for {branch}: {err}"
+            )),
+        }
+        self.answer_worktree_creation(&from.client, request_id, made);
+    }
+
+    async fn serve_create_worktree(
+        self: Arc<Self>,
+        from: SocketCaller,
+        m: CreateWorktreeMessage,
+    ) -> Value {
+        let (host, main_repo) = (text(&m.host).to_string(), m.main_repo.clone());
+        let made = self.make_worktree(m).await;
+        if let Some(err) = made.error {
+            return outcome(Err(err));
+        }
+        self.record_local_worktree_creator(&host, &main_repo, &made.path, &from.profile)
+            .await;
+        outcome(Ok(()))
+    }
+
+    async fn answer_delete_worktree(self: Arc<Self>, from: From<Self>, m: DeleteWorktreeMessage) {
+        let path = m.path.clone();
+        let access = WorktreeAccess::of(self.life.ctx(), &from.profile);
+        let result = self.delete_worktree(m, &access).await;
+        match result.success {
+            true => self.logf(&format!("Delete worktree succeeded: {path}")),
+            false => self.logf(&format!(
+                "Delete worktree failed for {path}: {}",
+                text(&result.error)
+            )),
+        }
+        self.send_to_client(&from.client, &result);
+        self.publish_fact(WORKTREE_SESSIONS_REMOVED, &path).await;
+    }
+
+    fn refuse_delete_worktree(
+        &self,
+        client: &Arc<WsClient>,
+        m: &DeleteWorktreeMessage,
+        refusal: &Refusal,
+    ) {
+        let result = DeleteWorktreeResultMessage {
+            request_id: m.request_id.clone(),
+            path: m.path.clone(),
+            reason_kind: Some(DeleteFailure::Kept.as_str().into()),
+            error: Some(refusal.reason().into()),
+            ..DeleteWorktreeResultMessage::new()
+        };
+        self.send_to_client(client, &result);
+    }
+
+    async fn serve_delete_worktree(
+        self: Arc<Self>,
+        from: SocketCaller,
+        m: DeleteWorktreeMessage,
+    ) -> Response {
+        let named = text(&m.profile);
+        let profile = self.socket_worktree_profile(&from, Some(named)).await;
+        let profile = match profile {
+            Err(err) if m.save_changes.is_some() || !named.is_empty() => {
+                return Response {
+                    error: Some(err.to_string()),
+                    ..Response::default()
+                };
+            }
+            profile => profile.unwrap_or_default(),
+        };
+        let access = WorktreeAccess::of(self.life.ctx(), &profile);
+        let result = self.delete_worktree(m, &access).await;
+        Response {
+            ok: result.success,
+            error: result.error.clone(),
+            delete_worktree_result: Some(result),
+            ..Response::default()
+        }
+    }
+
     pub async fn resolve_worktree_repository(&self, ctx: &CancelCtx, repo: &str) -> Result<String> {
         let task = GitTask::interactive(GitTaskKind::WorktreeMutation);
         let main_repo = self.resolve_main_repo(ctx, task, repo).await?;
@@ -562,8 +814,12 @@ impl Daemon {
             ));
             self.publish_fact(WORKTREE_DELETED, path).await;
             drop(lease);
-            self.worktree_removed_here("", path, &[], "").await;
-            return Ok(());
+            let told = self.tell_worktree_removed(ctx, path, None, None).await;
+            return told.map_err(|err| {
+                git_error(err.within(&format!(
+                    "worktree {path} is gone, but closing its sessions failed"
+                )))
+            });
         };
         self.save_and_remove_checkout(protection, &mut wt, opts, lease)
             .await?;
@@ -592,7 +848,7 @@ impl Daemon {
             let why = "it holds work attn saved before, so it is not the launch's to throw away";
             return Err(kept(path, why));
         }
-        let plan = self.prepare_worktree_removal_here("", repo, path, branch);
+        let plan = self.plan_worktree_removal(ctx, wt);
         let plan = plan
             .await
             .map_err(|err| err.within(&format!("worktree {path} was left in place")))?;
@@ -641,6 +897,38 @@ impl Daemon {
         self.finalize_deleted_worktree(ctx, wt, plan.seeds, opts, lease)
             .await?;
         Ok(())
+    }
+
+    /// Asks the home which seeds were worked on in the worktree, before it goes.
+    pub async fn plan_worktree_removal(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        wt: &Worktree,
+    ) -> Result<WorktreeRemovalPlan> {
+        let asked = WorktreeRemovalPrepareMessage {
+            main_repo: wt.main_repo.clone(),
+            path: wt.path.clone(),
+            branch: wt.branch.clone(),
+            ..WorktreeRemovalPrepareMessage::new()
+        };
+        self.call(ctx, asked).await.map_err(error_of)
+    }
+
+    async fn tell_worktree_removed(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        path: &str,
+        seeds: Option<Vec<String>>,
+        note: Option<String>,
+    ) -> Result<()> {
+        let removed = WorktreeRemovedMessage {
+            path: path.into(),
+            seeds,
+            note,
+            ..WorktreeRemovedMessage::new()
+        };
+        let told: std::result::Result<Value, _> = self.call(ctx, removed).await;
+        told.map(|_| ()).map_err(error_of)
     }
 
     /// The home's part before a worktree of the machine `target` goes: which seeds were worked on in it.
@@ -719,7 +1007,7 @@ impl Daemon {
 
     pub async fn finalize_deleted_worktree(
         self: &Arc<Self>,
-        _: &CancelCtx,
+        ctx: &CancelCtx,
         wt: &Worktree,
         seeds: Vec<String>,
         opts: &DeleteOptions,
@@ -732,9 +1020,13 @@ impl Daemon {
         }
         self.queue_native_build_cache_prune().await;
         drop(lease);
-        self.worktree_removed_here("", &wt.path, &seeds, &opts.note(wt))
-            .await;
-        Ok(())
+        let told = self.tell_worktree_removed(ctx, &wt.path, Some(seeds), Some(opts.note(wt)));
+        told.await.map_err(|err| {
+            err.within(&format!(
+                "worktree {} was removed, but closing its sessions and noting its seeds failed",
+                wt.path
+            ))
+        })
     }
 
     pub async fn queue_native_build_cache_prune(&self) {

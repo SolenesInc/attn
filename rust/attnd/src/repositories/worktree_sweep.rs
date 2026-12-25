@@ -8,7 +8,11 @@ use attn_foundation::setting::{
 };
 use attn_git::git::WorktreeState;
 use attn_git::{Error, Result, disk};
-use attn_protocol::{WorktreeCheckout, WorktreeSweepEntry};
+use attn_machine::jobs::{self, HandlerConfig, Job};
+use attn_protocol::{
+    WebSocketEvent, WorktreeCheckout, WorktreeSeedOwners, WorktreeSeedOwnersMessage,
+    WorktreeSweepEntry,
+};
 use attn_rt::bus::Event;
 use attn_rt::golang::{parse_duration, parse_rfc3339, rfc3339_local};
 use attn_rt::{CancelCtx, CtxError, files};
@@ -16,13 +20,14 @@ use attn_store::*;
 use serde::{Deserialize, Serialize};
 
 use super::checkout_coordinator::{CheckoutKey, LeaseKind};
+use super::error_of;
 use super::git_executor::GitLane;
 use super::worktree::DeleteOptions;
 use super::worktree_maintenance::{CLEANUP_PREEMPTED, CleanupProtection, SweepLease};
 use super::worktree_registry::{RepositoryFacts, WORKTREE_DELETED, observe_worktree};
 use super::worktree_saved::{Removal, RemovalFailure};
 use super::worktree_unrecoverable::observing;
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Features, Runs};
 
 pub const SWEEP_KIND: &str = "worktree_sweep";
 pub const WORKTREE_SWEPT: &str = "worktree.swept";
@@ -42,7 +47,46 @@ const STALE_REASON: &str =
 const PINNED_REASON: &str = "kept forever by you";
 
 const DEFAULT_INTERVAL: Duration = Duration::from_secs(60 * 60);
+// Go's own number.
+const TIMEOUT: Duration = Duration::from_mins(30);
 const DAY_SECONDS: i64 = 24 * 60 * 60;
+
+pub fn register(f: &mut Features) {
+    let config = HandlerConfig {
+        timeout: TIMEOUT,
+        ..HandlerConfig::default()
+    };
+    let every = |_: &Daemon| Some(interval());
+    f.cron(
+        SWEEP_KIND,
+        Runs::Everywhere,
+        every,
+        config,
+        |d, ctx, _: Job| async move {
+            let (counts, swept) = d.sweep_worktrees(&ctx).await;
+            swept.map_err(|err| err.to_string())?;
+            jobs::encode(&counts)
+        },
+    );
+    f.projections.on([WORKTREE_SWEPT], |d, event| async move {
+        let envelope: WorktreeSweptPayload = event.decode().unwrap_or_default();
+        let entry = match envelope.entry {
+            Some(entry) => Some(entry),
+            None => d.decode_fact(&event),
+        };
+        let Some(entry) = entry else { return };
+        let profiles = match envelope.profiles {
+            named if named.is_empty() => d.owners_of(&entry.path, &entry.main_repo).await,
+            named => named,
+        };
+        let swept = WebSocketEvent {
+            event: "worktree_swept".into(),
+            sweep_entry: Some(entry),
+            ..WebSocketEvent::default()
+        };
+        d.project_worktree_message(profiles, &swept).await;
+    });
+}
 
 pub fn interval() -> Duration {
     let set = std::env::var("ATTN_WORKTREE_SWEEP_INTERVAL").unwrap_or_default();
@@ -346,7 +390,7 @@ impl Daemon {
             if by_policy {
                 continue;
             }
-            let facts = match self.sweep_context(repo).await {
+            let facts = match self.sweep_context(ctx, repo).await {
                 Ok(facts) => facts,
                 Err(err) => {
                     ended(ctx)?;
@@ -446,7 +490,7 @@ impl Daemon {
         let Some(mut wt) = self.store.worktree(path).await else {
             return Ok(());
         };
-        let current = match self.sweep_context(repo).await {
+        let current = match self.sweep_context(ctx, repo).await {
             Ok(current) => current,
             Err(err) => {
                 ended(ctx)?;
@@ -495,7 +539,7 @@ impl Daemon {
             .acquire_exclusive(ctx, key, LeaseKind::Removing)
             .await?;
         self.final_git_check(ctx, candidate).await?;
-        self.final_protection_check(candidate).await?;
+        self.final_protection_check(ctx, candidate).await?;
         self.require_restored_checkout(wt).await?;
         self.save_and_remove_checkout(&protection, wt, removal, claimed)
             .await
@@ -559,9 +603,13 @@ impl Daemon {
         }
     }
 
-    async fn final_protection_check(&self, candidate: &Candidate<'_>) -> Result<()> {
+    async fn final_protection_check(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        candidate: &Candidate<'_>,
+    ) -> Result<()> {
         let (repo, path) = (candidate.repo, &candidate.state.path);
-        let seed_owned = self.seed_owned_worktrees(repo).await?;
+        let seed_owned = self.seed_owned_worktrees(ctx, repo).await?;
         let wt = self.store.worktree(path).await;
         let live = self.live_sessions_by_worktree(repo).await;
         let free = wt.is_some_and(|wt| !wt.pinned())
@@ -573,15 +621,19 @@ impl Daemon {
         }
     }
 
-    async fn sweep_context(&self, repo: &str) -> Result<SweepContext> {
+    async fn sweep_context(self: &Arc<Self>, ctx: &CancelCtx, repo: &str) -> Result<SweepContext> {
         Ok(SweepContext {
-            seed_owned: self.seed_owned_worktrees(repo).await?,
+            seed_owned: self.seed_owned_worktrees(ctx, repo).await?,
             live_sessions: self.live_sessions_by_worktree(repo).await,
             integration: self.stored_integration_branch(repo).await,
         })
     }
 
-    async fn seed_owned_worktrees(&self, repo: &str) -> Result<HashSet<String>> {
+    async fn seed_owned_worktrees(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        repo: &str,
+    ) -> Result<HashSet<String>> {
         let rows = self.store.worktrees_of_repo(repo).await;
         if rows.is_empty() {
             return Ok(HashSet::new());
@@ -590,9 +642,14 @@ impl Daemon {
             branch: row.branch,
             path: row.path,
         });
-        let checkouts: Vec<_> = checkouts.collect();
-        let owners = self.worktree_seed_owners_here("", repo, &checkouts).await;
-        let owners = owners.map_err(|err| err.within("reading the home's Garden"))?;
+        let asked = WorktreeSeedOwnersMessage {
+            main_repo: repo.into(),
+            worktrees: checkouts.collect(),
+            ..WorktreeSeedOwnersMessage::new()
+        };
+        let owners = self.call(ctx, asked).await;
+        let owners: WorktreeSeedOwners =
+            owners.map_err(|err| error_of(err).within("reading the home's Garden"))?;
         Ok(owners.owned_paths.into_iter().collect())
     }
 

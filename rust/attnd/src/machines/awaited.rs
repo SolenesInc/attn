@@ -22,6 +22,11 @@ impl Daemon {
         Err(format!("{host} is unreachable; this needs it now").into())
     }
 
+    /// The id of the machine that asked for a part over its bridge, or "" for this one. None is ever open yet.
+    pub fn origin_host(&self, _: &CancelCtx) -> String {
+        String::new()
+    }
+
     /// Has the home answer a socket command that belongs there.
     pub async fn forward(&self, _: &str, _: &[u8], _: &mut socket::Conn) -> Result<(), PartError> {
         self.home_conn().await.map(|_| ())

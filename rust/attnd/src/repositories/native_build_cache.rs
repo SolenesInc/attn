@@ -1,15 +1,59 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use attn_foundation::toolhome;
 use attn_git::disk;
-use attn_rt::CancelCtx;
-use attn_rt::files::Fs;
+use attn_machine::jobs::{self, HandlerConfig, Job};
+use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
+use attn_rt::{CancelCtx, pausepoint};
+use serde_json::json;
+
+use super::worktree_sweep::interval;
+use crate::daemon::{Daemon, Features, Runs};
+use crate::pausepoints::NATIVE_BUILD_CACHE_PRUNED;
 
 pub const PRUNE_KIND: &str = "native_build_cache_prune";
 
+// Go's own number.
+const TIMEOUT: Duration = Duration::from_mins(30);
 /// The cache that every checkout shares.
 const WORKSPACE: &str = "native";
+
+pub fn register(f: &mut Features) {
+    let config = HandlerConfig {
+        timeout: TIMEOUT,
+        ..HandlerConfig::default()
+    };
+    let every = |_: &Daemon| Some(interval());
+    f.cron(
+        PRUNE_KIND,
+        Runs::Everywhere,
+        every,
+        config,
+        |d, ctx, _: Job| async move {
+            let root = root()?;
+            let (pruning, until) = (d.clone(), ctx.clone());
+            let removed = files::outside(move |fs| {
+                let logf = |line: &str| pruning.logf(line);
+                prune_caches_of_gone_checkouts(fs, &until, root.as_ref(), "/".as_ref(), &logf)
+            });
+            let removed = removed.await;
+            for cache in &removed {
+                d.logf(&format!(
+                    "native build cache: removed {}; its checkout is gone",
+                    cache.display()
+                ));
+            }
+            let ended = ctx.err().map(|err| err.to_string());
+            pausepoint::done(NATIVE_BUILD_CACHE_PRUNED, ended.as_deref()).await;
+            match ended {
+                Some(err) => Err(err.into()),
+                None => jobs::encode(&json!({"removed": removed.len()})),
+            }
+        },
+    );
+}
 
 pub fn root() -> Result<String, String> {
     Ok(filepath::join(&[

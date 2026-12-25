@@ -23,7 +23,7 @@ use super::worktree_recovery::WorktreeAccess;
 use super::worktree_removal_preview::{Volumes, local_processes, unfinished_changes_overflow};
 use super::worktree_surface::normalized;
 use super::worktree_unrecoverable::observing;
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Features, Step};
 use crate::pausepoints::{
     SAVED_CHECKOUT_BEGUN, SAVED_CHECKOUT_PUTTING_BACK, SAVED_CHECKOUT_RECORDED,
     SAVED_CHECKOUT_RELEASED, SAVED_CHECKOUT_REMOVED, SAVED_CHECKOUT_RESTORED,
@@ -31,6 +31,19 @@ use crate::pausepoints::{
 };
 
 const REF_PREFIX: &str = "refs/attn/worktrees/";
+
+pub fn register(f: &mut Features) {
+    f.step(Step::ClaimLeftoverSaves, |d, _| async move {
+        let rows = d.claim_leftover_saves().await;
+        *d.repositories.leftover_saves.lock() = rows;
+        Ok(())
+    });
+    f.step(Step::SettleLeftoverSaves, |d, _| async move {
+        let rows = std::mem::take(&mut *d.repositories.leftover_saves.lock());
+        d.settle_leftover_saves(rows).await;
+        Ok(())
+    });
+}
 
 /// A checkout that stays, because removing it could lose work or disturb someone.
 #[derive(Debug, Clone)]
@@ -301,12 +314,12 @@ impl Daemon {
             return Err(kept(path, why));
         }
         let plan = self
-            .prepare_worktree_removal_here("", &wt.main_repo, path, &wt.branch)
+            .plan_worktree_removal(ctx, wt)
             .await
             .map_err(|err| err.within(&format!("worktree {path} was left in place")))?;
         self.clear_worktree_of_processes(ctx, path, opts.close_sessions, &lease)
             .await?;
-        let access = WorktreeAccess::of(&opts.requester);
+        let access = WorktreeAccess::of(ctx, &opts.requester);
         let owner = access.owner(self, path).await.map_err(|err| {
             err.within(&format!(
                 "kept {path}: reading which profiles worked in it failed"
@@ -428,7 +441,7 @@ impl Daemon {
                 .map_err(|err| err.within(&format!("dropping missing worktree {path} failed")))?;
         }
         let plan = self
-            .prepare_worktree_removal_here("", repo, path, &wt.branch)
+            .plan_worktree_removal(ctx, wt)
             .await
             .map_err(|err| err.within(&format!("dropping missing worktree {path}")))?;
         self.finalize_deleted_worktree(ctx, wt, plan.seeds, opts, lease)
@@ -719,7 +732,7 @@ impl Daemon {
         self.repositories
             .checkouts
             .leftover_settled(&row.generation);
-        let plan = self.prepare_worktree_removal_here("", &wt.main_repo, path, &wt.branch);
+        let plan = self.plan_worktree_removal(ctx, wt);
         let plan = plan.await.unwrap_or_else(|err| {
             self.logf(&format!(
                 "worktree {path}: finishing its removal without noting its seeds: {err}"

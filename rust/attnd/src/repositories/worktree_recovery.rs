@@ -1,14 +1,26 @@
 //! Which profile may see and touch a worktree, and what a person does with the saved ones.
 
+use std::sync::Arc;
+
+use attn_foundation::command::{HandlerError, refuse};
 use attn_git::checkout::Verdict;
 use attn_git::git::{ChangedFile, ChangedWork, SavedLoss};
 use attn_git::{Error, Result};
+use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
+use attn_protocol::{
+    Response, WorktreeDiscardMessage, WorktreeDiscardResultEvent, WorktreeRestoreMessage,
+    WorktreeRestoreResultEvent,
+};
 use attn_protocol::{
     SavedWorktree, WorktreeDiscardResult, WorktreeLostCommit, WorktreeRecovery,
     WorktreeRestoreResult, WorktreeSavedLoss, WorktreeUnsavedFile, WorktreeUnsavedPreview,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::{rfc3339, zero_time};
+use attn_rt::receive::{
+    Beside, From, Recovery, Refusal as Denial, Rules, Scope, SocketCaller, within_profile,
+};
+use attn_rt::socket::Conn;
 use attn_store::{SAVED_CHECKOUT_RESTORING, SAVED_CHECKOUT_SAVING, SavedCheckout};
 use tokio::sync::OnceCell;
 
@@ -16,18 +28,21 @@ use super::checkout_coordinator::{
     CheckoutKey, LeaseKind, canonical, checkout_mutation, path_at_or_below,
 };
 use super::git_executor::{GitLane, GitTask, GitTaskKind};
+use super::outcome;
 use super::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use super::worktree_saved::{REOPEN, SavedReturn, in_git};
 use super::worktree_surface::normalized;
 use super::worktree_unrecoverable::observing;
-use crate::daemon::Daemon;
+use crate::daemon::websocket::WsClient;
+use crate::daemon::{Daemon, Features};
 
+const UNAUTHORIZED: &str = "unauthorized";
 /// How many files or commits a preview names before it counts the rest.
 const PREVIEW_ITEMS: usize = 200;
 
 /// What a profile may see and touch. It reads once which profiles worked where.
-#[derive(Default)]
 pub struct WorktreeAccess {
+    ctx: CancelCtx,
     /// "" when nobody is named.
     pub profile: String,
     worked: OnceCell<Result<Vec<WorkedDirectory>>>,
@@ -39,16 +54,17 @@ struct WorkedDirectory {
 }
 
 impl WorktreeAccess {
-    pub fn of(profile: &str) -> WorktreeAccess {
+    pub fn of(ctx: &CancelCtx, profile: &str) -> WorktreeAccess {
         WorktreeAccess {
+            ctx: ctx.clone(),
             profile: profile.into(),
-            ..WorktreeAccess::default()
+            worked: OnceCell::new(),
         }
     }
 
-    async fn worked(&self, d: &Daemon) -> Result<&[WorkedDirectory]> {
+    async fn worked(&self, d: &Arc<Daemon>) -> Result<&[WorkedDirectory]> {
         let read = async {
-            let work = d.work_on_this_machine().await.inspect_err(|err| {
+            let work = d.work_on_this_machine(&self.ctx).await.inspect_err(|err| {
                 d.logf(&format!(
                     "worktree access: reading which profiles worked where failed: {err}"
                 ));
@@ -71,7 +87,7 @@ impl WorktreeAccess {
     }
 
     /// Whether its sessions worked in the worktree, or nobody's did.
-    pub async fn allows(&self, d: &Daemon, host: &str, path: &str) -> bool {
+    pub async fn allows(&self, d: &Arc<Daemon>, host: &str, path: &str) -> bool {
         if self.profile.is_empty() || !d.is_here(host) {
             return false;
         }
@@ -86,14 +102,14 @@ impl WorktreeAccess {
         inside.peek().is_none() || inside.any(|used| used.profile == self.profile)
     }
 
-    pub async fn owns(&self, d: &Daemon, row: &SavedCheckout) -> bool {
+    pub async fn owns(&self, d: &Arc<Daemon>, row: &SavedCheckout) -> bool {
         match row.owner.as_str() {
             "" => self.allows(d, "", &row.path).await,
             owner => owner == self.profile,
         }
     }
 
-    pub async fn allows_sweep_path(&self, d: &Daemon, path: &str) -> bool {
+    pub async fn allows_sweep_path(&self, d: &Arc<Daemon>, path: &str) -> bool {
         if self.profile.is_empty() {
             return true;
         }
@@ -110,7 +126,7 @@ impl WorktreeAccess {
 
     /// Whose the save of the worktree is: the asker's if they worked in it or nobody did, else the one who did, and ""
     /// when several others did.
-    pub async fn owner(&self, d: &Daemon, path: &str) -> Result<String> {
+    pub async fn owner(&self, d: &Arc<Daemon>, path: &str) -> Result<String> {
         let root = normalized(path).await;
         let mut workers: Vec<&str> = Vec::new();
         for used in self.worked(d).await? {
@@ -124,6 +140,66 @@ impl WorktreeAccess {
             [worker] => worker.into(),
             _ => String::new(),
         })
+    }
+}
+
+pub fn register(f: &mut Features) {
+    let c = &mut f.commands;
+    c.app(
+        Daemon::answer_worktree_restore,
+        Beside,
+        of_client_profile(|m: &WorktreeRestoreMessage| m.profile.as_deref()),
+        Recovery::Served,
+        Rules {
+            refuses: Some(Daemon::refuse_worktree_restore),
+            ..Rules::default()
+        },
+    );
+    c.app(
+        Daemon::answer_worktree_discard,
+        Beside,
+        of_client_profile(|m: &WorktreeDiscardMessage| m.profile.as_deref()),
+        Recovery::Served,
+        Rules {
+            refuses: Some(Daemon::refuse_worktree_discard),
+            ..Rules::default()
+        },
+    );
+    c.socket_conn(
+        Daemon::serve_worktree_restore,
+        of_client_profile(|m: &WorktreeRestoreMessage| m.profile.as_deref()),
+        Recovery::Served,
+    );
+    c.socket_conn(
+        Daemon::serve_worktree_discard,
+        of_client_profile(|m: &WorktreeDiscardMessage| m.profile.as_deref()),
+        Recovery::Served,
+    );
+}
+
+/// For a command that may name a profile: only the caller's own.
+pub fn of_client_profile<M: Sync + 'static>(named: fn(&M) -> Option<&str>) -> Scope<Daemon, M> {
+    within_profile(move |d: &Daemon, profile, m: &M| {
+        Box::pin(d.require_client_profile(profile, named(m).unwrap_or_default()))
+    })
+}
+
+/// Runs the work until it ends, and ends its context once the caller hung up.
+pub async fn while_connected<T>(
+    d: &Daemon,
+    conn: &mut Conn,
+    work: impl AsyncFnOnce(CancelCtx) -> T,
+) -> T {
+    let (ctx, connected) = d.life.ctx().with_cancel();
+    let work = work(ctx);
+    tokio::pin!(work);
+    tokio::select! {
+        biased;
+        done = &mut work => done,
+        () = conn.hung_up() => {
+            connected.cancel();
+            work.await
+        }
     }
 }
 
@@ -193,8 +269,171 @@ fn failed(err: impl std::fmt::Display) -> Refusal {
 }
 
 impl Daemon {
-    pub async fn saved_worktrees(
+    /// The profile that a socket command about worktrees speaks for: the caller's own, else the one it names, else the
+    /// only one there is.
+    pub async fn socket_worktree_profile(
         &self,
+        from: &SocketCaller,
+        requested: Option<&str>,
+    ) -> std::result::Result<String, HandlerError> {
+        let requested = requested.unwrap_or_default().trim();
+        let own = self.profile_of_caller(from).await;
+        if own.is_empty() {
+            if self.enrollment_status().is_outpost() && requested.is_empty() {
+                return Ok(String::new());
+            }
+            return Ok(self.requested_profile(requested).await?.id);
+        }
+        if !requested.is_empty() && self.requested_profile(requested).await?.id != own {
+            let message = format!("your session belongs to another profile than {requested}");
+            return Err(refuse(REFUSAL_INVALID_INPUT, message).into());
+        }
+        Ok(own)
+    }
+
+    /// The profile of the calling session, or "".
+    pub async fn profile_of_caller(&self, from: &SocketCaller) -> String {
+        if !from.profile.is_empty() || from.session.is_empty() {
+            return from.profile.clone();
+        }
+        let own = self.store.session_profile_id(&from.session).await;
+        own.unwrap_or_default()
+    }
+
+    async fn answer_worktree_restore(self: Arc<Self>, from: From<Self>, m: WorktreeRestoreMessage) {
+        let ctx = self.life.ctx();
+        let access = WorktreeAccess::of(ctx, &from.profile);
+        let generation = m.generation.unwrap_or_default();
+        let restored = self.restore_worktree(ctx, &access, &m.path, &generation);
+        let result = WorktreeRestoreResultEvent {
+            request_id: m.request_id,
+            worktree_restore_result: restored.await,
+            ..WorktreeRestoreResultEvent::new()
+        };
+        self.send_to_client(&from.client, &result);
+    }
+
+    fn refuse_worktree_restore(
+        &self,
+        client: &Arc<WsClient>,
+        m: &WorktreeRestoreMessage,
+        refusal: &Denial,
+    ) {
+        let refused = WorktreeRestoreResult {
+            path: m.path.clone(),
+            reason_kind: Some(UNAUTHORIZED.into()),
+            error: Some(refusal.reason().into()),
+            ..WorktreeRestoreResult::default()
+        };
+        let result = WorktreeRestoreResultEvent {
+            request_id: m.request_id.clone(),
+            worktree_restore_result: refused,
+            ..WorktreeRestoreResultEvent::new()
+        };
+        self.send_to_client(client, &result);
+    }
+
+    async fn serve_worktree_restore(
+        self: Arc<Self>,
+        from: SocketCaller,
+        m: WorktreeRestoreMessage,
+        mut conn: Conn,
+    ) {
+        let profile = self.socket_worktree_profile(&from, m.profile.as_deref());
+        let profile = match profile.await {
+            Ok(profile) => profile,
+            Err(err) => {
+                let _ = conn.send(&outcome(Err(err.to_string()))).await;
+                return;
+            }
+        };
+        let generation = m.generation.unwrap_or_default();
+        let restored = while_connected(&self, &mut conn, async |ctx| {
+            let access = WorktreeAccess::of(&ctx, &profile);
+            self.restore_worktree(&ctx, &access, &m.path, &generation)
+                .await
+        });
+        let restored = restored.await;
+        let answer = Response {
+            ok: restored.success,
+            error: restored.error.clone(),
+            worktree_restore_result: Some(restored),
+            ..Response::default()
+        };
+        let _ = conn.send(&answer).await;
+    }
+
+    async fn answer_worktree_discard(self: Arc<Self>, from: From<Self>, m: WorktreeDiscardMessage) {
+        let ctx = self.life.ctx();
+        let access = WorktreeAccess::of(ctx, &from.profile);
+        let (generation, confirm) = (
+            m.generation.unwrap_or_default(),
+            m.confirm.unwrap_or_default(),
+        );
+        let discarded = self.discard_saved_worktree(ctx, &access, &m.path, &generation, &confirm);
+        let result = WorktreeDiscardResultEvent {
+            request_id: m.request_id,
+            worktree_discard_result: discarded.await,
+            ..WorktreeDiscardResultEvent::new()
+        };
+        self.send_to_client(&from.client, &result);
+    }
+
+    fn refuse_worktree_discard(
+        &self,
+        client: &Arc<WsClient>,
+        m: &WorktreeDiscardMessage,
+        refusal: &Denial,
+    ) {
+        let refused = WorktreeDiscardResult {
+            path: m.path.clone(),
+            reason_kind: Some(UNAUTHORIZED.into()),
+            error: Some(refusal.reason().into()),
+            ..WorktreeDiscardResult::default()
+        };
+        let result = WorktreeDiscardResultEvent {
+            request_id: m.request_id.clone(),
+            worktree_discard_result: refused,
+            ..WorktreeDiscardResultEvent::new()
+        };
+        self.send_to_client(client, &result);
+    }
+
+    async fn serve_worktree_discard(
+        self: Arc<Self>,
+        from: SocketCaller,
+        m: WorktreeDiscardMessage,
+        mut conn: Conn,
+    ) {
+        let profile = self.socket_worktree_profile(&from, m.profile.as_deref());
+        let profile = match profile.await {
+            Ok(profile) => profile,
+            Err(err) => {
+                let _ = conn.send(&outcome(Err(err.to_string()))).await;
+                return;
+            }
+        };
+        let (generation, confirm) = (
+            m.generation.unwrap_or_default(),
+            m.confirm.unwrap_or_default(),
+        );
+        let discarded = while_connected(&self, &mut conn, async |ctx| {
+            let access = WorktreeAccess::of(&ctx, &profile);
+            self.discard_saved_worktree(&ctx, &access, &m.path, &generation, &confirm)
+                .await
+        });
+        let discarded = discarded.await;
+        let answer = Response {
+            ok: discarded.success,
+            error: discarded.error.clone(),
+            worktree_discard_result: Some(discarded),
+            ..Response::default()
+        };
+        let _ = conn.send(&answer).await;
+    }
+
+    pub async fn saved_worktrees(
+        self: &Arc<Self>,
         main_repo: &str,
         access: &WorktreeAccess,
     ) -> Vec<SavedWorktree> {
@@ -288,7 +527,7 @@ impl Daemon {
     }
 
     pub async fn restore_worktree(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         access: &WorktreeAccess,
         path: &str,
@@ -314,7 +553,7 @@ impl Daemon {
     }
 
     async fn try_restore(
-        &self,
+        self: &Arc<Self>,
         protection: &ForegroundProtection,
         access: &WorktreeAccess,
         path: &str,
@@ -360,7 +599,7 @@ impl Daemon {
         };
         if !access.owns(self, &row).await {
             let why = format!("only the profile that {path} was saved for can restore it");
-            return refused("unauthorized", why);
+            return refused(UNAUTHORIZED, why);
         }
         let ready = self.prepare_restore_path_claimed(path).await;
         match ready.map_err(failed)? {
@@ -409,7 +648,7 @@ impl Daemon {
 
     /// Drops what attn saved of a worktree, once the asker approved that loss by its token.
     pub async fn discard_saved_worktree(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         access: &WorktreeAccess,
         path: &str,
@@ -436,7 +675,7 @@ impl Daemon {
     }
 
     async fn try_discard(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         access: &WorktreeAccess,
         path: &str,
@@ -479,7 +718,7 @@ impl Daemon {
             let why = format!(
                 "only the profile that {path} was saved for can discard what attn saved of it"
             );
-            return refused("unauthorized", why);
+            return refused(UNAUTHORIZED, why);
         }
         if checkouts.holds_leftover(&row.generation) {
             let why = format!(
