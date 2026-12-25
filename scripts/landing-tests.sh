@@ -43,7 +43,7 @@ cargo_suites="$cargo_suite"$'\ncargo rust/attnd-linked\ncargo rust'
 is_cargo_suite() { grep -qxF -- "$1" <<<"$cargo_suites"; }
 cargo_workspace() { if is_cargo_suite "$1" && [ "$1" != "$cargo_suite" ]; then echo "${1#cargo }"; else echo native; fi; }
 if grep -qxF -- "$cargo_suite" <<<"$entries"; then
-  entries="$(awk -v suites="$cargo_suites" 'BEGIN { split(suites, list, "\n"); for (i in list) suite[list[i]] = 1 } $1 != "cargo" || $0 in suite' <<<"$entries")"
+  entries="$(suites="$cargo_suites" awk 'BEGIN { split(ENVIRON["suites"], list, "\n"); for (i in list) suite[list[i]] = 1 } $1 != "cargo" || $0 in suite' <<<"$entries")"
 fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/attn-landing-tests.XXXXXX")"
