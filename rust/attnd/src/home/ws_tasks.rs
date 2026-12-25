@@ -169,7 +169,7 @@ impl Daemon {
                 Ok(jobs) => {
                     let selected = match self.enrollment_status().is_outpost() {
                         true => String::new(),
-                        false => from.client.selected_profile(),
+                        false => from.profile,
                     };
                     let mut tasks = Vec::new();
                     for job in &jobs {

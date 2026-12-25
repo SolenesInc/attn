@@ -75,7 +75,7 @@ impl Daemon {
                 return Derived::default();
             };
             let mut traits = self.session_traits_of(&session).await;
-            if let Some(state) = self.state_at_event(&session.id, event) {
+            if let Some(state) = self.state_at_event(&session.id, event).await {
                 traits.state = state;
             }
             let directory = self.local_directory(&session).await;
@@ -93,8 +93,8 @@ impl Daemon {
         Derived::default()
     }
 
-    /// The state that the event carries, or else the one that the session's monitor has now.
-    fn state_at_event(&self, session: &str, event: &Event) -> Option<String> {
+    /// The state that the event carries, or else the one that the session has now.
+    async fn state_at_event(&self, session: &str, event: &Event) -> Option<String> {
         #[derive(Default, Deserialize)]
         #[serde(default)]
         struct Carried {
@@ -108,7 +108,7 @@ impl Daemon {
         let carried: Carried = serde_json::from_str(&event.payload).unwrap_or_default();
         let state = match carried.snapshot {
             Some(snapshot) => snapshot.state,
-            None => self.session_monitor(session)?.snapshot().state.state,
+            None => self.session_runtime_view(session).await?.state.state,
         };
         Some(state).filter(|state| !state.is_empty())
     }

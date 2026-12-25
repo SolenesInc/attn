@@ -240,8 +240,10 @@ impl Daemon {
             let root = root.clone();
             files::run(move |fs| read_registration(fs, &root)).await?
         };
-        if let Some(registration) = kept {
-            return Ok(registration);
+        match kept {
+            Kept::Token(registration) => return Ok(registration),
+            Kept::Broken(why) => return Err(why.into()),
+            Kept::Nothing => {}
         }
         let registration = ingest.register(ctx).await?;
         let new = registration.clone();
@@ -334,7 +336,10 @@ impl Daemon {
             let root = root.clone();
             files::run(move |fs| read_registration(fs, &root)).await?
         };
-        if let Some(registration) = registration {
+        if let Kept::Broken(why) = &registration {
+            self.logf(&format!("analytics: forgetting an install that attn-ingest cannot be told of, so what it holds of it stays there: {why}"));
+        }
+        if let Kept::Token(registration) = registration {
             let ingest = Ingest {
                 url: config::analytics_ingest_url(),
             };
@@ -388,19 +393,27 @@ fn record_of(row: &AnalyticsRow) -> Result<Record, String> {
     serde_json::from_str(&row.record).map_err(|err| format!("outbox row {}: {err}", row.id))
 }
 
-fn read_registration(fs: &Fs, root: &str) -> Result<Option<Registration>, String> {
+/// What the token file says of this install.
+enum Kept {
+    Nothing,
+    Token(Registration),
+    /// The file is there and holds no token, for the reason given.
+    Broken(String),
+}
+
+fn read_registration(fs: &Fs, root: &str) -> Result<Kept, String> {
     let path = filepath::join(&[root, TOKEN_FILE]);
     let kept = match fs.read(&path) {
         Ok(kept) => kept,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Kept::Nothing),
         Err(err) => return Err(PathError::new("open", &path, err).to_string()),
     };
-    match serde_json::from_slice::<Registration>(&kept) {
-        Ok(registration) if !registration.token.is_empty() => Ok(Some(registration)),
-        _ => Err(format!(
+    Ok(match serde_json::from_slice::<Registration>(&kept) {
+        Ok(registration) if !registration.token.is_empty() => Kept::Token(registration),
+        _ => Kept::Broken(format!(
             "{path} holds no install token; Forget this install on Settings › Analytics to start a new one"
         )),
-    }
+    })
 }
 
 fn write_registration(fs: &Fs, root: &str, registration: &Registration) -> Result<(), String> {

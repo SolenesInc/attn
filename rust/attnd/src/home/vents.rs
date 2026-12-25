@@ -254,8 +254,9 @@ impl Daemon {
     }
 
     async fn handle_set_vent_send(self: Arc<Self>, from: From<Self>, m: SetVentSendMessage) {
-        let profile = from.client.selected_profile();
-        let done = self.set_vent_send(m.vent_id.trim(), m.send, &profile).await;
+        let done = self
+            .set_vent_send(m.vent_id.trim(), m.send, &from.profile)
+            .await;
         let result = SetVentSendResultMessage {
             request_id: m.request_id,
             vent_id: m.vent_id,
@@ -281,9 +282,8 @@ impl Daemon {
     }
 
     async fn handle_set_vent_kind(self: Arc<Self>, from: From<Self>, m: SetVentKindMessage) {
-        let profile = from.client.selected_profile();
         let done = self
-            .set_vent_kind(m.vent_id.trim(), &m.kind, &profile)
+            .set_vent_kind(m.vent_id.trim(), &m.kind, &from.profile)
             .await;
         let result = SetVentKindResultMessage {
             request_id: m.request_id,
@@ -379,7 +379,7 @@ impl Daemon {
             session_id: session_id.into(),
             kind: kind.into(),
             text: text.into(),
-            turn: self.vent_turn(session_id),
+            turn: self.vent_turn(session_id).await,
             context: self.vent_context(&session, launch.experimental).await,
             created_at: Some(self.clock.wall()),
             ..Vent::default()
@@ -397,12 +397,12 @@ impl Daemon {
     }
 
     /// The turn that a session is in: when this daemon started, and the number of the session's run under it.
-    fn vent_turn(&self, session: &str) -> String {
+    async fn vent_turn(&self, session: &str) -> String {
         let started = self.run.get();
         let started = started.and_then(|run| parse_rfc3339(&run.this.started_at));
         let started = started.and_then(|at| at.duration_since(UNIX_EPOCH).ok());
-        let run = self.session_monitor(session);
-        let run = run.map(|monitor| monitor.snapshot().run);
+        let run = self.session_runtime_view(session).await;
+        let run = run.map(|view| view.run);
         format!(
             "{}:{}",
             started.unwrap_or_default().as_nanos(),
@@ -454,9 +454,8 @@ impl Daemon {
         from: From<Self>,
         m: SetVentDismissedMessage,
     ) {
-        let profile = from.client.selected_profile();
         let done = self
-            .set_vent_dismissed(m.vent_id.trim(), m.dismissed, &profile)
+            .set_vent_dismissed(m.vent_id.trim(), m.dismissed, &from.profile)
             .await;
         let result = SetVentDismissedResultMessage {
             request_id: m.request_id,
@@ -498,14 +497,13 @@ impl Daemon {
     }
 
     async fn handle_plant_vent_seed(self: Arc<Self>, from: From<Self>, m: PlantVentSeedMessage) {
-        let profile = from.client.selected_profile();
         let id = m.vent_id.trim();
         let mut result = PlantVentSeedResultMessage {
             request_id: m.request_id,
             vent_id: m.vent_id.clone(),
             ..PlantVentSeedResultMessage::new()
         };
-        match self.plant_vent_seed(id, &profile).await {
+        match self.plant_vent_seed(id, &from.profile).await {
             Ok(seed) => {
                 result.success = true;
                 result.seed = Some(seed);
@@ -561,8 +559,9 @@ impl Daemon {
         from: From<Self>,
         m: UnplantVentSeedMessage,
     ) {
-        let profile = from.client.selected_profile();
-        let done = self.unplant_vent_seed(m.vent_id.trim(), &profile).await;
+        let done = self
+            .unplant_vent_seed(m.vent_id.trim(), &from.profile)
+            .await;
         let result = UnplantVentSeedResultMessage {
             request_id: m.request_id,
             vent_id: m.vent_id,
