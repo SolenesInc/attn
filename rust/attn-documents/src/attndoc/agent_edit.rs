@@ -255,10 +255,22 @@ pub fn plan_str_replace(
     let (mut plain, mut inline) = (Vec::new(), Vec::new());
     let plain_count = find_passage(&doc.blocks, old, &Block::plain_text, &mut plain);
     let inline_count = find_passage(&doc.blocks, old, &export_inline, &mut inline);
-    let within_block = !new.contains("\n\n");
+    let starts_block = |found: &InlineMatch| {
+        if is_verbatim(&found.block.t) || found.block.t == "td" || !new.contains('\n') {
+            return false;
+        }
+        let before = found.markdown[..found.at].replace('\n', " ");
+        let after = found.markdown[found.at + old.len()..].replace('\n', " ");
+        !is_one_paragraph(&format!("{before}{new}{after}"))
+    };
 
     if let (1, Some(found)) = (plain_count, plain.first())
-        && within_block
+        && starts_block(found)
+    {
+        return plan_blocks_in_passage(doc, found, old, new, guard);
+    }
+
+    if let (1, Some(found)) = (plain_count, plain.first())
         && (is_verbatim(&found.block.t) || !contains_inline_markdown(new))
     {
         let whole = found.at == 0 && old.len() == found.markdown.len();
@@ -274,8 +286,13 @@ pub fn plan_str_replace(
     }
 
     if let (1, Some(found)) = (inline_count, inline.first())
-        && within_block
+        && !starts_block(found)
     {
+        let new = &if found.block.t == "td" {
+            new.replace('\n', "<br>")
+        } else {
+            new.to_owned()
+        };
         let mut updated = found.markdown.clone();
         updated.replace_range(found.at..found.at + old.len(), new);
         if !guard.allow_delete && is_rich_block(&found.block.t) && updated.trim().is_empty() {
@@ -303,6 +320,58 @@ pub fn plan_str_replace(
         1 => plan_body_diff(doc, &segments, &body, &body.replacen(old, new, 1), guard),
         _ => Err(EditError::PassageNotUnique),
     }
+}
+
+const PASSAGE_MARK: &str = "\0";
+
+fn plan_blocks_in_passage(
+    doc: &Doc,
+    found: &InlineMatch,
+    old: &str,
+    new: &str,
+    guard: Guard,
+) -> Result<Vec<BlockOp>, EditError> {
+    let same: usize = old
+        .chars()
+        .zip(new.chars())
+        .take_while(|(a, b)| a == b)
+        .map(|(a, _)| a.len_utf8())
+        .sum();
+    let block = Block {
+        c: mark_passage(&found.block.c, found.at + same, found.at + old.len()),
+        ..found.block.clone()
+    };
+    let (marked, _) = apply_ops(doc, &[replace_op(block)])?;
+    let marked = join_segments(&top_level_segments(&marked.blocks));
+    let (before, after) = marked
+        .split_once(PASSAGE_MARK)
+        .ok_or(EditError::PassageNotFound)?;
+    let segments = top_level_segments(&doc.blocks);
+    let body = join_segments(&segments);
+    let new_body = format!("{before}{}{after}", &new[same..]);
+    plan_body_diff(doc, &segments, &body, &new_body, guard)
+}
+
+fn mark_passage(runs: &[Run], start: usize, end: usize) -> Vec<Run> {
+    let (mut before, mut after) = (Vec::new(), Vec::new());
+    let mut pos = 0;
+    let part = |run: &Run, text: &str| Run {
+        text: text.to_owned(),
+        marks: run.marks.clone(),
+    };
+    for run in runs {
+        let len = run.text.len();
+        if pos < start {
+            before.push(part(run, &run.text[..len.min(start - pos)]));
+        }
+        if pos + len > end {
+            after.push(part(run, &run.text[end.saturating_sub(pos)..]));
+        }
+        pos += len;
+    }
+    before.extend(plain_run(PASSAGE_MARK.to_owned()));
+    before.extend(after);
+    before
 }
 
 fn plain_run(text: String) -> Vec<Run> {
@@ -501,18 +570,15 @@ fn plan_body_diff(
         {
             return Err(EditError::RichBlockDeleteRefused(kind));
         }
-        for id in collect_ids(old) {
-            used.remove(&id);
-        }
         for (i, block) in new.iter_mut().enumerate() {
             match old.get(i).filter(|old| old.t == block.t) {
-                Some(old) => {
-                    block.id.clone_from(&old.id);
-                    used.insert(block.id.clone());
-                    for (k, kid) in block.kids.iter_mut().enumerate() {
-                        ensure_fresh_ids(kid, &mut used, &format!("diff_{r}_{i}_{k}"));
-                    }
-                }
+                Some(old) => keep_unchanged_parts(
+                    old,
+                    &read_back(old),
+                    block,
+                    &mut used,
+                    &format!("diff_{r}_{i}"),
+                ),
                 None => ensure_fresh_ids(block, &mut used, &format!("diff_{r}_{i}")),
             }
         }
@@ -530,6 +596,65 @@ fn plan_body_diff(
         }
     }
     Ok(ops)
+}
+
+fn keep_unchanged_parts(
+    was: &Block,
+    was_read: &Block,
+    now: &mut Block,
+    used: &mut HashSet<String>,
+    seed: &str,
+) {
+    deep(|| {
+        if same_markdown(&(was_read, now)) {
+            now.clone_from(was);
+            return;
+        }
+        now.id.clone_from(&was.id);
+        let was_text = export_prose_runs(&was.c, 0);
+        if was_text == export_prose_runs(&was_read.c, 0) && was_text == export_prose_runs(&now.c, 0)
+        {
+            now.c.clone_from(&was.c);
+        }
+        let aligned = was.t != "table"
+            && was
+                .kids
+                .iter()
+                .map(|kid| &kid.t)
+                .eq(was_read.kids.iter().map(|kid| &kid.t));
+        let (was_kids, read_kids) = if aligned {
+            (&was.kids[..], &was_read.kids[..])
+        } else {
+            (&[][..], &[][..])
+        };
+        let last = read_kids
+            .iter()
+            .rev()
+            .zip(now.kids.iter().rev())
+            .take_while(same_markdown)
+            .count();
+        let (was_end, now_end) = (was_kids.len() - last, now.kids.len() - last);
+        now.kids[now_end..].clone_from_slice(&was_kids[was_end..]);
+        for i in 0..now_end {
+            let kid = &mut now.kids[i];
+            let kid_seed = format!("{seed}_{i}");
+            match was_kids[..was_end].get(i).filter(|was| was.t == kid.t) {
+                Some(was) => keep_unchanged_parts(was, &read_kids[i], kid, used, &kid_seed),
+                None => ensure_fresh_ids(kid, used, &kid_seed),
+            }
+        }
+    })
+}
+
+fn read_back(block: &Block) -> Block {
+    match <[Block; 1]>::try_from(import_blocks(&export_block(block, 0))) {
+        Ok([read]) if read.t == block.t => read,
+        _ => Block::new("", block.t.clone()),
+    }
+}
+
+fn same_markdown((a, b): &(&Block, &Block)) -> bool {
+    a.t == b.t && export_block(a, 0) == export_block(b, 0)
 }
 
 /// One op of a patch that an agent wrote. Its offsets may be negative, which the edit refuses.
@@ -858,15 +983,37 @@ fn replace_markdown_span(block: &Block, start: usize, end: usize, new: &str) -> 
         return block.c.clone();
     };
     let mut markdown: String = groups.iter().map(|group| group.markdown.as_str()).collect();
-    markdown.replace_range(start - first.start..end - first.start, new);
+    let keep_breaks = |text: &str| text.replace("\\\n", "<br>");
+    markdown = [
+        &keep_breaks(&markdown[..start - first.start]),
+        new,
+        &keep_breaks(&markdown[end - first.start..]),
+    ]
+    .concat();
     let mut runs = block.c[..first.runs.start].to_vec();
     runs.extend(parse_inline_runs(&markdown));
     runs.extend_from_slice(&block.c[last.runs.end..]);
     coalesce_runs(runs)
 }
 
+const SENTINEL: &str = "ATTNDOCINLINE";
+
+fn is_one_paragraph(text: &str) -> bool {
+    if text.contains("\n\n") {
+        return false;
+    }
+    let text = text
+        .split('\n')
+        .map(|line| line.trim_start_matches([' ', '\t']))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let alone = import_blocks(&format!("{SENTINEL}{text}"));
+    let in_numbered_list = import_blocks(&format!("1. {SENTINEL}{text}"));
+    matches!(&alone[..], [block] if block.t == "p")
+        && matches!(&in_numbered_list[..], [list] if matches!(&list.kids[..], [item] if item.kids.is_empty()))
+}
+
 fn parse_inline_runs(markdown: &str) -> Vec<Run> {
-    const SENTINEL: &str = "ATTNDOCINLINE";
     if markdown.is_empty() {
         return Vec::new();
     }
@@ -887,6 +1034,9 @@ fn parse_inline_runs(markdown: &str) -> Vec<Run> {
         run.text = tolerant_text(&run.text.as_bytes()[cut..]).into_owned();
         left -= cut;
     }
+    runs.extend(plain_run(
+        " ".repeat(markdown.len() - markdown.trim_end_matches(' ').len()),
+    ));
     coalesce_runs(runs)
 }
 

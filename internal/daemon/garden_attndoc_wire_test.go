@@ -809,13 +809,18 @@ func TestPassageEditPutsANewListItemAfterTheItemItEdits(t *testing.T) {
   {"id":"list","t":"ul","kids":[
     {"id":"d42","t":"li","c":[["D42. One seam.",[["color","red"]]]]},
     {"id":"d43","t":"li","c":["D43. Read ",["seed_edit",[["code"]]]," first. It holds."]},
-    {"id":"d45","t":"li","c":[["D45. Time it.",[["color","blue"]]]]}
+    {"id":"d45","t":"li","c":[["D45. Time it.",[["color","blue"]]]],"kids":[
+      {"id":"times","t":"table","attrs":{"col_order":["c1"],"cols":{"c1":{"w":70}}},"kids":[
+        {"id":"row","t":"tr","attrs":{"header":true},"kids":[{"id":"cell","t":"td","attrs":{"col":"c1"},"c":["Time"]}]}
+      ]},
+      {"id":"note","t":"p","c":["Taken on oma."]}
+    ]}
   ]},
   {"id":"steps","t":"ol","kids":[
     {"id":"s1","t":"li","c":["Build it."]}
   ]}
 ]}`
-	const body = "## Decisions\n\n- D42. One seam.\n- D43. Read `seed_edit` first. It holds.\n- D45. Time it.\n\n1. Build it.\n"
+	const body = "## Decisions\n\n- D42. One seam.\n- D43. Read `seed_edit` first. It holds.\n- D45. Time it.\n  | Time |\n  | --- |\n  Taken on oma.\n\n1. Build it.\n"
 	longItem := "D44. " + strings.Repeat("The `tile` keeps **every** word of this decision. ", 32) + "End."
 
 	for _, tc := range []struct{ name, old, new string }{

@@ -269,10 +269,34 @@ var handwrittenJSON = []string{
 
 const hello = `{"v":1,"blocks":[{"id":"a","t":"p","c":["hello"]}]}`
 
+const colouredList = `{"v":1,"blocks":[{"id":"l","t":"ul","kids":[{"id":"a","t":"li","c":[["One.",[["color","red"]]]]},{"id":"b","t":"li","c":["Read ",["x",[["code"]]]," first. Two."],"kids":[{"id":"n","t":"ol","kids":[{"id":"m","t":"li","c":["Deep."]}]}]},{"id":"c","t":"li","c":[["Three.",[["color","blue"]]]],"kids":[{"id":"p","t":"p","c":["Four."]}]}]}]}`
+
+const lockItem = `{"v":1,"blocks":[{"id":"l","t":"ul","kids":[{"id":"a","t":"li","c":["Run it through it: ",["flock ~/.cache/s-m4nrce-heavy.lock <command>",[["code"]]],". It waits for its turn. If ",["journalctl -k -b",[["code"]]]," shows ",["BUG",[["code"]]],", stop."]}]}]}`
+
+const buriedItem = `{"v":1,"blocks":[{"id":"a","t":"p","c":[["Two",[["code"]]]," or One.\n- Buried."]}]}`
+
 var handwrittenEdits = []editVector{
 	{Kind: "str_replace", Doc: hello, Old: "hello", New: " | *x*\n--- | ---\n# a" + strings.Repeat("é", 8)},
 	{Kind: "apply", Doc: hello, Ops: json.RawMessage(`[{"op":"frob"}]`)},
 	{Kind: "apply", Doc: hello, Ops: json.RawMessage(`[{"op":"insert","block":{"id":"x","t":"quote","kids":[{"id":"y","t":"quote","kids":[{"id":"d","t":"p","c":["inner"]}]},{"id":"d","t":"p","c":["outer"]}]}},{"op":"delete","block_id":"d"}]`)},
+	{Kind: "str_replace", Doc: colouredList, Old: "One.", New: "One.\n- New `code` item."},
+	{Kind: "str_replace", Doc: colouredList, Old: "One.", New: "One.\n- New item."},
+	{Kind: "str_replace", Doc: colouredList, Old: "Read x first. Two.", New: "Read it.\n- New item."},
+	{Kind: "str_replace", Doc: colouredList, Old: "Deep.", New: "Deep.\n   2. Deeper."},
+	{Kind: "str_replace", Doc: colouredList, Old: "Two.", New: "Two,\nand *more*."},
+	{Kind: "str_replace", Doc: colouredList, Old: "Read", New: "Do *read*"},
+	{Kind: "str_replace", Doc: lockItem, Old: "through it: `flock ~/.cache/s-m4nrce-heavy.lock <command>`.", New: "through it: `flock -o ~/.cache/s-m4nrce-heavy.lock <command>`. The `-o` keeps a background process from holding the slot."},
+	{Kind: "str_replace", Doc: colouredList, Old: "One.", New: "One.\n  - Below."},
+	{Kind: "str_replace", Doc: hello, Old: "hello", New: "hello\n==="},
+	{Kind: "whole_doc", Doc: `{"v":1,"blocks":[{"id":"t","t":"table","attrs":{"col_order":["left"],"cols":{"left":{"w":100}}},"kids":[{"id":"r","t":"tr","attrs":{"header":true},"kids":[{"id":"c","t":"td","attrs":{"col":"left"},"c":["Name"]}]}]}]}`, New: "| Name |\n| --- |\n| Ada |\n"},
+	{Kind: "str_replace", Doc: colouredList, Old: "Read x", New: "Read it.\n- New item."},
+	{Kind: "str_replace", Doc: `{"v":1,"blocks":[{"id":"a","t":"p","c":[["It holds.",[["b"]]]," Then stop."]}]}`, Old: "It holds.", New: "It holds.\n- Café."},
+	{Kind: "str_replace", Doc: colouredList, Old: "Four.", New: "Four.\n- `Five`."},
+	{Kind: "str_replace", Doc: buriedItem, Old: "One.", New: "`One`."},
+	{Kind: "str_replace", Doc: buriedItem, Old: "Two", New: "`Two`"},
+	{Kind: "str_replace", Doc: buriedItem, Old: "Buried.", New: "Buried,\nand more."},
+	{Kind: "str_replace", Doc: buriedItem, Old: "One.\n- Bur", New: "One.\n- New.\n- Bur"},
+	{Kind: "str_replace", Doc: `{"v":1,"blocks":[{"id":"t","t":"table","kids":[{"id":"r","t":"tr","kids":[{"id":"c","t":"td","c":["One."]}]}]}]}`, Old: "One.", New: "One.\n- `New`."},
 }
 
 func (m *editMaker) text() string {
