@@ -370,7 +370,7 @@ impl Daemon {
         shown
     }
 
-    async fn phone_terminal_error(&self, conn: &PhoneConn, id: &str, message: &str) {
+    pub async fn phone_terminal_error(&self, conn: &PhoneConn, id: &str, message: &str) {
         self.logf(&format!(
             "Home Gateway: phone {}, terminal {id}: {message}",
             conn.phone.id
