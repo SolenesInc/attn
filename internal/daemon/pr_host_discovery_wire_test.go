@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/github"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -322,6 +323,11 @@ func TestAHostThatCannotBeUsedForNowKeepsItsPullRequestsAndMutes(t *testing.T) {
 			assertMuted(t, queryPRs(t, w.Client(), ""), hostA, hostB)
 		})
 	}
+}
+
+func TestAGitHubHostIsStillAskedAfterAHomeMoveWasRolledBack(t *testing.T) {
+	newTwoHostGitHub(t)
+	daemon.VerifyAGitHubClientOutlivesAHeldHome(t, t.TempDir(), hostA)
 }
 
 func TestSigningOutOfAHostRemovesItsPullRequests(t *testing.T) {

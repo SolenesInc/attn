@@ -213,7 +213,7 @@ impl Daemon {
                     continue;
                 }
             };
-            let registered = self.register_github_client(ctx, &host, &found.api_url, &token);
+            let registered = self.register_github_client(&host, &found.api_url, &token);
             if let Err(err) = registered.await {
                 self.logf(&format!("GitHub client create failed for {host}: {err}"));
                 continue;
@@ -257,7 +257,6 @@ impl Daemon {
 
     async fn register_github_client(
         self: &Arc<Self>,
-        ctx: &CancelCtx,
         host: &str,
         api_url: &str,
         token: &str,
@@ -269,7 +268,7 @@ impl Daemon {
             }
         });
         let clients = &self.repositories.github.clients;
-        let ensured = clients.ensure(ctx, &logf, host, api_url, token);
+        let ensured = clients.ensure(self.life.ctx(), &logf, host, api_url, token);
         ensured.map_err(|err| err.to_string())?;
         if self.role.active() {
             self.remember_github_host(host).await;
@@ -291,8 +290,7 @@ impl Daemon {
         let clients = &self.repositories.github.clients;
         let others = clients.hosts().into_iter().filter(|other| *other != host);
         others.for_each(|other| clients.remove(&other));
-        self.register_github_client(self.life.ctx(), &host, url, &token)
-            .await?;
+        self.register_github_client(&host, url, &token).await?;
         self.logf(&format!("Mock GitHub client registered for {host} ({url})"));
         Ok(())
     }

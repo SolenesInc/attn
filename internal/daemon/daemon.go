@@ -2701,7 +2701,7 @@ func (d *Daemon) discoverGitHubHostsContext(ctx context.Context, cliUsable bool)
 			d.logf("GitHub token fetch failed for %s: %v", hostInfo.Host, err)
 			continue
 		}
-		if err := d.registerGitHubClientContext(ctx, hostInfo.Host, hostInfo.APIURL, token); err != nil {
+		if err := d.registerGitHubClient(hostInfo.Host, hostInfo.APIURL, token); err != nil {
 			d.logf("GitHub client create failed for %s: %v", hostInfo.Host, err)
 			continue
 		}
@@ -2749,11 +2749,7 @@ func (d *Daemon) forgetPRsOfHostsOtherThan(hosts []string) {
 }
 
 func (d *Daemon) registerGitHubClient(host, apiURL, token string) error {
-	return d.registerGitHubClientContext(d.life.Context(), host, apiURL, token)
-}
-
-func (d *Daemon) registerGitHubClientContext(ctx context.Context, host, apiURL, token string) error {
-	if err := d.ghRegistry.Ensure(ctx, d.logf, host, apiURL, token); err != nil {
+	if err := d.ghRegistry.Ensure(d.life.Context(), d.logf, host, apiURL, token); err != nil {
 		return err
 	}
 	if d.home.Active() {

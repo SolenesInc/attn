@@ -889,7 +889,7 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 	d.life.active.Wait()
 }
 
-func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
+func startedHome(t testing.TB, dir string) (*Daemon, func(enrollment.Status)) {
 	t.Helper()
 	st, err := store.NewWithDB(filepath.Join(dir, "home.db"))
 	if err != nil {
@@ -932,6 +932,36 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 			}
 		}
 	}()
+	return d, setEnrollment
+}
+
+func VerifyAGitHubClientOutlivesAHeldHome(t testing.TB, dir, host string) {
+	t.Helper()
+	d, _ := startedHome(t, dir)
+	homeCtx, _ := d.home.Context()
+	if err := d.discoverGitHubHostsContext(homeCtx, true); err != nil {
+		t.Fatalf("find the GitHub hosts: %v", err)
+	}
+	d.home.Hold(d, "move-pacing")
+	d.home.Resume(d)
+	d.life.active.Wait()
+
+	client, ok := d.ghRegistry.Get(host)
+	if !ok {
+		t.Fatalf("no client of %s", host)
+	}
+	const pastTheBurst = 61
+	for asked := range pastTheBurst {
+		if _, err := client.SearchAuthoredPRs(); err != nil {
+			t.Fatalf("request %d to %s after a rolled back home move: %v", asked+1, host, err)
+		}
+	}
+}
+
+func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
+	t.Helper()
+	d, setEnrollment := startedHome(t, dir)
+	st := d.store
 
 	ctx1, ok := d.home.Context()
 	if !ok || ctx1.Err() != nil {
