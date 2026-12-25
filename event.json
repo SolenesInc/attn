@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "River shows readings outside the recorded time and negative durations when scrubbing",
+  "at": "2026-12-25T20:04:17.602Z",
+  "detail": "Trigger: hover over the \"not recorded\" region of a machine started minutes ago; or with two machines of different uptime, scrub back past the newer one's first reading; or scrub past an unreachable machine's last reading.\n\nWhy it matters: Channel::measure clamps outside self.ago instead of returning 0, so \"not recorded\" shows the first reading's CPU, memory and stream names. Recording::water can include one future point (ago < 0) and show that future reading's CPU and agent names, and dry() prints \"-N s ago\".\n\nFix: return 0 from Channel::measure outside the recorded bounds (past the gap after the last reading too), do not return a future-only point from Recording::water (keep \"not recorded\" rather than \"Asking…\" when recording.oldest() is set), and keep dry()'s elapsed time non-negative.\n\nAlso see native/crates/attn-app/src/machines/recording.rs:172 and machines/river.rs:241. Confirmed by the reviewer and a fresh verifier at 11d43e37d; still on origin/main 351e296028.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-ui/src/blocks/river.rs",
+    "line": 105
+  },
+  "culprit": "b970c11bedc18e232d63b8342c48c7f4cc15035f"
+}
