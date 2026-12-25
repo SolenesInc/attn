@@ -1,6 +1,8 @@
 package main_test
 
 import (
+	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,6 +61,26 @@ func TestSSHBridgeDetachesTheOutpostFromItsSessionAndReconnectsThroughTheHomeAge
 	t.Logf("attn daemon ensure kept SSH_AUTH_SOCK=%s for Add and reconnect; _bridge started the outpost daemon without SSH_*; its shell took typing before and after the master's exit", agent)
 }
 
+const tlsHandshakeRecord = "\x16\x03\x03"
+
+// bridgeHello is what a daemon sends first on a bridge. The other end answers it and then waits for more.
+func bridgeHello(t *testing.T) string {
+	t.Helper()
+	self := bridge.Identity{Instance: "default", DaemonID: "d-33333333333333333333333333333333", HomeID: "h-33333333333333333333333333333333", Build: testworld.AttnBuild(t)}
+	near, far := net.Pipe()
+	defer far.Close()
+	go func() {
+		defer near.Close()
+		_, _, _ = bridge.Dial(context.Background(), bridge.DialConfig{Conn: near, Self: self})
+	}()
+	hello := make([]byte, 1<<16)
+	n, err := far.Read(hello)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(hello[:n])
+}
+
 func TestBridgeExitsWhenDaemonClosesWhileStdinStaysOpen(t *testing.T) {
 	t.Parallel()
 	remote := testworld.NewStack(t)
@@ -75,11 +97,11 @@ func TestBridgeExitsWhenDaemonClosesWhileStdinStaysOpen(t *testing.T) {
 		}
 		return remote.Launch(testworld.Invocation{Args: []string{"_bridge"}, Input: input})
 	}
-	if result := launch("neither TLS nor SSH, so the daemon closes after one byte\r\n").Wait(); result.Code != 0 {
+	if result := launch("not TLS, so the daemon closes after one byte\r\n").Wait(); result.Code != 0 {
 		t.Fatalf("bridge did not finish cleanly after the daemon closed with input unread: %+v", result)
 	}
-	process := launch("SSH-2.0-test\r\n")
-	process.AwaitStdout("SSH-2.0-Go")
+	process := launch(bridgeHello(t))
+	process.AwaitStdout(tlsHandshakeRecord)
 	remote.Stop()
 	result := process.Wait()
 	if result.Code != 0 {

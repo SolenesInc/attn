@@ -189,33 +189,14 @@ func TestDaemonBridgeTransportSelectionTable(t *testing.T) {
 		}
 	})
 
-	t.Run("reverse-header-without-transport-uses-ssh", func(t *testing.T) {
-		raw, err := net.Dial("unix", filepath.Join(home.Dir, "reverse-bridge.sock"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := raw.Write([]byte(`{"join":"rev-old","daemon_id":"d-22222222222222222222222222222222"}` + "\n")); err != nil {
-			t.Fatal(err)
-		}
-		observed := &firstReadByteConn{Conn: raw}
-		older := build
-		older.Version = "v0.18.0"
-		err = bridge.ServeConn(context.Background(), observed, bridge.ServerConfig{
-			HostKeyPath: filepath.Join(t.TempDir(), "bridge_host_key"),
-			Self: func() bridge.Identity {
-				return bridge.Identity{Instance: "default", DaemonID: "d-22222222222222222222222222222222", Name: "rev-old", Build: older}
-			},
-		}, func(*bridge.Conn) {})
-		if !observed.seen || observed.first != 'S' {
-			t.Fatalf("home answered reverseHeader without transport using first byte 0x%02x (seen=%v), want 'S'", observed.first, observed.seen)
-		}
-		var refusal *bridge.Refusal
-		if !errors.As(err, &refusal) || refusal.Reason != "build" || refusal.Peer == nil {
-			t.Fatalf("ServeConn = %v, want build refusal carrying home peer identity", err)
+	t.Run("reverse-header-without-transport-lets-no-outpost-in", func(t *testing.T) {
+		_, err := serveOlderReverseOutpost(t, home, build)
+		if err == nil {
+			t.Fatal("the home let an outpost in that speaks the bridge of an older build")
 		}
 	})
 
-	t.Run("bridge-socket-answers-both-0x16-and-S", func(t *testing.T) {
+	t.Run("bridge-socket-answers-0x16", func(t *testing.T) {
 		outpost := testworld.NewStack(t)
 		sshEnv.Use(outpost.World)
 		outpost.Start()
@@ -228,11 +209,32 @@ func TestDaemonBridgeTransportSelectionTable(t *testing.T) {
 			t.Fatalf("Rust dial to bridge.sock: %v", err)
 		}
 		_ = conn.Close()
+	})
+}
 
+// TestADaemonSpeaksSSHWithAnOlderBuild leaves with the SSH transport of internal/bridge. The Rust daemon has none.
+func TestADaemonSpeaksSSHWithAnOlderBuild(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	s.Start()
+	build := testworld.AttnBuild(t)
+
+	t.Run("dials-a-reverse-header-without-transport", func(t *testing.T) {
+		observed, err := serveOlderReverseOutpost(t, s, build)
+		if !observed.seen || observed.first != 'S' {
+			t.Fatalf("home answered reverseHeader without transport using first byte 0x%02x (seen=%v), want 'S'", observed.first, observed.seen)
+		}
+		var refusal *bridge.Refusal
+		if !errors.As(err, &refusal) || refusal.Reason != "build" || refusal.Peer == nil {
+			t.Fatalf("ServeConn = %v, want build refusal carrying home peer identity", err)
+		}
+	})
+
+	t.Run("answers-at-its-bridge-socket", func(t *testing.T) {
 		older := build
 		older.Version = "v0.18.0"
-		_, _, err = bridge.Dial(context.Background(), bridge.DialConfig{
-			Conn: bridgeSocket(t, outpost),
+		_, _, err := bridge.Dial(context.Background(), bridge.DialConfig{
+			Conn: bridgeSocket(t, s),
 			Self: bridge.Identity{Instance: "default", DaemonID: "d-33333333333333333333333333333333", HomeID: "h-33333333333333333333333333333333", Build: older},
 			SSH:  true,
 		})
@@ -241,4 +243,24 @@ func TestDaemonBridgeTransportSelectionTable(t *testing.T) {
 			t.Fatalf("SSH dial from older home to bridge.sock = %v, want build refusal", err)
 		}
 	})
+}
+
+func serveOlderReverseOutpost(t *testing.T, home *testworld.Stack, build bridge.Build) (*firstReadByteConn, error) {
+	t.Helper()
+	raw, err := net.Dial("unix", filepath.Join(home.Dir, "reverse-bridge.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Write([]byte(`{"join":"rev-old","daemon_id":"d-22222222222222222222222222222222"}` + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	observed := &firstReadByteConn{Conn: raw}
+	older := build
+	older.Version = "v0.18.0"
+	return observed, bridge.ServeConn(context.Background(), observed, bridge.ServerConfig{
+		HostKeyPath: filepath.Join(t.TempDir(), "bridge_host_key"),
+		Self: func() bridge.Identity {
+			return bridge.Identity{Instance: "default", DaemonID: "d-22222222222222222222222222222222", Name: "rev-old", Build: older}
+		},
+	}, func(*bridge.Conn) {})
 }
