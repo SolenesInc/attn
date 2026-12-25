@@ -11,7 +11,9 @@ mod play;
 use std::path::{Path, PathBuf};
 
 use play::storm::Storm;
-use play::{Stage, Step, accounts, attnx, daemon, failed_start, left, program, recorded, stops};
+use play::{
+    Stage, Step, accounts, attnx, closing, daemon, failed_start, left, program, recorded, stops,
+};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn daemon() {
@@ -414,6 +416,18 @@ macro_rules! stops_during_a_start {
 }
 
 stops_during_a_start! { claude pi attnx }
+
+macro_rules! launches_during_a_close {
+    ($($harness:ident)*) => {mod launches_during_a_close_of {$(
+        #[tokio::test(flavor = "multi_thread")]
+        async fn $harness() {
+            let harness = stringify!($harness);
+            super::agrees(harness, &format!("closing/{harness}"), super::closing::play).await;
+        }
+    )*}};
+}
+
+launches_during_a_close! { claude pi }
 
 async fn bot_chat(harness: &str, recording: PathBuf) {
     agrees(harness, &format!("bot/{harness}"), async |stage| {

@@ -4,6 +4,7 @@
 
 pub mod accounts;
 pub mod attnx;
+pub mod closing;
 pub mod daemon;
 pub mod failed_start;
 pub mod left;
@@ -141,7 +142,12 @@ pub struct Stage {
     is_orderly: bool,
     /// The play stops this daemon or kills it.
     is_dying: bool,
+    /// What waits at the point where the daemon dies or stops. It would go on if this closed before the daemon is gone,
+    /// as a kill on a Mac takes a moment.
     paused: Option<UnixStream>,
+    /// Keeps the daemon from handling the end of a program until the play lets it.
+    pub holds_ends: bool,
+    held_ends: Vec<UnixStream>,
     /// What the daemon has in its environment beside what each play gives it.
     env: Vec<(&'static str, String)>,
     /// Has the program answer a line by itself, with one message or a list, while an order waits for that.
@@ -565,6 +571,8 @@ impl Stage {
             is_orderly: false,
             is_dying: false,
             paused: None,
+            holds_ends: false,
+            held_ends: Vec::new(),
             env: Vec::new(),
             replies: None,
         }
@@ -658,6 +666,7 @@ impl Stage {
         self.gone = false;
         self.ends = 0;
         self.is_dying = false;
+        self.paused = None;
         self.clock = Some(clock);
         self.nth_clock = nth_clock;
         self.armed.clear();
@@ -855,6 +864,11 @@ impl Stage {
                 _ => {}
             },
             Event::Paused(point, mut conn) => {
+                if self.holds_ends && point == CHAT_AGENT_ENDED {
+                    self.ends += 1;
+                    self.held_ends.push(conn);
+                    return false;
+                }
                 match &point[..] {
                     CHAT_AGENT_ENDED => self.ends += 1,
                     CHAT_AGENT_END_HANDLED => self.ends = self.ends.saturating_sub(1),
@@ -884,6 +898,7 @@ impl Stage {
                 } else {
                     let (child, _) = self.daemon.as_mut().unwrap();
                     child.start_kill().unwrap();
+                    self.paused = Some(conn);
                 }
             }
         }
