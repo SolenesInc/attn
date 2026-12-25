@@ -480,6 +480,9 @@ func (d *Daemon) reviveSession(sessionID protocol.SessionID, cols, rows int) err
 				return err
 			}
 			spawnMsg, policy := buildStoredIntentSpawn(session, intent, start, cols, rows)
+			if owed := d.sessionMonitor(sessionID).OwedInitialPrompt(); owed != "" {
+				spawnMsg.InitialPrompt = protocol.Ptr(owed)
+			}
 			if policy.command != nil {
 				retryCommand = &storedIntentResume{msg: spawnMsg, policy: policy}
 				return nil

@@ -75,6 +75,27 @@ func TestAShellComesBackAtItsSizeWhenItsTerminalHostDies(t *testing.T) {
 	app.AwaitScreen(shell, "back-42")
 }
 
+func TestAnAgentWhoseTerminalHostDiesBeforeItsFirstTurnComesBackWithItsOpeningPrompt(t *testing.T) {
+	t.Parallel()
+	const prompt = "Investigate the retry queue"
+	s := testworld.NewStack(t)
+	s.Start()
+	app := s.TrustedApp()
+	driver := dialDriverAt(t, s.DialUnix, "snipe-plugin")
+	driver.register("snipe", map[string]bool{"initial_prompt": true, "resume": true, "state_reporting": true})
+	awaitDriverAvailable(app, "snipe")
+	session := s.Spawn(app, "snipe", s.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+		m.InitialPrompt = protocol.Ptr(prompt)
+	})
+	first := driver.launched()
+
+	s.KillRuntimeOf(app.Terminal(session))
+
+	if revived := driver.launched(); revived.RunID == first.RunID || revived.InitialPrompt != prompt {
+		t.Fatalf("the agent came back as run %s with opening prompt %q, want a new run with %q", revived.RunID, revived.InitialPrompt, prompt)
+	}
+}
+
 func lostRuntimeAgentAtRest(s *testworld.Stack, app *testworld.Peer, session string) *fakeagent.Run {
 	s.T.Helper()
 	run := s.Launched(session)
