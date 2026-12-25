@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Renamed Go test left stale in scripts/rust-target-tests",
+  "at": "2026-12-25T16:40:03.866Z",
+  "fixesBug": "5565d5eb9b10b413c374e0a826a44f52377f5ea4"
+}
