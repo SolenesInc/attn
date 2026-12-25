@@ -163,7 +163,6 @@ impl Daemon {
         if refresh {
             let kind = Some(scope.kind.as_str()).filter(|kind| !kind.is_empty());
             catalogs.forget(&scope.harness, kind, &scope.profile);
-            catalogs.0.lock().asked.remove(&key);
         }
         let health = a.health(self.life.ctx()).await;
         let binary = stamp(health.executable.clone()).await;
@@ -179,14 +178,19 @@ impl Daemon {
                     let d = self.clone();
                     let (key, asked) = (key.clone(), key);
                     let started = self.life.go("harness model discovery", async move {
-                        let entry = d
+                        let (entry, offered) = d
                             .discover_harness_models(&key, a, health, binary, refresh)
                             .await;
                         {
                             let mut known = d.plugins.models().0.lock();
                             let waits = known.asked.get(&key);
-                            if waits.is_some_and(|waits| waits.same_channel(&answer.subscribe())) {
+                            let current =
+                                waits.is_some_and(|waits| waits.same_channel(&answer.subscribe()));
+                            if current {
                                 known.asked.remove(&key);
+                            }
+                            if current && offered {
+                                known.stored.insert(key, entry.clone());
                             }
                         }
                         answer.send_replace(Some(entry));
@@ -209,6 +213,7 @@ impl Daemon {
         }
     }
 
+    /// Says too whether the harness is one to keep the answer of.
     async fn discover_harness_models(
         self: &Arc<Self>,
         key: &CatalogKey,
@@ -216,10 +221,7 @@ impl Daemon {
         mut health: Health,
         mut binary: String,
         refresh: bool,
-    ) -> Arc<Discovery> {
-        if let Some(stored) = self.plugins.models().0.lock().stored(key, &binary) {
-            return stored;
-        }
+    ) -> (Arc<Discovery>, bool) {
         let catalog = self
             .query_harness_models(&key.scope, a.as_ref(), refresh)
             .await;
@@ -227,12 +229,8 @@ impl Daemon {
             health = a.health(self.life.ctx()).await;
             binary = stamp(health.executable.clone()).await;
         }
-        let entry = Arc::new(Discovery { catalog, binary });
-        if health.installation != Installation::Missing && health.offered {
-            let mut known = self.plugins.models().0.lock();
-            known.stored.insert(key.clone(), entry.clone());
-        }
-        entry
+        let offered = health.installation != Installation::Missing && health.offered;
+        (Arc::new(Discovery { catalog, binary }), offered)
     }
 
     async fn query_harness_models(
@@ -436,7 +434,8 @@ pub fn executable_setting(agent: &str, kind: &str) -> setting::Setting {
 }
 
 impl ModelCatalogs {
-    /// Gives the kinds of which something was forgotten. The machine's own models go with those of any profile.
+    /// Gives the kinds of which something was forgotten. The machine's own models go with those of any profile. A discovery
+    /// that is under way still answers who asked, and is not kept.
     fn forget(&self, harness: &str, kind: Option<&str>, profile: &str) -> HashSet<String> {
         let mut known = self.0.lock();
         let forgotten = |key: &CatalogKey| {
@@ -445,9 +444,8 @@ impl ModelCatalogs {
                 && kind.is_none_or(|kind| of.kind == kind)
                 && (profile.is_empty() || of.profile == profile || of.profile.is_empty())
         };
-        let keys: Vec<CatalogKey> = known
-            .stored
-            .keys()
+        let keys: HashSet<CatalogKey> = (known.stored.keys())
+            .chain(known.asked.keys())
             .filter(|key| forgotten(key))
             .cloned()
             .collect();

@@ -326,6 +326,7 @@ impl Daemon {
         swap: &Arc<SwapHandle>,
         cause: &str,
     ) -> String {
+        self.plugins.supervisor().stop(name).await;
         let swap = swap.clone();
         if let Err(err) = files::run(move |fs| swap.rollback(fs)).await {
             return format!("{cause}; restoring the previous copy failed: {err}");
@@ -341,10 +342,7 @@ impl Daemon {
             Ok(previous) if previous.has_process() => {
                 self.restart_installed_plugin(&previous).await
             }
-            Ok(_) => {
-                self.plugins.supervisor().stop(name).await;
-                Ok(())
-            }
+            Ok(_) => Ok(()),
         };
         self.reconcile_declarative_plugins().await;
         match started {

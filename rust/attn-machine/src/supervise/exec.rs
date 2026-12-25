@@ -13,7 +13,8 @@ use tokio::process::Child;
 use super::{Exit, Process, START_DEADLINE};
 use crate::run::start_error;
 
-/// Starts a command that writes to the log, or nowhere, and reads nothing.
+/// Starts a command that writes to the log, or nowhere, and reads nothing. It leads its own process group, which ends with it,
+/// when it is killed and when it exits on its own.
 pub async fn start_command(
     mut command: Command,
     log: Option<File>,
@@ -26,6 +27,7 @@ pub async fn start_command(
         }
     };
     command.stdin(Stdio::null()).stdout(out).stderr(err);
+    command.process_group(0);
     let name = command.program().to_string_lossy().into_owned();
     let started = process::spawn(START_DEADLINE, command).await;
     let child = started.map_err(|err| start_error(&name, &err))?;
@@ -36,7 +38,7 @@ pub async fn start_command(
     }))
 }
 
-/// The lock is held for one poll or one signal, so a signal never reaches a process id that was collected.
+/// The lock is held for one poll or one signal, so a kill never reaches a group whose leader was collected.
 pub struct ExecProcess {
     child: Arc<Mutex<Child>>,
     pid: i32,
@@ -52,18 +54,22 @@ impl Process for ExecProcess {
     fn wait(&self) -> BoxFuture<Exit> {
         let child = self.child.clone();
         Box::pin(async move {
-            let ended =
-                std::future::poll_fn(|cx| pin!(child.lock().wait()).as_mut().poll(cx)).await;
+            let ended = std::future::poll_fn(|cx| {
+                let mut child = child.lock();
+                pin!(process::reap_group(&mut child)).poll(cx)
+            })
+            .await;
             exit_of(&ended)
         })
     }
 
     fn kill(&self) -> Result<(), String> {
-        let mut child = self.child.lock();
+        let child = self.child.lock();
         if child.id().is_none() {
             return Err("os: process already finished".into());
         }
-        child.start_kill().map_err(|err| os_error(&err))
+        process::kill_group(&child);
+        Ok(())
     }
 }
 
