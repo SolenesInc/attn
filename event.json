@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A closed dispatcher with an ended seed wait counts as awake",
+  "at": "2026-12-25T09:32:20.261Z",
+  "detail": "- Trigger: A dispatcher session D that previously ran `seed wait` on its growing stake S_d (later ended/cleared/woken/expired), then closed while its delegate C (whose stake S_c D still watches) stops quietly or harvests S_c.\n- Why it matters: `end_seed_wait` (`rust/attn-store/src/seed_waits.rs:46-57`) sets `ended = ?` without deleting the row, and `Store::seed_wait` (`rust/attn-store/src/seed_waits.rs:215-224`) queries `WHERE seed_id = ?` with no `ended = ''` filter. When D is closed, `session_of_actor` returns `None`, `tended_stake_of(D)` (`rust/attnd/src/agents/inbox.rs:111-116`) -> `dispatch_crown(D)` -> `store.session_profile_id(D)` (`rust/attn-store/src/profiles/place.rs:449-460`, no `closed_at` filter) resolves S_d while `S_d.tender == Some(D)`, and `facts.rs:559` returns `true` for an ended, stale, or mismatched wait row. Because `garden_seed_watches` persists after close, `result_recipient` (`facts.rs:263-273`) returns `Recipient::Dispatcher` instead of `Recipient::Nobody`, causing `raise` -> `ask_dispatcher` (`actions.rs:110-136, 431-473`) to send a `delegate_check` notice to a closed dispatcher that will not wake (delaying the user's turn by 5 minutes), misleading the supervisor via `facts.result_goes_to`, and letting `rule:delegate_finished` (`rules.rs:165-175`) auto-close a finished delegate (`actions.rs:80-87`, `finished.rs:226-262`).\n- What a fix needs: Replace `self.store.seed_wait(&stake.id).await.ok()?.is_some()` at `facts.rs:559` with `self.open_wait_of(&stake).await.ok().flatten().is_some()` (`rust/attnd/src/garden/wait_moves.rs:161-165`, matching Go's `d.seedWait(stake)` at `internal/daemon/seed_wait.go:676-689`).\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/monitor/attention/facts.rs",
+    "line": 559
+  },
+  "culprit": "1ba9bda3466cc07d098a7ccfed2e3d4d5033485b"
+}
