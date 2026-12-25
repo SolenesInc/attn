@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A block moved out of a parent that is then deleted is lost when the new parent is replaced concurrently",
+  "at": "2026-12-25T17:24:57.739Z",
+  "detail": "Measured by the reviewer and a fresh verifier at 4ad02a7ee0 in Go and Rust; TypeScript has the same logic. Still on origin/main 4e594b75a9 and rust-daemon-train e8e3cd60eb.\n\nTrigger: toggle p1 with kid b2 (\"Keep\") and toggle b1. Side A moves b2 into b1 and deletes the now empty p1. Side B concurrently replaces b1 with a heading. transformMoveIntoReplace (internal/attndoc/ops.go:816-826, rust/attn-markdown/src/attndoc/ops.rs:1627-1670, mobile/core/src/attndoc/ot.ts:949-959) turns Replace(b1) into [Move(b2 -> p1), Replace(b1), Move(b2 -> b1)]. Against Delete(p1) the evacuate branch and then the colliding trailing Move drop both moves, leaving Replace(b1) alone.\n\nWhy it matters: the daemon silently deletes b2 on disk. In the other order the client fails ApplyOps with 'block \"b2\" not found'.\n\nFix: do not evacuate through mv.FromParentID, which a following Delete removes; add golden vectors in both orders in all three copies.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/attndoc/ops.go",
+    "line": 816
+  },
+  "culprit": "ebd1fb02f1473d3072b000e5a9b8dbeee76805c1"
+}
