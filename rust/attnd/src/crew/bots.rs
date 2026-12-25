@@ -147,7 +147,7 @@ impl Daemon {
     }
 
     pub(super) async fn set_bot(
-        &self,
+        self: &Arc<Self>,
         profile: &str,
         named: &str,
         change: ChangedBot,
@@ -200,7 +200,7 @@ impl Daemon {
 
     /// An `only` that is not 0 is the version that must be the newest.
     pub(super) async fn revert_bot(
-        &self,
+        self: &Arc<Self>,
         profile: &str,
         named: &str,
         what: &str,

@@ -3,10 +3,12 @@ use std::time::Duration;
 
 use attn_asks::automation::ScheduleSpec;
 use attn_protocol::{
-    AutomationApplyMessage, AutomationApplyResultMessage, AutomationDefinitionGetMessage,
+    AutomationApplyMessage, AutomationApplyResultMessage, AutomationCleanupMessage,
+    AutomationCleanupResultMessage, AutomationDefinitionGetMessage,
     AutomationDefinitionResultMessage, AutomationDefinitionsGetMessage,
     AutomationDefinitionsResultMessage, AutomationDeleteMessage, AutomationDeleteResultMessage,
-    AutomationRunsGetMessage, AutomationRunsResultMessage, AutomationSchedulePreviewMessage,
+    AutomationRunMessage, AutomationRunResultMessage, AutomationRunsGetMessage,
+    AutomationRunsResultMessage, AutomationSchedulePreviewMessage,
     AutomationSchedulePreviewResultMessage, AutomationSetEnabledMessage,
     AutomationSetEnabledResultMessage, AutomationValidateMessage, AutomationValidateResultMessage,
     SessionID,
@@ -15,6 +17,7 @@ use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, Denied, From, Holds, Recovery, Rules, everyone, within_profile};
 use attn_store::AutomationDefinition;
 
+use super::automations::RunAsked;
 use super::automations_actions::definition_yaml;
 use super::automations_definitions::{AutomationEdit, AutomationRefusal, LaunchDesktopWrite};
 use crate::daemon::{Daemon, Features};
@@ -81,6 +84,34 @@ pub fn register(f: &mut Features) {
         }),
         Recovery::Served,
         refused_with!(AutomationDeleteResultMessage),
+    );
+    f.commands.app(
+        Daemon::automation_cleanup_app,
+        Beside,
+        within_profile(|d: &Daemon, selected, m: &AutomationCleanupMessage| {
+            let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+            Box::pin(d.require_automation_asked(selected, profile, session, m.definition_id))
+        }),
+        Recovery::Served,
+        refused_with!(AutomationCleanupResultMessage),
+    );
+    f.commands.app(
+        Daemon::automation_run_app,
+        Beside,
+        within_profile(|d: &Daemon, selected, m: &AutomationRunMessage| {
+            let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+            Box::pin(d.require_automation_asked(selected, profile, session, m.definition_id))
+        }),
+        Recovery::Served,
+        Rules {
+            refuses: Some(|d: &Daemon, client, m, refusal| {
+                let mut answer = AutomationRunResultMessage::new();
+                answer.request_id = Some(m.request_id.clone());
+                answer.error = Some(refusal.reason().into());
+                d.send_to_client(client, &answer);
+            }),
+            ..Rules::default()
+        },
     );
     f.commands.app(
         Daemon::automation_definitions_get,
@@ -307,6 +338,57 @@ impl Daemon {
             Ok(definition) => {
                 answer.success = true;
                 answer.definition = Some(self.automation_summary(&definition, None).await);
+            }
+            Err(err) => answer.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &answer);
+    }
+
+    async fn automation_cleanup_app(
+        self: Arc<Self>,
+        from: From<Self>,
+        m: AutomationCleanupMessage,
+    ) {
+        let mut answer = AutomationCleanupResultMessage::new();
+        answer.request_id = m.request_id;
+        let scope = from.client.selected_profile();
+        let (ctx, _limit) = CancelCtx::background().with_timeout(MUTATION_TIMEOUT);
+        match self.clean_automation(&ctx, &scope, m.definition_id).await {
+            Ok(done) => {
+                let named = |ids: Vec<String>| Some(ids).filter(|ids| !ids.is_empty());
+                answer.success = true;
+                answer.cleaned = named(done.cleaned);
+                answer.kept_dirty = named(done.kept_dirty);
+                answer.kept_active = named(done.kept_active);
+            }
+            Err(err) => answer.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &answer);
+    }
+
+    async fn automation_run_app(self: Arc<Self>, from: From<Self>, m: AutomationRunMessage) {
+        let mut answer = AutomationRunResultMessage::new();
+        answer.request_id = Some(m.request_id.clone());
+        let scope = from.client.selected_profile();
+        let asked = RunAsked {
+            scope: &scope,
+            id: m.definition_id,
+            request: &m.request_id,
+            wait: true,
+        };
+        let (ctx, input) = (CancelCtx::background(), m.input_json.unwrap_or_default());
+        let url = m.pr_url.unwrap_or_default();
+        let run = match url.trim() {
+            "" => self.run_automation(&ctx, asked, &input).await,
+            _ if !input.trim().is_empty() => {
+                Err("pr_url and input_json are mutually exclusive".into())
+            }
+            url => self.run_automation_on_pull_request(&ctx, asked, url).await,
+        };
+        match run {
+            Ok(run) => {
+                answer.success = true;
+                answer.run = Some(self.asked_run_summary(run).await);
             }
             Err(err) => answer.error = Some(err.to_string()),
         }

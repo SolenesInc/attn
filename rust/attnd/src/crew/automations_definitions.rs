@@ -228,7 +228,7 @@ impl Daemon {
 
     /// Saves the definition as a new automation or as the next revision of the one that it names.
     pub async fn automation_apply(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         edit: AutomationEdit<'_>,
     ) -> Result<AutomationDefinition, HandlerError> {
@@ -286,7 +286,7 @@ impl Daemon {
     }
 
     pub(super) async fn automation_revert(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         scope: &str,
         id: i64,
@@ -327,7 +327,7 @@ impl Daemon {
     /// `restore` brings back an automation that was removed.
     #[allow(clippy::too_many_arguments)]
     pub(super) async fn save_automation(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         checked: CheckedSpec,
         profile: &str,
@@ -354,7 +354,7 @@ impl Daemon {
 
     /// The caller holds the automations.
     async fn write_automation(
-        &self,
+        self: &Arc<Self>,
         mut checked: CheckedSpec,
         profile: &str,
         existing: Option<&AutomationDefinition>,
@@ -460,7 +460,7 @@ impl Daemon {
 
     /// Every run of the automation that waits is tried, also after one fails.
     async fn cancel_pending_automation_runs(
-        &self,
+        self: &Arc<Self>,
         id: i64,
         reason: &str,
     ) -> Result<(), HandlerError> {
@@ -481,7 +481,7 @@ impl Daemon {
     }
 
     pub(super) async fn automation_set_enabled(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         scope: &str,
         id: i64,
@@ -513,7 +513,7 @@ impl Daemon {
     }
 
     pub(super) async fn automation_delete(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         scope: &str,
         id: i64,
@@ -529,7 +529,7 @@ impl Daemon {
 
     /// Saves the automation with other paths on this machine, each named as {attn automation set} takes it.
     pub async fn set_automation_paths(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         id: i64,
         scope: &str,
@@ -562,7 +562,7 @@ impl Daemon {
     }
 
     pub(super) async fn automation_remove(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         scope: &str,
         id: i64,
@@ -580,7 +580,7 @@ impl Daemon {
 
     /// The automation as it was before.
     pub(super) async fn remove_automation(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         scope: &str,
         id: i64,
@@ -600,7 +600,11 @@ impl Daemon {
     }
 
     /// The caller holds the automations.
-    async fn remove_automation_held(&self, id: i64, now: SystemTime) -> Result<(), HandlerError> {
+    pub(super) async fn remove_automation_held(
+        self: &Arc<Self>,
+        id: i64,
+        now: SystemTime,
+    ) -> Result<(), HandlerError> {
         self.cancel_pending_automation_runs(id, AUTOMATION_CANCEL_REASON_DEFINITION_DELETED)
             .await?;
         let store = &self.store;

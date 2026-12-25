@@ -1,10 +1,18 @@
 mod automation_provenance;
+mod automation_retention;
 mod automation_states;
+mod automations;
 mod automations_actions;
 mod automations_broadcast;
 mod automations_definitions;
 mod automations_deliver;
+mod automations_github;
+mod automations_location;
 mod automations_member;
+mod automations_recover;
+mod automations_schedule;
+mod automations_seed;
+mod automations_session;
 pub mod awaited;
 mod background_launch;
 mod bot_commands;
@@ -28,22 +36,25 @@ mod crew_start;
 mod launch_desktops;
 pub mod members;
 mod onboarding;
+mod repos;
 mod routine_cards;
 mod routine_commands;
 mod routines;
 mod unconverted;
 mod ws_automations;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fmt;
 use std::sync::Arc;
 
+use attn_asks::automation::DeliveryResult;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::RefusedError;
 use attn_garden::crew::Member;
 use attn_protocol::SessionID;
 use attn_protocol::go_values::REFUSAL_CONFLICT;
+use attn_rt::keyed::KeyedLocks;
 pub use automation_provenance::automation_provenance;
 pub use awaited::NAMESPACE;
 pub use bot_commands::BOTS_UPDATED;
@@ -63,6 +74,12 @@ pub struct Crew {
     starts: tokio::sync::Mutex<()>,
     /// Held while automations are written, and what they need is read.
     automations: tokio::sync::Mutex<()>,
+    /// What each run started, from its agent's first turn until the run is saved as delivered.
+    launched: Mutex<HashMap<String, DeliveryResult>>,
+    /// The runs whose agents have still to take their first turn.
+    confirming: Mutex<HashSet<String>>,
+    /// Held while attn's own clone of a repository is made or fetched into, by the repository's identity.
+    repository_stores: KeyedLocks<String>,
     /// Held from the read of a charter's member to the end of its write.
     charters: Arc<tokio::sync::Mutex<()>>,
     /// The session of each member that ended by itself, until its next start names it.
@@ -70,12 +87,12 @@ pub struct Crew {
 }
 
 impl Daemon {
-    /// Keeps automations from being written, and from starting, until the guard goes.
     /// Holds off every start, end and move of a crew member.
     pub async fn holding_crew_starts(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.crew.starts.lock().await
     }
 
+    /// Keeps automations from being written, and from starting, until the guard goes.
     pub async fn holding_automations(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.crew.automations.lock().await
     }
@@ -176,7 +193,10 @@ pub fn register(f: &mut Features) {
     crew_start::register(f);
     launch_desktops::register(f);
     automation_states::register(f);
+    automation_retention::register(f);
     automations_broadcast::register(f);
+    automations_recover::register(f);
+    automations_schedule::register(f);
     commands_automation::register(f);
     ws_automations::register(f);
     bot_commands::register(f);

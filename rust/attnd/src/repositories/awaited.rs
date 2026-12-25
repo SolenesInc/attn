@@ -1,11 +1,22 @@
 use std::io::ErrorKind;
 
-use attn_rt::files;
 use attn_rt::golang::text::PathError;
+use attn_rt::{CancelCtx, files};
+use attn_store::Worktree;
 
 use crate::daemon::Daemon;
 
 impl Daemon {
+    /// Ends once the hosts of GitHub were looked for the first time.
+    pub async fn github_hosts_looked_for(&self) {
+        self.repositories.github.hosts_known.cancelled().await;
+    }
+
+    /// The worktree as git knows it, when attn has no record of it.
+    pub async fn worktree_in_git(&self, ctx: &CancelCtx, path: &str) -> Option<Worktree> {
+        self.read_worktree_from_git(ctx, path).await
+    }
+
     /// The folder that a program starts in, once it is known to be there.
     pub async fn ready_directory(&self, cwd: &str) -> Result<String, String> {
         let cwd = cwd.trim().to_string();

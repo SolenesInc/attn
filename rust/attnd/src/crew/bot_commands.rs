@@ -60,7 +60,7 @@ pub fn register(f: &mut Features) {
         Beside,
         within_profile(|_: &Daemon, _, _: &BotNewMessage| Box::pin(async { Ok(()) })),
         Recovery::Served,
-        answers_request!(),
+        Rules::default(),
     );
     f.commands.app(
         Daemon::bot_set_app,

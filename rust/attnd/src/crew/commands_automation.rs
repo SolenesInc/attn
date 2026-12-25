@@ -2,19 +2,22 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use attn_foundation::command::{
-    AutomationApplyArgs, AutomationDeleteArgs, AutomationDisableArgs, AutomationEnableArgs,
-    AutomationListArgs, AutomationRevertArgs, AutomationRunsArgs, AutomationSetArgs,
-    AutomationShowArgs, AutomationValidateArgs, Caller, HandlerError, Refusal, Then, refuse, usage,
+    AutomationApplyArgs, AutomationCleanupArgs, AutomationDeleteArgs, AutomationDisableArgs,
+    AutomationEnableArgs, AutomationListArgs, AutomationRevertArgs, AutomationRunArgs,
+    AutomationRunsArgs, AutomationSetArgs, AutomationShowArgs, AutomationValidateArgs, Caller,
+    HandlerError, Refusal, Then, refuse, usage,
 };
 use attn_foundation::protocol::mentioned_text;
 use attn_protocol::go_values::LAUNCH_DESKTOP_KIND_AUTOMATION;
 use attn_protocol::{
-    AutomationDeleteResult, AutomationListResult, AutomationRevertResult, AutomationRunsResult,
-    AutomationShowResult, AutomationValidateResult,
+    AutomationCleanupResult, AutomationDeleteResult, AutomationListResult, AutomationRevertResult,
+    AutomationRunsResult, AutomationShowResult, AutomationValidateResult,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
+use serde_json::value::RawValue;
 
+use super::automations::{RunAsked, new_run_id};
 use super::automations_definitions::{AutomationEdit, AutomationRefusal, LaunchDesktopWrite};
 use super::filled;
 use super::launch_desktops::{LaunchDesktopAsk, wire_launch_item};
@@ -29,6 +32,8 @@ pub fn register(f: &mut Features) {
     f.catalog("automation enable", Daemon::run_automation_enable);
     f.catalog("automation disable", Daemon::run_automation_disable);
     f.catalog("automation runs", Daemon::run_automation_runs);
+    f.catalog("automation run", Daemon::run_automation_run);
+    f.catalog("automation cleanup", Daemon::run_automation_cleanup);
     f.catalog("automation delete", Daemon::run_automation_delete);
     f.catalog("automation revert", Daemon::run_automation_revert);
 }
@@ -203,7 +208,7 @@ impl Daemon {
     }
 
     async fn set_automation_from_command(
-        &self,
+        self: &Arc<Self>,
         caller: Caller,
         id: Option<i64>,
         enabled: bool,
@@ -244,6 +249,50 @@ impl Daemon {
         let deleted = self.automation_delete(self.life.ctx(), &scope, id, caller.session);
         deleted.await.map_err(told)?;
         Then::answer(&AutomationDeleteResult { deleted: id })
+    }
+
+    async fn run_automation_run(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AutomationRunArgs,
+    ) -> Result<Then, HandlerError> {
+        let input = args.input.as_deref().map(RawValue::get).unwrap_or_default();
+        if !args.pr_url.is_empty() && !input.is_empty() {
+            return Err(usage("{input} and {pr_url} are mutually exclusive").into());
+        }
+        let id = automation_id(args.id)?;
+        let scope = self.automation_scope(&caller).await?;
+        let request = filled(&args.request_id).unwrap_or_else(new_run_id);
+        let asked = RunAsked {
+            scope: &scope,
+            id,
+            request: &request,
+            wait: args.wait,
+        };
+        let ctx = self.life.ctx();
+        let run = match &args.pr_url[..] {
+            "" => self.run_automation(ctx, asked, input).await?,
+            url => self.run_automation_on_pull_request(ctx, asked, url).await?,
+        };
+        Then::answer(&self.asked_run_summary(run).await)
+    }
+
+    async fn run_automation_cleanup(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AutomationCleanupArgs,
+    ) -> Result<Then, HandlerError> {
+        let id = automation_id(args.id)?;
+        let scope = self.automation_scope(&caller).await?;
+        let done = self.clean_automation(self.life.ctx(), &scope, id).await;
+        let done = done.map_err(told)?;
+        Then::answer(&AutomationCleanupResult {
+            cleaned: done.cleaned,
+            kept_dirty: done.kept_dirty,
+            kept_active: done.kept_active,
+        })
     }
 
     async fn run_automation_revert(

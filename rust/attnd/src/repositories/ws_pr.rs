@@ -521,7 +521,7 @@ impl Daemon {
         Ok(self.store.prs("").await)
     }
 
-    async fn store_pr_poll(&self, mut observed: Observed) {
+    async fn store_pr_poll(self: &Arc<Self>, mut observed: Observed) {
         match self.save_observed_prs(&mut observed).await {
             Err(err) => self.logf(&format!("PR poll: saving results: {err}")),
             Ok(prs) => {
@@ -533,7 +533,7 @@ impl Daemon {
         self.observe_review_requests(&observed).await;
     }
 
-    async fn observe_review_requests(&self, observed: &Observed) {
+    async fn observe_review_requests(self: &Arc<Self>, observed: &Observed) {
         for (host, prs) in &observed.prs {
             let at = observed.at[host];
             self.observe_github_review_requests(host, prs, at).await;
@@ -541,7 +541,7 @@ impl Daemon {
     }
 
     /// The refresh that somebody asked for: every host, also one that is limited, and the first error if none answered.
-    pub async fn refresh_prs(&self) -> Result<(), String> {
+    pub async fn refresh_prs(self: &Arc<Self>) -> Result<(), String> {
         let github = &self.repositories.github;
         if !github.available() {
             return Err(NOT_AVAILABLE.into());

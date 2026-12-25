@@ -215,7 +215,7 @@ impl Daemon {
 
     #[expect(clippy::too_many_arguments, reason = "each is a field of the routine")]
     pub(super) async fn new_routine(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         scope: &RoutineScope,
         bot: &Bot,
@@ -246,7 +246,7 @@ impl Daemon {
     }
 
     pub(super) async fn set_routine(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         scope: &RoutineScope,
         mut routine: AutomationDefinition,
@@ -278,7 +278,7 @@ impl Daemon {
     }
 
     async fn save_routine(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         scope: &RoutineScope,
         spec: DefinitionSpec,
@@ -304,7 +304,7 @@ impl Daemon {
     }
 
     pub(super) async fn remove_routine(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         scope: &RoutineScope,
         routine: &AutomationDefinition,
@@ -323,7 +323,7 @@ impl Daemon {
     }
 
     pub(super) async fn revert_routine(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         scope: &RoutineScope,
         routine: &AutomationDefinition,
@@ -351,6 +351,19 @@ impl Daemon {
         let teardown = self.begin_session_close(&chat.session, closed, None);
         self.finish_session_close(teardown.await?).await;
         Ok(())
+    }
+
+    pub(super) async fn close_removed_routine_chat(
+        self: &Arc<Self>,
+        routine: i64,
+    ) -> Result<(), HandlerError> {
+        match self.store.routine_chat_of(routine).await? {
+            Some(chat) => {
+                let reason = format!("the routine {} was removed", chat.name);
+                self.close_routine_chat(&chat, reason).await
+            }
+            None => Ok(()),
+        }
     }
 
     pub(super) async fn remove_routines_of(

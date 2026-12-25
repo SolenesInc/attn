@@ -3,9 +3,10 @@
 use crate::daemon::{Step, Unconverted};
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    app: &["automation_cleanup", "automation_run", "routine_run"],
-    catalog: &["automation cleanup", "automation run", "routine run"],
-    steps: &[Step::RecoverAutomations, Step::SettleAllRoutines],
-    jobs: &["automation_retention_sweep", "automation_schedule"],
+    steps: &[Step::SettleAllRoutines],
+    parts: &[(
+        "a bot hears of the turns that end in its chats, and a routine of its runs",
+        "no chat runs here yet",
+    )],
     ..Unconverted::NOTHING
 };

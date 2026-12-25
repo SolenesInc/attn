@@ -13,7 +13,9 @@ use attn_protocol::{
     AutomationDefinitionSummary, AutomationGuardCheck, AutomationRunFix, AutomationRunSummary,
 };
 use attn_rt::{files, golang};
-use attn_store::{AutomationDefinition, AutomationRunWithOccurrenceKey};
+use attn_store::{
+    AutomationDefinition, AutomationProvenanceRecord, AutomationRun, AutomationRunWithOccurrenceKey,
+};
 
 use super::automation_provenance::automation_provenance;
 use super::automations_definitions::refuse_passed_one_time;
@@ -268,11 +270,22 @@ impl Daemon {
         &self,
         run: AutomationRunWithOccurrenceKey,
     ) -> AutomationRunSummary {
-        let AutomationRunWithOccurrenceKey {
-            run,
-            occurrence_key,
-            provenance: record,
-        } = run;
+        let record = Some(run.provenance).filter(|record| !record.run_id.is_empty());
+        self.summary_of_run(run.run, run.occurrence_key, record)
+            .await
+    }
+
+    /// The summary of a run just asked for, without the key it was claimed with.
+    pub(super) async fn asked_run_summary(&self, run: AutomationRun) -> AutomationRunSummary {
+        self.summary_of_run(run, String::new(), None).await
+    }
+
+    async fn summary_of_run(
+        &self,
+        run: AutomationRun,
+        occurrence_key: String,
+        record: Option<AutomationProvenanceRecord>,
+    ) -> AutomationRunSummary {
         let mut summary = AutomationRunSummary {
             definition_id: run.definition_id,
             state: run.state,
@@ -297,7 +310,7 @@ impl Daemon {
             self.logf(&format!("automation run {id} snapshot: {err}"));
             Snapshot::default()
         });
-        let record = if record.run_id.is_empty() {
+        let record = if record.is_none() {
             let store = self.store.for_profile(&run.profile_id);
             store
                 .automation_provenance_record(id)
@@ -307,7 +320,7 @@ impl Daemon {
                     None
                 })
         } else {
-            Some(record)
+            record
         };
         if let Some(record) = record {
             let (provenance, _, complete) = automation_provenance(&record);
