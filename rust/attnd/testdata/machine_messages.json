@@ -1,0 +1,81 @@
+{
+ "app relay": [
+  {
+   "client_token": ""
+  },
+  {
+   "client_token": "a <b> & é\u2028",
+   "browser_host_token": "a <b> & é\u2028"
+  }
+ ],
+ "copy": [
+  [],
+  [
+   {
+    "columns": {
+     "<k>": "any"
+    },
+    "key": "a <b> & é\u2028",
+    "seq": -7,
+    "table": "a <b> & é\u2028"
+   }
+  ]
+ ],
+ "forward": [
+  {
+   "caller": ""
+  },
+  {
+   "caller": "a <b> & é\u2028",
+   "caller_profile": "a <b> & é\u2028"
+  }
+ ],
+ "recover": [
+  {
+   "Live": null,
+   "Probes": null
+  },
+  {
+   "Live": {
+    "<k>": {
+     "Info": {
+      "SessionID": "a <b> & é\u2028",
+      "Agent": "a <b> & é\u2028",
+      "CWD": "a <b> & é\u2028",
+      "Running": true,
+      "State": "a <b> & é\u2028",
+      "Title": "a <b> & é\u2028",
+      "LastSignal": {
+       "Source": "a <b> & é\u2028",
+       "Claim": "a <b> & é\u2028",
+       "Detail": "a <b> & é\u2028",
+       "At": "2026-01-02T03:04:05.00000006Z"
+      },
+      "HasLastSignal": true,
+      "Cols": 7,
+      "Rows": 7,
+      "PID": -7,
+      "LastSeq": 7,
+      "ExitCode": -7,
+      "ExitSignal": "a <b> & é\u2028"
+     },
+     "HaveInfo": true
+    }
+   },
+   "Probes": {
+    "<k>": {
+     "Alive": true,
+     "Error": "a <b> & é\u2028"
+    }
+   }
+  }
+ ],
+ "reverse": [
+  {},
+  {
+   "join": "a <b> & é\u2028",
+   "daemon_id": "a <b> & é\u2028",
+   "transport": "a <b> & é\u2028"
+  }
+ ]
+}

@@ -25,7 +25,7 @@ gojson::from_json! {
     /// The terminals of the home's sessions that run on this machine, and whether each other one still does.
     #[derive(Serialize)]
     #[serde(rename_all = "PascalCase")]
-    struct Report {
+    pub struct Report {
         live: BTreeMap<String, Live>,
         probes: BTreeMap<String, Probe>,
     }

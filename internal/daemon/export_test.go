@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -74,6 +75,31 @@ func RegisteredHarnesses(t testing.TB, socketPath, plugin, driver string) []harn
 		t.Fatal(err)
 	}
 	return d.harnesses()
+}
+
+// MachineCommands gives the types of the call and of the answer of each command that runs on the machine it names.
+func MachineCommands(t testing.TB) map[string][2]reflect.Type {
+	t.Helper()
+	types := map[string][2]reflect.Type{}
+	for command, part := range (&Daemon{}).machineParts() {
+		call, err := part.decode([]byte("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		types[command] = [2]reflect.Type{reflect.TypeOf(call), part.answers}
+	}
+	return types
+}
+
+// MachineMessages gives the types of what goes between machines and is no command, by what carries it.
+func MachineMessages() map[string]reflect.Type {
+	return map[string]reflect.Type{
+		"app relay": reflect.TypeFor[appRelayCredentials](),
+		"copy":      reflect.TypeFor[[]protocol.CopyRow](),
+		"forward":   reflect.TypeFor[forwardRequest](),
+		"recover":   reflect.TypeFor[outpostMachine](),
+		"reverse":   reflect.TypeFor[reverseHeader](),
+	}
 }
 
 const ModuleProgramLineMax = moduleProgramLineMax

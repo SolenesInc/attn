@@ -1,0 +1,7528 @@
+{
+ "adopt_server_conversation": {
+  "Call": [
+   {
+    "cmd": "",
+    "conversation": "",
+    "parent_session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "conversation": "a <b> & é\u2028",
+    "parent_session_id": "a <b> & é\u2028",
+    "resume": true,
+    "title": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "copy": [
+     {
+      "columns": {
+       "<k>": "any"
+      },
+      "key": "a <b> & é\u2028",
+      "seq": -7,
+      "table": "a <b> & é\u2028"
+     }
+    ],
+    "session_id": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "agent_catalog": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "machine_models": true,
+    "models_for": "a <b> & é\u2028",
+    "models_kind": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028",
+    "refresh_models": true,
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "harnesses": null,
+    "machine": ""
+   },
+   {
+    "harnesses": [
+     {
+      "chat": {
+       "activity_effort": "a <b> & é\u2028",
+       "installation": "a <b> & é\u2028",
+       "offered": true,
+       "options": {
+        "activity": true,
+        "advisor": true,
+        "auto_approve": true,
+        "auto_approve_unreviewed": true,
+        "automation_executable": true,
+        "context_cap": true,
+        "discovery": true,
+        "effort_pin": true,
+        "executable_setting": true,
+        "initial_prompt": true,
+        "keeps_conversations": true,
+        "launch_instructions": true,
+        "model_pin": true,
+        "one_shot": true,
+        "resume": true,
+        "yolo": true
+       }
+      },
+      "id": "a <b> & é\u2028",
+      "logo": "a <b> & é\u2028",
+      "name": "a <b> & é\u2028",
+      "provider": {
+       "id": "a <b> & é\u2028",
+       "logo": "a <b> & é\u2028",
+       "name": "a <b> & é\u2028"
+      },
+      "terminal": {
+       "activity_effort": "a <b> & é\u2028",
+       "installation": "a <b> & é\u2028",
+       "offered": true,
+       "options": {
+        "activity": true,
+        "advisor": true,
+        "auto_approve": true,
+        "auto_approve_unreviewed": true,
+        "automation_executable": true,
+        "context_cap": true,
+        "discovery": true,
+        "effort_pin": true,
+        "executable_setting": true,
+        "initial_prompt": true,
+        "keeps_conversations": true,
+        "launch_instructions": true,
+        "model_pin": true,
+        "one_shot": true,
+        "resume": true,
+        "yolo": true
+       }
+      }
+     }
+    ],
+    "machine": "a <b> & é\u2028",
+    "models": [
+     {
+      "access": "a <b> & é\u2028",
+      "alias_of": "a <b> & é\u2028",
+      "default": true,
+      "default_effort": "a <b> & é\u2028",
+      "description": "a <b> & é\u2028",
+      "detail": "a <b> & é\u2028",
+      "effort_levels": [
+       "a <b> & é\u2028"
+      ],
+      "effort_support": "a <b> & é\u2028",
+      "family": "a <b> & é\u2028",
+      "harness": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "name": "a <b> & é\u2028",
+      "one_shot": "a <b> & é\u2028",
+      "provider": "a <b> & é\u2028",
+      "shipped_tier": "a <b> & é\u2028",
+      "tier": "a <b> & é\u2028",
+      "tier_source": "a <b> & é\u2028"
+     }
+    ]
+   }
+  ]
+ },
+ "agent_launch_close": {
+  "Call": [
+   {
+    "cmd": "",
+    "phase": null,
+    "session_id": ""
+   },
+   {
+    "agent": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "conversation": "a <b> & é\u2028",
+    "copy": [
+     {
+      "columns": {
+       "<k>": "any"
+      },
+      "key": "a <b> & é\u2028",
+      "seq": -7,
+      "table": "a <b> & é\u2028"
+     }
+    ],
+    "driver": "a <b> & é\u2028",
+    "kind": "a <b> & é\u2028",
+    "phase": "any",
+    "profile": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "signal": "a <b> & é\u2028",
+    "terminal_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "driver": "a <b> & é\u2028",
+    "view": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "apply_monitor_view": {
+  "Call": [
+   {
+    "cmd": "",
+    "epoch": "",
+    "session_id": "",
+    "view": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "epoch": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "view": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "outcome": {
+     "conversation": "a <b> & é\u2028",
+     "kind": "a <b> & é\u2028",
+     "reason": "a <b> & é\u2028"
+    }
+   }
+  ]
+ },
+ "approval_rules_keep": {
+  "Call": [
+   {
+    "cmd": "",
+    "patterns": null,
+    "scope": "",
+    "session_id": "",
+    "tool": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "patterns": [
+     "a <b> & é\u2028"
+    ],
+    "scope": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "tool": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "rules": null
+   },
+   {
+    "rules": [
+     {
+      "id": "a <b> & é\u2028",
+      "made_at": "a <b> & é\u2028",
+      "made_in": "a <b> & é\u2028",
+      "pattern": "a <b> & é\u2028",
+      "scope": "a <b> & é\u2028",
+      "tool": "a <b> & é\u2028"
+     }
+    ]
+   }
+  ]
+ },
+ "ask_command_check": {
+  "Call": [
+   {
+    "cmd": "",
+    "text": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "shell": "a <b> & é\u2028",
+    "text": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "shell": ""
+   },
+   {
+    "refused": "a <b> & é\u2028",
+    "shell": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "attachment_get": {
+  "Call": [
+   {
+    "attachment_id": "",
+    "cmd": "",
+    "offset": 0
+   },
+   {
+    "attachment_id": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "offset": -7,
+    "profile_id": "a <b> & é\u2028",
+    "source_session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "discarded": true,
+    "download": {
+     "data_base64": "a <b> & é\u2028",
+     "eof": true,
+     "next_offset": -7
+    },
+    "upload": {
+     "attachment": {
+      "bytes": -7,
+      "id": "a <b> & é\u2028",
+      "media_type": "a <b> & é\u2028",
+      "name": "a <b> & é\u2028"
+     },
+     "next_offset": -7
+    }
+   }
+  ]
+ },
+ "brout_apply": {
+  "Call": [
+   {
+    "cmd": "",
+    "document": "",
+    "format": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "document": "a <b> & é\u2028",
+    "format": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "document": {
+     "document": "a <b> & é\u2028",
+     "ignored": [
+      "a <b> & é\u2028"
+     ],
+     "toml": "a <b> & é\u2028"
+    },
+    "field": "a <b> & é\u2028",
+    "refusal": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "brout_test": {
+  "Call": [
+   {
+    "cmd": "",
+    "model": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "model": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "duration_ms": 0,
+    "model": "",
+    "status": 0
+   },
+   {
+    "duration_ms": -7,
+    "error": "a <b> & é\u2028",
+    "model": "a <b> & é\u2028",
+    "status": -7
+   }
+  ]
+ },
+ "browse_directory": {
+  "Call": [
+   {
+    "cmd": "",
+    "input_path": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "extensions": [
+     "a <b> & é\u2028"
+    ],
+    "host": "a <b> & é\u2028",
+    "input_path": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "directory": "",
+    "entries": null,
+    "event": "",
+    "input_path": "",
+    "success": false
+   },
+   {
+    "directory": "a <b> & é\u2028",
+    "entries": [
+     {
+      "is_dir": true,
+      "is_repo": true,
+      "name": "a <b> & é\u2028",
+      "path": "a <b> & é\u2028"
+     }
+    ],
+    "error": "a <b> & é\u2028",
+    "event": "a <b> & é\u2028",
+    "home_path": "a <b> & é\u2028",
+    "input_path": "a <b> & é\u2028",
+    "refused": true,
+    "request_id": "a <b> & é\u2028",
+    "success": true
+   }
+  ]
+ },
+ "chat_approve": {
+  "Call": [
+   {
+    "call": "",
+    "choice": "",
+    "cmd": "",
+    "request_id": "",
+    "session_id": ""
+   },
+   {
+    "call": "a <b> & é\u2028",
+    "choice": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "patterns": [
+     "a <b> & é\u2028"
+    ],
+    "request_id": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "words": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "chat_continue": {
+  "Call": [
+   {
+    "cmd": "",
+    "request_id": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "chat_install": {
+  "Call": [
+   {
+    "agent": "",
+    "cmd": "",
+    "host": "",
+    "request_id": ""
+   },
+   {
+    "agent": "a <b> & é\u2028",
+    "cancel": true,
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "install": {
+     "phase": "",
+     "provider": ""
+    },
+    "provider": {
+     "id": "",
+     "kind": "",
+     "name": "",
+     "sign_in": null,
+     "status": ""
+    }
+   },
+   {
+    "install": {
+     "message": "a <b> & é\u2028",
+     "phase": "a <b> & é\u2028",
+     "provider": "a <b> & é\u2028"
+    },
+    "provider": {
+     "account": "a <b> & é\u2028",
+     "can_install": true,
+     "can_remove": true,
+     "can_sign_out": true,
+     "id": "a <b> & é\u2028",
+     "kind": "a <b> & é\u2028",
+     "logo": "a <b> & é\u2028",
+     "message": "a <b> & é\u2028",
+     "name": "a <b> & é\u2028",
+     "one_shot": true,
+     "sign_in": [
+      "a <b> & é\u2028"
+     ],
+     "status": "a <b> & é\u2028",
+     "update": "a <b> & é\u2028",
+     "version": "a <b> & é\u2028"
+    }
+   }
+  ]
+ },
+ "chat_link_path": {
+  "Call": [
+   {
+    "cmd": "",
+    "entry": "",
+    "session_id": "",
+    "target": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "entry": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "target": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "path": ""
+   },
+   {
+    "path": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "chat_model": {
+  "Call": [
+   {
+    "cmd": "",
+    "model": "",
+    "request_id": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "effort": "a <b> & é\u2028",
+    "harness": "a <b> & é\u2028",
+    "model": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "chat_permission_mode": {
+  "Call": [
+   {
+    "cmd": "",
+    "mode": "",
+    "request_id": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "mode": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "chat_place": {
+  "Call": [
+   {
+    "cmd": "",
+    "module": "",
+    "screen": "",
+    "session_id": "",
+    "text": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "key": "a <b> & é\u2028",
+    "module": "a <b> & é\u2028",
+    "screen": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "subject": "any",
+    "text": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "id": ""
+   },
+   {
+    "id": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "chat_providers": {
+  "Call": [
+   {
+    "agent": "",
+    "cmd": "",
+    "host": "",
+    "request_id": ""
+   },
+   {
+    "agent": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "refresh": true,
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "provider": {
+     "id": "",
+     "kind": "",
+     "name": "",
+     "sign_in": null,
+     "status": ""
+    }
+   },
+   {
+    "provider": {
+     "account": "a <b> & é\u2028",
+     "can_install": true,
+     "can_remove": true,
+     "can_sign_out": true,
+     "id": "a <b> & é\u2028",
+     "kind": "a <b> & é\u2028",
+     "logo": "a <b> & é\u2028",
+     "message": "a <b> & é\u2028",
+     "name": "a <b> & é\u2028",
+     "one_shot": true,
+     "sign_in": [
+      "a <b> & é\u2028"
+     ],
+     "status": "a <b> & é\u2028",
+     "update": "a <b> & é\u2028",
+     "version": "a <b> & é\u2028"
+    },
+    "sign_out": {
+     "command": [
+      "a <b> & é\u2028"
+     ],
+     "env": {
+      "<k>": "any"
+     },
+     "flow": "a <b> & é\u2028",
+     "message": "a <b> & é\u2028",
+     "phase": "a <b> & é\u2028",
+     "provider": "a <b> & é\u2028"
+    }
+   }
+  ]
+ },
+ "chat_remove": {
+  "Call": [
+   {
+    "agent": "",
+    "cmd": "",
+    "host": "",
+    "request_id": ""
+   },
+   {
+    "agent": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "provider": {
+     "id": "",
+     "kind": "",
+     "name": "",
+     "sign_in": null,
+     "status": ""
+    }
+   },
+   {
+    "provider": {
+     "account": "a <b> & é\u2028",
+     "can_install": true,
+     "can_remove": true,
+     "can_sign_out": true,
+     "id": "a <b> & é\u2028",
+     "kind": "a <b> & é\u2028",
+     "logo": "a <b> & é\u2028",
+     "message": "a <b> & é\u2028",
+     "name": "a <b> & é\u2028",
+     "one_shot": true,
+     "sign_in": [
+      "a <b> & é\u2028"
+     ],
+     "status": "a <b> & é\u2028",
+     "update": "a <b> & é\u2028",
+     "version": "a <b> & é\u2028"
+    },
+    "sign_out": {
+     "command": [
+      "a <b> & é\u2028"
+     ],
+     "env": {
+      "<k>": "any"
+     },
+     "flow": "a <b> & é\u2028",
+     "message": "a <b> & é\u2028",
+     "phase": "a <b> & é\u2028",
+     "provider": "a <b> & é\u2028"
+    }
+   }
+  ]
+ },
+ "chat_rows": {
+  "Call": [
+   {
+    "cmd": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "from": -7,
+    "limit": -7,
+    "request_id": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "to": -7,
+    "waiting": true,
+    "work": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "page": ""
+   },
+   {
+    "page": "Bw=="
+   }
+  ]
+ },
+ "chat_sign_in": {
+  "Call": [
+   {
+    "agent": "",
+    "cmd": "",
+    "host": "",
+    "request_id": ""
+   },
+   {
+    "agent": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "flow": "",
+    "phase": "",
+    "provider": ""
+   },
+   {
+    "command": [
+     "a <b> & é\u2028"
+    ],
+    "env": {
+     "<k>": "any"
+    },
+    "flow": "a <b> & é\u2028",
+    "message": "a <b> & é\u2028",
+    "phase": "a <b> & é\u2028",
+    "provider": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "chat_sign_in_answer": {
+  "Call": [
+   {
+    "agent": "",
+    "cmd": "",
+    "flow": "",
+    "host": "",
+    "request_id": ""
+   },
+   {
+    "agent": "a <b> & é\u2028",
+    "cancel": true,
+    "cmd": "a <b> & é\u2028",
+    "exited": true,
+    "flow": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "flow": "",
+    "phase": "",
+    "provider": ""
+   },
+   {
+    "command": [
+     "a <b> & é\u2028"
+    ],
+    "env": {
+     "<k>": "any"
+    },
+    "flow": "a <b> & é\u2028",
+    "message": "a <b> & é\u2028",
+    "phase": "a <b> & é\u2028",
+    "provider": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "chat_sign_out": {
+  "Call": [
+   {
+    "agent": "",
+    "cmd": "",
+    "host": "",
+    "request_id": ""
+   },
+   {
+    "agent": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "provider": {
+     "id": "",
+     "kind": "",
+     "name": "",
+     "sign_in": null,
+     "status": ""
+    }
+   },
+   {
+    "provider": {
+     "account": "a <b> & é\u2028",
+     "can_install": true,
+     "can_remove": true,
+     "can_sign_out": true,
+     "id": "a <b> & é\u2028",
+     "kind": "a <b> & é\u2028",
+     "logo": "a <b> & é\u2028",
+     "message": "a <b> & é\u2028",
+     "name": "a <b> & é\u2028",
+     "one_shot": true,
+     "sign_in": [
+      "a <b> & é\u2028"
+     ],
+     "status": "a <b> & é\u2028",
+     "update": "a <b> & é\u2028",
+     "version": "a <b> & é\u2028"
+    },
+    "sign_out": {
+     "command": [
+      "a <b> & é\u2028"
+     ],
+     "env": {
+      "<k>": "any"
+     },
+     "flow": "a <b> & é\u2028",
+     "message": "a <b> & é\u2028",
+     "phase": "a <b> & é\u2028",
+     "provider": "a <b> & é\u2028"
+    }
+   }
+  ]
+ },
+ "chat_start": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": "",
+    "launch": "",
+    "session": {
+     "agent": "",
+     "directory": "",
+     "id": "",
+     "kind": "",
+     "label": "",
+     "last_seen": "",
+     "profile_id": "",
+     "state": "",
+     "state_since": "",
+     "state_updated_at": ""
+    }
+   },
+   {
+    "agent": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "copy": [
+     {
+      "columns": {
+       "<k>": "any"
+      },
+      "key": "a <b> & é\u2028",
+      "seq": -7,
+      "table": "a <b> & é\u2028"
+     }
+    ],
+    "host": "a <b> & é\u2028",
+    "host_name": "a <b> & é\u2028",
+    "launch": "a <b> & é\u2028",
+    "session": {
+     "activity": "a <b> & é\u2028",
+     "activity_at": "a <b> & é\u2028",
+     "agent": "a <b> & é\u2028",
+     "attention": {
+      "at": "a <b> & é\u2028",
+      "decider": "a <b> & é\u2028",
+      "fallback": "a <b> & é\u2028",
+      "fallback_reason": "a <b> & é\u2028",
+      "label": "a <b> & é\u2028",
+      "reason": "a <b> & é\u2028",
+      "verdict": "any"
+     },
+     "auto_settle_dismiss_armed": true,
+     "auto_settle_fires_at": "a <b> & é\u2028",
+     "auto_settle_held": true,
+     "automation": {
+      "definition_id": -7,
+      "definition_name": "a <b> & é\u2028",
+      "pull_request": {
+       "head_sha": "a <b> & é\u2028",
+       "number": -7,
+       "repository": "a <b> & é\u2028",
+       "title": "a <b> & é\u2028",
+       "url": "a <b> & é\u2028"
+      },
+      "run_id": "a <b> & é\u2028",
+      "superseded": true,
+      "trigger_type": "a <b> & é\u2028"
+     },
+     "automations_queue": true,
+     "bot": "a <b> & é\u2028",
+     "branch": "a <b> & é\u2028",
+     "chief_of_staff": true,
+     "closed_dispatchers": [
+      {
+       "delegation_role": {
+        "builtin": "a <b> & é\u2028",
+        "icon": "a <b> & é\u2028",
+        "name": "a <b> & é\u2028"
+       },
+       "dispatcher": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "dispatcher_session_id": "a <b> & é\u2028",
+       "entry": {
+        "agent": "a <b> & é\u2028",
+        "branch": "a <b> & é\u2028",
+        "close_reason": "a <b> & é\u2028",
+        "closed_at": "a <b> & é\u2028",
+        "closed_by": "a <b> & é\u2028",
+        "conversation_pinned_at": "a <b> & é\u2028",
+        "directory": "a <b> & é\u2028",
+        "hidden": true,
+        "host": "a <b> & é\u2028",
+        "id": "a <b> & é\u2028",
+        "is_worktree": true,
+        "kind": "a <b> & é\u2028",
+        "label": "a <b> & é\u2028",
+        "last_seen": "a <b> & é\u2028",
+        "main_repo": "a <b> & é\u2028",
+        "member_key": "a <b> & é\u2028",
+        "member_name": "a <b> & é\u2028",
+        "priority": true,
+        "profile_deleted": true,
+        "profile_id": "a <b> & é\u2028",
+        "profile_name": "a <b> & é\u2028",
+        "repository": "a <b> & é\u2028",
+        "state": "a <b> & é\u2028",
+        "turn_snoozed_until": "a <b> & é\u2028",
+        "usage": {
+         "cost_usd": 1.5e-7,
+         "has_unpriced_usage": true,
+         "measurement_incomplete": true,
+         "models": [
+          {
+           "cache_read_tokens": -7,
+           "cache_write_1h_tokens": -7,
+           "cache_write_5m_tokens": -7,
+           "cache_write_unclassified_tokens": -7,
+           "cost_usd": 1.5e-7,
+           "has_unpriced_usage": true,
+           "input_tokens": -7,
+           "model": "a <b> & é\u2028",
+           "output_tokens": -7,
+           "purpose": "a <b> & é\u2028",
+           "total_tokens": -7,
+           "unpriced_reason": "a <b> & é\u2028"
+          }
+         ],
+         "total_tokens": -7
+        }
+       }
+      }
+     ],
+     "command_terminal": true,
+     "context_window_cap": -7,
+     "conversation_shared_with": [
+      "a <b> & é\u2028"
+     ],
+     "conversation_started": true,
+     "crew_member": "a <b> & é\u2028",
+     "crew_member_name": "a <b> & é\u2028",
+     "delegated_from_chief": true,
+     "delegates_to": {
+      "routing": "a <b> & é\u2028",
+      "set_on": "a <b> & é\u2028"
+     },
+     "delegation_role": {
+      "builtin": "a <b> & é\u2028",
+      "icon": "a <b> & é\u2028",
+      "name": "a <b> & é\u2028"
+     },
+     "directory": "a <b> & é\u2028",
+     "dispatcher": {
+      "name": "a <b> & é\u2028",
+      "ref": "a <b> & é\u2028"
+     },
+     "dispatcher_session_id": "a <b> & é\u2028",
+     "fork_offer": "a <b> & é\u2028",
+     "hidden": true,
+     "host": "a <b> & é\u2028",
+     "id": "a <b> & é\u2028",
+     "is_worktree": true,
+     "kind": "a <b> & é\u2028",
+     "label": "a <b> & é\u2028",
+     "last_model_request_at": "a <b> & é\u2028",
+     "last_seen": "a <b> & é\u2028",
+     "launch": {
+      "cwd": "a <b> & é\u2028",
+      "made_worktree": "a <b> & é\u2028",
+      "repository": "a <b> & é\u2028",
+      "steps": [
+       {
+        "error": "a <b> & é\u2028",
+        "finished_at": "a <b> & é\u2028",
+        "kind": "a <b> & é\u2028",
+        "label": "a <b> & é\u2028",
+        "started_at": "a <b> & é\u2028",
+        "state": "a <b> & é\u2028"
+       }
+      ],
+      "worktree": {
+       "branch": "a <b> & é\u2028",
+       "clone_url": "a <b> & é\u2028",
+       "existing": true,
+       "starting_from": "a <b> & é\u2028"
+      }
+     },
+     "main_repo": "a <b> & é\u2028",
+     "parent_session_id": "a <b> & é\u2028",
+     "priority": true,
+     "profile_id": "a <b> & é\u2028",
+     "pull_requests": [
+      {
+       "ci_status": "a <b> & é\u2028",
+       "created_at": "a <b> & é\u2028",
+       "mergeable_state": "a <b> & é\u2028",
+       "number": -7,
+       "readiness_reason": "a <b> & é\u2028",
+       "readiness_state": "a <b> & é\u2028",
+       "repository": "a <b> & é\u2028",
+       "review_status": "a <b> & é\u2028",
+       "settling_until": "a <b> & é\u2028",
+       "state": "a <b> & é\u2028",
+       "status_fetched_at": "a <b> & é\u2028",
+       "title": "a <b> & é\u2028",
+       "url": "a <b> & é\u2028",
+       "watch_error": "a <b> & é\u2028",
+       "watch_health": "a <b> & é\u2028",
+       "watch_last_checked_at": "a <b> & é\u2028",
+       "watch_mode": "a <b> & é\u2028",
+       "watch_reviewer": "a <b> & é\u2028",
+       "watching": true
+      }
+     ],
+     "push_bell": {
+      "level": "a <b> & é\u2028",
+      "until": "a <b> & é\u2028"
+     },
+     "repository": "a <b> & é\u2028",
+     "repository_origin": "a <b> & é\u2028",
+     "routine": -7,
+     "seed_id": "a <b> & é\u2028",
+     "state": "a <b> & é\u2028",
+     "state_reason": "a <b> & é\u2028",
+     "state_since": "a <b> & é\u2028",
+     "state_updated_at": "a <b> & é\u2028",
+     "succeeds": "a <b> & é\u2028",
+     "terminal_build_stale": true,
+     "terminal_exit": {
+      "at": "a <b> & é\u2028",
+      "code": -7,
+      "signal": "a <b> & é\u2028"
+     },
+     "title": "a <b> & é\u2028",
+     "turn_by_agent": true,
+     "turn_opened_at": "a <b> & é\u2028",
+     "turn_owed": true,
+     "turn_snoozed_until": "a <b> & é\u2028",
+     "usage": {
+      "cost_usd": 1.5e-7,
+      "has_unpriced_usage": true,
+      "measurement_incomplete": true,
+      "models": [
+       {
+        "cache_read_tokens": -7,
+        "cache_write_1h_tokens": -7,
+        "cache_write_5m_tokens": -7,
+        "cache_write_unclassified_tokens": -7,
+        "cost_usd": 1.5e-7,
+        "has_unpriced_usage": true,
+        "input_tokens": -7,
+        "model": "a <b> & é\u2028",
+        "output_tokens": -7,
+        "purpose": "a <b> & é\u2028",
+        "total_tokens": -7,
+        "unpriced_reason": "a <b> & é\u2028"
+       }
+      ],
+      "total_tokens": -7
+     }
+    }
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "chat_stop": {
+  "Call": [
+   {
+    "cmd": "",
+    "request_id": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "target": {
+     "conversation": "a <b> & é\u2028",
+     "entry": -7
+    }
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "checkout_inspect": {
+  "Call": [
+   {
+    "cmd": "",
+    "cwd": "",
+    "host": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "cwd": "a <b> & é\u2028",
+    "directories": [
+     "a <b> & é\u2028"
+    ],
+    "host": "a <b> & é\u2028",
+    "refs": [
+     "a <b> & é\u2028"
+    ],
+    "worktree_branch": "a <b> & é\u2028",
+    "worktree_path": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "branch": "",
+    "cwd": "",
+    "directories": null,
+    "exists": false,
+    "is_directory": false,
+    "main_repo": "",
+    "refs": null,
+    "repo_root": "",
+    "repository_subdir": "",
+    "worktree_path": ""
+   },
+   {
+    "branch": "a <b> & é\u2028",
+    "cwd": "a <b> & é\u2028",
+    "directories": [
+     {
+      "path": "a <b> & é\u2028",
+      "repo_root": "a <b> & é\u2028"
+     }
+    ],
+    "exists": true,
+    "identity": "a <b> & é\u2028",
+    "is_directory": true,
+    "main_repo": "a <b> & é\u2028",
+    "refs": [
+     {
+      "commit": "a <b> & é\u2028",
+      "ref": "a <b> & é\u2028",
+      "remote": true
+     }
+    ],
+    "repo_root": "a <b> & é\u2028",
+    "repository_subdir": "a <b> & é\u2028",
+    "worktree_path": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "claude_mod_reach": {
+  "Call": [
+   {
+    "cmd": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "reachable": false
+   },
+   {
+    "reachable": true,
+    "reason": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "claude_mod_reach_report": {
+  "Call": [
+   {
+    "change": "",
+    "cmd": "",
+    "session_id": ""
+   },
+   {
+    "change": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "reason": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "code_nav": {
+  "Call": [
+   {
+    "character": 0,
+    "cmd": "",
+    "document": "",
+    "kind": "",
+    "line": 0,
+    "path": "",
+    "profile_id": ""
+   },
+   {
+    "character": -7,
+    "cmd": "a <b> & é\u2028",
+    "document": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "kind": "a <b> & é\u2028",
+    "line": -7,
+    "path": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "event": "",
+    "success": false
+   },
+   {
+    "error": "a <b> & é\u2028",
+    "event": "a <b> & é\u2028",
+    "language": "a <b> & é\u2028",
+    "locations": [
+     {
+      "character": -7,
+      "end_character": -7,
+      "end_line": -7,
+      "line": -7,
+      "outside": true,
+      "path": "a <b> & é\u2028",
+      "text": "a <b> & é\u2028"
+     }
+    ],
+    "request_id": "a <b> & é\u2028",
+    "success": true,
+    "text": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "codex_machine": {
+  "Call": [
+   {
+    "action": "",
+    "cmd": "",
+    "host": "",
+    "profile_id": "",
+    "profile_name": ""
+   },
+   {
+    "action": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028",
+    "profile_name": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "ok": false
+   },
+   {
+    "ask_amend_result": {
+     "base_dir": "a <b> & é\u2028",
+     "commands": [
+      {
+       "file": "a <b> & é\u2028",
+       "index": -7,
+       "runs": [
+        {
+         "duration_ms": -7,
+         "exit_code": -7,
+         "machine": "a <b> & é\u2028",
+         "run": -7,
+         "state": "a <b> & é\u2028",
+         "why": "a <b> & é\u2028"
+        }
+       ],
+       "shell": "a <b> & é\u2028",
+       "tail": true
+      }
+     ],
+     "created_at": "a <b> & é\u2028",
+     "crew_member": "a <b> & é\u2028",
+     "cwd": "a <b> & é\u2028",
+     "host": "a <b> & é\u2028",
+     "id": "a <b> & é\u2028",
+     "parts": [
+      {
+       "amended_at": "2026-01-02T03:04:05.00000006Z",
+       "markdown": "a <b> & é\u2028",
+       "question": {
+        "choices": [
+         {
+          "description": "a <b> & é\u2028",
+          "label": "a <b> & é\u2028"
+         }
+        ],
+        "context": "a <b> & é\u2028",
+        "default": {
+         "choice": "a <b> & é\u2028",
+         "due_at": "a <b> & é\u2028"
+        },
+        "key": "a <b> & é\u2028",
+        "kind": "a <b> & é\u2028",
+        "number": {
+         "integer": true,
+         "max": 1.5e-7,
+         "min": 1.5e-7
+        },
+        "prompt": "a <b> & é\u2028",
+        "recommended": "a <b> & é\u2028",
+        "when": [
+         {
+          "key": "a <b> & é\u2028",
+          "op": "a <b> & é\u2028",
+          "value": "a <b> & é\u2028"
+         }
+        ]
+       }
+      }
+     ],
+     "re": {
+      "answer": "a <b> & é\u2028",
+      "answered_at": "a <b> & é\u2028",
+      "ask_id": "a <b> & é\u2028",
+      "subject": "a <b> & é\u2028"
+     },
+     "references": [
+      {
+       "host": "a <b> & é\u2028",
+       "kind": "a <b> & é\u2028",
+       "line": -7,
+       "path": "a <b> & é\u2028",
+       "text": "a <b> & é\u2028"
+      }
+     ],
+     "reply": {
+      "answered_at": "a <b> & é\u2028",
+      "answers": [
+       {
+        "artifact": {
+         "artifact_id": "a <b> & é\u2028",
+         "version": -7
+        },
+        "attachments": [
+         "a <b> & é\u2028"
+        ],
+        "condition": "a <b> & é\u2028",
+        "key": "a <b> & é\u2028",
+        "other": "a <b> & é\u2028",
+        "picked": [
+         "a <b> & é\u2028"
+        ],
+        "text": "a <b> & é\u2028"
+       }
+      ],
+      "attachments": [
+       {
+        "bytes": -7,
+        "id": "a <b> & é\u2028",
+        "media_type": "a <b> & é\u2028",
+        "name": "a <b> & é\u2028"
+       }
+      ],
+      "dismissed": true,
+      "note": "a <b> & é\u2028"
+     },
+     "seed_id": "a <b> & é\u2028",
+     "seed_slug": "a <b> & é\u2028",
+     "seed_title": "a <b> & é\u2028",
+     "session_id": "a <b> & é\u2028",
+     "stranded": true,
+     "subject": "a <b> & é\u2028"
+    },
+    "ask_open_result": {
+     "base_dir": "a <b> & é\u2028",
+     "commands": [
+      {
+       "file": "a <b> & é\u2028",
+       "index": -7,
+       "runs": [
+        {
+         "duration_ms": -7,
+         "exit_code": -7,
+         "machine": "a <b> & é\u2028",
+         "run": -7,
+         "state": "a <b> & é\u2028",
+         "why": "a <b> & é\u2028"
+        }
+       ],
+       "shell": "a <b> & é\u2028",
+       "tail": true
+      }
+     ],
+     "created_at": "a <b> & é\u2028",
+     "crew_member": "a <b> & é\u2028",
+     "cwd": "a <b> & é\u2028",
+     "host": "a <b> & é\u2028",
+     "id": "a <b> & é\u2028",
+     "parts": [
+      {
+       "amended_at": "2026-01-02T03:04:05.00000006Z",
+       "markdown": "a <b> & é\u2028",
+       "question": {
+        "choices": [
+         {
+          "description": "a <b> & é\u2028",
+          "label": "a <b> & é\u2028"
+         }
+        ],
+        "context": "a <b> & é\u2028",
+        "default": {
+         "choice": "a <b> & é\u2028",
+         "due_at": "a <b> & é\u2028"
+        },
+        "key": "a <b> & é\u2028",
+        "kind": "a <b> & é\u2028",
+        "number": {
+         "integer": true,
+         "max": 1.5e-7,
+         "min": 1.5e-7
+        },
+        "prompt": "a <b> & é\u2028",
+        "recommended": "a <b> & é\u2028",
+        "when": [
+         {
+          "key": "a <b> & é\u2028",
+          "op": "a <b> & é\u2028",
+          "value": "a <b> & é\u2028"
+         }
+        ]
+       }
+      }
+     ],
+     "re": {
+      "answer": "a <b> & é\u2028",
+      "answered_at": "a <b> & é\u2028",
+      "ask_id": "a <b> & é\u2028",
+      "subject": "a <b> & é\u2028"
+     },
+     "references": [
+      {
+       "host": "a <b> & é\u2028",
+       "kind": "a <b> & é\u2028",
+       "line": -7,
+       "path": "a <b> & é\u2028",
+       "text": "a <b> & é\u2028"
+      }
+     ],
+     "reply": {
+      "answered_at": "a <b> & é\u2028",
+      "answers": [
+       {
+        "artifact": {
+         "artifact_id": "a <b> & é\u2028",
+         "version": -7
+        },
+        "attachments": [
+         "a <b> & é\u2028"
+        ],
+        "condition": "a <b> & é\u2028",
+        "key": "a <b> & é\u2028",
+        "other": "a <b> & é\u2028",
+        "picked": [
+         "a <b> & é\u2028"
+        ],
+        "text": "a <b> & é\u2028"
+       }
+      ],
+      "attachments": [
+       {
+        "bytes": -7,
+        "id": "a <b> & é\u2028",
+        "media_type": "a <b> & é\u2028",
+        "name": "a <b> & é\u2028"
+       }
+      ],
+      "dismissed": true,
+      "note": "a <b> & é\u2028"
+     },
+     "seed_id": "a <b> & é\u2028",
+     "seed_slug": "a <b> & é\u2028",
+     "seed_title": "a <b> & é\u2028",
+     "session_id": "a <b> & é\u2028",
+     "stranded": true,
+     "subject": "a <b> & é\u2028"
+    },
+    "attachment_result": {
+     "discarded": true,
+     "download": {
+      "data_base64": "a <b> & é\u2028",
+      "eof": true,
+      "next_offset": -7
+     },
+     "upload": {
+      "attachment": {
+       "bytes": -7,
+       "id": "a <b> & é\u2028",
+       "media_type": "a <b> & é\u2028",
+       "name": "a <b> & é\u2028"
+      },
+      "next_offset": -7
+     }
+    },
+    "authors": [
+     {
+      "author": "a <b> & é\u2028",
+      "muted": true
+     }
+    ],
+    "caller_session_id": "a <b> & é\u2028",
+    "codex_machines": [
+     {
+      "error": "a <b> & é\u2028",
+      "machine": "a <b> & é\u2028",
+      "output": "a <b> & é\u2028",
+      "status": {
+       "executable": "a <b> & é\u2028",
+       "profile_id": "a <b> & é\u2028",
+       "profile_name": "a <b> & é\u2028",
+       "shared_codex": {
+        "blockers": [
+         {
+          "reason": "a <b> & é\u2028",
+          "session_id": "a <b> & é\u2028"
+         }
+        ],
+        "error": "a <b> & é\u2028",
+        "force_at": "a <b> & é\u2028",
+        "installed_version": "a <b> & é\u2028",
+        "latest_version": "a <b> & é\u2028",
+        "restart": "a <b> & é\u2028",
+        "running_version": "a <b> & é\u2028",
+        "stale_sessions": [
+         "a <b> & é\u2028"
+        ]
+       }
+      }
+     }
+    ],
+    "codex_status_result": {
+     "executable": "a <b> & é\u2028",
+     "profile_id": "a <b> & é\u2028",
+     "profile_name": "a <b> & é\u2028",
+     "shared_codex": {
+      "blockers": [
+       {
+        "reason": "a <b> & é\u2028",
+        "session_id": "a <b> & é\u2028"
+       }
+      ],
+      "error": "a <b> & é\u2028",
+      "force_at": "a <b> & é\u2028",
+      "installed_version": "a <b> & é\u2028",
+      "latest_version": "a <b> & é\u2028",
+      "restart": "a <b> & é\u2028",
+      "running_version": "a <b> & é\u2028",
+      "stale_sessions": [
+       "a <b> & é\u2028"
+      ]
+     }
+    },
+    "command_refusal": {
+     "code": "a <b> & é\u2028",
+     "fix": "a <b> & é\u2028",
+     "message": "a <b> & é\u2028"
+    },
+    "command_result": "any",
+    "command_shown_once": true,
+    "crew_charter_get_result": {
+     "charter": {
+      "content": "a <b> & é\u2028",
+      "token": "a <b> & é\u2028"
+     },
+     "member": "a <b> & é\u2028"
+    },
+    "crew_charter_set_result": {
+     "charter": {
+      "content": "a <b> & é\u2028",
+      "token": "a <b> & é\u2028"
+     },
+     "conflict": true,
+     "member": "a <b> & é\u2028"
+    },
+    "crew_handoff_get_result": {
+     "handoff": {
+      "content": "a <b> & é\u2028",
+      "filename": "a <b> & é\u2028",
+      "occurred_at": "2026-01-02T03:04:05.00000006Z",
+      "token": "a <b> & é\u2028"
+     },
+     "member": "a <b> & é\u2028"
+    },
+    "crew_handoffs_get_result": {
+     "handoffs": [
+      {
+       "filename": "a <b> & é\u2028",
+       "occurred_at": "2026-01-02T03:04:05.00000006Z"
+      }
+     ],
+     "member": "a <b> & é\u2028"
+    },
+    "data": "a <b> & é\u2028",
+    "delegate_result": {
+     "agent": "a <b> & é\u2028",
+     "branch": "a <b> & é\u2028",
+     "checkout": "a <b> & é\u2028",
+     "desktop_id": "a <b> & é\u2028",
+     "directory": "a <b> & é\u2028",
+     "effort": "a <b> & é\u2028",
+     "first_turn_at": "a <b> & é\u2028",
+     "first_turn_unconfirmed": "a <b> & é\u2028",
+     "model": "a <b> & é\u2028",
+     "pane_id": "a <b> & é\u2028",
+     "predecessor_session_id": "a <b> & é\u2028",
+     "profile_id": "a <b> & é\u2028",
+     "repository": {
+      "cloned_from": "a <b> & é\u2028",
+      "host": "a <b> & é\u2028",
+      "identity": "a <b> & é\u2028",
+      "others": [
+       "a <b> & é\u2028"
+      ],
+      "path": "a <b> & é\u2028",
+      "pinned_to": "a <b> & é\u2028",
+      "renamed_from": "a <b> & é\u2028",
+      "rule": "a <b> & é\u2028"
+     },
+     "role": "a <b> & é\u2028",
+     "routing": {
+      "from": "a <b> & é\u2028",
+      "machine": "a <b> & é\u2028",
+      "reason": "a <b> & é\u2028",
+      "routing": "a <b> & é\u2028"
+     },
+     "seed_id": "a <b> & é\u2028",
+     "session_id": "a <b> & é\u2028",
+     "worktree_created": true
+    },
+    "delegation_operation": {
+     "branch": "a <b> & é\u2028",
+     "created_at": "a <b> & é\u2028",
+     "directory": "a <b> & é\u2028",
+     "error": "a <b> & é\u2028",
+     "failure": {
+      "code": "a <b> & é\u2028",
+      "message": "a <b> & é\u2028"
+     },
+     "operation_id": "a <b> & é\u2028",
+     "progress": "a <b> & é\u2028",
+     "request_id": "a <b> & é\u2028",
+     "result": {
+      "agent": "a <b> & é\u2028",
+      "branch": "a <b> & é\u2028",
+      "checkout": "a <b> & é\u2028",
+      "desktop_id": "a <b> & é\u2028",
+      "directory": "a <b> & é\u2028",
+      "effort": "a <b> & é\u2028",
+      "first_turn_at": "a <b> & é\u2028",
+      "first_turn_unconfirmed": "a <b> & é\u2028",
+      "model": "a <b> & é\u2028",
+      "pane_id": "a <b> & é\u2028",
+      "predecessor_session_id": "a <b> & é\u2028",
+      "profile_id": "a <b> & é\u2028",
+      "repository": {
+       "cloned_from": "a <b> & é\u2028",
+       "host": "a <b> & é\u2028",
+       "identity": "a <b> & é\u2028",
+       "others": [
+        "a <b> & é\u2028"
+       ],
+       "path": "a <b> & é\u2028",
+       "pinned_to": "a <b> & é\u2028",
+       "renamed_from": "a <b> & é\u2028",
+       "rule": "a <b> & é\u2028"
+      },
+      "role": "a <b> & é\u2028",
+      "routing": {
+       "from": "a <b> & é\u2028",
+       "machine": "a <b> & é\u2028",
+       "reason": "a <b> & é\u2028",
+       "routing": "a <b> & é\u2028"
+      },
+      "seed_id": "a <b> & é\u2028",
+      "session_id": "a <b> & é\u2028",
+      "worktree_created": true
+     },
+     "seed_id": "a <b> & é\u2028",
+     "session_id": "a <b> & é\u2028",
+     "state": "a <b> & é\u2028",
+     "updated_at": "a <b> & é\u2028",
+     "worktree_path": "a <b> & é\u2028"
+    },
+    "delete_worktree_result": {
+     "error": "a <b> & é\u2028",
+     "event": "a <b> & é\u2028",
+     "path": "a <b> & é\u2028",
+     "reason_kind": "any",
+     "request_id": "a <b> & é\u2028",
+     "success": true,
+     "unsaved": {
+      "bytes": -7,
+      "files": [
+       {
+        "bytes": -7,
+        "path": "a <b> & é\u2028",
+        "status": "a <b> & é\u2028"
+       }
+      ],
+      "omitted": -7,
+      "token": "a <b> & é\u2028"
+     }
+    },
+    "doc_collections_result": {
+     "collections": [
+      {
+       "collection": "a <b> & é\u2028",
+       "fields": [
+        {
+         "name": "a <b> & é\u2028",
+         "type": "a <b> & é\u2028"
+        }
+       ],
+       "namespace": "a <b> & é\u2028"
+      }
+     ]
+    },
+    "doc_count_result": {
+     "as_of_seq": -7,
+     "count": -7
+    },
+    "doc_define_result": {
+     "collection": "a <b> & é\u2028",
+     "namespace": "a <b> & é\u2028"
+    },
+    "doc_delete_result": {
+     "collection": "a <b> & é\u2028",
+     "existed": true,
+     "id": "a <b> & é\u2028",
+     "namespace": "a <b> & é\u2028",
+     "seq": -7
+    },
+    "doc_get_result": {
+     "as_of_seq": -7,
+     "document": {
+      "body": "a <b> & é\u2028",
+      "created_at": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "rev": -7,
+      "updated_at": "a <b> & é\u2028"
+     },
+     "found": true
+    },
+    "doc_put_result": {
+     "collection": "a <b> & é\u2028",
+     "id": "a <b> & é\u2028",
+     "namespace": "a <b> & é\u2028",
+     "rev": -7,
+     "seq": -7
+    },
+    "doc_query_result": {
+     "as_of_seq": -7,
+     "documents": [
+      {
+       "body": "a <b> & é\u2028",
+       "created_at": "a <b> & é\u2028",
+       "id": "a <b> & é\u2028",
+       "rev": -7,
+       "updated_at": "a <b> & é\u2028"
+      }
+     ]
+    },
+    "doc_subscribe_result": {
+     "as_of_seq": -7,
+     "delivery": -7,
+     "order": [
+      "a <b> & é\u2028"
+     ],
+     "upsert": [
+      {
+       "body": "a <b> & é\u2028",
+       "created_at": "a <b> & é\u2028",
+       "id": "a <b> & é\u2028",
+       "rev": -7,
+       "updated_at": "a <b> & é\u2028"
+      }
+     ]
+    },
+    "doc_undefine_result": {
+     "collection": "a <b> & é\u2028",
+     "documents_removed": -7,
+     "namespace": "a <b> & é\u2028"
+    },
+    "error": "a <b> & é\u2028",
+    "error_code": "a <b> & é\u2028",
+    "error_conflict": {
+     "actual": -7,
+     "collection": "a <b> & é\u2028",
+     "expected": -7,
+     "found": true,
+     "id": "a <b> & é\u2028",
+     "namespace": "a <b> & é\u2028"
+    },
+    "home_dial": {
+     "destination": "a <b> & é\u2028",
+     "last_error": "a <b> & é\u2028",
+     "state": "a <b> & é\u2028"
+    },
+    "home_move": {
+     "agents": [
+      {
+       "chief": true,
+       "kind": "a <b> & é\u2028",
+       "name": "a <b> & é\u2028",
+       "session_id": "a <b> & é\u2028",
+       "since": "a <b> & é\u2028",
+       "state": "a <b> & é\u2028"
+      }
+     ],
+     "checks": [
+      {
+       "detail": "a <b> & é\u2028",
+       "fix": "a <b> & é\u2028",
+       "name": "a <b> & é\u2028",
+       "ok": true
+      }
+     ],
+     "error": "a <b> & é\u2028",
+     "from": "a <b> & é\u2028",
+     "id": "a <b> & é\u2028",
+     "paths": [
+      {
+       "effect": "a <b> & é\u2028",
+       "field": "a <b> & é\u2028",
+       "fix": "a <b> & é\u2028",
+       "id": "a <b> & é\u2028",
+       "name": "a <b> & é\u2028",
+       "path": "a <b> & é\u2028",
+       "record": "a <b> & é\u2028",
+       "remote": "a <b> & é\u2028",
+       "state": "a <b> & é\u2028",
+       "to": "a <b> & é\u2028"
+      }
+     ],
+     "side": "a <b> & é\u2028",
+     "sleeps": true,
+     "step": "a <b> & é\u2028",
+     "to": "a <b> & é\u2028",
+     "waits_for_target": true
+    },
+    "home_move_progress": {
+     "bytes": -7,
+     "id": "a <b> & é\u2028",
+     "step": "a <b> & é\u2028",
+     "total": -7,
+     "waiting": [
+      {
+       "chief": true,
+       "kind": "a <b> & é\u2028",
+       "name": "a <b> & é\u2028",
+       "session_id": "a <b> & é\u2028",
+       "since": "a <b> & é\u2028",
+       "state": "a <b> & é\u2028"
+      }
+     ]
+    },
+    "kept_conversation_forget_result": {
+     "unlinked_crew_letters": [
+      {
+       "filename": "a <b> & é\u2028",
+       "member": "a <b> & é\u2028",
+       "occurred_at": "2026-01-02T03:04:05.00000006Z"
+      }
+     ]
+    },
+    "kept_conversation_list_result": {
+     "count": -7,
+     "next_delete_after": "a <b> & é\u2028",
+     "pending_count": -7,
+     "rows": [
+      {
+       "agent": "a <b> & é\u2028",
+       "crew_letters": [
+        {
+         "filename": "a <b> & é\u2028",
+         "member": "a <b> & é\u2028",
+         "occurred_at": "2026-01-02T03:04:05.00000006Z"
+        }
+       ],
+       "kept": {
+        "bytes": -7,
+        "copied_at": "a <b> & é\u2028",
+        "delete_after": "a <b> & é\u2028",
+        "deleted_at": "a <b> & é\u2028",
+        "deleted_by": "a <b> & é\u2028",
+        "pinned_at": "a <b> & é\u2028"
+       },
+       "pending_reason": "a <b> & é\u2028",
+       "pinned_at": "a <b> & é\u2028",
+       "resume_id": "a <b> & é\u2028",
+       "seeds": [
+        {
+         "id": "a <b> & é\u2028",
+         "slug": "a <b> & é\u2028",
+         "title": "a <b> & é\u2028"
+        }
+       ],
+       "session_ids": [
+        "a <b> & é\u2028"
+       ],
+       "source_bytes": -7,
+       "title": "a <b> & é\u2028"
+      }
+     ],
+     "stored_bytes": -7
+    },
+    "model_calls": [
+     {
+      "at": "a <b> & é\u2028",
+      "cost_usd": 1.5e-7,
+      "harness": "a <b> & é\u2028",
+      "model": "a <b> & é\u2028",
+      "model_ms": -7,
+      "outcome": "a <b> & é\u2028",
+      "purpose": "a <b> & é\u2028",
+      "sender": "a <b> & é\u2028",
+      "session_id": "a <b> & é\u2028",
+      "task": "a <b> & é\u2028",
+      "tokens_in": -7,
+      "tokens_out": -7,
+      "took_ms": -7,
+      "usd_source": "a <b> & é\u2028"
+     }
+    ],
+    "model_costs": {
+     "days": -7,
+     "notice_runs": {
+      "agents": -7,
+      "cost_usd": 1.5e-7,
+      "has_unpriced_usage": true,
+      "runs": -7,
+      "tokens_in": -7,
+      "tokens_out": -7
+     },
+     "tasks": [
+      {
+       "calls": -7,
+       "cost_usd": 1.5e-7,
+       "has_unpriced_usage": true,
+       "purpose": "a <b> & é\u2028",
+       "task": "a <b> & é\u2028",
+       "tokens_in": -7,
+       "tokens_out": -7
+      }
+     ]
+    },
+    "ok": true,
+    "onboarding_result": {
+     "chief": "a <b> & é\u2028",
+     "configured": true,
+     "pending": "a <b> & é\u2028"
+    },
+    "paired_sender_token": {
+     "sender": {
+      "created_at": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "last_used_at": "a <b> & é\u2028",
+      "name": "a <b> & é\u2028"
+     },
+     "token": "a <b> & é\u2028"
+    },
+    "paired_senders": [
+     {
+      "created_at": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "last_used_at": "a <b> & é\u2028",
+      "name": "a <b> & é\u2028"
+     }
+    ],
+    "profiles": [
+     {
+      "current_desktop_id": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "last_used_at": "a <b> & é\u2028",
+      "name": "a <b> & é\u2028",
+      "revision": -7
+     }
+    ],
+    "prs": [
+     {
+      "approved_by_me": true,
+      "author": "a <b> & é\u2028",
+      "ci_status": "a <b> & é\u2028",
+      "comment_count": -7,
+      "details_fetched": true,
+      "details_fetched_at": "a <b> & é\u2028",
+      "has_new_changes": true,
+      "head_branch": "a <b> & é\u2028",
+      "head_sha": "a <b> & é\u2028",
+      "heat_state": "a <b> & é\u2028",
+      "host": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "last_heat_activity_at": "a <b> & é\u2028",
+      "merge_queue_position": -7,
+      "merge_queue_state": "a <b> & é\u2028",
+      "mergeable": true,
+      "mergeable_state": "a <b> & é\u2028",
+      "muted": true,
+      "number": -7,
+      "reason": "a <b> & é\u2028",
+      "repo": "a <b> & é\u2028",
+      "review_status": "a <b> & é\u2028",
+      "role": "a <b> & é\u2028",
+      "state": "a <b> & é\u2028",
+      "title": "a <b> & é\u2028",
+      "url": "a <b> & é\u2028"
+     }
+    ],
+    "quick_capture_result": {
+     "list": {
+      "items": [
+       {
+        "attachments": [
+         {
+          "bytes": -7,
+          "id": "a <b> & é\u2028",
+          "media_type": "a <b> & é\u2028",
+          "name": "a <b> & é\u2028"
+         }
+        ],
+        "content": "a <b> & é\u2028",
+        "created_at": "a <b> & é\u2028",
+        "id": "a <b> & é\u2028",
+        "mailbox": {
+         "kind": "a <b> & é\u2028",
+         "member_id": "a <b> & é\u2028",
+         "session_id": "a <b> & é\u2028"
+        },
+        "read_at": "a <b> & é\u2028"
+       }
+      ],
+      "next_cursor": "a <b> & é\u2028"
+     },
+     "record": {
+      "attachments": [
+       {
+        "bytes": -7,
+        "id": "a <b> & é\u2028",
+        "media_type": "a <b> & é\u2028",
+        "name": "a <b> & é\u2028"
+       }
+      ],
+      "content": "a <b> & é\u2028",
+      "created_at": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "mailbox": {
+       "kind": "a <b> & é\u2028",
+       "member_id": "a <b> & é\u2028",
+       "session_id": "a <b> & é\u2028"
+      },
+      "read_at": "a <b> & é\u2028"
+     }
+    },
+    "refusal": "a <b> & é\u2028",
+    "repos": [
+     {
+      "collapsed": true,
+      "muted": true,
+      "repo": "a <b> & é\u2028"
+     }
+    ],
+    "review_problems": [
+     {
+      "line": -7,
+      "message": "a <b> & é\u2028"
+     }
+    ],
+    "seed_authorization_result": {
+     "caller_tends": true,
+     "changed": true,
+     "seed": {
+      "authorization": {
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "text": "a <b> & é\u2028",
+       "update": {
+        "needs_approval": true,
+        "recipient": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028",
+         "session_id": "a <b> & é\u2028"
+        },
+        "typed_at": "a <b> & é\u2028"
+       }
+      },
+      "automation_id": -7,
+      "bed": "a <b> & é\u2028",
+      "bed_id": "a <b> & é\u2028",
+      "body": "a <b> & é\u2028",
+      "body_doc_json": "a <b> & é\u2028",
+      "checks": [
+       {
+        "from": "a <b> & é\u2028",
+        "id": "a <b> & é\u2028",
+        "removed": true,
+        "report": {
+         "at": "a <b> & é\u2028",
+         "by": {
+          "name": "a <b> & é\u2028",
+          "ref": "a <b> & é\u2028"
+         },
+         "commit": "a <b> & é\u2028",
+         "detail": true,
+         "evidence": [
+          {
+           "changed_since_report": true,
+           "file": "a <b> & é\u2028",
+           "modified_at": "a <b> & é\u2028",
+           "size": -7,
+           "url": "a <b> & é\u2028"
+          }
+         ],
+         "summary": "a <b> & é\u2028"
+        },
+        "state": "a <b> & é\u2028",
+        "text": "a <b> & é\u2028",
+        "verdict": {
+         "at": "a <b> & é\u2028",
+         "by": {
+          "name": "a <b> & é\u2028",
+          "ref": "a <b> & é\u2028"
+         },
+         "confirmed": true,
+         "reason": "a <b> & é\u2028"
+        }
+       }
+      ],
+      "claimed": true,
+      "continuation": {
+       "agent": "a <b> & é\u2028",
+       "branch": "a <b> & é\u2028",
+       "cwd": "a <b> & é\u2028",
+       "directory_state": "a <b> & é\u2028",
+       "execution_id": "a <b> & é\u2028",
+       "handover_placement": "a <b> & é\u2028",
+       "kept_conversation": {
+        "bytes": -7,
+        "copied_at": "a <b> & é\u2028",
+        "delete_after": "a <b> & é\u2028",
+        "deleted_at": "a <b> & é\u2028",
+        "deleted_by": "a <b> & é\u2028",
+        "pinned_at": "a <b> & é\u2028"
+       },
+       "native_conversation_id": "a <b> & é\u2028",
+       "outpost": "a <b> & é\u2028",
+       "placement_reason": "a <b> & é\u2028",
+       "repository_root": "a <b> & é\u2028",
+       "repository_subdir": "a <b> & é\u2028",
+       "resume_available": true,
+       "resume_reason": "a <b> & é\u2028",
+       "session_live": true,
+       "source": "a <b> & é\u2028"
+      },
+      "created_at": "a <b> & é\u2028",
+      "edges": [
+       {
+        "kind": "a <b> & é\u2028",
+        "to": "a <b> & é\u2028"
+       }
+      ],
+      "gate": true,
+      "harvest_when": {
+       "checked_at": "a <b> & é\u2028",
+       "pull_request": "a <b> & é\u2028",
+       "reason": "a <b> & é\u2028",
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "url": "a <b> & é\u2028"
+      },
+      "hidden_closed_children": -7,
+      "id": "a <b> & é\u2028",
+      "last_execution_id": "a <b> & é\u2028",
+      "planter": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028"
+      },
+      "plot_progress": {
+       "blocked": -7,
+       "checks": {
+        "confirmed": -7,
+        "rejected": -7,
+        "reported": -7,
+        "total": -7
+       },
+       "done": -7,
+       "growing": -7,
+       "parked": -7,
+       "ready": -7,
+       "total": -7,
+       "withered": -7
+      },
+      "profile_id": "a <b> & é\u2028",
+      "pulse": "a <b> & é\u2028",
+      "pulse_at": "a <b> & é\u2028",
+      "ready": true,
+      "reason": "a <b> & é\u2028",
+      "rev": -7,
+      "shared_checks": [
+       {
+        "id": "a <b> & é\u2028",
+        "removed": true,
+        "seeds": [
+         {
+          "has_report": true,
+          "seed_id": "a <b> & é\u2028",
+          "state": "a <b> & é\u2028"
+         }
+        ],
+        "text": "a <b> & é\u2028"
+       }
+      ],
+      "state_changed_at": "a <b> & é\u2028",
+      "state_changed_at_exact": true,
+      "status": "a <b> & é\u2028",
+      "step_slug": "a <b> & é\u2028",
+      "template": true,
+      "tender": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028",
+       "session_id": "a <b> & é\u2028"
+      },
+      "title": "a <b> & é\u2028",
+      "updated_at": "a <b> & é\u2028",
+      "vars": [
+       {
+        "default": "a <b> & é\u2028",
+        "description": "a <b> & é\u2028",
+        "enum": [
+         "a <b> & é\u2028"
+        ],
+        "name": "a <b> & é\u2028",
+        "pattern": "a <b> & é\u2028",
+        "required": true
+       }
+      ],
+      "wait": {
+       "check": {
+        "reason": "a <b> & é\u2028",
+        "state": "a <b> & é\u2028"
+       },
+       "conditions": [
+        {
+         "kind": "a <b> & é\u2028",
+         "target": "a <b> & é\u2028"
+        }
+       ],
+       "deadline": "a <b> & é\u2028",
+       "ended": {
+        "at": "a <b> & é\u2028",
+        "cause": "a <b> & é\u2028",
+        "detail": "a <b> & é\u2028",
+        "woke": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028",
+         "session_id": "a <b> & é\u2028"
+        }
+       },
+       "note": "a <b> & é\u2028",
+       "pull_requests": [
+        {
+         "pr_id": "a <b> & é\u2028",
+         "readiness_state": "a <b> & é\u2028",
+         "state": "a <b> & é\u2028",
+         "url": "a <b> & é\u2028"
+        }
+       ],
+       "resume_blocked": "a <b> & é\u2028",
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "tender": {
+        "agent": "a <b> & é\u2028",
+        "closed_dispatchers": [
+         {
+          "delegation_role": {
+           "builtin": "a <b> & é\u2028",
+           "icon": "a <b> & é\u2028",
+           "name": "a <b> & é\u2028"
+          },
+          "dispatcher": {
+           "name": "a <b> & é\u2028",
+           "ref": "a <b> & é\u2028"
+          },
+          "dispatcher_session_id": "a <b> & é\u2028",
+          "entry": {
+           "agent": "a <b> & é\u2028",
+           "branch": "a <b> & é\u2028",
+           "close_reason": "a <b> & é\u2028",
+           "closed_at": "a <b> & é\u2028",
+           "closed_by": "a <b> & é\u2028",
+           "conversation_pinned_at": "a <b> & é\u2028",
+           "directory": "a <b> & é\u2028",
+           "hidden": true,
+           "host": "a <b> & é\u2028",
+           "id": "a <b> & é\u2028",
+           "is_worktree": true,
+           "kind": "a <b> & é\u2028",
+           "label": "a <b> & é\u2028",
+           "last_seen": "a <b> & é\u2028",
+           "main_repo": "a <b> & é\u2028",
+           "member_key": "a <b> & é\u2028",
+           "member_name": "a <b> & é\u2028",
+           "priority": true,
+           "profile_deleted": true,
+           "profile_id": "a <b> & é\u2028",
+           "profile_name": "a <b> & é\u2028",
+           "repository": "a <b> & é\u2028",
+           "state": "a <b> & é\u2028",
+           "turn_snoozed_until": "a <b> & é\u2028",
+           "usage": {
+            "cost_usd": 1.5e-7,
+            "has_unpriced_usage": true,
+            "measurement_incomplete": true,
+            "models": [
+             {
+              "cache_read_tokens": -7,
+              "cache_write_1h_tokens": -7,
+              "cache_write_5m_tokens": -7,
+              "cache_write_unclassified_tokens": -7,
+              "cost_usd": 1.5e-7,
+              "has_unpriced_usage": true,
+              "input_tokens": -7,
+              "model": "a <b> & é\u2028",
+              "output_tokens": -7,
+              "purpose": "a <b> & é\u2028",
+              "total_tokens": -7,
+              "unpriced_reason": "a <b> & é\u2028"
+             }
+            ],
+            "total_tokens": -7
+           }
+          }
+         }
+        ],
+        "dispatcher": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028"
+        },
+        "dispatcher_session_id": "a <b> & é\u2028",
+        "label": "a <b> & é\u2028",
+        "session_id": "a <b> & é\u2028"
+       },
+       "wakes": "a <b> & é\u2028"
+      }
+     },
+     "update": {
+      "needs_approval": true,
+      "recipient": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028",
+       "session_id": "a <b> & é\u2028"
+      },
+      "typed_at": "a <b> & é\u2028"
+     }
+    },
+    "seed_check_result": {
+     "attached": [
+      {
+       "filename": "a <b> & é\u2028",
+       "replaced": true
+      }
+     ],
+     "check_id": "a <b> & é\u2028",
+     "live_delegate": "a <b> & é\u2028",
+     "note": {
+      "author": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028"
+      },
+      "body": "a <b> & é\u2028",
+      "created_at": "a <b> & é\u2028",
+      "document": {
+       "kind": "a <b> & é\u2028",
+       "notebook_document_id": "a <b> & é\u2028",
+       "path": "a <b> & é\u2028",
+       "repository": "a <b> & é\u2028",
+       "url": "a <b> & é\u2028"
+      },
+      "id": "a <b> & é\u2028",
+      "kind": "a <b> & é\u2028",
+      "seed_id": "a <b> & é\u2028",
+      "seq": -7
+     },
+     "ring_recipients": [
+      "a <b> & é\u2028"
+     ],
+     "seed": {
+      "authorization": {
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "text": "a <b> & é\u2028",
+       "update": {
+        "needs_approval": true,
+        "recipient": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028",
+         "session_id": "a <b> & é\u2028"
+        },
+        "typed_at": "a <b> & é\u2028"
+       }
+      },
+      "automation_id": -7,
+      "bed": "a <b> & é\u2028",
+      "bed_id": "a <b> & é\u2028",
+      "body": "a <b> & é\u2028",
+      "body_doc_json": "a <b> & é\u2028",
+      "checks": [
+       {
+        "from": "a <b> & é\u2028",
+        "id": "a <b> & é\u2028",
+        "removed": true,
+        "report": {
+         "at": "a <b> & é\u2028",
+         "by": {
+          "name": "a <b> & é\u2028",
+          "ref": "a <b> & é\u2028"
+         },
+         "commit": "a <b> & é\u2028",
+         "detail": true,
+         "evidence": [
+          {
+           "changed_since_report": true,
+           "file": "a <b> & é\u2028",
+           "modified_at": "a <b> & é\u2028",
+           "size": -7,
+           "url": "a <b> & é\u2028"
+          }
+         ],
+         "summary": "a <b> & é\u2028"
+        },
+        "state": "a <b> & é\u2028",
+        "text": "a <b> & é\u2028",
+        "verdict": {
+         "at": "a <b> & é\u2028",
+         "by": {
+          "name": "a <b> & é\u2028",
+          "ref": "a <b> & é\u2028"
+         },
+         "confirmed": true,
+         "reason": "a <b> & é\u2028"
+        }
+       }
+      ],
+      "claimed": true,
+      "continuation": {
+       "agent": "a <b> & é\u2028",
+       "branch": "a <b> & é\u2028",
+       "cwd": "a <b> & é\u2028",
+       "directory_state": "a <b> & é\u2028",
+       "execution_id": "a <b> & é\u2028",
+       "handover_placement": "a <b> & é\u2028",
+       "kept_conversation": {
+        "bytes": -7,
+        "copied_at": "a <b> & é\u2028",
+        "delete_after": "a <b> & é\u2028",
+        "deleted_at": "a <b> & é\u2028",
+        "deleted_by": "a <b> & é\u2028",
+        "pinned_at": "a <b> & é\u2028"
+       },
+       "native_conversation_id": "a <b> & é\u2028",
+       "outpost": "a <b> & é\u2028",
+       "placement_reason": "a <b> & é\u2028",
+       "repository_root": "a <b> & é\u2028",
+       "repository_subdir": "a <b> & é\u2028",
+       "resume_available": true,
+       "resume_reason": "a <b> & é\u2028",
+       "session_live": true,
+       "source": "a <b> & é\u2028"
+      },
+      "created_at": "a <b> & é\u2028",
+      "edges": [
+       {
+        "kind": "a <b> & é\u2028",
+        "to": "a <b> & é\u2028"
+       }
+      ],
+      "gate": true,
+      "harvest_when": {
+       "checked_at": "a <b> & é\u2028",
+       "pull_request": "a <b> & é\u2028",
+       "reason": "a <b> & é\u2028",
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "url": "a <b> & é\u2028"
+      },
+      "hidden_closed_children": -7,
+      "id": "a <b> & é\u2028",
+      "last_execution_id": "a <b> & é\u2028",
+      "planter": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028"
+      },
+      "plot_progress": {
+       "blocked": -7,
+       "checks": {
+        "confirmed": -7,
+        "rejected": -7,
+        "reported": -7,
+        "total": -7
+       },
+       "done": -7,
+       "growing": -7,
+       "parked": -7,
+       "ready": -7,
+       "total": -7,
+       "withered": -7
+      },
+      "profile_id": "a <b> & é\u2028",
+      "pulse": "a <b> & é\u2028",
+      "pulse_at": "a <b> & é\u2028",
+      "ready": true,
+      "reason": "a <b> & é\u2028",
+      "rev": -7,
+      "shared_checks": [
+       {
+        "id": "a <b> & é\u2028",
+        "removed": true,
+        "seeds": [
+         {
+          "has_report": true,
+          "seed_id": "a <b> & é\u2028",
+          "state": "a <b> & é\u2028"
+         }
+        ],
+        "text": "a <b> & é\u2028"
+       }
+      ],
+      "state_changed_at": "a <b> & é\u2028",
+      "state_changed_at_exact": true,
+      "status": "a <b> & é\u2028",
+      "step_slug": "a <b> & é\u2028",
+      "template": true,
+      "tender": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028",
+       "session_id": "a <b> & é\u2028"
+      },
+      "title": "a <b> & é\u2028",
+      "updated_at": "a <b> & é\u2028",
+      "vars": [
+       {
+        "default": "a <b> & é\u2028",
+        "description": "a <b> & é\u2028",
+        "enum": [
+         "a <b> & é\u2028"
+        ],
+        "name": "a <b> & é\u2028",
+        "pattern": "a <b> & é\u2028",
+        "required": true
+       }
+      ],
+      "wait": {
+       "check": {
+        "reason": "a <b> & é\u2028",
+        "state": "a <b> & é\u2028"
+       },
+       "conditions": [
+        {
+         "kind": "a <b> & é\u2028",
+         "target": "a <b> & é\u2028"
+        }
+       ],
+       "deadline": "a <b> & é\u2028",
+       "ended": {
+        "at": "a <b> & é\u2028",
+        "cause": "a <b> & é\u2028",
+        "detail": "a <b> & é\u2028",
+        "woke": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028",
+         "session_id": "a <b> & é\u2028"
+        }
+       },
+       "note": "a <b> & é\u2028",
+       "pull_requests": [
+        {
+         "pr_id": "a <b> & é\u2028",
+         "readiness_state": "a <b> & é\u2028",
+         "state": "a <b> & é\u2028",
+         "url": "a <b> & é\u2028"
+        }
+       ],
+       "resume_blocked": "a <b> & é\u2028",
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "tender": {
+        "agent": "a <b> & é\u2028",
+        "closed_dispatchers": [
+         {
+          "delegation_role": {
+           "builtin": "a <b> & é\u2028",
+           "icon": "a <b> & é\u2028",
+           "name": "a <b> & é\u2028"
+          },
+          "dispatcher": {
+           "name": "a <b> & é\u2028",
+           "ref": "a <b> & é\u2028"
+          },
+          "dispatcher_session_id": "a <b> & é\u2028",
+          "entry": {
+           "agent": "a <b> & é\u2028",
+           "branch": "a <b> & é\u2028",
+           "close_reason": "a <b> & é\u2028",
+           "closed_at": "a <b> & é\u2028",
+           "closed_by": "a <b> & é\u2028",
+           "conversation_pinned_at": "a <b> & é\u2028",
+           "directory": "a <b> & é\u2028",
+           "hidden": true,
+           "host": "a <b> & é\u2028",
+           "id": "a <b> & é\u2028",
+           "is_worktree": true,
+           "kind": "a <b> & é\u2028",
+           "label": "a <b> & é\u2028",
+           "last_seen": "a <b> & é\u2028",
+           "main_repo": "a <b> & é\u2028",
+           "member_key": "a <b> & é\u2028",
+           "member_name": "a <b> & é\u2028",
+           "priority": true,
+           "profile_deleted": true,
+           "profile_id": "a <b> & é\u2028",
+           "profile_name": "a <b> & é\u2028",
+           "repository": "a <b> & é\u2028",
+           "state": "a <b> & é\u2028",
+           "turn_snoozed_until": "a <b> & é\u2028",
+           "usage": {
+            "cost_usd": 1.5e-7,
+            "has_unpriced_usage": true,
+            "measurement_incomplete": true,
+            "models": [
+             {
+              "cache_read_tokens": -7,
+              "cache_write_1h_tokens": -7,
+              "cache_write_5m_tokens": -7,
+              "cache_write_unclassified_tokens": -7,
+              "cost_usd": 1.5e-7,
+              "has_unpriced_usage": true,
+              "input_tokens": -7,
+              "model": "a <b> & é\u2028",
+              "output_tokens": -7,
+              "purpose": "a <b> & é\u2028",
+              "total_tokens": -7,
+              "unpriced_reason": "a <b> & é\u2028"
+             }
+            ],
+            "total_tokens": -7
+           }
+          }
+         }
+        ],
+        "dispatcher": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028"
+        },
+        "dispatcher_session_id": "a <b> & é\u2028",
+        "label": "a <b> & é\u2028",
+        "session_id": "a <b> & é\u2028"
+       },
+       "wakes": "a <b> & é\u2028"
+      }
+     }
+    },
+    "seed_file_transfer_result": {
+     "destination_path": "a <b> & é\u2028",
+     "file": {
+      "filename": "a <b> & é\u2028",
+      "modified_at": "a <b> & é\u2028",
+      "relative_target": "a <b> & é\u2028",
+      "size": -7
+     },
+     "operation": "a <b> & é\u2028",
+     "operation_id": "a <b> & é\u2028",
+     "recovered": true,
+     "relative_target": "a <b> & é\u2028",
+     "replaced": true,
+     "seed_id": "a <b> & é\u2028",
+     "source_path": "a <b> & é\u2028"
+    },
+    "seed_note_result": {
+     "author": {
+      "name": "a <b> & é\u2028",
+      "ref": "a <b> & é\u2028"
+     },
+     "body": "a <b> & é\u2028",
+     "created_at": "a <b> & é\u2028",
+     "document": {
+      "kind": "a <b> & é\u2028",
+      "notebook_document_id": "a <b> & é\u2028",
+      "path": "a <b> & é\u2028",
+      "repository": "a <b> & é\u2028",
+      "url": "a <b> & é\u2028"
+     },
+     "id": "a <b> & é\u2028",
+     "kind": "a <b> & é\u2028",
+     "ring_recipients": [
+      "a <b> & é\u2028"
+     ],
+     "seed_id": "a <b> & é\u2028",
+     "seq": -7
+    },
+    "seed_send_to_chief_result": {
+     "chief_session_id": "a <b> & é\u2028",
+     "delivery_status": "a <b> & é\u2028",
+     "detail": "a <b> & é\u2028",
+     "seed": {
+      "authorization": {
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "text": "a <b> & é\u2028",
+       "update": {
+        "needs_approval": true,
+        "recipient": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028",
+         "session_id": "a <b> & é\u2028"
+        },
+        "typed_at": "a <b> & é\u2028"
+       }
+      },
+      "automation_id": -7,
+      "bed": "a <b> & é\u2028",
+      "bed_id": "a <b> & é\u2028",
+      "body": "a <b> & é\u2028",
+      "body_doc_json": "a <b> & é\u2028",
+      "checks": [
+       {
+        "from": "a <b> & é\u2028",
+        "id": "a <b> & é\u2028",
+        "removed": true,
+        "report": {
+         "at": "a <b> & é\u2028",
+         "by": {
+          "name": "a <b> & é\u2028",
+          "ref": "a <b> & é\u2028"
+         },
+         "commit": "a <b> & é\u2028",
+         "detail": true,
+         "evidence": [
+          {
+           "changed_since_report": true,
+           "file": "a <b> & é\u2028",
+           "modified_at": "a <b> & é\u2028",
+           "size": -7,
+           "url": "a <b> & é\u2028"
+          }
+         ],
+         "summary": "a <b> & é\u2028"
+        },
+        "state": "a <b> & é\u2028",
+        "text": "a <b> & é\u2028",
+        "verdict": {
+         "at": "a <b> & é\u2028",
+         "by": {
+          "name": "a <b> & é\u2028",
+          "ref": "a <b> & é\u2028"
+         },
+         "confirmed": true,
+         "reason": "a <b> & é\u2028"
+        }
+       }
+      ],
+      "claimed": true,
+      "continuation": {
+       "agent": "a <b> & é\u2028",
+       "branch": "a <b> & é\u2028",
+       "cwd": "a <b> & é\u2028",
+       "directory_state": "a <b> & é\u2028",
+       "execution_id": "a <b> & é\u2028",
+       "handover_placement": "a <b> & é\u2028",
+       "kept_conversation": {
+        "bytes": -7,
+        "copied_at": "a <b> & é\u2028",
+        "delete_after": "a <b> & é\u2028",
+        "deleted_at": "a <b> & é\u2028",
+        "deleted_by": "a <b> & é\u2028",
+        "pinned_at": "a <b> & é\u2028"
+       },
+       "native_conversation_id": "a <b> & é\u2028",
+       "outpost": "a <b> & é\u2028",
+       "placement_reason": "a <b> & é\u2028",
+       "repository_root": "a <b> & é\u2028",
+       "repository_subdir": "a <b> & é\u2028",
+       "resume_available": true,
+       "resume_reason": "a <b> & é\u2028",
+       "session_live": true,
+       "source": "a <b> & é\u2028"
+      },
+      "created_at": "a <b> & é\u2028",
+      "edges": [
+       {
+        "kind": "a <b> & é\u2028",
+        "to": "a <b> & é\u2028"
+       }
+      ],
+      "gate": true,
+      "harvest_when": {
+       "checked_at": "a <b> & é\u2028",
+       "pull_request": "a <b> & é\u2028",
+       "reason": "a <b> & é\u2028",
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "url": "a <b> & é\u2028"
+      },
+      "hidden_closed_children": -7,
+      "id": "a <b> & é\u2028",
+      "last_execution_id": "a <b> & é\u2028",
+      "planter": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028"
+      },
+      "plot_progress": {
+       "blocked": -7,
+       "checks": {
+        "confirmed": -7,
+        "rejected": -7,
+        "reported": -7,
+        "total": -7
+       },
+       "done": -7,
+       "growing": -7,
+       "parked": -7,
+       "ready": -7,
+       "total": -7,
+       "withered": -7
+      },
+      "profile_id": "a <b> & é\u2028",
+      "pulse": "a <b> & é\u2028",
+      "pulse_at": "a <b> & é\u2028",
+      "ready": true,
+      "reason": "a <b> & é\u2028",
+      "rev": -7,
+      "shared_checks": [
+       {
+        "id": "a <b> & é\u2028",
+        "removed": true,
+        "seeds": [
+         {
+          "has_report": true,
+          "seed_id": "a <b> & é\u2028",
+          "state": "a <b> & é\u2028"
+         }
+        ],
+        "text": "a <b> & é\u2028"
+       }
+      ],
+      "state_changed_at": "a <b> & é\u2028",
+      "state_changed_at_exact": true,
+      "status": "a <b> & é\u2028",
+      "step_slug": "a <b> & é\u2028",
+      "template": true,
+      "tender": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028",
+       "session_id": "a <b> & é\u2028"
+      },
+      "title": "a <b> & é\u2028",
+      "updated_at": "a <b> & é\u2028",
+      "vars": [
+       {
+        "default": "a <b> & é\u2028",
+        "description": "a <b> & é\u2028",
+        "enum": [
+         "a <b> & é\u2028"
+        ],
+        "name": "a <b> & é\u2028",
+        "pattern": "a <b> & é\u2028",
+        "required": true
+       }
+      ],
+      "wait": {
+       "check": {
+        "reason": "a <b> & é\u2028",
+        "state": "a <b> & é\u2028"
+       },
+       "conditions": [
+        {
+         "kind": "a <b> & é\u2028",
+         "target": "a <b> & é\u2028"
+        }
+       ],
+       "deadline": "a <b> & é\u2028",
+       "ended": {
+        "at": "a <b> & é\u2028",
+        "cause": "a <b> & é\u2028",
+        "detail": "a <b> & é\u2028",
+        "woke": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028",
+         "session_id": "a <b> & é\u2028"
+        }
+       },
+       "note": "a <b> & é\u2028",
+       "pull_requests": [
+        {
+         "pr_id": "a <b> & é\u2028",
+         "readiness_state": "a <b> & é\u2028",
+         "state": "a <b> & é\u2028",
+         "url": "a <b> & é\u2028"
+        }
+       ],
+       "resume_blocked": "a <b> & é\u2028",
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "tender": {
+        "agent": "a <b> & é\u2028",
+        "closed_dispatchers": [
+         {
+          "delegation_role": {
+           "builtin": "a <b> & é\u2028",
+           "icon": "a <b> & é\u2028",
+           "name": "a <b> & é\u2028"
+          },
+          "dispatcher": {
+           "name": "a <b> & é\u2028",
+           "ref": "a <b> & é\u2028"
+          },
+          "dispatcher_session_id": "a <b> & é\u2028",
+          "entry": {
+           "agent": "a <b> & é\u2028",
+           "branch": "a <b> & é\u2028",
+           "close_reason": "a <b> & é\u2028",
+           "closed_at": "a <b> & é\u2028",
+           "closed_by": "a <b> & é\u2028",
+           "conversation_pinned_at": "a <b> & é\u2028",
+           "directory": "a <b> & é\u2028",
+           "hidden": true,
+           "host": "a <b> & é\u2028",
+           "id": "a <b> & é\u2028",
+           "is_worktree": true,
+           "kind": "a <b> & é\u2028",
+           "label": "a <b> & é\u2028",
+           "last_seen": "a <b> & é\u2028",
+           "main_repo": "a <b> & é\u2028",
+           "member_key": "a <b> & é\u2028",
+           "member_name": "a <b> & é\u2028",
+           "priority": true,
+           "profile_deleted": true,
+           "profile_id": "a <b> & é\u2028",
+           "profile_name": "a <b> & é\u2028",
+           "repository": "a <b> & é\u2028",
+           "state": "a <b> & é\u2028",
+           "turn_snoozed_until": "a <b> & é\u2028",
+           "usage": {
+            "cost_usd": 1.5e-7,
+            "has_unpriced_usage": true,
+            "measurement_incomplete": true,
+            "models": [
+             {
+              "cache_read_tokens": -7,
+              "cache_write_1h_tokens": -7,
+              "cache_write_5m_tokens": -7,
+              "cache_write_unclassified_tokens": -7,
+              "cost_usd": 1.5e-7,
+              "has_unpriced_usage": true,
+              "input_tokens": -7,
+              "model": "a <b> & é\u2028",
+              "output_tokens": -7,
+              "purpose": "a <b> & é\u2028",
+              "total_tokens": -7,
+              "unpriced_reason": "a <b> & é\u2028"
+             }
+            ],
+            "total_tokens": -7
+           }
+          }
+         }
+        ],
+        "dispatcher": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028"
+        },
+        "dispatcher_session_id": "a <b> & é\u2028",
+        "label": "a <b> & é\u2028",
+        "session_id": "a <b> & é\u2028"
+       },
+       "wakes": "a <b> & é\u2028"
+      }
+     }
+    },
+    "seed_transition_result": {
+     "audit": {
+      "author": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028"
+      },
+      "body": "a <b> & é\u2028",
+      "created_at": "a <b> & é\u2028",
+      "document": {
+       "kind": "a <b> & é\u2028",
+       "notebook_document_id": "a <b> & é\u2028",
+       "path": "a <b> & é\u2028",
+       "repository": "a <b> & é\u2028",
+       "url": "a <b> & é\u2028"
+      },
+      "id": "a <b> & é\u2028",
+      "kind": "a <b> & é\u2028",
+      "seed_id": "a <b> & é\u2028",
+      "seq": -7
+     },
+     "closed_asks": [
+      {
+       "id": "a <b> & é\u2028",
+       "subject": "a <b> & é\u2028"
+      }
+     ],
+     "handoff": {
+      "author": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028"
+      },
+      "body": "a <b> & é\u2028",
+      "created_at": "a <b> & é\u2028",
+      "document": {
+       "kind": "a <b> & é\u2028",
+       "notebook_document_id": "a <b> & é\u2028",
+       "path": "a <b> & é\u2028",
+       "repository": "a <b> & é\u2028",
+       "url": "a <b> & é\u2028"
+      },
+      "id": "a <b> & é\u2028",
+      "kind": "a <b> & é\u2028",
+      "seed_id": "a <b> & é\u2028",
+      "seq": -7
+     },
+     "live_delegate": "a <b> & é\u2028",
+     "moved": true,
+     "noted": {
+      "author": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028"
+      },
+      "body": "a <b> & é\u2028",
+      "created_at": "a <b> & é\u2028",
+      "document": {
+       "kind": "a <b> & é\u2028",
+       "notebook_document_id": "a <b> & é\u2028",
+       "path": "a <b> & é\u2028",
+       "repository": "a <b> & é\u2028",
+       "url": "a <b> & é\u2028"
+      },
+      "id": "a <b> & é\u2028",
+      "kind": "a <b> & é\u2028",
+      "seed_id": "a <b> & é\u2028",
+      "seq": -7
+     },
+     "plot_emptied": {
+      "authorization": {
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "text": "a <b> & é\u2028",
+       "update": {
+        "needs_approval": true,
+        "recipient": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028",
+         "session_id": "a <b> & é\u2028"
+        },
+        "typed_at": "a <b> & é\u2028"
+       }
+      },
+      "automation_id": -7,
+      "bed": "a <b> & é\u2028",
+      "bed_id": "a <b> & é\u2028",
+      "body": "a <b> & é\u2028",
+      "body_doc_json": "a <b> & é\u2028",
+      "checks": [
+       {
+        "from": "a <b> & é\u2028",
+        "id": "a <b> & é\u2028",
+        "removed": true,
+        "report": {
+         "at": "a <b> & é\u2028",
+         "by": {
+          "name": "a <b> & é\u2028",
+          "ref": "a <b> & é\u2028"
+         },
+         "commit": "a <b> & é\u2028",
+         "detail": true,
+         "evidence": [
+          {
+           "changed_since_report": true,
+           "file": "a <b> & é\u2028",
+           "modified_at": "a <b> & é\u2028",
+           "size": -7,
+           "url": "a <b> & é\u2028"
+          }
+         ],
+         "summary": "a <b> & é\u2028"
+        },
+        "state": "a <b> & é\u2028",
+        "text": "a <b> & é\u2028",
+        "verdict": {
+         "at": "a <b> & é\u2028",
+         "by": {
+          "name": "a <b> & é\u2028",
+          "ref": "a <b> & é\u2028"
+         },
+         "confirmed": true,
+         "reason": "a <b> & é\u2028"
+        }
+       }
+      ],
+      "claimed": true,
+      "continuation": {
+       "agent": "a <b> & é\u2028",
+       "branch": "a <b> & é\u2028",
+       "cwd": "a <b> & é\u2028",
+       "directory_state": "a <b> & é\u2028",
+       "execution_id": "a <b> & é\u2028",
+       "handover_placement": "a <b> & é\u2028",
+       "kept_conversation": {
+        "bytes": -7,
+        "copied_at": "a <b> & é\u2028",
+        "delete_after": "a <b> & é\u2028",
+        "deleted_at": "a <b> & é\u2028",
+        "deleted_by": "a <b> & é\u2028",
+        "pinned_at": "a <b> & é\u2028"
+       },
+       "native_conversation_id": "a <b> & é\u2028",
+       "outpost": "a <b> & é\u2028",
+       "placement_reason": "a <b> & é\u2028",
+       "repository_root": "a <b> & é\u2028",
+       "repository_subdir": "a <b> & é\u2028",
+       "resume_available": true,
+       "resume_reason": "a <b> & é\u2028",
+       "session_live": true,
+       "source": "a <b> & é\u2028"
+      },
+      "created_at": "a <b> & é\u2028",
+      "edges": [
+       {
+        "kind": "a <b> & é\u2028",
+        "to": "a <b> & é\u2028"
+       }
+      ],
+      "gate": true,
+      "harvest_when": {
+       "checked_at": "a <b> & é\u2028",
+       "pull_request": "a <b> & é\u2028",
+       "reason": "a <b> & é\u2028",
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "url": "a <b> & é\u2028"
+      },
+      "hidden_closed_children": -7,
+      "id": "a <b> & é\u2028",
+      "last_execution_id": "a <b> & é\u2028",
+      "planter": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028"
+      },
+      "plot_progress": {
+       "blocked": -7,
+       "checks": {
+        "confirmed": -7,
+        "rejected": -7,
+        "reported": -7,
+        "total": -7
+       },
+       "done": -7,
+       "growing": -7,
+       "parked": -7,
+       "ready": -7,
+       "total": -7,
+       "withered": -7
+      },
+      "profile_id": "a <b> & é\u2028",
+      "pulse": "a <b> & é\u2028",
+      "pulse_at": "a <b> & é\u2028",
+      "ready": true,
+      "reason": "a <b> & é\u2028",
+      "rev": -7,
+      "shared_checks": [
+       {
+        "id": "a <b> & é\u2028",
+        "removed": true,
+        "seeds": [
+         {
+          "has_report": true,
+          "seed_id": "a <b> & é\u2028",
+          "state": "a <b> & é\u2028"
+         }
+        ],
+        "text": "a <b> & é\u2028"
+       }
+      ],
+      "state_changed_at": "a <b> & é\u2028",
+      "state_changed_at_exact": true,
+      "status": "a <b> & é\u2028",
+      "step_slug": "a <b> & é\u2028",
+      "template": true,
+      "tender": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028",
+       "session_id": "a <b> & é\u2028"
+      },
+      "title": "a <b> & é\u2028",
+      "updated_at": "a <b> & é\u2028",
+      "vars": [
+       {
+        "default": "a <b> & é\u2028",
+        "description": "a <b> & é\u2028",
+        "enum": [
+         "a <b> & é\u2028"
+        ],
+        "name": "a <b> & é\u2028",
+        "pattern": "a <b> & é\u2028",
+        "required": true
+       }
+      ],
+      "wait": {
+       "check": {
+        "reason": "a <b> & é\u2028",
+        "state": "a <b> & é\u2028"
+       },
+       "conditions": [
+        {
+         "kind": "a <b> & é\u2028",
+         "target": "a <b> & é\u2028"
+        }
+       ],
+       "deadline": "a <b> & é\u2028",
+       "ended": {
+        "at": "a <b> & é\u2028",
+        "cause": "a <b> & é\u2028",
+        "detail": "a <b> & é\u2028",
+        "woke": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028",
+         "session_id": "a <b> & é\u2028"
+        }
+       },
+       "note": "a <b> & é\u2028",
+       "pull_requests": [
+        {
+         "pr_id": "a <b> & é\u2028",
+         "readiness_state": "a <b> & é\u2028",
+         "state": "a <b> & é\u2028",
+         "url": "a <b> & é\u2028"
+        }
+       ],
+       "resume_blocked": "a <b> & é\u2028",
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "tender": {
+        "agent": "a <b> & é\u2028",
+        "closed_dispatchers": [
+         {
+          "delegation_role": {
+           "builtin": "a <b> & é\u2028",
+           "icon": "a <b> & é\u2028",
+           "name": "a <b> & é\u2028"
+          },
+          "dispatcher": {
+           "name": "a <b> & é\u2028",
+           "ref": "a <b> & é\u2028"
+          },
+          "dispatcher_session_id": "a <b> & é\u2028",
+          "entry": {
+           "agent": "a <b> & é\u2028",
+           "branch": "a <b> & é\u2028",
+           "close_reason": "a <b> & é\u2028",
+           "closed_at": "a <b> & é\u2028",
+           "closed_by": "a <b> & é\u2028",
+           "conversation_pinned_at": "a <b> & é\u2028",
+           "directory": "a <b> & é\u2028",
+           "hidden": true,
+           "host": "a <b> & é\u2028",
+           "id": "a <b> & é\u2028",
+           "is_worktree": true,
+           "kind": "a <b> & é\u2028",
+           "label": "a <b> & é\u2028",
+           "last_seen": "a <b> & é\u2028",
+           "main_repo": "a <b> & é\u2028",
+           "member_key": "a <b> & é\u2028",
+           "member_name": "a <b> & é\u2028",
+           "priority": true,
+           "profile_deleted": true,
+           "profile_id": "a <b> & é\u2028",
+           "profile_name": "a <b> & é\u2028",
+           "repository": "a <b> & é\u2028",
+           "state": "a <b> & é\u2028",
+           "turn_snoozed_until": "a <b> & é\u2028",
+           "usage": {
+            "cost_usd": 1.5e-7,
+            "has_unpriced_usage": true,
+            "measurement_incomplete": true,
+            "models": [
+             {
+              "cache_read_tokens": -7,
+              "cache_write_1h_tokens": -7,
+              "cache_write_5m_tokens": -7,
+              "cache_write_unclassified_tokens": -7,
+              "cost_usd": 1.5e-7,
+              "has_unpriced_usage": true,
+              "input_tokens": -7,
+              "model": "a <b> & é\u2028",
+              "output_tokens": -7,
+              "purpose": "a <b> & é\u2028",
+              "total_tokens": -7,
+              "unpriced_reason": "a <b> & é\u2028"
+             }
+            ],
+            "total_tokens": -7
+           }
+          }
+         }
+        ],
+        "dispatcher": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028"
+        },
+        "dispatcher_session_id": "a <b> & é\u2028",
+        "label": "a <b> & é\u2028",
+        "session_id": "a <b> & é\u2028"
+       },
+       "wakes": "a <b> & é\u2028"
+      }
+     },
+     "ring_recipients": [
+      "a <b> & é\u2028"
+     ],
+     "seed": {
+      "authorization": {
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "text": "a <b> & é\u2028",
+       "update": {
+        "needs_approval": true,
+        "recipient": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028",
+         "session_id": "a <b> & é\u2028"
+        },
+        "typed_at": "a <b> & é\u2028"
+       }
+      },
+      "automation_id": -7,
+      "bed": "a <b> & é\u2028",
+      "bed_id": "a <b> & é\u2028",
+      "body": "a <b> & é\u2028",
+      "body_doc_json": "a <b> & é\u2028",
+      "checks": [
+       {
+        "from": "a <b> & é\u2028",
+        "id": "a <b> & é\u2028",
+        "removed": true,
+        "report": {
+         "at": "a <b> & é\u2028",
+         "by": {
+          "name": "a <b> & é\u2028",
+          "ref": "a <b> & é\u2028"
+         },
+         "commit": "a <b> & é\u2028",
+         "detail": true,
+         "evidence": [
+          {
+           "changed_since_report": true,
+           "file": "a <b> & é\u2028",
+           "modified_at": "a <b> & é\u2028",
+           "size": -7,
+           "url": "a <b> & é\u2028"
+          }
+         ],
+         "summary": "a <b> & é\u2028"
+        },
+        "state": "a <b> & é\u2028",
+        "text": "a <b> & é\u2028",
+        "verdict": {
+         "at": "a <b> & é\u2028",
+         "by": {
+          "name": "a <b> & é\u2028",
+          "ref": "a <b> & é\u2028"
+         },
+         "confirmed": true,
+         "reason": "a <b> & é\u2028"
+        }
+       }
+      ],
+      "claimed": true,
+      "continuation": {
+       "agent": "a <b> & é\u2028",
+       "branch": "a <b> & é\u2028",
+       "cwd": "a <b> & é\u2028",
+       "directory_state": "a <b> & é\u2028",
+       "execution_id": "a <b> & é\u2028",
+       "handover_placement": "a <b> & é\u2028",
+       "kept_conversation": {
+        "bytes": -7,
+        "copied_at": "a <b> & é\u2028",
+        "delete_after": "a <b> & é\u2028",
+        "deleted_at": "a <b> & é\u2028",
+        "deleted_by": "a <b> & é\u2028",
+        "pinned_at": "a <b> & é\u2028"
+       },
+       "native_conversation_id": "a <b> & é\u2028",
+       "outpost": "a <b> & é\u2028",
+       "placement_reason": "a <b> & é\u2028",
+       "repository_root": "a <b> & é\u2028",
+       "repository_subdir": "a <b> & é\u2028",
+       "resume_available": true,
+       "resume_reason": "a <b> & é\u2028",
+       "session_live": true,
+       "source": "a <b> & é\u2028"
+      },
+      "created_at": "a <b> & é\u2028",
+      "edges": [
+       {
+        "kind": "a <b> & é\u2028",
+        "to": "a <b> & é\u2028"
+       }
+      ],
+      "gate": true,
+      "harvest_when": {
+       "checked_at": "a <b> & é\u2028",
+       "pull_request": "a <b> & é\u2028",
+       "reason": "a <b> & é\u2028",
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "url": "a <b> & é\u2028"
+      },
+      "hidden_closed_children": -7,
+      "id": "a <b> & é\u2028",
+      "last_execution_id": "a <b> & é\u2028",
+      "planter": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028"
+      },
+      "plot_progress": {
+       "blocked": -7,
+       "checks": {
+        "confirmed": -7,
+        "rejected": -7,
+        "reported": -7,
+        "total": -7
+       },
+       "done": -7,
+       "growing": -7,
+       "parked": -7,
+       "ready": -7,
+       "total": -7,
+       "withered": -7
+      },
+      "profile_id": "a <b> & é\u2028",
+      "pulse": "a <b> & é\u2028",
+      "pulse_at": "a <b> & é\u2028",
+      "ready": true,
+      "reason": "a <b> & é\u2028",
+      "rev": -7,
+      "shared_checks": [
+       {
+        "id": "a <b> & é\u2028",
+        "removed": true,
+        "seeds": [
+         {
+          "has_report": true,
+          "seed_id": "a <b> & é\u2028",
+          "state": "a <b> & é\u2028"
+         }
+        ],
+        "text": "a <b> & é\u2028"
+       }
+      ],
+      "state_changed_at": "a <b> & é\u2028",
+      "state_changed_at_exact": true,
+      "status": "a <b> & é\u2028",
+      "step_slug": "a <b> & é\u2028",
+      "template": true,
+      "tender": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028",
+       "session_id": "a <b> & é\u2028"
+      },
+      "title": "a <b> & é\u2028",
+      "updated_at": "a <b> & é\u2028",
+      "vars": [
+       {
+        "default": "a <b> & é\u2028",
+        "description": "a <b> & é\u2028",
+        "enum": [
+         "a <b> & é\u2028"
+        ],
+        "name": "a <b> & é\u2028",
+        "pattern": "a <b> & é\u2028",
+        "required": true
+       }
+      ],
+      "wait": {
+       "check": {
+        "reason": "a <b> & é\u2028",
+        "state": "a <b> & é\u2028"
+       },
+       "conditions": [
+        {
+         "kind": "a <b> & é\u2028",
+         "target": "a <b> & é\u2028"
+        }
+       ],
+       "deadline": "a <b> & é\u2028",
+       "ended": {
+        "at": "a <b> & é\u2028",
+        "cause": "a <b> & é\u2028",
+        "detail": "a <b> & é\u2028",
+        "woke": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028",
+         "session_id": "a <b> & é\u2028"
+        }
+       },
+       "note": "a <b> & é\u2028",
+       "pull_requests": [
+        {
+         "pr_id": "a <b> & é\u2028",
+         "readiness_state": "a <b> & é\u2028",
+         "state": "a <b> & é\u2028",
+         "url": "a <b> & é\u2028"
+        }
+       ],
+       "resume_blocked": "a <b> & é\u2028",
+       "set_at": "a <b> & é\u2028",
+       "set_by": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "tender": {
+        "agent": "a <b> & é\u2028",
+        "closed_dispatchers": [
+         {
+          "delegation_role": {
+           "builtin": "a <b> & é\u2028",
+           "icon": "a <b> & é\u2028",
+           "name": "a <b> & é\u2028"
+          },
+          "dispatcher": {
+           "name": "a <b> & é\u2028",
+           "ref": "a <b> & é\u2028"
+          },
+          "dispatcher_session_id": "a <b> & é\u2028",
+          "entry": {
+           "agent": "a <b> & é\u2028",
+           "branch": "a <b> & é\u2028",
+           "close_reason": "a <b> & é\u2028",
+           "closed_at": "a <b> & é\u2028",
+           "closed_by": "a <b> & é\u2028",
+           "conversation_pinned_at": "a <b> & é\u2028",
+           "directory": "a <b> & é\u2028",
+           "hidden": true,
+           "host": "a <b> & é\u2028",
+           "id": "a <b> & é\u2028",
+           "is_worktree": true,
+           "kind": "a <b> & é\u2028",
+           "label": "a <b> & é\u2028",
+           "last_seen": "a <b> & é\u2028",
+           "main_repo": "a <b> & é\u2028",
+           "member_key": "a <b> & é\u2028",
+           "member_name": "a <b> & é\u2028",
+           "priority": true,
+           "profile_deleted": true,
+           "profile_id": "a <b> & é\u2028",
+           "profile_name": "a <b> & é\u2028",
+           "repository": "a <b> & é\u2028",
+           "state": "a <b> & é\u2028",
+           "turn_snoozed_until": "a <b> & é\u2028",
+           "usage": {
+            "cost_usd": 1.5e-7,
+            "has_unpriced_usage": true,
+            "measurement_incomplete": true,
+            "models": [
+             {
+              "cache_read_tokens": -7,
+              "cache_write_1h_tokens": -7,
+              "cache_write_5m_tokens": -7,
+              "cache_write_unclassified_tokens": -7,
+              "cost_usd": 1.5e-7,
+              "has_unpriced_usage": true,
+              "input_tokens": -7,
+              "model": "a <b> & é\u2028",
+              "output_tokens": -7,
+              "purpose": "a <b> & é\u2028",
+              "total_tokens": -7,
+              "unpriced_reason": "a <b> & é\u2028"
+             }
+            ],
+            "total_tokens": -7
+           }
+          }
+         }
+        ],
+        "dispatcher": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028"
+        },
+        "dispatcher_session_id": "a <b> & é\u2028",
+        "label": "a <b> & é\u2028",
+        "session_id": "a <b> & é\u2028"
+       },
+       "wakes": "a <b> & é\u2028"
+      }
+     },
+     "unblocked": [
+      {
+       "authorization": {
+        "set_at": "a <b> & é\u2028",
+        "set_by": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028"
+        },
+        "text": "a <b> & é\u2028",
+        "update": {
+         "needs_approval": true,
+         "recipient": {
+          "name": "a <b> & é\u2028",
+          "ref": "a <b> & é\u2028",
+          "session_id": "a <b> & é\u2028"
+         },
+         "typed_at": "a <b> & é\u2028"
+        }
+       },
+       "automation_id": -7,
+       "bed": "a <b> & é\u2028",
+       "bed_id": "a <b> & é\u2028",
+       "body": "a <b> & é\u2028",
+       "body_doc_json": "a <b> & é\u2028",
+       "checks": [
+        {
+         "from": "a <b> & é\u2028",
+         "id": "a <b> & é\u2028",
+         "removed": true,
+         "report": {
+          "at": "a <b> & é\u2028",
+          "by": {
+           "name": "a <b> & é\u2028",
+           "ref": "a <b> & é\u2028"
+          },
+          "commit": "a <b> & é\u2028",
+          "detail": true,
+          "evidence": [
+           {
+            "changed_since_report": true,
+            "file": "a <b> & é\u2028",
+            "modified_at": "a <b> & é\u2028",
+            "size": -7,
+            "url": "a <b> & é\u2028"
+           }
+          ],
+          "summary": "a <b> & é\u2028"
+         },
+         "state": "a <b> & é\u2028",
+         "text": "a <b> & é\u2028",
+         "verdict": {
+          "at": "a <b> & é\u2028",
+          "by": {
+           "name": "a <b> & é\u2028",
+           "ref": "a <b> & é\u2028"
+          },
+          "confirmed": true,
+          "reason": "a <b> & é\u2028"
+         }
+        }
+       ],
+       "claimed": true,
+       "continuation": {
+        "agent": "a <b> & é\u2028",
+        "branch": "a <b> & é\u2028",
+        "cwd": "a <b> & é\u2028",
+        "directory_state": "a <b> & é\u2028",
+        "execution_id": "a <b> & é\u2028",
+        "handover_placement": "a <b> & é\u2028",
+        "kept_conversation": {
+         "bytes": -7,
+         "copied_at": "a <b> & é\u2028",
+         "delete_after": "a <b> & é\u2028",
+         "deleted_at": "a <b> & é\u2028",
+         "deleted_by": "a <b> & é\u2028",
+         "pinned_at": "a <b> & é\u2028"
+        },
+        "native_conversation_id": "a <b> & é\u2028",
+        "outpost": "a <b> & é\u2028",
+        "placement_reason": "a <b> & é\u2028",
+        "repository_root": "a <b> & é\u2028",
+        "repository_subdir": "a <b> & é\u2028",
+        "resume_available": true,
+        "resume_reason": "a <b> & é\u2028",
+        "session_live": true,
+        "source": "a <b> & é\u2028"
+       },
+       "created_at": "a <b> & é\u2028",
+       "edges": [
+        {
+         "kind": "a <b> & é\u2028",
+         "to": "a <b> & é\u2028"
+        }
+       ],
+       "gate": true,
+       "harvest_when": {
+        "checked_at": "a <b> & é\u2028",
+        "pull_request": "a <b> & é\u2028",
+        "reason": "a <b> & é\u2028",
+        "set_at": "a <b> & é\u2028",
+        "set_by": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028"
+        },
+        "url": "a <b> & é\u2028"
+       },
+       "hidden_closed_children": -7,
+       "id": "a <b> & é\u2028",
+       "last_execution_id": "a <b> & é\u2028",
+       "planter": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "plot_progress": {
+        "blocked": -7,
+        "checks": {
+         "confirmed": -7,
+         "rejected": -7,
+         "reported": -7,
+         "total": -7
+        },
+        "done": -7,
+        "growing": -7,
+        "parked": -7,
+        "ready": -7,
+        "total": -7,
+        "withered": -7
+       },
+       "profile_id": "a <b> & é\u2028",
+       "pulse": "a <b> & é\u2028",
+       "pulse_at": "a <b> & é\u2028",
+       "ready": true,
+       "reason": "a <b> & é\u2028",
+       "rev": -7,
+       "shared_checks": [
+        {
+         "id": "a <b> & é\u2028",
+         "removed": true,
+         "seeds": [
+          {
+           "has_report": true,
+           "seed_id": "a <b> & é\u2028",
+           "state": "a <b> & é\u2028"
+          }
+         ],
+         "text": "a <b> & é\u2028"
+        }
+       ],
+       "state_changed_at": "a <b> & é\u2028",
+       "state_changed_at_exact": true,
+       "status": "a <b> & é\u2028",
+       "step_slug": "a <b> & é\u2028",
+       "template": true,
+       "tender": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028",
+        "session_id": "a <b> & é\u2028"
+       },
+       "title": "a <b> & é\u2028",
+       "updated_at": "a <b> & é\u2028",
+       "vars": [
+        {
+         "default": "a <b> & é\u2028",
+         "description": "a <b> & é\u2028",
+         "enum": [
+          "a <b> & é\u2028"
+         ],
+         "name": "a <b> & é\u2028",
+         "pattern": "a <b> & é\u2028",
+         "required": true
+        }
+       ],
+       "wait": {
+        "check": {
+         "reason": "a <b> & é\u2028",
+         "state": "a <b> & é\u2028"
+        },
+        "conditions": [
+         {
+          "kind": "a <b> & é\u2028",
+          "target": "a <b> & é\u2028"
+         }
+        ],
+        "deadline": "a <b> & é\u2028",
+        "ended": {
+         "at": "a <b> & é\u2028",
+         "cause": "a <b> & é\u2028",
+         "detail": "a <b> & é\u2028",
+         "woke": {
+          "name": "a <b> & é\u2028",
+          "ref": "a <b> & é\u2028",
+          "session_id": "a <b> & é\u2028"
+         }
+        },
+        "note": "a <b> & é\u2028",
+        "pull_requests": [
+         {
+          "pr_id": "a <b> & é\u2028",
+          "readiness_state": "a <b> & é\u2028",
+          "state": "a <b> & é\u2028",
+          "url": "a <b> & é\u2028"
+         }
+        ],
+        "resume_blocked": "a <b> & é\u2028",
+        "set_at": "a <b> & é\u2028",
+        "set_by": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028"
+        },
+        "tender": {
+         "agent": "a <b> & é\u2028",
+         "closed_dispatchers": [
+          {
+           "delegation_role": {
+            "builtin": "a <b> & é\u2028",
+            "icon": "a <b> & é\u2028",
+            "name": "a <b> & é\u2028"
+           },
+           "dispatcher": {
+            "name": "a <b> & é\u2028",
+            "ref": "a <b> & é\u2028"
+           },
+           "dispatcher_session_id": "a <b> & é\u2028",
+           "entry": {
+            "agent": "a <b> & é\u2028",
+            "branch": "a <b> & é\u2028",
+            "close_reason": "a <b> & é\u2028",
+            "closed_at": "a <b> & é\u2028",
+            "closed_by": "a <b> & é\u2028",
+            "conversation_pinned_at": "a <b> & é\u2028",
+            "directory": "a <b> & é\u2028",
+            "hidden": true,
+            "host": "a <b> & é\u2028",
+            "id": "a <b> & é\u2028",
+            "is_worktree": true,
+            "kind": "a <b> & é\u2028",
+            "label": "a <b> & é\u2028",
+            "last_seen": "a <b> & é\u2028",
+            "main_repo": "a <b> & é\u2028",
+            "member_key": "a <b> & é\u2028",
+            "member_name": "a <b> & é\u2028",
+            "priority": true,
+            "profile_deleted": true,
+            "profile_id": "a <b> & é\u2028",
+            "profile_name": "a <b> & é\u2028",
+            "repository": "a <b> & é\u2028",
+            "state": "a <b> & é\u2028",
+            "turn_snoozed_until": "a <b> & é\u2028",
+            "usage": {
+             "cost_usd": 1.5e-7,
+             "has_unpriced_usage": true,
+             "measurement_incomplete": true,
+             "models": [
+              {
+               "cache_read_tokens": -7,
+               "cache_write_1h_tokens": -7,
+               "cache_write_5m_tokens": -7,
+               "cache_write_unclassified_tokens": -7,
+               "cost_usd": 1.5e-7,
+               "has_unpriced_usage": true,
+               "input_tokens": -7,
+               "model": "a <b> & é\u2028",
+               "output_tokens": -7,
+               "purpose": "a <b> & é\u2028",
+               "total_tokens": -7,
+               "unpriced_reason": "a <b> & é\u2028"
+              }
+             ],
+             "total_tokens": -7
+            }
+           }
+          }
+         ],
+         "dispatcher": {
+          "name": "a <b> & é\u2028",
+          "ref": "a <b> & é\u2028"
+         },
+         "dispatcher_session_id": "a <b> & é\u2028",
+         "label": "a <b> & é\u2028",
+         "session_id": "a <b> & é\u2028"
+        },
+        "wakes": "a <b> & é\u2028"
+       }
+      }
+     ]
+    },
+    "sender_model_call_result": {
+     "error": "a <b> & é\u2028",
+     "harness": "a <b> & é\u2028",
+     "limit_ms": -7,
+     "model": "a <b> & é\u2028",
+     "model_ms": -7,
+     "text": "a <b> & é\u2028"
+    },
+    "sender_pairing": {
+     "code": "a <b> & é\u2028",
+     "id": "a <b> & é\u2028",
+     "name": "a <b> & é\u2028",
+     "requested_at": "a <b> & é\u2028"
+    },
+    "sender_sessions": [
+     {
+      "agent": "a <b> & é\u2028",
+      "host": "a <b> & é\u2028",
+      "host_label": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "label": "a <b> & é\u2028",
+      "last_focused_at": "a <b> & é\u2028",
+      "state": "a <b> & é\u2028"
+     }
+    ],
+    "session_list_result": {
+     "entries": [
+      {
+       "agent": "a <b> & é\u2028",
+       "branch": "a <b> & é\u2028",
+       "close_reason": "a <b> & é\u2028",
+       "closed_at": "a <b> & é\u2028",
+       "closed_by": "a <b> & é\u2028",
+       "conversation_pinned_at": "a <b> & é\u2028",
+       "directory": "a <b> & é\u2028",
+       "hidden": true,
+       "host": "a <b> & é\u2028",
+       "id": "a <b> & é\u2028",
+       "is_worktree": true,
+       "kind": "a <b> & é\u2028",
+       "label": "a <b> & é\u2028",
+       "last_seen": "a <b> & é\u2028",
+       "main_repo": "a <b> & é\u2028",
+       "member_key": "a <b> & é\u2028",
+       "member_name": "a <b> & é\u2028",
+       "priority": true,
+       "profile_deleted": true,
+       "profile_id": "a <b> & é\u2028",
+       "profile_name": "a <b> & é\u2028",
+       "repository": "a <b> & é\u2028",
+       "state": "a <b> & é\u2028",
+       "turn_snoozed_until": "a <b> & é\u2028",
+       "usage": {
+        "cost_usd": 1.5e-7,
+        "has_unpriced_usage": true,
+        "measurement_incomplete": true,
+        "models": [
+         {
+          "cache_read_tokens": -7,
+          "cache_write_1h_tokens": -7,
+          "cache_write_5m_tokens": -7,
+          "cache_write_unclassified_tokens": -7,
+          "cost_usd": 1.5e-7,
+          "has_unpriced_usage": true,
+          "input_tokens": -7,
+          "model": "a <b> & é\u2028",
+          "output_tokens": -7,
+          "purpose": "a <b> & é\u2028",
+          "total_tokens": -7,
+          "unpriced_reason": "a <b> & é\u2028"
+         }
+        ],
+        "total_tokens": -7
+       }
+      }
+     ],
+     "facets": {
+      "profiles": [
+       {
+        "count": -7,
+        "deleted": true,
+        "name": "a <b> & é\u2028",
+        "profile_id": "a <b> & é\u2028"
+       }
+      ],
+      "repositories": [
+       {
+        "count": -7,
+        "value": "a <b> & é\u2028"
+       }
+      ]
+     },
+     "next_before": "a <b> & é\u2028",
+     "omitted": -7,
+     "reopen": [
+      {
+       "reopen": {
+        "actions": [
+         "a <b> & é\u2028"
+        ],
+        "branch_state": "a <b> & é\u2028",
+        "directory_state": "a <b> & é\u2028",
+        "profile_deleted": true,
+        "profile_id": "a <b> & é\u2028",
+        "reason": "a <b> & é\u2028",
+        "reopenable": true,
+        "warning": "a <b> & é\u2028"
+       },
+       "session_id": "a <b> & é\u2028"
+      }
+     ],
+     "tree": [
+      {
+       "profile_id": "a <b> & é\u2028",
+       "profile_name": "a <b> & é\u2028",
+       "rows": [
+        {
+         "agent": "a <b> & é\u2028",
+         "label": "a <b> & é\u2028",
+         "prefix": "a <b> & é\u2028",
+         "seed": "a <b> & é\u2028",
+         "session_id": "a <b> & é\u2028",
+         "state": "a <b> & é\u2028",
+         "turn": "a <b> & é\u2028"
+        }
+       ]
+      }
+     ]
+    },
+    "session_reopen_result": {
+     "action": "a <b> & é\u2028",
+     "already_running": true,
+     "directory": "a <b> & é\u2028",
+     "profile_id": "a <b> & é\u2028",
+     "session_id": "a <b> & é\u2028",
+     "worktree_created": "a <b> & é\u2028"
+    },
+    "session_show_result": {
+     "entry": {
+      "agent": "a <b> & é\u2028",
+      "branch": "a <b> & é\u2028",
+      "close_reason": "a <b> & é\u2028",
+      "closed_at": "a <b> & é\u2028",
+      "closed_by": "a <b> & é\u2028",
+      "conversation_pinned_at": "a <b> & é\u2028",
+      "directory": "a <b> & é\u2028",
+      "hidden": true,
+      "host": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "is_worktree": true,
+      "kind": "a <b> & é\u2028",
+      "label": "a <b> & é\u2028",
+      "last_seen": "a <b> & é\u2028",
+      "main_repo": "a <b> & é\u2028",
+      "member_key": "a <b> & é\u2028",
+      "member_name": "a <b> & é\u2028",
+      "priority": true,
+      "profile_deleted": true,
+      "profile_id": "a <b> & é\u2028",
+      "profile_name": "a <b> & é\u2028",
+      "repository": "a <b> & é\u2028",
+      "state": "a <b> & é\u2028",
+      "turn_snoozed_until": "a <b> & é\u2028",
+      "usage": {
+       "cost_usd": 1.5e-7,
+       "has_unpriced_usage": true,
+       "measurement_incomplete": true,
+       "models": [
+        {
+         "cache_read_tokens": -7,
+         "cache_write_1h_tokens": -7,
+         "cache_write_5m_tokens": -7,
+         "cache_write_unclassified_tokens": -7,
+         "cost_usd": 1.5e-7,
+         "has_unpriced_usage": true,
+         "input_tokens": -7,
+         "model": "a <b> & é\u2028",
+         "output_tokens": -7,
+         "purpose": "a <b> & é\u2028",
+         "total_tokens": -7,
+         "unpriced_reason": "a <b> & é\u2028"
+        }
+       ],
+       "total_tokens": -7
+      }
+     },
+     "reopen": {
+      "actions": [
+       "a <b> & é\u2028"
+      ],
+      "branch_state": "a <b> & é\u2028",
+      "directory_state": "a <b> & é\u2028",
+      "profile_deleted": true,
+      "profile_id": "a <b> & é\u2028",
+      "reason": "a <b> & é\u2028",
+      "reopenable": true,
+      "warning": "a <b> & é\u2028"
+     }
+    },
+    "sessions": [
+     {
+      "activity": "a <b> & é\u2028",
+      "activity_at": "a <b> & é\u2028",
+      "agent": "a <b> & é\u2028",
+      "attention": {
+       "at": "a <b> & é\u2028",
+       "decider": "a <b> & é\u2028",
+       "fallback": "a <b> & é\u2028",
+       "fallback_reason": "a <b> & é\u2028",
+       "label": "a <b> & é\u2028",
+       "reason": "a <b> & é\u2028",
+       "verdict": "any"
+      },
+      "auto_settle_dismiss_armed": true,
+      "auto_settle_fires_at": "a <b> & é\u2028",
+      "auto_settle_held": true,
+      "automation": {
+       "definition_id": -7,
+       "definition_name": "a <b> & é\u2028",
+       "pull_request": {
+        "head_sha": "a <b> & é\u2028",
+        "number": -7,
+        "repository": "a <b> & é\u2028",
+        "title": "a <b> & é\u2028",
+        "url": "a <b> & é\u2028"
+       },
+       "run_id": "a <b> & é\u2028",
+       "superseded": true,
+       "trigger_type": "a <b> & é\u2028"
+      },
+      "automations_queue": true,
+      "bot": "a <b> & é\u2028",
+      "branch": "a <b> & é\u2028",
+      "chief_of_staff": true,
+      "closed_dispatchers": [
+       {
+        "delegation_role": {
+         "builtin": "a <b> & é\u2028",
+         "icon": "a <b> & é\u2028",
+         "name": "a <b> & é\u2028"
+        },
+        "dispatcher": {
+         "name": "a <b> & é\u2028",
+         "ref": "a <b> & é\u2028"
+        },
+        "dispatcher_session_id": "a <b> & é\u2028",
+        "entry": {
+         "agent": "a <b> & é\u2028",
+         "branch": "a <b> & é\u2028",
+         "close_reason": "a <b> & é\u2028",
+         "closed_at": "a <b> & é\u2028",
+         "closed_by": "a <b> & é\u2028",
+         "conversation_pinned_at": "a <b> & é\u2028",
+         "directory": "a <b> & é\u2028",
+         "hidden": true,
+         "host": "a <b> & é\u2028",
+         "id": "a <b> & é\u2028",
+         "is_worktree": true,
+         "kind": "a <b> & é\u2028",
+         "label": "a <b> & é\u2028",
+         "last_seen": "a <b> & é\u2028",
+         "main_repo": "a <b> & é\u2028",
+         "member_key": "a <b> & é\u2028",
+         "member_name": "a <b> & é\u2028",
+         "priority": true,
+         "profile_deleted": true,
+         "profile_id": "a <b> & é\u2028",
+         "profile_name": "a <b> & é\u2028",
+         "repository": "a <b> & é\u2028",
+         "state": "a <b> & é\u2028",
+         "turn_snoozed_until": "a <b> & é\u2028",
+         "usage": {
+          "cost_usd": 1.5e-7,
+          "has_unpriced_usage": true,
+          "measurement_incomplete": true,
+          "models": [
+           {
+            "cache_read_tokens": -7,
+            "cache_write_1h_tokens": -7,
+            "cache_write_5m_tokens": -7,
+            "cache_write_unclassified_tokens": -7,
+            "cost_usd": 1.5e-7,
+            "has_unpriced_usage": true,
+            "input_tokens": -7,
+            "model": "a <b> & é\u2028",
+            "output_tokens": -7,
+            "purpose": "a <b> & é\u2028",
+            "total_tokens": -7,
+            "unpriced_reason": "a <b> & é\u2028"
+           }
+          ],
+          "total_tokens": -7
+         }
+        }
+       }
+      ],
+      "command_terminal": true,
+      "context_window_cap": -7,
+      "conversation_shared_with": [
+       "a <b> & é\u2028"
+      ],
+      "conversation_started": true,
+      "crew_member": "a <b> & é\u2028",
+      "crew_member_name": "a <b> & é\u2028",
+      "delegated_from_chief": true,
+      "delegates_to": {
+       "routing": "a <b> & é\u2028",
+       "set_on": "a <b> & é\u2028"
+      },
+      "delegation_role": {
+       "builtin": "a <b> & é\u2028",
+       "icon": "a <b> & é\u2028",
+       "name": "a <b> & é\u2028"
+      },
+      "directory": "a <b> & é\u2028",
+      "dispatcher": {
+       "name": "a <b> & é\u2028",
+       "ref": "a <b> & é\u2028"
+      },
+      "dispatcher_session_id": "a <b> & é\u2028",
+      "fork_offer": "a <b> & é\u2028",
+      "hidden": true,
+      "host": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "is_worktree": true,
+      "kind": "a <b> & é\u2028",
+      "label": "a <b> & é\u2028",
+      "last_model_request_at": "a <b> & é\u2028",
+      "last_seen": "a <b> & é\u2028",
+      "launch": {
+       "cwd": "a <b> & é\u2028",
+       "made_worktree": "a <b> & é\u2028",
+       "repository": "a <b> & é\u2028",
+       "steps": [
+        {
+         "error": "a <b> & é\u2028",
+         "finished_at": "a <b> & é\u2028",
+         "kind": "a <b> & é\u2028",
+         "label": "a <b> & é\u2028",
+         "started_at": "a <b> & é\u2028",
+         "state": "a <b> & é\u2028"
+        }
+       ],
+       "worktree": {
+        "branch": "a <b> & é\u2028",
+        "clone_url": "a <b> & é\u2028",
+        "existing": true,
+        "starting_from": "a <b> & é\u2028"
+       }
+      },
+      "main_repo": "a <b> & é\u2028",
+      "parent_session_id": "a <b> & é\u2028",
+      "priority": true,
+      "profile_id": "a <b> & é\u2028",
+      "pull_requests": [
+       {
+        "ci_status": "a <b> & é\u2028",
+        "created_at": "a <b> & é\u2028",
+        "mergeable_state": "a <b> & é\u2028",
+        "number": -7,
+        "readiness_reason": "a <b> & é\u2028",
+        "readiness_state": "a <b> & é\u2028",
+        "repository": "a <b> & é\u2028",
+        "review_status": "a <b> & é\u2028",
+        "settling_until": "a <b> & é\u2028",
+        "state": "a <b> & é\u2028",
+        "status_fetched_at": "a <b> & é\u2028",
+        "title": "a <b> & é\u2028",
+        "url": "a <b> & é\u2028",
+        "watch_error": "a <b> & é\u2028",
+        "watch_health": "a <b> & é\u2028",
+        "watch_last_checked_at": "a <b> & é\u2028",
+        "watch_mode": "a <b> & é\u2028",
+        "watch_reviewer": "a <b> & é\u2028",
+        "watching": true
+       }
+      ],
+      "push_bell": {
+       "level": "a <b> & é\u2028",
+       "until": "a <b> & é\u2028"
+      },
+      "repository": "a <b> & é\u2028",
+      "repository_origin": "a <b> & é\u2028",
+      "routine": -7,
+      "seed_id": "a <b> & é\u2028",
+      "state": "a <b> & é\u2028",
+      "state_reason": "a <b> & é\u2028",
+      "state_since": "a <b> & é\u2028",
+      "state_updated_at": "a <b> & é\u2028",
+      "succeeds": "a <b> & é\u2028",
+      "terminal_build_stale": true,
+      "terminal_exit": {
+       "at": "a <b> & é\u2028",
+       "code": -7,
+       "signal": "a <b> & é\u2028"
+      },
+      "title": "a <b> & é\u2028",
+      "turn_by_agent": true,
+      "turn_opened_at": "a <b> & é\u2028",
+      "turn_owed": true,
+      "turn_snoozed_until": "a <b> & é\u2028",
+      "usage": {
+       "cost_usd": 1.5e-7,
+       "has_unpriced_usage": true,
+       "measurement_incomplete": true,
+       "models": [
+        {
+         "cache_read_tokens": -7,
+         "cache_write_1h_tokens": -7,
+         "cache_write_5m_tokens": -7,
+         "cache_write_unclassified_tokens": -7,
+         "cost_usd": 1.5e-7,
+         "has_unpriced_usage": true,
+         "input_tokens": -7,
+         "model": "a <b> & é\u2028",
+         "output_tokens": -7,
+         "purpose": "a <b> & é\u2028",
+         "total_tokens": -7,
+         "unpriced_reason": "a <b> & é\u2028"
+        }
+       ],
+       "total_tokens": -7
+      }
+     }
+    ],
+    "setting": {
+     "description": "a <b> & é\u2028",
+     "family": true,
+     "key": "a <b> & é\u2028",
+     "notice": "a <b> & é\u2028",
+     "read_only": true,
+     "scope": "a <b> & é\u2028",
+     "set_at_home": true,
+     "value": "a <b> & é\u2028"
+    },
+    "settings_list": {
+     "entries": [
+      {
+       "description": "a <b> & é\u2028",
+       "family": true,
+       "key": "a <b> & é\u2028",
+       "notice": "a <b> & é\u2028",
+       "read_only": true,
+       "scope": "a <b> & é\u2028",
+       "set_at_home": true,
+       "value": "a <b> & é\u2028"
+      }
+     ],
+     "profile": "a <b> & é\u2028",
+     "profile_unresolved": "a <b> & é\u2028"
+    },
+    "stage_fleet_result": {
+     "missing_platforms": [
+      "a <b> & é\u2028"
+     ],
+     "run": {
+      "created_at": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "install_kind": "a <b> & é\u2028",
+      "log_path": "a <b> & é\u2028",
+      "outcome": "a <b> & é\u2028",
+      "outposts": [
+       {
+        "action": "a <b> & é\u2028",
+        "build": "a <b> & é\u2028",
+        "detail": "a <b> & é\u2028",
+        "id": "a <b> & é\u2028",
+        "name": "a <b> & é\u2028",
+        "reason": "a <b> & é\u2028",
+        "role": "a <b> & é\u2028",
+        "state": "a <b> & é\u2028"
+       }
+      ],
+      "phase": "a <b> & é\u2028",
+      "requesters": [
+       "a <b> & é\u2028"
+      ],
+      "target_build": "a <b> & é\u2028"
+     }
+    },
+    "update_request_result": {
+     "joined_run": {
+      "created_at": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "install_kind": "a <b> & é\u2028",
+      "log_path": "a <b> & é\u2028",
+      "outcome": "a <b> & é\u2028",
+      "outposts": [
+       {
+        "action": "a <b> & é\u2028",
+        "build": "a <b> & é\u2028",
+        "detail": "a <b> & é\u2028",
+        "id": "a <b> & é\u2028",
+        "name": "a <b> & é\u2028",
+        "reason": "a <b> & é\u2028",
+        "role": "a <b> & é\u2028",
+        "state": "a <b> & é\u2028"
+       }
+      ],
+      "phase": "a <b> & é\u2028",
+      "requesters": [
+       "a <b> & é\u2028"
+      ],
+      "target_build": "a <b> & é\u2028"
+     },
+     "request_id": "a <b> & é\u2028"
+    },
+    "update_run": {
+     "created_at": "a <b> & é\u2028",
+     "id": "a <b> & é\u2028",
+     "install_kind": "a <b> & é\u2028",
+     "log_path": "a <b> & é\u2028",
+     "outcome": "a <b> & é\u2028",
+     "outposts": [
+      {
+       "action": "a <b> & é\u2028",
+       "build": "a <b> & é\u2028",
+       "detail": "a <b> & é\u2028",
+       "id": "a <b> & é\u2028",
+       "name": "a <b> & é\u2028",
+       "reason": "a <b> & é\u2028",
+       "role": "a <b> & é\u2028",
+       "state": "a <b> & é\u2028"
+      }
+     ],
+     "phase": "a <b> & é\u2028",
+     "requesters": [
+      "a <b> & é\u2028"
+     ],
+     "target_build": "a <b> & é\u2028"
+    },
+    "update_status": {
+     "available_url": "a <b> & é\u2028",
+     "available_version": "a <b> & é\u2028",
+     "build_time": "a <b> & é\u2028",
+     "channel": "a <b> & é\u2028",
+     "check_error": "a <b> & é\u2028",
+     "checked_at": "a <b> & é\u2028",
+     "commit": "a <b> & é\u2028",
+     "dirty": true,
+     "fleet_platforms": [
+      "a <b> & é\u2028"
+     ],
+     "home_kind": "a <b> & é\u2028",
+     "kind": "a <b> & é\u2028",
+     "outpost": "a <b> & é\u2028",
+     "refusal": "a <b> & é\u2028",
+     "run": {
+      "created_at": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "install_kind": "a <b> & é\u2028",
+      "log_path": "a <b> & é\u2028",
+      "outcome": "a <b> & é\u2028",
+      "outposts": [
+       {
+        "action": "a <b> & é\u2028",
+        "build": "a <b> & é\u2028",
+        "detail": "a <b> & é\u2028",
+        "id": "a <b> & é\u2028",
+        "name": "a <b> & é\u2028",
+        "reason": "a <b> & é\u2028",
+        "role": "a <b> & é\u2028",
+        "state": "a <b> & é\u2028"
+       }
+      ],
+      "phase": "a <b> & é\u2028",
+      "requesters": [
+       "a <b> & é\u2028"
+      ],
+      "target_build": "a <b> & é\u2028"
+     },
+     "version": "a <b> & é\u2028"
+    },
+    "worktree_discard_result": {
+     "error": "a <b> & é\u2028",
+     "loss": {
+      "bytes": -7,
+      "commits": [
+       {
+        "commit": "a <b> & é\u2028",
+        "subject": "a <b> & é\u2028"
+       }
+      ],
+      "commits_omitted": -7,
+      "files": [
+       {
+        "bytes": -7,
+        "path": "a <b> & é\u2028",
+        "status": "a <b> & é\u2028"
+       }
+      ],
+      "files_omitted": -7,
+      "token": "a <b> & é\u2028"
+     },
+     "path": "a <b> & é\u2028",
+     "reason_kind": "any",
+     "success": true
+    },
+    "worktree_keep_result": {
+     "worktree": {
+      "branch": "a <b> & é\u2028",
+      "created_at": "a <b> & é\u2028",
+      "detached": true,
+      "dirty": true,
+      "dirty_files": -7,
+      "head_sha": "a <b> & é\u2028",
+      "last_activity_at": "a <b> & é\u2028",
+      "main_repo": "a <b> & é\u2028",
+      "merged_signal": "a <b> & é\u2028",
+      "next_check_at": "a <b> & é\u2028",
+      "observed_at": "a <b> & é\u2028",
+      "origin": "a <b> & é\u2028",
+      "path": "a <b> & é\u2028",
+      "pinned": true,
+      "pinned_at": "a <b> & é\u2028",
+      "prunable": true,
+      "refresh_error": "a <b> & é\u2028",
+      "stashes": -7,
+      "sweep_at": "a <b> & é\u2028",
+      "sweep_reason": "a <b> & é\u2028",
+      "sweep_status": "a <b> & é\u2028",
+      "unpushed": -7
+     }
+    },
+    "worktree_list_result": {
+     "omitted": -7,
+     "repositories": [
+      {
+       "integration_branch": "a <b> & é\u2028",
+       "integration_source": "a <b> & é\u2028",
+       "main_repo": "a <b> & é\u2028"
+      }
+     ],
+     "saved": [
+      {
+       "branch": "a <b> & é\u2028",
+       "generation": "a <b> & é\u2028",
+       "main_repo": "a <b> & é\u2028",
+       "path": "a <b> & é\u2028",
+       "phase": "a <b> & é\u2028",
+       "recovery": {
+        "actions": [
+         "a <b> & é\u2028"
+        ],
+        "failure": "a <b> & é\u2028",
+        "occupied_by": "a <b> & é\u2028",
+        "problem": "a <b> & é\u2028"
+       },
+       "saved_at": "a <b> & é\u2028"
+      }
+     ],
+     "worktrees": [
+      {
+       "branch": "a <b> & é\u2028",
+       "created_at": "a <b> & é\u2028",
+       "detached": true,
+       "dirty": true,
+       "dirty_files": -7,
+       "head_sha": "a <b> & é\u2028",
+       "last_activity_at": "a <b> & é\u2028",
+       "main_repo": "a <b> & é\u2028",
+       "merged_signal": "a <b> & é\u2028",
+       "next_check_at": "a <b> & é\u2028",
+       "observed_at": "a <b> & é\u2028",
+       "origin": "a <b> & é\u2028",
+       "path": "a <b> & é\u2028",
+       "pinned": true,
+       "pinned_at": "a <b> & é\u2028",
+       "prunable": true,
+       "refresh_error": "a <b> & é\u2028",
+       "stashes": -7,
+       "sweep_at": "a <b> & é\u2028",
+       "sweep_reason": "a <b> & é\u2028",
+       "sweep_status": "a <b> & é\u2028",
+       "unpushed": -7
+      }
+     ]
+    },
+    "worktree_refresh_result": {
+     "queued": true
+    },
+    "worktree_removal_preview": {
+     "decisions": [
+      {
+       "action": "a <b> & é\u2028",
+       "branch": "a <b> & é\u2028",
+       "eligible_at": "a <b> & é\u2028",
+       "last_use_at": "a <b> & é\u2028",
+       "main_repo": "a <b> & é\u2028",
+       "path": "a <b> & é\u2028",
+       "reasons": [
+        "a <b> & é\u2028"
+       ],
+       "reclaimable_bytes": -7
+      }
+     ],
+     "idle_days": -7,
+     "low_space_bytes": -7,
+     "recent_floor_days": -7,
+     "volumes": [
+      {
+       "free_bytes": -7,
+       "path": "a <b> & é\u2028"
+      }
+     ]
+    },
+    "worktree_removal_preview_progress": {
+     "done": -7,
+     "path": "a <b> & é\u2028",
+     "total": -7
+    },
+    "worktree_restore_result": {
+     "error": "a <b> & é\u2028",
+     "occupied_by": "a <b> & é\u2028",
+     "path": "a <b> & é\u2028",
+     "reason_kind": "any",
+     "success": true
+    },
+    "worktree_sweep_log_result": {
+     "entries": [
+      {
+       "action": "a <b> & é\u2028",
+       "at": "a <b> & é\u2028",
+       "branch": "a <b> & é\u2028",
+       "id": "a <b> & é\u2028",
+       "main_repo": "a <b> & é\u2028",
+       "path": "a <b> & é\u2028",
+       "reason": "a <b> & é\u2028"
+      }
+     ],
+     "omitted": -7
+    }
+   }
+  ]
+ },
+ "compacting_close_begin": {
+  "Call": [
+   {
+    "cmd": "",
+    "reason": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "reason": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "waiting": [
+     "a <b> & é\u2028"
+    ]
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "compacting_close_check": {
+  "Call": [
+   {
+    "cmd": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "waiting": [
+     "a <b> & é\u2028"
+    ]
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "stays_open": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "compacting_close_finish": {
+  "Call": [
+   {
+    "cmd": "",
+    "reason": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "reason": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "waiting": [
+     "a <b> & é\u2028"
+    ]
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "stays_open": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "conversation_readiness": {
+  "Call": [
+   {
+    "agent": "",
+    "cmd": "",
+    "conversation": "",
+    "host": "",
+    "kind": "",
+    "lifetime": "",
+    "profile": "",
+    "restore": false
+   },
+   {
+    "agent": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "conversation": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "kind": "a <b> & é\u2028",
+    "lifetime": "a <b> & é\u2028",
+    "profile": "a <b> & é\u2028",
+    "restore": true
+   }
+  ],
+  "Answer": [
+   {
+    "known": false,
+    "ready": false
+   },
+   {
+    "known": true,
+    "ready": true
+   }
+  ]
+ },
+ "create_worktree": {
+  "Call": [
+   {
+    "branch": "",
+    "cmd": "",
+    "main_repo": ""
+   },
+   {
+    "branch": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "main_repo": "a <b> & é\u2028",
+    "owner": {
+     "recovering": true,
+     "token": "a <b> & é\u2028"
+    },
+    "path": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "starting_from": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "branch": "",
+    "path": ""
+   },
+   {
+    "branch": "a <b> & é\u2028",
+    "error": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "create_worktree_from_branch": {
+  "Call": [
+   {
+    "branch": "",
+    "cmd": "",
+    "main_repo": ""
+   },
+   {
+    "branch": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "fetch": true,
+    "host": "a <b> & é\u2028",
+    "main_repo": "a <b> & é\u2028",
+    "owner": {
+     "recovering": true,
+     "token": "a <b> & é\u2028"
+    },
+    "path": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "branch": "",
+    "path": ""
+   },
+   {
+    "branch": "a <b> & é\u2028",
+    "error": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "delete_worktree": {
+  "Call": [
+   {
+    "cmd": "",
+    "path": ""
+   },
+   {
+    "close_sessions": true,
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "profile": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "save_changes": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "event": "",
+    "path": "",
+    "success": false
+   },
+   {
+    "error": "a <b> & é\u2028",
+    "event": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "reason_kind": "any",
+    "request_id": "a <b> & é\u2028",
+    "success": true,
+    "unsaved": {
+     "bytes": -7,
+     "files": [
+      {
+       "bytes": -7,
+       "path": "a <b> & é\u2028",
+       "status": "a <b> & é\u2028"
+      }
+     ],
+     "omitted": -7,
+     "token": "a <b> & é\u2028"
+    }
+   }
+  ]
+ },
+ "files_linked": {
+  "Call": [
+   {
+    "cmd": "",
+    "paths": null,
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "paths": [
+     "a <b> & é\u2028"
+    ],
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "find_missing_files": {
+  "Call": [
+   {
+    "cmd": "",
+    "paths": null
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "paths": [
+     "a <b> & é\u2028"
+    ]
+   }
+  ],
+  "Answer": [
+   {
+    "missing": null
+   },
+   {
+    "missing": [
+     "a <b> & é\u2028"
+    ]
+   }
+  ]
+ },
+ "forward_analytics": {
+  "Call": [
+   {
+    "build": {
+     "app_channel": "",
+     "app_version": "",
+     "arch": "",
+     "build_time": "",
+     "channel": "",
+     "commit": "",
+     "dirty": false,
+     "fingerprint": "",
+     "os": "",
+     "protocol": "",
+     "version": ""
+    },
+    "cmd": "",
+    "generation": "",
+    "records": null
+   },
+   {
+    "build": {
+     "app_channel": "a <b> & é\u2028",
+     "app_version": "a <b> & é\u2028",
+     "arch": "a <b> & é\u2028",
+     "build_time": "a <b> & é\u2028",
+     "channel": "a <b> & é\u2028",
+     "commit": "a <b> & é\u2028",
+     "dirty": true,
+     "fingerprint": "a <b> & é\u2028",
+     "os": "a <b> & é\u2028",
+     "protocol": "a <b> & é\u2028",
+     "version": "a <b> & é\u2028"
+    },
+    "cmd": "a <b> & é\u2028",
+    "generation": "a <b> & é\u2028",
+    "records": [
+     "a <b> & é\u2028"
+    ]
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "get_kitty_image": {
+  "Call": [
+   {
+    "cmd": "",
+    "id": "",
+    "image_id": 0
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "id": "a <b> & é\u2028",
+    "image_id": -7
+   }
+  ],
+  "Answer": [
+   {
+    "ID": 0,
+    "Width": 0,
+    "Height": 0,
+    "Format": 0,
+    "Generation": 0,
+    "Data": ""
+   },
+   {
+    "ID": 7,
+    "Width": 7,
+    "Height": 7,
+    "Format": 7,
+    "Generation": 7,
+    "Data": "Bw=="
+   }
+  ]
+ },
+ "get_repo_info": {
+  "Call": [
+   {
+    "cmd": "",
+    "repo": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "repo": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "event": "",
+    "success": false
+   },
+   {
+    "error": "a <b> & é\u2028",
+    "event": "a <b> & é\u2028",
+    "info": {
+     "current_branch": "a <b> & é\u2028",
+     "current_commit_hash": "a <b> & é\u2028",
+     "current_commit_time": "a <b> & é\u2028",
+     "default_branch": "a <b> & é\u2028",
+     "repo": "a <b> & é\u2028",
+     "worktrees": [
+      {
+       "branch": "a <b> & é\u2028",
+       "created_at": "a <b> & é\u2028",
+       "detached": true,
+       "dirty": true,
+       "dirty_files": -7,
+       "head_sha": "a <b> & é\u2028",
+       "last_activity_at": "a <b> & é\u2028",
+       "main_repo": "a <b> & é\u2028",
+       "merged_signal": "a <b> & é\u2028",
+       "next_check_at": "a <b> & é\u2028",
+       "observed_at": "a <b> & é\u2028",
+       "origin": "a <b> & é\u2028",
+       "path": "a <b> & é\u2028",
+       "pinned": true,
+       "pinned_at": "a <b> & é\u2028",
+       "prunable": true,
+       "refresh_error": "a <b> & é\u2028",
+       "stashes": -7,
+       "sweep_at": "a <b> & é\u2028",
+       "sweep_reason": "a <b> & é\u2028",
+       "sweep_status": "a <b> & é\u2028",
+       "unpushed": -7
+      }
+     ]
+    },
+    "request_id": "a <b> & é\u2028",
+    "success": true
+   }
+  ]
+ },
+ "get_screen_snapshot": {
+  "Call": [
+   {
+    "cmd": "",
+    "id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "event": "",
+    "id": "",
+    "success": false
+   },
+   {
+    "cols": -7,
+    "error": "a <b> & é\u2028",
+    "event": "a <b> & é\u2028",
+    "id": "a <b> & é\u2028",
+    "last_seq": -7,
+    "rows": -7,
+    "running": true,
+    "screen_cols": -7,
+    "screen_rows": -7,
+    "screen_snapshot": "a <b> & é\u2028",
+    "success": true
+   }
+  ]
+ },
+ "get_settings": {
+  "Call": [
+   {
+    "cmd": ""
+   },
+   {
+    "all": true,
+    "cmd": "a <b> & é\u2028",
+    "key": "a <b> & é\u2028",
+    "machine": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "source_session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "entries": null
+   },
+   {
+    "entries": [
+     {
+      "description": "a <b> & é\u2028",
+      "family": true,
+      "key": "a <b> & é\u2028",
+      "notice": "a <b> & é\u2028",
+      "read_only": true,
+      "scope": "a <b> & é\u2028",
+      "set_at_home": true,
+      "value": "a <b> & é\u2028"
+     }
+    ],
+    "profile": "a <b> & é\u2028",
+    "profile_unresolved": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "home_update_notice": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": "",
+    "run": "",
+    "target_build": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "run": "a <b> & é\u2028",
+    "target_build": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "inbox_ring_settle": {
+  "Call": [
+   {
+    "cmd": "",
+    "delivery_id": "",
+    "outcome": "",
+    "ring": {
+     "address": "",
+     "notified": false,
+     "profile_id": "",
+     "stamp": ""
+    }
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "delivery_id": "a <b> & é\u2028",
+    "outcome": "a <b> & é\u2028",
+    "ring": {
+     "address": "a <b> & é\u2028",
+     "addresses": [
+      "a <b> & é\u2028"
+     ],
+     "authorized_seeds": [
+      "a <b> & é\u2028"
+     ],
+     "captures": [
+      "a <b> & é\u2028"
+     ],
+     "keep_turn": true,
+     "notice": {
+      "about": "a <b> & é\u2028",
+      "checkpoint": "a <b> & é\u2028",
+      "kind": "a <b> & é\u2028",
+      "verdict_at": "a <b> & é\u2028"
+     },
+     "notified": true,
+     "profile_id": "a <b> & é\u2028",
+     "session_id": "a <b> & é\u2028",
+     "stamp": "a <b> & é\u2028",
+     "turn": "a <b> & é\u2028",
+     "typed": [
+      "a <b> & é\u2028"
+     ]
+    },
+    "taken_as": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "inspect_caller_paths": {
+  "Call": [
+   {
+    "cmd": "",
+    "folder": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "commit": "a <b> & é\u2028",
+    "evidence": [
+     "a <b> & é\u2028"
+    ],
+    "folder": "a <b> & é\u2028",
+    "git_environment": {
+     "<k>": "a <b> & é\u2028"
+    },
+    "host": "a <b> & é\u2028",
+    "paths": [
+     {
+      "arg": "a <b> & é\u2028",
+      "destination": true,
+      "value": "a <b> & é\u2028"
+     }
+    ],
+    "session_folder": true
+   }
+  ],
+  "Answer": [
+   {
+    "absent": null,
+    "evidence": null,
+    "paths": null,
+    "problems": null
+   },
+   {
+    "absent": [
+     "a <b> & é\u2028"
+    ],
+    "commit": "a <b> & é\u2028",
+    "evidence": [
+     "a <b> & é\u2028"
+    ],
+    "paths": [
+     "a <b> & é\u2028"
+    ],
+    "problems": [
+     "a <b> & é\u2028"
+    ]
+   }
+  ]
+ },
+ "inspect_path": {
+  "Call": [
+   {
+    "cmd": "",
+    "path": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "event": "",
+    "success": false
+   },
+   {
+    "error": "a <b> & é\u2028",
+    "event": "a <b> & é\u2028",
+    "inspection": {
+     "exists": true,
+     "home_path": "a <b> & é\u2028",
+     "input_path": "a <b> & é\u2028",
+     "is_directory": true,
+     "repo_root": "a <b> & é\u2028",
+     "resolved_path": "a <b> & é\u2028"
+    },
+    "refused": true,
+    "request_id": "a <b> & é\u2028",
+    "success": true
+   }
+  ]
+ },
+ "launch_committed": {
+  "Call": [
+   {
+    "cmd": "",
+    "committed": false,
+    "profile_id": "",
+    "terminal_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "committed": true,
+    "profile_id": "a <b> & é\u2028",
+    "run_id": "a <b> & é\u2028",
+    "terminal_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "link_rename": {
+  "Call": [
+   {
+    "cmd": "",
+    "label": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "label": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "machine_processes": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": "",
+    "limit": 0,
+    "sort": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "filter": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "limit": -7,
+    "request_id": "a <b> & é\u2028",
+    "sort": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "cpu_window_ms": 0,
+    "groups": null,
+    "total": 0
+   },
+   {
+    "cpu_window_ms": -7,
+    "groups": [
+     {
+      "count": -7,
+      "cpu_cores": 1.5e-7,
+      "ended_cpu_cores": 1.5e-7,
+      "memory": -7,
+      "owner": {
+       "id": "a <b> & é\u2028",
+       "kind": "a <b> & é\u2028",
+       "name": "a <b> & é\u2028"
+      },
+      "processes": [
+       {
+        "command": "a <b> & é\u2028",
+        "cpu_cores": 1.5e-7,
+        "memory": -7,
+        "name": "a <b> & é\u2028",
+        "pid": -7,
+        "started_at": "a <b> & é\u2028",
+        "user": "a <b> & é\u2028"
+       }
+      ]
+     }
+    ],
+    "total": -7
+   }
+  ]
+ },
+ "machine_signal": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": "",
+    "pid": 0,
+    "signal": "",
+    "started_at": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "pid": -7,
+    "request_id": "a <b> & é\u2028",
+    "signal": "a <b> & é\u2028",
+    "started_at": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "machine_vitals": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": ""
+   },
+   {
+    "at_once": true,
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "capacity": {
+     "arch": "",
+     "cores": 0,
+     "memory": 0,
+     "os": ""
+    },
+    "cpu_busy_cores": 0,
+    "cpu_window_ms": 0,
+    "disks": null,
+    "load1": 0,
+    "memory_available": 0,
+    "pressure": {}
+   },
+   {
+    "capacity": {
+     "arch": "a <b> & é\u2028",
+     "cores": -7,
+     "memory": -7,
+     "os": "a <b> & é\u2028"
+    },
+    "cpu_busy_cores": 1.5e-7,
+    "cpu_window_ms": -7,
+    "disks": [
+     {
+      "free": -7,
+      "path": "a <b> & é\u2028",
+      "total": -7
+     }
+    ],
+    "load1": 1.5e-7,
+    "memory_available": -7,
+    "pressure": {
+     "cpu": 1.5e-7,
+     "io": 1.5e-7,
+     "memory": 1.5e-7,
+     "memory_level": "a <b> & é\u2028"
+    }
+   }
+  ]
+ },
+ "model_call_report": {
+  "Call": [
+   {
+    "call": {
+     "at": "",
+     "harness": "",
+     "model": "",
+     "outcome": "",
+     "task": "",
+     "tokens_in": 0,
+     "tokens_out": 0,
+     "took_ms": 0,
+     "usd_source": ""
+    },
+    "cmd": "",
+    "id": "",
+    "profile_id": ""
+   },
+   {
+    "call": {
+     "at": "a <b> & é\u2028",
+     "cost_usd": 1.5e-7,
+     "harness": "a <b> & é\u2028",
+     "model": "a <b> & é\u2028",
+     "model_ms": -7,
+     "outcome": "a <b> & é\u2028",
+     "purpose": "a <b> & é\u2028",
+     "sender": "a <b> & é\u2028",
+     "session_id": "a <b> & é\u2028",
+     "task": "a <b> & é\u2028",
+     "tokens_in": -7,
+     "tokens_out": -7,
+     "took_ms": -7,
+     "usd_source": "a <b> & é\u2028"
+    },
+    "cmd": "a <b> & é\u2028",
+    "id": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "module_folder_read": {
+  "Call": [
+   {
+    "cmd": "",
+    "folder": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "folder": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "files": null,
+    "folder": ""
+   },
+   {
+    "files": [
+     {
+      "content": "a <b> & é\u2028",
+      "executable": true,
+      "path": "a <b> & é\u2028"
+     }
+    ],
+    "folder": "a <b> & é\u2028",
+    "pulled": {
+     "hash": "a <b> & é\u2028",
+     "module": "a <b> & é\u2028"
+    },
+    "refused": {
+     "code": "a <b> & é\u2028",
+     "message": "a <b> & é\u2028"
+    }
+   }
+  ]
+ },
+ "module_folder_write": {
+  "Call": [
+   {
+    "cmd": "",
+    "folder": "",
+    "pulled": {
+     "hash": "",
+     "module": ""
+    }
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "files": [
+     {
+      "content": "a <b> & é\u2028",
+      "executable": true,
+      "path": "a <b> & é\u2028"
+     }
+    ],
+    "folder": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "pulled": {
+     "hash": "a <b> & é\u2028",
+     "module": "a <b> & é\u2028"
+    }
+   }
+  ],
+  "Answer": [
+   {
+    "folder": ""
+   },
+   {
+    "folder": "a <b> & é\u2028",
+    "refused": {
+     "code": "a <b> & é\u2028",
+     "message": "a <b> & é\u2028"
+    }
+   }
+  ]
+ },
+ "monitor_assistant_window": {
+  "Call": [
+   {
+    "cmd": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "available": false,
+    "window": ""
+   },
+   {
+    "available": true,
+    "window": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "monitor_command": {
+  "Call": [
+   {
+    "cmd": "",
+    "kind": "",
+    "session_id": ""
+   },
+   {
+    "action": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "kind": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "turn": "a <b> & é\u2028",
+    "until": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "applied": false
+   },
+   {
+    "applied": true,
+    "opened_at": "a <b> & é\u2028",
+    "outcome": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "monitor_last_assistant": {
+  "Call": [
+   {
+    "cmd": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "text": ""
+   },
+   {
+    "first_line": "a <b> & é\u2028",
+    "text": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "monitor_state_trace": {
+  "Call": [
+   {
+    "cmd": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "observations": ""
+   },
+   {
+    "observations": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "monitor_transcript_page": {
+  "Call": [
+   {
+    "cmd": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "cursor": "a <b> & é\u2028",
+    "forward": true,
+    "query": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "error_kind": "a <b> & é\u2028",
+    "page": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "notebook_folders": {
+  "Call": [
+   {
+    "cmd": "",
+    "folders": null
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "folders": [
+     {
+      "epoch": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "key": "a <b> & é\u2028",
+      "name": "a <b> & é\u2028",
+      "profiles": [
+       "a <b> & é\u2028"
+      ]
+     }
+    ]
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "notebook_sync_report": {
+  "Call": [
+   {
+    "cmd": "",
+    "report": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "report": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "notebook_sync_verdict": {
+  "Call": [
+   {
+    "cmd": "",
+    "notebook": {
+     "state": ""
+    }
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "notebook": {
+     "conflicts": -7,
+     "error": "a <b> & é\u2028",
+     "need_bytes": -7,
+     "need_items": -7,
+     "previous_root": "a <b> & é\u2028",
+     "state": "a <b> & é\u2028"
+    }
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "notice_run_report": {
+  "Call": [
+   {
+    "cmd": "",
+    "id": "",
+    "profile_id": "",
+    "run": {
+     "ended_at": "",
+     "session_id": ""
+    }
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "id": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028",
+    "run": {
+     "ended_at": "a <b> & é\u2028",
+     "session_id": "a <b> & é\u2028",
+     "tokens_in": -7,
+     "tokens_out": -7,
+     "usd": 1.5e-7
+    }
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "pty_resize": {
+  "Call": [
+   {
+    "cmd": "",
+    "cols": 0,
+    "id": "",
+    "rows": 0
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "cols": -7,
+    "id": "a <b> & é\u2028",
+    "rows": -7,
+    "xpixel": -7,
+    "ypixel": -7
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "pull_request_link": {
+  "Call": [
+   {
+    "cmd": "",
+    "kind": "",
+    "pr_id": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "kind": "a <b> & é\u2028",
+    "number": -7,
+    "pr_id": "a <b> & é\u2028",
+    "repository": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "url": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "applied": false
+   },
+   {
+    "applied": true
+   }
+  ]
+ },
+ "read_secret": {
+  "Call": [
+   {
+    "cmd": "",
+    "key": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "key": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "value": ""
+   },
+   {
+    "value": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "reopen_inspect": {
+  "Call": [
+   {
+    "branch_merged": false,
+    "cmd": "",
+    "has_launch_intent": false,
+    "host": "",
+    "target": {
+     "agent": "",
+     "branch": "",
+     "conversation": "",
+     "cwd": "",
+     "kind": "",
+     "repository": "",
+     "repository_subdir": "",
+     "session_id": ""
+    }
+   },
+   {
+    "branch_merged": true,
+    "cmd": "a <b> & é\u2028",
+    "has_launch_intent": true,
+    "host": "a <b> & é\u2028",
+    "target": {
+     "agent": "a <b> & é\u2028",
+     "branch": "a <b> & é\u2028",
+     "conversation": "a <b> & é\u2028",
+     "cwd": "a <b> & é\u2028",
+     "kind": "a <b> & é\u2028",
+     "repository": "a <b> & é\u2028",
+     "repository_subdir": "a <b> & é\u2028",
+     "session_id": "a <b> & é\u2028"
+    }
+   }
+  ],
+  "Answer": [
+   {
+    "recreate_path": "",
+    "remote": "",
+    "stale_registration": false,
+    "verdict": {
+     "actions": null,
+     "directory_state": "",
+     "profile_deleted": false,
+     "profile_id": "",
+     "reopenable": false
+    }
+   },
+   {
+    "recreate_path": "a <b> & é\u2028",
+    "remote": "a <b> & é\u2028",
+    "stale_registration": true,
+    "verdict": {
+     "actions": [
+      "a <b> & é\u2028"
+     ],
+     "branch_state": "a <b> & é\u2028",
+     "directory_state": "a <b> & é\u2028",
+     "profile_deleted": true,
+     "profile_id": "a <b> & é\u2028",
+     "reason": "a <b> & é\u2028",
+     "reopenable": true,
+     "warning": "a <b> & é\u2028"
+    }
+   }
+  ]
+ },
+ "reopen_worktree": {
+  "Call": [
+   {
+    "action": "",
+    "cmd": "",
+    "host": "",
+    "recreate_path": "",
+    "remote": "",
+    "stale_registration": false,
+    "target": {
+     "agent": "",
+     "branch": "",
+     "conversation": "",
+     "cwd": "",
+     "kind": "",
+     "repository": "",
+     "repository_subdir": "",
+     "session_id": ""
+    }
+   },
+   {
+    "action": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "recreate_path": "a <b> & é\u2028",
+    "remote": "a <b> & é\u2028",
+    "stale_registration": true,
+    "target": {
+     "agent": "a <b> & é\u2028",
+     "branch": "a <b> & é\u2028",
+     "conversation": "a <b> & é\u2028",
+     "cwd": "a <b> & é\u2028",
+     "kind": "a <b> & é\u2028",
+     "repository": "a <b> & é\u2028",
+     "repository_subdir": "a <b> & é\u2028",
+     "session_id": "a <b> & é\u2028"
+    }
+   }
+  ],
+  "Answer": [
+   {
+    "cwd": "",
+    "path": ""
+   },
+   {
+    "cwd": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "refused": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "repository_clone": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": "",
+    "identity": "",
+    "path": "",
+    "url": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "identity": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "url": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "path": ""
+   },
+   {
+    "path": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "repository_scan": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "paths": [
+     "a <b> & é\u2028"
+    ]
+   }
+  ],
+  "Answer": [
+   {
+    "checkouts": null,
+    "projects_directory": ""
+   },
+   {
+    "checkouts": [
+     {
+      "branch": "a <b> & é\u2028",
+      "main_repo": "a <b> & é\u2028",
+      "origin": "a <b> & é\u2028",
+      "other_remotes": [
+       "a <b> & é\u2028"
+      ],
+      "path": "a <b> & é\u2028"
+     }
+    ],
+    "projects_directory": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "review_edit": {
+  "Call": [
+   {
+    "base_hash": "",
+    "cmd": "",
+    "document": "",
+    "from": 0,
+    "path": "",
+    "profile_id": "",
+    "text": "",
+    "to": 0
+   },
+   {
+    "base_hash": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "document": "a <b> & é\u2028",
+    "from": -7,
+    "host": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "text": "a <b> & é\u2028",
+    "to": -7
+   }
+  ],
+  "Answer": [
+   {
+    "conflict": false,
+    "event": "",
+    "success": false
+   },
+   {
+    "conflict": true,
+    "current_hash": "a <b> & é\u2028",
+    "error": "a <b> & é\u2028",
+    "event": "a <b> & é\u2028",
+    "hash": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "success": true
+   }
+  ]
+ },
+ "review_file": {
+  "Call": [
+   {
+    "cmd": "",
+    "document": "",
+    "path": "",
+    "profile_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "document": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "event": "",
+    "success": false
+   },
+   {
+    "error": "a <b> & é\u2028",
+    "event": "a <b> & é\u2028",
+    "hash": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "problem": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "rows": [
+     {
+      "head": -7,
+      "kind": "a <b> & é\u2028",
+      "now": -7,
+      "old": -7,
+      "text": "a <b> & é\u2028"
+     }
+    ],
+    "success": true
+   }
+  ]
+ },
+ "review_search": {
+  "Call": [
+   {
+    "cmd": "",
+    "document": "",
+    "profile_id": "",
+    "query": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "document": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028",
+    "query": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "event": "",
+    "success": false
+   },
+   {
+    "error": "a <b> & é\u2028",
+    "event": "a <b> & é\u2028",
+    "files": [
+     "a <b> & é\u2028"
+    ],
+    "hits": [
+     {
+      "line": -7,
+      "path": "a <b> & é\u2028",
+      "text": "a <b> & é\u2028"
+     }
+    ],
+    "problem": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "success": true
+   }
+  ]
+ },
+ "review_sent": {
+  "Call": [
+   {
+    "cmd": "",
+    "document": "",
+    "profile_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "document": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "seed_file_transfer_here": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": "",
+    "transfer": {
+     "cmd": "",
+     "operation": "",
+     "seed_id": ""
+    }
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "held_hash": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "notebook_folder": "a <b> & é\u2028",
+    "transfer": {
+     "cmd": "a <b> & é\u2028",
+     "destination_path": "a <b> & é\u2028",
+     "filename": "a <b> & é\u2028",
+     "host": "a <b> & é\u2028",
+     "legacy_reference": {
+      "kind": "a <b> & é\u2028",
+      "notebook_document_id": "a <b> & é\u2028",
+      "path": "a <b> & é\u2028",
+      "repository": "a <b> & é\u2028",
+      "url": "a <b> & é\u2028"
+     },
+     "operation": "a <b> & é\u2028",
+     "profile_id": "a <b> & é\u2028",
+     "request_id": "a <b> & é\u2028",
+     "seed_id": "a <b> & é\u2028",
+     "source_path": "a <b> & é\u2028",
+     "source_session_id": "a <b> & é\u2028"
+    }
+   }
+  ],
+  "Answer": [
+   {
+    "Result": null,
+    "Receipt": null,
+    "WouldReplace": false
+   },
+   {
+    "Result": {
+     "destination_path": "a <b> & é\u2028",
+     "file": {
+      "filename": "a <b> & é\u2028",
+      "modified_at": "a <b> & é\u2028",
+      "relative_target": "a <b> & é\u2028",
+      "size": -7
+     },
+     "operation": "a <b> & é\u2028",
+     "operation_id": "a <b> & é\u2028",
+     "recovered": true,
+     "relative_target": "a <b> & é\u2028",
+     "replaced": true,
+     "seed_id": "a <b> & é\u2028",
+     "source_path": "a <b> & é\u2028"
+    },
+    "Receipt": {
+     "version": -7,
+     "id": "a <b> & é\u2028",
+     "event_source": "a <b> & é\u2028",
+     "replaces_event_source": "a <b> & é\u2028",
+     "seed_id": "a <b> & é\u2028",
+     "operation": "a <b> & é\u2028",
+     "source": "a <b> & é\u2028",
+     "destination": "a <b> & é\u2028",
+     "filename": "a <b> & é\u2028",
+     "hash": "a <b> & é\u2028",
+     "size": -7,
+     "mod_time_ns": -7,
+     "device": 7,
+     "inode": 7,
+     "stage": "a <b> & é\u2028",
+     "state": "a <b> & é\u2028",
+     "legacy": {
+      "kind": "a <b> & é\u2028",
+      "notebook_document_id": "a <b> & é\u2028",
+      "repository": "a <b> & é\u2028",
+      "path": "a <b> & é\u2028",
+      "url": "a <b> & é\u2028"
+     },
+     "replaces": true,
+     "updated_at": "2026-01-02T03:04:05.00000006Z"
+    },
+    "WouldReplace": true
+   }
+  ]
+ },
+ "session_agent_save": {
+  "Call": [
+   {
+    "agent": "",
+    "cmd": "",
+    "session_id": ""
+   },
+   {
+    "agent": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "effort": "a <b> & é\u2028",
+    "model": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "copy": [
+     {
+      "columns": {
+       "<k>": "any"
+      },
+      "key": "a <b> & é\u2028",
+      "seq": -7,
+      "table": "a <b> & é\u2028"
+     }
+    ]
+   }
+  ]
+ },
+ "session_input_reopened": {
+  "Call": [
+   {
+    "cmd": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "session_place": {
+  "Call": [
+   {
+    "cmd": "",
+    "delivery_id": "",
+    "origin": "",
+    "phase": "",
+    "session_id": "",
+    "text": ""
+   },
+   {
+    "after_turn": true,
+    "allow_user_composer": true,
+    "ask": "a <b> & é\u2028",
+    "bot_instructions": -7,
+    "bypass_initial_gate": true,
+    "cmd": "a <b> & é\u2028",
+    "compact": true,
+    "delivery_id": "a <b> & é\u2028",
+    "expected_conversation": "a <b> & é\u2028",
+    "expected_driver_run": "a <b> & é\u2028",
+    "from": {
+     "id": "a <b> & é\u2028",
+     "kind": "a <b> & é\u2028",
+     "name": "a <b> & é\u2028",
+     "session": "a <b> & é\u2028"
+    },
+    "origin": "a <b> & é\u2028",
+    "phase": "a <b> & é\u2028",
+    "pictures": [
+     {
+      "data_base64": "a <b> & é\u2028",
+      "height": -7,
+      "id": "a <b> & é\u2028",
+      "media_type": "a <b> & é\u2028",
+      "width": -7
+     }
+    ],
+    "ring": {
+     "address": "a <b> & é\u2028",
+     "addresses": [
+      "a <b> & é\u2028"
+     ],
+     "authorized_seeds": [
+      "a <b> & é\u2028"
+     ],
+     "captures": [
+      "a <b> & é\u2028"
+     ],
+     "keep_turn": true,
+     "notice": {
+      "about": "a <b> & é\u2028",
+      "checkpoint": "a <b> & é\u2028",
+      "kind": "a <b> & é\u2028",
+      "verdict_at": "a <b> & é\u2028"
+     },
+     "notified": true,
+     "profile_id": "a <b> & é\u2028",
+     "session_id": "a <b> & é\u2028",
+     "stamp": "a <b> & é\u2028",
+     "turn": "a <b> & é\u2028",
+     "typed": [
+      "a <b> & é\u2028"
+     ]
+    },
+    "session_id": "a <b> & é\u2028",
+    "shown": "a <b> & é\u2028",
+    "source": "a <b> & é\u2028",
+    "text": "a <b> & é\u2028",
+    "turn": "a <b> & é\u2028",
+    "user_words": true
+   }
+  ],
+  "Answer": [
+   {
+    "stage": ""
+   },
+   {
+    "at": "a <b> & é\u2028",
+    "error": "a <b> & é\u2028",
+    "error_kind": "a <b> & é\u2028",
+    "held": true,
+    "retry_after_ms": -7,
+    "stage": "a <b> & é\u2028",
+    "taken_as": "a <b> & é\u2028",
+    "uncertain": true
+   }
+  ]
+ },
+ "session_pull_request_save": {
+  "Call": [
+   {
+    "cmd": "",
+    "number": 0,
+    "pr_id": "",
+    "repository": "",
+    "session_id": "",
+    "url": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "number": -7,
+    "pr_id": "a <b> & é\u2028",
+    "repository": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "url": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "set_setting": {
+  "Call": [
+   {
+    "cmd": "",
+    "key": "",
+    "value": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "key": "a <b> & é\u2028",
+    "machine": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "source_session_id": "a <b> & é\u2028",
+    "value": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "description": "",
+    "key": "",
+    "scope": ""
+   },
+   {
+    "description": "a <b> & é\u2028",
+    "family": true,
+    "key": "a <b> & é\u2028",
+    "notice": "a <b> & é\u2028",
+    "read_only": true,
+    "scope": "a <b> & é\u2028",
+    "set_at_home": true,
+    "value": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "supply_outpost_build": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": "",
+    "platform": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "platform": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "terminal_exited": {
+  "Call": [
+   {
+    "cmd": "",
+    "running": null,
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "running": [
+     "a <b> & é\u2028"
+    ],
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "terminal_kill": {
+  "Call": [
+   {
+    "cmd": "",
+    "signal": "",
+    "terminal_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "ending_session_id": "a <b> & é\u2028",
+    "signal": "a <b> & é\u2028",
+    "stop": true,
+    "terminal_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "terminal_launch": {
+  "Call": [
+   {
+    "cmd": "",
+    "terminal_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "terminal_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "cols": -7,
+    "lifecycle_id": "a <b> & é\u2028",
+    "params": "a <b> & é\u2028",
+    "read_error": "a <b> & é\u2028",
+    "rows": -7,
+    "unrecordable": true,
+    "unrecorded": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "terminal_pointer_activity": {
+  "Call": [
+   {
+    "cmd": "",
+    "id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "terminal_read_text": {
+  "Call": [
+   {
+    "cmd": "",
+    "lines": 0,
+    "mode": "",
+    "terminal_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "lines": -7,
+    "mode": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "terminal_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "at_prompt": false,
+    "integration_seen": false,
+    "last_block_id": "",
+    "prompt_block_id": "",
+    "text": ""
+   },
+   {
+    "at_prompt": true,
+    "block": {
+     "command": "a <b> & é\u2028",
+     "exit_code": -7,
+     "id": "a <b> & é\u2028",
+     "output": "a <b> & é\u2028"
+    },
+    "integration_seen": true,
+    "last_block_id": "a <b> & é\u2028",
+    "last_line_id": -7,
+    "prompt_block_id": "a <b> & é\u2028",
+    "prompts": -7,
+    "text": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "terminal_remove": {
+  "Call": [
+   {
+    "cmd": "",
+    "terminal_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "terminal_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "terminal_restart": {
+  "Call": [
+   {
+    "cmd": "",
+    "launch": "",
+    "session_id": "",
+    "terminal_id": ""
+   },
+   {
+    "agent": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "host_name": "a <b> & é\u2028",
+    "launch": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028",
+    "terminal_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "terminal_shell": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "home": "",
+    "integration_expected": false,
+    "shell": ""
+   },
+   {
+    "home": "a <b> & é\u2028",
+    "integration_expected": true,
+    "shell": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "terminal_start": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": "",
+    "launch": "",
+    "session": {
+     "agent": "",
+     "directory": "",
+     "id": "",
+     "kind": "",
+     "label": "",
+     "last_seen": "",
+     "profile_id": "",
+     "state": "",
+     "state_since": "",
+     "state_updated_at": ""
+    },
+    "terminal_id": ""
+   },
+   {
+    "agent": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "copy": [
+     {
+      "columns": {
+       "<k>": "any"
+      },
+      "key": "a <b> & é\u2028",
+      "seq": -7,
+      "table": "a <b> & é\u2028"
+     }
+    ],
+    "host": "a <b> & é\u2028",
+    "host_name": "a <b> & é\u2028",
+    "launch": "a <b> & é\u2028",
+    "session": {
+     "activity": "a <b> & é\u2028",
+     "activity_at": "a <b> & é\u2028",
+     "agent": "a <b> & é\u2028",
+     "attention": {
+      "at": "a <b> & é\u2028",
+      "decider": "a <b> & é\u2028",
+      "fallback": "a <b> & é\u2028",
+      "fallback_reason": "a <b> & é\u2028",
+      "label": "a <b> & é\u2028",
+      "reason": "a <b> & é\u2028",
+      "verdict": "any"
+     },
+     "auto_settle_dismiss_armed": true,
+     "auto_settle_fires_at": "a <b> & é\u2028",
+     "auto_settle_held": true,
+     "automation": {
+      "definition_id": -7,
+      "definition_name": "a <b> & é\u2028",
+      "pull_request": {
+       "head_sha": "a <b> & é\u2028",
+       "number": -7,
+       "repository": "a <b> & é\u2028",
+       "title": "a <b> & é\u2028",
+       "url": "a <b> & é\u2028"
+      },
+      "run_id": "a <b> & é\u2028",
+      "superseded": true,
+      "trigger_type": "a <b> & é\u2028"
+     },
+     "automations_queue": true,
+     "bot": "a <b> & é\u2028",
+     "branch": "a <b> & é\u2028",
+     "chief_of_staff": true,
+     "closed_dispatchers": [
+      {
+       "delegation_role": {
+        "builtin": "a <b> & é\u2028",
+        "icon": "a <b> & é\u2028",
+        "name": "a <b> & é\u2028"
+       },
+       "dispatcher": {
+        "name": "a <b> & é\u2028",
+        "ref": "a <b> & é\u2028"
+       },
+       "dispatcher_session_id": "a <b> & é\u2028",
+       "entry": {
+        "agent": "a <b> & é\u2028",
+        "branch": "a <b> & é\u2028",
+        "close_reason": "a <b> & é\u2028",
+        "closed_at": "a <b> & é\u2028",
+        "closed_by": "a <b> & é\u2028",
+        "conversation_pinned_at": "a <b> & é\u2028",
+        "directory": "a <b> & é\u2028",
+        "hidden": true,
+        "host": "a <b> & é\u2028",
+        "id": "a <b> & é\u2028",
+        "is_worktree": true,
+        "kind": "a <b> & é\u2028",
+        "label": "a <b> & é\u2028",
+        "last_seen": "a <b> & é\u2028",
+        "main_repo": "a <b> & é\u2028",
+        "member_key": "a <b> & é\u2028",
+        "member_name": "a <b> & é\u2028",
+        "priority": true,
+        "profile_deleted": true,
+        "profile_id": "a <b> & é\u2028",
+        "profile_name": "a <b> & é\u2028",
+        "repository": "a <b> & é\u2028",
+        "state": "a <b> & é\u2028",
+        "turn_snoozed_until": "a <b> & é\u2028",
+        "usage": {
+         "cost_usd": 1.5e-7,
+         "has_unpriced_usage": true,
+         "measurement_incomplete": true,
+         "models": [
+          {
+           "cache_read_tokens": -7,
+           "cache_write_1h_tokens": -7,
+           "cache_write_5m_tokens": -7,
+           "cache_write_unclassified_tokens": -7,
+           "cost_usd": 1.5e-7,
+           "has_unpriced_usage": true,
+           "input_tokens": -7,
+           "model": "a <b> & é\u2028",
+           "output_tokens": -7,
+           "purpose": "a <b> & é\u2028",
+           "total_tokens": -7,
+           "unpriced_reason": "a <b> & é\u2028"
+          }
+         ],
+         "total_tokens": -7
+        }
+       }
+      }
+     ],
+     "command_terminal": true,
+     "context_window_cap": -7,
+     "conversation_shared_with": [
+      "a <b> & é\u2028"
+     ],
+     "conversation_started": true,
+     "crew_member": "a <b> & é\u2028",
+     "crew_member_name": "a <b> & é\u2028",
+     "delegated_from_chief": true,
+     "delegates_to": {
+      "routing": "a <b> & é\u2028",
+      "set_on": "a <b> & é\u2028"
+     },
+     "delegation_role": {
+      "builtin": "a <b> & é\u2028",
+      "icon": "a <b> & é\u2028",
+      "name": "a <b> & é\u2028"
+     },
+     "directory": "a <b> & é\u2028",
+     "dispatcher": {
+      "name": "a <b> & é\u2028",
+      "ref": "a <b> & é\u2028"
+     },
+     "dispatcher_session_id": "a <b> & é\u2028",
+     "fork_offer": "a <b> & é\u2028",
+     "hidden": true,
+     "host": "a <b> & é\u2028",
+     "id": "a <b> & é\u2028",
+     "is_worktree": true,
+     "kind": "a <b> & é\u2028",
+     "label": "a <b> & é\u2028",
+     "last_model_request_at": "a <b> & é\u2028",
+     "last_seen": "a <b> & é\u2028",
+     "launch": {
+      "cwd": "a <b> & é\u2028",
+      "made_worktree": "a <b> & é\u2028",
+      "repository": "a <b> & é\u2028",
+      "steps": [
+       {
+        "error": "a <b> & é\u2028",
+        "finished_at": "a <b> & é\u2028",
+        "kind": "a <b> & é\u2028",
+        "label": "a <b> & é\u2028",
+        "started_at": "a <b> & é\u2028",
+        "state": "a <b> & é\u2028"
+       }
+      ],
+      "worktree": {
+       "branch": "a <b> & é\u2028",
+       "clone_url": "a <b> & é\u2028",
+       "existing": true,
+       "starting_from": "a <b> & é\u2028"
+      }
+     },
+     "main_repo": "a <b> & é\u2028",
+     "parent_session_id": "a <b> & é\u2028",
+     "priority": true,
+     "profile_id": "a <b> & é\u2028",
+     "pull_requests": [
+      {
+       "ci_status": "a <b> & é\u2028",
+       "created_at": "a <b> & é\u2028",
+       "mergeable_state": "a <b> & é\u2028",
+       "number": -7,
+       "readiness_reason": "a <b> & é\u2028",
+       "readiness_state": "a <b> & é\u2028",
+       "repository": "a <b> & é\u2028",
+       "review_status": "a <b> & é\u2028",
+       "settling_until": "a <b> & é\u2028",
+       "state": "a <b> & é\u2028",
+       "status_fetched_at": "a <b> & é\u2028",
+       "title": "a <b> & é\u2028",
+       "url": "a <b> & é\u2028",
+       "watch_error": "a <b> & é\u2028",
+       "watch_health": "a <b> & é\u2028",
+       "watch_last_checked_at": "a <b> & é\u2028",
+       "watch_mode": "a <b> & é\u2028",
+       "watch_reviewer": "a <b> & é\u2028",
+       "watching": true
+      }
+     ],
+     "push_bell": {
+      "level": "a <b> & é\u2028",
+      "until": "a <b> & é\u2028"
+     },
+     "repository": "a <b> & é\u2028",
+     "repository_origin": "a <b> & é\u2028",
+     "routine": -7,
+     "seed_id": "a <b> & é\u2028",
+     "state": "a <b> & é\u2028",
+     "state_reason": "a <b> & é\u2028",
+     "state_since": "a <b> & é\u2028",
+     "state_updated_at": "a <b> & é\u2028",
+     "succeeds": "a <b> & é\u2028",
+     "terminal_build_stale": true,
+     "terminal_exit": {
+      "at": "a <b> & é\u2028",
+      "code": -7,
+      "signal": "a <b> & é\u2028"
+     },
+     "title": "a <b> & é\u2028",
+     "turn_by_agent": true,
+     "turn_opened_at": "a <b> & é\u2028",
+     "turn_owed": true,
+     "turn_snoozed_until": "a <b> & é\u2028",
+     "usage": {
+      "cost_usd": 1.5e-7,
+      "has_unpriced_usage": true,
+      "measurement_incomplete": true,
+      "models": [
+       {
+        "cache_read_tokens": -7,
+        "cache_write_1h_tokens": -7,
+        "cache_write_5m_tokens": -7,
+        "cache_write_unclassified_tokens": -7,
+        "cost_usd": 1.5e-7,
+        "has_unpriced_usage": true,
+        "input_tokens": -7,
+        "model": "a <b> & é\u2028",
+        "output_tokens": -7,
+        "purpose": "a <b> & é\u2028",
+        "total_tokens": -7,
+        "unpriced_reason": "a <b> & é\u2028"
+       }
+      ],
+      "total_tokens": -7
+     }
+    },
+    "terminal_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "terminal_theme": {
+  "Call": [
+   {
+    "ansi_palette": null,
+    "background": "",
+    "cmd": "",
+    "cursor": "",
+    "foreground": "",
+    "host": ""
+   },
+   {
+    "ansi_palette": [
+     "a <b> & é\u2028"
+    ],
+    "background": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "cursor": "a <b> & é\u2028",
+    "foreground": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "terminal_wait_block": {
+  "Call": [
+   {
+    "cmd": "",
+    "terminal_id": "",
+    "until": ""
+   },
+   {
+    "after_block_id": "a <b> & é\u2028",
+    "after_line_id": -7,
+    "cmd": "a <b> & é\u2028",
+    "first_prompt": true,
+    "past_prompt_block_id": "a <b> & é\u2028",
+    "past_prompts": -7,
+    "tail_lines": -7,
+    "terminal_id": "a <b> & é\u2028",
+    "until": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "block": {
+     "command": "a <b> & é\u2028",
+     "exit_code": -7,
+     "id": "a <b> & é\u2028",
+     "output": "a <b> & é\u2028"
+    },
+    "exit_code": -7,
+    "exited": true,
+    "line": {
+     "duration_ms": -7,
+     "exit_code": -7,
+     "id": -7,
+     "output": "a <b> & é\u2028"
+    },
+    "refused": true
+   }
+  ]
+ },
+ "terminal_write": {
+  "Call": [
+   {
+    "cmd": "",
+    "data": "",
+    "source": "",
+    "terminal_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "data": "a <b> & é\u2028",
+    "source": "a <b> & é\u2028",
+    "terminal_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "tile_document_changed": {
+  "Call": [
+   {
+    "cmd": "",
+    "path": "",
+    "version": 0
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "version": -7
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "tile_document_read": {
+  "Call": [
+   {
+    "cmd": "",
+    "path": "",
+    "profile_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "editor": true,
+    "host": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "content": "",
+    "version": 0
+   },
+   {
+    "content": "a <b> & é\u2028",
+    "error": "a <b> & é\u2028",
+    "hash": "a <b> & é\u2028",
+    "review": {
+     "base": "a <b> & é\u2028",
+     "files": [
+      {
+       "added": -7,
+       "binary": true,
+       "old_path": "a <b> & é\u2028",
+       "path": "a <b> & é\u2028",
+       "removed": -7,
+       "status": "a <b> & é\u2028"
+      }
+     ],
+     "flows": [
+      {
+       "drawn": true,
+       "groups": [
+        {
+         "block": -7,
+         "first_message": -7,
+         "kind": "a <b> & é\u2028",
+         "label": "a <b> & é\u2028",
+         "last_message": -7,
+         "line": -7
+        }
+       ],
+       "line": -7,
+       "messages": [
+        {
+         "arrow": "a <b> & é\u2028",
+         "from": "a <b> & é\u2028",
+         "line": -7,
+         "note": "a <b> & é\u2028",
+         "stop_line": -7,
+         "text": "a <b> & é\u2028",
+         "to": "a <b> & é\u2028"
+        }
+       ],
+       "note": "a <b> & é\u2028",
+       "participants": [
+        {
+         "actor": true,
+         "id": "a <b> & é\u2028",
+         "label": "a <b> & é\u2028"
+        }
+       ],
+       "side": "a <b> & é\u2028"
+      }
+     ],
+     "frame": "a <b> & é\u2028",
+     "head": "a <b> & é\u2028",
+     "navigation": [
+      {
+       "detail": "a <b> & é\u2028",
+       "file": "a <b> & é\u2028",
+       "language": "a <b> & é\u2028",
+       "setup_session_id": "a <b> & é\u2028",
+       "started_at": "a <b> & é\u2028",
+       "state": "a <b> & é\u2028"
+      }
+     ],
+     "not_shown": [
+      {
+       "line": -7,
+       "path": "a <b> & é\u2028",
+       "reason": "a <b> & é\u2028"
+      }
+     ],
+     "problems": [
+      {
+       "line": -7,
+       "message": "a <b> & é\u2028"
+      }
+     ],
+     "repository": "a <b> & é\u2028",
+     "stops": [
+      {
+       "changed_since_presented": true,
+       "file_hash": "a <b> & é\u2028",
+       "from": -7,
+       "heading_line": -7,
+       "language": "a <b> & é\u2028",
+       "notes": [
+        {
+         "from": -7,
+         "line": -7,
+         "look": true,
+         "now_from": -7,
+         "now_to": -7,
+         "text": "a <b> & é\u2028",
+         "to": -7
+        }
+       ],
+       "now_from": -7,
+       "now_to": -7,
+       "path": "a <b> & é\u2028",
+       "rows": [
+        {
+         "head": -7,
+         "kind": "a <b> & é\u2028",
+         "now": -7,
+         "old": -7,
+         "text": "a <b> & é\u2028"
+        }
+       ],
+       "to": -7
+      }
+     ]
+    },
+    "version": -7
+   }
+  ]
+ },
+ "tile_document_write": {
+  "Call": [
+   {
+    "cmd": "",
+    "content": "",
+    "path": "",
+    "profile_id": ""
+   },
+   {
+    "base_hash": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "content": "a <b> & é\u2028",
+    "editor": true,
+    "host": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "profile_id": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "event": "",
+    "success": false
+   },
+   {
+    "conflict": true,
+    "current_hash": "a <b> & é\u2028",
+    "error": "a <b> & é\u2028",
+    "event": "a <b> & é\u2028",
+    "hash": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "success": true,
+    "version": -7
+   }
+  ]
+ },
+ "tile_documents_watch": {
+  "Call": [
+   {
+    "cmd": "",
+    "documents": null
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "documents": [
+     "a <b> & é\u2028"
+    ],
+    "host": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "documents": null
+   },
+   {
+    "documents": [
+     {
+      "path": "a <b> & é\u2028",
+      "version": -7
+     }
+    ]
+   }
+  ]
+ },
+ "tile_shot_write": {
+  "Call": [
+   {
+    "cmd": "",
+    "path": "",
+    "png": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "png": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "transcript_activity": {
+  "Call": [
+   {
+    "cmd": "",
+    "kind": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "cursor": "a <b> & é\u2028",
+    "kind": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "available": false
+   },
+   {
+    "available": true,
+    "error": "a <b> & é\u2028",
+    "error_kind": "a <b> & é\u2028",
+    "head": "a <b> & é\u2028",
+    "modified_at": "a <b> & é\u2028",
+    "window": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "update_from_source": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "host": "a <b> & é\u2028",
+    "without_outposts": [
+     "a <b> & é\u2028"
+    ]
+   }
+  ],
+  "Answer": [
+   {
+    "id": "",
+    "install_kind": "",
+    "log_path": "",
+    "outposts": null,
+    "phase": "",
+    "requesters": null,
+    "target_build": ""
+   },
+   {
+    "created_at": "a <b> & é\u2028",
+    "id": "a <b> & é\u2028",
+    "install_kind": "a <b> & é\u2028",
+    "log_path": "a <b> & é\u2028",
+    "outcome": "a <b> & é\u2028",
+    "outposts": [
+     {
+      "action": "a <b> & é\u2028",
+      "build": "a <b> & é\u2028",
+      "detail": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "name": "a <b> & é\u2028",
+      "reason": "a <b> & é\u2028",
+      "role": "a <b> & é\u2028",
+      "state": "a <b> & é\u2028"
+     }
+    ],
+    "phase": "a <b> & é\u2028",
+    "requesters": [
+     "a <b> & é\u2028"
+    ],
+    "target_build": "a <b> & é\u2028"
+   }
+  ]
+ },
+ "worktree_removal_prepare": {
+  "Call": [
+   {
+    "branch": "",
+    "cmd": "",
+    "main_repo": "",
+    "path": ""
+   },
+   {
+    "branch": "a <b> & é\u2028",
+    "cmd": "a <b> & é\u2028",
+    "main_repo": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "keep_branch": false,
+    "seeds": null
+   },
+   {
+    "keep_branch": true,
+    "seeds": [
+     "a <b> & é\u2028"
+    ]
+   }
+  ]
+ },
+ "worktree_removed": {
+  "Call": [
+   {
+    "cmd": "",
+    "path": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "note": "a <b> & é\u2028",
+    "path": "a <b> & é\u2028",
+    "seeds": [
+     "a <b> & é\u2028"
+    ]
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "worktree_seed_owners": {
+  "Call": [
+   {
+    "cmd": "",
+    "main_repo": "",
+    "worktrees": null
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "main_repo": "a <b> & é\u2028",
+    "worktrees": [
+     {
+      "branch": "a <b> & é\u2028",
+      "path": "a <b> & é\u2028"
+     }
+    ]
+   }
+  ],
+  "Answer": [
+   {
+    "owned_paths": null
+   },
+   {
+    "owned_paths": [
+     "a <b> & é\u2028"
+    ]
+   }
+  ]
+ },
+ "worktree_work": {
+  "Call": [
+   {
+    "cmd": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {
+    "live_sessions": null,
+    "seed_executions": null,
+    "session_uses": null
+   },
+   {
+    "live_sessions": [
+     {
+      "directory": "a <b> & é\u2028",
+      "id": "a <b> & é\u2028",
+      "last_seen": "a <b> & é\u2028"
+     }
+    ],
+    "seed_executions": [
+     {
+      "branch": "a <b> & é\u2028",
+      "cwd": "a <b> & é\u2028",
+      "machine_known": true,
+      "repository_root": "a <b> & é\u2028"
+     }
+    ],
+    "session_uses": [
+     {
+      "directory": "a <b> & é\u2028",
+      "last_at": "a <b> & é\u2028",
+      "profile_id": "a <b> & é\u2028"
+     }
+    ]
+   }
+  ]
+ }
+}

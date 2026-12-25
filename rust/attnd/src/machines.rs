@@ -6,12 +6,10 @@ pub mod bridge_session;
 pub mod bridge_socket;
 pub mod forward;
 pub mod machine_processes;
-#[expect(
-    dead_code,
-    reason = "the connection of a machine's app is not converted"
-)]
 pub mod machine_ws;
 pub mod machines_machine;
+#[cfg(test)]
+mod messages_tests;
 mod outpost_connect_terminal;
 mod outpost_copy;
 mod outpost_recovery;

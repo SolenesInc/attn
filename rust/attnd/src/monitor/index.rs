@@ -137,7 +137,6 @@ impl Index {
     }
 
     /// Binds the views that another machine sends of a session, unless something bound it meanwhile.
-    #[expect(dead_code, reason = "machines asks it for the views of an outpost")]
     pub fn bind_if_absent(&self, id: &str, stored: View) {
         let mut sessions = self.sessions.lock();
         if sessions.contains_key(id) {
@@ -192,11 +191,6 @@ impl Index {
             Some((id, ViewLiveness { live, state }))
         });
         views.collect()
-    }
-
-    #[expect(dead_code, reason = "machines asks it for the views of an outpost")]
-    pub fn has(&self, id: &str) -> bool {
-        self.sessions.lock().contains_key(id)
     }
 
     pub fn binding(&self, id: &str) -> Option<Arc<Binding>> {
