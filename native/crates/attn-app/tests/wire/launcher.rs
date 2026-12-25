@@ -10,7 +10,8 @@ use attn_protocol::{
     DeleteWorktreeResultMessage, Desktop, DesktopPane, DirectoryEntry, GetRepoInfoResultMessage,
     InitialStateMessage, InspectPathResultMessage, LaunchStep, OutpostInfo, OutpostsUpdatedMessage,
     PathInspection, Profile, ProfileActionResultMessage, ProfileArrangementChangedMessage,
-    RecentLocation, RecentLocationsResultMessage, RepoInfo, Session, SessionLaunch,
+    RecentLocation, RecentLocationsResultMessage, RepoInfo, RepositoriesReadResultMessage,
+    Repository, RepositoryCheckout, RepositoryPlace, Session, SessionLaunch,
     SessionStateChangedMessage, SettingsUpdatedMessage, SpawnResultMessage, Worktree,
 };
 use attn_testkit::{Answer, Daemon, Driver, Target, World, key_event, message};
@@ -20,6 +21,8 @@ use serde_json::Value;
 const HOME: &str = "/home/me";
 const REPO: &str = "/home/me/projects/shop";
 const TREE: &str = "/home/me/projects/shop--feature";
+const IDENTITY: &str = "github.com/acme/shop";
+
 fn memory_key(repo: &str) -> String {
     format!("new_session_destination_local_{repo}")
 }
@@ -56,9 +59,49 @@ fn initial(desktops: Vec<Desktop>, settings: &[(String, String)]) -> InitialStat
             ..Profile::default()
         }]),
         desktops: Some(desktops),
-        settings: Some(settings.iter().cloned().collect::<BTreeMap<_, _>>()),
+        settings: Some(
+            settings
+                .iter()
+                .cloned()
+                .chain([("repository_resolver_enabled".to_owned(), "true".to_owned())])
+                .collect::<BTreeMap<_, _>>(),
+        ),
         ..InitialStateMessage::new()
     }
+}
+
+/// The home's answer to repositories_read: the shop repository, cloned on `machine` alone, with
+/// its worktree.
+fn shop_cloned_on(machine: &str, name: &str) -> Value {
+    let checkout = |path: &str, branch: &str, main_repo: Option<&str>| RepositoryCheckout {
+        path: path.into(),
+        branch: branch.into(),
+        main_repo: main_repo.map(str::to_owned),
+        origin: "git@github.com:acme/shop.git".into(),
+        other_remotes: None,
+    };
+    message(RepositoriesReadResultMessage {
+        success: true,
+        repositories: vec![Repository {
+            identity: IDENTITY.into(),
+            name: "shop".into(),
+            last_used: Some("2026-05-16T16:09:00Z".into()),
+            pinned_to: None,
+            places: vec![RepositoryPlace {
+                machine: machine.into(),
+                name: name.into(),
+                reach: "reachable".into(),
+                checkouts: vec![
+                    checkout(REPO, "topic", None),
+                    checkout(TREE, "feature", Some(REPO)),
+                ],
+                default_clone: None,
+                opens: Some(REPO.into()),
+                unanswered: None,
+            }],
+        }],
+        ..RepositoriesReadResultMessage::new()
+    })
 }
 
 /// The shop repository: on `topic`, defaulting to `origin/main`, with one worktree.
@@ -143,6 +186,9 @@ fn machine(
                 recent_locations: recents.clone(),
                 ..RecentLocationsResultMessage::new()
             })
+        })
+        .on("repositories_read", |_| {
+            shop_cloned_on("machine-here", "Mac")
         })
         .on("browse_directory", |r| {
             let directory = absolute(r["input_path"].as_str().unwrap());
@@ -377,9 +423,20 @@ fn hints(world: &World) -> String {
         .join(" | ")
 }
 
-/// Tab on the highlighted shop recent opens its Where list, after one repository lookup.
-fn open_where(world: &mut World) {
+/// Tab on the highlighted shop repository lists its places, and its name leaves only its clone.
+fn open_clone(world: &mut World) {
     press(world, Key::Tab);
+    world.gesture(|app| app.type_text("shop"));
+    assert_eq!(
+        selected(world, "new-session.places.row.").as_deref(),
+        Some("shop")
+    );
+}
+
+/// → on the shop repository's clone opens its Where list, after one repository lookup.
+fn open_where(world: &mut World) {
+    open_clone(world);
+    press(world, Key::Right);
     assert!(where_shows(world), "no Where list:\n{}", world.screen());
     assert_eq!(
         world
@@ -398,10 +455,11 @@ fn rest(world: &mut World) {
 }
 
 #[test]
-fn a_bare_enter_starts_the_top_recent_where_the_repository_last_started() {
+fn enter_on_a_browsed_recent_starts_it_where_the_repository_last_started() {
     for memory in ["main_repo", "new_worktree"] {
         let mut world = open(memory);
-        assert_eq!(field(&world, "new-session"), "");
+        type_path(&mut world, "new-session", "~/projects/");
+        press(&mut world, Key::Down);
         assert_eq!(
             selected(&world, "new-session.row.").as_deref(),
             Some("shop")
@@ -432,7 +490,7 @@ fn a_bare_enter_starts_the_top_recent_where_the_repository_last_started() {
 }
 
 #[test]
-fn searching_matches_recents_without_listing_folders() {
+fn searching_matches_repositories_without_listing_folders() {
     let mut world = open("main_repo");
     assert!(world.daemon.sent_of("browse_directory").is_empty());
 
@@ -444,7 +502,7 @@ fn searching_matches_recents_without_listing_folders() {
             .find(Target::key("new-session.empty"))
             .and_then(|n| n.name)
             .as_deref()
-            == Some("No recent project matches. Type ~/ to browse folders.")
+            == Some("Nothing matches. Type owner/name to clone, or ~/ to browse.")
     );
     type_path(&mut world, "new-session", "SHOp");
     assert_eq!(options(&world, "new-session.row.").len(), 1);
@@ -452,29 +510,34 @@ fn searching_matches_recents_without_listing_folders() {
 
     press(&mut world, Key::Enter);
 
-    assert_eq!(launched(&world), [(REPO.into(), "claude".into())]);
+    let started = world.daemon.sent_of("spawn_session");
+    assert_eq!(started.len(), 1);
+    assert_eq!(started[0]["repository"], IDENTITY);
     assert!(world.daemon.sent_of("inspect_path").is_empty());
     rest(&mut world);
 }
 
-/// Each Escape takes one step, the Where list first, then the typed text,
-/// and the dialog last, so a typed path takes three presses and a recent two.
+/// Each Escape takes one step: the Where list first, then the typed path or the repository's
+/// places, and the dialog last.
 #[test]
-fn escape_steps_back_from_the_where_list_through_the_typed_path_and_then_closes() {
+fn escape_steps_back_from_the_where_list_through_what_opened_it_and_then_closes() {
     for typed in [Some(REPO), None] {
         let mut world = open("main_repo");
-        if let Some(path) = typed {
-            type_path(&mut world, "new-session", path);
+        match typed {
+            Some(path) => {
+                type_path(&mut world, "new-session", path);
+                press(&mut world, Key::Tab);
+                assert!(where_shows(&world));
+            }
+            None => open_where(&mut world),
         }
-        open_where(&mut world);
 
         press(&mut world, Key::Escape);
         assert!(!where_shows(&world), "{typed:?}");
-        assert_eq!(field(&world, "new-session"), typed.unwrap_or_default());
-        if typed.is_some() {
-            press(&mut world, Key::Escape);
-            assert_eq!(field(&world, "new-session"), "");
-        }
+        assert_eq!(field(&world, "new-session"), typed.unwrap_or("shop"));
+        press(&mut world, Key::Escape);
+        assert_eq!(field(&world, "new-session"), "");
+        assert_eq!(options(&world, "new-session.row.").len(), 1);
         assert!(dialog_open(&world), "{typed:?}");
 
         press(&mut world, Key::Escape);
@@ -535,6 +598,7 @@ fn an_existing_worktree_starts_without_writing_where_the_repository_started() {
 fn mod_enter_opens_a_terminal_in_the_main_checkout_or_a_new_worktree_and_remembers_neither() {
     for memory in ["main_repo", "new_worktree"] {
         let mut world = open(memory);
+        type_path(&mut world, "new-session", REPO);
 
         chord(&mut world, "mod+enter");
 
@@ -672,18 +736,15 @@ fn a_failed_repository_lookup_stays_in_the_where_list_until_escape() {
         })
     });
 
-    press(&mut world, Key::Tab);
+    open_clone(&mut world);
+    press(&mut world, Key::Right);
     assert!(alert(&world).is_some_and(|a| a.contains("repository is unavailable")));
     assert_eq!(field(&world, "new-session"), "");
 
     press(&mut world, Key::Escape);
 
-    assert!(
-        world
-            .screen()
-            .find(Target::role("list-box").name("Locations"))
-            .is_some()
-    );
+    assert_eq!(alert(&world), None);
+    assert_eq!(options(&world, "new-session.places.row.").len(), 1);
     rest(&mut world);
 }
 
@@ -1029,7 +1090,8 @@ const WHERE: (&str, &str) = ("new-session.where", "new-session.where.row.");
 fn worktrees_that_arrive_after_a_branch_was_typed_show_the_row_it_names() {
     let mut world = small_with("1.5", &[REPO], eight_worktrees());
     world.daemon.answer_in_turn("get_repo_info", [Answer::Hold]);
-    press(&mut world, Key::Tab);
+    open_clone(&mut world);
+    press(&mut world, Key::Right);
     world.gesture(|app| app.type_text("w8"));
     let asked = world.daemon.sent_of("get_repo_info").remove(0);
     let row = keeps_highlight_in_view(
@@ -1459,12 +1521,10 @@ fn a_profile_switch_right_after_enter_leaves_a_worktree_start_in_the_profile_and
 
 #[test]
 fn with_terminal_tab_browses_a_repository_as_a_folder() {
-    for query in ["", REPO, "/home/me/projects/shop/"] {
+    for query in [REPO, "/home/me/projects/shop/"] {
         let mut world = open("new_worktree");
         chord(&mut world, "alt+t");
-        if !query.is_empty() {
-            type_path(&mut world, "new-session", query);
-        }
+        type_path(&mut world, "new-session", query);
         assert!(
             world
                 .screen()
@@ -1487,9 +1547,6 @@ fn with_terminal_tab_browses_a_repository_as_a_folder() {
 
         assert!(!where_shows(&world), "{query}");
         assert!(world.daemon.sent_of("get_repo_info").is_empty(), "{query}");
-        if query.is_empty() {
-            assert_eq!(field(&world, "new-session"), "~/projects/shop/");
-        }
         type_path(&mut world, "new-session", REPO);
         press(&mut world, Key::Enter);
         assert_eq!(launched(&world), [(REPO.into(), "shell".into())], "{query}");
@@ -1568,6 +1625,9 @@ fn deleting_a_worktree_shows_deleting_progress_and_stalled_outpost_delete_can_be
             ..RecentLocationsResultMessage::new()
         })
     });
+    daemon.on("repositories_read", move |_| {
+        shop_cloned_on(outpost_id, "ai-sandbox")
+    });
     daemon.on("get_repo_info", |_| {
         message(GetRepoInfoResultMessage {
             success: true,
@@ -1580,7 +1640,8 @@ fn deleting_a_worktree_shows_deleting_progress_and_stalled_outpost_delete_can_be
     world.open_desktop();
 
     press_action(&mut world, &Action::SessionNew);
-    press(&mut world, Key::Tab);
+    open_clone(&mut world);
+    press(&mut world, Key::Right);
     assert!(where_shows(&world));
     type_path(&mut world, "new-session", "feature");
     chord(&mut world, "mod+backspace");
@@ -1616,7 +1677,8 @@ fn deleting_a_worktree_shows_deleting_progress_and_stalled_outpost_delete_can_be
     });
     world.settle();
     press_action(&mut world, &Action::SessionNew);
-    press(&mut world, Key::Tab);
+    open_clone(&mut world);
+    press(&mut world, Key::Right);
     assert!(where_shows(&world));
     type_path(&mut world, "new-session", "feature");
     chord(&mut world, "mod+backspace");
@@ -1697,6 +1759,9 @@ fn dismissed_stalled_delete_error_is_suppressed_after_switching_profiles() {
             ..RecentLocationsResultMessage::new()
         })
     });
+    daemon.on("repositories_read", move |_| {
+        shop_cloned_on(outpost_id, "ai-sandbox")
+    });
     daemon.on("get_repo_info", |_| {
         message(GetRepoInfoResultMessage {
             success: true,
@@ -1709,7 +1774,8 @@ fn dismissed_stalled_delete_error_is_suppressed_after_switching_profiles() {
     world.open_desktop();
 
     press_action(&mut world, &Action::SessionNew);
-    press(&mut world, Key::Tab);
+    open_clone(&mut world);
+    press(&mut world, Key::Right);
     assert!(where_shows(&world));
     type_path(&mut world, "new-session", "feature");
     chord(&mut world, "mod+backspace");
@@ -1766,7 +1832,8 @@ fn dismissed_stalled_delete_error_is_suppressed_after_switching_profiles() {
     world.settle();
 
     press_action(&mut world, &Action::SessionNew);
-    press(&mut world, Key::Tab);
+    open_clone(&mut world);
+    press(&mut world, Key::Right);
     assert!(where_shows(&world));
     type_path(&mut world, "new-session", "feature");
     chord(&mut world, "mod+backspace");
@@ -1809,4 +1876,24 @@ fn dismissed_stalled_delete_error_is_suppressed_after_switching_profiles() {
     world.settle();
     assert!(notice(&world).is_none());
     rest(&mut world);
+}
+
+#[test]
+fn the_tips_of_a_home_with_one_machine_name_no_other_machine() {
+    let mut world = open("main_repo");
+    press(&mut world, Key::Text("?".into()));
+    let said: Vec<String> = world
+        .screen()
+        .descendants(Target::key("new-session.tips.moves"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect();
+    assert!(
+        said.iter().any(|tip| tip.starts_with("Enter ")),
+        "the tips show: {said:?}"
+    );
+    assert!(
+        said.iter().all(|tip| !tip.contains("machine")),
+        "a home with one machine has none to choose: {said:?}"
+    );
 }
