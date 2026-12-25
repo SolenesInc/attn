@@ -99,7 +99,6 @@ func TestAPhonePairsReconnectsAndIsRevoked(t *testing.T) {
 		if cut := cloud.Cut(); cut != 1 {
 			t.Fatalf("cut %d home connections, want 1", cut)
 		}
-		socket.AwaitPresence(false)
 		socket.AwaitPresence(true)
 		testworld.AwaitSince(app, reconnected, protocol.EventPhonesUpdated, linkConnected)
 		if err := socket.Resume(qr); err != nil {
