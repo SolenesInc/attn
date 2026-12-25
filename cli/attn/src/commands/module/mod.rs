@@ -8,7 +8,7 @@ use crate::command::{self, Command, Family, Parsed};
 use std::fmt::Write as _;
 
 use attn_protocol::{
-    ModuleCommand, ModuleCommandRunResult, ModuleDataChangeResult, ModuleDataResult,
+    ModuleCommand, ModuleCommandRunResult, ModuleData, ModuleDataChangeResult, ModuleDataResult,
     ModuleFilesResult, ModuleListResult, ModuleListing, ModuleOpenResult, ModuleProblem,
     ModuleProgramListing, ModuleProgramsResult, ModulePullResult, ModulePushResult,
     ModuleRemoveResult, ModuleResult, ModuleScreenShown, ModuleShowResult, ModuleUndoResult,
@@ -389,13 +389,7 @@ fn shown_module(shown: &ModuleShowResult) -> String {
     if !shown.data.is_empty() {
         out.push_str("\ndata:\n");
         for data in &shown.data {
-            let persistence = if data.saved { "saved" } else { "in memory" };
-            let _ = writeln!(
-                out,
-                "  {}: {persistence}, allow {}",
-                data.name,
-                data.allow.join(", ")
-            );
+            let _ = writeln!(out, "  {}: {}", data.name, where_kept(data));
         }
     }
     if !shown.programs.is_empty() {
@@ -439,6 +433,19 @@ fn shown_module(shown: &ModuleShowResult) -> String {
         }
     }
     out
+}
+
+fn where_kept(data: &ModuleData) -> String {
+    let at_home = match data.r#in.as_deref() {
+        Some("window") => return "kept in the window until it closes or switches profile".into(),
+        Some("machine") => return "saved on the machine that shows it".into(),
+        _ if data.saved => "saved at the home",
+        _ => "in memory at the home until it restarts",
+    };
+    if data.allow.is_empty() {
+        return format!("{at_home}, only its programs write it");
+    }
+    format!("{at_home}, allow {}", data.allow.join(", "))
 }
 
 fn shown_command(command: &ModuleCommand) -> String {
