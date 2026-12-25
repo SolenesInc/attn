@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Rust job lacked bun for seven plugin tests",
+  "at": "2026-12-25T06:05:14.348Z",
+  "fixesBug": "28429260798f06e49db395e124403969b7aa3650"
+}
