@@ -19,7 +19,6 @@ No source builds the outpost binaries of such a build later: its fingerprint nam
 
 ## Left out
 
-- `malloc_linux.go`. It sets glibc's arenas for the threads of Go's cgo calls.
 - The functions of `internal/client` that no command calls. `attn` sends those commands itself. The client has what the commands use: a request with one answer, `doc watch` and `bus`.
 - Arguments that are not UTF-8. Each byte that is not becomes U+FFFD.
 
