@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A stalled outpost holds up every command from a window or phone during resize, snapshot and kitty image (Rust)",
+  "at": "2026-12-25T15:36:55.939Z",
+  "detail": "Trigger: an app window or phone sends pty_resize, get_screen_snapshot or get_kitty_image for a terminal on a slow or stalled outpost. Rust awaits the call on the client's message pump (ws_pty.rs, kitty.rs), where Go moves remote terminal commands off the pump, so every later command waits until the call ends or the bridge drops.\n\nFixed on main by 42ef5dd6c before this was recorded.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/terminals/ws_pty.rs",
+    "line": 643
+  },
+  "culprit": "9f2ad20969f46610e7f6b80f20940b917beafd31"
+}
