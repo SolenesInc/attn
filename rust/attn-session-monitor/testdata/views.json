@@ -1,0 +1,399 @@
+{
+ "empty": {
+  "Conversation": {
+   "V": {
+    "NativeID": "",
+    "TranscriptPath": "",
+    "Proposal": 0,
+    "Terminal": ""
+   }
+  },
+  "CostInitialized": {
+   "V": false
+  },
+  "Cost": {
+   "Entries": null
+  },
+  "Run": {
+   "V": 0
+  },
+  "UserRun": {
+   "V": false
+  },
+  "LastUserRunAt": {
+   "V": "0001-01-01T00:00:00Z"
+  },
+  "NotificationRun": {
+   "V": false
+  },
+  "NotificationStop": {
+   "V": false
+  },
+  "UserStop": {
+   "V": false
+  },
+  "Overtime": {
+   "V": {
+    "Since": "0001-01-01T00:00:00Z"
+   }
+  },
+  "FirstReportAt": {
+   "V": "0001-01-01T00:00:00Z"
+  },
+  "AwaitingHarness": {
+   "V": false
+  },
+  "InitialPromptOwed": {
+   "V": false
+  },
+  "Key": {
+   "V": {
+    "Terminal": "",
+    "Conversation": ""
+   }
+  },
+  "Epoch": {
+   "V": ""
+  },
+  "Revision": {
+   "V": 0
+  },
+  "Succeeds": {
+   "V": {
+    "Terminal": "",
+    "Conversation": ""
+   }
+  },
+  "State": {
+   "V": {
+    "Quiet": false,
+    "Origin": {
+     "Source": "",
+     "Detail": "",
+     "ObservedAt": "0001-01-01T00:00:00Z"
+    },
+    "Cause": "",
+    "Sequence": 0,
+    "Touch": false,
+    "Broadcast": false,
+    "Resolve": false,
+    "State": "",
+    "Since": "0001-01-01T00:00:00Z",
+    "Updated": "0001-01-01T00:00:00Z",
+    "Reason": "",
+    "Silent": false
+   }
+  },
+  "Turn": {
+   "V": {
+    "OpenedAt": "0001-01-01T00:00:00Z",
+    "SettledAt": "0001-01-01T00:00:00Z",
+    "SettledBy": "",
+    "SnoozedUntil": "0001-01-01T00:00:00Z",
+    "AgentAt": "0001-01-01T00:00:00Z",
+    "RequestedAt": "0001-01-01T00:00:00Z",
+    "CaptureAt": "0001-01-01T00:00:00Z"
+   }
+  },
+  "AutoSettle": {
+   "V": {
+    "FiresAt": "0001-01-01T00:00:00Z",
+    "Held": false,
+    "DismissArmed": false
+   }
+  },
+  "LastModelRequestAt": {
+   "V": "0001-01-01T00:00:00Z"
+  },
+  "LastStepAt": {
+   "V": "0001-01-01T00:00:00Z"
+  },
+  "RunRecord": {
+   "V": {
+    "Route": "",
+    "Owner": "",
+    "ID": "",
+    "Sequence": 0,
+    "Note": "",
+    "Path": ""
+   }
+  },
+  "Branch": {
+   "V": {
+    "Branch": "",
+    "IsWorktree": false,
+    "MainRepo": "",
+    "Repository": "",
+    "Origin": ""
+   }
+  },
+  "PullRequests": {
+   "Entries": null
+  },
+  "SentFiles": {
+   "Entries": null
+  },
+  "EditedFiles": {
+   "Entries": null
+  },
+  "HarnessTitle": {
+   "V": ""
+  },
+  "TerminalTitle": {
+   "V": ""
+  },
+  "LastSeen": {
+   "V": "0001-01-01T00:00:00Z"
+  },
+  "PendingConversation": {
+   "V": {
+    "NativeID": "",
+    "TranscriptPath": "",
+    "Proposal": 0,
+    "Terminal": ""
+   }
+  },
+  "Exit": {
+   "V": null
+  },
+  "Live": {
+   "V": false
+  },
+  "AssistantWindow": {
+   "V": 0
+  },
+  "ServerCompletion": {
+   "V": 0
+  },
+  "JudgedThrough": {
+   "V": "0001-01-01T00:00:00Z"
+  },
+  "BackgroundTasks": {
+   "V": null
+  },
+  "BackgroundReported": {
+   "V": false
+  }
+ },
+ "full": {
+  "Conversation": {
+   "V": {
+    "NativeID": "one",
+    "TranscriptPath": "/t/one",
+    "Forked": true,
+    "Proposal": 1,
+    "Terminal": "term",
+    "Run": "run"
+   }
+  },
+  "CostInitialized": {
+   "V": true
+  },
+  "Cost": {
+   "Entries": {
+    "root": {
+     "root": true,
+     "initialized": true
+    }
+   }
+  },
+  "Run": {
+   "V": 4
+  },
+  "UserRun": {
+   "V": true
+  },
+  "LastUserRunAt": {
+   "V": "2026-12-25T09:10:11.123456789Z"
+  },
+  "NotificationRun": {
+   "V": true
+  },
+  "NotificationStop": {
+   "V": true
+  },
+  "UserStop": {
+   "V": true
+  },
+  "Overtime": {
+   "V": {
+    "Since": "2026-12-25T09:10:11.123456789Z"
+   }
+  },
+  "FirstReportAt": {
+   "V": "2026-12-25T09:10:11.123456789Z"
+  },
+  "AwaitingHarness": {
+   "V": true
+  },
+  "InitialPromptOwed": {
+   "V": true
+  },
+  "Key": {
+   "V": {
+    "Terminal": "term",
+    "Conversation": "one"
+   }
+  },
+  "Epoch": {
+   "V": "epoch"
+  },
+  "Revision": {
+   "V": 7
+  },
+  "Succeeds": {
+   "V": {
+    "Terminal": "old",
+    "Conversation": "zero"
+   }
+  },
+  "State": {
+   "V": {
+    "Quiet": true,
+    "Origin": {
+     "Source": "link",
+     "Detail": "why",
+     "ObservedAt": "2026-12-25T09:10:11.123456789Z"
+    },
+    "Cause": "live_signal",
+    "Sequence": 9,
+    "Touch": true,
+    "Broadcast": true,
+    "Resolve": true,
+    "State": "working",
+    "Since": "2026-12-25T09:10:11.123456789Z",
+    "Updated": "2026-12-25T09:11:11.123456789Z",
+    "Reason": "busy",
+    "Silent": true
+   }
+  },
+  "Turn": {
+   "V": {
+    "OpenedAt": "2026-12-25T09:10:11.123456789Z",
+    "SettledAt": "2026-12-25T09:11:11.123456789Z",
+    "SettledBy": "agent",
+    "SnoozedUntil": "2026-12-25T09:11:11.123456789Z",
+    "AgentAt": "2026-12-25T09:10:11.123456789Z",
+    "RequestedAt": "2026-12-25T09:10:11.123456789Z",
+    "CaptureAt": "2026-12-25T09:10:11.123456789Z"
+   }
+  },
+  "AutoSettle": {
+   "V": {
+    "FiresAt": "2026-12-25T09:11:11.123456789Z",
+    "Held": true,
+    "DismissArmed": true
+   }
+  },
+  "LastModelRequestAt": {
+   "V": "2026-12-25T09:10:11.123456789Z"
+  },
+  "LastStepAt": {
+   "V": "2026-12-25T09:10:11.123456789Z"
+  },
+  "RunRecord": {
+   "V": {
+    "Route": "r",
+    "Owner": "o",
+    "ID": "i",
+    "Sequence": 2,
+    "Note": "n",
+    "Path": "/p"
+   }
+  },
+  "Branch": {
+   "V": {
+    "Branch": "main",
+    "IsWorktree": true,
+    "MainRepo": "/m",
+    "Repository": "/r",
+    "Origin": "git@x"
+   }
+  },
+  "PullRequests": {
+   "Entries": {
+    "https://x/1": {
+     "Repository": "a/b",
+     "Number": 1,
+     "URL": "https://x/1",
+     "Sequence": 5
+    }
+   }
+  },
+  "SentFiles": {
+   "Entries": {
+    "/sent": {
+     "Sequence": 3,
+     "At": "2026-12-25T09:10:11.123456789Z",
+     "AwayFromHome": true
+    }
+   }
+  },
+  "EditedFiles": {
+   "Entries": {
+    "/edited": {
+     "Sequence": 3,
+     "At": "2026-12-25T09:10:11.123456789Z",
+     "AwayFromHome": true
+    }
+   }
+  },
+  "HarnessTitle": {
+   "V": "harness"
+  },
+  "TerminalTitle": {
+   "V": "terminal"
+  },
+  "LastSeen": {
+   "V": "2026-12-25T09:10:11.123456789Z"
+  },
+  "PendingConversation": {
+   "V": {
+    "NativeID": "two",
+    "TranscriptPath": "/t/two",
+    "Forked": true,
+    "Proposal": 1,
+    "Terminal": "term",
+    "Run": "run"
+   }
+  },
+  "Exit": {
+   "V": {
+    "LifecycleID": "life",
+    "Terminal": "term",
+    "Stopped": true,
+    "Held": true,
+    "Text": "bye",
+    "Cols": 80,
+    "Rows": 24,
+    "Code": 1,
+    "Signal": "SIGTERM",
+    "At": "2026-12-25T09:10:11.123456789Z"
+   }
+  },
+  "Live": {
+   "V": true
+  },
+  "AssistantWindow": {
+   "V": 6
+  },
+  "ServerCompletion": {
+   "V": 8
+  },
+  "JudgedThrough": {
+   "V": "2026-12-25T09:10:11.123456789Z"
+  },
+  "BackgroundTasks": {
+   "V": [
+    {
+     "command": "make",
+     "id": "task",
+     "StartedAt": "2026-12-25T09:10:11.123456789Z"
+    }
+   ]
+  },
+  "BackgroundReported": {
+   "V": true
+  }
+ }
+}

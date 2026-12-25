@@ -82,7 +82,7 @@ pub fn of_ssh(err: outpostssh::Error) -> Error {
 }
 
 /// Whether a person can mend it by connecting once in a terminal.
-fn connectable(err: Option<&Error>) -> bool {
+pub fn connectable(err: Option<&Error>) -> bool {
     err.and_then(ssh_failure)
         .is_some_and(outpostssh::Failure::connectable)
 }
@@ -312,9 +312,6 @@ pub struct Outposts {
     /// Held from the read of an outpost's unfinished connection terminals until its dial waits for them, and while the
     /// end of one looks for that dial. Without it an end between the two is lost, and the dial waits for good.
     pub commands: tokio::sync::Mutex<()>,
-    /// Read while a view of an outpost's session is applied, and written while its bridge changes, so that no view of a
-    /// bridge is applied after it.
-    pub applying: tokio::sync::RwLock<()>,
     known: Mutex<Known>,
     changed: watch::Sender<()>,
 }
@@ -324,7 +321,6 @@ impl Default for Outposts {
         Outposts {
             actions: Default::default(),
             commands: Default::default(),
-            applying: Default::default(),
             known: Default::default(),
             changed: watch::Sender::new(()),
         }
@@ -356,7 +352,6 @@ impl Outposts {
     }
 
     /// The outpost at the other end of a bridge that is in use.
-    #[expect(dead_code, reason = "the outpost's side of a bridge is not converted")]
     pub fn session_of(&self, conn: &Conn) -> Option<Arc<BridgeSession>> {
         let known = self.known.lock();
         let mut sessions = known.dials.values().filter_map(|dial| {

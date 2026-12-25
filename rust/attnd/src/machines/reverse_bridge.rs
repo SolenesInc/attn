@@ -3,13 +3,18 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use attn_foundation::config;
 use attn_links::bridge::{
-    self, AnswerDeadline, DialConfig, Error, Identity, Pin, RETRY_TIMER, Raw, Recognized, Refusal,
-    public_host_key,
+    self, AnswerDeadline, Conn, DialConfig, Error, Identity, OnConn, Pin, RECONNECT_INTERVAL,
+    REFUSED_RETRY_INTERVAL, RETRY_TIMER, Raw, Recognized, Refusal, public_host_key,
 };
+use attn_links::outpostssh::{Client, control_path};
+use attn_network::enrollment::{self, Status};
+use attn_protocol::{HomeDial as ShownDial, HomeDialStatusMessage, JoinHomeMessage, Response};
 use attn_rt::bus::Event;
-use attn_rt::golang::{json, quote, tolerant_text};
-use attn_rt::{CancelCtx, Clock, Lifetime, gojson, socket};
+use attn_rt::golang::{duration_string, json, quote, tolerant_text};
+use attn_rt::receive::{Recovery, SocketCaller, everyone};
+use attn_rt::{CancelCtx, Clock, Lifetime, files, gojson, socket};
 use attn_store::Machine;
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -18,19 +23,18 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::outposts::{Arrival, Dial};
+use super::bridge_socket::{DIALING, HomeDial, Listener, OFF, REFUSED};
+use super::outposts::{Arrival, Dial, check_destination, connectable, of_ssh};
 use crate::daemon::facts::OUTPOST_CHANGED;
 use crate::daemon::{Daemon, End, Features, Step};
 
 // Go's own receipt: shorter than the 128 s for an outpost, because the user's app waits on this link. A wake from sleep,
 // retry_home and a join dial again at once.
-#[expect(dead_code, reason = "the outpost's side of a bridge is not converted")]
 pub const MAX_HOME_REDIAL_DELAY: Duration = Duration::from_secs(30);
 
 // A tripwire: a header holds a machine name.
 const MAX_HEADER: usize = 4 << 10;
 
-#[expect(dead_code, reason = "the outpost's side of a bridge is not converted")]
 const TRANSPORT: &str = "tls";
 
 gojson::from_json! {
@@ -49,7 +53,6 @@ gojson::to_json!(Header);
 
 impl Header {
     /// `join` is the name under which the machine joins, and empty once it has.
-    #[expect(dead_code, reason = "the outpost's side of a bridge is not converted")]
     pub fn new(daemon_id: &str, join: &str) -> Header {
         Header {
             join: join.into(),
@@ -58,7 +61,6 @@ impl Header {
         }
     }
 
-    #[expect(dead_code, reason = "the outpost's side of a bridge is not converted")]
     pub fn line(&self) -> Result<Vec<u8>, Error> {
         let line = json(self).map_err(|err| Error::new(err.to_string()))?;
         Ok((line + "\n").into_bytes())
@@ -136,7 +138,6 @@ pub fn refuse_reverse(row: &Machine, action: &str) -> String {
 }
 
 /// How the wait before the next dial ended. A sleep of the machine stops the monotonic clock and not the wall clock.
-#[expect(dead_code, reason = "the outpost's side of a bridge is not converted")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Redial {
     /// Somebody asked for it, or the machine slept through the wait.
@@ -145,7 +146,6 @@ pub enum Redial {
     Ended,
 }
 
-#[expect(dead_code, reason = "the outpost's side of a bridge is not converted")]
 pub async fn wait_for_redial(
     ctx: &CancelCtx,
     clock: &Clock,
@@ -172,6 +172,49 @@ pub fn register(f: &mut Features) {
     f.step(Step::StartReverseBridgeSocket, |d, _| {
         d.start_reverse_bridge_socket()
     });
+    f.step(Step::ConfigureHomeDial, |d, _| async move {
+        d.configure_home_dial().await;
+        Ok(())
+    });
+    let why = "a machine has one home";
+    f.commands
+        .socket(Daemon::handle_join_home, everyone(why), Recovery::Served);
+    f.commands.socket(
+        Daemon::handle_home_dial_status,
+        everyone(why),
+        Recovery::Served,
+    );
+}
+
+fn dial_of(status: &Status) -> &str {
+    match status.is_outpost() {
+        true => &status.dial,
+        false => "",
+    }
+}
+
+fn shows(dial: ShownDial) -> Response {
+    Response {
+        ok: true,
+        home_dial: Some(dial),
+        ..Response::default()
+    }
+}
+
+/// What a machine with sessions of its own is told. The caller adds which home it would join.
+fn own_sessions(names: &[String]) -> String {
+    format!(
+        "this machine is its own home and has {} open session(s): {}; close them",
+        names.len(),
+        names.join(", ")
+    )
+}
+
+/// How one dial of the home ended.
+struct Dialed {
+    /// The bridge, when the home took this machine.
+    bridge: Option<Conn>,
+    ended: Result<(), Error>,
 }
 
 fn refused(reason: &str, detail: String) -> Box<Refusal> {
@@ -392,5 +435,354 @@ impl Daemon {
                 return;
             }
         }
+    }
+
+    /// Whether this machine is the one that calls its home.
+    pub fn dials_home(&self) -> bool {
+        !dial_of(&self.enrollment_status()).is_empty()
+    }
+
+    /// Dials the home again now.
+    pub fn redial_home(&self) {
+        if let Some(dial) = self.machines.outpost.dial() {
+            dial.kick();
+        }
+    }
+
+    pub fn home_ssh(&self, destination: &str) -> Client {
+        let instance = config::instance_label();
+        let control = control_path(&instance, &self.daemon_instance_id);
+        Client {
+            home: true,
+            ..Client::new(destination, &control, &instance)
+        }
+    }
+
+    /// Starts and stops the dial as the enrollment says, once homes can come in.
+    pub async fn configure_home_dial(self: &Arc<Self>) {
+        let status = self.enrollment_status();
+        let (outpost, want) = (&self.machines.outpost, dial_of(&status));
+        let current = outpost.dial();
+        let kept = current
+            .as_ref()
+            .is_some_and(|dial| dial.destination == want);
+        if outpost.listener().is_none() || kept {
+            return;
+        }
+        self.stop_home_dial(current).await;
+        if !want.is_empty() {
+            self.start_home_dial(want, None);
+        }
+    }
+
+    async fn stop_home_dial(self: &Arc<Self>, dial: Option<Arc<HomeDial>>) {
+        let Some(dial) = dial else {
+            return;
+        };
+        dial.cancel();
+        dial.ended().await;
+        let outpost = &self.machines.outpost;
+        let run = outpost.listener().filter(|_| outpost.forget_dial(&dial));
+        let ssh = self.home_ssh(&dial.destination);
+        if let Err(err) = ssh.exit_master(self.life.ctx()).await {
+            let destination = &dial.destination;
+            self.logf(&format!("home dial {destination}: stop ssh master: {err}"));
+        }
+        if let Some(run) = run {
+            self.report_home_bridge(&run, None, OFF, None).await;
+        }
+    }
+
+    /// `joining` is the name under which this machine joins the home.
+    fn start_home_dial(
+        self: &Arc<Self>,
+        destination: &str,
+        joining: Option<String>,
+    ) -> Arc<HomeDial> {
+        let dial = HomeDial::new(self.life.ctx(), destination, joining);
+        let run = self.machines.outpost.set_dial(&dial);
+        let (d, dialing) = (self.clone(), dial.clone());
+        let started = self.life.go("homeDial", async move {
+            if let Some(run) = run {
+                d.run_home_dial(&dialing, &run).await;
+            }
+            dialing.end();
+        });
+        if !started {
+            dial.cancel();
+            dial.end();
+        }
+        dial
+    }
+
+    async fn run_home_dial(self: &Arc<Self>, dial: &Arc<HomeDial>, run: &Arc<Listener>) {
+        let mut retry_delay = RECONNECT_INTERVAL;
+        self.report_home_bridge(run, None, DIALING, None).await;
+        while dial.ctx.err().is_none() {
+            let started = self.clock.monotonic();
+            let Dialed { bridge, ended } = self.dial_home_once(dial, run).await;
+            if let Some(err) = dial.ctx.err() {
+                return dial.report(Err(err.into()));
+            }
+            dial.report(ended.clone());
+            let mut state = DIALING;
+            let mut failed = None;
+            let delay = match ended {
+                Ok(()) => {
+                    retry_delay = RECONNECT_INTERVAL;
+                    let lasted = self.clock.monotonic().saturating_sub(started);
+                    match lasted >= RECONNECT_INTERVAL {
+                        true => Duration::ZERO,
+                        false => RECONNECT_INTERVAL,
+                    }
+                }
+                Err(mut err) => {
+                    let refusal = err.refusal().cloned();
+                    let reason = refusal.as_ref().map_or("", |refusal| &refusal.reason);
+                    if let Some(refusal) = &refusal
+                        && reason == "removed"
+                        && self.leave_removed_home(refusal).await
+                    {
+                        return;
+                    }
+                    let mut delay = retry_delay;
+                    if refusal.is_some() || connectable(Some(&err)) {
+                        state = REFUSED;
+                        delay = delay.max(REFUSED_RETRY_INTERVAL);
+                    }
+                    if let Some(home) = refusal.as_ref().and_then(|refusal| refusal.peer.as_ref())
+                        && reason == "build"
+                    {
+                        let refused = self.home_refused_by_build(&dial.destination, home);
+                        if let Some(said) = refused.await {
+                            err = said.into();
+                        }
+                    }
+                    retry_delay = (delay * 2).min(MAX_HOME_REDIAL_DELAY);
+                    self.logf(&format!(
+                        "home dial {} {state}: {err}; redialing in {}",
+                        dial.destination,
+                        duration_string(delay)
+                    ));
+                    failed = Some(err);
+                    delay
+                }
+            };
+            let cause = match &bridge {
+                Some(conn) => Some(conn.err().await),
+                None => failed,
+            };
+            self.report_home_bridge(run, None, state, cause.as_ref())
+                .await;
+            if delay.is_zero() {
+                continue;
+            }
+            match wait_for_redial(&dial.ctx, &self.clock, &dial.retry, delay).await {
+                Redial::Ended => return,
+                Redial::Woke => retry_delay = RECONNECT_INTERVAL,
+                Redial::Due => {}
+            }
+        }
+    }
+
+    /// Returns once the bridge has ended.
+    async fn dial_home_once(self: &Arc<Self>, dial: &Arc<HomeDial>, run: &Arc<Listener>) -> Dialed {
+        let raw = match self.reach_home(dial).await {
+            Ok(raw) => raw,
+            Err(err) => {
+                return Dialed {
+                    bridge: None,
+                    ended: Err(err),
+                };
+            }
+        };
+        let bridged: Arc<Mutex<Option<Conn>>> = Arc::default();
+        let (d, dialing, listening, taken) =
+            (self.clone(), dial.clone(), run.clone(), bridged.clone());
+        let on_conn: OnConn = Arc::new(move |conn| {
+            *taken.lock() = Some(conn.clone());
+            let (d, dial, run) = (d.clone(), dialing.clone(), listening.clone());
+            Box::pin(async move {
+                dial.joined();
+                d.accept_home_bridge(&run, &conn).await;
+                d.home_bridged().await;
+                dial.report(Ok(()));
+            })
+        });
+        let config = self.outpost_server_config(run, &dial.destination);
+        let ended = bridge::serve_conn(&dial.ctx, raw, config, on_conn).await;
+        let refusal = ended.as_ref().err().and_then(Error::refusal);
+        if refusal.is_some_and(|refusal| refusal.reason == "build") {
+            dial.joined();
+        }
+        let bridge = bridged.lock().take();
+        Dialed { bridge, ended }
+    }
+
+    async fn reach_home(&self, dial: &HomeDial) -> Result<Raw, Error> {
+        let ssh = self.home_ssh(&dial.destination);
+        ssh.ensure_master(&dial.ctx).await.map_err(of_ssh)?;
+        let raw = ssh.reverse_bridge(&dial.ctx, &self.life).await;
+        let mut raw = raw.map_err(of_ssh)?;
+        let header = Header::new(&self.daemon_instance_id, &dial.joining());
+        raw.write_all(&header.line()?).await?;
+        Ok(raw)
+    }
+
+    /// Makes this machine a home of its own again, because the home it dials has removed it.
+    async fn leave_removed_home(self: &Arc<Self>, refusal: &Refusal) -> bool {
+        let status = self.enrollment_status();
+        let home = status.home_id.clone();
+        let removed = refusal
+            .peer
+            .as_ref()
+            .is_some_and(|peer| peer.home_id == home);
+        if !removed || !status.is_outpost() {
+            return false;
+        }
+        let (root, leaving) = (self.data_root.to_string_lossy().into_owned(), home.clone());
+        let left = files::run(move |fs| enrollment::leave(fs, &root, &leaving)).await;
+        if let Err(err) = left {
+            self.logf(&format!(
+                "home {home} removed this machine, but leaving it failed: {err}"
+            ));
+            return false;
+        }
+        self.logf(&format!(
+            "home {home} removed this machine; it is its own home again"
+        ));
+        let d = self.clone();
+        self.life.go("leaveRemovedHome", async move {
+            if let Err(err) = d.drop_stale_copy().await {
+                d.logf(&format!("drop the copy of home {home}: {err}"));
+            }
+        });
+        true
+    }
+
+    async fn open_session_names(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        for session in self.store.sessions("").await {
+            if self.copied_session(&session.id).await {
+                continue;
+            }
+            names.push(match session.label.as_str() {
+                "" => session.id,
+                label => format!("{label} ({})", session.id),
+            });
+        }
+        names
+    }
+
+    /// Why this machine does not join the home: it still runs sessions of its own.
+    pub async fn own_sessions_refusal(&self, home: &Identity) -> Option<Refusal> {
+        if !self.enrollment_status().is_home() {
+            return None;
+        }
+        let names = self.open_session_names().await;
+        if names.is_empty() {
+            return None;
+        }
+        let detail = format!(
+            "{} before it joins home {}",
+            own_sessions(&names),
+            home.name
+        );
+        Some(Refusal::new("sessions", detail))
+    }
+
+    /// Joins the home at the destination, and gives how the dial stands with what went wrong.
+    async fn join_home(
+        self: &Arc<Self>,
+        destination: &str,
+        name: &str,
+    ) -> Result<ShownDial, String> {
+        check_destination(destination)?;
+        let mut name = name.trim().to_string();
+        if name.is_empty() {
+            let own = self.store.self_machine().await;
+            name = own.map_err(|err| err.to_string())?.name;
+        }
+        if name.is_empty() {
+            name = self.bridge_identity().name;
+        }
+        let status = self.enrollment_status();
+        let current = self.machines.outpost.dial();
+        if status.is_outpost() {
+            match current {
+                Some(dial) if status.dial == destination => {
+                    dial.kick();
+                    return Ok(self.home_dial_state());
+                }
+                current => return self.point_home_dial_at(&status, current, destination).await,
+            }
+        }
+        let names = self.open_session_names().await;
+        if !names.is_empty() {
+            return Err(format!("{} before it joins a home", own_sessions(&names)));
+        }
+        self.stop_home_dial(current).await;
+        let dial = self.start_home_dial(destination, Some(name));
+        if let Err(err) = dial.outcome(self.life.ctx()).await {
+            if self.enrollment_status().dial != destination {
+                self.stop_home_dial(Some(dial)).await;
+            }
+            return Err(err.to_string());
+        }
+        Ok(self.home_dial_state())
+    }
+
+    /// Dials the home that this machine has at another address, and goes back to the one before when that is not it.
+    async fn point_home_dial_at(
+        self: &Arc<Self>,
+        status: &Status,
+        current: Option<Arc<HomeDial>>,
+        destination: &str,
+    ) -> Result<ShownDial, String> {
+        self.stop_home_dial(current).await;
+        let dial = self.start_home_dial(destination, None);
+        let Err(err) = dial.outcome(self.life.ctx()).await else {
+            return Ok(self.home_dial_state());
+        };
+        if self.enrollment_status().dial == destination {
+            return Err(err.to_string());
+        }
+        self.stop_home_dial(Some(dial)).await;
+        if !status.dial.is_empty() {
+            self.start_home_dial(&status.dial, None);
+        }
+        Err(format!(
+            "this machine is enrolled to home {} and {destination} did not take it: {err}; to join another home, run {{attn enrollment leave}} first",
+            status.home_id
+        ))
+    }
+
+    fn home_dial_state(&self) -> ShownDial {
+        let (state, _, last_error) = self.outpost_settings();
+        ShownDial {
+            destination: self.enrollment_status().dial,
+            state,
+            last_error: Some(last_error).filter(|err| !err.is_empty()),
+        }
+    }
+
+    async fn handle_join_home(self: Arc<Self>, _: SocketCaller, msg: JoinHomeMessage) -> Response {
+        let name = msg.name.unwrap_or_default();
+        match self.join_home(&msg.destination, &name).await {
+            Ok(dial) => shows(dial),
+            Err(err) => Response {
+                ok: false,
+                error: Some(err),
+                ..Response::default()
+            },
+        }
+    }
+
+    async fn handle_home_dial_status(
+        self: Arc<Self>,
+        _: SocketCaller,
+        _: HomeDialStatusMessage,
+    ) -> Response {
+        shows(self.home_dial_state())
     }
 }

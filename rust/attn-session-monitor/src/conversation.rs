@@ -109,6 +109,21 @@ impl From<StoredConversation> for SavedConversation {
     }
 }
 
+impl From<Conversation> for SavedConversation {
+    fn from(conversation: Conversation) -> SavedConversation {
+        SavedConversation {
+            conversation,
+            progress: None,
+        }
+    }
+}
+
+impl From<SavedConversation> for Conversation {
+    fn from(saved: SavedConversation) -> Conversation {
+        saved.conversation
+    }
+}
+
 /// What a conversation did before its session was known.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]

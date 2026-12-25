@@ -3,6 +3,5 @@
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    socket: &["drop_outpost_copy", "home_dial_status", "join_home"],
     ..Unconverted::NOTHING
 };

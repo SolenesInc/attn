@@ -1,30 +1,12 @@
 //! What the Go daemon does here and this one does not yet. Converting it removes its line.
 
-use crate::daemon::{Step, Unconverted};
+use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    app: &["connect_outpost_in_terminal", "machine_load"],
-    machine: &["apply_monitor_view", "retry_home"],
-    http: &["/ws/machine"],
-    bridge_channels: &["attn-app", "call", "copy", "forward", "input", "recover"],
-    steps: &[
-        Step::ConfigureHomeDial,
-        Step::DropStaleCopyBeforeStart,
-        Step::StartBridgeSocket,
-    ],
-    parts: &[
-        (
-            "each machine's record of its own load over the last hour (machine_load.go)",
-            "no machine keeps its load, so the Machines tile's river has no past",
-        ),
-        (
-            "keying the copies and the Notebook sync state of a home on its home id (adoptHomeID)",
-            "a daemon that joined its home before homes had ids keeps the old keys",
-        ),
-        (
-            "the sessions of an outpost",
-            "this daemon leaves them as its store has them when the outpost connects",
-        ),
-    ],
+    app: &["machine_load"],
+    parts: &[(
+        "each machine's record of its own load over the last hour (machine_load.go)",
+        "no machine keeps its load, so the Machines tile's river has no past",
+    )],
     ..Unconverted::NOTHING
 };

@@ -120,8 +120,10 @@ impl Daemon {
 
     async fn send_snapshot(self: &Arc<Self>, event: &str) -> Result<(), String> {
         let mut built: HashMap<String, String> = HashMap::new();
-        for client in self.hub.clients() {
-            let profile_id = client.selected_profile();
+        let clients = self.hub.clients();
+        let reached = |client: &&Arc<WsClient>| self.features.snapshot_reaches(event, client);
+        for client in clients.iter().filter(reached) {
+            let profile_id = self.features.snapshot_scope(event, client);
             let message = match built.get(&profile_id) {
                 Some(message) => message.clone(),
                 None => {
@@ -133,7 +135,7 @@ impl Daemon {
                     message
                 }
             };
-            self.send_outbound(&client, Outbound::Text(message));
+            self.send_outbound(client, Outbound::Text(message));
         }
         Ok(())
     }
@@ -141,12 +143,15 @@ impl Daemon {
     /// What a client shows of a profile beside its desktops, for one that changes to it.
     pub async fn send_profile_snapshots(self: &Arc<Self>, client: &Arc<WsClient>) {
         let profile_id = client.selected_profile();
-        let send = async |event| match self.snapshot_message(event, &profile_id).await {
-            Ok(Some(message)) => {
-                self.send_outbound(client, Outbound::Text(message));
+        let send = async |event| {
+            let scope = self.features.snapshot_scope(event, client);
+            match self.snapshot_message(event, &scope).await {
+                Ok(Some(message)) => {
+                    self.send_outbound(client, Outbound::Text(message));
+                }
+                Ok(None) => {}
+                Err(err) => self.logf(&format!("{event}: {err}")),
             }
-            Ok(None) => {}
-            Err(err) => self.logf(&format!("{event}: {err}")),
         };
         send(SESSIONS_UPDATED).await;
         send(CREW_UPDATED_EVENT).await;

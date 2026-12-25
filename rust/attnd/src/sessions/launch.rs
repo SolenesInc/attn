@@ -190,6 +190,12 @@ impl LaunchRequest {
     }
 }
 
+/// What a stored start came to: something placed, or a command that runs once no lock of the session is held.
+pub enum Again<T> {
+    Placed(T),
+    Command(Box<SpawnSessionMessage>, Box<SpawnPolicy>),
+}
+
 /// Keeps what the worktree of a launch comes to.
 struct Recorded {
     d: Arc<Daemon>,
@@ -934,7 +940,15 @@ impl Daemon {
         let placed = self
             .resume_as_member(
                 &id.to_string(),
-                Box::pin(self.revive_as_stored(id, cols, rows)),
+                Box::pin(async {
+                    match self.revive_as_stored(id, cols, rows).await? {
+                        Again::Placed(placed) => Ok(placed),
+                        Again::Command(message, policy) => {
+                            self.retry_outpost_command(*message, *policy).await?;
+                            Ok(None)
+                        }
+                    }
+                }),
             )
             .await?;
         if let Some(placed) = placed {
@@ -943,13 +957,12 @@ impl Daemon {
         Ok(())
     }
 
-    /// None when nothing had to start.
     async fn revive_as_stored(
         self: &Arc<Self>,
         id: &str,
         cols: i64,
         rows: i64,
-    ) -> Result<Option<Placed>, Error> {
+    ) -> Result<Again<Option<Placed>>, Error> {
         const LOST: &str = "session not recoverable";
         let maintenance = &self.repositories.maintenance;
         let protection = maintenance
@@ -967,19 +980,13 @@ impl Daemon {
         if phase == SessionPhase::Live
             || phase == SessionPhase::Hidden && super::session_lifetime::is_chat(&session)
         {
-            return Ok(None);
+            return Ok(Again::Placed(None));
         }
         if session.state != "recoverable" && !self.server_owns(id).await {
             return Err(LOST.into());
         }
         let intent = self.store.launch_intent(id).await;
         let intent = intent.ok_or("no stored launch intent")?;
-        if intent.command.is_some() {
-            return Err(format!(
-                "running a stored command again is not converted: {COMMANDS_INSTEAD}"
-            )
-            .into());
-        }
         let start = self
             .admit_recorded_start(
                 protection.ctx(),
@@ -993,9 +1000,11 @@ impl Daemon {
         if !owed.is_empty() {
             msg.initial_prompt = Some(owed);
         }
-        self.run_spawn_pipeline_locked(&protection, msg, policy, None)
-            .await
-            .map(Some)
+        if policy.command.is_some() {
+            return Ok(Again::Command(Box::new(msg), Box::new(policy)));
+        }
+        let placed = self.run_spawn_pipeline_locked(&protection, msg, policy, None);
+        Ok(Again::Placed(Some(placed.await?)))
     }
 
     /// The start that shows a session, whose conversation runs in a server, on a desktop again.

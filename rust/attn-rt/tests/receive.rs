@@ -7,7 +7,7 @@ use attn_rt::receive::{
     within_profile,
 };
 use attn_rt::socket::{self, Conn, Limits};
-use attn_rt::{BoxFuture, KeyedOrder, Lifetime};
+use attn_rt::{BoxFuture, CancelCtx, KeyedOrder, Lifetime};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
@@ -68,6 +68,7 @@ impl Host for Daemon {
 
     fn forward_socket<'a>(
         &'a self,
+        _: &'a CancelCtx,
         cmd: &'a str,
         _: &'a [u8],
         conn: &'a mut Conn,
@@ -87,16 +88,19 @@ impl Host for Daemon {
 
     fn hang_up_unannounced(&self, _: &Arc<App>, _: &str) {}
 
-    fn socket_caller<'a>(&'a self, frame: &'a [u8]) -> Borrowed<'a, SocketCaller> {
+    fn socket_caller<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        frame: &'a [u8],
+    ) -> Borrowed<'a, SocketCaller> {
         let fields: Value = serde_json::from_slice(frame).unwrap();
         let own = fields["caller_id"] == "t-own";
         Box::pin(async move {
-            match own {
-                true => SocketCaller {
-                    session: "s-own".into(),
-                    profile: "p-own".into(),
-                },
-                false => SocketCaller::default(),
+            let (session, profile) = if own { ("s-own", "p-own") } else { ("", "") };
+            SocketCaller {
+                session: session.into(),
+                profile: profile.into(),
+                ctx: ctx.clone(),
             }
         })
     }

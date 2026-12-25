@@ -199,7 +199,9 @@ impl Daemon {
                 reason: "outpost removed".into(),
                 ..SessionClose::default()
             };
-            let teardown = self.begin_session_close(&session.id, closed, None).await;
+            let teardown = self
+                .begin_session_close_or_abandon(&session.id, closed)
+                .await;
             let teardown = teardown.map_err(|err| err.to_string())?;
             if let Some(teardown) = teardown {
                 self.terminate_session_async(teardown, libc::SIGTERM)

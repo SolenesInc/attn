@@ -16,7 +16,7 @@ use attn_rt::{CancelCtx, files, pausepoint};
 use attn_terminals::pty;
 use attn_terminals::ptybackend::SpawnOptions;
 
-use crate::daemon::{COMMANDS_INSTEAD, Daemon, Features, Nothing};
+use crate::daemon::{Daemon, Features, Nothing};
 use crate::pausepoints;
 use crate::sessions::{AgentLaunch, decode_agent_launch};
 
@@ -165,11 +165,15 @@ impl Daemon {
     ) -> Result<(), Error> {
         options.cwd = dir.path().into();
         options.login_shell_env = self.launch_env(ctx).await?;
-        if start.copy.is_some_and(|copy| !copy.is_empty()) {
-            return Err(
-                format!("a launch on an outpost is not converted: {COMMANDS_INSTEAD}").into(),
-            );
-        }
+        let bound_before = !terminal.is_empty() && self.terminals.showing(terminal).is_some();
+        let copied = match start.copy.filter(|copy| !copy.is_empty()) {
+            Some(copy) => {
+                let added = agent.as_ref().is_some_and(|agent| agent.added_terminal);
+                self.take_launch_copy(&session.id, copy, added).await?;
+                true
+            }
+            None => false,
+        };
         pausepoint::at(pausepoints::TERMINAL_COPY_APPLIED).await;
         options.host_name = start.host_name.unwrap_or_default();
         options.id = terminal.into();
@@ -191,9 +195,34 @@ impl Daemon {
         }
         if launched.is_err() && !terminal.is_empty() {
             self.terminals.unexpect(terminal);
+            if copied
+                && !bound_before
+                && let Err(err) = self.store.remove_terminal_tile(terminal).await
+            {
+                self.logf(&format!(
+                    "unbind terminal {terminal} after its launch failed: {err}"
+                ));
+            }
             self.kick_monitor_terminals();
         }
         launched
+    }
+
+    /// What the home sends with a launch is the session as this machine is to keep it.
+    async fn take_launch_copy(
+        self: &Arc<Self>,
+        session: &str,
+        copy: Vec<CopyRow>,
+        adds_terminal: bool,
+    ) -> Result<(), Error> {
+        let home = self.home_bridge().ok_or("home bridge is not connected")?;
+        let launching = if adds_terminal { "" } else { session };
+        self.apply_outpost_copy(home.ctx(), &home.peer().home_id, copy, launching)
+            .await?;
+        if !adds_terminal {
+            self.forget_monitor(session).await;
+        }
+        Ok(())
     }
 
     async fn start_expected(

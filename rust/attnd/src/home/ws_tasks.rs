@@ -167,7 +167,9 @@ impl Daemon {
         if let Some(runner) = self.jobs.runner() {
             match runner.list().await {
                 Ok(jobs) => {
-                    let selected = match self.enrollment_status().is_outpost() {
+                    let whole_machine =
+                        from.client.machine_link || self.enrollment_status().is_outpost();
+                    let selected = match whole_machine {
                         true => String::new(),
                         false => from.profile,
                     };

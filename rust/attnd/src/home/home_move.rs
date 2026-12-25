@@ -89,7 +89,7 @@ pub struct Answer {
     pub exits: bool,
 }
 
-type Answered = Result<Answer, String>;
+pub type Answered = Result<Answer, String>;
 
 fn named(agents: Vec<HomeMoveAgent>) -> Option<Vec<HomeMoveAgent>> {
     Some(agents).filter(|agents| !agents.is_empty())
@@ -169,7 +169,7 @@ pub fn register(f: &mut Features) {
     });
 }
 
-fn exit_for_move() {
+pub fn exit_for_move() {
     unsafe { libc::kill(libc::getpid(), libc::SIGTERM) };
 }
 

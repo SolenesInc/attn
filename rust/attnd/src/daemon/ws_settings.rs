@@ -380,7 +380,6 @@ impl Daemon {
     }
 
     /// Follows the settings that a new copy of the home's changed. `restated` names those that were sent again.
-    #[expect(dead_code, reason = "the copies of the home are not converted")]
     pub async fn refresh_changed_settings(
         self: &Arc<Self>,
         before: &BTreeMap<String, String>,

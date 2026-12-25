@@ -11,7 +11,7 @@ use attn_network::cloudlink::MAX_MESSAGE_BYTES;
 use attn_protocol::{ChatSendMessage, TerminalWriteMessage};
 use attn_rt::{CancelCtx, pausepoint};
 use attn_session_monitor::{Delivery, Stage};
-use attn_terminals::ptybackend::{AttachOptions, Error, OutputEvent, Stream};
+use attn_terminals::ptybackend::{AttachOptions, Error, OutputEvent};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use parking_lot::Mutex;
@@ -21,7 +21,7 @@ use super::home_gateway::PhoneConn;
 use super::home_gateway_commands::{frame_of, submit_prompt_unread, terminal_command_unread};
 use crate::daemon::{Daemon, Features, Nothing};
 use crate::pausepoints;
-use crate::terminals::{MAX_PTY_DIM_VALUE, PtySize};
+use crate::terminals::{MAX_PTY_DIM_VALUE, PtySize, TerminalStream};
 
 /// Batches output so a streaming terminal sends about 60 frames a second, inside the Cloud Relay's measured 4,000
 /// messages a second for a whole home (plan F2).
@@ -32,7 +32,7 @@ const PENDING_TRIPWIRE: usize = 1 << 20;
 
 const MAX_MESSAGE: i64 = MAX_MESSAGE_BYTES as i64;
 
-type Opened = (Arc<Stream>, mpsc::Receiver<OutputEvent>);
+type Opened = (Arc<TerminalStream>, mpsc::Receiver<OutputEvent>);
 
 /// The terminals that one phone shows, by id.
 #[derive(Default)]
@@ -49,6 +49,12 @@ impl PhoneTerminals {
 
     fn take(&self, id: &str) -> Option<Arc<PhoneTerminal>> {
         self.0.lock().remove(id)
+    }
+
+    fn awaiting(&self) -> Vec<Arc<PhoneTerminal>> {
+        let shown = self.0.lock();
+        let awaiting = shown.values().filter(|terminal| terminal.take_awaiting());
+        awaiting.cloned().collect()
     }
 
     /// Whether the phone still showed it.
@@ -77,7 +83,7 @@ pub struct PhoneTerminal {
 /// `floor`.
 #[derive(Default)]
 struct Held {
-    stream: Option<Arc<Stream>>,
+    stream: Option<Arc<TerminalStream>>,
     pending: VecDeque<Chunk>,
     pending_bytes: usize,
     floor: u32,
@@ -86,6 +92,8 @@ struct Held {
     screens_covered: u64,
     flushing: bool,
     detached: bool,
+    /// Its machine went away. The terminal opens again once the machine answers.
+    awaiting_host: bool,
 }
 
 enum Chunk {
@@ -191,12 +199,13 @@ impl PhoneTerminal {
     }
 
     /// Whether the phone still shows the terminal, whose screen it then gets anew.
-    fn reopened(&self, stream: &Arc<Stream>) -> bool {
+    fn reopened(&self, stream: &Arc<TerminalStream>) -> bool {
         let mut held = self.held.lock();
         if held.detached {
             return false;
         }
         held.stream = Some(stream.clone());
+        held.awaiting_host = false;
         held.ask_screen();
         true
     }
@@ -211,6 +220,16 @@ impl PhoneTerminal {
         if let Some(stream) = stream {
             stream.close().await;
         }
+    }
+
+    fn await_host(&self) {
+        let mut held = self.held.lock();
+        held.stream = None;
+        held.awaiting_host = !held.detached;
+    }
+
+    fn take_awaiting(&self) -> bool {
+        std::mem::take(&mut self.held.lock().awaiting_host)
     }
 
     fn stop_flushing(&self) {
@@ -439,7 +458,7 @@ impl Daemon {
         let subscriber = format!("home-gateway:{}:{:p}", conn.phone.id, Arc::as_ptr(terminal));
         let opts = AttachOptions { omit_replay: true };
         let ctx = CancelCtx::background();
-        let attached = self.backend.attach(&ctx, &terminal.id, &subscriber, opts);
+        let attached = self.attach_terminal(&ctx, &terminal.id, &subscriber, opts);
         let (_, stream, events) = attached.await?;
         Ok((Arc::new(stream), events))
     }
@@ -517,19 +536,30 @@ impl Daemon {
     ) {
         loop {
             let (stream, events) = opened;
-            self.read_phone_terminal(conn, terminal, events).await;
+            self.read_phone_terminal(conn, terminal, &stream, events)
+                .await;
             stream.close().await;
             if terminal.is_detached() {
                 return;
             }
-            if self.phone_terminal_gone(conn, &terminal.id).await
-                || !self.terminal_needs_resync(&terminal.id).await
-            {
-                terminal.held.lock().queue(Chunk::Ended);
-                return self.flush_phone_terminal_soon(conn, terminal, Duration::ZERO);
+            if self.phone_terminal_gone(conn, &terminal.id).await {
+                return self.phone_terminal_ended(conn, terminal);
+            }
+            let owner = self.terminals.owner(&terminal.id).unwrap_or_default();
+            let host = self.session_host(&owner).await;
+            if host.is_empty() && !self.terminal_needs_resync(&terminal.id).await {
+                return self.phone_terminal_ended(conn, terminal);
             }
             opened = match self.open_phone_terminal(conn, terminal).await {
                 Ok(opened) => opened,
+                Err(err) if !host.is_empty() => {
+                    terminal.await_host();
+                    let name = self.outpost_name(&host).await;
+                    let why = format!(
+                        "lost the terminal on {name} ({err}); it comes back when {name} answers again"
+                    );
+                    return self.phone_terminal_error(conn, &terminal.id, &why).await;
+                }
                 Err(err) => {
                     let why = format!("lost the terminal and could not reopen it: {err}");
                     self.phone_terminal_error(conn, &terminal.id, &why).await;
@@ -540,6 +570,35 @@ impl Daemon {
                 return opened.0.close().await;
             }
             self.flush_phone_terminal_soon(conn, terminal, Duration::ZERO);
+        }
+    }
+
+    fn phone_terminal_ended(
+        self: &Arc<Self>,
+        conn: &Arc<PhoneConn>,
+        terminal: &Arc<PhoneTerminal>,
+    ) {
+        terminal.held.lock().queue(Chunk::Ended);
+        self.flush_phone_terminal_soon(conn, terminal, Duration::ZERO);
+    }
+
+    /// Opens again the terminals whose machine went away, those of a machine that answers.
+    pub fn resume_awaiting_phone_terminals(self: &Arc<Self>, conn: &Arc<PhoneConn>) {
+        for terminal in conn.terminals.awaiting() {
+            let (d, on) = (self.clone(), conn.clone());
+            self.life.go("homeGatewayResumeTerminal", async move {
+                if d.phone_terminal_gone(&on, &terminal.id).await {
+                    return d.phone_terminal_ended(&on, &terminal);
+                }
+                let Ok(opened) = d.open_phone_terminal(&on, &terminal).await else {
+                    return terminal.await_host();
+                };
+                if !terminal.reopened(&opened.0) {
+                    return opened.0.close().await;
+                }
+                d.flush_phone_terminal_soon(&on, &terminal, Duration::ZERO);
+                d.run_phone_terminal(&on, &terminal, opened).await;
+            });
         }
     }
 
@@ -555,9 +614,11 @@ impl Daemon {
         self: &Arc<Self>,
         conn: &Arc<PhoneConn>,
         terminal: &Arc<PhoneTerminal>,
+        stream: &TerminalStream,
         mut events: mpsc::Receiver<OutputEvent>,
     ) {
         while let Some(event) = events.recv().await {
+            let desynced = matches!(event, OutputEvent::Desync { .. });
             match event {
                 OutputEvent::Output { data, seq } => terminal.held.lock().output(seq, data),
                 OutputEvent::Resize { cols, rows, .. } => {
@@ -569,8 +630,11 @@ impl Daemon {
                     };
                     terminal.held.lock().queue(Chunk::Resized(resized));
                 }
-                OutputEvent::Placements { .. } => {}
-                OutputEvent::Desync { .. } => return,
+                OutputEvent::Placements { .. } | OutputEvent::Desync { .. } => {}
+            }
+            stream.acknowledge();
+            if desynced {
+                return;
             }
             self.flush_phone_terminal_soon(conn, terminal, OUTPUT_COALESCE);
         }

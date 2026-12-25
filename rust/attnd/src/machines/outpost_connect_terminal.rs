@@ -3,16 +3,54 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use attn_foundation::launchenv::look_path;
+use attn_foundation::protocol::RefusedError;
 use attn_foundation::who::Actor;
-use attn_protocol::SessionID;
+use attn_harness::Error;
+use attn_protocol::go_values::REFUSAL_WRONG_STATE;
+use attn_protocol::{ConnectOutpostInTerminalMessage, SessionID, SpawnSessionMessage};
+use attn_rt::files;
+use attn_rt::golang::quote;
+use attn_rt::receive::{Beside, From, Recovery, Rules, everyone};
 use attn_session_monitor::Exit;
-use attn_store::SessionClose;
+use attn_store::{Machine, SessionClose, StoreError, TerminalCommand};
+use uuid::Uuid;
 
-use crate::daemon::{Daemon, Features, Step};
+use super::reverse_bridge::refuse_reverse;
+use crate::daemon::facts::OUTPOST_CHANGED;
+use crate::daemon::websocket::WsClient;
+use crate::daemon::{Daemon, Features, ProfileActionOutcome, Step};
+use crate::sessions::{LaunchPlacement, Placed, SpawnPolicy};
 
 const CUT: i32 = -1;
+const SHELL: &str = "shell";
+const AT_ITS_HOME: &str =
+    "this machine is an outpost; connect to an outpost in a terminal at its home";
+
+/// An outpost that a person may connect to in a terminal.
+struct Target {
+    row: Machine,
+    /// The terminal in which somebody connects already.
+    command: Option<SessionID>,
+    /// Whether ssh refused in a way that a person can answer.
+    connectable: bool,
+}
+
+fn store_error(err: Error) -> StoreError {
+    match err.downcast::<StoreError>() {
+        Ok(err) => *err,
+        Err(err) => err.to_string().into(),
+    }
+}
 
 pub fn register(f: &mut Features) {
+    f.commands.app(
+        Daemon::handle_connect_outpost_in_terminal,
+        Beside,
+        everyone("outpost setup terminal is home-wide"),
+        Recovery::Refused,
+        Rules::default(),
+    );
     f.step(Step::ReconcileOutpostCommandTerminals, |d, _| async move {
         d.reconcile_outpost_command_terminals().await;
         Ok(())
@@ -20,6 +58,162 @@ pub fn register(f: &mut Features) {
 }
 
 impl Daemon {
+    async fn handle_connect_outpost_in_terminal(
+        self: Arc<Self>,
+        from: From<Self>,
+        m: ConnectOutpostInTerminalMessage,
+    ) {
+        let client = &from.client;
+        self.run_profile_action(client, &m.cmd, &m.request_id, async {
+            let placed = self.connect_outpost_in_terminal(client, &m.id).await;
+            let placed = placed.map_err(store_error)?;
+            let store = self.client_store(client);
+            Ok(ProfileActionOutcome {
+                desktops: vec![store.get_desktop(&placed.desktop_id).await?],
+                pane_id: placed.pane_id,
+                arranges: true,
+                ..ProfileActionOutcome::default()
+            })
+        })
+        .await;
+    }
+
+    async fn connect_outpost_in_terminal(
+        self: &Arc<Self>,
+        client: &Arc<WsClient>,
+        id: &str,
+    ) -> Result<Placed, Error> {
+        let _action = self.machines.outposts.actions.lock().await;
+        let target = self.outpost_command_target(id).await?;
+        if target.row.reverse() {
+            return Err(refuse_reverse(&target.row, "open ssh to").into());
+        }
+        if let Some(command) = &target.command {
+            return self.show_outpost_command(client, command).await;
+        }
+        let message = SpawnSessionMessage {
+            id: Uuid::new_v4().to_string(),
+            profile_id: client.selected_profile(),
+            agent: SHELL.into(),
+            label: Some(format!("Connect to {}", target.row.name)),
+            cwd: "~".into(),
+            cols: 80,
+            rows: 24,
+            ..SpawnSessionMessage::default()
+        };
+        let policy = SpawnPolicy {
+            user_started: true,
+            launch_placement: Some(LaunchPlacement::vertical()),
+            ..SpawnPolicy::default()
+        };
+        self.launch_outpost_command(&target, message, policy).await
+    }
+
+    /// Brings the client to the terminal in which somebody connects already.
+    async fn show_outpost_command(
+        &self,
+        client: &WsClient,
+        session: &str,
+    ) -> Result<Placed, Error> {
+        let store = self.client_store(client);
+        if store.session(session).await.is_none() {
+            let elsewhere =
+                "this outpost already has a connection terminal open in another profile";
+            return Err(elsewhere.into());
+        }
+        let placement = store.session_placement(session).await?;
+        let placement = placement.ok_or("connection terminal has no tile")?;
+        let (desktop, pane) = (&placement.desktop_id, &placement.pane_id);
+        store.set_current_desktop(desktop).await?;
+        store.set_active_tile(desktop, pane).await?;
+        self.publish_arrangement_changed(&client.selected_profile())
+            .await;
+        Ok(Placed {
+            session: session.into(),
+            desktop_id: placement.desktop_id,
+            pane_id: placement.pane_id,
+            ..Placed::default()
+        })
+    }
+
+    /// Runs ssh again in the connection terminal that ran it before.
+    pub async fn retry_outpost_command(
+        self: &Arc<Self>,
+        message: SpawnSessionMessage,
+        policy: SpawnPolicy,
+    ) -> Result<(), Error> {
+        let _action = self.machines.outposts.actions.lock().await;
+        let outpost = policy.command.as_ref().map(|command| &*command.outpost_id);
+        let target = self.outpost_command_target(outpost.unwrap_or_default());
+        let target = target.await?;
+        match &target.command {
+            Some(command) if *command == message.id => {
+                Err("ssh in this terminal is still finishing; try again in a moment".into())
+            }
+            Some(_) => Err(format!(
+                "outpost {} already has another connection terminal open; answer ssh there",
+                target.row.name
+            )
+            .into()),
+            None => self
+                .launch_outpost_command(&target, message, policy)
+                .await
+                .map(drop),
+        }
+    }
+
+    async fn outpost_command_target(&self, id: &str) -> Result<Target, Error> {
+        if !self.role.active() {
+            return Err(match self.role.idle_reason() {
+                Some(idle) => RefusedError::new(REFUSAL_WRONG_STATE, idle).into(),
+                None => AT_ITS_HOME.into(),
+            });
+        }
+        let row = self.known_machine(id).await?;
+        let dial = self.machines.outposts.dial(id).map(|dial| dial.view());
+        Ok(Target {
+            row,
+            connectable: dial.as_ref().is_some_and(|dial| dial.connectable),
+            command: dial.and_then(|dial| dial.command),
+        })
+    }
+
+    /// Starts ssh in a terminal, between two dials: the next one waits for the terminal to end.
+    async fn launch_outpost_command(
+        self: &Arc<Self>,
+        target: &Target,
+        message: SpawnSessionMessage,
+        mut policy: SpawnPolicy,
+    ) -> Result<Placed, Error> {
+        let row = &target.row;
+        if !target.connectable {
+            let nothing = format!(
+                "outpost {} has no ssh refusal to answer in a terminal",
+                row.name
+            );
+            return Err(nothing.into());
+        }
+        let mut argv = self.outpost_ssh(row).master_command();
+        let program = argv[0].clone();
+        let found = files::outside(move |fs| look_path(fs, &program)).await;
+        argv[0] = found.ok_or_else(|| {
+            format!(
+                "exec: {}: executable file not found in $PATH",
+                quote(&argv[0])
+            )
+        })?;
+        policy.command = Some(TerminalCommand {
+            argv,
+            outpost_id: row.id.clone(),
+        });
+        self.stop_outpost_dial(&row.id).await;
+        let placed = self.run_spawn_pipeline(message, policy, None).await;
+        self.start_outpost_dial(row).await;
+        let placed = placed?;
+        self.publish_fact(OUTPOST_CHANGED, &row.id).await;
+        Ok(placed)
+    }
+
     pub async fn release_outpost_command(&self, session: &SessionID, id: &str, code: i32) {
         let outposts = &self.machines.outposts;
         let _commands = outposts.commands.lock().await;

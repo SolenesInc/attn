@@ -28,8 +28,8 @@ mod profiles;
 pub mod projections;
 mod pty_exit;
 mod pty_settings;
-mod recovery;
-mod route;
+pub mod recovery;
+pub mod route;
 mod run_command;
 mod settings_list;
 mod settings_registry;
@@ -42,7 +42,7 @@ mod ws_bus;
 mod ws_hello;
 mod ws_settings;
 
-pub use features::{COMMANDS_INSTEAD, End, Features, FirstPart, Runs, Unconverted};
+pub use features::{COMMANDS_INSTEAD, End, Features, FirstPart, Runs, Unconverted, WHOLE_MACHINE};
 pub use home_name::home_display_name;
 pub use machine_names::refuse_machine_name;
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
@@ -663,13 +663,16 @@ impl Daemon {
         let Some(listener) = self.unserved_socket.lock().take() else {
             return Ok(());
         };
-        let limits = socket::Limits {
+        socket::serve(&self, listener, &self.transports, Daemon::socket_limits());
+        Ok(())
+    }
+
+    pub fn socket_limits() -> socket::Limits {
+        socket::Limits {
             frame_bytes: attn_protocol::go_values::MAX_SOCKET_FRAME_BYTES as usize,
             write_after_stop: websocket::DEFAULT_WS_WRITE_TIMEOUT,
             on_admitted: || Box::pin(pausepoint::at(pausepoints::SOCKET_COMMAND_READ)),
-        };
-        socket::serve(&self, listener, &self.transports, limits);
-        Ok(())
+        }
     }
 
     pub fn logf(&self, message: &str) {

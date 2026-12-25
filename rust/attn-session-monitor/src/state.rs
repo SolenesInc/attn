@@ -4,7 +4,9 @@ use std::time::SystemTime;
 use attn_harness::sessionstate::Reason;
 use attn_machine::statetrace::Outcome;
 use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT, STATE_WORKING};
+use serde::{Deserialize, Serialize};
 
+use crate::home::go_time;
 use crate::registry::{Locked, Monitor};
 use crate::runs::{Run, RunStop};
 
@@ -53,10 +55,12 @@ impl Change {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct Origin {
     pub source: String,
     pub detail: String,
+    #[serde(with = "go_time")]
     pub observed_at: Option<SystemTime>,
 }
 
@@ -90,6 +94,22 @@ impl Cause {
             Cause::RuntimeLost => "runtime_lost",
             Cause::PluginDriverSilent => "plugin_driver_silent",
         }
+    }
+
+    /// The name of a cause that another machine sent. Empty for one that this build does not know.
+    pub(crate) fn named(name: &str) -> &'static str {
+        let known = [
+            Cause::LiveSignal,
+            Cause::ResolverObservation(Reason::ProcessExited),
+            Cause::LinkTurn(LinkTurn::default()),
+            Cause::LinkCompaction,
+            Cause::RoutineStart,
+            Cause::StartupRecovery,
+            Cause::RuntimeLost,
+            Cause::PluginDriverSilent,
+        ];
+        let mut names = known.iter().map(Cause::name);
+        names.find(|known| *known == name).unwrap_or_default()
     }
 
     pub fn resolved(&self) -> bool {

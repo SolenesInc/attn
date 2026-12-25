@@ -20,14 +20,14 @@ use serde::Serialize;
 
 use super::agent_machine::AgentLaunch;
 use super::approval_route::{apply_approval_route, launch_intent_of, recorded_approval_route};
-use super::launch::stored_intent_spawn;
+use super::launch::{Again, stored_intent_spawn};
 use super::session_lifecycle::SessionPhase;
 use super::session_lifetime::is_chat;
 use super::session_profile::LaunchCompletion;
 use super::spawn_pipeline::deref;
 use crate::daemon::facts::SESSION_RESPAWNED;
 use crate::daemon::websocket::WsClient;
-use crate::daemon::{COMMANDS_INSTEAD, Daemon, Features, Nothing};
+use crate::daemon::{Daemon, Features, Nothing};
 use crate::pausepoints;
 use crate::terminals::with_lifecycle_id;
 
@@ -140,7 +140,15 @@ impl Daemon {
             None => {
                 self.resume_as_member(
                     &id.to_string(),
-                    Box::pin(self.reload_session_from_intent(id, cols, rows)),
+                    Box::pin(async {
+                        match self.reload_session_from_intent(id, cols, rows).await? {
+                            Again::Placed(completion) => Ok(completion),
+                            Again::Command(message, policy) => {
+                                self.retry_outpost_command(*message, *policy).await?;
+                                Ok(None)
+                            }
+                        }
+                    }),
                 )
                 .await?
             }
@@ -217,14 +225,14 @@ impl Daemon {
         id: &str,
         cols: i64,
         rows: i64,
-    ) -> Result<Option<LaunchCompletion>, Error> {
+    ) -> Result<Again<Option<LaunchCompletion>>, Error> {
         let maintenance = &self.repositories.maintenance;
         let protection = maintenance
             .protect_from_automatic_cleanup(self.life.ctx())
             .await;
         let _lease = self.lock_session_lifecycle(id).await;
         if let Some(reloaded) = self.reload_live_session(id).await? {
-            return Ok(reloaded);
+            return Ok(Again::Placed(reloaded));
         }
         let session = self.store.session(id).await.ok_or(NOT_FOUND)?;
         if !is_chat(&session) && (cols <= 0 || rows <= 0) {
@@ -232,12 +240,6 @@ impl Daemon {
         }
         let intent = self.store.launch_intent(id).await;
         let intent = intent.ok_or("no stored launch intent")?;
-        if intent.command.is_some() {
-            return Err(format!(
-                "running a stored command again is not converted: {COMMANDS_INSTEAD}"
-            )
-            .into());
-        }
         let start = self
             .admit_recorded_start(
                 protection.ctx(),
@@ -251,10 +253,13 @@ impl Daemon {
         if !owed.is_empty() {
             msg.initial_prompt = Some(owed);
         }
+        if policy.command.is_some() {
+            return Ok(Again::Command(Box::new(msg), Box::new(policy)));
+        }
         let placed = self
             .run_spawn_pipeline_locked(&protection, msg, policy, None)
             .await?;
-        Ok(placed.completion)
+        Ok(Again::Placed(placed.completion))
     }
 
     async fn require_live_session_host(self: &Arc<Self>, id: &str) -> Result<(), Error> {

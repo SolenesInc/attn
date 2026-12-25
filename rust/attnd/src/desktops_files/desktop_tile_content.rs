@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 use super::tilecontent::TileDocument;
+use crate::daemon::route::route_of;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{BRIDGE_CALL, Daemon, Features, Step};
 use crate::documents::file_document_uri;
@@ -488,7 +489,7 @@ impl Daemon {
         let Some(conn) = conn else {
             return self.call(ctx, message).await;
         };
-        let route = bridge::Route::new();
+        let route = route_of(M::CMD, &serde_json::to_value(&message)?);
         let answer = conn.call(ctx, BRIDGE_CALL, &message, &route).await?;
         Ok(serde_json::from_str(answer.text())?)
     }

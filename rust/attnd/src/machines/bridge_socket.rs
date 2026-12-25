@@ -3,16 +3,24 @@
 use std::sync::Arc;
 
 use attn_foundation::{config, setting};
-use attn_links::bridge::{Conn, Error, Handler, Handlers, Identity};
-use attn_rt::{CancelCtx, CancelGuard, CtxError, Lifetime};
+use attn_links::bridge::{
+    self, Conn, Error, Handler, Handlers, Identity, NewChannel, OnConn, Refusal, Rollback,
+    ServerConfig, State,
+};
+use attn_network::enrollment::{self, Home};
+use attn_protocol::{TileDocumentVersions, TileDocumentsWatchMessage};
+use attn_rt::golang::duration_string;
+use attn_rt::{CancelCtx, CancelGuard, CtxError, Lifetime, files, pausepoint, socket};
 use attn_schema::sqlite::hostname;
 use parking_lot::Mutex;
 use tokio::sync::{Notify, watch};
 use tokio_util::sync::CancellationToken;
 
-use super::bridge_session::BridgeSession;
+use super::bridge_session::{self, BridgeSession};
 use super::outpost_update::own_build;
-use crate::daemon::{Daemon, End};
+use crate::daemon::facts::SETTING_CHANGED;
+use crate::daemon::{Daemon, End, Features, Step};
+use crate::pausepoints::{OUTPOST_BRIDGE_ACCEPT, OUTPOST_BRIDGE_LOST};
 
 pub const OFF: &str = "off";
 pub const DIALING: &str = "dialing";
@@ -23,30 +31,16 @@ pub const REFUSED: &str = "refused";
 pub struct Listener {
     pub ctx: CancelCtx,
     cancel: CancelGuard,
-    done: CancellationToken,
 }
 
 impl Listener {
     pub fn new(parent: &CancelCtx) -> Arc<Listener> {
         let (ctx, cancel) = parent.with_cancel();
-        Arc::new(Listener {
-            ctx,
-            cancel,
-            done: CancellationToken::new(),
-        })
-    }
-
-    pub fn end(&self) {
-        self.cancel.cancel();
-        self.done.cancel();
+        Arc::new(Listener { ctx, cancel })
     }
 
     pub fn cancel(&self) {
         self.cancel.cancel();
-    }
-
-    pub async fn ended(&self) {
-        self.done.cancelled().await;
     }
 }
 
@@ -156,6 +150,8 @@ pub struct Reported {
 pub struct Outpost {
     bridges: Mutex<Bridges>,
     changed: watch::Sender<()>,
+    /// Held from reading or writing the record of the enrollment until the daemon has taken it.
+    pub recording: tokio::sync::Mutex<()>,
 }
 
 impl Default for Outpost {
@@ -163,6 +159,7 @@ impl Default for Outpost {
         Outpost {
             bridges: Default::default(),
             changed: watch::Sender::new(()),
+            recording: Default::default(),
         }
     }
 }
@@ -375,6 +372,10 @@ impl Outpost {
     }
 }
 
+pub fn register(f: &mut Features) {
+    f.step(Step::StartBridgeSocket, |d, _| d.start_bridge_socket());
+}
+
 impl Daemon {
     /// Who this daemon says it is to another.
     pub fn bridge_identity(&self) -> Identity {
@@ -401,5 +402,304 @@ impl Daemon {
             (kind.to_string(), handler)
         });
         handlers.collect()
+    }
+
+    async fn start_bridge_socket(self: Arc<Self>) -> Result<(), String> {
+        let listening = self.listen_for_home().await;
+        self.configure_notebook_sync().await;
+        listening
+    }
+
+    async fn listen_for_home(self: &Arc<Self>) -> Result<(), String> {
+        let run = Listener::new(self.life.ctx());
+        self.machines.outpost.listen(&run);
+        let listener = match socket::bind(&self.data_root.join("bridge.sock")).await {
+            Ok(listener) => listener,
+            Err(err) => {
+                run.cancel();
+                return Err(err);
+            }
+        };
+        self.report_home_bridge(&run, None, OFF, None).await;
+        let config = self.outpost_server_config(&run, "");
+        let (d, listening) = (self.clone(), run.clone());
+        let on_conn: OnConn = Arc::new(move |conn| {
+            let (d, run) = (d.clone(), listening.clone());
+            Box::pin(async move { d.accept_home_bridge(&run, &conn).await })
+        });
+        let d = self.clone();
+        self.life.go("outpostListener", async move {
+            let served = bridge::serve(&run.ctx, listener, config, on_conn).await;
+            if let (Err(err), None) = (served, run.ctx.err()) {
+                d.logf(&format!("bridge socket: {err}"));
+            }
+            run.cancel();
+        });
+        Ok(())
+    }
+
+    /// How this machine answers a home. `dial` is the destination when this machine is the one that called.
+    pub fn outpost_server_config(
+        self: &Arc<Self>,
+        run: &Arc<Listener>,
+        dial: &str,
+    ) -> ServerConfig {
+        let (own, admits, logs) = (self.clone(), self.clone(), self.clone());
+        let (registers, run, dial) = (self.clone(), run.clone(), dial.to_string());
+        ServerConfig {
+            life: self.life.clone(),
+            clock: self.clock.clone(),
+            host_key_path: self.data_root.join("bridge_host_key"),
+            own: Arc::new(move || {
+                let own = own.bridge_identity();
+                Box::pin(async move { own })
+            }),
+            admit: Some(Arc::new(move |home| {
+                let (d, dial) = (admits.clone(), dial.clone());
+                Box::pin(async move {
+                    d.admit_home(&home, &dial)
+                        .await
+                        .err()
+                        .map(|refusal| *refusal)
+                })
+            })),
+            before_answer: Some(Arc::new(move |conn| {
+                let (d, run) = (registers.clone(), run.clone());
+                Box::pin(async move { d.register_home_bridge(run, conn).await.map(Some) })
+            })),
+            on_error: Some(Arc::new(move |err| logs.logf(&format!("bridge: {err}")))),
+            handlers: self.bridge_handlers(End::Outpost),
+        }
+    }
+
+    /// Makes this machine an outpost of the home, or says why it does not.
+    async fn admit_home(self: &Arc<Self>, home: &Identity, dial: &str) -> Result<(), Box<Refusal>> {
+        if !dial.is_empty() && home.daemon_id == self.daemon_instance_id {
+            let detail =
+                format!("{dial} is this machine's own daemon; join a home on another machine");
+            return Err(Refusal::new("self", detail).into());
+        }
+        if let Some(refusal) = self.home_move_admit(home).await {
+            return Err(refusal.into());
+        }
+        if !dial.is_empty()
+            && let Some(refusal) = self.own_sessions_refusal(home).await
+        {
+            return Err(refusal.into());
+        }
+        let before = self.setting_values();
+        let was_relaying = self.dials_home();
+        let recorded = self.record_home(home, dial).await;
+        recorded.map_err(|err| Refusal::new("home", err))?;
+        self.refresh_changed_settings(&before, &[]).await;
+        let unchanged = [Step::ConfigureOutposts, Step::ConfigureNotebookSync];
+        if let Err(err) = self.apply_enrollment(&unchanged).await {
+            self.logf(&format!(
+                "take the enrollment to home {}: {err}",
+                home.home_id
+            ));
+        }
+        if !was_relaying && self.dials_home() {
+            self.send_local_apps_to_home();
+        }
+        Ok(())
+    }
+
+    async fn record_home(&self, home: &Identity, dial: &str) -> Result<(), String> {
+        let outpost = &self.machines.outpost;
+        let recording = outpost.recording.lock().await;
+        let takes_home_id = self.enrollment_status().awaits_home_id();
+        let home = Home {
+            id: home.home_id.clone(),
+            daemon_id: home.daemon_id.clone(),
+            name: home.name.clone(),
+            machine_id: home.machine_id.clone(),
+        };
+        let (root, own) = (
+            self.data_root.to_string_lossy().into_owned(),
+            self.store.machine_id().to_string(),
+        );
+        let dial = dial.to_string();
+        let record = files::run(move |fs| enrollment::record_home(fs, &root, &home, &own, &dial));
+        let status = record.await.map_err(|err| err.to_string())?;
+        if takes_home_id {
+            drop(recording);
+            self.adopt_home_id(&status).await?;
+            let _recording = outpost.recording.lock().await;
+            self.install_enrollment(status);
+        } else {
+            self.install_enrollment(status);
+        }
+        Ok(())
+    }
+
+    /// Shows how the bridge to the home goes, or the dial when there is no session.
+    pub async fn report_home_bridge(
+        self: &Arc<Self>,
+        run: &Arc<Listener>,
+        session: Option<&Arc<BridgeSession>>,
+        state: &str,
+        err: Option<&Error>,
+    ) {
+        let reported = self.machines.outpost.report(run, session, state, err);
+        let tells = async {
+            if reported.state {
+                let key = &setting::OUTPOST_STATE.key;
+                self.publish_fact(SETTING_CHANGED, key).await;
+            }
+            if reported.error {
+                let key = &setting::OUTPOST_LAST_ERROR.key;
+                self.publish_fact(SETTING_CHANGED, key).await;
+            }
+        };
+        self.snapshots.coalesce(tells).await;
+    }
+
+    async fn lost_home(
+        self: &Arc<Self>,
+        run: &Arc<Listener>,
+        session: &Arc<BridgeSession>,
+        err: &Error,
+    ) {
+        let state = self.machines.outpost.lost_state();
+        self.report_home_bridge(run, Some(session), state, Some(err))
+            .await;
+    }
+
+    async fn register_home_bridge(
+        self: Arc<Self>,
+        run: Arc<Listener>,
+        conn: Conn,
+    ) -> Result<Rollback, Error> {
+        let registered = self.machines.outpost.register(&self.life, &run, &conn);
+        let session = registered.ok_or_else(|| Error::new("use of closed network connection"))?;
+        self.report_home_bridge(&run, Some(&session), BRIDGED, None)
+            .await;
+        Ok(Box::new(move |err| {
+            Box::pin(async move {
+                if let Some(previous) = self.machines.outpost.take_superseded(&conn) {
+                    previous.close().await;
+                }
+                self.lost_home(&run, &session, &err).await;
+            })
+        }))
+    }
+
+    /// Works with a home that has heard that it is admitted.
+    pub async fn accept_home_bridge(self: &Arc<Self>, run: &Arc<Listener>, conn: &Conn) {
+        pausepoint::at(OUTPOST_BRIDGE_ACCEPT).await;
+        let accepted = self.machines.outpost.accept(run, conn);
+        if let Some(previous) = accepted.previous {
+            previous.close().await;
+        }
+        let Some(session) = accepted.session else {
+            return conn.close().await;
+        };
+        self.finish_move_on_bridge(&conn.peer().daemon_id).await;
+        if let Err(err) = self.store.mirror().start_copy_order().await {
+            self.logf(&format!(
+                "count the copies of the home from the start: {err}"
+            ));
+        }
+        self.configure_notebook_sync().await;
+        let (d, home) = (self.clone(), conn.clone());
+        let mut started = session.start("outpostViews", |ctx| async move {
+            d.send_outpost_views(&ctx, &home).await
+        });
+        if started {
+            let (d, run, following) = (self.clone(), run.clone(), session.clone());
+            started = session.start("outpostBridge", |_| async move {
+                d.follow_home_bridge(&run, &following).await
+            });
+        }
+        if !started {
+            session.close().await;
+            self.lost_home(run, &session, &conn.err().await).await;
+        }
+    }
+
+    async fn follow_home_bridge(
+        self: &Arc<Self>,
+        run: &Arc<Listener>,
+        session: &Arc<BridgeSession>,
+    ) {
+        let conn = session.conn();
+        if let Some(mut states) = conn.states() {
+            while let Some(state) = states.next().await {
+                if !self.machines.outpost.is_current(run, session) {
+                    break;
+                }
+                match state {
+                    State::Lost => {
+                        pausepoint::at(OUTPOST_BRIDGE_LOST).await;
+                        self.lost_home(run, session, &conn.err().await).await;
+                        self.forget_home_tile_documents(run, session).await;
+                    }
+                    _ if !session.active() => {}
+                    State::Connected => {
+                        self.report_home_bridge(run, Some(session), BRIDGED, None)
+                            .await;
+                        self.home_connected().await;
+                    }
+                    State::Stalled => {
+                        self.report_home_bridge(run, Some(session), BRIDGED, None)
+                            .await;
+                    }
+                    State::Connecting | State::Refused => {}
+                }
+            }
+        }
+        self.logf(&format!(
+            "home bridge closed: largest heartbeat gap {}",
+            duration_string(conn.max_heartbeat_gap())
+        ));
+    }
+
+    async fn home_connected(self: &Arc<Self>) {
+        if self.dials_home() {
+            self.send_local_apps_to_home();
+        }
+        self.clear_home_update_notice();
+        self.queue_analytics_forward().await;
+        self.retry_pending_adoptions();
+    }
+
+    /// Whether the session is another machine's that is out of touch now.
+    pub fn away_from_home(&self, session: &str) -> bool {
+        self.monitors.index.copied(session) && self.machines.outpost.shown().state != BRIDGED
+    }
+
+    /// Watches no document for a home that is gone. A home that has come back meanwhile keeps its own.
+    async fn forget_home_tile_documents(
+        self: &Arc<Self>,
+        run: &Arc<Listener>,
+        session: &Arc<BridgeSession>,
+    ) {
+        if !self.machines.outpost.is_current(run, session) {
+            return;
+        }
+        let none = TileDocumentsWatchMessage::default();
+        let watching = self.features.commands.run_part::<_, TileDocumentVersions>(
+            self,
+            self.life.ctx().clone(),
+            none,
+        );
+        if let Err(err) = watching.await {
+            self.logf(&format!("forget the documents that the home showed: {err}"));
+        }
+    }
+
+    /// Answers what the home opens, for as long as its bridge is there.
+    pub fn serve_outpost_channel<F: Future<Output = ()> + Send + 'static>(
+        &self,
+        conn: &Conn,
+        incoming: NewChannel,
+        name: &str,
+        answer: impl FnOnce(CancelCtx, NewChannel) -> F + Send + 'static,
+    ) {
+        match self.machines.outpost.session(&self.life, conn) {
+            Some(session) => session.serve(name, incoming, answer),
+            None => bridge_session::reject(incoming, self.life.ended()),
+        }
     }
 }

@@ -40,6 +40,13 @@ pub enum ConversationOutcomeKind {
 }
 
 impl ConversationOutcomeKind {
+    /// None for an outcome that this build does not know.
+    pub fn read(name: &str) -> Option<ConversationOutcomeKind> {
+        use ConversationOutcomeKind::{Bound, Dropped, InPlace, Opened, Shows};
+        let mut all = [Bound, Opened, Shows, InPlace, Dropped].into_iter();
+        all.find(|kind| kind.as_str() == name)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             ConversationOutcomeKind::Bound => "bound",

@@ -9,7 +9,7 @@ use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{UnixListener, UnixStream};
 
 use crate::receive::{Host, refuse_frame};
-use crate::{Lifetime, files};
+use crate::{CancelCtx, Lifetime, files};
 
 const STOPPING: &str = "the daemon is stopping; retry once it is back";
 // Not measured: a failing accept, such as one out of file descriptors, waits this long before the next.
@@ -31,19 +31,42 @@ pub struct Conn {
     write_after_stop: Duration,
 }
 
-impl Conn {
-    pub async fn send(&mut self, answer: &(impl Serialize + Sync)) -> io::Result<()> {
-        let mut line = serde_json::to_vec(answer)?;
-        line.push(b'\n');
+/// The side of a connection that answers, while something else reads what the caller still sends.
+pub struct Answers<'a> {
+    writer: &'a mut OwnedWriteHalf,
+    life: &'a Lifetime,
+    write_after_stop: Duration,
+}
+
+impl Answers<'_> {
+    pub async fn write(&mut self, line: &[u8]) -> io::Result<()> {
         let stopped = async {
             self.life.done().cancelled().await;
             tokio::time::sleep(self.write_after_stop).await;
         };
         tokio::select! {
             biased;
-            written = self.writer.write_all(&line) => written,
+            written = self.writer.write_all(line) => written,
             () = stopped => Err(io::ErrorKind::TimedOut.into()),
         }
+    }
+}
+
+impl Conn {
+    pub async fn send(&mut self, answer: &(impl Serialize + Sync)) -> io::Result<()> {
+        let mut line = serde_json::to_vec(answer)?;
+        line.push(b'\n');
+        self.sides().1.write(&line).await
+    }
+
+    /// What the caller still sends, and the answers to it, for a command that another machine runs.
+    pub fn sides(&mut self) -> (&mut BufReader<OwnedReadHalf>, Answers<'_>) {
+        let answers = Answers {
+            writer: &mut self.writer,
+            life: &self.life,
+            write_after_stop: self.write_after_stop,
+        };
+        (&mut self.reader, answers)
     }
 
     /// The two sides, for a command that reads and writes at the same time. It ends its writes at a stop itself.
@@ -154,10 +177,13 @@ pub fn serve<D: Host>(d: &Arc<D>, listener: UnixListener, connections: &Lifetime
             };
             match accepted {
                 Ok((conn, _)) => {
-                    connections.go(
-                        "handleConnection",
-                        handle_connection(serving.clone(), conn, limits.clone()),
-                    );
+                    connections.go("handleConnection", {
+                        let (d, limits) = (serving.clone(), limits.clone());
+                        async move {
+                            let ctx = d.life().ctx().clone();
+                            handle_connection(&d, &ctx, conn, &limits).await;
+                        }
+                    });
                 }
                 Err(err) => {
                     serving.logf(&format!("socket accept error: {err}"));
@@ -169,7 +195,12 @@ pub fn serve<D: Host>(d: &Arc<D>, listener: UnixListener, connections: &Lifetime
 }
 
 /// A stop interrupts the read of a command and refuses one read after it. A command it admitted finishes and answers.
-async fn handle_connection<D: Host>(d: Arc<D>, conn: UnixStream, limits: Arc<Limits>) {
+pub async fn handle_connection<D: Host>(
+    d: &Arc<D>,
+    ctx: &CancelCtx,
+    conn: UnixStream,
+    limits: &Limits,
+) {
     let (reading, writer) = conn.into_split();
     let mut conn = Conn {
         reader: BufReader::new(reading),
@@ -177,9 +208,7 @@ async fn handle_connection<D: Host>(d: Arc<D>, conn: UnixStream, limits: Arc<Lim
         life: d.life().clone(),
         write_after_stop: limits.write_after_stop,
     };
-    let frame = match d
-        .life()
-        .ctx()
+    let frame = match ctx
         .wait(read_frame(&mut conn.reader, limits.frame_bytes))
         .await
     {
@@ -195,5 +224,5 @@ async fn handle_connection<D: Host>(d: Arc<D>, conn: UnixStream, limits: Arc<Lim
         return refuse_frame(&mut conn, STOPPING).await;
     };
     (limits.on_admitted)().await;
-    d.commands().receive_socket(&d, &frame, conn).await;
+    d.commands().receive_socket(d, ctx, &frame, conn).await;
 }

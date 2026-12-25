@@ -1,5 +1,5 @@
 use std::any::Any;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use attn_protocol::{Command, ResponseField};
@@ -26,7 +26,11 @@ pub trait Host: Sized + Send + Sync + 'static {
     fn serves_whole_machine(&self) -> bool;
     fn command_error(&self, client: &Arc<Self::Client>, cmd: &str, error: &str);
     fn hang_up_unannounced(&self, client: &Arc<Self::Client>, reason: &str);
-    fn socket_caller<'a>(&'a self, frame: &'a [u8]) -> Borrowed<'a, SocketCaller>;
+    fn socket_caller<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        frame: &'a [u8],
+    ) -> Borrowed<'a, SocketCaller>;
     /// Go's sessionProfileOwner: the profile of the session, or empty when there is none.
     fn session_profile<'a>(&'a self, session: &'a str) -> Borrowed<'a, String>;
     /// Serves a connection whose first frame opens a conversation instead of being a command. None once it has.
@@ -40,6 +44,7 @@ pub trait Host: Sized + Send + Sync + 'static {
     /// Whether the command's place is another machine, which then has answered it, or this daemon has refused it.
     fn forward_socket<'a>(
         &'a self,
+        ctx: &'a CancelCtx,
         cmd: &'a str,
         frame: &'a [u8],
         conn: &'a mut Conn,
@@ -50,6 +55,16 @@ pub trait Client: Send + Sync + 'static {
     fn announced(&self) -> bool;
     fn arrival(&self) -> Arrival;
     fn order(&self) -> &KeyedOrder<String>;
+
+    /// Why this client may not make the command, whatever it shows.
+    fn refusal(&self, _cmd: &str, _frame: &[u8]) -> Option<String> {
+        None
+    }
+
+    /// Whether the client shows the whole machine, so that no profile bounds its commands.
+    fn shows_whole_machine(&self) -> bool {
+        false
+    }
 }
 
 /// What the client was when the command arrived. A handler that runs beside its client reads these and never the client,
@@ -66,10 +81,12 @@ pub struct From<D: Host> {
     pub ctx: CancelCtx,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Clone)]
 pub struct SocketCaller {
     pub session: String,
     pub profile: String,
+    /// What the command runs in. It ends with the daemon, and for a caller on another machine with the bridge to it.
+    pub ctx: CancelCtx,
 }
 
 /// How a command runs relative to the client's other commands.
@@ -79,8 +96,6 @@ pub enum Way {
     Holds,
     /// In no order with anything.
     Beside,
-    /// Behind the client's earlier commands under the key. With none ahead the client waits for it.
-    InOrder(String),
     /// Behind the client's earlier commands under the key, and the client never waits.
     InOrderBeside(String),
 }
@@ -276,11 +291,15 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> App<D, M> {
         if !self.rules.announces && !client.announced() {
             return refuses_unannounced(d, client, M::CMD);
         }
+        if let Some(refusal) = client.refusal(M::CMD, frame.as_bytes()) {
+            return d.command_error(client, M::CMD, &refusal);
+        }
         if self.recovery == Recovery::Refused && d.recovering() {
             return self.refuse(d, client, &message, &Refusal::Recovering).await;
         }
         let Arrival { profile, ctx } = client.arrival();
         if let Some(check) = &self.scope.check
+            && !client.shows_whole_machine()
             && !d.serves_whole_machine()
         {
             let checked = if profile.is_empty() {
@@ -315,7 +334,6 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> App<D, M> {
             Way::Beside => {
                 d.life().go(M::CMD, handled);
             }
-            Way::InOrder(key) => in_order(client, &key, handled).await,
             Way::InOrderBeside(key) => in_order_beside(d.life(), client, &key, handled).await,
         }
     }
@@ -506,6 +524,8 @@ pub struct Commands<D: Host> {
     socket: HashMap<&'static str, Box<dyn SocketCommand<D>>>,
     parts: HashMap<&'static str, Part<D>>,
     left_out: HashMap<(Route, &'static str), &'static str>,
+    /// Commands that a connection answers by itself, before the daemon's commands are open to it.
+    by_connection: HashSet<&'static str>,
 }
 
 impl<D: Host> Default for Commands<D> {
@@ -515,6 +535,7 @@ impl<D: Host> Default for Commands<D> {
             socket: HashMap::new(),
             parts: HashMap::new(),
             left_out: HashMap::new(),
+            by_connection: HashSet::new(),
         }
     }
 }
@@ -700,6 +721,11 @@ impl<D: Host> Commands<D> {
         }
     }
 
+    /// Why no part of this machine runs the command. None when one does.
+    pub fn part_missing(&self, cmd: &str) -> Option<PartError> {
+        (!self.parts.contains_key(cmd)).then(|| self.no_part(cmd))
+    }
+
     /// Whether the command only reads, so that a call whose bridge ended may run again.
     pub fn part_only_reads(&self, cmd: &str) -> bool {
         self.parts.get(cmd).is_some_and(|part| part.read_only)
@@ -733,6 +759,16 @@ impl<D: Host> Commands<D> {
         );
     }
 
+    /// A command that no route serves, because a connection answers it by itself.
+    pub fn by_connection(&mut self, cmd: &'static str) {
+        self.by_connection.insert(cmd);
+    }
+
+    /// Whether an app may send the command.
+    pub fn takes_from_app(&self, cmd: &str) -> bool {
+        self.app.contains_key(cmd) || self.left_out.contains_key(&(Route::App, cmd))
+    }
+
     /// Panics naming every command of `all` that no route serves or leaves out, so a daemon that forgot one never runs.
     pub fn account_for(&self, all: &[&str]) {
         let forgotten: Vec<&str> = all
@@ -742,6 +778,7 @@ impl<D: Host> Commands<D> {
                 !self.app.contains_key(cmd)
                     && !self.socket.contains_key(cmd)
                     && !self.parts.contains_key(cmd)
+                    && !self.by_connection.contains(cmd)
                     && !self.left_out.keys().any(|(_, left)| left == cmd)
             })
             .collect();
@@ -775,14 +812,20 @@ impl<D: Host> Commands<D> {
         cmd
     }
 
-    pub(crate) async fn receive_socket(&self, d: &Arc<D>, frame: &[u8], mut conn: Conn) {
+    pub(crate) async fn receive_socket(
+        &self,
+        d: &Arc<D>,
+        ctx: &CancelCtx,
+        frame: &[u8],
+        mut conn: Conn,
+    ) {
         let frame = golang::tolerant_json(frame);
         let frame = frame.as_bytes();
         let cmd = match peek_cmd(frame) {
             Ok(cmd) => cmd,
             Err(error) => return refuse_frame(&mut conn, &error).await,
         };
-        if d.forward_socket(&cmd, frame, &mut conn).await {
+        if d.forward_socket(ctx, &cmd, frame, &mut conn).await {
             return;
         }
         let Some(command) = self.socket.get(cmd.as_str()) else {
@@ -792,7 +835,7 @@ impl<D: Host> Commands<D> {
             };
             return refuse_frame(&mut conn, &refusal).await;
         };
-        let caller = d.socket_caller(frame).await;
+        let caller = d.socket_caller(ctx, frame).await;
         command.receive(d, caller, frame, conn).await;
     }
 }

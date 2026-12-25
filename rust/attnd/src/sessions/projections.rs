@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use super::wire_launch;
 use crate::daemon::facts::*;
-use crate::daemon::{Daemon, Features};
+use crate::daemon::{Daemon, Features, FirstPart, WHOLE_MACHINE};
 use crate::monitor::apply_committed_view;
 use crate::repositories::session_pull_requests::SESSION_PULL_REQUEST_CHANGED;
 use crate::terminals::TERMINAL_BINDINGS_UPDATED;
@@ -22,8 +22,11 @@ const STATE_CHANGED: &str = "session_state_changed";
 
 /// What the app is told of a session's facts.
 pub fn register(f: &mut Features) {
-    f.snapshot(SESSIONS_UPDATED, sessions_of);
-    f.first_screen(sessions_of);
+    f.snapshot_also_of_machine(SESSIONS_UPDATED, sessions_of);
+    f.first_screen_of_client(|d, client| async move {
+        let fields = sessions_of(d, client.snapshot_scope()).await?;
+        Ok(FirstPart { fields, sent: None })
+    });
     f.setting_changed(
         [
             &setting::SESSION_COST_PRICE,
@@ -161,10 +164,10 @@ pub fn register(f: &mut Features) {
     });
 }
 
-/// The field is left out when there is no session. An outpost shows those of every profile.
+/// The field is left out when there is no session. An outpost shows those of every profile, and so does a machine to who asks for all of it.
 async fn sessions_of(d: Arc<Daemon>, profile: String) -> Result<Map<String, Value>, String> {
-    let outpost = d.enrollment_status().is_outpost();
-    let sessions = d.sessions_shown_in(&profile, outpost).await;
+    let whole = profile == WHOLE_MACHINE || d.enrollment_status().is_outpost();
+    let sessions = d.sessions_shown_in(&profile, whole).await;
     let sessions = d.sessions_for_broadcast(sessions).await;
     let shown = (!sessions.is_empty()).then(|| ("sessions".into(), json!(sessions)));
     Ok(shown.into_iter().collect())

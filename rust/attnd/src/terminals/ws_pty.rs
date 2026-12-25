@@ -15,7 +15,7 @@ use attn_rt::receive::{
 };
 use attn_rt::{CancelCtx, pausepoint};
 use attn_terminals::pty::{AttachBlock, KittyPlacement, TerminalTheme};
-use attn_terminals::ptybackend::{AttachInfo, AttachOptions, Error, Kind, OutputEvent, Stream};
+use attn_terminals::ptybackend::{AttachInfo, AttachOptions, Error, Kind, OutputEvent};
 use attn_terminals::ptyworker::ResizeParams;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
@@ -25,6 +25,7 @@ use tokio::sync::mpsc;
 use super::pty_size_owner::{ClientId, PtySize};
 use super::support_snapshot::error_class;
 use super::terminal_end::{no_such_terminal, signal_name};
+use super::terminal_stream::TerminalStream;
 use crate::daemon::websocket::{Outbound, WsClient};
 use crate::daemon::{Daemon, Features, Nothing, facts};
 use crate::pausepoints;
@@ -40,16 +41,9 @@ fn unanswered(err: &PartError) -> bool {
 }
 
 pub fn register(f: &mut Features) {
-    let revives = |_: &Daemon, m: &AttachSessionMessage| {
-        if m.attach_policy.as_deref() == Some("revive") {
-            Way::InOrderBeside(m.id.clone())
-        } else {
-            Way::InOrder(m.id.clone())
-        }
-    };
     f.commands.app(
         Daemon::attach_session,
-        revives,
+        Holds,
         within_profile(|d: &Daemon, profile, m: &AttachSessionMessage| {
             Box::pin(d.require_terminal_in_profile(profile, &m.id))
         }),
@@ -61,7 +55,7 @@ pub fn register(f: &mut Features) {
     );
     f.commands.app(
         Daemon::detach,
-        |_: &Daemon, m: &DetachSessionMessage| Way::InOrder(m.id.clone()),
+        Holds,
         within_profile(|d: &Daemon, profile, m: &DetachSessionMessage| {
             Box::pin(d.require_terminal_in_profile(profile, &m.id))
         }),
@@ -142,7 +136,7 @@ pub fn register(f: &mut Features) {
     );
     f.client_gone(|d, client| async move { d.detach_all_sessions(&client).await });
     f.left_profile(|d, client| async move {
-        if d.enrollment_status().is_outpost() {
+        if d.keeps_terminals_across_profiles(&client) {
             return;
         }
         let terminals: Vec<String> = client.attached.lock().keys().cloned().collect();
@@ -232,7 +226,9 @@ fn encode_pty_output(client: &WsClient, terminal: &str, seq: u32, data: Vec<u8>)
 
 impl Daemon {
     pub async fn detach(self: Arc<Self>, from: From<Self>, m: DetachSessionMessage) {
-        self.detach_session(&from.client, &m.id).await;
+        let (d, client, terminal) = (self.clone(), from.client.clone(), m.id.clone());
+        let detach = async move { d.detach_session(&client, &terminal).await };
+        self.in_terminal_order(&from.client, &m.id, detach).await;
     }
 
     async fn get_screen_snapshot(self: Arc<Self>, from: From<Self>, m: GetScreenSnapshotMessage) {
@@ -372,14 +368,32 @@ impl Daemon {
 
     /// What ends a client's view of the terminal. One that every profile sees outlives the client's change of profile.
     fn client_terminal_ctx(&self, from: &From<Self>, terminal: &str) -> CancelCtx {
-        if self.enrollment_status().is_outpost() || self.terminals.is_move_check(terminal) {
+        if self.keeps_terminals_across_profiles(&from.client)
+            || self.terminals.is_move_check(terminal)
+        {
             self.life.ctx().clone()
         } else {
             from.ctx.clone()
         }
     }
 
+    /// Whether the terminals that a client shows are those of a machine, whatever profile it shows.
+    fn keeps_terminals_across_profiles(&self, client: &WsClient) -> bool {
+        client.machine_link || self.enrollment_status().is_outpost()
+    }
+
     pub async fn attach_session(self: Arc<Self>, from: From<Self>, m: AttachSessionMessage) {
+        let (client, terminal) = (from.client.clone(), m.id.clone());
+        let revives = m.attach_policy.as_deref() == Some("revive");
+        let attach = self.clone().attach_client(from, m);
+        if revives {
+            in_order_beside(&self.life, &client, &terminal, attach).await;
+        } else {
+            self.in_terminal_order(&client, &terminal, attach).await;
+        }
+    }
+
+    async fn attach_client(self: Arc<Self>, from: From<Self>, m: AttachSessionMessage) {
         static SUBSCRIBERS: AtomicU64 = AtomicU64::new(1);
         let client = &from.client;
         let terminal = m.id.as_str();
@@ -395,13 +409,13 @@ impl Daemon {
         );
         let omit_replay = policy == "fresh_spawn";
         let opts = AttachOptions { omit_replay };
-        let mut attached = self.backend.attach(ctx, terminal, &subscriber, opts).await;
+        let mut attached = self.attach_terminal(ctx, terminal, &subscriber, opts).await;
         let mut revived = false;
         let not_found = |err: &Error| err.is(Kind::SessionNotFound);
         if attached.as_ref().is_err_and(not_found) && policy == "revive" && ctx.err().is_none() {
             match self.revive_session_for_attach(&m).await {
                 Ok(()) => {
-                    attached = self.backend.attach(ctx, terminal, &subscriber, opts).await;
+                    attached = self.attach_terminal(ctx, terminal, &subscriber, opts).await;
                     revived = attached.is_ok();
                 }
                 Err(err) => {
@@ -486,7 +500,7 @@ impl Daemon {
         client: &Arc<WsClient>,
         ctx: &CancelCtx,
         terminal: &str,
-        stream: &Arc<Stream>,
+        stream: &Arc<TerminalStream>,
         mut events: mpsc::Receiver<OutputEvent>,
     ) {
         self.logf(&format!("pty stream forward start: id={terminal}"));
@@ -509,7 +523,7 @@ impl Daemon {
         client: &Arc<WsClient>,
         ctx: &CancelCtx,
         terminal: &str,
-        stream: &Arc<Stream>,
+        stream: &Arc<TerminalStream>,
         events: &mut mpsc::Receiver<OutputEvent>,
     ) {
         loop {
@@ -526,7 +540,10 @@ impl Daemon {
                     }
                     encode_pty_output(client, terminal, seq, data)
                 }
-                OutputEvent::Placements { .. } if !client.has_capability("kitty_images") => continue,
+                OutputEvent::Placements { .. } if !client.has_capability("kitty_images") => {
+                    stream.acknowledge();
+                    continue;
+                }
                 OutputEvent::Placements { seq, placements } => Outbound::Text(json!({"event": "kitty_placements", "id": terminal, "seq": seq, "placements": placements_to_protocol(&placements)}).to_string()),
                 OutputEvent::Resize { cols, rows, xpixel, ypixel } => {
                     let mut resized = json!({"event": "pty_resized", "id": terminal, "cols": cols, "rows": rows});
@@ -537,6 +554,7 @@ impl Daemon {
                 }
                 OutputEvent::Desync { reason } => {
                     self.send_pty_desync(client, terminal, &reason);
+                    stream.acknowledge();
                     return stream.close().await;
                 }
             };
@@ -548,6 +566,7 @@ impl Daemon {
                 self.send_pty_desync(client, terminal, "stream_backpressure");
                 return;
             }
+            stream.acknowledge();
         }
         self.logf(&format!("pty stream events closed: id={terminal}"));
         let current = client

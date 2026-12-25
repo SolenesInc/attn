@@ -1,3 +1,4 @@
+use std::any::Any;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -35,8 +36,15 @@ struct Node {
     enforced: Option<Instant>,
     shown: Option<Instant>,
     parent: Option<CancelCtx>,
+    carried: Carried,
+}
+
+/// What every context made from another keeps of it.
+#[derive(Clone, Default)]
+struct Carried {
     hold: Option<Arc<ContextHold>>,
     mark: Option<&'static str>,
+    value: Option<Arc<dyn Any + Send + Sync>>,
 }
 
 #[derive(Clone)]
@@ -87,18 +95,17 @@ fn earliest(mine: Option<Instant>, asked: Option<Instant>) -> Option<Instant> {
 
 impl CancelCtx {
     pub fn background() -> CancelCtx {
-        CancelCtx::alone(None, None)
+        CancelCtx::alone(Carried::default())
     }
 
-    fn alone(hold: Option<Arc<ContextHold>>, mark: Option<&'static str>) -> CancelCtx {
+    fn alone(carried: Carried) -> CancelCtx {
         CancelCtx(Arc::new(Node {
             token: CancellationToken::new(),
             ended: OnceLock::new(),
             enforced: None,
             shown: None,
             parent: None,
-            hold,
-            mark,
+            carried,
         }))
     }
 
@@ -109,8 +116,7 @@ impl CancelCtx {
             enforced: earliest(self.0.enforced, enforced),
             shown: earliest(self.0.shown, shown),
             parent: Some(self.clone()),
-            hold: self.0.hold.clone(),
-            mark: self.0.mark,
+            carried: self.0.carried.clone(),
         }));
         (
             ctx.clone(),
@@ -136,37 +142,55 @@ impl CancelCtx {
     }
 
     pub fn without_cancel(&self) -> CancelCtx {
-        CancelCtx::alone(self.0.hold.clone(), self.0.mark)
+        CancelCtx::alone(self.0.carried.clone())
     }
 
     /// Go's context.WithValue for one fact about the caller. Every context made from this one keeps it.
     pub fn marked(&self, mark: &'static str) -> CancelCtx {
-        self.with(self.0.hold.clone(), Some(mark))
+        self.with(Carried {
+            mark: Some(mark),
+            ..self.0.carried.clone()
+        })
     }
 
     pub fn mark(&self) -> Option<&'static str> {
-        self.0.mark
+        self.0.carried.mark
+    }
+
+    /// Go's context.WithValue for what the caller is. A context carries one value, and every context made from this one
+    /// keeps it.
+    pub fn with_value<T: Any + Send + Sync>(&self, value: Arc<T>) -> CancelCtx {
+        self.with(Carried {
+            value: Some(value),
+            ..self.0.carried.clone()
+        })
+    }
+
+    pub fn value<T: Any + Send + Sync>(&self) -> Option<Arc<T>> {
+        self.0.carried.value.clone()?.downcast().ok()
     }
 
     /// The same context, whose work holds the step clock.
     pub(crate) fn holding(&self, hold: Arc<ContextHold>) -> CancelCtx {
-        self.with(Some(hold), self.0.mark)
+        self.with(Carried {
+            hold: Some(hold),
+            ..self.0.carried.clone()
+        })
     }
 
-    fn with(&self, hold: Option<Arc<ContextHold>>, mark: Option<&'static str>) -> CancelCtx {
+    fn with(&self, carried: Carried) -> CancelCtx {
         CancelCtx(Arc::new(Node {
             token: self.0.token.child_token(),
             ended: OnceLock::new(),
             enforced: self.0.enforced,
             shown: self.0.shown,
             parent: Some(self.clone()),
-            hold,
-            mark,
+            carried,
         }))
     }
 
     pub(crate) fn hold(&self) -> Option<&Arc<ContextHold>> {
-        self.0.hold.as_ref()
+        self.0.carried.hold.as_ref()
     }
 
     pub fn deadline(&self) -> Option<Instant> {

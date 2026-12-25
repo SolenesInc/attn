@@ -78,3 +78,14 @@ impl Daemon {
 
     pub async fn push_notebook_verdicts(&self, _: &CancelCtx, _: &Arc<Dial>, _: &Conn) {}
 }
+
+impl Daemon {
+    /// Keys the state of the sync with a home on another id of it. Answers whether there was any.
+    pub async fn adopt_notebook_sync_home(&self, _from: &str, _to: &str) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    pub async fn drop_notebook_sync_from_other_home(&self, _home: &str) -> Result<(), String> {
+        Ok(())
+    }
+}

@@ -21,7 +21,7 @@ mod transport;
 #[cfg(test)]
 mod value_tests;
 
-pub use attach::{ATTACH_CHANNEL, AttachRequest, Attached, Opened};
+pub use attach::{ATTACH_CHANNEL, AttachRequest, AttachStream, Attached, Opened};
 pub use bulk::{BULK_CREDIT, BulkStream};
 pub use channels::{Handler, Handlers, MAX_CALL_REQUEST, Route, answer, call_header};
 pub use conn::{
@@ -37,5 +37,5 @@ pub use hostkey::public_host_key;
 pub use input::{INPUT_CHANNEL, serve_input};
 pub use output_frame::MAX_OUTPUT_FRAME_BYTES;
 pub use raw::{Raw, RawControl};
-pub use server::{Rollback, ServerConfig, serve, serve_conn};
+pub use server::{OnConn, Rollback, ServerConfig, serve, serve_conn};
 pub use transport::{Channel, NewChannel, RejectReason, Request, Requests};

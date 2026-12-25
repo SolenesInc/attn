@@ -581,6 +581,7 @@ impl Daemon {
         let left = loop {
             let served = tokio::select! {
                 () = conn.changed.notified() => self.send_if_on(conn, async {
+                    self.resume_awaiting_phone_terminals(conn);
                     self.home_gateway_send_state(conn, &mut sent).await
                 }).await,
                 () = conn.garden_changed.notified() => self.send_if_on(conn, async {

@@ -51,6 +51,7 @@ const NO_COMMAND_RAN: &str = "no command after the limit ran";
 const RUN_THE_REST: &str = "Run the rest in another call.";
 const EFFECT_KNOWN_ONLY_AT_HOME: [&str; 2] = ["module run", "tile call"];
 
+/// Why a call of the tools ended, which a home hears of a command that it runs for one.
 pub fn call_limit() -> String {
     format!("one call runs at most {} s", SCRIPT_CALL_LIMIT.as_secs())
 }

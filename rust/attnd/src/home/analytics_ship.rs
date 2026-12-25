@@ -154,7 +154,6 @@ impl Daemon {
         }
     }
 
-    #[expect(dead_code, reason = "no bridge to a home comes up yet")]
     pub async fn queue_analytics_forward(&self) {
         if !self.enrollment_status().is_home() && self.analytics_enabled() {
             self.queue_analytics_job(FORWARD, "a forward").await;

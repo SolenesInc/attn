@@ -174,7 +174,7 @@ impl Daemon {
         session: Option<Arc<BridgeSession>>,
     ) -> bool {
         let outposts = &self.machines.outposts;
-        let _no_view_is_applied = outposts.applying.write().await;
+        let _no_view_is_applied = self.monitors.index.outpost_apply.write().await;
         outposts.set_session(id, dial, session)
     }
 

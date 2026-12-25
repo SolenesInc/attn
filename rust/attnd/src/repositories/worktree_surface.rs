@@ -327,7 +327,7 @@ impl Daemon {
             }
         }
         for client in self.hub.clients() {
-            if everyone || profiles.contains(&client.selected_profile()) {
+            if everyone || client.machine_link || profiles.contains(&client.selected_profile()) {
                 self.send_to_client(&client, message);
             }
         }
