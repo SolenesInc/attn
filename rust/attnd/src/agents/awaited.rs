@@ -8,7 +8,15 @@ use attn_rt::CancelCtx;
 
 use crate::daemon::Daemon;
 
+pub type SkillsDirsOf = Box<dyn FnOnce(&str) -> Vec<String> + Send>;
+
 impl Daemon {
+    /// Puts attn's skills where the harnesses of the plugins read them. No agent reads any yet.
+    pub async fn ensure_plugin_skills(&self) {}
+
+    /// Puts the workflow skills into the folders that a plugin names for a home folder. No agent reads any yet.
+    pub async fn ensure_enabled_workflow_skills_in(&self, _: SkillsDirsOf) {}
+
     /// Installs attn's skills for the agents of this machine. None can be launched yet.
     pub async fn ensure_available_agent_skills(&self) {}
 

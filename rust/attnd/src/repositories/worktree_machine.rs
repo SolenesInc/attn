@@ -17,7 +17,7 @@ use super::git_executor::{GitTask, GitTaskKind};
 use super::worktree::WorktreeRequest;
 use super::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use crate::daemon::{Daemon, Features};
-use crate::plugins::awaited::{AFTER_CREATE, AfterCreate, BEFORE_CREATE};
+use crate::plugins::worktree::{AFTER_CREATE, AfterCreate, BEFORE_CREATE};
 
 pub const DELEGATION: GitTask = GitTask::interactive(GitTaskKind::Delegation);
 

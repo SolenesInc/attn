@@ -59,6 +59,14 @@ impl Host for Daemon {
         Box::pin(self.session_profile_owner(session))
     }
 
+    fn converse<'a>(
+        self: &'a Arc<Self>,
+        frame: &'a [u8],
+        conn: Conn,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Option<Conn>> + Send + 'a>> {
+        Box::pin(self.clone().converse_with_plugin(frame, conn))
+    }
+
     fn forward_socket<'a>(
         &'a self,
         cmd: &'a str,

@@ -67,6 +67,21 @@ impl Daemon {
         None
     }
 
+    /// Goes on with a close that waits for the session's compaction. None is begun yet.
+    pub async fn kick_compacting_close(&self, _session: &str) {}
+
+    /// Whether the plugin's compaction is the one that a close waits for. None is begun yet.
+    pub fn compaction_matches(
+        &self,
+        _session: &str,
+        _input: &str,
+        _plugin: &str,
+        _run: &str,
+        _conversation: &str,
+    ) -> bool {
+        false
+    }
+
     /// Whether the agent of a session can compact. No agent runs here yet.
     pub async fn can_compact(&self, _session: &str) -> bool {
         false
