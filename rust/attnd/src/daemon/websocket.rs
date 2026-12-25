@@ -1021,9 +1021,12 @@ impl Daemon {
         );
     }
 
-    /// Tells of a session of the profile. An outpost's clients hear of every session.
-    pub fn publish_session_message(&self, profile_id: &str, message: &Value) {
-        if !self.enrollment_status().is_outpost() {
+    /// Tells of a session of the profile. An outpost's clients hear of every session, and every client of one that a check
+    /// of a home's move holds.
+    pub fn publish_session_message(&self, profile_id: &str, session: &str, message: &Value) {
+        let everyone =
+            self.enrollment_status().is_outpost() || self.terminals.has_move_check_session(session);
+        if !everyone {
             return self.publish_to_profile(profile_id, message);
         }
         let text = message.to_string();

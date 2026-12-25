@@ -26,10 +26,6 @@ pub struct TerminalHolder {
 }
 
 impl TerminalHolder {
-    #[expect(
-        dead_code,
-        reason = "no ask, move check or sign-in holds a terminal yet"
-    )]
     pub fn holds(&self) -> bool {
         *self != TerminalHolder::default()
     }
@@ -159,32 +155,27 @@ impl Terminals {
         }
     }
 
-    #[expect(
-        dead_code,
-        reason = "no ask, move check or sign-in holds a terminal yet"
-    )]
     pub fn holder(&self, terminal: &str) -> TerminalHolder {
         let registry = self.mu.lock();
         let shown = registry.by_id.get(terminal);
         shown.map(|shown| shown.holder.clone()).unwrap_or_default()
     }
 
-    #[expect(
-        dead_code,
-        reason = "no ask, move check or sign-in holds a terminal yet"
-    )]
     pub fn is_move_check(&self, terminal: &str) -> bool {
-        !self.holder(terminal).move_check.is_empty()
+        !self.holder(terminal.trim()).move_check.is_empty()
     }
 
-    #[expect(
-        dead_code,
-        reason = "no ask, move check or sign-in holds a terminal yet"
-    )]
     pub fn has_move_check_session(&self, session: &str) -> bool {
+        let session = session.trim();
         let registry = self.mu.lock();
         let mut shown = registry.by_id.values();
         shown.any(|shown| shown.session == session && !shown.holder.move_check.is_empty())
+    }
+
+    /// Whether an ask, a check of a home's move or a sign-in holds every terminal of the session.
+    pub fn held_in_place_of_panes(&self, session: &str) -> bool {
+        let terminals = self.of(session);
+        !terminals.is_empty() && terminals.iter().all(|id| self.holder(id).holds())
     }
 
     /// Every binding, by its terminal's id.

@@ -126,7 +126,9 @@ pub fn register(f: &mut Features) {
         }
         let terminals: Vec<String> = client.attached.lock().keys().cloned().collect();
         for terminal in terminals {
-            d.detach_session(&client, &terminal).await;
+            if !d.terminals.is_move_check(&terminal) {
+                d.detach_session(&client, &terminal).await;
+            }
         }
     });
 }
@@ -298,13 +300,23 @@ impl Daemon {
         pausepoint::at(pausepoints::PTY_SIZES_RELEASED).await;
     }
 
+    /// What ends a client's view of the terminal. One that every profile sees outlives the client's change of profile.
+    fn client_terminal_ctx(&self, from: &From<Self>, terminal: &str) -> CancelCtx {
+        if self.enrollment_status().is_outpost() || self.terminals.is_move_check(terminal) {
+            self.life.ctx().clone()
+        } else {
+            from.ctx.clone()
+        }
+    }
+
     pub async fn attach_session(self: Arc<Self>, from: From<Self>, m: AttachSessionMessage) {
         static SUBSCRIBERS: AtomicU64 = AtomicU64::new(1);
-        let From { client, ctx, .. } = &from;
+        let client = &from.client;
+        let terminal = m.id.as_str();
+        let ctx = &self.client_terminal_ctx(&from, terminal);
         if ctx.err().is_some() {
             return;
         }
-        let terminal = m.id.as_str();
         let policy = m.attach_policy.as_deref().unwrap_or_default();
         let subscriber = format!(
             "{}:{terminal}:{}",

@@ -15,6 +15,7 @@ mod home_move_unit;
 mod home_move_wrap_up;
 mod home_paths;
 mod home_update;
+mod move_check_terminals;
 mod notice_runs;
 mod notifications;
 mod unconverted;
@@ -42,6 +43,7 @@ pub struct Home {
     pub updates: update_run::Updates,
     pub paths_push: Mutex<home_paths::Push>,
     pub moves: home_move::HomeMoves,
+    pub move_check_terminals: move_check_terminals::MoveCheckTerminals,
 }
 
 pub fn register(f: &mut Features) {
@@ -57,6 +59,7 @@ pub fn register(f: &mut Features) {
     home_paths::register(f);
     home_fix::register(f);
     home_move::register(f);
+    move_check_terminals::register(f);
     home_update::register(f);
     update_outposts::register(f);
     update_run::register(f);

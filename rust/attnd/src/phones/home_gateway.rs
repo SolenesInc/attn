@@ -831,7 +831,7 @@ impl Daemon {
         }
         let mut sessions = Vec::new();
         for mut session in self.store.sessions_of_profile(profile, "").await {
-            if self.held_in_place_of_panes(&session.id)
+            if self.terminals.held_in_place_of_panes(&session.id)
                 || self.keeps_routine_chat(&session.id).await
             {
                 continue;

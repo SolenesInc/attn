@@ -15,6 +15,9 @@ impl Daemon {
     }
 
     pub async fn require_session_in_profile(&self, selected: &str, id: &str) -> Result<(), Denied> {
+        if self.terminals.has_move_check_session(id) {
+            return Ok(());
+        }
         let mut owner = self.session_profile_owner(id).await;
         if owner.is_empty()
             && !id.trim().is_empty()
@@ -37,7 +40,7 @@ impl Daemon {
         terminal: &str,
     ) -> Result<(), Denied> {
         let terminal = terminal.trim();
-        if terminal.is_empty() {
+        if terminal.is_empty() || self.terminals.is_move_check(terminal) {
             return Ok(());
         }
         let session = match self.terminals.owner(terminal) {

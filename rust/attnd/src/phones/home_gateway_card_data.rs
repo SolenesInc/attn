@@ -428,7 +428,7 @@ impl ModuleFacts {
 
 impl Daemon {
     pub async fn attn_card_data(self: &Arc<Self>, profile: &str, subjects: &[Value]) -> HeldData {
-        let sessions = self.store.sessions_of_profile(profile, "").await;
+        let sessions = self.sessions_shown_in(profile, false).await;
         let asks = self.asks_shown_in(profile).await.into_iter();
         let facts = ModuleFacts {
             profile: profile.into(),
