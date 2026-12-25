@@ -13,14 +13,16 @@ static ALONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// Healthy waits take milliseconds. It counts real time, so it also ends a wait of a runtime whose own time stands still.
 async fn soon<T>(what: &str, wait: impl Future<Output = T>) -> T {
     let (late, stuck) = oneshot::channel();
+    let (_waiting, ended) = blocking::channel::<()>();
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(20));
-        let _ = late.send(());
+        if ended.recv_timeout(Duration::from_secs(20)) == Err(blocking::RecvTimeoutError::Timeout) {
+            let _ = late.send(());
+        }
     });
     tokio::select! {
         biased;
         done = wait => done,
-        _ = stuck => panic!("waited 20s for {what}"),
+        Ok(()) = stuck => panic!("waited 20s for {what}"),
     }
 }
 
