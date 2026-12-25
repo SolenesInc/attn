@@ -1021,6 +1021,9 @@ fn a_failed_read_says_why_and_enter_or_its_button_reads_again() {
             "{said}"
         );
         assert_eq!(rows(&world), [], "no row stands in for the repositories");
+        let hints = super::drawn_words(&world, "new-session.hints").unwrap_or_default();
+        assert!(hints.contains("try again"), "{hints}");
+        assert!(!hints.contains("terminal here"), "{hints}");
         world.advance(std::time::Duration::from_secs(6));
         assert!(
             world.runtime_is_at_rest(),
