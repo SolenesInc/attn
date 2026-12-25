@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestTheMachineCommandsOfTheRustDaemon failed: fixture printed without each and expand",
+  "at": "2026-12-25T19:56:19.073Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51824693476",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "def3611b92e9cbc63398740fb77b07a6f3a0f96c"
+}
