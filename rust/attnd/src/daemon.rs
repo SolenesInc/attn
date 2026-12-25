@@ -35,7 +35,6 @@ mod settings_list;
 mod settings_registry;
 pub mod shared_call;
 mod steps;
-mod unconverted;
 mod warnings;
 pub mod websocket;
 mod ws_bus;
@@ -431,7 +430,6 @@ pub fn register(f: &mut Features) {
     });
     f.step(Step::BindSocket, |d, _| d.bind_socket());
     f.step(Step::ServeSocket, |d, _| d.serve_socket());
-    f.left_out(&unconverted::UNCONVERTED);
 }
 
 impl Daemon {
