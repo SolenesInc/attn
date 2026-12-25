@@ -11,6 +11,7 @@ import (
 
 	"github.com/victorarias/attn/internal/analytics"
 	"github.com/victorarias/attn/internal/diag"
+	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/jobs"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptybackend"
@@ -139,14 +140,21 @@ func (d *Daemon) sampleWorkload(ctx context.Context, apps connectedApps) (analyt
 	if workload.Desktops, err = d.store.CountDesktops(); err != nil {
 		return analyticsWorkload{}, fmt.Errorf("sampling the desktops: %w", err)
 	}
-	seeds, err := d.seedsCollection()
-	if err != nil {
-		return analyticsWorkload{}, fmt.Errorf("sampling the garden size: %w", err)
-	}
-	if workload.Seeds, err = d.store.CountDocuments(*seeds); err != nil {
+	if workload.Seeds, err = d.countSeeds(); err != nil {
 		return analyticsWorkload{}, fmt.Errorf("sampling the garden size: %w", err)
 	}
 	return workload, nil
+}
+
+func (d *Daemon) countSeeds() (int, error) {
+	seeds, err := d.seedsCollection()
+	if docstore.IsUndeclaredCollection(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return d.store.CountDocuments(*seeds)
 }
 
 func (d *Daemon) sampleProcessMemory(ctx context.Context, apps connectedApps) []diag.RoleMemory {

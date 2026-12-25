@@ -1535,6 +1535,37 @@ func (m *movingPair) requireRoles(t *testing.T, homeIsHome bool) {
 	}
 }
 
+func TestAnOldHomeSamplesItselfAfterItsMove(t *testing.T) {
+	t.Parallel()
+	m := newMovingPair(t, nil)
+	turnOnAnalytics(t, m.App)
+	homeMachine := role(t, m.Home).MachineID
+	awaitMachineNotebook(t, m.App, m.Host, protocol.OutpostNotebookStateInSync)
+	if moving := m.Home.Attn("home", "move", "outpost", "--via", "oldhome", "--json"); moving.Code != 0 {
+		t.Fatalf("move: %+v", moving)
+	}
+	m.Home.AwaitStopped()
+	m.Outpost.AwaitStopped()
+	m.Home.Start()
+	m.Outpost.Start()
+	m.requireRoles(t, false)
+	awaitConnected(t, m.Outpost.App(), homeMachine)
+	old := m.Home.App()
+	before := len(processSamples(t, old))
+	m.Home.Advance(20*time.Minute + time.Second)
+	m.Home.AwaitJobsSettled()
+	if after := len(processSamples(t, old)); after <= before {
+		t.Fatalf("20 minutes later the old home holds %d samples of its process, as before", after)
+	}
+}
+
+func processSamples(t *testing.T, app *testworld.Peer) []analytics.Record {
+	t.Helper()
+	return slices.DeleteFunc(analyticsRows(t, app), func(row analytics.Record) bool {
+		return row.Stream != analytics.StreamSample || row.Name != "process"
+	})
+}
+
 func (m *movingPair) requireShellsKept(t *testing.T, app *testworld.Peer, tag, pidHome, pidOut string) {
 	t.Helper()
 	if a, b := m.echo(app, tag); a != pidHome || b != pidOut {
