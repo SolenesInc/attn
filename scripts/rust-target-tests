@@ -81,6 +81,7 @@
 ./cmd/attnd TestAnAuthorsInstalledHarnessLaunchesTakesInputAndSurvivesADaemonRestart go-daemon
 ./cmd/attnd TestAnEnrolledDataFolderNamesItsEnrollmentAndLeaveRestoresIt
 ./cmd/attnd TestAnOutpostDisablesAndEnablesItsOwnPlugins go-daemon
+./cmd/attnd TestAnOutpostFollowsTheAttnStackSettingOfItsHome
 ./cmd/attnd TestAnOutpostLeavesItsCopiedSessionsToTheHomeAcrossAReboot
 ./cmd/attnd TestAnOutpostsFilesKeepTheirMachineInRecentsAndDrafts
 ./cmd/attnd TestAnOutsideWriteToAFileTheDaemonWasCutOffWritingIsOneEditOfItsChangedWords
@@ -144,6 +145,7 @@
 ./cmd/attnd TestSSHStagedInstallRefusalsKeepTheInstalledBinary
 ./cmd/attnd TestSessionTranscriptFollowKeepsReadingAcrossADaemonRestart
 ./cmd/attnd TestSSHUnpairedAddFinishesAfterAuthentication
+./cmd/attnd TestSessionTranscriptFollowOnAnOutpostKeepsReadingAcrossAHomeRestart
 ./cmd/attnd TestSessionsSurviveDaemonRestartsAndSharedHostGenerations
 ./cmd/attnd TestStageFleetOpensOneRunForEachBuildTheHomeWillRestartOn
 ./cmd/attnd TestSurfaceCLIFileOpenWithoutSessionPrintsPlainForm
