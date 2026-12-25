@@ -8,8 +8,9 @@ use parking_lot::Mutex;
 
 use crate::daemon::{Daemon, Features};
 
-/// The desktop_id of a report for a module's screen in the title bar.
+/// The desktop_ids of a report for a module's screen in the title bar and in its shelf.
 const MODULE_TITLE_BAR: &str = "module.title-bar";
+const MODULE_SHELF: &str = "module.shelf";
 
 #[derive(Default)]
 pub struct ModuleScreenReports(Mutex<HashMap<u64, HashMap<Place, Report>>>);
@@ -44,13 +45,14 @@ pub struct ScreenState {
 }
 
 impl ModuleScreenReports {
-    /// Whether an app shows a screen of the module in a tile or in the sidebar. A title bar's screen shows whenever its
-    /// window does, so it does not count.
+    /// Whether an app shows a screen of the module in a tile or in the sidebar. A screen in the title
+    /// bar or its shelf shows whenever its window does, so it does not count.
     pub fn shows_module(&self, profile: &str, module: &str) -> bool {
         let clients = self.0.lock();
         let mut reports = clients.values().flatten();
         reports.any(|(place, report)| {
             place.desktop != MODULE_TITLE_BAR
+                && place.desktop != MODULE_SHELF
                 && report.profile == profile
                 && report.screen.module == module
         })

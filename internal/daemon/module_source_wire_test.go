@@ -658,21 +658,40 @@ func TestAModuleScreenOpensInATileAndTheSidebarOnlyWhileModulesAreOn(t *testing.
 			t.Fatalf("the docked tile is %s %q, want module %q", got.TileKind, got.TileParams, screen)
 		}
 
-		if refused := trySetSetting(app, "sidebar.screen", "sessions"); protocol.Deref(refused.Success) || !strings.Contains(protocol.Deref(refused.Error), "<module>/<screen>") {
-			t.Fatalf("sidebar.screen = sessions: %+v, want a refusal naming <module>/<screen>", refused)
-		}
-		sidebar := func(value string) string {
+		other := createProfile(app, "Other")
+		otherApp := w.App()
+		selectProfile(otherApp, other.ID)
+		for _, key := range []string{"sidebar.screen", "shelf.screen"} {
+			if refused := trySetSetting(app, key, "sessions"); protocol.Deref(refused.Success) || !strings.Contains(protocol.Deref(refused.Error), "<module>/<screen>") {
+				t.Fatalf("%s = sessions: %+v, want a refusal naming <module>/<screen>", key, refused)
+			}
+			picked := func(peer *testworld.Peer, value string) string {
+				mark := len(peer.Log())
+				setSetting(t, peer, key, value)
+				return testworld.AwaitSince(peer, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+					return protocol.Deref(m.ChangedKey) == key
+				}).Settings[key].(string)
+			}
+			if got := picked(app, "sessions/sessions"); got != "sessions/sessions" {
+				t.Fatalf("after setting %s the app sees %q, want sessions/sessions", key, got)
+			}
+			if got := picked(otherApp, "sessions/home"); got != "sessions/home" {
+				t.Fatalf("after setting %s in another profile its app sees %q, want sessions/home", key, got)
+			}
+			if got := picked(otherApp, ""); got != "" {
+				t.Fatalf("after clearing %s in the other profile its app sees %q, want attn's own back", key, got)
+			}
 			mark := len(app.Log())
-			setSetting(t, app, "sidebar.screen", value)
-			return testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-				return protocol.Deref(m.ChangedKey) == "sidebar.screen"
-			}).Settings["sidebar.screen"].(string)
-		}
-		if got := sidebar("sessions/sessions"); got != "sessions/sessions" {
-			t.Fatalf("after setting sidebar.screen the app sees %q, want sessions/sessions", got)
-		}
-		if got := sidebar(""); got != "" {
-			t.Fatalf("after clearing sidebar.screen the app sees %q, want attn's own sidebar back", got)
+			setSetting(t, app, "queue_mode_enabled", "true")
+			kept := testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+				return protocol.Deref(m.ChangedKey) == "queue_mode_enabled"
+			}).Settings[key]
+			if kept != "sessions/sessions" {
+				t.Fatalf("the first profile sees %s = %v, want its pick kept", key, kept)
+			}
+			if got := picked(app, ""); got != "" {
+				t.Fatalf("after clearing %s the app sees %q, want attn's own back", key, got)
+			}
 		}
 	})
 }

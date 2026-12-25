@@ -33,7 +33,8 @@ desktop                 one arrangement of tiles; like a macOS Space or a
 ├─ row (1)              the desktop's columns in order, left to right; like
 │  │                    the columns of a scrolling window manager
 │  └─ column (0..n)     one tile, or a stack of tiles one above the other
-└─ shelf (at most 1)    the strip in the title bar that names the row's columns
+└─ shelf (at most 1)    the strip in the title bar that names the row's columns,
+   │                    or the module screen picked to stand there
    ├─ entry (1..n)      one column on the shelf; like a tab
    └─ count (0..2)      the entries folded away at one end of the shelf; like
                         "+3 more"
@@ -69,7 +70,8 @@ module                  a folder in one profile that adds module screens,
 ├─ module screen (0..n) what a module shows: drawn by a Luau script, or
 │  │                    by attn from a surface
 │  ├─ screen place (1)  where attn shows the module screen: a tile, the
-│  │                    sidebar, the title bar or a chat; like a mount point
+│  │                    sidebar, the title bar, the shelf or a chat; like a
+│  │                    mount point
 │  ├─ screen subject (at most 1 per tile or chat card)  what a module screen
 │  │                    is open for, such as one agent; like the file in an
 │  │                    editor tab

@@ -11,7 +11,7 @@ use attn_protocol::{
 use attn_testkit::{Daemon, Target, World};
 
 use super::queue::{queue, slotted, turn};
-use super::sidebar::{chord, desktop, pane, state};
+use super::sidebar::{chord, desktop, pane, session, state};
 
 const HEIGHT: f32 = 900.0;
 const WIDE: usize = 1600;
@@ -24,10 +24,13 @@ const ENDS_FIT: usize = 560;
 enum At {
     Home,
     OneTile,
+    /// A desktop of nine tiles with the active one in the middle, so tiles are off screen at both
+    /// ends.
+    NineTiles,
 }
 
 /// Four agents that wait, an automation's run and nine desktops, seven of them with a number.
-fn crowded() -> InitialStateMessage {
+pub(super) fn crowded() -> InitialStateMessage {
     let names = [
         "Invoice totals · Orchestrator",
         "Move the shop to one basket · Orchestrator",
@@ -78,7 +81,7 @@ fn started(mut message: InitialStateMessage, module: Option<ModuleSourceEvent>, 
     }
     let size = (WIDE as f32, HEIGHT);
     let mut world = World::start_sized(Daemon::scripted().state(message), size);
-    if at == At::OneTile {
+    if at != At::Home {
         world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
     }
     if let Some(module) = module {
@@ -97,15 +100,32 @@ fn critical(count: i64) -> NotificationsUpdatedMessage {
     }
 }
 
+/// [`crowded`], with nine tiles on the first desktop when `at` shows them.
+fn at_work(at: At) -> InitialStateMessage {
+    let mut state = crowded();
+    if at == At::NineTiles {
+        let ids: Vec<String> = (1..=9).map(|n| format!("w{n}")).collect();
+        let panes = ids.iter().map(|id| pane("d1", id, id)).collect();
+        let nine = Desktop {
+            active_pane_id: "w5".into(),
+            ..slotted(desktop("d1", "1", "Desk 1", panes), 1)
+        };
+        state.desktops.as_mut().unwrap()[0] = nine;
+        let working = ids.iter().map(|id| session(id, "working"));
+        state.sessions.as_mut().unwrap().extend(working);
+    }
+    state
+}
+
 fn own(at: At) -> World {
-    started(crowded(), None, at)
+    started(at_work(at), None, at)
 }
 
 fn sessions(at: At) -> World {
-    started(crowded(), Some(super::modules::the_sessions_module()), at)
+    started(at_work(at), Some(super::modules::the_sessions_module()), at)
 }
 
-fn resize(world: &mut World, width: usize) {
+pub(super) fn resize(world: &mut World, width: usize) {
     world.resize((width as f32, HEIGHT));
 }
 
@@ -130,6 +150,7 @@ fn parts(world: &World) -> Parts {
             let key = e.key.as_deref()?;
             let part = match key {
                 "sidebar.critical" => "critical".to_owned(),
+                "shelf.slot" => "shelf".to_owned(),
                 "titlebar.left" | "titlebar.right" | "titlebar.profile.slot" => key.to_owned(),
                 _ => keyed(key)?,
             };
@@ -168,7 +189,7 @@ fn shown(parts: &Parts, whole_name: f32) -> BTreeSet<String> {
 
 #[test]
 fn no_part_of_the_sessions_bar_lies_over_another_at_any_width() {
-    for at in [At::Home, At::OneTile] {
+    for at in [At::Home, At::OneTile, At::NineTiles] {
         let mut world = sessions(at);
         for width in [1600, 1280, 1000, 900, 800, 720, 640, 560, 480] {
             resize(&mut world, width);
@@ -185,7 +206,7 @@ fn no_part_of_the_sessions_bar_lies_over_another_at_any_width() {
 
 #[test]
 fn the_sessions_bar_gives_up_and_takes_back_what_attns_own_does_at_each_width() {
-    for at in [At::Home, At::OneTile] {
+    for at in [At::Home, At::NineTiles] {
         let (mut own, mut module) = (own(at), sessions(at));
         let whole = parts(&own)["titlebar.profile.slot"][2];
         let widths: Vec<usize> = (NARROW..=WIDE).step_by(80).collect();
@@ -195,6 +216,12 @@ fn the_sessions_bar_gives_up_and_takes_back_what_attns_own_does_at_each_width() 
             resize(&mut module, *width);
             let form = shown(&parts(&own), whole);
             assert_eq!(shown(&parts(&module), whole), form, "at {width} on {at:?}");
+            let stand = |world: &World| rect(world, "shelf.slot").map(|r| [r[0], r[2]]);
+            assert_eq!(
+                stand(&module),
+                stand(&own),
+                "the shelf at {width} on {at:?}"
+            );
             forms.insert(form);
         }
         assert!(
@@ -340,7 +367,7 @@ fn listed_with(start: &str) -> World {
     world
 }
 
-fn rect(world: &World, key: &str) -> Option<[f32; 4]> {
+pub(super) fn rect(world: &World, key: &str) -> Option<[f32; 4]> {
     let of_screen = format!(":{key}");
     (world.runtime().elements().iter())
         .find(|e| (e.key.as_deref()).is_some_and(|k| k == key || k.ends_with(&of_screen)))

@@ -26,7 +26,7 @@ sessions on a launch desktop.
 - `tile-history`: walk back and forward through this window's shown tiles; inside fullscreen Notebook and folder editor tiles, `⌘[` and `⌘]` walk note history first ([notebook.md](notebook.md)).
 - `tile-close`: close the active tile.
 - `layout-settings`: default narrowest tile width in columns (followed by desktops without their own width) and sidebar width in Settings → Appearance ([sidebar.md](sidebar.md)).
-- `shelf-row`: display a window of the desktop's columns while the title-bar shelf names every column, letting you slide along the row and step a desktop's own tile width.
+- `shelf-row`: display a window of the desktop's columns while the title bar's shelf names every column, unless a module's screen is picked in its place ([modules.md](modules.md)), letting you slide along the row and step a desktop's own tile width.
 - `shelf-entries`: show one shelf entry per column on multi-tile desktops, marking stacks and tiles that need you and folding off-screen ends into `‹ n` / `n ›` counts that open the overview.
 - `shelf-go`: clicking a shelf entry, peek Open, or jumping to a tile slides the row to that column's last-used tile without reordering; clicking the current entry toggles the overview.
 - `shelf-carry`: ⇧⌥⌘←→ carry the active column along the row.

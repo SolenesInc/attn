@@ -16,10 +16,12 @@ pub(super) enum Last {
 }
 
 /// `drawn`, the screen at `place`, taking Escape in the module screen's order before attn's
-/// own keys hear it.
+/// own keys hear it. The shelf inside a title-bar screen takes it in its own order.
 pub(super) fn order(drawn: El, place: TileKey, last: Last) -> El {
     drawn.on_key_preview(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-        ev.key == Key::Escape && step(state, &place, last.clone(), ev, tx)
+        let in_the_shelf =
+            place.desktop == super::TITLE_BAR && tx.focus_within(crate::desktop::SHELF_SLOT);
+        ev.key == Key::Escape && !in_the_shelf && step(state, &place, last.clone(), ev, tx)
     })
 }
 

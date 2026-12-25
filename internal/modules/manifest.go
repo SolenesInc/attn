@@ -24,6 +24,7 @@ const (
 	PlaceTile     Place = "tile"
 	PlaceSidebar  Place = "sidebar"
 	PlaceTitleBar Place = "title-bar"
+	PlaceShelf    Place = "shelf"
 	PlaceChat     Place = "chat"
 )
 
@@ -252,9 +253,9 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 			problems = append(problems, fmt.Sprintf("%s: script %q is not in the module's folder", at, screen.Script))
 		}
 		switch parsed.Place {
-		case PlaceTile, PlaceSidebar, PlaceTitleBar, PlaceChat:
+		case PlaceTile, PlaceSidebar, PlaceTitleBar, PlaceShelf, PlaceChat:
 		default:
-			problems = append(problems, fmt.Sprintf("%s: place %q is not tile, sidebar, title-bar or chat", at, screen.Place))
+			problems = append(problems, fmt.Sprintf("%s: place %q is not tile, sidebar, title-bar, shelf or chat", at, screen.Place))
 		}
 		switch spot := At(strings.TrimSpace(screen.At)); {
 		case parsed.Place != PlaceTitleBar && spot != "":

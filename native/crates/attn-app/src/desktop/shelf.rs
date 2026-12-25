@@ -1,3 +1,5 @@
+use std::hash::{Hash, Hasher};
+
 use attn_client::Desktop;
 use attn_protocol::{
     DesktopMoveLeafMessage, DesktopSetNarrowestColsMessage, DesktopSetWantedColsMessage,
@@ -60,6 +62,7 @@ pub(crate) struct WidthLabel {
     pub until: f64,
 }
 
+#[derive(Hash)]
 struct Entry {
     key: String,
     go: String,
@@ -213,6 +216,7 @@ fn entry(
     (entry, ShelfEntry::new(members, shown, place, asking))
 }
 
+#[derive(Hash)]
 pub(crate) struct Shelf {
     pub desktop: String,
     previewed: bool,
@@ -434,11 +438,15 @@ fn pointer_moved(state: &mut State, p: rune::PointerEvent, tx: &mut Tx) {
 }
 
 fn owner() -> El {
-    super::view::moves_with_the_row(blocks::Shelf::row("shelf")).on_drag(
-        |state: &mut State, d: &mut Drag, tx: &mut Tx| {
+    super::view::moves_with_the_row(blocks::Shelf::row("shelf"))
+        .on_drag(|state: &mut State, d: &mut Drag, tx: &mut Tx| {
             super::drag::gesture(state, d, tx, Owner::Shelf)
-        },
-    )
+        })
+        .on_unmount(|state: &mut State, _: &mut Tx| {
+            let desk = &mut state.window.desk;
+            desk.rects.retain(|key, _| !key.starts_with("shelf"));
+            desk.width_control = Default::default();
+        })
 }
 
 fn holding(state: &State, owner: Owner) -> bool {
@@ -461,14 +469,23 @@ fn record(state: &mut State, key: &str, rect: [f32; 4], tx: &mut Tx) {
 
 pub(crate) const SLOT: &str = "shelf.slot";
 
-pub(crate) fn slot(state: &State, t: &Tokens) -> El {
-    let shelf = Shelf::of(state);
+/// Where the title bar's shelf stands, as wide as the bar has room for.
+pub(crate) fn slot() -> El {
     row()
         .key(SLOT)
         .grow(1.0)
-        .min_w(shelf.as_ref().map_or(0.0, |s| s.row.least_px()))
-        .h_full()
+        .h(crate::shell::TITLE_BAR_HEIGHT)
         .items_center()
+}
+
+/// attn's own shelf, and what moves when its drawing does.
+pub(crate) fn own(state: &State, t: &Tokens) -> (El, u64) {
+    let shelf = Shelf::of(state);
+    let marked = (state.window.desk.drag.as_ref()).and_then(|drag| drag.shelf_mark());
+    let mut version = std::hash::DefaultHasher::new();
+    (&shelf, marked, holding(state, Owner::Shelf), t).hash(&mut version);
+    let drawn = slot()
+        .min_w(shelf.as_ref().map_or(0.0, |s| s.row.least_px()))
         .on_layout_tx(|state: &mut State, [_, _, w, _], tx: &mut Tx| {
             if state.window.desk.shelf_px == Some(w) {
                 tx.live_only();
@@ -476,7 +493,8 @@ pub(crate) fn slot(state: &State, t: &Tokens) -> El {
             }
             state.window.desk.shelf_px = Some(w);
         })
-        .children(view(state, shelf, t))
+        .children(view(state, shelf, t));
+    (drawn, version.finish())
 }
 
 fn said(entry: &Laid) -> String {

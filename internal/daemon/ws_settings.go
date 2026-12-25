@@ -360,6 +360,7 @@ func (d *Daemon) withProfileSettings(base map[string]interface{}, profileID stri
 	settings[setting.PullRequestOwnComments.Key] = string(d.pullRequestOwnComments(profileID))
 	settings[setting.GardenTenderResume.Key] = map[bool]string{true: "on", false: "off"}[d.tenderResumeOn(profileID)]
 	settings[setting.SidebarScreen.Key] = d.store.ProfileSetting(profileID, setting.SidebarScreen.Key)
+	settings[setting.ShelfScreen.Key] = d.store.ProfileSetting(profileID, setting.ShelfScreen.Key)
 	settings[setting.FileOpeners.Key] = d.store.ProfileSetting(profileID, setting.FileOpeners.Key)
 	settings[setting.ModuleKeys.Key] = d.store.ProfileSetting(profileID, setting.ModuleKeys.Key)
 	settings[setting.BrowserFavorites.Key] = d.store.ProfileSetting(profileID, setting.BrowserFavorites.Key)

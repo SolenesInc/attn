@@ -176,6 +176,7 @@ mod wire {
     mod tile_header;
     mod tile_shots;
     mod title_bar_gives_way;
+    mod title_bar_shelf;
     mod update_run;
     mod video_player;
     mod vim_reading;

@@ -132,6 +132,7 @@ const PROFILE_SETTINGS: &[&str] = &[
     "phone_push.asks_always",
     "home_paths.fix_seed",
     "sidebar.screen",
+    "shelf.screen",
     "file_openers",
     "file_openers.effective",
     "module.keys",

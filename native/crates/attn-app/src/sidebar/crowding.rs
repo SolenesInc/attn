@@ -12,6 +12,7 @@ use attn_tile::give_way::{Frees, GivesWay};
 use rune::{Cx, El, Tx, el};
 
 use crate::State;
+use crate::module::Stands;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct DesktopWidths {
@@ -31,11 +32,18 @@ pub(crate) struct Middle {
 struct Held {
     desktop: Option<String>,
     desktops: Option<DesktopWidths>,
-    shelf: Option<(String, [usize; 3])>,
+    shelf: HeldShelf,
     profile: String,
     scale: u32,
     sidebar: u32,
     drawings: Vec<Said>,
+}
+
+/// The shelf the bar holds: the module screen picked for it, or attn's own with its columns.
+#[derive(Clone, Debug, PartialEq)]
+enum HeldShelf {
+    Picked(String),
+    Own(Option<(String, [usize; 3])>),
 }
 
 /// What a drawing in the bar says of the room it needs. A screen beside the middle that never
@@ -150,11 +158,12 @@ pub(crate) fn built(state: &State, cx: &Cx<State>, middle: Middle, trailing: f32
     let mut said: Vec<Said> = own.into_iter().map(Said::of).collect();
     for screen in crate::module::title_bar_drawings(state) {
         let width = || laid_out(cx, &screen.key).map_or(0, |[_, w]| w.round() as u32);
-        said.push(match screen.in_middle || screen.gives_way.says_its_room() {
+        let beside = screen.stands == Stands::Beside;
+        said.push(match !beside || screen.gives_way.says_its_room() {
             true => Said::of(screen.gives_way.clone()),
             false => Said::Width(width()),
         });
-        if screen.in_middle {
+        if screen.stands == Stands::Middle {
             ends.extend(screen.gives_way.ends.iter().cloned());
         }
         drawings.push(screen.gives_way);
@@ -162,7 +171,10 @@ pub(crate) fn built(state: &State, cx: &Cx<State>, middle: Middle, trailing: f32
     let held = Held {
         desktop: facts.current_desktop().map(|d| d.id.clone()),
         desktops: middle.desktops,
-        shelf: crate::desktop::shelf_columns(state),
+        shelf: match crate::module::shelf_screen(facts) {
+            Some(screen) => HeldShelf::Picked(screen.named()),
+            None => HeldShelf::Own(crate::desktop::shelf_columns(state)),
+        },
         profile: facts.profiles.selected.clone(),
         scale: (crate::settings::text_scale(&facts.settings) * 100.0).round() as u32,
         sidebar: super::width::of(state).round() as u32,

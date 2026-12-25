@@ -44,6 +44,7 @@ words!(Place {
     Tile = "tile",
     Sidebar = "sidebar",
     TitleBar = "title-bar",
+    Shelf = "shelf",
     Chat = "chat",
 });
 
@@ -523,7 +524,7 @@ fn parse_screens(
         let place = Place::named(place_word);
         if place.is_none() {
             problems.push(format!(
-                "{at}: place {} is not tile, sidebar, title-bar or chat",
+                "{at}: place {} is not tile, sidebar, title-bar, shelf or chat",
                 quote(&screen.place)
             ));
         }

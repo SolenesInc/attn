@@ -426,7 +426,7 @@ func (d *Daemon) noSurfaceTile(profileID, target string) error {
 		return err
 	}
 	if !screen.OpensInATile() {
-		where := map[modules.Place]string{modules.PlaceTitleBar: "in the title bar", modules.PlaceChat: "in a chat card"}[screen.Place]
+		where := map[modules.Place]string{modules.PlaceTitleBar: "in the title bar", modules.PlaceShelf: "as the title bar's shelf", modules.PlaceChat: "in a chat card"}[screen.Place]
 		return command.Refuse(command.CodeNotShown, "%s draws %s, so no tile shows it and attn cannot picture or press it. Check its problems with {attn module show} instead", target, where)
 	}
 	return command.Refuse(command.CodeNotShown, "no tile shows %s; put it in one with {attn module open}, then try again", target)

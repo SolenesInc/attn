@@ -62,7 +62,7 @@ program = "send"
 		{"the name of attn's own data", "name = \"attn\"\ntitle = \"Board\"\n", []string{`name "attn" is where screens read attn's own data`}},
 		{"an unknown key", head + "colour = \"red\"\n", []string{"colour is not a key module.toml takes"}},
 		{"a screen without a script or a known place", head + "[screen.board]\nplace = \"window\"\n", []string{
-			"screen.board: script or surface is required", `screen.board: place "window" is not tile, sidebar, title-bar or chat`}},
+			"screen.board: script or surface is required", `screen.board: place "window" is not tile, sidebar, title-bar, shelf or chat`}},
 		{"a screen with both script and surface, or an undeclared surface", head + "[data.cards]\n[screen.a]\nscript = \"board.luau\"\nsurface = \"cards\"\nplace = \"tile\"\n[screen.b]\nsurface = \"missing\"\nplace = \"tile\"\n", []string{
 			"screen.a: give script or surface, not both", `screen.b: surface "missing" is not a [data] the module declares`}},
 		{"a screen's script is missing or not Luau", head + "[screen.a]\nscript = \"gone.luau\"\nplace = \"tile\"\n[screen.b]\nscript = \"b.lua\"\nplace = \"tile\"\n", []string{
@@ -95,6 +95,9 @@ program = "send"
 		{"retired by key on data", head + "[data.cards]\nby = [\"person\"]\n", []string{"data.cards.by is not a key module.toml takes"}},
 		{"retired by key on command", head + "[program.p]\nrun = [\"x\"]\nwhen = \"always\"\n[command.go]\neffect = \"read\"\nby = [\"person\"]\nprogram = \"p\"\n", []string{"command.go.by is not a key module.toml takes"}},
 		{"retired start key on program", head + "[program.p]\nrun = [\"x\"]\nstart = \"always\"\n", []string{"program.p.start is not a key module.toml takes"}},
+		{"a screen for the shelf", head + "[screen.a]\nscript = \"board.luau\"\nplace = \"shelf\"\n", nil},
+		{"a shelf screen with what only other places take", head + "[screen.a]\nscript = \"board.luau\"\nplace = \"shelf\"\nat = \"middle\"\nopens = [\"csv\"]\n", []string{
+			"screen.a: at is for a title-bar screen, not a shelf one", "screen.a: opens is only for a tile or sidebar screen"}},
 		{"a spot off the title bar or not one of its three", head + "[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\nat = \"start\"\n[screen.b]\nscript = \"board.luau\"\nplace = \"title-bar\"\nat = \"left\"\n", []string{
 			"screen.a: at is for a title-bar screen, not a tile one", `screen.b: at "left" is not start, middle or end`}},
 	}

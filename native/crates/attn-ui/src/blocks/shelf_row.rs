@@ -1,3 +1,5 @@
+use std::hash::{Hash, Hasher};
+
 use super::shelf::{CountSide, Place, Shelf, ShelfCount, ShelfEntry, ShelfMember};
 
 /// An entry of a [`ShelfRow`]: what it stands for to its caller, how it draws, how wide its name
@@ -7,6 +9,12 @@ pub struct Laid<T> {
     pub drawn: ShelfEntry,
     pub name_px: f32,
     pub folded: bool,
+}
+
+impl<T: Hash> Hash for Laid<T> {
+    fn hash<H: Hasher>(&self, h: &mut H) {
+        (&self.of, &self.drawn, self.name_px.to_bits(), self.folded).hash(h);
+    }
 }
 
 impl<T> Laid<T> {
@@ -39,6 +47,7 @@ impl<T> Laid<T> {
 
 /// A shelf's entries before its screen, on it and after it, fitted to the room it has: the
 /// entries off screen that the room cannot hold fold into a count at their end.
+#[derive(Hash)]
 pub struct ShelfRow<T> {
     pub before: Vec<Laid<T>>,
     pub screen: Vec<Laid<T>>,

@@ -374,7 +374,12 @@ fn rail_chip(chip: &Chip, t: &Tokens) -> El {
     .on_press(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
 }
 
-pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens) -> (El, Middle) {
+pub(super) fn queue_bar(
+    state: &State,
+    bands: &Bands<'_>,
+    shelf: Option<El>,
+    t: &Tokens,
+) -> (El, Middle) {
     let owed = bands.owed();
     let crumbs: Vec<String> = bands
         .turns
@@ -416,7 +421,7 @@ pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens)
         .h_full()
         .child(pill)
         .children(notice.filter(|_| step < give_way::CRITICAL))
-        .children((step < give_way::SHELF).then_some(shelf))
+        .children(shelf)
         .children(runs.filter(|_| !crowded))
         .children((step < give_way::DESKTOPS).then(|| {
             let (chips, extras) = if crowded {

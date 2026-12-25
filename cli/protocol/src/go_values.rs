@@ -257,6 +257,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "garden.tender_resume", machine: false, secret: false, default_on: false },
     Setting { key: "phone_push.roles", machine: false, secret: false, default_on: false },
     Setting { key: "sidebar.screen", machine: false, secret: false, default_on: false },
+    Setting { key: "shelf.screen", machine: false, secret: false, default_on: false },
     Setting { key: "file_openers", machine: false, secret: false, default_on: false },
     Setting { key: "file_openers.effective", machine: false, secret: false, default_on: false },
     Setting { key: "phone_push.asks_always", machine: false, secret: false, default_on: false },

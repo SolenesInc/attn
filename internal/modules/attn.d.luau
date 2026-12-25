@@ -415,7 +415,7 @@ declare attn: {
 	run: (command: string, args: { [string]: any }?) -> Outcome,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
 	size: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
-	-- What a title-bar screen gives up while the title bar's parts would overlap. Call it in render: it
+	-- What a title-bar or shelf screen gives up while the title bar's parts would overlap. Call it in render: it
 	-- returns the highest step the bar has taken, or 0 while everything fits. Draw less from each of
 	-- your steps on. at lists your steps, each a whole number above 0. The bar has one order for attn's
 	-- parts and every screen in it: it takes the lowest number first and gives the highest back first,
@@ -426,7 +426,7 @@ declare attn: {
 	--      desktops gather into one chip
 	--   40 the profile's name is cut short
 	-- In a title-bar screen ui.waitingPill takes 10 and 70 by itself, ui.criticalNotice 20, ui.runsChip
-	-- 30 and a ui.desktopChip with bar 50, so don't list those. To gather your own desktop chips, list
+	-- 30, a ui.desktopChip with bar 50 and ui.screen 60, so don't list those. To gather your own desktop chips, list
 	-- 30 and from then on draw one ui.desktopChip with more and crowded in their place.
 	-- hides names the parts by key that a step leaves out, when it does nothing else. attn then knows
 	-- the room it frees and takes the next step in the same frame. It draws and measures a step without
@@ -658,7 +658,7 @@ declare ui: {
 	}) -> any, -- a card in a list that asks for a name and makes something by it. Each time it shows, its field is empty and takes the keyboard
 	desktopChip: (props: {
 		key: string,
-		id: string?, -- in a sidebar or title-bar screen, the desktop a tile dropped on the chip moves to
+		id: string?, -- in a sidebar, title-bar or shelf screen, the desktop a tile dropped on the chip moves to
 		name: string?, -- needed, as slot is, without more
 		slot: number?, -- the number it shows
 		current: boolean?,
@@ -674,7 +674,7 @@ declare ui: {
 		onPress: (() -> ())?,
 		[string]: any,
 	}) -> any, -- a desktop as its number in attn's strip
-	-- The hover of the next two opens attn's own list below them, in a title-bar screen only. Their press, and criticalNotice's, does what attn's does in any screen.
+	-- The hover of the next two opens attn's own list below them, in a title-bar or shelf screen only. Their press, and criticalNotice's, does what attn's does in any screen.
 	waitingPill: (props: {
 		key: string,
 		waiting: number?, -- how many agents wait for the person
@@ -712,6 +712,14 @@ declare ui: {
 		onAction: ((event: { key: string, anchor: string }) -> ())?,
 		[string]: any,
 	}, children: { Child }?) -> any, -- the strip of chips at the foot of attn's sidebar
+	-- The title bar's shelf, 40 high and as wide as its row has room for. attn's own shelf names the
+	-- desktop's columns. A screen with place = "shelf" stands there instead, in attn's own title bar
+	-- too, while the person has it picked in the command palette. That screen keeps its own keys,
+	-- data and commands. Only a title-bar screen with at = "middle" can draw the shelf, once. Put it straight in the row that
+	-- render returns: attn measures that row, and there the shelf narrows as far as it can before the
+	-- bar takes a step. It takes no room and leaves no gap once the shelf has gone, or while its
+	-- screen returns nil.
+	screen: (props: { key: string, place: "shelf" }) -> any,
 	steady: (props: Props, children: { Child }) -> any, -- shows its first child in the room of the tallest of them, so what stands below stays put as the shown one changes; the others are never seen, and each child takes keys of its own
 	image: (props: Props) -> any, -- { key, src, w, h, fit, radius, alt, help, onPress }: a picture from the module's files folder
 	list: (props: {

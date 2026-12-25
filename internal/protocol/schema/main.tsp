@@ -4992,7 +4992,7 @@ model MachineLoad {
   owners: MachineOwnerLoad[]; // By CPU over the readings, largest first
 }
 
-enum ModulePlace { tile, sidebar, title_bar: "title-bar", chat }
+enum ModulePlace { tile, sidebar, title_bar: "title-bar", shelf, chat }
 enum ModuleAt { start, middle, end }
 enum ModuleEffect { read, record, act }
 enum ModuleCaller { person, agent }
@@ -5989,7 +5989,7 @@ model TileDocumentWriteResultMessage {
 model ModuleScreenReportMessage {
   cmd: "module_screen_report";
   // Where the app draws the screen: a tile's desktop and tile, or
-  // module.sidebar or module.title-bar with <module>/<screen>.
+  // module.sidebar, module.title-bar or module.shelf with <module>/<screen>.
   desktop_id: string;
   tile_id: string;
   module: string;

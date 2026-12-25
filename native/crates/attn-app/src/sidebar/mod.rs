@@ -89,16 +89,13 @@ fn comes_and_goes() -> rune::Transition {
     )
 }
 
-pub(crate) fn title_middle(state: &State, shelf: El, t: &Tokens) -> (El, crowding::Middle) {
+/// attn's own middle of the title bar, with the `shelf` unless the bar gave it up.
+pub(crate) fn title_middle(state: &State, shelf: Option<El>, t: &Tokens) -> (El, crowding::Middle) {
     if actions::queue_flow(state) && state.window.sidebar_hidden {
         let bands = queue::bands(&state.facts, state.window.now_ms);
         chips::queue_bar(state, &bands, shelf, t)
     } else {
-        let shown = crowding::step(state) < give_way::SHELF;
-        let middle = rune::row()
-            .items_center()
-            .h_full()
-            .children(shown.then_some(shelf));
+        let middle = rune::row().items_center().h_full().children(shelf);
         let middle_holds = crowding::Middle {
             gives_way: gives_way([crate::desktop::SHELF_SLOT]),
             ..crowding::Middle::default()

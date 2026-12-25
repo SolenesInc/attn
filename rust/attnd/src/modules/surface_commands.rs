@@ -402,6 +402,7 @@ impl Daemon {
         };
         let place = match screen.place {
             Place::TitleBar => "in the title bar",
+            Place::Shelf => "as the title bar's shelf",
             Place::Chat => "in a chat card",
             Place::Tile | Place::Sidebar => {
                 let reason = format!(

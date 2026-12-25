@@ -45,17 +45,20 @@ func (r *moduleScreenReports) forget(client *wsClient, place desktopTileKey) {
 	r.mu.Unlock()
 }
 
-// moduleTitleBar is the desktop_id of a report for a module's screen in the title bar.
-const moduleTitleBar = "module.title-bar"
+// The desktop_ids of a report for a module's screen in the title bar and in its shelf.
+const (
+	moduleTitleBar = "module.title-bar"
+	moduleShelf    = "module.shelf"
+)
 
-// showsModule says whether an app shows a screen of the module in a tile or in the sidebar. A title
-// bar's screen shows whenever its window does, so it does not count.
+// showsModule says whether an app shows a screen of the module in a tile or in the sidebar. A
+// screen in the title bar or its shelf shows whenever its window does, so it does not count.
 func (r *moduleScreenReports) showsModule(profileID, module string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, places := range r.byClient {
 		for place, report := range places {
-			if place.desktopID != moduleTitleBar && report.profile == profileID && report.screen.module == module {
+			if place.desktopID != moduleTitleBar && place.desktopID != moduleShelf && report.profile == profileID && report.screen.module == module {
 				return true
 			}
 		}

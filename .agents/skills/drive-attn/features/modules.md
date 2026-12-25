@@ -2,8 +2,8 @@
 
 A module is a folder of Luau scripts and a `module.toml` that changes what attn
 shows: each screen it declares draws in a place, the sidebar, the title bar,
-a tile or a chat, over attn's own data and the module's own data, stored as keyed lists. People pick a sidebar screen
-and open screens in tiles. The home takes a module's folder on each save, checks
+its shelf, a tile or a chat, over attn's own data and the module's own data, stored as keyed lists. People pick a sidebar
+screen and a shelf screen, and open screens in tiles. The home takes a module's folder on each save, checks
 it and runs it, with no command; agents change a copy with `attn module pull` and
 `push`, read its problems and undo. The built-in Sessions module has three screens:
 `sessions` lists the profile's agents in the order attn's own sidebar uses, `bar`
@@ -25,6 +25,7 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 - `module-guide`: `attn module guide` returns the module overview, workflow, and `module.toml` reference; `luau`, `programs`, `types`, and `surface` return focused parts (`types` combines `internal/modules/attn.d.luau` with `Session` reflected from `protocol.Session`).
 - `sidebar-place`: the per-profile setting `sidebar.screen` (`<module>/<screen>`, empty for attn's own) puts a `sidebar` screen in place of the attention queue flow's sidebar; the desktop flow keeps attn's own sidebar and offers no palette switch, and the screen keeps its state there. Test: `modules.rs` `the_sidebar_screen_replaces_the_queue_flows_sidebar_alone…`.
 - `title-bar-place`: a `title-bar` screen draws in the title bar `at` `start` (after attn's own tools), `end` (before attn's own panels, the default) or `middle`. A `middle` screen stands in for attn's attention queue bar only while its module fills the sidebar place, in the queue flow, with the sidebar hidden; otherwise attn's own bar shows.
+- `shelf-place`: the per-profile setting `shelf.screen` (`<module>/<screen>`, empty for attn's own) puts a `shelf` screen where the title bar has its shelf, in either flow: in attn's own bar, and in a `middle` title-bar screen where it draws `ui.screen({ key, place = "shelf" })`. With no pick, `ui.screen` draws attn's own shelf. Test: `title_bar_shelf.rs`.
 - `tile-place`: a `module` tile (params `{"module","screen","subject"?}`) shows a `tile` or `sidebar` screen on a desktop. `attn.subject()` reads the subject the tile was opened for, kept for its life; `attn.run("module.showScreen", {screen, module?, subject?})` goes to the tile of that screen and subject or docks one. Test: `module_subjects.rs`.
 - `file-tile-titles`: a module tile opened for a file (`subject.path`) is titled by the file's name, and `attn tile ls` adds the name after `<module>/<screen>`. Test: `example_modules_wire_test.go`.
 - `chat-place`: a `chat` screen draws as a chat card. An agent places one in its own attn chat with `attn chat place <module>/<screen> --text <line> [--subject <json>]` or `chat_place`; a subject's `ask`, `seed` or `bot` must be in the profile. It shows its `text` until the subject arrives, while `render` returns nil, and once its module is gone. See [phones.md](phones.md). Tests: `chat_cards*`.
@@ -94,7 +95,8 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 
 - Turning it on: **Settings → Experimental → Modules**, or `attn settings set modules_enabled true`.
 - Sidebar: palette "Show Sessions in the sidebar" and "Show attn's own sidebar" (`module-sidebar-<module>/<screen>`, `native/crates/attn-app/src/palette/commands.rs`), or `attn settings set sidebar.screen sessions/sessions`. The screen draws under `module.sidebar` (`native/crates/attn-app/src/module/mod.rs`).
-- Title bar: put the Sessions screen in the sidebar, turn the queue flow on and hide the sidebar (`session.toggleSidebar`), and the Sessions module's `bar` screen (`internal/modules/builtin/sessions/bar.luau`) stands in for `queue-bar` under `module.title-bar.sessions/bar`: pill `sessions-bar.pill` ("N waiting · a › b +n"), notice `sessions-bar.critical`, runs chip `sessions-bar.runs`, and desktop chips `sessions-bar.desktop.<slot>` and `sessions-bar.desktop-extras`.
+- Shelf: palette "Show <Screen> as the shelf" (`module-shelf-<module>/<screen>`) and "Show attn's own shelf" (`shelf-own`, offered while `shelf.screen` is set, also once its screen is gone), or `attn settings set shelf.screen <module>/<screen>`. The shelf draws under `shelf.slot` in either bar.
+- Title bar: put the Sessions screen in the sidebar, turn the queue flow on and hide the sidebar (`session.toggleSidebar`), and the Sessions module's `bar` screen (`internal/modules/builtin/sessions/bar.luau`) stands in for `queue-bar` under `module.title-bar.sessions/bar`: pill `sessions-bar.pill` ("N waiting · a › b +n"), notice `sessions-bar.critical`, runs chip `sessions-bar.runs`, the shelf under `shelf.slot`, and desktop chips `sessions-bar.desktop.<slot>` and `sessions-bar.desktop-extras`.
 - Tile: palette "Show Sessions in a tile" (`module-tile-<module>/<screen>`, `Action::ShowModuleScreen`), or `attn module open <module> [<screen>]`, on any desktop, Home included. `attn module new <module>` run by a person also opens the new screen. The tile's mark is `MOD`. The command and the tile carry the module's title alone when the module has one screen that opens in a tile or the screen has the module's title, and `<module title>: <screen title>` otherwise (`titled`, `native/crates/attn-app/src/module/mod.rs`); a tile opened for a file carries the file's name instead (`file-tile-titles`).
 - Sessions screen (`internal/modules/builtin/sessions/sessions.luau`, split into `rules.luau`, `desktops.luau`, `groups.luau`, `row.luau` and `sessions.luau`): draws in attn's sidebar frame with critical notifications strip, Home row, Crew strip and member menu, role filter chips, owed-turns well, "N more" toggle, filter field (with type-to-filter and Escape step-back), folded role groups, Automations band and finished-runs toggle, row hover controls, session/phones/snooze/wait menus, inline rename popover, attn's own agent card from the rows, and bottom desktop strip with drop targets. The typed filter and expanded lists are window data, and the role filter and folded groups are machine data, so a home restart leaves them as they are. Tests: `module_sidebar_actions.rs`, `modules.rs`.
 - Sessions module's `home` screen (`internal/modules/builtin/sessions/home.luau`, banded by `home_bands.luau`): palette "Show Sessions: Home in a tile", and on the Home desktop. It has New session (`n`), Follow (`o`), the all-settled line, asks, owed turns, settled agents by state, waiting seeds (`w`, `c`, `u`, `h`) and a foldable Snoozed (`←`/`→`, `z`). Test: `module_sessions_home.rs`.
@@ -146,7 +148,7 @@ Preconditions:
 
 ## Contexts
 
-- **Profiles**: `sidebar.screen` is per profile, and the app's module store holds only the selected profile's sessions and module data; a switch removes them all and feeds the new profile's.
+- **Profiles**: `sidebar.screen` and `shelf.screen` are per profile, and the app's module store holds only the selected profile's sessions and module data; a switch removes them all and feeds the new profile's.
 - **Outposts and phones**: files drop into and drag out of a screen only in the desktop app on the home's machine.
 - **Outposts**: an agent on an unreachable machine stays in its band, dimmed, without buttons, and next agent skips it.
 - **Performance and idle cost**: placing runs at most 4 ms a turn, shown or not; rows build only while shown; nothing runs while no data changes. Receipts: `cargo run -p attn-tile --release --example measure` (`native/crates/attn-tile/src/timing`).
@@ -162,4 +164,4 @@ Preconditions:
 - A surface field's key is on its box, so `bridge type` by that key waits for focus that never comes: target `{"role":"text-input","name":"<the field's key>"}`.
 - An order function sees one item and `read`; a value read by every item (a setting) places every item again over several turns.
 - A `ui.list` scrolls on its own; keep it the last child of its column, with nothing scrolling around it, unless it has `scrollY = false` inside a part with `scrollY = true`.
-- Working but wrong, the Sessions module against attn's own: its `bar` screen draws no shelf and keeps every part when the bar is crowded (attn's own bar drops parts in a fixed order). Its `sessions` screen draws the role chips and menus by hand; `left-out.md` on `s-twwgms` lists where they differ from attn's.
+- Working but wrong, the Sessions module against attn's own: its `sessions` screen draws the role chips and menus by hand; `left-out.md` on `s-twwgms` lists where they differ from attn's.

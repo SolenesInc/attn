@@ -547,6 +547,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             );
         }
     }
+    commands.extend(shelf_commands(facts));
     for offer in crate::module::offered::offers(facts) {
         let acted = crate::module::offered::acted(state, &offer.module);
         let described = match &acted {
@@ -1180,6 +1181,39 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         );
     }
     commands
+}
+
+/// Which module screen the title bar shows as its shelf, in either flow. A pick can be taken back
+/// also once its screen is gone.
+fn shelf_commands(facts: &attn_client::Facts) -> Vec<Command> {
+    let words = ["module", "screen", "shelf", "title", "bar"];
+    let pick = |id: &str, title: &str, words: &[&str], value: String| {
+        let action = Action::SetSetting {
+            key: crate::module::SHELF_SETTING.to_owned(),
+            value,
+        };
+        Command::new(id, title, words, action)
+    };
+    let shown = crate::module::shelf_screen(facts).map(|screen| screen.named());
+    let set = (facts.settings.get(crate::module::SHELF_SETTING))
+        .is_some_and(|named| !named.trim().is_empty());
+    let own = set.then(|| {
+        pick("shelf-own", "Show attn's own shelf", &words, String::new())
+            .describe("Put attn's own shelf back in the title bar")
+    });
+    (crate::module::screens(facts).into_iter())
+        .filter(|screen| screen.place == "shelf" && shown.as_ref() != Some(&screen.named()))
+        .map(|screen| {
+            pick(
+                &format!("module-shelf-{}", screen.named()),
+                &format!("Show {} as the shelf", screen.title),
+                &[&words[..], &[&screen.module, &screen.name]].concat(),
+                screen.named(),
+            )
+            .describe("Show the module's screen in the title bar in place of attn's own shelf")
+        })
+        .chain(own)
+        .collect()
 }
 
 fn stake_command(

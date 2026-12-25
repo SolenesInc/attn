@@ -23,6 +23,7 @@ impl Default for Scripts {
             draw: crate::asks::part,
             reads: crate::asks::reads,
         });
+        scripts.draw_places(crate::module::placed);
         scripts.open_from_parts(crate::module::on_part);
         Scripts(scripts)
     }

@@ -12,6 +12,17 @@ pub enum Glyph {
     Picture(rune::Image),
 }
 
+impl std::hash::Hash for Glyph {
+    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+        std::mem::discriminant(self).hash(h);
+        match self {
+            Glyph::Icon(icon) => std::ptr::from_ref(*icon).hash(h),
+            Glyph::Text(text) => text.hash(h),
+            Glyph::Picture(image) => image.id().hash(h),
+        }
+    }
+}
+
 impl Glyph {
     fn draw(self, font: TextStyle, ink: Color) -> El {
         match self {

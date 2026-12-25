@@ -765,7 +765,7 @@ fn title_bar_now(
     let (middle, own_middle) = if connected {
         match crate::module::title_middle(state, t) {
             Some(middle) => (middle, crate::sidebar::crowding::Middle::default()),
-            None => crate::sidebar::title_middle(state, crate::desktop::shelf_slot(state, t), t),
+            None => crate::sidebar::title_middle(state, crate::module::shelf(state, t), t),
         }
     } else {
         (row(), crate::sidebar::crowding::Middle::default())

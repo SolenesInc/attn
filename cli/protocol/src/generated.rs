@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "eee5ba124f11";
+pub const PROTOCOL_VERSION: &str = "6f12dbd1ab6e";
 
 pub trait ResponseField {
     const FIELD: &'static str;

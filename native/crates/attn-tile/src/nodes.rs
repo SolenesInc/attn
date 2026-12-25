@@ -154,6 +154,7 @@ pub(crate) fn nodes<S: 'static>(
         drop_on(doors.clone()),
         drag_file::<S>(screen.clone(), doors.clone()),
         crate::asks::node(screen.clone(), doors.clone()),
+        crate::places::node(screen.clone(), doors.clone()),
         field::<S>(doors.clone(), fields, pastes),
         name_card::<S>(doors.clone(), fields),
     ];

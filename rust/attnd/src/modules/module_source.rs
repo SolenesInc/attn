@@ -11,7 +11,8 @@ use attn_foundation::command::{
 };
 use attn_foundation::config;
 use attn_foundation::setting::{
-    BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, SIDEBAR_SCREEN, SURFACES_ENABLED,
+    BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, SHELF_SCREEN, SIDEBAR_SCREEN,
+    SURFACES_ENABLED,
 };
 use attn_garden::profiles::{self, Code};
 use attn_modules::modules::{
@@ -965,12 +966,14 @@ pub fn register(f: &mut Features) {
     f.catalog("module undo", Daemon::run_module_undo);
     f.catalog("module restore", Daemon::run_module_restore);
     f.catalog("module remove", Daemon::run_module_remove);
-    f.setting_check(&SIDEBAR_SCREEN, |_, _, value| async move {
-        match value.trim() {
-            "" => Ok(()),
-            _ => parse_module_screen(&value).map(drop),
-        }
-    });
+    for picked in [&SIDEBAR_SCREEN, &SHELF_SCREEN] {
+        f.setting_check(picked, |_, _, value| async move {
+            match value.trim() {
+                "" => Ok(()),
+                _ => parse_module_screen(&value).map(drop),
+            }
+        });
+    }
     f.setting_changed([&MODULES_ENABLED], |d, _| async move {
         d.modules_turned(d.on(&MODULES_ENABLED)).await;
     });

@@ -25,6 +25,7 @@ use crate::inks::Inks;
 use crate::local::{Kept, Local, Saved};
 use crate::order::{Ordered, Part, Position, Readers, Run};
 use crate::pictures::{self, Drawn, Pictures, Shown};
+use crate::places::Places;
 use crate::store::{Change, Path, Store, Touched};
 use crate::surface::Surfaces;
 
@@ -678,6 +679,7 @@ pub(crate) struct Screen {
     drew_before: RefCell<Drawn>,
     drawing: RefCell<Drawn>,
     asks: Asks,
+    places: Places,
     /// The items a press's change left waiting, by their list, until each has its place.
     pressed: RefCell<BTreeSet<(usize, String)>>,
     /// The parts that open something of the host's, as the last build of each function drew them.
@@ -764,6 +766,7 @@ impl Screen {
             drawing: RefCell::default(),
             countdowns: RefCell::default(),
             asks: Asks::default(),
+            places: Places::default(),
             pressed: RefCell::default(),
             drawn_parts: RefCell::default(),
             armed: RefCell::default(),
@@ -851,6 +854,10 @@ impl Screen {
             let turns = &self.shared.card_turns;
             turns.set(turns.get().wrapping_add(1));
         }
+    }
+
+    pub(crate) fn places(&self) -> &Places {
+        &self.places
     }
 
     pub(crate) fn asks(&self) -> &Asks {

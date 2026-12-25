@@ -619,6 +619,14 @@ func canonicalModuleSubject(raw json.RawMessage) (json.RawMessage, error) {
 	return canonical, nil
 }
 
+func validatePickedScreen(value string) error {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	_, _, err := parseModuleScreen(value)
+	return err
+}
+
 func parseModuleScreen(value string) (module, screen string, err error) {
 	module, screen, _ = strings.Cut(strings.TrimSpace(value), "/")
 	if !modules.ValidName(module) || !modules.ValidName(screen) {

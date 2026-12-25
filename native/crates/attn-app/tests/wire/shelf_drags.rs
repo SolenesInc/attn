@@ -39,7 +39,7 @@ fn agent(desktop: &str, id: &str) -> DesktopPane {
     }
 }
 
-fn session(id: &str) -> Session {
+pub(super) fn session(id: &str) -> Session {
     Session {
         id: format!("s-{id}"),
         label: format!("Agent {id}"),
@@ -80,15 +80,15 @@ fn pane_ids(tree: &Value) -> Vec<String> {
 }
 
 /// Desktop 1 with `leaves` side by side, each a terminal pane unless it is a tree already.
-fn tiles(active: &str, leaves: impl IntoIterator<Item = Value>) -> Desktop {
+pub(super) fn tiles(active: &str, leaves: impl IntoIterator<Item = Value>) -> Desktop {
     desktop(1, active, row(leaves))
 }
 
-fn panes<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<Value> {
+pub(super) fn panes<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<Value> {
     ids.into_iter().map(pane).collect()
 }
 
-fn four(active: &str) -> Desktop {
+pub(super) fn four(active: &str) -> Desktop {
     tiles(active, panes(["a", "b", "c", "d"]))
 }
 
@@ -97,7 +97,7 @@ fn other() -> Desktop {
     desktop(2, "x", pane("x"))
 }
 
-fn profile(current: &str) -> Profile {
+pub(super) fn profile(current: &str) -> Profile {
     Profile {
         id: "work".into(),
         name: "Work".into(),
@@ -151,7 +151,7 @@ fn start(area: f32, narrowest: Option<&str>, desktops: Vec<Desktop>) -> World {
 }
 
 /// The daemon tells the app the profile's desktops and its current desktop.
-fn arrange(world: &mut World, current: &str, desktops: Vec<Desktop>) {
+pub(super) fn arrange(world: &mut World, current: &str, desktops: Vec<Desktop>) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: profile(current),
         desktops,
@@ -187,7 +187,7 @@ fn json(text: &str) -> Value {
 }
 
 /// Each move the app sent as its leaf, anchor, edge and whether it took the whole column.
-fn moves(world: &World) -> Vec<(String, String, String, bool)> {
+pub(super) fn moves(world: &World) -> Vec<(String, String, String, bool)> {
     sent(world, "desktop_move_leaf")
         .iter()
         .map(|r| {
@@ -201,7 +201,7 @@ fn moves(world: &World) -> Vec<(String, String, String, bool)> {
         .collect()
 }
 
-fn moved(
+pub(super) fn moved(
     leaf: &str,
     anchor: &str,
     edge: &str,
@@ -218,7 +218,7 @@ fn notice(world: &World) -> Option<String> {
 }
 
 /// The agents the screen shows, left to right.
-fn screen(world: &World) -> Vec<String> {
+pub(super) fn screen(world: &World) -> Vec<String> {
     let mut shown: Vec<(f32, String)> = world
         .screen()
         .all(Target::role("group"))
@@ -255,7 +255,7 @@ fn in_tile(world: &World, leaf: &str, fx: f32, fy: f32) -> (f32, f32) {
 }
 
 /// A point in the element `key` names at fractions `fx`, `fy` of its width and height.
-fn at(world: &World, key: &str, fx: f32, fy: f32) -> (f32, f32) {
+pub(super) fn at(world: &World, key: &str, fx: f32, fy: f32) -> (f32, f32) {
     let [x, y, w, h] = world
         .runtime()
         .presented(key)
@@ -264,13 +264,13 @@ fn at(world: &World, key: &str, fx: f32, fy: f32) -> (f32, f32) {
     (x + w * fx, y + h * fy)
 }
 
-fn drag(world: &mut World, from: &str, to: (f32, f32)) {
+pub(super) fn drag(world: &mut World, from: &str, to: (f32, f32)) {
     let from = from.to_owned();
     world.gesture(|app| app.drag(Target::key(from), to));
 }
 
 /// Drags `tile`'s header and drops it at `share` of the width of the entry or count `key`.
-fn drop_on(world: &mut World, tile: &str, key: &str, share: f32) {
+pub(super) fn drop_on(world: &mut World, tile: &str, key: &str, share: f32) {
     let to = at(world, key, share, 0.5);
     drag(world, &format!("tile.{tile}.header"), to);
 }

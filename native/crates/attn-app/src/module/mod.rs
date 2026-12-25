@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use attn_client::{Facts, ModuleData, TileKey};
@@ -7,8 +8,9 @@ use attn_protocol::{
     ChangeModuleDataMessage, ChangeModuleDataResultEvent, ModuleRunTile, RunModuleCommandMessage,
     RunModuleCommandResultEvent, Session,
 };
+use attn_tile::give_way;
 use attn_tile::store::Change;
-use attn_tile::{Called, Data, Keep, Kept, Opens, PartAt, PartCall};
+use attn_tile::{Called, Data, Keep, Kept, Opens, PartAt, PartCall, PlacePart};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Reader, cut_past_badge};
 use rune::{El, Tx, col};
@@ -53,11 +55,14 @@ pub(crate) const KIND: &str = "module";
 pub(crate) const ENABLED: &str = "modules_enabled";
 pub(crate) const SIDEBAR_SETTING: &str = "sidebar.screen";
 const SIDEBAR: &str = "module.sidebar";
+pub(crate) const SHELF_SETTING: &str = "shelf.screen";
 const TITLE_BAR: &str = "module.title-bar";
+const SHELF: &str = "module.shelf";
 const CHAT: &str = "module.chat";
 const SIDEBAR_PLACE: &str = "sidebar";
 const TILE_PLACE: &str = "tile";
 const TITLE_BAR_PLACE: &str = "title-bar";
+const SHELF_PLACE: &str = "shelf";
 const CHAT_PLACE: &str = "chat";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -114,12 +119,12 @@ impl Screen {
             Draws::Script(entry) => {
                 let pictures =
                     (state.pictures).of_module(&state.facts.profiles.selected, &self.module);
+                let in_title_bar = in_title_bar(key);
                 let given = attn_tile::Given {
                     dark: t.dark,
                     subject,
-                    reaches_out: self.place == TITLE_BAR_PLACE,
-                    bar_step: (self.place == TITLE_BAR_PLACE)
-                        .then(|| crate::sidebar::crowding::step(state)),
+                    reaches_out: in_title_bar,
+                    bar_step: in_title_bar.then(|| crate::sidebar::crowding::step(state)),
                 };
                 scripts.draw_screen(
                     state,
@@ -178,6 +183,19 @@ fn screen(facts: &Facts, named: &str) -> Option<Screen> {
 pub(crate) fn sidebar_screen(facts: &Facts) -> Option<Screen> {
     let named = facts.settings.get(SIDEBAR_SETTING)?;
     screen(facts, named.trim()).filter(|s| s.place == SIDEBAR_PLACE)
+}
+
+/// The module screen the person picked for the title bar's shelf, while a running module has it.
+pub(crate) fn shelf_screen(facts: &Facts) -> Option<Screen> {
+    let named = facts.settings.get(SHELF_SETTING)?;
+    screen(facts, named.trim()).filter(|s| s.place == SHELF_PLACE)
+}
+
+fn shelf_key(screen: &Screen) -> TileKey {
+    TileKey {
+        desktop: SHELF.to_owned(),
+        tile: screen.named(),
+    }
 }
 
 fn title_bar_key(screen: &Screen) -> TileKey {
@@ -241,14 +259,101 @@ pub(crate) fn title_bar(state: &State, at: At, t: &Tokens) -> Vec<El> {
         .collect()
 }
 
+/// The shelf of attn's own title bar: none once the bar gave it up, or while the picked screen draws
+/// nothing.
+pub(crate) fn shelf(state: &State, t: &Tokens) -> Option<El> {
+    if crate::sidebar::crowding::step(state) >= give_way::SHELF {
+        return None;
+    }
+    shelf_drawing(state, t).0
+}
+
+/// The picked screen, else attn's own shelf, and what moves when that drawing does: no drawing
+/// while the picked screen draws nothing.
+fn shelf_drawing(state: &State, t: &Tokens) -> (Option<El>, u64) {
+    let Some(screen) = shelf_screen(&state.facts) else {
+        let (drawn, version) = crate::desktop::own_shelf(state, t);
+        return (Some(drawn), version);
+    };
+    let key = shelf_key(&screen);
+    let name = commands::drawing_name(&key);
+    let drawn = screen.draw(state, &key, &name, Data::Nil, t);
+    let mut version = std::hash::DefaultHasher::new();
+    (&key.tile, state.scripts.drawn_version(&key)).hash(&mut version);
+    if state.scripts.returned_nil(&key) {
+        return (None, version.finish());
+    }
+    let drawn = escape::order(drawn, key, escape::Last::GiveBack)
+        .h_full()
+        .justify_center();
+    let drawn = cut_past_badge(drawn.w_fit().grow(1.0));
+    let slot = crate::desktop::shelf_slot().child(drawn);
+    (Some(slot), version.finish())
+}
+
+/// What a module screen draws with `ui.screen`, or why it cannot.
+pub(crate) fn placed(
+    state: &State,
+    part: &PlacePart<TileKey>,
+) -> Result<attn_tile::Placed, String> {
+    if part.place != SHELF_PLACE {
+        return Err(format!(
+            "the place it draws is \"shelf\", not {:?}",
+            part.place
+        ));
+    }
+    let middle: Vec<TileKey> = (title_bar_screens(state, At::Middle).iter())
+        .map(title_bar_key)
+        .collect();
+    let Some(at) = middle.iter().position(|bar| bar == part.screen) else {
+        return Err("only a title-bar screen with at = \"middle\" can draw the shelf".to_owned());
+    };
+    if let Some(first) = (middle[..at].iter()).find(|bar| state.scripts.draws_a_place(bar)) {
+        return Err(format!(
+            "a window draws one shelf, and {} draws it in this one",
+            first.tile
+        ));
+    }
+    let gone = crate::sidebar::crowding::step(state) >= give_way::SHELF;
+    let (drawn, version) = match gone {
+        true => (None, 0),
+        false => shelf_drawing(state, &crate::colors(&state.facts.settings, part.dark).ui),
+    };
+    Ok(attn_tile::Placed {
+        drawn,
+        goes_at: give_way::SHELF,
+        version,
+    })
+}
+
+/// The picked screen of the shelf while the title bar has one to draw it in.
+fn shelf_drawn(state: &State) -> Option<TileKey> {
+    if crate::sidebar::crowding::step(state) >= give_way::SHELF {
+        return None;
+    }
+    let screen = shelf_screen(&state.facts)?;
+    let middle = title_bar_screens(state, At::Middle);
+    let drawn = middle.is_empty()
+        || (middle.iter()).any(|bar| state.scripts.draws_a_place(&title_bar_key(bar)));
+    drawn.then(|| shelf_key(&screen))
+}
+
 fn title_bar_slot(screen: &Screen) -> String {
     format!("module.title-bar.{}", screen.named())
+}
+
+/// Where a module's screen stands in the title bar.
+#[derive(PartialEq)]
+pub(crate) enum Stands {
+    Beside,
+    Middle,
+    InTheMiddle,
 }
 
 /// A module's screen in the title bar, as it was last drawn.
 pub(crate) struct TitleBarDrawing {
     pub(crate) key: String,
-    pub(crate) in_middle: bool,
+    pub(crate) stands: Stands,
     pub(crate) gives_way: attn_tile::give_way::GivesWay,
 }
 
@@ -264,9 +369,17 @@ pub(crate) fn title_bar_drawings(state: &State) -> Vec<TitleBarDrawing> {
         })
         .map(|(screen, at)| TitleBarDrawing {
             key: title_bar_slot(&screen),
-            in_middle: at == At::Middle,
+            stands: match at {
+                At::Middle => Stands::Middle,
+                At::Start | At::End => Stands::Beside,
+            },
             gives_way: state.scripts.gives_way(&title_bar_key(&screen)),
         })
+        .chain(shelf_drawn(state).map(|key| TitleBarDrawing {
+            key: crate::desktop::SHELF_SLOT.to_owned(),
+            stands: Stands::InTheMiddle,
+            gives_way: state.scripts.gives_way(&key),
+        }))
         .collect()
 }
 
@@ -331,7 +444,7 @@ pub(crate) fn on_part(
 }
 
 pub(crate) fn in_title_bar(place: &TileKey) -> bool {
-    place.desktop == TITLE_BAR
+    place.desktop == TITLE_BAR || place.desktop == SHELF
 }
 
 /// Where a card opens beside a row of the screen at `place`. A row as wide as its tile can leave no
@@ -339,7 +452,7 @@ pub(crate) fn in_title_bar(place: &TileKey) -> bool {
 pub(crate) fn beside_a_row(place: &TileKey) -> rune_kit::Placement {
     match place.desktop.as_str() {
         SIDEBAR => rune_kit::Placement::RightStart,
-        TITLE_BAR => rune_kit::Placement::BottomStart,
+        TITLE_BAR | SHELF => rune_kit::Placement::BottomStart,
         _ => rune_kit::Placement::BottomEnd,
     }
 }
@@ -383,11 +496,13 @@ pub(crate) fn desktop_at(state: &State, path: &str) -> Option<String> {
         .then_some(desktop)
 }
 
+/// The module screens the title bar draws, the one in its shelf too.
 fn title_bar_keys(state: &State) -> impl Iterator<Item = TileKey> {
     [At::Start, At::Middle, At::End]
         .into_iter()
         .flat_map(|at| title_bar_screens(state, at))
         .map(|screen| title_bar_key(&screen))
+        .chain(shelf_drawn(state))
 }
 
 pub(crate) fn draws_in_title_bar(state: &State) -> bool {
@@ -630,6 +745,7 @@ pub(crate) fn places(state: &State) -> Vec<TileKey> {
                     .flat_map(|at| title_bar_screens(state, at))
                     .map(|s| title_bar_key(&s)),
             )
+            .chain(shelf_screen(facts).map(|s| shelf_key(&s)))
             .chain(
                 module_tiles(facts)
                     .filter(|(_, params)| tile_screen(facts, params).is_ok())
@@ -687,7 +803,7 @@ pub(crate) fn has_card(facts: &Facts, named: &str) -> bool {
 pub(crate) fn running_at(state: &State, key: &TileKey) -> Option<(Screen, i64)> {
     let facts = &state.facts;
     let screen = match key.desktop.as_str() {
-        SIDEBAR | TITLE_BAR => screen(facts, &key.tile)?,
+        SIDEBAR | TITLE_BAR | SHELF => screen(facts, &key.tile)?,
         CHAT => screen(facts, &crate::chat::card_screen_at(state, key)?)
             .filter(|s| s.place == CHAT_PLACE)?,
         _ => {
@@ -1664,7 +1780,7 @@ fn show_desktop(state: &mut State, id: &str, tx: &mut Tx) -> Result<(), String> 
 }
 
 fn module_of(facts: &Facts, key: &TileKey) -> Option<String> {
-    if key.desktop == SIDEBAR || key.desktop == TITLE_BAR {
+    if key.desktop == SIDEBAR || in_title_bar(key) {
         return key
             .tile
             .split_once('/')

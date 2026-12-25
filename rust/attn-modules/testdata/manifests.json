@@ -271,7 +271,7 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.board]\nplace = \"window\"\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: screen.board: script or surface is required: a .luau file, or the [data] a program draws; module.toml: screen.board: place \"window\" is not tile, sidebar, title-bar or chat",
+    "message": "module.toml: screen.board: script or surface is required: a .luau file, or the [data] a program draws; module.toml: screen.board: place \"window\" is not tile, sidebar, title-bar, shelf or chat",
     "problems": [
      {
       "file": "module.toml",
@@ -281,7 +281,7 @@
      {
       "file": "module.toml",
       "line": 0,
-      "text": "screen.board: place \"window\" is not tile, sidebar, title-bar or chat"
+      "text": "screen.board: place \"window\" is not tile, sidebar, title-bar, shelf or chat"
      }
     ]
    }
@@ -290,7 +290,7 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.board]\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: screen.board: script or surface is required: a .luau file, or the [data] a program draws; module.toml: screen.board: place \"\" is not tile, sidebar, title-bar or chat",
+    "message": "module.toml: screen.board: script or surface is required: a .luau file, or the [data] a program draws; module.toml: screen.board: place \"\" is not tile, sidebar, title-bar, shelf or chat",
     "problems": [
      {
       "file": "module.toml",
@@ -300,7 +300,7 @@
      {
       "file": "module.toml",
       "line": 0,
-      "text": "screen.board: place \"\" is not tile, sidebar, title-bar or chat"
+      "text": "screen.board: place \"\" is not tile, sidebar, title-bar, shelf or chat"
      }
     ]
    }
@@ -951,6 +951,48 @@
    }
   },
   {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"shelf\"\n",
+   "read": {
+    "commands": [],
+    "data": [],
+    "events": [],
+    "forPerson": [],
+    "name": "board",
+    "programs": [],
+    "screens": [
+     {
+      "at": "",
+      "name": "a",
+      "opens": [],
+      "place": "shelf",
+      "script": "board.luau",
+      "surface": "",
+      "title": ""
+     }
+    ],
+    "title": "Board"
+   }
+  },
+  {
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"shelf\"\nat = \"middle\"\nopens = [\"csv\"]\n",
+   "refusal": {
+    "code": "bad_manifest",
+    "message": "module.toml: screen.a: at is for a title-bar screen, not a shelf one; module.toml: screen.a: opens is only for a tile or sidebar screen",
+    "problems": [
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.a: at is for a title-bar screen, not a shelf one"
+     },
+     {
+      "file": "module.toml",
+      "line": 0,
+      "text": "screen.a: opens is only for a tile or sidebar screen"
+     }
+    ]
+   }
+  },
+  {
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"board.luau\"\nplace = \"title-bar\"\n[screen.b]\nscript = \"board.luau\"\nplace = \"title-bar\"\nat = \"middle\"\n",
    "read": {
     "commands": [],
@@ -1402,12 +1444,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\n[Screen.a]\nsurface = \"cards\"\n[screen.a]\nscript = \"board.luau\"\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: screen.a: place \"\" is not tile, sidebar, title-bar or chat",
+    "message": "module.toml: screen.a: place \"\" is not tile, sidebar, title-bar, shelf or chat",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "screen.a: place \"\" is not tile, sidebar, title-bar or chat"
+      "text": "screen.a: place \"\" is not tile, sidebar, title-bar, shelf or chat"
      }
     ]
    }

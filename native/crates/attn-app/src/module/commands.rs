@@ -445,11 +445,13 @@ fn approve_pr_prompt(pr: &PR) -> Prompt {
     }
 }
 
-fn drawing_name(tile: &TileKey) -> String {
+pub(super) fn drawing_name(tile: &TileKey) -> String {
     if tile.desktop == super::SIDEBAR {
         "sidebar".to_owned()
     } else if tile.desktop == super::TITLE_BAR {
         format!("titlebar.{}", tile.tile)
+    } else if tile.desktop == super::SHELF {
+        format!("shelf.{}", tile.tile)
     } else {
         tile.tile.clone()
     }
@@ -473,7 +475,7 @@ fn screen_part(tile: &TileKey) -> String {
 }
 
 fn keyboard_of(tile: &TileKey) -> Option<String> {
-    (tile.desktop != super::SIDEBAR && tile.desktop != super::TITLE_BAR)
+    (tile.desktop != super::SIDEBAR && !super::in_title_bar(tile))
         .then(|| format!("tile.{}.render", tile.tile))
 }
 

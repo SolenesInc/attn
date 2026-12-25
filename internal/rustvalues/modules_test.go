@@ -113,6 +113,7 @@ func manifestCases() []string {
 		head + "[command.go]\neffect = \"read\"\n", head + "[data.cards]\nkeep = true\n", head + "[data.cards]\nby = [\"person\"]\n",
 		program + "start = \"always\"\n",
 		screen + "place = \"tile\"\nat = \"start\"\n[screen.b]\nscript = \"board.luau\"\nplace = \"title-bar\"\nat = \"left\"\n",
+		screen + "place = \"shelf\"\n", screen + "place = \"shelf\"\nat = \"middle\"\nopens = [\"csv\"]\n",
 		screen + "place = \"title-bar\"\n[screen.b]\nscript = \"board.luau\"\nplace = \"title-bar\"\nat = \"middle\"\n",
 		screen + "place = \"chat\"\nopens = [\"csv\"]\n", screen + "place = \"tile\"\nopens = [\"CSV\", \".md\", \"\", \"tar.gz\"]\n",
 		"Name = \"board\"\nTITLE = \"Board\"\n[Screen.a]\nScript = \"board.luau\"\nPLACE = \"tile\"\n",

@@ -100,7 +100,7 @@ return {
 				key = "sessions-bar.critical", count = read.value("notifications", "critical"),
 				title = read.value("notifications", "critical_title"),
 			}),
-			ui.spacer(),
+			ui.screen({ key = "shelf", place = "shelf" }),
 			runs_chip(),
 		}
 		if step < NO_DESKTOPS then

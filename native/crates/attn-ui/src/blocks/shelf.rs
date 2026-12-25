@@ -9,7 +9,7 @@ use crate::{Glyph, Tokens};
 pub struct Shelf;
 
 /// What a tile of a column is doing, as its mark and its dot show it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MemberState {
     Idle,
     Working,
@@ -33,7 +33,7 @@ impl MemberState {
 }
 
 /// One tile of a column: its name, its icon, and its state when it has one.
-#[derive(Clone)]
+#[derive(Clone, Hash)]
 pub struct ShelfMember {
     pub name: String,
     pub icon: Glyph,
@@ -59,7 +59,7 @@ impl ShelfMember {
 }
 
 /// Where a column stands in the row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Place {
     OffScreen,
     OnScreen,
@@ -83,7 +83,7 @@ impl Place {
 }
 
 /// A column's entry: flat for one tile, and for a stack a pill that shows the member in use.
-#[derive(Clone)]
+#[derive(Clone, Hash)]
 pub struct ShelfEntry {
     members: Vec<ShelfMember>,
     shown: usize,

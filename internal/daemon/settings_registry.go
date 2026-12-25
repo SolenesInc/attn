@@ -165,13 +165,8 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 		_, err := parsePhonePushAsksAlways(value)
 		return err
 	},
-	setting.SidebarScreen: func(d *Daemon, key, value string) error {
-		if strings.TrimSpace(value) == "" {
-			return nil
-		}
-		_, _, err := parseModuleScreen(value)
-		return err
-	},
+	setting.SidebarScreen:    func(d *Daemon, key, value string) error { return validatePickedScreen(value) },
+	setting.ShelfScreen:      func(d *Daemon, key, value string) error { return validatePickedScreen(value) },
 	setting.FileOpeners:      func(d *Daemon, key, value string) error { return validateFileOpeners(value) },
 	setting.ModuleKeys:       func(d *Daemon, key, value string) error { return validateModuleKeys(value) },
 	setting.BrowserFavorites: func(d *Daemon, key, value string) error { return validateBrowserFavorites(value) },

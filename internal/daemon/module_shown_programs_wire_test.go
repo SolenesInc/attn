@@ -162,7 +162,7 @@ func TestModulesRunAShownProgramAtItsIntervalWhileATileShowsThemAndOnceMoreWhenT
 	})
 }
 
-func TestModulesRunAShownProgramForTheSidebarAndForAnyAppButNotForATitleBar(t *testing.T) {
+func TestModulesRunAShownProgramForTheSidebarAndForAnyAppButNotForATitleBarOrItsShelf(t *testing.T) {
 	requireModuleChecker(t)
 	inWorld(t, func(t *testing.T, w *world) {
 		first, second, cli := w.App(), w.App(), w.Client()
@@ -174,6 +174,7 @@ func TestModulesRunAShownProgramForTheSidebarAndForAnyAppButNotForATitleBar(t *t
 		m.ran("steady", 1, "started with nothing shown")
 
 		m.report(first, "module.title-bar", "feed/feed", true)
+		m.report(first, "module.shelf", "feed/feed", true)
 		m.advance(10 * time.Second)
 		m.ran("watch", 0, "with a title bar alone showing the module")
 		m.ran("steady", 2, "with a title bar alone showing the module")

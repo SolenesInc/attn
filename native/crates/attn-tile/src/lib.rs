@@ -20,6 +20,7 @@ mod nodes;
 pub mod order;
 mod parts;
 mod pictures;
+mod places;
 pub mod screen;
 mod sidebar;
 pub mod store;
@@ -36,5 +37,6 @@ pub use host::{
 pub use local::{Keep, Kept, Saved};
 pub use nodes::{Escape, TileKeys};
 pub use pictures::{Drawn, Pictures, load_across, load_across_still};
+pub use places::{PlacePart, Placed, PlacesOf};
 pub use rune_luau::{Data, Row};
 pub use times::ChangeSummary;

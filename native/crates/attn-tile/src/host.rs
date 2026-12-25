@@ -20,6 +20,7 @@ use crate::kinds;
 use crate::local::{Kept, Saved};
 use crate::nodes::{self, Dragged};
 use crate::pictures::{Drawn, Pictures};
+use crate::places::{self, PlacesOf};
 use crate::screen::{self, LookAt, Screen, Shared};
 use crate::store::{Change, Touched};
 use crate::surface;
@@ -315,6 +316,7 @@ struct Tile<K> {
     /// Whether what a press changed is not all drawn yet, so the draws that show it animate.
     slides: Cell<bool>,
     asks_drawn: Cell<Option<u64>>,
+    place_drawn: Cell<Option<u64>>,
     answered: Rc<Cell<bool>>,
     shown: Cell<bool>,
     hidden_at: Cell<f64>,
@@ -397,6 +399,7 @@ pub struct Scripts<S, K = String> {
     fields_of: Option<FieldsOf<S>>,
     pastes_of: Option<PastesOf<S, K>>,
     asks_of: Option<AsksOf<S>>,
+    places_of: Option<PlacesOf<S, K>>,
     parts_of: Option<PartsOf<S, K>>,
     shared: Rc<Shared>,
     waker: RefCell<Option<Waker>>,
@@ -417,6 +420,7 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
             fields_of: None,
             pastes_of: None,
             asks_of: None,
+            places_of: None,
             parts_of: None,
             shared: Rc::default(),
             waker: RefCell::default(),
@@ -449,6 +453,32 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     /// draws it again when it moves also while the screen's script has no turn.
     pub fn draw_asks(&mut self, of: AsksOf<S>) {
         self.asks_of = Some(of);
+    }
+
+    /// Draws what the host has at its places inside module screens, `ui.screen`, as `of` does. A
+    /// screen draws it again when it moves also while the screen's script has no turn.
+    pub fn draw_places(&mut self, of: PlacesOf<S, K>) {
+        self.places_of = Some(of);
+    }
+
+    /// Whether the last build of the screen drawn at `key` named a place of the host's.
+    pub fn draws_a_place(&self, key: &K) -> bool {
+        (self.tiles.borrow().get(key))
+            .is_some_and(|tile| tile.running() && tile.screen.places().names_one())
+    }
+
+    /// Moves when what the screen at `key` draws does, as it was last drawn.
+    pub fn drawn_version(&self, key: &K) -> u64 {
+        let mut h = DefaultHasher::new();
+        if let Some(tile) = self.tiles.borrow().get(key) {
+            let ended = match &*tile.life.borrow() {
+                Life::Running => None,
+                Life::Failed(why) | Life::Stopped(why) => Some(why.clone()),
+            };
+            let dark = tile.doors.borrow().dark;
+            (tile.drawn.get(), tile.starts.get(), ended, dark).hash(&mut h);
+        }
+        h.finish()
     }
 
     /// Opens what the host has for the parts of screens that open something of attn's own, such as
@@ -584,7 +614,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             files: files.clone(),
         };
         let asks = self.asks_of.map(|of| (of, state));
-        self.draw_source(key, name, source, pictures, asks, given)
+        let places = self.places_of.map(|of| (of, state, key, given.dark));
+        self.draw_source(key, name, source, pictures, (asks, places), given)
     }
 
     /// The body of `module`'s surface screen drawn at `key`: the surface `module` keeps under
@@ -606,7 +637,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             dark,
             ..Given::default()
         };
-        self.draw_source(key, name, source, pictures, None, given)
+        self.draw_source(key, name, source, pictures, (None, None), given)
     }
 
     /// Whether the last render of the module screen drawn at `key` returned nil, so it draws
@@ -692,7 +723,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         name: &str,
         source: Source,
         pictures: Option<&Pictures>,
-        asks: asks::Given<S>,
+        (asks, places): (asks::Given<S>, places::Given<S, K>),
         given: Given,
     ) -> El {
         let clips = !given.reaches_out;
@@ -718,7 +749,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             }
             Life::Running => {
                 let typed = self.fields.of(&tile.name.borrow());
-                surface::<S, K>(&tile, typed, dark, asks, step_moved)
+                surface::<S, K>(&tile, typed, dark, (asks, places), step_moved)
             }
         };
         let started_animating = !was_animating && tile.doors.borrow().animate;
@@ -810,6 +841,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             owes_draw: Cell::new(false),
             slides: Cell::new(false),
             asks_drawn: Cell::default(),
+            place_drawn: Cell::default(),
             answered: Rc::default(),
             shown: Cell::new(true),
             hidden_at: Cell::new(0.0),
@@ -874,6 +906,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         ));
         tile.screen.attach(&script);
         tile.screen.asks().forget();
+        tile.screen.places().forget();
         *tile.script.borrow_mut() = script;
         *tile.account.borrow_mut() = Account::default();
         *tile.life.borrow_mut() = Life::Running;
@@ -1751,12 +1784,14 @@ fn surface<S: 'static, K>(
     tile: &Tile<K>,
     typed: BTreeMap<String, crate::fields::Field>,
     dark: bool,
-    asks: asks::Given<S>,
+    (asks, places): (asks::Given<S>, places::Given<S, K>),
     step_moved: bool,
 ) -> El {
     let script = tile.script.borrow().clone();
     let asks_read = tile.screen.asks().reads(RENDER, asks);
     let asks_moved = tile.asks_drawn.replace(asks_read) != asks_read;
+    let place = tile.screen.places().draw(places);
+    let place_moved = tile.place_drawn.replace(place) != place;
     let mut h = DefaultHasher::new();
     (
         script.version().wrapping_sub(tile.quiet.get()),
@@ -1769,6 +1804,7 @@ fn surface<S: 'static, K>(
         tile.screen.lets_files_out(),
         &typed,
         asks_read,
+        place,
         tile.doors.borrow().bar_step,
     )
         .hash(&mut h);
@@ -1777,7 +1813,8 @@ fn surface<S: 'static, K>(
         .find(|(_, field)| field.edit.focused)
         .map(|(key, _)| key.clone());
     let focus_moved = tile.focused_in_drawing.replace(focused.clone()) != focused;
-    let waits = !tile.account.borrow().turn && !asks_moved && !focus_moved && !step_moved;
+    let host_moved = asks_moved || place_moved || step_moved;
+    let waits = !tile.account.borrow().turn && !focus_moved && !host_moved;
     if tile.drawn.get() != 0 && tile.drawn.get() != hash && waits {
         hash = tile.drawn.get();
         tile.owes_draw.set(true);
@@ -1794,14 +1831,13 @@ fn surface<S: 'static, K>(
         }
         let cpu_ms = Cell::new(0.0);
         let subject = tile.doors.borrow().subject.clone();
-        let el = tile
-            .screen
-            .asks()
-            .build(RENDER, asks, (&subject, dark), || {
+        let el = tile.screen.places().build(places, || {
+            (tile.screen.asks()).build(RENDER, asks, (&subject, dark), || {
                 let (el, ms) = render::<S>(&script, &tile.screen, &tile.doors, dark);
                 cpu_ms.set(ms);
                 el
-            });
+            })
+        });
         let cpu_ms = cpu_ms.get();
         let root = el.key_ref().map(str::to_owned);
         {

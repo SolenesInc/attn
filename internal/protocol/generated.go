@@ -12703,6 +12703,7 @@ type ModulePersonCommand struct {
 type ModulePlace string
 
 const ModulePlaceChat ModulePlace = "chat"
+const ModulePlaceShelf ModulePlace = "shelf"
 const ModulePlaceSidebar ModulePlace = "sidebar"
 const ModulePlaceTile ModulePlace = "tile"
 const ModulePlaceTitleBar ModulePlace = "title-bar"
