@@ -20,11 +20,11 @@ const STDOUT_CLOSE_LIMIT: Duration = Duration::from_millis(500);
 /// The shell of the account. A Mac asks the account first, because an app from the Dock has the SHELL of launchd.
 pub fn user_login_shell(_: &Fs) -> String {
     let named = config::env("SHELL").trim().to_string();
-    let account = account_shell().trim().to_string();
+    let account = account();
     let asked = if cfg!(target_os = "macos") {
-        [account, named]
+        [shell_that_dscl_names(&account.name), account.shell, named]
     } else {
-        [named, account]
+        [named, account.shell, String::new()]
     };
     let mut asked = asked.into_iter();
     asked
@@ -32,8 +32,35 @@ pub fn user_login_shell(_: &Fs) -> String {
         .unwrap_or_else(|| "/bin/bash".into())
 }
 
+/// Go asks this program and not the C library, and the tests put their own dscl on the PATH. It reads only the accounts of
+/// this machine, so the C library answers for one that a directory service holds.
+fn shell_that_dscl_names(user: &str) -> String {
+    let mut dscl = process::std_command("dscl");
+    dscl.args([".", "-read", &format!("/Users/{user}"), "UserShell"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let answer = dscl.spawn().and_then(|child| child.wait_with_output());
+    let Some(answer) = answer.ok().filter(|answer| answer.status.success()) else {
+        return String::new();
+    };
+    let said = String::from_utf8_lossy(&answer.stdout);
+    let mut shells = said
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("UserShell:"));
+    shells
+        .find(|shell| !shell.trim().is_empty())
+        .map_or_else(String::new, |shell| shell.trim().to_string())
+}
+
+#[derive(Default)]
+struct Account {
+    name: String,
+    shell: String,
+}
+
 /// It can read files and ask a directory service, so only a function that has an Fs calls it.
-fn account_shell() -> String {
+fn account() -> Account {
     let mut account: libc::passwd = unsafe { std::mem::zeroed() };
     let mut found = std::ptr::null_mut();
     // sysconf(_SC_GETPW_R_SIZE_MAX) says 1,024 on Linux and 4,096 on a Mac.
@@ -48,11 +75,20 @@ fn account_shell() -> String {
             found,
         );
     }
-    if found.is_null() || account.pw_shell.is_null() {
-        return String::new();
+    if found.is_null() {
+        return Account::default();
     }
-    let shell = unsafe { CStr::from_ptr(account.pw_shell) };
-    shell.to_string_lossy().into_owned()
+    let read = |field: *const libc::c_char| match field.is_null() {
+        true => String::new(),
+        false => unsafe { CStr::from_ptr(field) }
+            .to_string_lossy()
+            .trim()
+            .to_string(),
+    };
+    Account {
+        name: read(account.pw_name),
+        shell: read(account.pw_shell),
+    }
 }
 
 pub fn preferred_shell_candidates(primary: &str) -> Vec<String> {
