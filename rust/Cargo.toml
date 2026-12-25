@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["attn-adapters", "attn-asks", "attn-claude-sdk", "attn-documents", "attn-foundation", "attn-garden", "attn-git", "attn-harness", "attn-links", "attn-livedoc", "attn-machine", "attn-markdown", "attn-modules", "attn-network", "attn-ptyhost", "attn-rt", "attn-schema", "attn-script", "attn-session-monitor", "attn-store", "attn-terminals", "attn-transcript", "attnd"]
+members = ["attn-adapters", "attn-asks", "attn-chats", "attn-claude-sdk", "attn-documents", "attn-foundation", "attn-garden", "attn-git", "attn-harness", "attn-links", "attn-livedoc", "attn-machine", "attn-markdown", "attn-modules", "attn-network", "attn-ptyhost", "attn-rt", "attn-schema", "attn-script", "attn-session-monitor", "attn-store", "attn-terminals", "attn-transcript", "attnd"]
 exclude = ["attnd-linked"]
 
 [workspace.lints.clippy]

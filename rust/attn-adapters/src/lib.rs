@@ -8,7 +8,7 @@ pub mod codex;
 mod marks;
 pub mod opencode;
 pub mod plugin;
-mod release;
+pub mod release;
 mod server;
 #[cfg(test)]
 mod testhost;

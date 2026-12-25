@@ -1,0 +1,315 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=pi"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
+    "read": [
+      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=pi ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PI_COMMAND=pi ATTN_PI_LAUNCH={\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"description\":\"attn's tools\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\"} ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin PI_ACP_PI_COMMAND=<root>/data/pi/launch.sh TOKEN=plugin-secret USER=ada",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+    ],
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]",
+      "the daemon died",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=281 | out_seq=1 | journal_state.launched.instructions_version=1 | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=pi | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
+      "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
+    ],
+    "died": [
+      [
+        1,
+        1
+      ]
+    ],
+    "at": [
+      5,
+      281
+    ]
+  },
+  {
+    "did": "write {\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"loadSession\":true,\"mcpCapabilities\":{\"http\":false,\"sse\":fa",
+    "read": [
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
+    ],
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "chat chat: position=7 | journal_offset=1030 | out_seq=2 | journal_state.loadSession=true | journal_state.promptCapabilities.image=true | journal_state.steering=true",
+      "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input.instructed=true | input.instructions_in_session=true | input.instructions_version=1 | input.tools_hash=a202eb86df87496257b7b160b7c9247e",
+      "gone waiting chat 1"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      7,
+      1030
+    ]
+  },
+  {
+    "did": "write {\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"piAcp\":{\"startupInfo\":\"pi v1.3.0\\n---\\n\\n---\\nNew version available: v1.10.0 (installed v1.3.0). Run: `npm i -",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "chat chat: position=8 | agent_session=@session@ | journal_offset=10263 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"description\":\"Select the model for this session\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"openai/gpt-5.5\",\"options\":[{\"value\":\"openai/gpt-4\",\"name\":\"openai/GPT-4\"},{\"value\":\"openai/gpt-4-turbo\",\"name\":\"openai/GPT-4 Turbo\"},{\"value\":\"openai/gpt-4.1\",\"name\":\"openai/GPT-4.1\"},{\"value\":\"openai/gpt-4.1-mini\",\"name\":\"openai/GPT-4.1 mini\"},{\"value\":\"openai/gpt-4.1-nano\",\"name\":\"openai/GPT-4.1 nano\"},{\"value\":\"openai/gpt-4o\",\"name\":\"openai/GPT-4o\"},{\"value\":\"openai/gpt-4o-2024-05-13\",\"name\":\"openai/GPT-4o (2024-05-13)\"},{\"value\":\"openai/gpt-4o-2024-08-06\",\"name\":\"openai/GPT-4o (2024-08-06)\"},{\"value\":\"openai/gpt-4o-2024-11-20\",\"name\":\"openai/GPT-4o (2024-11-20)\"},{\"value\":\"openai/gpt-4o-mini\",\"name\":\"openai/GPT-4o mini\"},{\"value\":\"openai/gpt-5\",\"name\":\"openai/GPT-5\"},{\"value\":\"openai/gpt-5-chat-latest\",\"name\":\"openai/GPT-5 Chat Latest\"},{\"value\":\"openai/gpt-5-mini\",\"name\":\"openai/GPT-5 Mini\"},{\"value\":\"openai/gpt-5-nano\",\"name\":\"openai/GPT-5 Nano\"},{\"value\":\"openai/gpt-5-pro\",\"name\":\"openai/GPT-5 Pro\"},{\"value\":\"openai/gpt-5.1\",\"name\":\"openai/GPT-5.1\"},{\"value\":\"openai/gpt-5.2\",\"name\":\"openai/GPT-5.2\"},{\"value\":\"openai/gpt-5.2-chat-latest\",\"name\":\"openai/GPT-5.2 Chat\"},{\"value\":\"openai/gpt-5.2-pro\",\"name\":\"openai/GPT-5.2 Pro\"},{\"value\":\"openai/gpt-5.3-chat-latest\",\"name\":\"openai/GPT-5.3 Chat (latest)\"},{\"value\":\"openai/gpt-5.3-codex\",\"name\":\"openai/GPT-5.3 Codex\"},{\"value\":\"openai/gpt-5.3-codex-spark\",\"name\":\"openai/GPT-5.3 Codex Spark\"},{\"value\":\"openai/gpt-5.4\",\"name\":\"openai/GPT-5.4\"},{\"value\":\"openai/gpt-5.4-mini\",\"name\":\"openai/GPT-5.4 mini\"},{\"value\":\"openai/gpt-5.4-nano\",\"name\":\"openai/GPT-5.4 nano\"},{\"value\":\"openai/gpt-5.4-pro\",\"name\":\"openai/GPT-5.4 Pro\"},{\"value\":\"openai/gpt-5.5\",\"name\":\"openai/GPT-5.5\"},{\"value\":\"openai/gpt-5.5-pro\",\"name\":\"openai/GPT-5.5 Pro\"},{\"value\":\"openai/gpt-5.6-luna\",\"name\":\"openai/GPT-5.6 Luna\"},{\"value\":\"openai/gpt-5.6-sol\",\"name\":\"openai/GPT-5.6 Sol\"},{\"value\":\"openai/gpt-5.6-terra\",\"name\":\"openai/GPT-5.6 Terra\"},{\"value\":\"openai/gpt-6-astra\",\"name\":\"openai/GPT-6 Astra\"},{\"value\":\"openai/gpt-6-luna\",\"name\":\"openai/GPT-6 Luna\"},{\"value\":\"openai/gpt-6-sol\",\"name\":\"openai/GPT-6 Sol\"},{\"value\":\"openai/gpt-6.1-sol\",\"name\":\"openai/GPT-6.1 Sol\"},{\"value\":\"openai/gpt-daybreak-blue-latest\",\"name\":\"openai/Daybreak Blue\"},{\"value\":\"openai/gpt-daybreak-red-latest\",\"name\":\"openai/Daybreak Red\"},{\"value\":\"openai/gpt-realtime-2.1\",\"name\":\"openai/GPT-Realtime-2.1\"},{\"value\":\"openai/o1\",\"name\":\"o1 (openai)\"},{\"value\":\"openai/o1-pro\",\"name\":\"o1-pro (openai)\"},{\"value\":\"openai/o3\",\"name\":\"o3 (openai)\"},{\"value\":\"openai/o3-mini\",\"name\":\"o3-mini (openai)\"},{\"value\":\"openai/o3-pro\",\"name\":\"o3-pro (openai)\"},{\"value\":\"openai/o4-mini\",\"name\":\"o4-mini (openai)\"},{\"value\":\"openai/chat-latest\",\"name\":\"openai/Chat Latest\"},{\"value\":\"openai/gpt-5.6-cyber\",\"name\":\"openai/GPT-5.6 Cyber\"},{\"value\":\"openai/gpt-6-cyber\",\"name\":\"openai/GPT-6 Cyber\"},{\"value\":\"openai/gpt-6.1-terra\",\"name\":\"openai/GPT-6.1 Terra\"},{\"value\":\"openai/gpt-6.2-astra\",\"name\":\"openai/GPT-6.2 Astra\"},{\"value\":\"openai/gpt-6.2-sol\",\"name\":\"openai/GPT-6.2 Sol\"}]},{\"id\":\"thought_level\",\"name\":\"Thinking\",\"description\":\"Set the reasoning effort for this session\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"medium\",\"options\":[{\"value\":\"off\",\"name\":\"Thinking: off\"},{\"value\":\"low\",\"name\":\"Thinking: low\"},{\"value\":\"medium\",\"name\":\"Thinking: medium\"},{\"value\":\"high\",\"name\":\"Thinking: high\"},{\"value\":\"xhigh\",\"name\":\"Thinking: xhigh\"}]}] | desired.effort=medium | desired.model=openai/gpt-5.5 | desired_gen=2 | applied.agent=<agent1> | applied.desired_gen=2 | applied.effort=medium | applied.harness=pi | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-5.5 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
+      "gone waiting chat 2"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      8,
+      10263
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "chat chat: position=9 | journal_offset=10566"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      9,
+      10566
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":0,\"size\":272000}}}",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "chat chat: position=10 | journal_offset=10726"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      10,
+      10726
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":[{\"",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "chat chat: position=11 | journal_offset=21014",
+      "new table=entry | chat=chat | seq=1 | id=cmds/<agent1>/10/1 | kind=notice | data.at=<time> | data.commands.harness=pi | data.commands.items=[{\"description\":\"Manually compact the session context\",\"hint\":\"optional custom instructions\",\"kind\":\"command\",\"name\":\"compact\"},{\"description\":\"Toggle automatic context compaction\",\"hint\":\"on|off|toggle\",\"kind\":\"command\",\"name\":\"autocompact\"},{\"description\":\"Export session to an HTML file in the session cwd\",\"kind\":\"command\",\"name\":\"export\"},{\"description\":\"Show session stats (messages, tokens, cost, session file)\",\"kind\":\"command\",\"name\":\"session\"},{\"description\":\"Set session display name\",\"hint\":\"<name>\",\"kind\":\"command\",\"name\":\"name\"},{\"description\":\"Get/set pi steering message delivery mode (how queued steering messages are delivered)\",\"hint\":\"(no args to show) all | one-at-a-time\",\"kind\":\"command\",\"name\":\"steering\"},{\"description\":\"Get/set pi follow-up message delivery mode (how queued follow-up messages are delivered)\",\"hint\":\"(no args to show) all | one-at-a-time\",\"kind\":\"command\",\"name\":\"follow-up\"},{\"description\":\"Show pi changelog\",\"kind\":\"command\",\"name\":\"changelog\"},{\"description\":\"Manage llama.cpp router models\",\"hint\":\"optional arguments\",\"kind\":\"command\",\"name\":\"llama\"},{\"description\":\"Manage MCP servers: sign in, reconnect, enable or disable, and change exposure\",\"hint\":\"optional arguments\",\"kind\":\"command\",\"name\":\"mcp\"},{\"description\":\"Test that you and the agent understand the work the same way, before a consequential step.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-align\"},{\"description\":\"Make a kind of mistake that keeps coming back impossible to repeat in the repository.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-correct\"},{\"description\":\"Find the cause of unexpected behavior through evidence and experiments.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-debug\"},{\"description\":\"Develop an idea or investigate a question through a grounded discussion.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-discuss\"},{\"description\":\"Write an implementation plan in the garden and arrange its handoff.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-plan\"},{\"description\":\"Build options for a UI or an interface, compare them, and recommend one.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-prototype\"},{\"description\":\"Find what this conversation taught that should outlast it, and propose for each lesson the change that keeps the mistake from coming back.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-reflect\"},{\"description\":\"Learn the expert words for what you are building, then rewrite its description with them.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-reframe\"},{\"description\":\"Make a task deeper, not bigger, then rewrite its prompt.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-sharpen\"},{\"description\":\"Push Victor's applied shell-config setup to every reachable ai-fleet box. Use when Victor asks to push to the fleet, update the ai-fleet, or get the boxes on the current setup.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:ai-fleet\"},{\"description\":\"Operate attn capabilities from an agent. Use when the user asks you to delegate work or change their delegation roles, work in the garden, read or write the Notebook, show them a markdown document, control or move terminals across desktops, use the in-app browser, wrap up, or close yourself, or asks whether they can close you, and when you act as attn's chief of staff. Do not use merely because a task could benefit from delegation, parallel agents, or a background terminal.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:attn\"},{\"description\":\"Use when an assigned role refers to this skill, the user asks you to work as a Pathfinder, Prototyper, or Orchestrator in the current conversation, or the user requests its processes for investigation, discussion, alignment, debugging, prototyping, interface design, planning, implementation, refactoring, performance work, review, building a feature map, a `drive-<app>` skill or a verification skill that drives a product live, orchestration, or correcting a kind of mistake that keeps coming back.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:attn-workflow\"},{\"description\":\"Install, update or configure attnspace, Victor's macOS launcher. Use when asked to change its hotkeys, plugins or settings, or to install it.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:attnspace\"},{\"description\":\"Structured second-model code review for local changes, branches, and commits. Use only when the user explicitly requests autoreview or a second-model review.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:autoreview\"},{\"description\":\"Restate the last message in plain human language, with no jargon.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:bro\"},{\"description\":\"Control and inspect Victor's Chrome through the installed `chrome-devtools` CLI. Use when he asks to inspect, debug, or control his main Chrome, or explicitly mentions the Chrome DevTools CLI or CDP.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:chrome-devtools-cli\"},{\"description\":\"Create Claude Code plugins with skills, hooks, agents, and MCP servers. Use when the user wants to create a new plugin, add components to an existing plugin, or distribute plugins via marketplace.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:claude-plugin-creator\"},{\"description\":\"Review recently changed code for code smells, design deficiencies, and cleanup opportunities after a task.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:code-simplifier\"},{\"description\":\"Delegate tasks to OpenAI Codex agent. Use when the user wants a second opinion, wants to compare approaches, or explicitly asks to use Codex for a task.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:codex\"},{\"description\":\"Use when writing or revising outward-facing text for other people: PR descriptions and comments, prompts, CLAUDE.md, AGENTS.md, Slack messages, Jira tickets, docs, emails and status updates. Also use when asked to unslop.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:communicating\"},{\"description\":\"Free disk space on Victor's machines. Use when the disk is full or nearly full, or when Victor asks to clean up, reclaim space, or find what is using the disk.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:free-disk-space\"},{\"description\":\"Help the user build understanding when they feel lost, lack context, or ask to work through a system, problem, or decision.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:ground\"},{\"description\":\"Use when the user explicitly asks for a guided review or to show the diff in vim.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:guided-review\"},{\"description\":\"Restate in your own words what you think the user's goals are and what problem they're trying to solve. Use for /in-your-own-words.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:in-your-own-words\"},{\"description\":\"Generate a `.jaunt-guide.yml` reading-order file for a GitHub PR so the user can review it in the jaunt web app in a curated order with inline notes, then launch the app. Use when the user asks to build a PR tour, generate a reading order, make a jaunt guide, says \\\"/jaunt\\\", or asks to \\\"open the tour\\\" / \\\"open it\\\" after a guide has been created.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:jaunt\"},{\"description\":\"Use for Spotify Jira tickets, including ASTERISK, legacy migration and NPO workstreams.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:jira-spotify\"},{\"description\":\"Teach the user what is in a pull request and check their understanding with a grounded explainer and quiz. Use when preparing a PR the user wants to learn about, or when asked to explain, walk through, or quiz them on an existing PR or branch changes.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:learn-pr\"},{\"description\":\"Use when posting anything other people will read as the user, on their accounts or in their name, such as GitHub PR comments and review replies, issue comments, Slack messages or emails. Not for replies in this chat or text the user will post themselves.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:on-my-behalf\"},{\"description\":\"Use when the user wants to build, host, deploy, or ship an app or service on oven (\\\"we will host in oven\\\", \\\"put it on oven\\\", \\\"deploy to oven\\\"), or asks how oven works, its status, logs, secrets, data, previews, or making an oven app public or private.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:oven\"},{\"description\":\"Create or revise an implementation plan for a substantial change spanning several PRs or one complex PR.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:plan-doc-write\"},{\"description\":\"Verify PR identity and Git state. Use when editing/pushing PRs, resolving conflicts, or continuing stacked PRs.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:pr-receipts\"},{\"description\":\"Use when the user asks for a recap\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:recap\"},{\"description\":\"Open a PR, get it ready to merge, or ship it within the user's requested scope. Not for trunk-based repositories.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:ship-pr\"},{\"description\":\"Explain the current topic with ASCII diagrams when the user asks to see how it works.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:show-me\"},{\"description\":\"Upload or update self-contained HTML reports, prototypes, and visual artifacts in Victor's Spirited gallery and return a verified view link. Use when Victor asks to publish, share, host, or upload an HTML artifact in Spirited, from any repository.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:spirited-upload\"},{\"description\":\"Create, review, or improve a rough document for human readers, using a discussion or an existing draft.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:superdraft\"},{\"description\":\"Teach the user a new skill or concept, within this workspace.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:teach\"},{\"description\":\"Develop or revise a shared vision for a major project change or new concept whose implementation spans multiple PRs over days or weeks.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:vision\"}] | data.event=commands | data.text= | changed=11"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      11,
+      21014
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-1\",\"text\":\"Reply with exactly one word: hello\"}",
+    "read": [
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"Reply with exactly one word: hello\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"Reply with exactly one word: hello\",true,false,true]",
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"prompt\",\"chat\",true,\"Reply with exactly one word: hello\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,13,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=14 | journal_offset=21189 | out_seq=3",
+      "new table=entry | chat=chat | seq=2 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=Reply with exactly one word: hello | changed=13",
+      "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=Reply with exactly one word: hello | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=3 | method=session/prompt | input=input-1"
+    ],
+    "died": [
+      [
+        0,
+        1
+      ]
+    ],
+    "at": [
+      14,
+      21189
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"session_info_update\",\"_meta\":{\"piAcp\":{\"queueDepth",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,15,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=15 | journal_offset=21383"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      15,
+      21383
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":7212,\"size\":272000}}}",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,16,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=16 | journal_offset=21546"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      16,
+      21546
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"session_info_update\",\"title\":\"Reply with exactly o",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,17,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=17 | journal_offset=21774"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      17,
+      21774
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"session_info_update\",\"_meta\":{\"piAcp\":{\"queueDepth",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,18,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=18 | journal_offset=21969"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      18,
+      21969
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenAI API error (400): {\\\"type\\\":\\\"invalid_request_error\\\",\\\"code\\\":\\\"model_not_found\\\",\\\"message\\\":\\\"",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,7,19,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=19 | journal_offset=22296",
+      "new table=entry | chat=chat | seq=3 | id=end/<agent1>/22296 | kind=end | data.at=<time> | data.harness=pi | data.message=acp: error -32603: Internal error: OpenAI API error (400): {\"type\":\"invalid_request_error\",\"code\":\"model_not_found\",\"message\":\"The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.\",\"subreason\":\"model_not_in_accessible_catalog\"} | data.model=openai/gpt-5.5 | data.outcome=failed | changed=19",
+      "gone waiting chat 3"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      19,
+      22296
+    ]
+  },
+  {
+    "did": "{\"do\":\"timeline\"}",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"Reply with exactly one word: hello\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"harness\":\"pi\",\"id\":\"end/<agent1>/22296\",\"message\":\"acp: error -32603: Internal error: OpenAI API error (400): {\\\"type\\\":\\\"invalid_request_error\\\",\\\"code\\\":\\\"model_not_found\\\",\\\"message\\\":\\\"The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.\\\",\\\"subreason\\\":\\\"model_not_in_accessible_catalog\\\"}\",\"ms\":<took>,\"outcome\":\"failed\"}],\"state\":{\"commands\":[{\"description\":\"Manually compact the session context\",\"hint\":\"optional custom instructions\",\"kind\":\"command\",\"name\":\"compact\"},{\"description\":\"Toggle automatic context compaction\",\"hint\":\"on|off|toggle\",\"kind\":\"command\",\"name\":\"autocompact\"},{\"description\":\"Export session to an HTML file in the session cwd\",\"kind\":\"command\",\"name\":\"export\"},{\"description\":\"Show session stats (messages, tokens, cost, session file)\",\"kind\":\"command\",\"name\":\"session\"},{\"description\":\"Set session display name\",\"hint\":\"<name>\",\"kind\":\"command\",\"name\":\"name\"},{\"description\":\"Get/set pi steering message delivery mode (how queued steering messages are delivered)\",\"hint\":\"(no args to show) all | one-at-a-time\",\"kind\":\"command\",\"name\":\"steering\"},{\"description\":\"Get/set pi follow-up message delivery mode (how queued follow-up messages are delivered)\",\"hint\":\"(no args to show) all | one-at-a-time\",\"kind\":\"command\",\"name\":\"follow-up\"},{\"description\":\"Show pi changelog\",\"kind\":\"command\",\"name\":\"changelog\"},{\"description\":\"Manage llama.cpp router models\",\"hint\":\"optional arguments\",\"kind\":\"command\",\"name\":\"llama\"},{\"description\":\"Manage MCP servers: sign in, reconnect, enable or disable, and change exposure\",\"hint\":\"optional arguments\",\"kind\":\"command\",\"name\":\"mcp\"},{\"description\":\"Test that you and the agent understand the work the same way, before a consequential step.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-align\"},{\"description\":\"Make a kind of mistake that keeps coming back impossible to repeat in the repository.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-correct\"},{\"description\":\"Find the cause of unexpected behavior through evidence and experiments.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-debug\"},{\"description\":\"Develop an idea or investigate a question through a grounded discussion.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-discuss\"},{\"description\":\"Write an implementation plan in the garden and arrange its handoff.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-plan\"},{\"description\":\"Build options for a UI or an interface, compare them, and recommend one.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-prototype\"},{\"description\":\"Find what this conversation taught that should outlast it, and propose for each lesson the change that keeps the mistake from coming back.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-reflect\"},{\"description\":\"Learn the expert words for what you are building, then rewrite its description with them.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-reframe\"},{\"description\":\"Make a task deeper, not bigger, then rewrite its prompt.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:a-sharpen\"},{\"description\":\"Push Victor's applied shell-config setup to every reachable ai-fleet box. Use when Victor asks to push to the fleet, update the ai-fleet, or get the boxes on the current setup.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:ai-fleet\"},{\"description\":\"Operate attn capabilities from an agent. Use when the user asks you to delegate work or change their delegation roles, work in the garden, read or write the Notebook, show them a markdown document, control or move terminals across desktops, use the in-app browser, wrap up, or close yourself, or asks whether they can close you, and when you act as attn's chief of staff. Do not use merely because a task could benefit from delegation, parallel agents, or a background terminal.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:attn\"},{\"description\":\"Use when an assigned role refers to this skill, the user asks you to work as a Pathfinder, Prototyper, or Orchestrator in the current conversation, or the user requests its processes for investigation, discussion, alignment, debugging, prototyping, interface design, planning, implementation, refactoring, performance work, review, building a feature map, a `drive-<app>` skill or a verification skill that drives a product live, orchestration, or correcting a kind of mistake that keeps coming back.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:attn-workflow\"},{\"description\":\"Install, update or configure attnspace, Victor's macOS launcher. Use when asked to change its hotkeys, plugins or settings, or to install it.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:attnspace\"},{\"description\":\"Structured second-model code review for local changes, branches, and commits. Use only when the user explicitly requests autoreview or a second-model review.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:autoreview\"},{\"description\":\"Restate the last message in plain human language, with no jargon.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:bro\"},{\"description\":\"Control and inspect Victor's Chrome through the installed `chrome-devtools` CLI. Use when he asks to inspect, debug, or control his main Chrome, or explicitly mentions the Chrome DevTools CLI or CDP.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:chrome-devtools-cli\"},{\"description\":\"Create Claude Code plugins with skills, hooks, agents, and MCP servers. Use when the user wants to create a new plugin, add components to an existing plugin, or distribute plugins via marketplace.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:claude-plugin-creator\"},{\"description\":\"Review recently changed code for code smells, design deficiencies, and cleanup opportunities after a task.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:code-simplifier\"},{\"description\":\"Delegate tasks to OpenAI Codex agent. Use when the user wants a second opinion, wants to compare approaches, or explicitly asks to use Codex for a task.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:codex\"},{\"description\":\"Use when writing or revising outward-facing text for other people: PR descriptions and comments, prompts, CLAUDE.md, AGENTS.md, Slack messages, Jira tickets, docs, emails and status updates. Also use when asked to unslop.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:communicating\"},{\"description\":\"Free disk space on Victor's machines. Use when the disk is full or nearly full, or when Victor asks to clean up, reclaim space, or find what is using the disk.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:free-disk-space\"},{\"description\":\"Help the user build understanding when they feel lost, lack context, or ask to work through a system, problem, or decision.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:ground\"},{\"description\":\"Use when the user explicitly asks for a guided review or to show the diff in vim.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:guided-review\"},{\"description\":\"Restate in your own words what you think the user's goals are and what problem they're trying to solve. Use for /in-your-own-words.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:in-your-own-words\"},{\"description\":\"Generate a `.jaunt-guide.yml` reading-order file for a GitHub PR so the user can review it in the jaunt web app in a curated order with inline notes, then launch the app. Use when the user asks to build a PR tour, generate a reading order, make a jaunt guide, says \\\"/jaunt\\\", or asks to \\\"open the tour\\\" / \\\"open it\\\" after a guide has been created.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:jaunt\"},{\"description\":\"Use for Spotify Jira tickets, including ASTERISK, legacy migration and NPO workstreams.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:jira-spotify\"},{\"description\":\"Teach the user what is in a pull request and check their understanding with a grounded explainer and quiz. Use when preparing a PR the user wants to learn about, or when asked to explain, walk through, or quiz them on an existing PR or branch changes.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:learn-pr\"},{\"description\":\"Use when posting anything other people will read as the user, on their accounts or in their name, such as GitHub PR comments and review replies, issue comments, Slack messages or emails. Not for replies in this chat or text the user will post themselves.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:on-my-behalf\"},{\"description\":\"Use when the user wants to build, host, deploy, or ship an app or service on oven (\\\"we will host in oven\\\", \\\"put it on oven\\\", \\\"deploy to oven\\\"), or asks how oven works, its status, logs, secrets, data, previews, or making an oven app public or private.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:oven\"},{\"description\":\"Create or revise an implementation plan for a substantial change spanning several PRs or one complex PR.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:plan-doc-write\"},{\"description\":\"Verify PR identity and Git state. Use when editing/pushing PRs, resolving conflicts, or continuing stacked PRs.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:pr-receipts\"},{\"description\":\"Use when the user asks for a recap\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:recap\"},{\"description\":\"Open a PR, get it ready to merge, or ship it within the user's requested scope. Not for trunk-based repositories.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:ship-pr\"},{\"description\":\"Explain the current topic with ASCII diagrams when the user asks to see how it works.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:show-me\"},{\"description\":\"Upload or update self-contained HTML reports, prototypes, and visual artifacts in Victor's Spirited gallery and return a verified view link. Use when Victor asks to publish, share, host, or upload an HTML artifact in Spirited, from any repository.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:spirited-upload\"},{\"description\":\"Create, review, or improve a rough document for human readers, using a discussion or an existing draft.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:superdraft\"},{\"description\":\"Teach the user a new skill or concept, within this workspace.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:teach\"},{\"description\":\"Develop or revise a shared vision for a major project change or new concept whose implementation spans multiple PRs over days or weeks.\",\"hint\":\"optional arguments\",\"kind\":\"skill\",\"name\":\"skill:vision\"}],\"model\":{\"effort\":\"medium\",\"harness\":\"pi\",\"model\":\"openai/gpt-5.5\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"yolo\"]},\"status\":\"idle\"}}}],true]",
+    "at": [
+      19,
+      22296
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"limit\":50}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:3:1\",\"kind\":\"error\",\"text\":\"acp: error -32603: Internal error: OpenAI API error (400): {\\\"type\\\":\\\"invalid_request_error\\\",\\\"code\\\":\\\"model_not_found\\\",\\\"message\\\":\\\"The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.\\\",\\\"subreason\\\":\\\"model_not_in_accessible_catalog\\\"}\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:2:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"Reply with exactly one word: hello\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:3:1\"}",
+    "at": [
+      19,
+      22296
+    ]
+  },
+  {
+    "did": "{\"do\":\"lastReply\",\"limit\":4000}",
+    "gives": "\"\"",
+    "at": [
+      19,
+      22296
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      19,
+      22296
+    ]
+  }
+]

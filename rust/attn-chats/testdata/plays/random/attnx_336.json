@@ -1,0 +1,909 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=attnx"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
+    "read": [
+      "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent1>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"type\":\"open\",\"protocol\":1,\"setup\":{\"cwd\":\"<root>/work\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"*\"]}}"
+    ],
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "rows": [
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=198 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | desired.harness=attnx | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
+    ],
+    "at": [
+      5,
+      198
+    ]
+  },
+  {
+    "did": "write {\"models\":[{\"compactAt\":272000,\"contextWindow\":1050000,\"efforts\":[\"low\",\"high\"],\"id\":\"gpt-6.1-terra\",\"name\":\"GPT-6.1 Terra\",\"provider\":\"openai\"}",
+    "rows": [
+      "chat chat: position=6 | journal_offset=359"
+    ],
+    "at": [
+      6,
+      359
+    ]
+  },
+  {
+    "did": "{\"do\":\"interrupt\",\"request\":\"stop-0\"}",
+    "at": [
+      6,
+      359
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-1\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"turn\",\"chat\",true,1,7,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=7",
+      "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=stored | ring_settled=1"
+    ],
+    "at": [
+      7,
+      359
+    ]
+  },
+  {
+    "did": "{\"do\":\"model\",\"effort\":\"low\",\"model\":\"openai/gpt-6.2-codex\"}",
+    "gives": "\"openai/gpt-6.2-codex\"",
+    "rows": [
+      "chat chat: position=8 | desired.effort=low | desired.model=openai/gpt-6.2-codex | desired_gen=2",
+      "new table=entry | chat=chat | seq=1 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=low | data.model.harness=attnx | data.model.id=openai/gpt-6.2-codex | data.text= | changed=8"
+    ],
+    "at": [
+      8,
+      359
+    ]
+  },
+  {
+    "did": "{\"do\":\"compact\",\"input\":\"input-2\",\"text\":\"go on\",\"turn\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "rows": [
+      "chat chat: position=9",
+      "new table=input | chat=chat | id=input-2 | seq=2 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
+    ],
+    "at": [
+      9,
+      359
+    ]
+  },
+  {
+    "did": "exit 137 ",
+    "read": [
+      "ended"
+    ],
+    "said": [
+      "[\"turn\",\"chat\",true,4,10,false,false,false,\"\",null,0,null,false]",
+      "[\"compaction\",\"chat\",\"input-2\",1,\"attn could not start the agent: attnx ended with 137\",false]"
+    ],
+    "rows": [
+      "chat chat: position=10 | journal_offset=379 | journal_state.refused=true | journal_ended=<host>/<agent1>",
+      "new table=entry | chat=chat | seq=2 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=go on | changed=10",
+      "new table=entry | chat=chat | seq=3 | id=end/input-1 | kind=end | data.at=<time> | data.harness=attnx | data.message=attnx ended with 137 | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=10",
+      "new table=entry | chat=chat | seq=4 | id=n/unsent/c/input-2 | kind=notice | data.at=<time> | data.compaction.message=attn could not start the agent: attnx ended with 137 | data.compaction.trigger=request | data.event=compaction_failed | data.text= | changed=10",
+      "input chat input-1: state=unsent",
+      "input chat input-2: state=unsent"
+    ],
+    "at": [
+      10,
+      379
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-3\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent2>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"type\":\"open\",\"protocol\":1,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.2-codex\"},\"effort\":\"low\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"*\"]}}"
+    ],
+    "said": [
+      "[\"run\",\"account\"]",
+      "[\"turn\",\"chat\",true,1,13,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=14 | journal_host=<host>/<agent2> | journal_offset=267 | out_seq=2 | journal_state.session=<agent2> | applied.agent=<agent2> | applied.desired_gen=2 | applied.effort=low | applied.model=openai/gpt-6.2-codex | journal_state.refused= | journal_ended=",
+      "new table=input | chat=chat | id=input-3 | seq=3 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=stored | ring_settled=1"
+    ],
+    "at": [
+      14,
+      267
+    ]
+  },
+  {
+    "did": "write {\"models\":[{\"compactAt\":272000,\"contextWindow\":1050000,\"efforts\":[\"low\",\"high\"],\"id\":\"gpt-6.1-terra\",\"name\":\"GPT-6.1 Terra\",\"provider\":\"openai\"},{\"compact",
+    "read": [
+      "{\"type\":\"submit\",\"request\":\"input-3\",\"content\":[{\"type\":\"text\",\"text\":\"go on\"}],\"mode\":\"followUp\"}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"go on\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,15,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=16 | agent_session=<agent2> | journal_offset=816 | out_seq=3 | agent_config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-3\",\"text\":\"go on\"}] | agent_config=",
+      "new table=entry | chat=chat | seq=5 | id=u/input-3 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-3 | data.text=go on | changed=15",
+      "input chat input-3: state=sent"
+    ],
+    "at": [
+      16,
+      816
+    ]
+  },
+  {
+    "did": "write {\"entry\":1,\"request\":\"input-3\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"1\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-3\",\"text\":\"go on\"},\"type",
+    "rows": [
+      "chat chat: position=17 | journal_offset=1107 | agent_config.after=1 | journal_state.sending="
+    ],
+    "at": [
+      17,
+      1107
+    ]
+  },
+  {
+    "did": "write {\"answer\":2,\"texts\":0,\"type\":\"answer\"}\n{\"at\":0,\"id\":\"2.0\",\"text\":\"Well, \",\"type\":\"text\"}\n{\"at\":6,\"id\":\"2.0\",\"text\":\"this \",\"type\":\"text\"}",
+    "rows": [
+      "chat chat: position=18 | journal_offset=1293"
+    ],
+    "at": [
+      18,
+      1293
+    ]
+  },
+  {
+    "did": "write {\"event\":{\"attempt\":1,\"conversation\":1,\"end\":\"answered\",\"event\":\"modelCalled\",\"firstPieceMilliseconds\":4,\"milliseconds\":5,\"model\":\"gpt-6.1-terra\",\"provide",
+    "said": [
+      "[\"modelCalled\",\"chat\",true,\"openai\",\"gpt-6.1-terra\",1,true,5,4,\"10 5 3 2 0 0 0.000000000\"]"
+    ],
+    "rows": [
+      "chat chat: position=19 | journal_offset=1943 | agent_config.after=2",
+      "new table=entry | chat=chat | seq=6 | id=c/<agent2>/2/call0 | kind=call | data.input.script=\"1\" | data.name=mcp__attn__attn_do | data.output.text= | data.server=attn | data.started=<time> | data.status=running | data.title=attn_do | data.tool=other | changed=19"
+    ],
+    "at": [
+      19,
+      1943
+    ]
+  },
+  {
+    "did": "{\"do\":\"model\",\"effort\":\"no-such-effort\",\"model\":\"no-such-model\"}",
+    "err": "attnx offers no model \"no-such-model\"",
+    "at": [
+      19,
+      1943
+    ]
+  },
+  {
+    "did": "write {\"id\":\"2/call0\",\"item\":{\"arguments\":{\"script\":\"1\"},\"end\":\"done\",\"images\":0,\"kind\":\"call\",\"status\":\"done\",\"text\":\"it ran\",\"tool\":\"mcp__attn__attn_do\"},\"typ",
+    "rows": [
+      "chat chat: position=20 | journal_offset=2170 | agent_config.after=3",
+      "entry chat 6: data.ended=<time> | data.output.text=it ran | data.status=done | changed=20"
+    ],
+    "at": [
+      20,
+      2170
+    ]
+  },
+  {
+    "did": "{\"do\":\"compact\",\"input\":\"input-4\",\"text\":\"go on\",\"turn\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "rows": [
+      "chat chat: position=21",
+      "new table=input | chat=chat | id=input-4 | seq=4 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
+    ],
+    "at": [
+      21,
+      2170
+    ]
+  },
+  {
+    "did": "write {\"id\":\"4\",\"item\":{\"context\":{\"cacheRead\":300,\"cacheWrite\":20,\"input\":3000,\"output\":50,\"reasoning\":0},\"detail\":\"It ended as signedOut.\",\"end\":\"signedOut\",\"",
+    "read": [
+      "ended",
+      "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent2>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"type\":\"open\",\"protocol\":1,\"after\":4,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.2-codex\"},\"effort\":\"low\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"*\"]}}"
+    ],
+    "said": [
+      "[\"turn\",\"chat\",true,1,22,false,false,false,\"\",null,0,null,false]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"run\",\"account\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=26 | journal_host=<host>/<agent3> | journal_offset=277 | out_seq=4 | agent_config.after=4 | journal_state.ended=4 | applied.agent=<agent3> | journal_state.opened=",
+      "new table=entry | chat=chat | seq=7 | id=end/<agent2>/4 | kind=end | data.at=<time> | data.harness=attnx | data.message=It ended as signedOut. | data.model=gpt-6.2-codex | data.outcome=failed | data.reason=signed_out | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=3000 | data.usage.output=50 | changed=22"
+    ],
+    "at": [
+      26,
+      277
+    ]
+  },
+  {
+    "did": "{\"do\":\"place\",\"key\":\"card-2\",\"module\":\"notes\",\"screen\":\"row\",\"subject\":{\"n\":0},\"text\":\"Card 0\"}",
+    "gives": "\"card/card-2\"",
+    "rows": [
+      "chat chat: position=27",
+      "new table=entry | chat=chat | seq=8 | id=card/card-2 | kind=card | data.at=<time> | data.module=notes | data.screen=row | data.subject.n=0 | data.text=Card 0 | changed=27"
+    ],
+    "at": [
+      27,
+      277
+    ]
+  },
+  {
+    "did": "write {\"models\":[{\"compactAt\":272000,\"contextWindow\":1050000,\"efforts\":[\"low\",\"high\"],\"id\":\"gpt-6.1-terra\",\"name\":\"GPT-6.1 Terra\",\"provider\":\"openai\"},{\"compact",
+    "rows": [
+      "chat chat: position=28 | journal_offset=454"
+    ],
+    "at": [
+      28,
+      454
+    ]
+  },
+  {
+    "did": "write {\"server\":\"attn\",\"type\":\"problem\",\"why\":\"it timed out\"}",
+    "rows": [
+      "chat chat: position=29 | journal_offset=526 | agent_config.problems.attn=it timed out",
+      "new table=entry | chat=chat | seq=9 | id=problem/<agent3>/attn | kind=notice | data.at=<time> | data.event=info | data.text=attnx has a problem with the MCP server attn: it timed out | changed=29"
+    ],
+    "at": [
+      29,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"interrupt\",\"request\":\"stop-4\"}",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"compaction\",\"chat\",\"input-4\",1,\"stopped\",false]",
+      "[\"turn\",\"chat\",true,4,30,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=30 | stopped_at=<time>",
+      "new table=entry | chat=chat | seq=10 | id=stop/stop-4 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-4 | data.text= | changed=30",
+      "input chat input-4: state=withdrawn"
+    ],
+    "at": [
+      30,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-5\",\"text\":\"go on\",\"turn\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,31,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=31 | stopped_at=",
+      "new table=input | chat=chat | id=input-5 | seq=5 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      31,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"setting\",\"key\":\"codex_chat_background_compaction_enabled\"}",
+    "at": [
+      31,
+      526
+    ]
+  },
+  {
+    "did": "write {\"server\":\"attn\",\"type\":\"problem\",\"why\":\"it did not start\"}",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      31,
+      526
+    ]
+  },
+  {
+    "did": "{\"ask\":\"ask-1\",\"do\":\"deliver\",\"input\":\"storm-1\",\"text\":\"look at @file.rs and\\nsay why\",\"turn\":\"interrupt\",\"voice\":\"attn\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=32",
+      "new table=input | chat=chat | id=storm-1 | seq=6 | author_id=attn | author_name=attn | text=look at @file.rs and\nsay why | turn=queue | state=stored | ring_settled=1 | origin.kind=attn | origin.name=attn | ask=ask-1"
+    ],
+    "at": [
+      32,
+      526
+    ]
+  },
+  {
+    "did": "write {\"server\":\"attn\",\"type\":\"problem\",\"why\":\"it did not start\"}",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      32,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"forward\":true,\"limit\":4,\"text\":\"the\"}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:3:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:4:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:10:0\"}",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      32,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"compact\",\"input\":\"input-6\",\"text\":\"go on\",\"turn\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=33",
+      "new table=input | chat=chat | id=input-6 | seq=7 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
+    ],
+    "at": [
+      33,
+      526
+    ]
+  },
+  {
+    "did": "write {\"server\":\"attn\",\"type\":\"problem\",\"why\":\"it timed out\"}",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      33,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-7\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=34",
+      "new table=input | chat=chat | id=input-7 | seq=8 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=stored | ring_settled=1"
+    ],
+    "at": [
+      34,
+      526
+    ]
+  },
+  {
+    "did": "exit 0 it broke\n",
+    "read": [
+      "ended"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      34,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"interrupt\",\"request\":\"storm-stop-0\",\"target\":{\"conversation\":\"chat\",\"entry\":8}}",
+    "err": "what this Stop was for already ended; nothing was stopped",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      34,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-8\",\"text\":\"go on\",\"turn\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=35",
+      "new table=input | chat=chat | id=input-8 | seq=9 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      35,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"compact\",\"input\":\"input-9\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=36",
+      "new table=input | chat=chat | id=input-9 | seq=10 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
+    ],
+    "at": [
+      36,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-10\",\"text\":\"go on\",\"turn\":\"steer\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=37",
+      "new table=input | chat=chat | id=input-10 | seq=11 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      37,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-11\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=38",
+      "new table=input | chat=chat | id=input-11 | seq=12 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=stored | ring_settled=1"
+    ],
+    "at": [
+      38,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"end\"}",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      38,
+      526
+    ]
+  },
+  {
+    "did": "{\"conversation\":\"a-conversation\",\"do\":\"launch\",\"reason\":\"resume\"}",
+    "err": "the chat is closing",
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      38,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"from\":{\"kind\":\"agent\",\"name\":\"Reviewer\",\"session\":\"other\"},\"input\":\"storm-2\",\"text\":\"/no-such-command now\",\"turn\":\"\",\"voice\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,7,40,false,false,false,\"\",null,0,null,false]",
+      "[\"compaction\",\"chat\",\"input-6\",1,\"attn could not start the agent: the chat is closing\",false]",
+      "[\"compaction\",\"chat\",\"input-9\",1,\"attn could not start the agent: the chat is closing\",false]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=40",
+      "new table=entry | chat=chat | seq=11 | id=u/input-5 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-5 | data.text=go on | changed=40",
+      "new table=entry | chat=chat | seq=12 | id=end/input-5 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=40",
+      "new table=entry | chat=chat | seq=13 | id=u/storm-1 | kind=attn | data.at=<time> | data.from.kind=attn | data.from.name=attn | data.input=storm-1 | data.text=look at @file.rs and\nsay why | changed=40",
+      "new table=entry | chat=chat | seq=14 | id=end/storm-1 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=40",
+      "new table=entry | chat=chat | seq=15 | id=n/unsent/c/input-6 | kind=notice | data.at=<time> | data.compaction.message=attn could not start the agent: the chat is closing | data.compaction.trigger=request | data.event=compaction_failed | data.text= | changed=40",
+      "new table=entry | chat=chat | seq=16 | id=u/input-7 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-7 | data.text=go on | changed=40",
+      "new table=entry | chat=chat | seq=17 | id=end/input-7 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=40",
+      "new table=entry | chat=chat | seq=18 | id=u/input-8 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-8 | data.text=go on | changed=40",
+      "new table=entry | chat=chat | seq=19 | id=end/input-8 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=40",
+      "new table=entry | chat=chat | seq=20 | id=n/unsent/c/input-9 | kind=notice | data.at=<time> | data.compaction.message=attn could not start the agent: the chat is closing | data.compaction.trigger=request | data.event=compaction_failed | data.text= | changed=40",
+      "new table=entry | chat=chat | seq=21 | id=u/input-10 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-10 | data.text=go on | changed=40",
+      "new table=entry | chat=chat | seq=22 | id=end/input-10 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=40",
+      "new table=entry | chat=chat | seq=23 | id=u/input-11 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-11 | data.text=go on | changed=40",
+      "new table=entry | chat=chat | seq=24 | id=end/input-11 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=40",
+      "new table=entry | chat=chat | seq=25 | id=u/storm-2 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=storm-2 | data.text=/no-such-command now | changed=40",
+      "new table=entry | chat=chat | seq=26 | id=end/storm-2 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=40",
+      "input chat input-10: state=unsent",
+      "input chat input-11: state=unsent",
+      "input chat input-5: state=unsent",
+      "input chat input-6: state=unsent",
+      "input chat input-7: state=unsent",
+      "input chat input-8: state=unsent",
+      "input chat input-9: state=unsent",
+      "input chat storm-1: state=unsent",
+      "new table=input | chat=chat | id=storm-2 | seq=13 | author_id=ada | author_name=Ada | text=/no-such-command now | turn=steer | state=unsent | ring_settled=1"
+    ],
+    "at": [
+      40,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\"}",
+    "gives": "[[{\"access\":\"unknown\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"openai/gpt-6.1-terra\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"},{\"access\":\"unknown\",\"description\":\"\",\"detail\":\"\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"anthropic/claude-opus-5-6\",\"harness\":\"attnx\",\"id\":\"anthropic/claude-opus-5-6\",\"name\":\"Claude Opus 5.6\",\"one_shot\":\"unsupported\",\"provider\":\"anthropic\",\"tier_source\":\"\"}],\"The models attnx knows, with those of your ChatGPT account when you are signed in. Which of them an API key may use, its provider says when a chat asks one.\"]",
+    "said": [
+      "[\"run\",\"models\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      40,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"health\"}",
+    "gives": "[1,true,\"<root>/bin/agent\",\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key; Anthropic needs an API key in attnx.anthropic_key\"]",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      40,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=41 | desired.permission_mode=accept_edits | desired_gen=3",
+      "new table=entry | chat=chat | seq=27 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=41"
+    ],
+    "at": [
+      41,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-12\",\"text\":\"go on\",\"turn\":\"steer\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,7,43,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=43",
+      "new table=entry | chat=chat | seq=28 | id=u/input-12 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-12 | data.text=go on | changed=43",
+      "new table=entry | chat=chat | seq=29 | id=end/input-12 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=43",
+      "new table=input | chat=chat | id=input-12 | seq=14 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=unsent | ring_settled=1"
+    ],
+    "at": [
+      43,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-13\",\"text\":\"go on\",\"turn\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,7,45,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=45",
+      "new table=entry | chat=chat | seq=30 | id=u/input-13 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-13 | data.text=go on | changed=45",
+      "new table=entry | chat=chat | seq=31 | id=end/input-13 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=45",
+      "new table=input | chat=chat | id=input-13 | seq=15 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=unsent | ring_settled=1"
+    ],
+    "at": [
+      45,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"storm-3\",\"shown\":\"what the person sees\",\"text\":\"look at @file.rs and\\nsay why\",\"turn\":\"\",\"voice\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,7,47,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=47",
+      "new table=entry | chat=chat | seq=32 | id=u/storm-3 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=storm-3 | data.shown=what the person sees | data.text=look at @file.rs and\nsay why | changed=47",
+      "new table=entry | chat=chat | seq=33 | id=end/storm-3 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=47",
+      "new table=input | chat=chat | id=storm-3 | seq=16 | author_id=ada | author_name=Ada | text=look at @file.rs and\nsay why | turn=steer | state=unsent | ring_settled=1 | shown=what the person sees"
+    ],
+    "at": [
+      47,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-14\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,7,49,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=49",
+      "new table=entry | chat=chat | seq=34 | id=u/input-14 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-14 | data.text=go on | changed=49",
+      "new table=entry | chat=chat | seq=35 | id=end/input-14 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=49",
+      "new table=input | chat=chat | id=input-14 | seq=17 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=unsent | ring_settled=1"
+    ],
+    "at": [
+      49,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"timeline\"}",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"harness\":\"attnx\",\"id\":\"end/input-1\",\"message\":\"attnx ended with 137\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":4,\"event\":\"compaction_failed\",\"id\":\"n/unsent/c/input-2\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":5,\"id\":\"u/input-3\",\"text\":\"go on\"},{\"_tag\":\"call\",\"entry\":6,\"id\":\"c/<agent2>/2/call0\",\"kind\":\"other\",\"ms\":<took>,\"name\":\"mcp__attn__attn_do\",\"output\":{\"text\":\"it ran\"},\"server\":\"attn\",\"status\":\"done\",\"summary\":\"attn_do\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":7,\"harness\":\"attnx\",\"id\":\"end/<agent2>/4\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"card\",\"at\":<time>,\"entry\":8,\"id\":\"card/card-2\",\"module\":\"notes\",\"screen\":\"row\",\"subject\":{\"n\":0},\"text\":\"Card 0\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":9,\"event\":\"info\",\"id\":\"problem/<agent3>/attn\",\"text\":\"attnx has a problem with the MCP server attn: it timed out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":10,\"event\":\"interrupted\",\"id\":\"stop/stop-4\",\"requestId\":\"stop-4\",\"text\":\"Ada interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":11,\"id\":\"u/input-5\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":12,\"harness\":\"attnx\",\"id\":\"end/input-5\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"attn\",\"at\":<time>,\"entry\":13,\"from\":{\"kind\":\"attn\",\"name\":\"attn\"},\"id\":\"u/storm-1\",\"text\":\"look at @file.rs and\\nsay why\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":14,\"harness\":\"attnx\",\"id\":\"end/storm-1\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":15,\"event\":\"compaction_failed\",\"id\":\"n/unsent/c/input-6\",\"text\":\"Compaction failed: attn could not start the agent: the chat is closing\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":16,\"id\":\"u/input-7\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":17,\"harness\":\"attnx\",\"id\":\"end/input-7\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":18,\"id\":\"u/input-8\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":19,\"harness\":\"attnx\",\"id\":\"end/input-8\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":20,\"event\":\"compaction_failed\",\"id\":\"n/unsent/c/input-9\",\"text\":\"Compaction failed: attn could not start the agent: the chat is closing\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":21,\"id\":\"u/input-10\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":22,\"harness\":\"attnx\",\"id\":\"end/input-10\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":23,\"id\":\"u/input-11\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":24,\"harness\":\"attnx\",\"id\":\"end/input-11\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":25,\"id\":\"u/storm-2\",\"text\":\"/no-such-command now\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":26,\"harness\":\"attnx\",\"id\":\"end/storm-2\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":27,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":28,\"id\":\"u/input-12\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":29,\"harness\":\"attnx\",\"id\":\"end/input-12\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":30,\"id\":\"u/input-13\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":31,\"harness\":\"attnx\",\"id\":\"end/input-13\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":32,\"id\":\"u/storm-3\",\"text\":\"what the person sees\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":33,\"harness\":\"attnx\",\"id\":\"end/storm-3\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":34,\"id\":\"u/input-14\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":35,\"harness\":\"attnx\",\"id\":\"end/input-14\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"}],\"state\":{\"model\":{\"effort\":\"low\",\"harness\":\"attnx\",\"model\":\"openai/gpt-6.2-codex\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"yolo\"]},\"status\":\"idle\",\"tokens\":3370}}}],true]",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      49,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"check\"}",
+    "gives": "[false,\"a chat's log goes when the chat closes\",false,false]",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      49,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"window\"}",
+    "gives": "[\"ready\",null,\"\",true]",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      49,
+      526
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:3:0\",\"do\":\"activity\",\"kind\":\"head\"}",
+    "gives": "{\"available\":true,\"head\":\"c1:35:1\"}",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      49,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"compact\",\"input\":\"input-15\",\"text\":\"go on\",\"turn\":\"steer\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"turn\",\"chat\",true,7,51,false,false,false,\"\",null,0,null,false]",
+      "[\"compaction\",\"chat\",\"input-15\",1,\"attn could not start the agent: the chat is closing\",false]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=51",
+      "new table=entry | chat=chat | seq=36 | id=n/unsent/c/input-15 | kind=notice | data.at=<time> | data.compaction.message=attn could not start the agent: the chat is closing | data.compaction.trigger=request | data.event=compaction_failed | data.text= | changed=51",
+      "new table=input | chat=chat | id=input-15 | seq=18 | author_id=attn | author_name=attn | text= | turn=queue | state=unsent | compact=request | ring_settled=1"
+    ],
+    "at": [
+      51,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-16\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,7,53,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=53",
+      "new table=entry | chat=chat | seq=37 | id=u/input-16 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-16 | data.text=go on | changed=53",
+      "new table=entry | chat=chat | seq=38 | id=end/input-16 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=53",
+      "new table=input | chat=chat | id=input-16 | seq=19 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=unsent | ring_settled=1"
+    ],
+    "at": [
+      53,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-17\",\"text\":\"go on\",\"turn\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,7,55,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=55",
+      "new table=entry | chat=chat | seq=39 | id=u/input-17 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-17 | data.text=go on | changed=55",
+      "new table=entry | chat=chat | seq=40 | id=end/input-17 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=55",
+      "new table=input | chat=chat | id=input-17 | seq=20 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=unsent | ring_settled=1"
+    ],
+    "at": [
+      55,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"leave\",\"to\":{\"effort\":\"\",\"harness\":\"agy\",\"model\":\"opus\"}}",
+    "err": "the chat is closing",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=56 | leaving_for.harness=agy | leaving_for.model=opus | desired.harness=agy | desired.model=opus | desired_gen=4 | desired.effort= | desired.tools_hash=",
+      "new table=entry | chat=chat | seq=41 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.harness=agy | data.model.id=opus | data.text=Ada switched from attnx · openai/gpt-6.2-codex · low to agy · opus | changed=56"
+    ],
+    "at": [
+      56,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"mode\",\"mode\":\"no-such-mode\"}",
+    "err": "attnx has no : pick Accept edits or YOLO",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      56,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"continue\"}",
+    "err": "the chat is closing",
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.2-codex\",\"3000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,7,58,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "rows": [
+      "chat chat: position=58",
+      "new table=entry | chat=chat | seq=42 | id=continue/end/input-17 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=continued | data.text= | changed=57",
+      "new table=entry | chat=chat | seq=43 | id=u/continue/end/input-17 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=continue/end/input-17 | data.text=go on | changed=58",
+      "new table=entry | chat=chat | seq=44 | id=end/continue/end/input-17 | kind=end | data.at=<time> | data.harness=attnx | data.message=the chat is closing | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=58",
+      "new table=input | chat=chat | id=continue/end/input-17 | seq=21 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=unsent | ring_settled=1"
+    ],
+    "at": [
+      58,
+      526
+    ]
+  },
+  {
+    "did": "put {\"tools\":false}",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      58,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"sync\"}",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      58,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"rows\"}",
+    "gives": "{\"before\":3,\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"entry\":4,\"event\":\"compaction_failed\",\"id\":\"n/unsent/c/input-2\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":5,\"id\":\"u/input-3\",\"text\":\"go on\"},{\"_tag\":\"call\",\"entry\":6,\"id\":\"c/<agent2>/2/call0\",\"kind\":\"other\",\"ms\":<took>,\"name\":\"mcp__attn__attn_do\",\"output\":{\"text\":\"it ran\"},\"server\":\"attn\",\"status\":\"done\",\"summary\":\"attn_do\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":7,\"harness\":\"attnx\",\"id\":\"end/<agent2>/4\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"card\",\"at\":<time>,\"entry\":8,\"id\":\"card/card-2\",\"module\":\"notes\",\"screen\":\"row\",\"subject\":{\"n\":0},\"text\":\"Card 0\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":9,\"event\":\"info\",\"id\":\"problem/<agent3>/attn\",\"text\":\"attnx has a problem with the MCP server attn: it timed out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":10,\"event\":\"interrupted\",\"id\":\"stop/stop-4\",\"requestId\":\"stop-4\",\"text\":\"Ada interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":11,\"id\":\"u/input-5\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":12,\"harness\":\"attnx\",\"id\":\"end/input-5\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"attn\",\"at\":<time>,\"entry\":13,\"from\":{\"kind\":\"attn\",\"name\":\"attn\"},\"id\":\"u/storm-1\",\"text\":\"look at @file.rs and\\nsay why\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":14,\"harness\":\"attnx\",\"id\":\"end/storm-1\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":15,\"event\":\"compaction_failed\",\"id\":\"n/unsent/c/input-6\",\"text\":\"Compaction failed: attn could not start the agent: the chat is closing\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":16,\"id\":\"u/input-7\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":17,\"harness\":\"attnx\",\"id\":\"end/input-7\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":18,\"id\":\"u/input-8\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":19,\"harness\":\"attnx\",\"id\":\"end/input-8\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":20,\"event\":\"compaction_failed\",\"id\":\"n/unsent/c/input-9\",\"text\":\"Compaction failed: attn could not start the agent: the chat is closing\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":21,\"id\":\"u/input-10\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":22,\"harness\":\"attnx\",\"id\":\"end/input-10\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":23,\"id\":\"u/input-11\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":24,\"harness\":\"attnx\",\"id\":\"end/input-11\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":25,\"id\":\"u/storm-2\",\"text\":\"/no-such-command now\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":26,\"harness\":\"attnx\",\"id\":\"end/storm-2\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":27,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":28,\"id\":\"u/input-12\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":29,\"harness\":\"attnx\",\"id\":\"end/input-12\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":30,\"id\":\"u/input-13\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":31,\"harness\":\"attnx\",\"id\":\"end/input-13\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":32,\"id\":\"u/storm-3\",\"text\":\"what the person sees\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":33,\"harness\":\"attnx\",\"id\":\"end/storm-3\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":34,\"id\":\"u/input-14\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":35,\"harness\":\"attnx\",\"id\":\"end/input-14\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":36,\"event\":\"compaction_failed\",\"id\":\"n/unsent/c/input-15\",\"text\":\"Compaction failed: attn could not start the agent: the chat is closing\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":37,\"id\":\"u/input-16\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":38,\"harness\":\"attnx\",\"id\":\"end/input-16\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":39,\"id\":\"u/input-17\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":40,\"harness\":\"attnx\",\"id\":\"end/input-17\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":41,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched from attnx · openai/gpt-6.2-codex · low to agy · opus\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":42,\"event\":\"continued\",\"id\":\"continue/end/input-17\",\"text\":\"Ada continued\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":43,\"id\":\"u/continue/end/input-17\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":44,\"harness\":\"attnx\",\"id\":\"end/continue/end/input-17\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"}]}",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      58,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"timeline\"}",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"harness\":\"attnx\",\"id\":\"end/input-1\",\"message\":\"attnx ended with 137\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":4,\"event\":\"compaction_failed\",\"id\":\"n/unsent/c/input-2\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":5,\"id\":\"u/input-3\",\"text\":\"go on\"},{\"_tag\":\"call\",\"entry\":6,\"id\":\"c/<agent2>/2/call0\",\"kind\":\"other\",\"ms\":<took>,\"name\":\"mcp__attn__attn_do\",\"output\":{\"text\":\"it ran\"},\"server\":\"attn\",\"status\":\"done\",\"summary\":\"attn_do\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":7,\"harness\":\"attnx\",\"id\":\"end/<agent2>/4\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"card\",\"at\":<time>,\"entry\":8,\"id\":\"card/card-2\",\"module\":\"notes\",\"screen\":\"row\",\"subject\":{\"n\":0},\"text\":\"Card 0\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":9,\"event\":\"info\",\"id\":\"problem/<agent3>/attn\",\"text\":\"attnx has a problem with the MCP server attn: it timed out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":10,\"event\":\"interrupted\",\"id\":\"stop/stop-4\",\"requestId\":\"stop-4\",\"text\":\"Ada interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":11,\"id\":\"u/input-5\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":12,\"harness\":\"attnx\",\"id\":\"end/input-5\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"attn\",\"at\":<time>,\"entry\":13,\"from\":{\"kind\":\"attn\",\"name\":\"attn\"},\"id\":\"u/storm-1\",\"text\":\"look at @file.rs and\\nsay why\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":14,\"harness\":\"attnx\",\"id\":\"end/storm-1\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":15,\"event\":\"compaction_failed\",\"id\":\"n/unsent/c/input-6\",\"text\":\"Compaction failed: attn could not start the agent: the chat is closing\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":16,\"id\":\"u/input-7\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":17,\"harness\":\"attnx\",\"id\":\"end/input-7\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":18,\"id\":\"u/input-8\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":19,\"harness\":\"attnx\",\"id\":\"end/input-8\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":20,\"event\":\"compaction_failed\",\"id\":\"n/unsent/c/input-9\",\"text\":\"Compaction failed: attn could not start the agent: the chat is closing\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":21,\"id\":\"u/input-10\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":22,\"harness\":\"attnx\",\"id\":\"end/input-10\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":23,\"id\":\"u/input-11\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":24,\"harness\":\"attnx\",\"id\":\"end/input-11\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":25,\"id\":\"u/storm-2\",\"text\":\"/no-such-command now\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":26,\"harness\":\"attnx\",\"id\":\"end/storm-2\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":27,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":28,\"id\":\"u/input-12\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":29,\"harness\":\"attnx\",\"id\":\"end/input-12\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":30,\"id\":\"u/input-13\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":31,\"harness\":\"attnx\",\"id\":\"end/input-13\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":32,\"id\":\"u/storm-3\",\"text\":\"what the person sees\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":33,\"harness\":\"attnx\",\"id\":\"end/storm-3\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":34,\"id\":\"u/input-14\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":35,\"harness\":\"attnx\",\"id\":\"end/input-14\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":36,\"event\":\"compaction_failed\",\"id\":\"n/unsent/c/input-15\",\"text\":\"Compaction failed: attn could not start the agent: the chat is closing\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":37,\"id\":\"u/input-16\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":38,\"harness\":\"attnx\",\"id\":\"end/input-16\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":39,\"id\":\"u/input-17\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":40,\"harness\":\"attnx\",\"id\":\"end/input-17\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":41,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched from attnx · openai/gpt-6.2-codex · low to agy · opus\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":42,\"event\":\"continued\",\"id\":\"continue/end/input-17\",\"text\":\"Ada continued\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":43,\"id\":\"u/continue/end/input-17\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":44,\"harness\":\"attnx\",\"id\":\"end/continue/end/input-17\",\"message\":\"the chat is closing\",\"notStarted\":true,\"outcome\":\"failed\"}],\"state\":{\"model\":{\"harness\":\"agy\",\"model\":\"opus\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"status\":\"idle\",\"tokens\":3370}}}],true]",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      58,
+      526
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"limit\":50}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:44:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:43:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:40:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:39:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:38:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:37:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:36:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:35:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:34:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:33:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:32:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"look at @file.rs and\\nsay why\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:31:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:30:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:29:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:28:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:26:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:25:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"/no-such-command now\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:24:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:23:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:22:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:21:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:20:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:19:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:18:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:17:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:16:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:15:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:14:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:13:1\",\"kind\":\"attn\",\"role\":\"attn\",\"text\":\"look at @file.rs and\\nsay why\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:12:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: the chat is closing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:11:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:8:1\",\"kind\":\"card\",\"text\":\"Card 0\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:7:1\",\"kind\":\"error\",\"text\":\"It ended as signedOut.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:6:2\",\"kind\":\"tool_result\",\"text\":\"it ran\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent2>/2/call0\",\"tool_name\":\"mcp__attn__attn_do\"},{\"cursor\":\"c1:6:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"script\\\":\\\"1\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent2>/2/call0\",\"tool_name\":\"mcp__attn__attn_do\"},{\"cursor\":\"c1:5:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:4:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:2:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:44:1\"}",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      58,
+      526
+    ]
+  },
+  {
+    "did": "nothing more",
+    "timers": [
+      "chat-retry 1s"
+    ],
+    "at": [
+      58,
+      526
+    ]
+  }
+]

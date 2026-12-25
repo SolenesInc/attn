@@ -502,6 +502,11 @@ impl Definition {
         taken.copied().unwrap_or(modes[0])
     }
 
+    /// Whether `extra_env` gives anything, which may depend on the settings.
+    pub fn sets_env(&self) -> bool {
+        self.env.is_some()
+    }
+
     pub fn extra_env(&self, settings: Option<SettingOf>, attn: Option<&AgentTools>) -> Vec<String> {
         self.env.map(|env| env(settings, attn)).unwrap_or_default()
     }

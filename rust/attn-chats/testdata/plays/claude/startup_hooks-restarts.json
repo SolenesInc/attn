@@ -1,0 +1,1002 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=claude"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
+    "read": [
+      "start [\"--output-format\",\"stream-json\",\"--verbose\",\"--input-format\",\"stream-json\",\"--permission-prompt-tool=stdio\",\"--allowedTools=mcp__attn__attn_record,mcp__attn__skill,mcp__attn__ask,mcp__attn__tell\",\"--disallowedTools=AskUserQuestion\",\"--permission-mode=bypassPermissions\",\"--allow-dangerously-skip-permissions\",\"--include-partial-messages\",\"--await-initialize\",\"--settings\",\"{\\\"idleCompaction\\\":false,\\\"hooks\\\":{\\\"SubagentStart\\\":[{\\\"matcher\\\":\\\"^(?!fork$)\\\",\\\"hooks\\\":[{\\\"type\\\":\\\"command\\\",\\\"command\\\":\\\"printf\\\",\\\"args\\\":[\\\"%s\\\",\\\"{\\\\\\\"hookSpecificOutput\\\\\\\":{\\\\\\\"additionalContext\\\\\\\":\\\\\\\"Use them.\\\\\\\",\\\\\\\"hookEventName\\\\\\\":\\\\\\\"SubagentStart\\\\\\\"}}\\\"]}]}]}}\"] in \"<root>/work\" with ATTN_AGENT=claude ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn BUN_ENABLE_CRASH_REPORTING=0 CLAUDE_AGENT_SDK_VERSION=0.3.356 CLAUDE_CODE_ARTIFACT=0 CLAUDE_CODE_ENTRYPOINT=attn CLAUDE_CODE_SDK_READS_SESSION_STATE=1 CLAUDE_CODE_SDK_READS_STARTUP_MARKS=1 HOME=<root>/home NoDefaultCurrentDirectoryInExePath=1 PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"request_id\":\"<request1>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"appendSystemPrompt\":\"You run inside attn.\\ntools: true\\nUse them.\",\"systemPromptSnapshot\":false,\"mcpServers\":{\"attn\":{\"headers\":{\"Authorization\":\"Bearer ${ATTN_AGENT_CREDENTIAL}\"},\"type\":\"http\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\"}},\"title\":\"attn chat\"}}"
+    ],
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=395 | out_seq=1 | journal_state.core.begun=true | journal_state.core.calls=[{\"id\":\"<request1>\",\"ref\":\"initialize\"}] | journal_state.core.control.holds=true | journal_state.core.control.request.appendSystemPrompt=You run inside attn.\ntools: true\nUse them. | journal_state.core.control.request.mcpServers.attn.headers.Authorization=Bearer ${ATTN_AGENT_CREDENTIAL} | journal_state.core.control.request.mcpServers.attn.type=http | journal_state.core.control.request.mcpServers.attn.url=http://127.0.0.1:1/mcp/attn?map=launch | journal_state.core.control.request.subtype=initialize | journal_state.core.control.request.systemPromptSnapshot=false | journal_state.core.control.request.title=attn chat | journal_state.core.interrupt.start=<time> | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.mcp.sent_servers=true | journal_state.core.minted=1 | journal_state.core.rev=1 | journal_state.core.schema=1 | journal_state.core.<time> | journal_state.core.startup=true | journal_state.core.waits_for_idle=true | journal_state.schema=1 | desired.harness=claude | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=bypassPermissions | applied.desired_gen=1 | applied.harness=claude | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
+    ],
+    "at": [
+      5,
+      395
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      5,
+      395
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"ConfigChange\",\"hook_id\":\"<uuid1>\",\"hook_name\":\"ConfigChange:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uui",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=6 | journal_offset=658"
+    ],
+    "at": [
+      6,
+      658
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      6,
+      658
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"CwdChanged\",\"hook_id\":\"<uuid4>\",\"hook_name\":\"CwdChanged:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid3>\"",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=7 | journal_offset=917"
+    ],
+    "at": [
+      7,
+      917
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      7,
+      917
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"DirectoryAdded\",\"hook_id\":\"<uuid5>\",\"hook_name\":\"DirectoryAdded:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=8 | journal_offset=1184"
+    ],
+    "at": [
+      8,
+      1184
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      8,
+      1184
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"Elicitation\",\"hook_id\":\"<uuid6>\",\"hook_name\":\"Elicitation:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid3",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=9 | journal_offset=1445"
+    ],
+    "at": [
+      9,
+      1445
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      9,
+      1445
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"ElicitationResult\",\"hook_id\":\"<uuid7>\",\"hook_name\":\"ElicitationResult:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"u",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=10 | journal_offset=1718"
+    ],
+    "at": [
+      10,
+      1718
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      10,
+      1718
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"FileChanged\",\"hook_id\":\"<uuid8>\",\"hook_name\":\"FileChanged:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid3",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=11 | journal_offset=1979"
+    ],
+    "at": [
+      11,
+      1979
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      11,
+      1979
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"InstructionsLoaded\",\"hook_id\":\"<uuid9>\",\"hook_name\":\"InstructionsLoaded:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=12 | journal_offset=2254"
+    ],
+    "at": [
+      12,
+      2254
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      12,
+      2254
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"Interrupt\",\"hook_id\":\"<uuid10>\",\"hook_name\":\"Interrupt:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid3>\"}",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=13 | journal_offset=2511"
+    ],
+    "at": [
+      13,
+      2511
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      13,
+      2511
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"MessageDisplay\",\"hook_id\":\"<uuid11>\",\"hook_name\":\"MessageDisplay:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=14 | journal_offset=2778"
+    ],
+    "at": [
+      14,
+      2778
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      14,
+      2778
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"Notification\",\"hook_id\":\"<uuid12>\",\"hook_name\":\"Notification:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uu",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=15 | journal_offset=3041"
+    ],
+    "at": [
+      15,
+      3041
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      15,
+      3041
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"PermissionDenied\",\"hook_id\":\"<uuid13>\",\"hook_name\":\"PermissionDenied:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uu",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=16 | journal_offset=3312"
+    ],
+    "at": [
+      16,
+      3312
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      16,
+      3312
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"PermissionRequest\",\"hook_id\":\"<uuid14>\",\"hook_name\":\"PermissionRequest:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=17 | journal_offset=3585"
+    ],
+    "at": [
+      17,
+      3585
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      17,
+      3585
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"PostCompact\",\"hook_id\":\"<uuid15>\",\"hook_name\":\"PostCompact:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=18 | journal_offset=3846"
+    ],
+    "at": [
+      18,
+      3846
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      18,
+      3846
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"PostModelSwitch\",\"hook_id\":\"<uuid16>\",\"hook_name\":\"PostModelSwitch:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=19 | journal_offset=4115"
+    ],
+    "at": [
+      19,
+      4115
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      19,
+      4115
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"PostToolBatch\",\"hook_id\":\"<uuid17>\",\"hook_name\":\"PostToolBatch:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=20 | journal_offset=4380"
+    ],
+    "at": [
+      20,
+      4380
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      20,
+      4380
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"PostToolUse\",\"hook_id\":\"<uuid18>\",\"hook_name\":\"PostToolUse:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=21 | journal_offset=4641"
+    ],
+    "at": [
+      21,
+      4641
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      21,
+      4641
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"PostToolUseFailure\",\"hook_id\":\"<uuid19>\",\"hook_name\":\"PostToolUseFailure:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\"",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=22 | journal_offset=4916"
+    ],
+    "at": [
+      22,
+      4916
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      22,
+      4916
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"PreCompact\",\"hook_id\":\"<uuid20>\",\"hook_name\":\"PreCompact:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid3>",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=23 | journal_offset=5175"
+    ],
+    "at": [
+      23,
+      5175
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      23,
+      5175
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"PreModelSwitch\",\"hook_id\":\"<uuid21>\",\"hook_name\":\"PreModelSwitch:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=24 | journal_offset=5442"
+    ],
+    "at": [
+      24,
+      5442
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      24,
+      5442
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"PreSkillShellCommand\",\"hook_id\":\"<uuid22>\",\"hook_name\":\"PreSkillShellCommand:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"sys",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=25 | journal_offset=5721"
+    ],
+    "at": [
+      25,
+      5721
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      25,
+      5721
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"PreToolUse\",\"hook_id\":\"<uuid23>\",\"hook_name\":\"PreToolUse:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid3>",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=26 | journal_offset=5980"
+    ],
+    "at": [
+      26,
+      5980
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      26,
+      5980
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"SessionEnd\",\"hook_id\":\"<uuid24>\",\"hook_name\":\"SessionEnd:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid3>",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=27 | journal_offset=6239"
+    ],
+    "at": [
+      27,
+      6239
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      27,
+      6239
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"SessionStart\",\"hook_id\":\"<uuid25>\",\"hook_name\":\"SessionStart:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uu",
+    "rows": [
+      "chat chat: position=28 | journal_offset=6502 | journal_state.core.lifecycle.startup.hooks=[\"<uuid25>\"] | journal_state.core.lifecycle.startup.left=<took> | journal_state.core.rev=2 | journal_state.core.lifecycle.startup.due="
+    ],
+    "at": [
+      28,
+      6502
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      28,
+      6502
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"Setup\",\"hook_id\":\"<uuid26>\",\"hook_name\":\"Setup:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid3>\"}",
+    "rows": [
+      "chat chat: position=29 | journal_offset=6751 | journal_state.core.lifecycle.startup.hooks=[\"<uuid25>\",\"<uuid26>\"] | journal_state.core.rev=3"
+    ],
+    "at": [
+      29,
+      6751
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      29,
+      6751
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"Stop\",\"hook_id\":\"<uuid27>\",\"hook_name\":\"Stop:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid3>\"}",
+    "rows": [
+      "chat chat: position=30 | journal_offset=6998"
+    ],
+    "at": [
+      30,
+      6998
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      30,
+      6998
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"StopFailure\",\"hook_id\":\"<uuid28>\",\"hook_name\":\"StopFailure:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid",
+    "rows": [
+      "chat chat: position=31 | journal_offset=7259"
+    ],
+    "at": [
+      31,
+      7259
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      31,
+      7259
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"SubagentStart\",\"hook_id\":\"<uuid29>\",\"hook_name\":\"SubagentStart:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<",
+    "rows": [
+      "chat chat: position=32 | journal_offset=7524"
+    ],
+    "at": [
+      32,
+      7524
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      32,
+      7524
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"SubagentStop\",\"hook_id\":\"<uuid30>\",\"hook_name\":\"SubagentStop:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uu",
+    "rows": [
+      "chat chat: position=33 | journal_offset=7787"
+    ],
+    "at": [
+      33,
+      7787
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      33,
+      7787
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"TaskCompleted\",\"hook_id\":\"<uuid31>\",\"hook_name\":\"TaskCompleted:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<",
+    "rows": [
+      "chat chat: position=34 | journal_offset=8052"
+    ],
+    "at": [
+      34,
+      8052
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      34,
+      8052
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"TaskCreated\",\"hook_id\":\"<uuid32>\",\"hook_name\":\"TaskCreated:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid",
+    "rows": [
+      "chat chat: position=35 | journal_offset=8313"
+    ],
+    "at": [
+      35,
+      8313
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      35,
+      8313
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"TeammateIdle\",\"hook_id\":\"<uuid33>\",\"hook_name\":\"TeammateIdle:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uu",
+    "rows": [
+      "chat chat: position=36 | journal_offset=8576"
+    ],
+    "at": [
+      36,
+      8576
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      36,
+      8576
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"UserPromptExpansion\",\"hook_id\":\"<uuid34>\",\"hook_name\":\"UserPromptExpansion:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"syste",
+    "rows": [
+      "chat chat: position=37 | journal_offset=8853"
+    ],
+    "at": [
+      37,
+      8853
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      37,
+      8853
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"UserPromptSubmit\",\"hook_id\":\"<uuid35>\",\"hook_name\":\"UserPromptSubmit:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uu",
+    "rows": [
+      "chat chat: position=38 | journal_offset=9124"
+    ],
+    "at": [
+      38,
+      9124
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      38,
+      9124
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"WorktreeCreate\",\"hook_id\":\"<uuid36>\",\"hook_name\":\"WorktreeCreate:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":",
+    "rows": [
+      "chat chat: position=39 | journal_offset=9391"
+    ],
+    "at": [
+      39,
+      9391
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      39,
+      9391
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"WorktreeRemove\",\"hook_id\":\"<uuid37>\",\"hook_name\":\"WorktreeRemove:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":",
+    "rows": [
+      "chat chat: position=40 | journal_offset=9658"
+    ],
+    "at": [
+      40,
+      9658
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      40,
+      9658
+    ]
+  },
+  {
+    "did": "write {\"hook_event\":\"Setup\",\"hook_id\":\"<uuid26>\",\"hook_name\":\"Setup:x\",\"session_id\":\"<uuid2>\",\"subtype\":\"hook_started\",\"type\":\"system\",\"uuid\":\"<uuid3>\"}",
+    "rows": [
+      "chat chat: position=41 | journal_offset=9907"
+    ],
+    "at": [
+      41,
+      9907
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      41,
+      9907
+    ]
+  },
+  {
+    "did": "{\"do\":\"rows\"}",
+    "gives": "{}",
+    "at": [
+      41,
+      9907
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      41,
+      9907
+    ]
+  },
+  {
+    "did": "exit 0 ",
+    "read": [
+      "ended"
+    ],
+    "rows": [
+      "chat chat: position=42 | journal_offset=9925 | journal_state.core.ended=true | journal_state.core.rev=4 | journal_ended=<host>/<agent1> | journal_state.core.calls="
+    ],
+    "at": [
+      42,
+      9925
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      42,
+      9925
+    ]
+  },
+  {
+    "did": "{\"do\":\"timeline\"}",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"state\":{\"model\":{\"harness\":\"claude\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
+    "at": [
+      42,
+      9925
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      42,
+      9925
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"limit\":50}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"NextCursor\":\"\"}",
+    "at": [
+      42,
+      9925
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      42,
+      9925
+    ]
+  },
+  {
+    "did": "{\"do\":\"lastReply\",\"limit\":4000}",
+    "gives": "\"\"",
+    "at": [
+      42,
+      9925
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      42,
+      9925
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      42,
+      9925
+    ]
+  }
+]

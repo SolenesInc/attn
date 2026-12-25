@@ -1,0 +1,427 @@
+//! Chats with a stand-in for the agent program, compared with the values that the Go daemon printed for the same plays.
+//!
+//! ATTN_PLAY_GO names the Go daemon, built from internal/harness/internal/rustvalues/chatdaemon. With it set, a test
+//! prints new values instead of comparing. With ATTN_PLAY_CONTROL naming it, Go is compared with its own values, which
+//! tells what differs from one run to the next.
+
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+
+mod play;
+
+use std::path::{Path, PathBuf};
+
+use play::storm::Storm;
+use play::{Stage, Step, accounts, attnx, daemon, program, recorded, stops};
+
+#[tokio::test(flavor = "multi_thread")]
+async fn daemon() {
+    if let Ok(config) = std::env::var("ATTN_PLAY") {
+        daemon::run(&config).await;
+    }
+}
+
+#[test]
+fn program() {
+    if let Ok(root) = std::env::var("ATTN_PLAY_PROGRAM") {
+        program::run(&root);
+    }
+}
+
+fn values(name: &str) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/plays");
+    dir.join(format!("{name}.json"))
+}
+
+fn stage(harness: &str, values: &Path) -> Stage {
+    if let Ok(go) = std::env::var("ATTN_PLAY_GO") {
+        return Stage::new(harness, Some(go), None);
+    }
+    let wants = std::fs::read_to_string(values).unwrap();
+    let wants = Some(serde_json::from_str(&wants).unwrap());
+    Stage::new(harness, std::env::var("ATTN_PLAY_CONTROL").ok(), wants)
+}
+
+/// What Go did otherwise. When Go took the steps, they become the values.
+async fn differences(stage: Stage, values: &Path) -> Option<String> {
+    compared(stage.end().await, values)
+}
+
+/// Plays until each id is as long as in nearly every play, and compares what happened with Go.
+async fn agrees(harness: &str, name: &str, play: impl AsyncFn(&mut Stage)) {
+    let values = values(name);
+    loop {
+        let mut stage = stage(harness, &values);
+        play(&mut stage).await;
+        if stage.has_short_id {
+            stage.end().await;
+            continue;
+        }
+        if let Some(differences) = differences(stage, &values).await {
+            panic!("{differences}");
+        }
+        return;
+    }
+}
+
+/// The interrupt of a person and the loop of the chat report at once, so in that step the reports keep their order only
+/// within each kind.
+fn is_same(got: &Step, want: &Step) -> bool {
+    if !got.did.contains("\"interrupt\"") {
+        return got == want;
+    }
+    let by_kind = |step: &Step| {
+        let mut step = step.clone();
+        step.said
+            .sort_by_key(|said| said.split(',').next().unwrap().to_string());
+        step
+    };
+    by_kind(got) == by_kind(want)
+}
+
+fn compared(steps: Vec<Step>, values: &Path) -> Option<String> {
+    if std::env::var("ATTN_PLAY_GO").is_ok() {
+        let text = serde_json::to_string_pretty(&steps).unwrap() + "\n";
+        play::write(values, &text, 0o644);
+        return None;
+    }
+    let wants: Vec<Step> = serde_json::from_str(&std::fs::read_to_string(values).unwrap()).unwrap();
+    let differ: Vec<String> = steps
+        .iter()
+        .zip(&wants)
+        .enumerate()
+        .filter(|(_, (got, want))| !is_same(got, want))
+        .map(|(n, (got, want))| format!("step {n}, {}\n{}", got.did, difference(got, want)))
+        .collect();
+    let count = differ.len() + steps.len().abs_diff(wants.len());
+    let first = differ.iter().take(3).cloned().collect::<Vec<_>>();
+    let name = values.display();
+    let of = steps.len();
+    (count > 0).then(|| format!("{name}: {count} of {of} steps differ\n{}", first.join("\n")))
+}
+
+/// The lines that only one of them has.
+fn difference(got: &Step, want: &Step) -> String {
+    let lines = |step: &Step| -> Vec<String> {
+        let all = serde_json::to_value(step).unwrap();
+        let mut lines = Vec::new();
+        for (field, value) in all.as_object().unwrap() {
+            let values = match value.as_array() {
+                Some(all) if field != "at" => all.iter().map(ToString::to_string).collect(),
+                _ => vec![value.to_string()],
+            };
+            for value in values {
+                lines.extend(value.split(" | ").map(|part| format!("{field}: {part}")));
+            }
+        }
+        lines
+    };
+    let (got, want) = (lines(got), lines(want));
+    let only = |sign: &str, these: &[String], those: &[String]| {
+        let only = these.iter().filter(|line| !those.contains(line));
+        only.map(|line| format!("  {sign} {line}\n"))
+            .collect::<String>()
+    };
+    let differs = only("Rust", &got, &want) + &only("Go  ", &want, &got);
+    match differs.is_empty() {
+        true => format!("  in another order or number: Rust {got:#?}\nGo {want:#?}"),
+        false => differs,
+    }
+}
+
+struct Play {
+    harness: &'static str,
+    recording: PathBuf,
+    name: String,
+}
+
+impl Play {
+    async fn runs(self, set: impl Fn(&mut Stage)) {
+        agrees(self.harness, &self.name, async |stage| {
+            set(stage);
+            recorded::play(stage, &self.recording, None).await;
+        })
+        .await;
+    }
+}
+
+macro_rules! plays {
+    ($($test:ident $harness:literal $recording:expr;)*) => {$(
+        mod $test {
+            use super::{Play, recorded::*};
+
+            fn play(how: &str) -> Play {
+                let name = concat!($harness, "/", stringify!($test));
+                Play {
+                    harness: $harness,
+                    recording: $recording,
+                    name: format!("{name}{how}"),
+                }
+            }
+
+            #[tokio::test(flavor = "multi_thread")]
+            async fn as_recorded() {
+                play("").runs(|_| {}).await;
+            }
+
+            #[tokio::test(flavor = "multi_thread")]
+            async fn with_a_new_daemon_after_each_step() {
+                play("-restarts").runs(|stage| stage.restarts = true).await;
+            }
+        }
+    )*};
+}
+
+plays! {
+    background_command "claude" claude("background-command");
+    catch_up "claude" claude("catch-up");
+    compaction "claude" claude("compaction");
+    edit "claude" claude("edit");
+    failed_tool "claude" claude("failed-tool");
+    interrupt_during_tool "claude" claude("interrupt-during-tool");
+    lost_session "claude" claude("lost-session");
+    rate_limit "claude" claude("rate-limit");
+    refusal_retry "claude" claude("refusal-retry");
+    resume "claude" claude("resume");
+    signed_out "claude" claude("signed-out");
+    steer "claude" claude("steer");
+    subagent "claude" claude("subagent");
+    text "claude" claude("text");
+    thinking "claude" claude("thinking");
+    tool_call "claude" claude("tool-call");
+    two_runs_one_batch "claude" claude("two-runs-one-batch");
+    agy_session "agy" acp("agy");
+    opencode_session "opencode" acp("opencode");
+    pi_session "pi" acp("pi");
+    codex_session "codex" acp("codex");
+    idle_compaction "claude" claude("idle-compaction");
+    limits "claude" claude("limits");
+    startup_hooks "claude" claude("startup-hooks");
+    task_progress "claude" claude("task-progress");
+    asks "claude" claude("asks");
+    later_build "claude" claude("later-build");
+    codex_work "codex" acp("work");
+    opencode_work "opencode" acp("work");
+    pi_work "pi" acp("work");
+    agy_work "agy" acp("work");
+    switch "opencode" acp("switch");
+}
+
+macro_rules! ends {
+    ($how:ident: $($test:ident $point:literal in $($of:ident $harness:literal $recording:expr),*;)*) => {$(
+        mod $test {
+            use super::{Play, recorded::*};
+
+            $(
+                #[tokio::test(flavor = "multi_thread")]
+                async fn $of() {
+                    let play = Play {
+                        harness: $harness,
+                        recording: $recording,
+                        name: concat!(stringify!($how), "/", $point, "-", stringify!($of)).into(),
+                    };
+                    play.runs(|stage| stage.$how($point)).await;
+                }
+            )*
+        }
+    )*};
+}
+
+ends! {
+    dies_at:
+    dies_before_a_batch_is_kept "chat-batch-committing" in
+        pi "pi" acp("pi"),
+        opencode "opencode" acp("opencode"),
+        codex "codex" acp("codex");
+    dies_after_a_batch_is_kept "chat-batch-committed" in
+        pi "pi" acp("pi"),
+        opencode "opencode" acp("opencode"),
+        codex "codex" acp("codex");
+    dies_before_a_batch_of_claude_is_kept "stream-json-batch-committing" in
+        two_runs "claude" claude("two-runs-one-batch"),
+        interrupted "claude" claude("interrupt-during-tool");
+    dies_after_a_batch_of_claude_is_kept "stream-json-batch-committed" in
+        two_runs "claude" claude("two-runs-one-batch"),
+        interrupted "claude" claude("interrupt-during-tool");
+    dies_after_the_program_got_a_line "chat-line-written" in
+        two_runs "claude" claude("two-runs-one-batch"),
+        interrupted "claude" claude("interrupt-during-tool"),
+        agy "agy" acp("agy"),
+        pi "pi" acp("pi");
+    dies_after_the_end_of_a_run_was_told "chat-run-end-reported" in
+        two_runs "claude" claude("two-runs-one-batch"),
+        agy "agy" acp("agy"),
+        pi "pi" acp("pi");
+    dies_when_the_program_ended "chat-agent-ended" in
+        two_runs "claude" claude("two-runs-one-batch"),
+        interrupted "claude" claude("interrupt-during-tool");
+    dies_when_the_end_of_the_program_was_handled "chat-agent-end-handled" in
+        two_runs "claude" claude("two-runs-one-batch"),
+        interrupted "claude" claude("interrupt-during-tool");
+    dies_with_a_prompt_owed "acp-prompt-owed" in
+        agy "agy" acp("agy"),
+        pi "pi" acp("pi");
+    dies_when_the_chat_shall_go_to_another "chat-switch-leaving" in
+        opencode "opencode" acp("switch");
+    dies_when_no_program_has_the_chat "chat-switch-parked" in
+        opencode "opencode" acp("switch");
+    dies_when_the_other_program_has_the_chat "chat-switch-held" in
+        opencode "opencode" acp("switch");
+}
+
+ends! {
+    stops_at:
+    stops_before_a_batch_is_kept "chat-batch-committing" in
+        agy "agy" acp("agy"),
+        codex "codex" acp("codex"),
+        opencode "opencode" acp("opencode"),
+        pi "pi" acp("pi");
+    stops_after_a_batch_is_kept "chat-batch-committed" in
+        agy "agy" acp("agy");
+    stops_before_a_batch_of_claude_is_kept "stream-json-batch-committing" in
+        interrupted "claude" claude("interrupt-during-tool"),
+        steered "claude" claude("steer"),
+        two_runs "claude" claude("two-runs-one-batch");
+    stops_after_a_batch_of_claude_is_kept "stream-json-batch-committed" in
+        two_runs "claude" claude("two-runs-one-batch");
+    stops_when_the_program_ended "chat-agent-ended" in
+        two_runs "claude" claude("two-runs-one-batch");
+    stops_with_a_prompt_owed "acp-prompt-owed" in
+        pi "pi" acp("pi");
+}
+
+async fn attnx(name: &str, seed: u64, set: impl Fn(&mut Stage)) {
+    agrees("attnx", &format!("attnx/{name}-{seed}"), async |stage| {
+        set(stage);
+        attnx::play(stage, seed, false).await;
+    })
+    .await;
+}
+
+macro_rules! attnx_sessions {
+    ($($test:ident $seed:literal;)*) => {$(
+        mod $test {
+            use super::attnx;
+
+            #[tokio::test(flavor = "multi_thread")]
+            async fn plain() {
+                attnx("plain", $seed, |_| {}).await;
+            }
+
+            #[tokio::test(flavor = "multi_thread")]
+            async fn with_a_new_daemon_after_each_step() {
+                attnx("restarts", $seed, |stage| stage.restarts = true).await;
+            }
+
+            #[tokio::test(flavor = "multi_thread")]
+            async fn dies_before_a_batch_is_kept() {
+                attnx("committing", $seed, |stage| stage.dies_at("chat-batch-committing")).await;
+            }
+
+            #[tokio::test(flavor = "multi_thread")]
+            async fn dies_after_a_batch_is_kept() {
+                attnx("committed", $seed, |stage| stage.dies_at("chat-batch-committed")).await;
+            }
+
+            #[tokio::test(flavor = "multi_thread")]
+            async fn stops_before_a_batch_is_kept() {
+                attnx("stops", $seed, |stage| stage.stops_at("chat-batch-committing")).await;
+            }
+
+            #[tokio::test(flavor = "multi_thread")]
+            async fn dies_when_the_session_is_lost() {
+                attnx("lost", $seed, |stage| stage.dies_at("attnx-session-lost")).await;
+            }
+
+            #[tokio::test(flavor = "multi_thread")]
+            async fn dies_when_the_model_was_noted() {
+                attnx("noted", $seed, |stage| stage.dies_at("attnx-model-noted")).await;
+            }
+        }
+    )*};
+}
+
+attnx_sessions! {
+    attnx_session_1 1;
+    attnx_session_2 2;
+    attnx_session_3 3;
+    attnx_session_4 4;
+}
+
+async fn account(harness: &str, restarts: bool) {
+    let kind = if restarts { "-restarts" } else { "" };
+    agrees(
+        harness,
+        &format!("accounts/{harness}{kind}"),
+        async |stage| {
+            stage.restarts = restarts;
+            accounts::play(stage).await;
+        },
+    )
+    .await;
+}
+
+macro_rules! accounts {
+    ($($harness:ident)*) => {mod accounts_of {$(
+        mod $harness {
+            #[tokio::test(flavor = "multi_thread")]
+            async fn plain() {
+                super::super::account(stringify!($harness), false).await;
+            }
+
+            #[tokio::test(flavor = "multi_thread")]
+            async fn with_a_new_daemon_after_each_step() {
+                super::super::account(stringify!($harness), true).await;
+            }
+        }
+    )*}};
+}
+
+accounts! { claude codex agy opencode pi attnx }
+
+macro_rules! stops_during_a_start {
+    ($($harness:ident)*) => {mod stops_during_a_start_of {$(
+        #[tokio::test(flavor = "multi_thread")]
+        async fn $harness() {
+            let harness = stringify!($harness);
+            super::agrees(harness, &format!("stops/{harness}"), super::stops::play).await;
+        }
+    )*}};
+}
+
+stops_during_a_start! { claude pi attnx }
+
+/// Sessions in which chance picks what the person, the program and the clock do. They reach what no recording does.
+macro_rules! random_sessions {
+    ($($name:ident: $harness:literal $recording:literal $seed:literal;)*) => {$(
+        #[tokio::test(flavor = "multi_thread")]
+        async fn $name() {
+            let values = format!("random/{}", stringify!($name));
+            agrees($harness, &values, async |stage| {
+                if $harness == "attnx" {
+                    return attnx::play(stage, $seed, true).await;
+                }
+                let recording = match $harness {
+                    "claude" => recorded::claude($recording),
+                    _ => recorded::acp($recording),
+                };
+                recorded::play(stage, &recording, Some(Storm::new($seed))).await;
+            })
+            .await;
+        }
+    )*};
+}
+
+random_sessions! {
+    opencode_3039: "opencode" "switch" 3040;
+    claude_3069: "claude" "edit" 3070;
+    claude_3091: "claude" "idle-compaction" 3092;
+    claude_3099: "claude" "subagent" 3100;
+    pi_3117: "pi" "work" 3118;
+    claude_3138: "claude" "interrupt-during-tool" 3139;
+    attnx_336: "attnx" "" 337;
+    attnx_322: "attnx" "" 323;
+    attnx_339: "attnx" "" 340;
+    attnx_301: "attnx" "" 302;
+    attnx_305: "attnx" "" 306;
+    attnx_319: "attnx" "" 320;
+}

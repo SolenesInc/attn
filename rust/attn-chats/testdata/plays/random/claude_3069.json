@@ -1,0 +1,502 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=claude"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
+    "read": [
+      "start [\"--output-format\",\"stream-json\",\"--verbose\",\"--input-format\",\"stream-json\",\"--permission-prompt-tool=stdio\",\"--allowedTools=mcp__attn__attn_record,mcp__attn__skill,mcp__attn__ask,mcp__attn__tell\",\"--disallowedTools=AskUserQuestion\",\"--permission-mode=bypassPermissions\",\"--allow-dangerously-skip-permissions\",\"--include-partial-messages\",\"--await-initialize\",\"--settings\",\"{\\\"idleCompaction\\\":false,\\\"hooks\\\":{\\\"SubagentStart\\\":[{\\\"matcher\\\":\\\"^(?!fork$)\\\",\\\"hooks\\\":[{\\\"type\\\":\\\"command\\\",\\\"command\\\":\\\"printf\\\",\\\"args\\\":[\\\"%s\\\",\\\"{\\\\\\\"hookSpecificOutput\\\\\\\":{\\\\\\\"additionalContext\\\\\\\":\\\\\\\"Use them.\\\\\\\",\\\\\\\"hookEventName\\\\\\\":\\\\\\\"SubagentStart\\\\\\\"}}\\\"]}]}]}}\"] in \"<root>/work\" with ATTN_AGENT=claude ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn BUN_ENABLE_CRASH_REPORTING=0 CLAUDE_AGENT_SDK_VERSION=0.3.356 CLAUDE_CODE_ARTIFACT=0 CLAUDE_CODE_ENTRYPOINT=attn CLAUDE_CODE_SDK_READS_SESSION_STATE=1 CLAUDE_CODE_SDK_READS_STARTUP_MARKS=1 HOME=<root>/home NoDefaultCurrentDirectoryInExePath=1 PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"request_id\":\"<request1>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"appendSystemPrompt\":\"You run inside attn.\\ntools: true\\nUse them.\",\"systemPromptSnapshot\":false,\"mcpServers\":{\"attn\":{\"headers\":{\"Authorization\":\"Bearer ${ATTN_AGENT_CREDENTIAL}\"},\"type\":\"http\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\"}},\"title\":\"attn chat\"}}"
+    ],
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=395 | out_seq=1 | journal_state.core.begun=true | journal_state.core.calls=[{\"id\":\"<request1>\",\"ref\":\"initialize\"}] | journal_state.core.control.holds=true | journal_state.core.control.request.appendSystemPrompt=You run inside attn.\ntools: true\nUse them. | journal_state.core.control.request.mcpServers.attn.headers.Authorization=Bearer ${ATTN_AGENT_CREDENTIAL} | journal_state.core.control.request.mcpServers.attn.type=http | journal_state.core.control.request.mcpServers.attn.url=http://127.0.0.1:1/mcp/attn?map=launch | journal_state.core.control.request.subtype=initialize | journal_state.core.control.request.systemPromptSnapshot=false | journal_state.core.control.request.title=attn chat | journal_state.core.interrupt.start=<time> | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.mcp.sent_servers=true | journal_state.core.minted=1 | journal_state.core.rev=1 | journal_state.core.schema=1 | journal_state.core.<time> | journal_state.core.startup=true | journal_state.core.waits_for_idle=true | journal_state.schema=1 | desired.harness=claude | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=bypassPermissions | applied.desired_gen=1 | applied.harness=claude | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
+    ],
+    "at": [
+      5,
+      395
+    ]
+  },
+  {
+    "did": "write {\"startup_mark\":\"init_after_graceful_shutdown\",\"type\":\"keep_alive\"}\n{\"startup_mark\":\"init_network_configured\",\"type\":\"keep_alive\"}\n{\"startup_mark\":\"preAct",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=6 | journal_offset=2699 | journal_state.core.lifecycle.startup.mark=initialize_handling_started | journal_state.core.lifecycle.startup.mark_at=<time> | journal_state.core.rev=30"
+    ],
+    "at": [
+      6,
+      2699
+    ]
+  },
+  {
+    "did": "{\"do\":\"userActed\"}",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      6,
+      2699
+    ]
+  },
+  {
+    "did": "write {\"session_id\":\"<uuid1>\",\"subtype\":\"session_title_changed\",\"title\":\"attn chat\",\"type\":\"system\",\"uuid\":\"<uuid2>\",\"written_at\":\"<time>\"}",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=7 | journal_offset=2925"
+    ],
+    "at": [
+      7,
+      2925
+    ]
+  },
+  {
+    "did": "write {\"session_id\":\"<uuid1>\",\"subtype\":\"session_title_changed\",\"title\":\"attn chat\",\"type\":\"system\",\"uuid\":\"<uuid2>\",\"written_at\":\"<time>\"}",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=8 | journal_offset=3151"
+    ],
+    "at": [
+      8,
+      3151
+    ]
+  },
+  {
+    "did": "exit 0 it broke\n",
+    "read": [
+      "ended"
+    ],
+    "rows": [
+      "chat chat: position=9 | journal_offset=3169 | journal_state.core.ended=true | journal_state.core.rev=31 | journal_ended=<host>/<agent1> | journal_state.core.calls="
+    ],
+    "at": [
+      9,
+      3169
+    ]
+  },
+  {
+    "did": "{\"do\":\"interrupt\",\"request\":\"storm-stop-5\"}",
+    "at": [
+      9,
+      3169
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-1\",\"text\":\"finish the notes\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "start [\"--output-format\",\"stream-json\",\"--verbose\",\"--input-format\",\"stream-json\",\"--permission-prompt-tool=stdio\",\"--allowedTools=mcp__attn__attn_record,mcp__attn__skill,mcp__attn__ask,mcp__attn__tell\",\"--disallowedTools=AskUserQuestion\",\"--permission-mode=bypassPermissions\",\"--allow-dangerously-skip-permissions\",\"--include-partial-messages\",\"--await-initialize\",\"--settings\",\"{\\\"idleCompaction\\\":false,\\\"hooks\\\":{\\\"SubagentStart\\\":[{\\\"matcher\\\":\\\"^(?!fork$)\\\",\\\"hooks\\\":[{\\\"type\\\":\\\"command\\\",\\\"command\\\":\\\"printf\\\",\\\"args\\\":[\\\"%s\\\",\\\"{\\\\\\\"hookSpecificOutput\\\\\\\":{\\\\\\\"additionalContext\\\\\\\":\\\\\\\"Use them.\\\\\\\",\\\\\\\"hookEventName\\\\\\\":\\\\\\\"SubagentStart\\\\\\\"}}\\\"]}]}]}}\"] in \"<root>/work\" with ATTN_AGENT=claude ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn BUN_ENABLE_CRASH_REPORTING=0 CLAUDE_AGENT_SDK_VERSION=0.3.356 CLAUDE_CODE_ARTIFACT=0 CLAUDE_CODE_ENTRYPOINT=attn CLAUDE_CODE_SDK_READS_SESSION_STATE=1 CLAUDE_CODE_SDK_READS_STARTUP_MARKS=1 HOME=<root>/home NoDefaultCurrentDirectoryInExePath=1 PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"request_id\":\"<request2>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"appendSystemPrompt\":\"You run inside attn.\\ntools: true\\nUse them.\",\"systemPromptSnapshot\":false,\"mcpServers\":{\"attn\":{\"headers\":{\"Authorization\":\"Bearer ${ATTN_AGENT_CREDENTIAL}\"},\"type\":\"http\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\"}},\"title\":\"attn chat\"}}"
+    ],
+    "said": [
+      "[\"turn\",\"chat\",true,1,12,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=13 | journal_host=<host>/<agent2> | journal_offset=395 | out_seq=2 | journal_state.core.calls=[{\"id\":\"<request2>\",\"ref\":\"initialize\"}] | journal_state.core.rev=1 | journal_state.core.<time> | applied.agent=<agent2> | journal_state.core.ended= | journal_state.core.lifecycle.startup.mark= | journal_state.core.lifecycle.startup.mark_at= | journal_ended=",
+      "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=finish the notes | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      13,
+      395
+    ]
+  },
+  {
+    "did": "{\"do\":\"userActed\"}",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      13,
+      395
+    ]
+  },
+  {
+    "did": "write {\"response\":{\"request_id\":\"<request2>\",\"response\":{},\"subtype\":\"success\"},\"type\":\"control_response\"}",
+    "read": [
+      "ended"
+    ],
+    "said": [
+      "[\"turn\",\"chat\",true,4,14,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=15 | journal_offset=531 | journal_state.core.ended=true | journal_state.core.input_closed=true | journal_state.core.rev=5 | journal_ended=<host>/<agent2> | journal_state.core.calls= | journal_state.core.lifecycle.startup.due=",
+      "new table=entry | chat=chat | seq=1 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=finish the notes | changed=14",
+      "new table=entry | chat=chat | seq=2 | id=end/input-1 | kind=end | data.at=<time> | data.harness=claude | data.message=claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=14",
+      "input chat input-1: state=unsent"
+    ],
+    "at": [
+      15,
+      531
+    ]
+  },
+  {
+    "did": "{\"do\":\"mode\",\"mode\":\"no-such-mode\"}",
+    "err": "Claude Code has no : pick Accept edits or Auto or YOLO",
+    "at": [
+      15,
+      531
+    ]
+  },
+  {
+    "did": "{\"afterTurn\":true,\"do\":\"deliver\",\"input\":\"storm-1\",\"text\":\"look at @file.rs and\\nsay why\",\"turn\":\"\",\"voice\":\"attn\"}",
+    "gives": "[0,false,\"attn could not start the agent: claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize\",0,false]",
+    "at": [
+      15,
+      531
+    ]
+  },
+  {
+    "did": "exit 0 ",
+    "at": [
+      15,
+      531
+    ]
+  },
+  {
+    "did": "{\"ask\":\"ask-1\",\"do\":\"deliver\",\"input\":\"storm-2\",\"text\":\"/no-such-command now\",\"turn\":\"steer\",\"voice\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "start [\"--output-format\",\"stream-json\",\"--verbose\",\"--input-format\",\"stream-json\",\"--permission-prompt-tool=stdio\",\"--allowedTools=mcp__attn__attn_record,mcp__attn__skill,mcp__attn__ask,mcp__attn__tell\",\"--disallowedTools=AskUserQuestion\",\"--permission-mode=bypassPermissions\",\"--allow-dangerously-skip-permissions\",\"--include-partial-messages\",\"--await-initialize\",\"--settings\",\"{\\\"idleCompaction\\\":false,\\\"hooks\\\":{\\\"SubagentStart\\\":[{\\\"matcher\\\":\\\"^(?!fork$)\\\",\\\"hooks\\\":[{\\\"type\\\":\\\"command\\\",\\\"command\\\":\\\"printf\\\",\\\"args\\\":[\\\"%s\\\",\\\"{\\\\\\\"hookSpecificOutput\\\\\\\":{\\\\\\\"additionalContext\\\\\\\":\\\\\\\"Use them.\\\\\\\",\\\\\\\"hookEventName\\\\\\\":\\\\\\\"SubagentStart\\\\\\\"}}\\\"]}]}]}}\"] in \"<root>/work\" with ATTN_AGENT=claude ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn BUN_ENABLE_CRASH_REPORTING=0 CLAUDE_AGENT_SDK_VERSION=0.3.356 CLAUDE_CODE_ARTIFACT=0 CLAUDE_CODE_ENTRYPOINT=attn CLAUDE_CODE_SDK_READS_SESSION_STATE=1 CLAUDE_CODE_SDK_READS_STARTUP_MARKS=1 HOME=<root>/home NoDefaultCurrentDirectoryInExePath=1 PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"request_id\":\"<request3>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"appendSystemPrompt\":\"You run inside attn.\\ntools: true\\nUse them.\",\"systemPromptSnapshot\":false,\"mcpServers\":{\"attn\":{\"headers\":{\"Authorization\":\"Bearer ${ATTN_AGENT_CREDENTIAL}\"},\"type\":\"http\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\"}},\"title\":\"attn chat\"}}"
+    ],
+    "said": [
+      "[\"turn\",\"chat\",true,1,18,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=19 | journal_host=<host>/<agent3> | journal_offset=395 | out_seq=3 | journal_state.core.calls=[{\"id\":\"<request3>\",\"ref\":\"initialize\"}] | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.rev=1 | journal_state.core.<time> | applied.agent=<agent3> | journal_state.core.ended= | journal_state.core.input_closed= | journal_ended=",
+      "new table=input | chat=chat | id=storm-2 | seq=2 | author_id=ada | author_name=Ada | text=/no-such-command now | turn=steer | state=stored | ring_settled=1 | ask=ask-1"
+    ],
+    "at": [
+      19,
+      395
+    ]
+  },
+  {
+    "did": "write {\"response\":{\"request_id\":\"<request3>\",\"response\":{},\"subtype\":\"success\"},\"type\":\"control_response\"}",
+    "read": [
+      "ended"
+    ],
+    "said": [
+      "[\"turn\",\"chat\",true,4,20,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=21 | journal_offset=531 | journal_state.core.ended=true | journal_state.core.input_closed=true | journal_state.core.rev=5 | journal_ended=<host>/<agent3> | journal_state.core.calls= | journal_state.core.lifecycle.startup.due=",
+      "new table=entry | chat=chat | seq=3 | id=u/storm-2 | kind=user | data.ask=ask-1 | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=storm-2 | data.text=/no-such-command now | changed=20",
+      "new table=entry | chat=chat | seq=4 | id=end/storm-2 | kind=end | data.at=<time> | data.harness=claude | data.message=claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=20",
+      "input chat storm-2: state=unsent"
+    ],
+    "at": [
+      21,
+      531
+    ]
+  },
+  {
+    "did": "{\"do\":\"end\"}",
+    "rows": [
+      "gone chat chat",
+      "gone entry chat 1",
+      "gone entry chat 2",
+      "gone entry chat 3",
+      "gone entry chat 4",
+      "gone input chat input-1",
+      "gone input chat storm-2"
+    ],
+    "at": [
+      0,
+      0
+    ]
+  },
+  {
+    "did": "{\"conversation\":\"a-conversation\",\"do\":\"launch\",\"reason\":\"resume\"}",
+    "read": [
+      "start [\"--output-format\",\"stream-json\",\"--verbose\",\"--input-format\",\"stream-json\",\"--permission-prompt-tool=stdio\",\"--allowedTools=mcp__attn__attn_record,mcp__attn__skill,mcp__attn__ask,mcp__attn__tell\",\"--disallowedTools=AskUserQuestion\",\"--permission-mode=bypassPermissions\",\"--allow-dangerously-skip-permissions\",\"--include-partial-messages\",\"--await-initialize\",\"--settings\",\"{\\\"idleCompaction\\\":false,\\\"hooks\\\":{\\\"SubagentStart\\\":[{\\\"matcher\\\":\\\"^(?!fork$)\\\",\\\"hooks\\\":[{\\\"type\\\":\\\"command\\\",\\\"command\\\":\\\"printf\\\",\\\"args\\\":[\\\"%s\\\",\\\"{\\\\\\\"hookSpecificOutput\\\\\\\":{\\\\\\\"additionalContext\\\\\\\":\\\\\\\"Use them.\\\\\\\",\\\\\\\"hookEventName\\\\\\\":\\\\\\\"SubagentStart\\\\\\\"}}\\\"]}]}]}}\"] in \"<root>/work\" with ATTN_AGENT=claude ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn BUN_ENABLE_CRASH_REPORTING=0 CLAUDE_AGENT_SDK_VERSION=0.3.356 CLAUDE_CODE_ARTIFACT=0 CLAUDE_CODE_ENTRYPOINT=attn CLAUDE_CODE_SDK_READS_SESSION_STATE=1 CLAUDE_CODE_SDK_READS_STARTUP_MARKS=1 HOME=<root>/home NoDefaultCurrentDirectoryInExePath=1 PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"request_id\":\"<request4>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"appendSystemPrompt\":\"You run inside attn.\\ntools: true\\nUse them.\",\"systemPromptSnapshot\":false,\"mcpServers\":{\"attn\":{\"headers\":{\"Authorization\":\"Bearer ${ATTN_AGENT_CREDENTIAL}\"},\"type\":\"http\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\"}},\"title\":\"attn chat\"}}"
+    ],
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=5 | journal_host=<host>/<agent4> | journal_offset=395 | out_seq=1 | harness=claude | journal_state.core.begun=true | journal_state.core.calls=[{\"id\":\"<request4>\",\"ref\":\"initialize\"}] | journal_state.core.control.holds=true | journal_state.core.control.request.appendSystemPrompt=You run inside attn.\ntools: true\nUse them. | journal_state.core.control.request.mcpServers.attn.headers.Authorization=Bearer ${ATTN_AGENT_CREDENTIAL} | journal_state.core.control.request.mcpServers.attn.type=http | journal_state.core.control.request.mcpServers.attn.url=http://127.0.0.1:1/mcp/attn?map=launch | journal_state.core.control.request.subtype=initialize | journal_state.core.control.request.systemPromptSnapshot=false | journal_state.core.control.request.title=attn chat | journal_state.core.interrupt.start=<time> | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.mcp.sent_servers=true | journal_state.core.minted=1 | journal_state.core.rev=1 | journal_state.core.schema=1 | journal_state.core.<time> | journal_state.core.startup=true | journal_state.core.waits_for_idle=true | journal_state.schema=1 | desired.harness=claude | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent4> | applied.agent_mode=bypassPermissions | applied.desired_gen=1 | applied.harness=claude | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
+    ],
+    "at": [
+      5,
+      395
+    ]
+  },
+  {
+    "did": "write {\"response\":{\"request_id\":\"<request4>\",\"response\":{},\"subtype\":\"success\"},\"type\":\"control_response\"}",
+    "read": [
+      "ended"
+    ],
+    "rows": [
+      "chat chat: position=7 | journal_offset=531 | journal_state.core.ended=true | journal_state.core.input_closed=true | journal_state.core.rev=5 | journal_ended=<host>/<agent4> | journal_state.core.calls= | journal_state.core.lifecycle.startup.due="
+    ],
+    "at": [
+      7,
+      531
+    ]
+  },
+  {
+    "did": "{\"do\":\"setting\",\"key\":\"your_name\"}",
+    "at": [
+      7,
+      531
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"forward\":false,\"limit\":3,\"text\":\"\"}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"NextCursor\":\"\"}",
+    "at": [
+      7,
+      531
+    ]
+  },
+  {
+    "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
+    "rows": [
+      "chat chat: position=8 | desired.permission_mode=accept_edits | desired_gen=2",
+      "new table=entry | chat=chat | seq=1 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"true\" | data.event=info | data.text=true switched from YOLO to Accept edits | changed=8"
+    ],
+    "at": [
+      8,
+      531
+    ]
+  },
+  {
+    "did": "{\"do\":\"leave\",\"to\":{\"effort\":\"\",\"harness\":\"attnx\",\"model\":\"\"}}",
+    "said": [
+      "[\"left\",\"chat\",{\"harness\":\"attnx\"}]"
+    ],
+    "rows": [
+      "chat chat: position=10 | leaving_for.harness=attnx | desired.harness=attnx | desired_gen=3 | journal_host= | journal_offset= | harness= | journal_state.core.begun= | journal_state.core.control.holds= | journal_state.core.control.request.appendSystemPrompt= | journal_state.core.control.request.mcpServers.attn.headers.Authorization= | journal_state.core.control.request.mcpServers.attn.type= | journal_state.core.control.request.mcpServers.attn.url= | journal_state.core.control.request.subtype= | journal_state.core.control.request.systemPromptSnapshot= | journal_state.core.control.request.title= | journal_state.core.ended= | journal_state.core.input_closed= | journal_state.core.interrupt.start= | journal_state.core.mcp.sent_servers= | journal_state.core.minted= | journal_state.core.rev= | journal_state.core.schema= | journal_state.core.seed= | journal_state.core.startup= | journal_state.core.waits_for_idle= | journal_state.schema= | desired.tools_hash= | applied.agent= | applied.agent_mode= | applied.desired_gen= | applied.harness= | applied.instructed= | applied.instructions_in_session= | applied.instructions_version= | applied.tools_hash= | journal_ended=",
+      "new table=entry | chat=chat | seq=2 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"true\" | data.event=model | data.model.harness=attnx | data.model.id= | data.text=true switched from Claude Code to attnx | changed=9",
+      "new table=harness_session | chat=chat | harness=claude | session= | config= | seen=2 | applied.harness=claude | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1"
+    ],
+    "at": [
+      10,
+      0
+    ]
+  },
+  {
+    "did": "put {\"agent\":\"attnx\"}",
+    "at": [
+      10,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
+    "err": "no answer to account",
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "rows": [
+      "chat chat: position=12 | harness=attnx | owed=0 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=4 | leaving_for.harness="
+    ],
+    "at": [
+      12,
+      0
+    ]
+  },
+  {
+    "did": "put {\"botNotes\":[\"Another agent finished.\"]}",
+    "at": [
+      12,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"timeline\"}",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"true switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"true switched from Claude Code to attnx\"}],\"state\":{\"model\":{\"harness\":\"attnx\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
+    "at": [
+      12,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"check\"}",
+    "gives": "[false,\"a chat's log goes when the chat closes\",false,false]",
+    "at": [
+      12,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"window\"}",
+    "gives": "[\"ready\",null,\"\",true]",
+    "at": [
+      12,
+      0
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"\",\"do\":\"activity\",\"kind\":\"events\"}",
+    "gives": "{\"available\":true,\"window\":\"{\\\"Events\\\":null,\\\"NextCursor\\\":\\\"c1:2:0\\\",\\\"Report\\\":{\\\"DroppedOld\\\":0,\\\"TotalEvents\\\":0,\\\"HitEventCap\\\":false,\\\"HitCharCap\\\":false}}\"}",
+    "at": [
+      12,
+      0
+    ]
+  },
+  {
+    "did": "put {\"tools\":false}",
+    "at": [
+      12,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"sync\"}",
+    "rows": [
+      "chat chat: position=13 | desired_gen=5 | desired.tools_hash="
+    ],
+    "at": [
+      13,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"storm-3\",\"text\":\" \",\"turn\":\"\",\"voice\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"run\",\"account\"]",
+      "[\"turn\",\"chat\",true,7,15,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=15",
+      "new table=entry | chat=chat | seq=3 | id=u/storm-3 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=\"true\" | data.input=storm-3 | data.text=  | changed=15",
+      "new table=entry | chat=chat | seq=4 | id=end/storm-3 | kind=end | data.at=<time> | data.harness=attnx | data.message=no answer to account | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=15",
+      "new table=input | chat=chat | id=storm-3 | seq=1 | author_id=ada | author_name=true | text=  | turn=steer | state=unsent | ring_settled=1"
+    ],
+    "at": [
+      15,
+      0
+    ]
+  },
+  {
+    "did": "{\"afterTurn\":true,\"do\":\"deliver\",\"input\":\"storm-4\",\"text\":\"/no-such-command now\",\"turn\":\"\",\"voice\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"run\",\"account\"]",
+      "[\"turn\",\"chat\",true,7,17,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=17",
+      "new table=entry | chat=chat | seq=5 | id=u/storm-4 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=\"true\" | data.input=storm-4 | data.text=/no-such-command now | changed=17",
+      "new table=entry | chat=chat | seq=6 | id=end/storm-4 | kind=end | data.at=<time> | data.harness=attnx | data.message=no answer to account | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=17",
+      "new table=input | chat=chat | id=storm-4 | seq=2 | author_id=ada | author_name=true | text=/no-such-command now | turn=queue | state=unsent | ring_settled=1"
+    ],
+    "at": [
+      17,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"model\",\"effort\":\"no-such-effort\",\"model\":\"default\"}",
+    "gives": "\"default\"",
+    "rows": [
+      "chat chat: position=18 | desired.effort=no-such-effort | desired.model=default | desired_gen=6",
+      "new table=entry | chat=chat | seq=7 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"true\" | data.event=model | data.model.effort=no-such-effort | data.model.harness=attnx | data.model.id=default | data.text= | changed=18"
+    ],
+    "at": [
+      18,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      18,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"rows\"}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"true switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"true switched from Claude Code to attnx\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":3,\"id\":\"u/storm-3\",\"text\":\" \"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":4,\"harness\":\"attnx\",\"id\":\"end/storm-3\",\"message\":\"no answer to account\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":5,\"id\":\"u/storm-4\",\"text\":\"/no-such-command now\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":6,\"harness\":\"attnx\",\"id\":\"end/storm-4\",\"message\":\"no answer to account\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":7,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"true switched the model\"}]}",
+    "at": [
+      18,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"compact\",\"inTurn\":true,\"input\":\"storm-5\",\"text\":\"go on\",\"turn\":\"interrupt\",\"voice\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"turn\",\"chat\",true,7,20,false,false,false,\"\",null,0,null,false]",
+      "[\"compaction\",\"chat\",\"storm-5\",1,\"attn could not start the agent: a model of attnx is named provider/model, not default\",false]"
+    ],
+    "rows": [
+      "chat chat: position=20",
+      "new table=entry | chat=chat | seq=8 | id=n/unsent/c/storm-5 | kind=notice | data.at=<time> | data.compaction.message=attn could not start the agent: a model of attnx is named provider/model, not default | data.compaction.trigger=request | data.event=compaction_failed | data.text= | changed=20",
+      "new table=input | chat=chat | id=storm-5 | seq=3 | author_id=attn | author_name=attn | text= | turn=queue | state=unsent | compact=request | ring_settled=1"
+    ],
+    "at": [
+      20,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"timeline\"}",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"true switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"true switched from Claude Code to attnx\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":3,\"id\":\"u/storm-3\",\"text\":\" \"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":4,\"harness\":\"attnx\",\"id\":\"end/storm-3\",\"message\":\"no answer to account\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":5,\"id\":\"u/storm-4\",\"text\":\"/no-such-command now\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":6,\"harness\":\"attnx\",\"id\":\"end/storm-4\",\"message\":\"no answer to account\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"true\"},\"entry\":7,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"true switched the model\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":8,\"event\":\"compaction_failed\",\"id\":\"n/unsent/c/storm-5\",\"text\":\"Compaction failed: attn could not start the agent: a model of attnx is named provider/model, not default\"}],\"state\":{\"model\":{\"effort\":\"no-such-effort\",\"harness\":\"attnx\",\"model\":\"default\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
+    "at": [
+      20,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"limit\":50}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:8:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: a model of attnx is named provider/model, not default\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:6:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: no answer to account\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:5:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"/no-such-command now\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:4:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: no answer to account\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"user\",\"role\":\"user\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:8:1\"}",
+    "at": [
+      20,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"lastReply\",\"limit\":4000}",
+    "gives": "\"\"",
+    "at": [
+      20,
+      0
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      20,
+      0
+    ]
+  }
+]

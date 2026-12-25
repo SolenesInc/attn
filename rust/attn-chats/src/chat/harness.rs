@@ -1,0 +1,609 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use attn_adapters::chatdef::{self, Definition};
+use attn_foundation::setting::{
+    self, CHAT_AGENTS_ENABLED, CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED, Setting, YOUR_NAME,
+};
+use attn_harness::chatlog::{self, Author, Batch, CompactTrigger, InputChange};
+use attn_harness::harness::{
+    AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, Card, Conversation,
+    ConversationRef, ConversationStore, Custody, Ending, Health, Host, ID, Input, Kind,
+    LaunchConversation, LaunchRequest, Lifetime, NoChat, Outcome, Planned, RecoverPoint, RowsQuery,
+    SessionID, TurnUse, Voice,
+};
+use attn_harness::timeline::{self, Harnesses, Query};
+use attn_harness::{Error, RawJson};
+use attn_machine::courier;
+use attn_protocol::{ChatFrom, ChatPermission, ChatStopTarget, TranscriptActivityResult};
+use attn_ptyhost::harnesshost::Hosts;
+use attn_rt::CancelCtx;
+use attn_rt::golang::json;
+use attn_transcript::transcript::{EventPage, PageOptions};
+use futures_util::future::BoxFuture;
+use parking_lot::Mutex as ShortMutex;
+use tokio::sync::Mutex;
+
+use super::{Chat, Mapper, Reported, attn_author, from_attn};
+
+/// Opens something once, for each that asks.
+pub type Opening<T> = Arc<dyn Fn() -> attn_rt::BoxFuture<Result<Arc<T>, Error>> + Send + Sync>;
+
+/// Makes the mapper of a chat's next agent, or of a question about the chat.
+pub type Mappers = Arc<dyn Fn(&Arc<Chat>) -> Box<dyn Mapper> + Send + Sync>;
+
+#[derive(Clone)]
+pub struct Deps {
+    pub hosts: Opening<Hosts>,
+    pub log: Opening<chatlog::Log>,
+}
+
+/// The chats of one harness.
+#[derive(Clone)]
+pub struct Harness(Arc<Parts>);
+
+struct Parts {
+    def: Definition,
+    host: Arc<dyn Host>,
+    deps: Deps,
+    mappers: Mappers,
+    /// Held while a chat's log is first read, so that a chat is loaded once.
+    chats: Mutex<HashMap<SessionID, Arc<Chat>>>,
+    /// The one setting that a definition asks for, as a timeline reads it while it cannot wait.
+    background_compaction: ShortMutex<String>,
+}
+
+impl Harness {
+    pub fn new(def: Definition, host: Arc<dyn Host>, deps: Deps, mappers: Mappers) -> Harness {
+        Harness(Arc::new(Parts {
+            def,
+            host,
+            deps,
+            mappers,
+            chats: Mutex::default(),
+            background_compaction: ShortMutex::default(),
+        }))
+    }
+
+    pub fn def(&self) -> &Definition {
+        &self.0.def
+    }
+
+    pub fn id(&self) -> &ID {
+        self.0.def.id()
+    }
+
+    pub fn host(&self) -> &Arc<dyn Host> {
+        &self.0.host
+    }
+
+    pub(super) fn deps(&self) -> &Deps {
+        &self.0.deps
+    }
+
+    pub(super) fn chats(&self) -> &Mutex<HashMap<SessionID, Arc<Chat>>> {
+        &self.0.chats
+    }
+
+    pub(super) fn mapper_of(&self, chat: &Arc<Chat>) -> Box<dyn Mapper> {
+        (self.0.mappers)(chat)
+    }
+
+    pub async fn enabled(&self) -> bool {
+        self.off().await.is_ok()
+    }
+
+    /// Refuses while the harness's chats are off, and says what turns them on.
+    pub async fn off(&self) -> Result<(), Error> {
+        let host = self.host();
+        if !setting::parse_bool(&host.setting(&CHAT_AGENTS_ENABLED).await) {
+            let key = &CHAT_AGENTS_ENABLED.key;
+            return Err(format!("chats are off: turn on {key}").into());
+        }
+        if let Some(feature) = self.def().feature
+            && !setting::parse_bool(&host.setting(feature).await)
+        {
+            let name = &self.def().harness.display_name;
+            return Err(format!("{name} is off in chats: turn on {}", feature.key).into());
+        }
+        Ok(())
+    }
+
+    pub async fn person(&self) -> Author {
+        let trimmed = |text: String| Some(text.trim().to_string()).filter(|text| !text.is_empty());
+        let login = std::env::var("USER").ok().and_then(trimmed);
+        let login = login.unwrap_or_else(|| "you".into());
+        let name = trimmed(self.host().setting(&YOUR_NAME).await);
+        Author {
+            name: name.unwrap_or_else(|| login.clone()),
+            id: login,
+        }
+    }
+
+    async fn read_background_compaction(&self) -> String {
+        let setting = &CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED;
+        let value = self.host().setting(setting).await;
+        self.0.background_compaction.lock().clone_from(&value);
+        value
+    }
+
+    pub(super) async fn read_compaction_setting(&self, changed: &str) {
+        if changed == CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED.key {
+            self.read_background_compaction().await;
+        }
+    }
+
+    /// The environment that the harness's definition adds to an agent's.
+    pub async fn extra_env(&self, attn: Option<&AgentTools>) -> Vec<String> {
+        let value = self.read_background_compaction().await;
+        let settings = |asked: &Setting| background_compaction(asked, &value);
+        self.def().extra_env(Some(&settings), attn)
+    }
+
+    pub fn facts(&self) -> AdapterFacts {
+        self.def().facts()
+    }
+
+    pub async fn health(&self) -> Health {
+        let (offered, def) = (self.enabled().await, self.def());
+        let host = self.host();
+        host.executable_health(def.id(), Kind::Chat, &def.executable, offered)
+            .await
+    }
+
+    pub fn plan(&self, req: &LaunchRequest) -> Planned {
+        Planned {
+            lifetime: Lifetime::InServer,
+            conversation: LaunchConversation::is(req.session.clone()),
+        }
+    }
+
+    pub async fn launch(&self, ctx: &CancelCtx, req: LaunchRequest) -> Result<(), Error> {
+        self.off().await?;
+        let chat = self.chat(&req.session).await?;
+        let sessions = self.host().sessions();
+        sessions
+            .begin_launch(&req.session, "", chat.epoch(), "")
+            .await;
+        chat.init_desired(&req).await?;
+        let mut first = Batch::default();
+        if !req.initial_prompt.trim().is_empty() {
+            first
+                .inputs
+                .push(InputChange::Take(Box::new(chatlog::Input {
+                    id: format!("{}:{}", req.session, req.lifecycle),
+                    author: self.person().await,
+                    text: req.initial_prompt.clone(),
+                    turn: TurnUse::Queue,
+                    ..chatlog::Input::default()
+                })));
+        }
+        chat.start_batch(ctx, Some(&req), first).await
+    }
+
+    pub async fn chat(&self, session: &str) -> Result<Arc<Chat>, Error> {
+        let mut chats = self.0.chats.lock().await;
+        if let Some(chat) = chats.get(session) {
+            return Ok(chat.clone());
+        }
+        let store = (self.0.deps.log)().await?;
+        let log = store.chat(session);
+        let rested = log.last_end().await?;
+        let chat = Arc::new(Chat {
+            h: self.clone(),
+            id: session.into(),
+            log,
+            store,
+            state: Mutex::default(),
+            syncing: Mutex::default(),
+            reported: Mutex::new(Reported {
+                rested,
+                ..Reported::default()
+            }),
+            draining: ShortMutex::default(),
+            start_refused: ShortMutex::default(),
+        });
+        chats.insert(session.into(), chat.clone());
+        Ok(chat)
+    }
+
+    pub(super) async fn forget(&self, chat: &Arc<Chat>) {
+        let mut chats = self.0.chats.lock().await;
+        if chats
+            .get(&chat.id)
+            .is_some_and(|kept| Arc::ptr_eq(kept, chat))
+        {
+            chats.remove(&chat.id);
+        }
+    }
+
+    pub async fn held_chat(&self, session: &str) -> Result<Arc<Chat>, Error> {
+        if session.is_empty() {
+            return Err(NoChat(session.into()).into());
+        }
+        self.off().await?;
+        self.chat(session).await
+    }
+
+    pub fn conversation(&self, session: &str) -> Box<dyn Conversation> {
+        Box::new(ChatConversation {
+            h: self.clone(),
+            session: session.into(),
+        })
+    }
+
+    pub async fn end(&self, ctx: &CancelCtx, ending: Ending) {
+        let session = &ending.session;
+        let chat = match self.chat(session).await {
+            Ok(chat) => chat,
+            Err(err) => {
+                let line = format!("{}: end chat {session}: {err}", self.id());
+                return self.host().logf(&line);
+            }
+        };
+        if let Err(err) = chat.recover(ctx).await {
+            chat.logf(&format!("find its agent to end it: {err}"));
+        }
+        chat.close().await;
+    }
+
+    pub async fn recover(&self, ctx: &CancelCtx, point: RecoverPoint) {
+        if point != RecoverPoint::Processes || !self.enabled().await {
+            return;
+        }
+        let sessions = self.host().sessions();
+        for session in sessions.list().await {
+            if session.agent != *self.id()
+                || session.kind != Kind::Chat.as_str()
+                || sessions.remote(&session.id).await
+            {
+                continue;
+            }
+            if let Err(err) = self.recover_chat(ctx, &session.id).await {
+                let line = format!("{}: recover chat {}: {err}", self.id(), session.id);
+                self.host().logf(&line);
+            }
+        }
+    }
+
+    async fn recover_chat(&self, ctx: &CancelCtx, session: &str) -> Result<(), Error> {
+        let chat = self.chat(session).await?;
+        let sessions = self.host().sessions();
+        sessions.restore_run(session, chat.epoch()).await;
+        chat.recover(ctx).await?;
+        chat.claim(ctx).await?;
+        chat.go_on(ctx).await?;
+        chat.report_rested().await?;
+        chat.sync_compact_timer(ctx).await;
+        chat.drain_rings().await;
+        Ok(())
+    }
+
+    pub async fn timeline(&self, session: &str) -> Result<courier::Source, Error> {
+        let chat = self.held_chat(session).await?;
+        self.read_background_compaction().await;
+        let h = self.clone();
+        let compact_threshold = move |id: &str, model: &str, window: i64| {
+            let value = h.0.background_compaction.lock().clone();
+            let settings = |asked: &Setting| background_compaction(asked, &value);
+            chatdef::compact_threshold(id, model, window, Some(&settings))
+        };
+        let permission = |id: &str, picked: &str| {
+            let def = chatdef::of(id)?;
+            let modes = def.permission_modes().into_iter();
+            Some(ChatPermission {
+                mode: def.permission_mode(picked).into(),
+                modes: modes.map(str::to_string).collect(),
+            })
+        };
+        let harnesses = Harnesses {
+            compact_threshold: Some(Arc::new(compact_threshold)),
+            permission: Some(Arc::new(permission)),
+        };
+        Ok(timeline::source(chat.log.clone(), session, harnesses))
+    }
+
+    pub async fn rows(&self, session: &str, query: RowsQuery) -> Result<RawJson, Error> {
+        let chat = self.held_chat(session).await?;
+        let query = Query {
+            from: query.from.unwrap_or_default(),
+            to: query.to.unwrap_or_default(),
+            limit: query.limit.unwrap_or_default(),
+            work: query.work.unwrap_or_default(),
+            waiting: query.waiting,
+        };
+        let page = timeline::read_rows(&chat.log, query).await?;
+        Ok(RawJson::new(json(&page)?))
+    }
+
+    pub async fn interrupt(
+        &self,
+        ctx: &CancelCtx,
+        session: &str,
+        request: &str,
+        target: Option<&ChatStopTarget>,
+    ) -> Result<(), Error> {
+        let chat = self.held_chat(session).await?;
+        chat.interrupt(ctx, request, target).await
+    }
+
+    pub async fn approve(
+        &self,
+        ctx: &CancelCtx,
+        session: &str,
+        call: &str,
+        approval: Approval,
+    ) -> Result<(), Error> {
+        let chat = self.held_chat(session).await?;
+        chat.approve(ctx, call, approval).await
+    }
+
+    pub async fn place(&self, session: &str, card: Card) -> Result<String, Error> {
+        self.held_chat(session).await?.place(card).await
+    }
+
+    pub async fn continue_run(&self, ctx: &CancelCtx, session: &str) -> Result<(), Error> {
+        self.held_chat(session).await?.resume(ctx).await
+    }
+
+    pub async fn user_acted(&self, session: &str) -> Result<(), Error> {
+        let chat = self.held_chat(session).await?;
+        let batch = Batch {
+            stopped_at: Some(0),
+            ..Batch::default()
+        };
+        chat.log.commit(batch).await?;
+        chat.clear_start_refusal();
+        Ok(())
+    }
+}
+
+fn background_compaction(asked: &Setting, value: &str) -> String {
+    match asked.key == CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED.key {
+        true => value.into(),
+        false => String::new(),
+    }
+}
+
+struct ChatConversation {
+    h: Harness,
+    session: SessionID,
+}
+
+fn deferred(reason: impl ToString) -> Custody {
+    Custody {
+        outcome: Outcome::Deferred,
+        reason: reason.to_string(),
+        ..Custody::default()
+    }
+}
+
+fn came_from(input: &Input) -> Option<ChatFrom> {
+    match input.voice {
+        Voice::User => None,
+        Voice::Attn => Some(input.from.clone().unwrap_or_else(from_attn)),
+    }
+}
+
+impl ChatConversation {
+    fn taken(&self, took_as: TurnUse) -> Custody {
+        Custody {
+            outcome: Outcome::Taken,
+            at: Some(self.h.host().clock().wall()),
+            took_as,
+            ..Custody::default()
+        }
+    }
+
+    async fn try_deliver(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
+        let chat = self.h.held_chat(&self.session).await?;
+        let users = input.voice == Voice::User;
+        let the_persons = users && input.ring.is_none();
+        if let Some(at) = chat.holding(the_persons).await? {
+            return Ok(stopped(at));
+        }
+        if the_persons {
+            chat.clear_start_refusal();
+        } else if let Some(refusal) = chat.start_refusal() {
+            return Ok(deferred(refusal));
+        }
+        let mut turn = input.turn;
+        if users && turn == TurnUse::Queue && !input.after_turn {
+            turn = TurnUse::Steer;
+        }
+        if turn == TurnUse::Steer && chat.names_command(&input.text).await? {
+            turn = TurnUse::Queue;
+        }
+        let took = chat.took_as(ctx, turn).await?;
+        let mut batch = Batch {
+            cancel_holds: took == TurnUse::Interrupt,
+            stopped_at: the_persons.then_some(0),
+            ..Batch::default()
+        };
+        if (the_persons || !input.ask.is_empty()) && chat.should_compact_before_send().await {
+            batch
+                .inputs
+                .push(InputChange::Take(Box::new(chatlog::Input {
+                    id: format!("return/{}", input.id),
+                    author: attn_author(),
+                    turn: TurnUse::Queue,
+                    compact: CompactTrigger::RETURN,
+                    ..chatlog::Input::default()
+                })));
+        }
+        let from = came_from(&input);
+        let ring = input.ring.is_some();
+        batch
+            .inputs
+            .push(InputChange::Take(Box::new(chatlog::Input {
+                id: input.id,
+                author: match users {
+                    true => self.h.person().await,
+                    false => attn_author(),
+                },
+                text: input.text,
+                pictures: chat.log.keep_pictures(input.pictures).await?,
+                turn: match turn {
+                    TurnUse::Steer => TurnUse::Steer,
+                    _ => took,
+                },
+                ring: input.ring,
+                from,
+                bot_instructions: input.bot_instructions,
+                ask: input.ask,
+                shown: input.shown,
+                ..chatlog::Input::default()
+            })));
+        if ring {
+            chat.start_batch(ctx, None, batch).await?;
+            chat.disarm_compact_timer().await;
+        } else {
+            self.keep_and_serve(ctx, &chat, batch).await?;
+        }
+        Ok(self.taken(took))
+    }
+
+    async fn try_compact(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
+        let chat = self.h.held_chat(&self.session).await?;
+        let the_persons = input.voice == Voice::User && input.ring.is_none();
+        if let Some(at) = chat.holding(the_persons).await? {
+            return Ok(stopped(at));
+        }
+        if the_persons {
+            chat.clear_start_refusal();
+        }
+        let batch = Batch {
+            inputs: vec![InputChange::Take(Box::new(chatlog::Input {
+                id: input.id,
+                author: attn_author(),
+                turn: TurnUse::Queue,
+                compact: CompactTrigger::REQUEST,
+                ..chatlog::Input::default()
+            }))],
+            stopped_at: the_persons.then_some(0),
+            ..Batch::default()
+        };
+        self.keep_and_serve(ctx, &chat, batch).await?;
+        Ok(self.taken(TurnUse::Queue))
+    }
+
+    /// Once the chat has the input, an agent that does not start shows in the chat and refuses nothing.
+    async fn keep_and_serve(
+        &self,
+        ctx: &CancelCtx,
+        chat: &Arc<Chat>,
+        batch: Batch,
+    ) -> Result<(), Error> {
+        let _ = chat.sync_desired().await;
+        chat.commit(ctx, batch).await?;
+        chat.disarm_compact_timer().await;
+        let _ = chat.serve(ctx).await;
+        Ok(())
+    }
+}
+
+fn stopped(at: std::time::SystemTime) -> Custody {
+    Custody {
+        outcome: Outcome::Stopped,
+        at: Some(at),
+        ..Custody::default()
+    }
+}
+
+impl Conversation for ChatConversation {
+    fn deliver<'a>(&'a self, ctx: &'a CancelCtx, input: Input) -> BoxFuture<'a, Custody> {
+        Box::pin(async move { self.try_deliver(ctx, input).await.unwrap_or_else(deferred) })
+    }
+
+    fn compact<'a>(&'a self, ctx: &'a CancelCtx, input: Input) -> BoxFuture<'a, Custody> {
+        Box::pin(async move { self.try_compact(ctx, input).await.unwrap_or_else(deferred) })
+    }
+
+    fn can_compact(&self) -> BoxFuture<'_, Result<(), Error>> {
+        Box::pin(async move {
+            match self.session.is_empty() {
+                true => Err(NoChat(self.session.clone()).into()),
+                false => self.h.off().await,
+            }
+        })
+    }
+}
+
+impl ConversationStore for Harness {
+    fn check<'a>(
+        &'a self,
+        _ctx: &'a CancelCtx,
+        refs: &'a [ConversationRef],
+    ) -> BoxFuture<'a, HashMap<ConversationRef, Availability>> {
+        let gone = Availability {
+            reason: "a chat's log goes when the chat closes".into(),
+            ..Availability::default()
+        };
+        let checked = refs.iter().map(|asked| (asked.clone(), gone.clone()));
+        Box::pin(std::future::ready(checked.collect()))
+    }
+
+    fn prepare<'a>(
+        &'a self,
+        _ctx: &'a CancelCtx,
+        _conversation: &'a ConversationRef,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(std::future::ready(Ok(false)))
+    }
+
+    fn admit<'a>(&'a self, _conversation: &'a ConversationRef) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(std::future::ready(Ok(())))
+    }
+
+    fn page<'a>(
+        &'a self,
+        _ctx: &'a CancelCtx,
+        conversation: &'a ConversationRef,
+        options: PageOptions<'a>,
+    ) -> BoxFuture<'a, Result<EventPage, Error>> {
+        Box::pin(self.read_page(conversation, options))
+    }
+
+    fn last_reply<'a>(
+        &'a self,
+        _ctx: &'a CancelCtx,
+        conversation: &'a ConversationRef,
+        max: usize,
+    ) -> BoxFuture<'a, Result<String, Error>> {
+        Box::pin(self.read_last_reply(conversation, max))
+    }
+
+    fn window<'a>(
+        &'a self,
+        _ctx: &'a CancelCtx,
+        conversation: &'a ConversationRef,
+    ) -> BoxFuture<'a, (AssistantWindow, bool)> {
+        Box::pin(async move {
+            let window = self.read_assistant_window(conversation).await;
+            let read = window.is_some();
+            (window.unwrap_or_default(), read)
+        })
+    }
+
+    fn activity<'a>(
+        &'a self,
+        _ctx: &'a CancelCtx,
+        conversation: &'a ConversationRef,
+        kind: &'a str,
+        cursor: &'a str,
+    ) -> BoxFuture<'a, Result<TranscriptActivityResult, Error>> {
+        Box::pin(self.read_activity(conversation, kind, cursor))
+    }
+
+    fn version<'a>(&'a self, _conversation: &'a ConversationRef) -> BoxFuture<'a, String> {
+        Box::pin(std::future::ready(String::new()))
+    }
+
+    fn locate<'a>(&'a self, _conversation: &'a ConversationRef) -> BoxFuture<'a, String> {
+        Box::pin(std::future::ready(String::new()))
+    }
+
+    fn id_from_path(&self, _path: &str) -> String {
+        String::new()
+    }
+}

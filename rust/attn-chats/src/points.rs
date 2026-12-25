@@ -1,0 +1,17 @@
+//! The names of the points at which a test pauses or kills the daemon.
+
+pub const CHAT_BATCH_COMMITTING: &str = "chat-batch-committing";
+pub const CHAT_BATCH_COMMITTED: &str = "chat-batch-committed";
+pub const CHAT_LINE_WRITTEN: &str = "chat-line-written";
+pub const STREAM_JSON_BATCH_COMMITTING: &str = "stream-json-batch-committing";
+pub const STREAM_JSON_BATCH_COMMITTED: &str = "stream-json-batch-committed";
+pub const STREAM_JSON_MODEL_NOTED: &str = "stream-json-model-noted";
+pub const ACP_PROMPT_OWED: &str = "acp-prompt-owed";
+pub const ATTNX_MODEL_NOTED: &str = "attnx-model-noted";
+pub const ATTNX_SESSION_LOST: &str = "attnx-session-lost";
+pub const CHAT_RUN_END_REPORTED: &str = "chat-run-end-reported";
+pub const CHAT_AGENT_ENDED: &str = "chat-agent-ended";
+pub const CHAT_AGENT_END_HANDLED: &str = "chat-agent-end-handled";
+pub const CHAT_SWITCH_LEAVING: &str = "chat-switch-leaving";
+pub const CHAT_SWITCH_PARKED: &str = "chat-switch-parked";
+pub const CHAT_SWITCH_HELD: &str = "chat-switch-held";

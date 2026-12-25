@@ -1,0 +1,198 @@
+use attn_harness::Error;
+use attn_harness::harness::{Accounts, Installation, SignInAnswer};
+use attn_protocol::{ChatInstallResult, ChatProvider, ChatSignIn};
+use attn_rt::gojson::from_json;
+use attn_rt::golang::tolerant_text;
+use attn_rt::{CancelCtx, gojson};
+use futures_util::future::BoxFuture;
+
+use super::{Attnx, Harness};
+use crate::chat::{self, doing, status};
+
+pub(super) const SIGN_IN_ENDED: &str = "The sign-in with ChatGPT has ended";
+
+const SIGN_IN: &str = "sign-in";
+const SIGN_OUT: &str = "sign-out";
+
+from_json! {
+    #[derive(Clone)]
+    pub(super) struct Account {
+        pub(super) chatgpt: Option<ChatGpt>,
+    }
+
+    #[derive(Clone)]
+    pub(super) struct ChatGpt {
+        email: String,
+        ended: bool,
+    }
+}
+
+impl Account {
+    pub(super) fn is_signed_in(&self) -> bool {
+        self.chatgpt.as_ref().is_some_and(|chatgpt| !chatgpt.ended)
+    }
+
+    pub(super) fn has_ended(&self) -> bool {
+        self.chatgpt.as_ref().is_some_and(|chatgpt| chatgpt.ended)
+    }
+}
+
+impl Attnx {
+    pub(super) async fn account(&self, ctx: &CancelCtx, refresh: bool) -> Result<Account, Error> {
+        let mut known = self.known.lock().await;
+        if !refresh && let Some(known) = &*known {
+            return Ok(known.clone());
+        }
+        let (executable, said) = self.run(ctx, "account").await?;
+        let account: Account = gojson::parse(&said)
+            .map_err(|err| doing(format!("read the account of {executable}"), err))?;
+        *known = Some(account.clone());
+        Ok(account)
+    }
+
+    async fn version(&self, ctx: &CancelCtx) -> Result<String, Error> {
+        let (_, said) = self.run(ctx, "--version").await?;
+        let said = tolerant_text(&said);
+        let said = said.trim();
+        Ok(said.strip_prefix("attnx ").unwrap_or(said).into())
+    }
+
+    async fn standing(&self, account: &Account) -> chat::Account {
+        if let Some(chatgpt) = account.chatgpt.as_ref().filter(|chatgpt| !chatgpt.ended) {
+            let label = match chatgpt.email.is_empty() {
+                true => "ChatGPT".into(),
+                false => chatgpt.email.clone(),
+            };
+            return chat::Account {
+                status: status::READY.into(),
+                label,
+            };
+        }
+        let answering = self.answering(account).await.into_iter();
+        let keys: Vec<String> = answering
+            .map(|provider| format!("{} API key", provider.name))
+            .collect();
+        let status = match keys.is_empty() {
+            true => status::SIGNED_OUT,
+            false => status::READY,
+        };
+        chat::Account {
+            status: status.into(),
+            label: keys.join(", "),
+        }
+    }
+
+    async fn after_sign_in(&self, ctx: &CancelCtx) -> Result<chat::Account, Error> {
+        let account = self.account(ctx, true).await?;
+        self.forget_models().await;
+        if account.is_signed_in() {
+            return Ok(self.standing(&account).await);
+        }
+        Ok(chat::Account {
+            status: status::SIGNED_OUT.into(),
+            ..chat::Account::default()
+        })
+    }
+}
+
+impl Harness {
+    async fn read_provider(&self, ctx: &CancelCtx, refresh: bool) -> Result<ChatProvider, Error> {
+        self.chats.off().await?;
+        let (def, program) = (self.chats.def(), &self.attnx.program);
+        let mut provider = ChatProvider {
+            id: def.provider_id().into(),
+            name: def.harness.display_name.clone(),
+            kind: def.id().clone(),
+            ..ChatProvider::default()
+        };
+        let health = self.chats.health().await;
+        if health.installation == Installation::Missing {
+            provider.status = status::NOT_INSTALLED.into();
+            provider.message = Some(health.reason);
+            provider.can_install = Some(true);
+            let (version, can) = program.downloadable(ctx).await;
+            provider.version = can.then_some(version);
+            return Ok(provider);
+        }
+        provider.version = self.attnx.version(ctx).await.ok();
+        if program.downloaded().await {
+            provider.can_remove = Some(true);
+            let newer = Some(program.newer(ctx).await);
+            provider.update = newer.filter(|newer| !newer.is_empty());
+        }
+        let account = match self.attnx.account(ctx, refresh).await {
+            Ok(account) => account,
+            Err(err) => {
+                provider.status = status::UNAVAILABLE.into();
+                provider.message = Some(err.to_string());
+                return Ok(provider);
+            }
+        };
+        let now = self.attnx.standing(&account).await;
+        provider.sign_in = vec!["terminal".into()];
+        provider.status = now.status;
+        provider.account = Some(now.label).filter(|label| !label.is_empty());
+        provider.message = account.has_ended().then(|| SIGN_IN_ENDED.into());
+        provider.can_sign_out = account.chatgpt.is_some().then_some(true);
+        Ok(provider)
+    }
+
+    async fn command(&self, command: &str) -> Result<Vec<String>, Error> {
+        self.chats.off().await?;
+        Ok(vec![self.attnx.executable().await?, command.into()])
+    }
+}
+
+impl Accounts for Harness {
+    fn provider<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        refresh: bool,
+    ) -> BoxFuture<'a, Result<ChatProvider, Error>> {
+        Box::pin(self.read_provider(ctx, refresh))
+    }
+
+    fn sign_in<'a>(&'a self, _: &'a CancelCtx) -> BoxFuture<'a, Result<ChatSignIn, Error>> {
+        Box::pin(async move { Ok(self.chats.sign_in_with(self.command(SIGN_IN).await?)) })
+    }
+
+    fn sign_in_answer<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        flow: &'a str,
+        answer: SignInAnswer,
+    ) -> BoxFuture<'a, Result<ChatSignIn, Error>> {
+        let account = self.attnx.after_sign_in(ctx);
+        Box::pin(self.chats.terminal_ended(flow, answer, account))
+    }
+
+    fn sign_out<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+    ) -> BoxFuture<'a, Result<Option<ChatSignIn>, Error>> {
+        Box::pin(async move {
+            Ok(Some(
+                self.chats.sign_out_with(self.command(SIGN_OUT).await?),
+            ))
+        })
+    }
+
+    fn install<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        cancel: bool,
+    ) -> BoxFuture<'a, Result<ChatInstallResult, Error>> {
+        Box::pin(async move {
+            self.chats.off().await?;
+            let provider = || self.read_provider(ctx, true);
+            self.attnx.program.install(ctx, cancel, provider).await
+        })
+    }
+
+    fn remove<'a>(&'a self, _: &'a CancelCtx) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async move {
+            self.chats.off().await?;
+            self.attnx.program.remove().await
+        })
+    }
+}

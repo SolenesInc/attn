@@ -1,0 +1,43 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=pi"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=pi ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PI_COMMAND=pi ATTN_PI_LAUNCH={\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"description\":\"attn's tools\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\"} ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin PI_ACP_PI_COMMAND=<root>/data/pi/launch.sh TOKEN=plugin-secret USER=ada",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,5,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=6 | journal_host=<host>/<agent1> | journal_offset=281 | out_seq=1 | journal_state.launched.instructions_version=1 | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=pi | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
+      "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=Say hello. | turn=steer | state=stored | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
+    ],
+    "at": [
+      6,
+      281
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      6,
+      281
+    ]
+  }
+]

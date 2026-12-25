@@ -179,6 +179,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "attn-chats"
+version = "0.0.0"
+dependencies = [
+ "attn-adapters",
+ "attn-claude-sdk",
+ "attn-foundation",
+ "attn-harness",
+ "attn-machine",
+ "attn-network",
+ "attn-protocol",
+ "attn-ptyhost",
+ "attn-rt",
+ "attn-transcript",
+ "futures-util",
+ "libc",
+ "parking_lot",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "attn-claude-sdk"
 version = "0.0.0"
 dependencies = [

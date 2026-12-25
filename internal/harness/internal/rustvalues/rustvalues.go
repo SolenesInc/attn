@@ -1,4 +1,5 @@
-// Package rustvalues keeps what the Go adapters answer, for the tests of rust/attn-adapters to compare with.
+// Package rustvalues keeps what the Go adapters and chats answer, for the tests of rust/attn-adapters and rust/attn-chats
+// to compare with.
 package rustvalues
 
 import (
@@ -10,11 +11,22 @@ import (
 	"testing"
 )
 
-var update = flag.Bool("update", false, "rewrite the values that the tests of rust/attn-adapters read")
+var update = flag.Bool("update", false, "rewrite the values that the tests of the Rust crates read")
 
 func Matches(t *testing.T, name string, values any) {
 	t.Helper()
-	path := filepath.Join(repository(t), "rust/attn-adapters/testdata", name)
+	matches(t, "attn-adapters", name, values)
+}
+
+// ChatsMatch is Matches for the values of rust/attn-chats.
+func ChatsMatch(t *testing.T, name string, values any) {
+	t.Helper()
+	matches(t, "attn-chats", name, values)
+}
+
+func matches(t *testing.T, crate, name string, values any) {
+	t.Helper()
+	path := filepath.Join(repository(t), "rust", crate, "testdata", name)
 	var printed bytes.Buffer
 	encoder := json.NewEncoder(&printed)
 	encoder.SetEscapeHTML(false)

@@ -1,0 +1,1229 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=opencode"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_install\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_install\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"health\"}",
+    "gives": "[2,true,\"\",\"no opencode was found\"]",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\"}",
+    "err": "ask OpenCode for its models: no opencode was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "err": "attn downloaded no OpenCode on this machine",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"install\"}",
+    "err": "no install of OpenCode is running",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "install",
+    "gives": "{\"install\":{\"phase\":\"cancelled\",\"provider\":\"opencode\"},\"provider\":{\"can_install\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "cancel",
+    "gives": "{\"install\":{\"phase\":\"cancelled\",\"provider\":\"opencode\"},\"provider\":{\"can_install\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"message\":\"http://127.0.0.1:<port>/1.0.0.tar.gz does not match its sha256 digest\",\"phase\":\"failed\",\"provider\":\"opencode\"},\"provider\":{\"can_install\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"message\":\"npm install agent@broken: exit status 3: npm error 404\",\"phase\":\"failed\",\"provider\":\"opencode\"},\"provider\":{\"can_install\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"message\":\"attn has no download of OpenCode for linux-amd64\",\"phase\":\"failed\",\"provider\":\"opencode\"},\"provider\":{\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"message\":\"attn has no download of OpenCode for linux-amd64\",\"phase\":\"failed\",\"provider\":\"opencode\"},\"provider\":{\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"opencode\"},\"provider\":{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"health\"}",
+    "gives": "[1,true,\"<root>/data/programs/opencode/chat/opencode\",\"\"]",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"opencode\"},\"provider\":{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"update\":\"1.1.0\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"update\":\"1.1.0\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"cron\",\"kind\":\"attnx_release_check\"}",
+    "err": "no job attnx_release_check",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"opencode\"},\"provider\":{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":false}",
+    "gives": "[[{\"access\":\"supported\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"small\",\"harness\":\"opencode\",\"id\":\"small\",\"name\":\"Small\",\"one_shot\":\"unsupported\",\"provider\":\"opencode\",\"tier_source\":\"\"},{\"access\":\"supported\",\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"large\",\"harness\":\"opencode\",\"id\":\"large\",\"name\":\"Large\",\"one_shot\":\"unsupported\",\"provider\":\"opencode\",\"tier_source\":\"\"}],\"Models OpenCode offers a new chat.\"]",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "gives": "[[{\"access\":\"supported\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"small\",\"harness\":\"opencode\",\"id\":\"small\",\"name\":\"Small\",\"one_shot\":\"unsupported\",\"provider\":\"opencode\",\"tier_source\":\"\"},{\"access\":\"supported\",\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"large\",\"harness\":\"opencode\",\"id\":\"large\",\"name\":\"Large\",\"one_shot\":\"unsupported\",\"provider\":\"opencode\",\"tier_source\":\"\"}],\"Models OpenCode offers a new chat.\"]",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"{\\\"chatgpt\\\":{\\\"email\\\":\\\"ada@example.com\\\",\\\"ended\\\":false}}\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/opencode/chat/opencode\",\"acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"OpenCode's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"succeeded\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/opencode/chat/opencode\",\"auth\",\"logout\"],\"env\":{\"PATH\":\"<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-out/<flow>\",\"phase\":\"waiting\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "err": "a sign-out in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"phase\":\"cancelled\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"message\":\"OpenCode's sign-out ended with an error\",\"phase\":\"failed\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"phase\":\"signed_out\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"{\\\"chatgpt\\\":{\\\"email\\\":\\\"\\\",\\\"ended\\\":false}}\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/opencode/chat/opencode\",\"acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"OpenCode's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"succeeded\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/opencode/chat/opencode\",\"auth\",\"logout\"],\"env\":{\"PATH\":\"<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-out/<flow>\",\"phase\":\"waiting\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "err": "a sign-out in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"phase\":\"cancelled\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"message\":\"OpenCode's sign-out ended with an error\",\"phase\":\"failed\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"phase\":\"signed_out\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"{\\\"chatgpt\\\":{\\\"email\\\":\\\"ada@example.com\\\",\\\"ended\\\":true}}\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/opencode/chat/opencode\",\"acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"OpenCode's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"succeeded\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/opencode/chat/opencode\",\"auth\",\"logout\"],\"env\":{\"PATH\":\"<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-out/<flow>\",\"phase\":\"waiting\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "err": "a sign-out in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"phase\":\"cancelled\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"message\":\"OpenCode's sign-out ended with an error\",\"phase\":\"failed\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"phase\":\"signed_out\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"\\\"none\\\"\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/opencode/chat/opencode\",\"acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"OpenCode's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"succeeded\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/opencode/chat/opencode\",\"auth\",\"logout\"],\"env\":{\"PATH\":\"<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-out/<flow>\",\"phase\":\"waiting\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "err": "a sign-out in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"phase\":\"cancelled\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"message\":\"OpenCode's sign-out ended with an error\",\"phase\":\"failed\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"phase\":\"signed_out\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"secrets\":{\"attnx.anthropic_key\":\"sk-anthropic\",\"attnx.openai_key\":\"sk-openai\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "err": "ask OpenCode for its models: it asks you to sign in first",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/opencode/chat/opencode\",\"acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"OpenCode's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"OpenCode still asks you to sign in\",\"phase\":\"failed\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "err": "ask OpenCode for its models: it asks you to sign in first",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/opencode/chat/opencode\",\"acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"OpenCode's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"OpenCode still asks you to sign in\",\"phase\":\"failed\",\"provider\":\"opencode\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"acp: error -32603: it broke\",\"name\":\"OpenCode\",\"status\":\"unavailable\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "err": "ask OpenCode for its models: acp: error -32603: it broke",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "err": "acp: error -32603: it broke",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"OpenCode's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "err": "acp: error -32603: it broke",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "unreadable",
+    "gives": "{\"can_remove\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"unexpected EOF\",\"name\":\"OpenCode\",\"status\":\"unavailable\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/data/programs/opencode/chat:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "err": "attn downloaded no OpenCode on this machine",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_install\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\",\"version\":\"1.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_install\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\",\"version\":\"1.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"executable\":\"<root>/bin/agent\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"opencode\"},\"provider\":{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}}",
+    "read": [
+      "start [\"acp\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "gives": "{\"command\":[\"<root>/bin/agent\",\"auth\",\"logout\"],\"flow\":\"sign-out/<flow>\",\"phase\":\"waiting\",\"provider\":\"opencode\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"executable\":\"<root>/bin/none\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"name\":\"OpenCode\",\"sign_in\":[\"terminal\"],\"status\":\"unconfirmed\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"start <root>/bin/none: fork/exec <root>/bin/none: no such file or directory\",\"name\":\"OpenCode\",\"status\":\"unavailable\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"setting\",\"key\":\"chat_agents_enabled\"}",
+    "rows": [
+      "chat chat: position=2 | desired.harness=opencode | desired.instructions_version=1 | desired.tools_hash=bccb519d8864e6744440a0b0a440c205 | desired_gen=1"
+    ],
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\"}",
+    "err": "ask OpenCode for its models: start <root>/bin/none: fork/exec <root>/bin/none: no such file or directory",
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"health\"}",
+    "gives": "[1,false,\"<root>/bin/none\",\"\"]",
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      2,
+      0
+    ]
+  }
+]

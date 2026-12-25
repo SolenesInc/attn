@@ -1,0 +1,298 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=codex"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
+    "read": [
+      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=codex ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn CODEX_CONFIG={\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp/attn?map=launch\"} HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+    ],
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]",
+      "the daemon died",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=281 | out_seq=1 | desired.harness=codex | desired.instructions_version=1 | desired.tools_hash=320528009f1955be33273b09f98555d6 | desired_gen=1",
+      "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
+    ],
+    "died": [
+      [
+        1,
+        1
+      ]
+    ],
+    "at": [
+      5,
+      281
+    ]
+  },
+  {
+    "did": "write {\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"sessionRead\":{\"supported\":true},\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"_meta\":{\"authStatus\":{}},",
+    "read": [
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[],\"systemPrompt\":{\"mode\":\"append\",\"content\":[{\"type\":\"text\",\"text\":\"You run inside attn.\\ntools: true\\nUse them.\"}]}}}"
+    ],
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "chat chat: position=7 | journal_offset=1355 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.sessionCapabilities.systemPrompt={} | journal_state.steering=true",
+      "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input.instructed=true | input.instructions_in_session=true | input.instructions_version=1 | input.tools_hash=320528009f1955be33273b09f98555d6",
+      "gone waiting chat 1"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      7,
+      1355
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"_auth/status_update\",\"params\":{\"authStatus\":{\"kind\":\"account\",\"label\":\"ChatGPT\",\"account\":{\"plan\":\"unknown\"}}}}",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "chat chat: position=8 | journal_offset=1510"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      8,
+      1510
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"auth/status_update\",\"params\":{\"state\":\"authenticated\",\"accounts\":[{\"label\":\"ChatGPT\",\"active\":true}]}}",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "chat chat: position=9 | journal_offset=1656"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      9,
+      1656
+    ]
+  },
+  {
+    "did": "write {\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"configOptions\":[{\"category\":\"model\",\"currentValue\":\"gpt-6.2-sol\",\"description\":\"Model Codex uses for the session\",\"id\":",
+    "read": [
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"@session@\",\"configId\":\"mode\",\"value\":\"workspace-write\"}}"
+    ],
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "chat chat: position=11 | agent_session=@session@ | journal_offset=16424 | out_seq=3 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"description\":\"Model Codex uses for the session\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"gpt-6.2-sol\",\"options\":[{\"value\":\"gpt-6.2-sol\",\"name\":\"6.2 Sol\",\"description\":\"Fast, go-to model for coding and everyday work.\"},{\"value\":\"gpt-6.2-astra\",\"name\":\"6.2 Astra\",\"description\":\"Our most capable model for complex coding and professional work.\"},{\"value\":\"gpt-6.1-terra\",\"name\":\"6.1 Terra\",\"description\":\"Efficient model that excels at visual understanding and computer use.\"},{\"value\":\"gpt-6.1-sol\",\"name\":\"6.1 Sol\",\"description\":\"Previous generation model for coding and everyday work.\"},{\"value\":\"gpt-6-astra\",\"name\":\"6 Astra\",\"description\":\"Previous generation model for complex coding and professional work.\"},{\"value\":\"gpt-6-sol\",\"name\":\"6 Sol\",\"description\":\"Legacy model for coding and everyday work.\"},{\"value\":\"gpt-6-luna\",\"name\":\"6 Luna\",\"description\":\"Fast and affordable model for easier tasks.\"},{\"value\":\"gpt-5.6-sol\",\"name\":\"5.6 Sol\",\"description\":\"Legacy model for coding and everyday work.\"},{\"value\":\"gpt-5.6-terra\",\"name\":\"5.6 Terra\",\"description\":\"Legacy balanced model for agentic coding.\"},{\"value\":\"gpt-5.6-luna\",\"name\":\"5.6 Luna\",\"description\":\"Legacy fast model for simpler tasks.\"},{\"value\":\"gpt-5.5\",\"name\":\"5.5\",\"description\":\"Legacy coding model.\"}]},{\"id\":\"reasoning_effort\",\"name\":\"Reasoning effort\",\"description\":\"How much reasoning effort the model should use\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"low\",\"options\":[{\"value\":\"low\",\"name\":\"Low\",\"description\":\"Fast responses with lighter reasoning\"},{\"value\":\"medium\",\"name\":\"Medium\",\"description\":\"Balances speed and reasoning depth for everyday tasks\"},{\"value\":\"high\",\"name\":\"High\",\"description\":\"Greater reasoning depth for complex problems\"},{\"value\":\"xhigh\",\"name\":\"Xhigh\",\"description\":\"Extra high reasoning depth for complex problems\"},{\"value\":\"max\",\"name\":\"Max\",\"description\":\"Maximum reasoning depth for the hardest problems\"},{\"value\":\"ultra\",\"name\":\"Ultra\",\"description\":\"Maximum reasoning with automatic task delegation\"}]},{\"id\":\"fast-mode\",\"name\":\"Fast mode\",\"description\":\"1.5x speed, increased usage\",\"category\":\"speed\",\"type\":\"select\",\"currentValue\":\"off\",\"options\":[{\"value\":\"off\",\"name\":\"Off\",\"description\":\"Default speed, normal usage\"},{\"value\":\"on\",\"name\":\"On\",\"description\":\"1.5x speed, increased usage\"}]},{\"id\":\"mode\",\"name\":\"Mode\",\"description\":\"Approval and sandboxing preset for the session\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"agent\",\"options\":[{\"value\":\"read-only\",\"name\":\"Read-only\",\"description\":\"Requires approval to edit files and access the internet.\"},{\"value\":\"workspace-write\",\"name\":\"Workspace access\",\"description\":\"Edit workspace files; ask before writing outside the workspace or accessing the network.\"},{\"value\":\"agent\",\"name\":\"Auto review\",\"description\":\"Only ask for actions detected as potentially unsafe\"},{\"value\":\"agent-full-access\",\"name\":\"Full access\",\"description\":\"Unrestricted access to the internet and any file on your computer\"}]},{\"id\":\"collaboration_mode\",\"name\":\"Collaboration mode\",\"description\":\"How Codex collaborates for subsequent turns\",\"category\":\"collaboration_mode\",\"type\":\"select\",\"currentValue\":\"default\",\"options\":[{\"value\":\"default\",\"name\":\"Default\"},{\"value\":\"plan\",\"name\":\"Plan\",\"description\":\"Plan before making changes\"}]}] | desired.effort=low | desired.model=gpt-6.2-sol | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=workspace-write | applied.desired_gen=2 | applied.effort=low | applied.harness=codex | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_loaded=1 | applied.instructions_version=1 | applied.model=gpt-6.2-sol | applied.tools_hash=320528009f1955be33273b09f98555d6",
+      "new table=waiting | chat=chat | rpc_id=3 | method=session/set_config_option | input=mode",
+      "gone waiting chat 2"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      11,
+      16424
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":3,\"jsonrpc\":\"2.0\"}",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "chat chat: position=12 | journal_offset=16518",
+      "new table=entry | chat=chat | seq=1 | id=mode/<agent1>/3 | kind=notice | data.at=<time> | data.event=info | data.text=Codex did not switch to YOLO: acp: error -32601: Method not found | changed=12",
+      "gone waiting chat 3"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      12,
+      16518
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":[]}",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "chat chat: position=13 | journal_offset=16691"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      13,
+      16691
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-1\",\"text\":\"Run the shell command `ls` and then write the file `note.txt` with the text hi. Answer with one short line.\"}",
+    "read": [
+      "{\"id\":4,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"Run the shell command `ls` and then write the file `note.txt` with the text hi. Answer with one short line.\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"Run the shell command `ls` and then write the file `note.txt` with the text hi. Answer with one short line.\",true,false,true]",
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"prompt\",\"chat\",true,\"Run the shell command `ls` and then write the file `note.txt` with the text hi. Answer with one short line.\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,15,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=16 | journal_offset=16939 | out_seq=4",
+      "new table=entry | chat=chat | seq=2 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=Run the shell command `ls` and then write the file `note.txt` with the text hi. Answer with one short line. | changed=15",
+      "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=Run the shell command `ls` and then write the file `note.txt` with the text hi. Answer with one short line. | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=4 | method=session/prompt | input=input-1"
+    ],
+    "died": [
+      [
+        0,
+        1
+      ]
+    ],
+    "at": [
+      16,
+      16939
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"session_info_update\",\"_meta\":{\"codex\":{\"threadStat",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,17,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=17 | journal_offset=17153"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      17,
+      17153
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"session_info_update\",\"_meta\":{\"codex\":{\"threadStat",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,18,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=18 | journal_offset=17355"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      18,
+      17355
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32000,\"message\":\"Authentication required\"},\"id\":4,\"jsonrpc\":\"2.0\"}",
+    "said": [
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,7,19,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=19 | journal_offset=17456",
+      "new table=entry | chat=chat | seq=3 | id=end/<agent1>/17456 | kind=end | data.at=<time> | data.harness=codex | data.message=acp: error -32000: Authentication required | data.model=gpt-6.2-sol | data.outcome=failed | data.reason=signed_out | changed=19",
+      "gone waiting chat 4"
+    ],
+    "died": [
+      [
+        0,
+        0
+      ]
+    ],
+    "at": [
+      19,
+      17456
+    ]
+  },
+  {
+    "did": "{\"do\":\"timeline\"}",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"entry\":1,\"event\":\"info\",\"id\":\"mode/<agent1>/3\",\"text\":\"Codex did not switch to YOLO: acp: error -32601: Method not found\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"Run the shell command `ls` and then write the file `note.txt` with the text hi. Answer with one short line.\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"harness\":\"codex\",\"id\":\"end/<agent1>/17456\",\"message\":\"acp: error -32000: Authentication required\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"}],\"state\":{\"model\":{\"effort\":\"low\",\"harness\":\"codex\",\"model\":\"gpt-6.2-sol\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
+    "at": [
+      19,
+      17456
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"limit\":50}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:3:1\",\"kind\":\"error\",\"text\":\"acp: error -32000: Authentication required\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:2:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"Run the shell command `ls` and then write the file `note.txt` with the text hi. Answer with one short line.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:3:1\"}",
+    "at": [
+      19,
+      17456
+    ]
+  },
+  {
+    "did": "{\"do\":\"lastReply\",\"limit\":4000}",
+    "gives": "\"\"",
+    "at": [
+      19,
+      17456
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      19,
+      17456
+    ]
+  }
+]

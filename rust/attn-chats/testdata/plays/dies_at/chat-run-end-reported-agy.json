@@ -1,0 +1,1447 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=agy"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/work\" with ATTN_AGENT=agy ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+    ],
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]"
+    ],
+    "rows": [
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=281 | out_seq=1 | desired.harness=agy | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
+      "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
+    ],
+    "at": [
+      5,
+      281
+    ]
+  },
+  {
+    "did": "write {\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"agentCapabilities\":{\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":true},\"tier\":true}},\"auth\":{\"logout\":{}},\"loadSess",
+    "read": [
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
+    ],
+    "rows": [
+      "chat chat: position=7 | journal_offset=1501 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={}",
+      "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input=",
+      "gone waiting chat 1"
+    ],
+    "at": [
+      7,
+      1501
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":[{\"id\":\"model\"",
+    "rows": [
+      "chat chat: position=8 | journal_offset=3061 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"gemini-4-hydrogen\",\"options\":[{\"value\":\"gemini-4-neon\",\"name\":\"Gemini 4 Neon\"},{\"value\":\"gemini-4-carbon\",\"name\":\"Gemini 4 Carbon\"},{\"value\":\"gemini-4-hydrogen\",\"name\":\"Gemini 4 Hydrogen\"},{\"value\":\"gemini-pro-orchestrator-neon\",\"name\":\"Orchestrator (Neon)\"},{\"value\":\"gemini-pro-orchestrator\",\"name\":\"Orchestrator (Carbon)\"},{\"value\":\"gemini-pro-orchestrator-argon\",\"name\":\"Orchestrator (Argon)\"},{\"value\":\"claude-opus-5-5\",\"name\":\"Claude Opus 5.5\"},{\"value\":\"claude-sonnet-5-5\",\"name\":\"Claude Sonnet 5.5\"}]},{\"id\":\"thought_level\",\"name\":\"Thinking Level\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"high\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"},{\"value\":\"xhigh\",\"name\":\"Extra\"}]},{\"id\":\"mode\",\"name\":\"Mode\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"default\",\"options\":[{\"value\":\"default\",\"name\":\"Default\",\"description\":\"Ask before edits and commands, per your permission settings.\"},{\"value\":\"accept-edits\",\"name\":\"Accept edits\",\"description\":\"Approve file edits in the workspace without asking.\"},{\"value\":\"auto\",\"name\":\"Auto\",\"description\":\"Approve edits and safe commands; ask before irreversible actions.\"},{\"value\":\"plan\",\"name\":\"Plan\",\"description\":\"Plan carefully before executing a task.\"}]}] | applied.effort=high | applied.model=gemini-4-hydrogen"
+    ],
+    "at": [
+      8,
+      3061
+    ]
+  },
+  {
+    "did": "write {\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"antigravity\":{\"tier\":{\"id\":\"test-tier\",\"name\":\"Test tier\",\"upgradeUri\":\"https://example.com/upgrade\"}}},\"confi",
+    "read": [
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"<uuid1>\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]}],\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":\"You run inside attn.\\ntools: true\\nUse them.\"}}}}}"
+    ],
+    "rows": [
+      "chat chat: position=10 | agent_session=<uuid1> | journal_offset=7008 | out_seq=3",
+      "new table=waiting | chat=chat | rpc_id=3 | method=session/resume | input.instructed=true | input.instructions_in_session=true | input.instructions_version=1 | input.tools_hash=a202eb86df87496257b7b160b7c9247e",
+      "gone waiting chat 2"
+    ],
+    "at": [
+      10,
+      7008
+    ]
+  },
+  {
+    "did": "write {\"id\":3,\"jsonrpc\":\"2.0\",\"result\":{}}",
+    "read": [
+      "{\"id\":4,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"<uuid1>\",\"configId\":\"mode\",\"value\":\"accept-edits\"}}"
+    ],
+    "rows": [
+      "chat chat: position=12 | journal_offset=7244 | out_seq=4 | desired.effort=high | desired.model=gemini-4-hydrogen | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=accept-edits | applied.desired_gen=2 | applied.harness=agy | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
+      "new table=waiting | chat=chat | rpc_id=4 | method=session/set_config_option | input=mode",
+      "gone waiting chat 3"
+    ],
+    "at": [
+      12,
+      7244
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":4,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=13 | journal_offset=7338",
+      "new table=entry | chat=chat | seq=1 | id=mode/<agent1>/4 | kind=notice | data.at=<time> | data.event=info | data.text=agy did not switch to YOLO: acp: error -32601: Method not found | changed=13",
+      "gone waiting chat 4"
+    ],
+    "at": [
+      13,
+      7338
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":[{\"id\":\"model\"",
+    "rows": [
+      "chat chat: position=14 | journal_offset=8897 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"gemini-4-hydrogen\",\"options\":[{\"value\":\"gemini-4-neon\",\"name\":\"Gemini 4 Neon\"},{\"value\":\"gemini-4-carbon\",\"name\":\"Gemini 4 Carbon\"},{\"value\":\"gemini-4-hydrogen\",\"name\":\"Gemini 4 Hydrogen\"},{\"value\":\"gemini-pro-orchestrator-neon\",\"name\":\"Orchestrator (Neon)\"},{\"value\":\"gemini-pro-orchestrator\",\"name\":\"Orchestrator (Carbon)\"},{\"value\":\"gemini-pro-orchestrator-argon\",\"name\":\"Orchestrator (Argon)\"},{\"value\":\"claude-opus-5-5\",\"name\":\"Claude Opus 5.5\"},{\"value\":\"claude-sonnet-5-5\",\"name\":\"Claude Sonnet 5.5\"}]},{\"id\":\"thought_level\",\"name\":\"Thinking Level\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"low\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"},{\"value\":\"xhigh\",\"name\":\"Extra\"}]},{\"id\":\"mode\",\"name\":\"Mode\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"default\",\"options\":[{\"value\":\"default\",\"name\":\"Default\",\"description\":\"Ask before edits and commands, per your permission settings.\"},{\"value\":\"accept-edits\",\"name\":\"Accept edits\",\"description\":\"Approve file edits in the workspace without asking.\"},{\"value\":\"auto\",\"name\":\"Auto\",\"description\":\"Approve edits and safe commands; ask before irreversible actions.\"},{\"value\":\"plan\",\"name\":\"Plan\",\"description\":\"Plan carefully before executing a task.\"}]}] | desired.effort=low | desired_gen=3 | applied.desired_gen=3 | applied.effort=low"
+    ],
+    "at": [
+      14,
+      8897
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-1\",\"text\":\"Reply with exactly one word: hello\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "{\"id\":5,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"<uuid1>\",\"prompt\":[{\"type\":\"text\",\"text\":\"Reply with exactly one word: hello\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"Reply with exactly one word: hello\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,16,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=17 | journal_offset=9099 | out_seq=5",
+      "new table=entry | chat=chat | seq=2 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=Reply with exactly one word: hello | changed=16",
+      "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=Reply with exactly one word: hello | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=5 | method=session/prompt | input=input-1"
+    ],
+    "at": [
+      17,
+      9099
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":[{\"na",
+    "rows": [
+      "chat chat: position=18 | journal_offset=11713",
+      "new table=entry | chat=chat | seq=3 | id=cmds/<agent1>/17/1 | kind=notice | data.at=<time> | data.commands.harness=agy | data.commands.items=[{\"description\":\"Run until the specified goal is completely finished.\",\"name\":\"goal\"},{\"description\":\"Compact the conversation now (summarize history to free up the context window).\",\"name\":\"compact\"},{\"description\":\"Run an instruction on a recurring schedule or as a one-time timer.\",\"name\":\"schedule\"},{\"description\":\"Invoke a browser agent for web tasks.\",\"name\":\"browser\"},{\"description\":\"Plan carefully before executing a task.\",\"name\":\"plan\"},{\"description\":\"Interview me to align on a plan.\",\"name\":\"grill-me\"},{\"description\":\"Invoke a team of agents to autonomously tackle large projects.\",\"name\":\"teamwork\"},{\"description\":\"Reflect on recent successes or corrections to capture reusable skills or rules.\",\"name\":\"learn\"},{\"description\":\"Invoke the Boost multi-agent orchestrator for complex tasks.\",\"name\":\"boost\"},{\"description\":\"Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers.\",\"name\":\"agy-customizations\"},{\"description\":\"Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0.\",\"name\":\"antigravity-guide\"},{\"description\":\"How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows).\",\"name\":\"run-workflow\"},{\"description\":\"(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work.\",\"name\":\"swarm\"}] | data.event=commands | data.text= | changed=18"
+    ],
+    "at": [
+      18,
+      11713
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":0,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=19 | journal_offset=11901"
+    ],
+    "at": [
+      19,
+      11901
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":[{\"na",
+    "rows": [
+      "chat chat: position=20 | journal_offset=14515"
+    ],
+    "at": [
+      20,
+      14515
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":[{\"na",
+    "rows": [
+      "chat chat: position=21 | journal_offset=17129"
+    ],
+    "at": [
+      21,
+      17129
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"session_info_update\",\"title\":\"One-Word Reply Test\"}}",
+    "rows": [
+      "chat chat: position=22 | journal_offset=17330"
+    ],
+    "at": [
+      22,
+      17330
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=23 | journal_offset=17542",
+      "new table=entry | chat=chat | seq=4 | id=m/<agent1>/17542 | kind=assistant | data.at=<time> | data.text=hello | changed=23"
+    ],
+    "at": [
+      23,
+      17542
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":9953,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=24 | journal_offset=17733"
+    ],
+    "at": [
+      24,
+      17733
+    ]
+  },
+  {
+    "did": "write {\"id\":5,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\",\"usage\":{\"cachedReadTokens\":0,\"cachedWriteTokens\":0,\"inputTokens\":9937,\"outputTokens\":16,\"though",
+    "said": [
+      "[\"turn\",\"chat\",true,4,25,false,false,false,\"\",null,0,null,false]",
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/17937\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=25 | journal_offset=17937",
+      "new table=entry | chat=chat | seq=5 | id=end/<agent1>/17937 | kind=end | data.at=<time> | data.context.size=1048576 | data.context.used=9953 | data.harness=agy | data.model=gemini-4-hydrogen | data.outcome=answered | data.stop_reason=end_turn | data.usage.input=9937 | data.usage.output=16 | changed=25",
+      "gone waiting chat 5"
+    ],
+    "died": [
+      [
+        0,
+        1
+      ]
+    ],
+    "at": [
+      25,
+      17937
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-2\",\"text\":\"List the files in this folder.\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "{\"id\":6,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"<uuid1>\",\"prompt\":[{\"type\":\"text\",\"text\":\"List the files in this folder.\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"List the files in this folder.\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,27,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=28 | journal_offset=18135 | out_seq=6",
+      "new table=entry | chat=chat | seq=6 | id=u/input-2 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-2 | data.text=List the files in this folder. | changed=27",
+      "new table=input | chat=chat | id=input-2 | seq=2 | author_id=ada | author_name=Ada | text=List the files in this folder. | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=6 | method=session/prompt | input=input-2"
+    ],
+    "at": [
+      28,
+      18135
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":10103,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=29 | journal_offset=18327"
+    ],
+    "at": [
+      29,
+      18327
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_4475649491626365531\",\"",
+    "rows": [
+      "chat chat: position=30 | journal_offset=18864",
+      "new table=entry | chat=chat | seq=7 | id=c/<agent1>/call_4475649491626365531 | kind=call | data.input.CommandLine=ls -la /tmp/agyc25-scratch | data.input.WaitMsBeforeAsync=5000 | data.input.toolSummary=List files in workspace | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.subject=ls -la /tmp/agyc25-scratch | data.title=List files in workspace | data.tool=execute | changed=30"
+    ],
+    "at": [
+      30,
+      18864
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_447564949162636",
+    "rows": [
+      "chat chat: position=31 | journal_offset=19404",
+      "entry chat 7: changed=31"
+    ],
+    "at": [
+      31,
+      19404
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_44756494",
+    "read": [
+      "{\"id\":\"1\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=33 | journal_offset=20191 | out_seq=7",
+      "entry chat 7: changed=32"
+    ],
+    "at": [
+      33,
+      20191
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_447564949162636",
+    "rows": [
+      "chat chat: position=34 | journal_offset=20735",
+      "entry chat 7: changed=34"
+    ],
+    "at": [
+      34,
+      20735
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_447564949162636",
+    "rows": [
+      "chat chat: position=35 | journal_offset=22054",
+      "entry chat 7: data.ended=<time> | data.output.text=Command exited with code 0.\n\nCommand output:\ntotal 8\r\ndrwxr-xr-x. 1 user   user       26 Dec  8 05:03 .\r\ndrwxrwxrwt. 1 root   root   209744 Dec  8 05:04 ..\r\n-rw-r--r--. 1 user   user        3 Dec  8 05:03 a.txt\r\n-rw-r--r--. 1 user   user       13 Dec  8 05:03 b.go\r\ndrwxr-xr-x. 1 user   user      128 Dec  8 05:03 .git\r\n | data.status=done | changed=35"
+    ],
+    "at": [
+      35,
+      22054
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=36 | journal_offset=22294",
+      "new table=entry | chat=chat | seq=8 | id=m/<agent1>/22294 | kind=assistant | data.at=<time> | data.text=The files in `/tmp/agyc25-scratch | changed=36"
+    ],
+    "at": [
+      36,
+      22294
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=37 | journal_offset=22552",
+      "entry chat 8: data.text=The files in `/tmp/agyc25-scratch` are:\n- [a.txt](file:///tmp/agyc25-scratch/a.txt) | changed=37"
+    ],
+    "at": [
+      37,
+      22552
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=38 | journal_offset=22805",
+      "entry chat 8: data.text=The files in `/tmp/agyc25-scratch` are:\n- [a.txt](file:///tmp/agyc25-scratch/a.txt)\n- [b.go](file:///tmp/agyc25-scratch/b.go)\n- | changed=38"
+    ],
+    "at": [
+      38,
+      22805
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=39 | journal_offset=23032",
+      "entry chat 8: data.text=The files in `/tmp/agyc25-scratch` are:\n- [a.txt](file:///tmp/agyc25-scratch/a.txt)\n- [b.go](file:///tmp/agyc25-scratch/b.go)\n- `.git/` (directory) | changed=39"
+    ],
+    "at": [
+      39,
+      23032
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":10349,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=40 | journal_offset=23224"
+    ],
+    "at": [
+      40,
+      23224
+    ]
+  },
+  {
+    "did": "write {\"id\":6,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\",\"usage\":{\"cachedReadTokens\":15865,\"cachedWriteTokens\":0,\"inputTokens\":4430,\"outputTokens\":157,\"t",
+    "said": [
+      "[\"turn\",\"chat\",true,4,41,false,false,false,\"\",null,0,null,false]",
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/17937\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23434\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=41 | journal_offset=23434",
+      "new table=entry | chat=chat | seq=9 | id=end/<agent1>/23434 | kind=end | data.at=<time> | data.context.size=1048576 | data.context.used=10349 | data.harness=agy | data.model=gemini-4-hydrogen | data.outcome=answered | data.stop_reason=end_turn | data.usage.cached_read=15865 | data.usage.input=4430 | data.usage.output=157 | changed=41",
+      "gone waiting chat 6"
+    ],
+    "died": [
+      [
+        0,
+        1
+      ]
+    ],
+    "at": [
+      41,
+      23434
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-3\",\"text\":\"Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "{\"id\":8,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"<uuid1>\",\"prompt\":[{\"type\":\"text\",\"text\":\"Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it.\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it.\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,43,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=44 | journal_offset=23721 | out_seq=8",
+      "new table=entry | chat=chat | seq=10 | id=u/input-3 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-3 | data.text=Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it. | changed=43",
+      "new table=input | chat=chat | id=input-3 | seq=3 | author_id=ada | author_name=Ada | text=Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it. | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=8 | method=session/prompt | input=input-3"
+    ],
+    "at": [
+      44,
+      23721
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":10591,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=45 | journal_offset=23913"
+    ],
+    "at": [
+      45,
+      23913
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_15549564271540075790\",",
+    "rows": [
+      "chat chat: position=46 | journal_offset=24506",
+      "new table=entry | chat=chat | seq=11 | id=c/<agent1>/call_15549564271540075790 | kind=call | data.input.CommandLine=sleep 20; echo finished | data.input.NotificationTimeoutSeconds=30 | data.input.WaitMsBeforeAsync=500 | data.input.toolSummary=Background sleep command | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.subject=sleep 20; echo finished | data.title=Background sleep command | data.tool=execute | changed=46"
+    ],
+    "at": [
+      46,
+      24506
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_155495642715400",
+    "rows": [
+      "chat chat: position=47 | journal_offset=25102",
+      "entry chat 11: changed=47"
+    ],
+    "at": [
+      47,
+      25102
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_15549564",
+    "read": [
+      "{\"id\":\"2\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=49 | journal_offset=25945 | out_seq=9",
+      "entry chat 11: changed=48"
+    ],
+    "at": [
+      49,
+      25945
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_155495642715400",
+    "rows": [
+      "chat chat: position=50 | journal_offset=26545",
+      "entry chat 11: changed=50"
+    ],
+    "at": [
+      50,
+      26545
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=51 | journal_offset=26857",
+      "new table=entry | chat=chat | seq=12 | id=m/<agent1>/26857 | kind=assistant | data.at=<time> | data.text=Started `sleep 20; echo finished` in the background (task `task-8`). I will be notified when it completes | changed=51"
+    ],
+    "at": [
+      51,
+      26857
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=52 | journal_offset=27065",
+      "entry chat 12: data.text=Started `sleep 20; echo finished` in the background (task `task-8`). I will be notified when it completes. | changed=52"
+    ],
+    "at": [
+      52,
+      27065
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":10845,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=53 | journal_offset=27257"
+    ],
+    "at": [
+      53,
+      27257
+    ]
+  },
+  {
+    "did": "{\"do\":\"interrupt\",\"request\":\"stop-3\"}",
+    "read": [
+      "{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"<uuid1>\"}}"
+    ],
+    "said": [
+      "[\"said\",\"chat\",\"Started `sleep 20; echo finished` in the background (task `task-8`). I will be notified when it completes.\"]"
+    ],
+    "rows": [
+      "chat chat: position=56 | journal_offset=27382 | out_seq=10 | stopped_at=<time>",
+      "new table=entry | chat=chat | seq=13 | id=stop/stop-3 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-3 | data.text= | changed=54"
+    ],
+    "at": [
+      56,
+      27382
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_155495642715400",
+    "rows": [
+      "chat chat: position=57 | journal_offset=27664",
+      "entry chat 11: data.ended=<time> | data.status=failed | changed=57"
+    ],
+    "at": [
+      57,
+      27664
+    ]
+  },
+  {
+    "did": "write {\"id\":8,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"cancelled\",\"usage\":{\"cachedReadTokens\":16612,\"cachedWriteTokens\":0,\"inputTokens\":4626,\"outputTokens\":198,\"",
+    "said": [
+      "[\"turn\",\"chat\",true,4,58,false,false,false,\"\",null,0,null,false]",
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/17937\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23434\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/27876\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=58 | journal_offset=27876",
+      "new table=entry | chat=chat | seq=14 | id=end/<agent1>/27876 | kind=end | data.at=<time> | data.context.size=1048576 | data.context.used=10845 | data.harness=agy | data.model=gemini-4-hydrogen | data.outcome=interrupted | data.stop_reason=cancelled | data.usage.cached_read=16612 | data.usage.input=4626 | data.usage.output=198 | changed=58",
+      "gone waiting chat 8"
+    ],
+    "died": [
+      [
+        0,
+        1
+      ]
+    ],
+    "at": [
+      58,
+      27876
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_155495642715400",
+    "rows": [
+      "chat chat: position=59 | journal_offset=28731",
+      "entry chat 11: data.ended=<time> | data.output.text=Command was terminated by signal or canceled.\n\nNo output from the command. | changed=59"
+    ],
+    "at": [
+      59,
+      28731
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-4\",\"text\":\"Reply with exactly one word: done\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "{\"id\":11,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"<uuid1>\",\"prompt\":[{\"type\":\"text\",\"text\":\"Reply with exactly one word: done\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"Reply with exactly one word: done\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,61,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=62 | journal_offset=28934 | out_seq=11 | stopped_at=",
+      "new table=entry | chat=chat | seq=15 | id=u/input-4 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-4 | data.text=Reply with exactly one word: done | changed=61",
+      "new table=input | chat=chat | id=input-4 | seq=4 | author_id=ada | author_name=Ada | text=Reply with exactly one word: done | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=11 | method=session/prompt | input=input-4"
+    ],
+    "at": [
+      62,
+      28934
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=63 | journal_offset=29145",
+      "new table=entry | chat=chat | seq=16 | id=m/<agent1>/29145 | kind=assistant | data.at=<time> | data.text=done | changed=63"
+    ],
+    "at": [
+      63,
+      29145
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":11307,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=64 | journal_offset=29337"
+    ],
+    "at": [
+      64,
+      29337
+    ]
+  },
+  {
+    "did": "write {\"id\":11,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\",\"usage\":{\"cachedReadTokens\":0,\"cachedWriteTokens\":0,\"inputTokens\":11291,\"outputTokens\":16,\"thou",
+    "said": [
+      "[\"turn\",\"chat\",true,4,65,false,false,false,\"\",null,0,null,false]",
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/17937\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23434\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/27876\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/29544\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=65 | journal_offset=29544",
+      "new table=entry | chat=chat | seq=17 | id=end/<agent1>/29544 | kind=end | data.at=<time> | data.context.size=1048576 | data.context.used=11307 | data.harness=agy | data.model=gemini-4-hydrogen | data.outcome=answered | data.stop_reason=end_turn | data.usage.input=11291 | data.usage.output=16 | changed=65",
+      "gone waiting chat 11"
+    ],
+    "died": [
+      [
+        0,
+        1
+      ]
+    ],
+    "at": [
+      65,
+      29544
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-5\",\"text\":\"Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "{\"id\":12,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"<uuid1>\",\"prompt\":[{\"type\":\"text\",\"text\":\"Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill of attn with the command seed_note, ask of attn with the markdown Test note, attn_do of attn with the script return presence(), and ask of the server other. Then reply with one word: done\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill of attn with the command seed_note, ask of attn with the markdown Test note, attn_do of attn with the script return presence(), and ask of the server other. Then reply with one word: done\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,67,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=68 | journal_offset=30020 | out_seq=12",
+      "new table=entry | chat=chat | seq=18 | id=u/input-5 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-5 | data.text=Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill of attn with the command seed_note, ask of attn with the markdown Test note, attn_do of attn with the script return presence(), and ask of the server other. Then reply with one word: done | changed=67",
+      "new table=input | chat=chat | id=input-5 | seq=5 | author_id=ada | author_name=Ada | text=Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill of attn with the command seed_note, ask of attn with the markdown Test note, attn_do of attn with the script return presence(), and ask of the server other. Then reply with one word: done | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=12 | method=session/prompt | input=input-5"
+    ],
+    "at": [
+      68,
+      30020
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_thought_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=69 | journal_offset=30553",
+      "new table=entry | chat=chat | seq=19 | id=m/<agent1>/30553 | kind=reasoning | data.at=<time> | data.text=Sequential execution required across multiple target servers in a specific order: recording presence, seeding a note, querying with markdown text, executing a secondary script, and finally querying an alternate server. Directing execution flow step-by-step through each distinct domain action before finalizing the output.\n\n | changed=69"
+    ],
+    "at": [
+      69,
+      30553
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":17685,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=70 | journal_offset=30745"
+    ],
+    "at": [
+      70,
+      30745
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_7257696915568905724\",\"",
+    "rows": [
+      "chat chat: position=71 | journal_offset=31201",
+      "new table=entry | chat=chat | seq=20 | id=c/<agent1>/call_7257696915568905724 | kind=call | data.input.script=return presence() | data.input.toolSummary=Check attn presence | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.title=Run mcp_attn_attn_record | data.tool=other | changed=71"
+    ],
+    "at": [
+      71,
+      31201
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_725769691556890",
+    "rows": [
+      "chat chat: position=72 | journal_offset=31784",
+      "entry chat 20: changed=72"
+    ],
+    "at": [
+      72,
+      31784
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_72576969",
+    "read": [
+      "{\"id\":\"3\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=74 | journal_offset=32615 | out_seq=13",
+      "entry chat 20: changed=73"
+    ],
+    "at": [
+      74,
+      32615
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_725769691556890",
+    "rows": [
+      "chat chat: position=75 | journal_offset=33078",
+      "entry chat 20: changed=75"
+    ],
+    "at": [
+      75,
+      33078
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_725769691556890",
+    "rows": [
+      "chat chat: position=76 | journal_offset=33731",
+      "entry chat 20: data.ended=<time> | data.output.text=```\n{\"seed_ids\":[],\"session_id\":\"chat-agy\"}\n``` | data.status=done | changed=76"
+    ],
+    "at": [
+      76,
+      33731
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":17783,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=77 | journal_offset=33923"
+    ],
+    "at": [
+      77,
+      33923
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_2100825804900450709\",\"",
+    "rows": [
+      "chat chat: position=78 | journal_offset=34367",
+      "new table=entry | chat=chat | seq=21 | id=c/<agent1>/call_2100825804900450709 | kind=call | data.input.command=seed_note | data.input.toolSummary=Read seed_note skill rules | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.subject=seed_note | data.title=Run mcp_attn_skill | data.tool=other | changed=78"
+    ],
+    "at": [
+      78,
+      34367
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_210082580490045",
+    "rows": [
+      "chat chat: position=79 | journal_offset=34938",
+      "entry chat 21: changed=79"
+    ],
+    "at": [
+      79,
+      34938
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_21008258",
+    "read": [
+      "{\"id\":\"4\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=81 | journal_offset=35757 | out_seq=14",
+      "entry chat 21: changed=80"
+    ],
+    "at": [
+      81,
+      35757
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_210082580490045",
+    "rows": [
+      "chat chat: position=82 | journal_offset=36208",
+      "entry chat 21: changed=82"
+    ],
+    "at": [
+      82,
+      36208
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_210082580490045",
+    "rows": [
+      "chat chat: position=83 | journal_offset=38295",
+      "entry chat 21: data.ended=<time> | data.output.text=seed_note({seed, text, handoff?: true, ring?: true})\n- seed: string. A seed's id, such as s-7k3f9m, or its slug. A slug two seeds share is refused, listing each match.\n- text: string. markdown; empty text is refused\n- handoff: boolean. write a note to whoever tends the seed next\n- ring: boolean. give the current tender and watchers a seed update after this note lands, and print who gets it\n\nAppends to the seed's log: what happened and what you learned, for whoever tends it next. `handoff` addresses it to your successor on this seed: `seed_tend` prints the freshest one on the claim, so it is read before any work, and `seed_show` points at it once newer entries bury it. `ring` tells current and covering plot tenders and watchers to look; ordinary notes stay quiet. | data.status=done | changed=83"
+    ],
+    "at": [
+      83,
+      38295
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":18058,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=84 | journal_offset=38487"
+    ],
+    "at": [
+      84,
+      38487
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_15084562369947383759\",",
+    "rows": [
+      "chat chat: position=85 | journal_offset=38914",
+      "new table=entry | chat=chat | seq=22 | id=c/<agent1>/call_15084562369947383759 | kind=call | data.input.markdown=Test note | data.input.toolSummary=Open test ask note | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.title=Run mcp_attn_ask | data.tool=other | changed=85"
+    ],
+    "at": [
+      85,
+      38914
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_150845623699473",
+    "rows": [
+      "chat chat: position=86 | journal_offset=39468",
+      "entry chat 22: changed=86"
+    ],
+    "at": [
+      86,
+      39468
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_15084562",
+    "read": [
+      "{\"id\":\"5\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=88 | journal_offset=40270 | out_seq=15",
+      "entry chat 22: changed=87"
+    ],
+    "at": [
+      88,
+      40270
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_150845623699473",
+    "rows": [
+      "chat chat: position=89 | journal_offset=40704",
+      "entry chat 22: changed=89"
+    ],
+    "at": [
+      89,
+      40704
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_150845623699473",
+    "rows": [
+      "chat chat: position=90 | journal_offset=41312",
+      "entry chat 22: data.ended=<time> | data.output.text.id=a-pgv8pp | data.output.text.subject=Test note | data.status=done | changed=90 | data.output.text="
+    ],
+    "at": [
+      90,
+      41312
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":18156,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=91 | journal_offset=41504"
+    ],
+    "at": [
+      91,
+      41504
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_3072272707258939798\",\"",
+    "rows": [
+      "chat chat: position=92 | journal_offset=41976",
+      "new table=entry | chat=chat | seq=23 | id=c/<agent1>/call_3072272707258939798 | kind=call | data.input.script=return presence() | data.input.toolSummary=Check attn presence via attn_do | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.title=Run mcp_attn_attn_do | data.tool=other | changed=92"
+    ],
+    "at": [
+      92,
+      41976
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_307227270725893",
+    "rows": [
+      "chat chat: position=93 | journal_offset=42575",
+      "entry chat 23: changed=93"
+    ],
+    "at": [
+      93,
+      42575
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_30722727",
+    "read": [
+      "{\"id\":\"6\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=95 | journal_offset=43422 | out_seq=16",
+      "entry chat 23: changed=94"
+    ],
+    "at": [
+      95,
+      43422
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_307227270725893",
+    "rows": [
+      "chat chat: position=96 | journal_offset=43901",
+      "entry chat 23: changed=96"
+    ],
+    "at": [
+      96,
+      43901
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_307227270725893",
+    "rows": [
+      "chat chat: position=97 | journal_offset=44570",
+      "entry chat 23: data.ended=<time> | data.output.text=```\n{\"seed_ids\":[],\"session_id\":\"chat-agy\"}\n``` | data.status=done | changed=97"
+    ],
+    "at": [
+      97,
+      44570
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":18234,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=98 | journal_offset=44762"
+    ],
+    "at": [
+      98,
+      44762
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_11322634230162662435\",",
+    "rows": [
+      "chat chat: position=99 | journal_offset=45147",
+      "new table=entry | chat=chat | seq=24 | id=c/<agent1>/call_11322634230162662435 | kind=call | data.input.toolSummary=Call other ask tool | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.title=Run mcp_other_ask | data.tool=other | changed=99"
+    ],
+    "at": [
+      99,
+      45147
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_113226342301626",
+    "rows": [
+      "chat chat: position=100 | journal_offset=45659",
+      "entry chat 24: changed=100"
+    ],
+    "at": [
+      100,
+      45659
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_11322634",
+    "read": [
+      "{\"id\":\"7\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=102 | journal_offset=46419 | out_seq=17",
+      "entry chat 24: changed=101"
+    ],
+    "at": [
+      102,
+      46419
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_113226342301626",
+    "rows": [
+      "chat chat: position=103 | journal_offset=46811",
+      "entry chat 24: changed=103"
+    ],
+    "at": [
+      103,
+      46811
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_113226342301626",
+    "rows": [
+      "chat chat: position=104 | journal_offset=47291",
+      "entry chat 24: data.ended=<time> | data.output.text=pong | data.status=done | changed=104"
+    ],
+    "at": [
+      104,
+      47291
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=105 | journal_offset=47502",
+      "new table=entry | chat=chat | seq=25 | id=m/<agent1>/47502 | kind=assistant | data.at=<time> | data.text=done | changed=105"
+    ],
+    "at": [
+      105,
+      47502
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":18281,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=106 | journal_offset=47694"
+    ],
+    "at": [
+      106,
+      47694
+    ]
+  },
+  {
+    "did": "write {\"id\":12,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\",\"usage\":{\"cachedReadTokens\":78566,\"cachedWriteTokens\":0,\"inputTokens\":29162,\"outputTokens\":469,",
+    "said": [
+      "[\"turn\",\"chat\",true,4,107,false,false,false,\"\",null,0,null,false]",
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/17937\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23434\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/27876\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/29544\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/47908\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=107 | journal_offset=47908",
+      "new table=entry | chat=chat | seq=26 | id=end/<agent1>/47908 | kind=end | data.at=<time> | data.context.size=1048576 | data.context.used=18281 | data.harness=agy | data.model=gemini-4-hydrogen | data.outcome=answered | data.stop_reason=end_turn | data.usage.cached_read=78566 | data.usage.input=29162 | data.usage.output=469 | changed=107",
+      "gone waiting chat 12"
+    ],
+    "died": [
+      [
+        0,
+        1
+      ]
+    ],
+    "at": [
+      107,
+      47908
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-6\",\"text\":\"Call these MCP tools once each\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "{\"id\":18,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"<uuid1>\",\"prompt\":[{\"type\":\"text\",\"text\":\"Call these MCP tools once each\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"Call these MCP tools once each\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,109,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=110 | journal_offset=48108 | out_seq=18",
+      "new table=entry | chat=chat | seq=27 | id=u/input-6 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-6 | data.text=Call these MCP tools once each | changed=109",
+      "new table=input | chat=chat | id=input-6 | seq=6 | author_id=ada | author_name=Ada | text=Call these MCP tools once each | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=18 | method=session/prompt | input=input-6"
+    ],
+    "at": [
+      110,
+      48108
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":0,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=111 | journal_offset=48296"
+    ],
+    "at": [
+      111,
+      48296
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":102,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=112 | journal_offset=48486"
+    ],
+    "at": [
+      112,
+      48486
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid2>\",\"name\":\"call_mcp_t",
+    "rows": [
+      "chat chat: position=113 | journal_offset=48991",
+      "new table=entry | chat=chat | seq=28 | id=c/<agent1>/<uuid2> | kind=call | data.input.Arguments.script=return presence() | data.input.ServerName=attn | data.input.ToolName=attn_record | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool attn_record | data.tool=execute | changed=113"
+    ],
+    "at": [
+      113,
+      48991
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid2>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=114 | journal_offset=49623",
+      "entry chat 28: changed=114"
+    ],
+    "at": [
+      114,
+      49623
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid2>\",\"nam",
+    "read": [
+      "{\"id\":\"8\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=116 | journal_offset=50503 | out_seq=19",
+      "entry chat 28: changed=115"
+    ],
+    "at": [
+      116,
+      50503
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid2>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=117 | journal_offset=51015",
+      "entry chat 28: changed=117"
+    ],
+    "at": [
+      117,
+      51015
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid2>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=118 | journal_offset=51611",
+      "entry chat 28: data.ended=<time> | data.output.text=ok | data.status=done | changed=118"
+    ],
+    "at": [
+      118,
+      51611
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid3>\",\"name\":\"call_mcp_t",
+    "rows": [
+      "chat chat: position=119 | journal_offset=52084",
+      "new table=entry | chat=chat | seq=29 | id=c/<agent1>/<uuid3> | kind=call | data.input.Arguments.command=seed_note | data.input.ServerName=attn | data.input.ToolName=skill | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool skill | data.tool=execute | changed=119"
+    ],
+    "at": [
+      119,
+      52084
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid3>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=120 | journal_offset=52684",
+      "entry chat 29: changed=120"
+    ],
+    "at": [
+      120,
+      52684
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid3>\",\"nam",
+    "read": [
+      "{\"id\":\"9\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=122 | journal_offset=53532 | out_seq=20",
+      "entry chat 29: changed=121"
+    ],
+    "at": [
+      122,
+      53532
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid3>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=123 | journal_offset=54012",
+      "entry chat 29: changed=123"
+    ],
+    "at": [
+      123,
+      54012
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid3>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=124 | journal_offset=54576",
+      "entry chat 29: data.ended=<time> | data.output.text=ok | data.status=done | changed=124"
+    ],
+    "at": [
+      124,
+      54576
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid4>\",\"name\":\"call_mcp_t",
+    "rows": [
+      "chat chat: position=125 | journal_offset=55045",
+      "new table=entry | chat=chat | seq=30 | id=c/<agent1>/<uuid4> | kind=call | data.input.Arguments.markdown=Test note | data.input.ServerName=attn | data.input.ToolName=ask | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool ask | data.tool=execute | changed=125"
+    ],
+    "at": [
+      125,
+      55045
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid4>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=126 | journal_offset=55641",
+      "entry chat 30: changed=126"
+    ],
+    "at": [
+      126,
+      55641
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid4>\",\"nam",
+    "read": [
+      "{\"id\":\"10\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=128 | journal_offset=56487 | out_seq=21",
+      "entry chat 30: changed=127"
+    ],
+    "at": [
+      128,
+      56487
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid4>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=129 | journal_offset=56963",
+      "entry chat 30: changed=129"
+    ],
+    "at": [
+      129,
+      56963
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid4>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=130 | journal_offset=57523",
+      "entry chat 30: data.ended=<time> | data.output.text=ok | data.status=done | changed=130"
+    ],
+    "at": [
+      130,
+      57523
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid5>\",\"name\":\"call_mcp_t",
+    "rows": [
+      "chat chat: position=131 | journal_offset=58016",
+      "new table=entry | chat=chat | seq=31 | id=c/<agent1>/<uuid5> | kind=call | data.input.Arguments.script=return presence() | data.input.ServerName=attn | data.input.ToolName=attn_do | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool attn_do | data.tool=execute | changed=131"
+    ],
+    "at": [
+      131,
+      58016
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid5>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=132 | journal_offset=58636",
+      "entry chat 31: changed=132"
+    ],
+    "at": [
+      132,
+      58636
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid5>\",\"nam",
+    "read": [
+      "{\"id\":\"11\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=134 | journal_offset=59506 | out_seq=22",
+      "entry chat 31: changed=133"
+    ],
+    "at": [
+      134,
+      59506
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid5>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=135 | journal_offset=60006",
+      "entry chat 31: changed=135"
+    ],
+    "at": [
+      135,
+      60006
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid5>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=136 | journal_offset=60590",
+      "entry chat 31: data.ended=<time> | data.output.text=ok | data.status=done | changed=136"
+    ],
+    "at": [
+      136,
+      60590
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid6>\",\"name\":\"call_mcp_t",
+    "rows": [
+      "chat chat: position=137 | journal_offset=61017",
+      "new table=entry | chat=chat | seq=32 | id=c/<agent1>/<uuid6> | kind=call | data.input.Arguments={} | data.input.ServerName=other | data.input.ToolName=ask | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool ask | data.tool=execute | changed=137"
+    ],
+    "at": [
+      137,
+      61017
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid6>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=138 | journal_offset=61571",
+      "entry chat 32: changed=138"
+    ],
+    "at": [
+      138,
+      61571
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid6>\",\"nam",
+    "read": [
+      "{\"id\":\"12\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=140 | journal_offset=62375 | out_seq=23",
+      "entry chat 32: changed=139"
+    ],
+    "at": [
+      140,
+      62375
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid6>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=141 | journal_offset=62809",
+      "entry chat 32: changed=141"
+    ],
+    "at": [
+      141,
+      62809
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid6>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=142 | journal_offset=63327",
+      "entry chat 32: data.ended=<time> | data.output.text=ok | data.status=done | changed=142"
+    ],
+    "at": [
+      142,
+      63327
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=143 | journal_offset=63549",
+      "new table=entry | chat=chat | seq=33 | id=m/<agent1>/63549 | kind=assistant | data.at=<time> | data.text=Local response. | changed=143"
+    ],
+    "at": [
+      143,
+      63549
+    ]
+  },
+  {
+    "did": "write {\"id\":18,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\",\"usage\":{\"cachedReadTokens\":0,\"cachedWriteTokens\":0,\"inputTokens\":600,\"outputTokens\":12,\"though",
+    "said": [
+      "[\"turn\",\"chat\",true,4,144,false,false,false,\"\",null,0,null,false]",
+      "the daemon died",
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/17937\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23434\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/27876\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/29544\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/47908\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"],[\"end/<agent1>/63751\",\"gemini-4-hydrogen\",\"600 12 0 0 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=144 | journal_offset=63751",
+      "new table=entry | chat=chat | seq=34 | id=end/<agent1>/63751 | kind=end | data.at=<time> | data.context.size=1048576 | data.context.used=102 | data.harness=agy | data.model=gemini-4-hydrogen | data.outcome=answered | data.stop_reason=end_turn | data.usage.input=600 | data.usage.output=12 | changed=144",
+      "gone waiting chat 18"
+    ],
+    "died": [
+      [
+        0,
+        1
+      ]
+    ],
+    "at": [
+      144,
+      63751
+    ]
+  },
+  {
+    "did": "{\"do\":\"timeline\"}",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"entry\":1,\"event\":\"info\",\"id\":\"mode/<agent1>/4\",\"text\":\"agy did not switch to YOLO: acp: error -32601: Method not found\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"Reply with exactly one word: hello\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":4,\"id\":\"m/<agent1>/17542\",\"text\":\"hello\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":5,\"id\":\"end/<agent1>/17937\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":6,\"id\":\"u/input-2\",\"text\":\"List the files in this folder.\"},{\"_tag\":\"call\",\"entry\":7,\"id\":\"c/<agent1>/call_4475649491626365531\",\"kind\":\"execute\",\"ms\":<took>,\"name\":\"execute\",\"output\":{\"text\":\"Command exited with code 0.\\n\\nCommand output:\\ntotal 8\\ndrwxr-xr-x. 1 user   user       26 Dec  8 05:03 .\\ndrwxrwxrwt. 1 root   root   209744 Dec  8 05:04 ..\\n-rw-r--r--. 1 user   user        3 Dec  8 05:03 a.txt\\n-rw-r--r--. 1 user   user       13 Dec  8 05:03 b.go\\ndrwxr-xr-x. 1 user   user      128 Dec  8 05:03 .git\"},\"status\":\"done\",\"subject\":\"ls -la /tmp/agyc25-scratch\",\"summary\":\"List files in workspace\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":8,\"id\":\"m/<agent1>/22294\",\"text\":\"The files in `/tmp/agyc25-scratch` are:\\n- [a.txt](file:///tmp/agyc25-scratch/a.txt)\\n- [b.go](file:///tmp/agyc25-scratch/b.go)\\n- `.git/` (directory)\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":9,\"id\":\"end/<agent1>/23434\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":10,\"id\":\"u/input-3\",\"text\":\"Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it.\"},{\"_tag\":\"call\",\"entry\":11,\"id\":\"c/<agent1>/call_15549564271540075790\",\"kind\":\"execute\",\"ms\":<took>,\"name\":\"execute\",\"output\":{\"text\":\"Command was terminated by signal or canceled.\\n\\nNo output from the command.\"},\"status\":\"failed\",\"subject\":\"sleep 20; echo finished\",\"summary\":\"Background sleep command\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":12,\"id\":\"m/<agent1>/26857\",\"text\":\"Started `sleep 20; echo finished` in the background (task `task-8`). I will be notified when it completes.\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":13,\"event\":\"interrupted\",\"id\":\"stop/stop-3\",\"requestId\":\"stop-3\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":14,\"harness\":\"agy\",\"id\":\"end/<agent1>/27876\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":15,\"id\":\"u/input-4\",\"text\":\"Reply with exactly one word: done\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":16,\"id\":\"m/<agent1>/29145\",\"text\":\"done\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":17,\"id\":\"end/<agent1>/29544\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":18,\"id\":\"u/input-5\",\"text\":\"Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill of attn with the command seed_note, ask of attn with the markdown Test note, attn_do of attn with the script return presence(), and ask of the server other. Then reply with one word: done\"},{\"_tag\":\"work\",\"calls\":{\"other\":5},\"files\":0,\"from\":19,\"id\":\"w19\",\"ms\":<took>,\"to\":24},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":25,\"id\":\"m/<agent1>/47502\",\"text\":\"done\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":26,\"id\":\"end/<agent1>/47908\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":27,\"id\":\"u/input-6\",\"text\":\"Call these MCP tools once each\"},{\"_tag\":\"work\",\"calls\":{\"execute\":5},\"files\":0,\"from\":28,\"id\":\"w28\",\"ms\":<took>,\"to\":32},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":33,\"id\":\"m/<agent1>/63549\",\"text\":\"Local response.\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":34,\"id\":\"end/<agent1>/63751\",\"ms\":<took>}],\"state\":{\"commands\":[{\"description\":\"Run until the specified goal is completely finished.\",\"name\":\"goal\"},{\"description\":\"Compact the conversation now (summarize history to free up the context window).\",\"name\":\"compact\"},{\"description\":\"Run an instruction on a recurring schedule or as a one-time timer.\",\"name\":\"schedule\"},{\"description\":\"Invoke a browser agent for web tasks.\",\"name\":\"browser\"},{\"description\":\"Plan carefully before executing a task.\",\"name\":\"plan\"},{\"description\":\"Interview me to align on a plan.\",\"name\":\"grill-me\"},{\"description\":\"Invoke a team of agents to autonomously tackle large projects.\",\"name\":\"teamwork\"},{\"description\":\"Reflect on recent successes or corrections to capture reusable skills or rules.\",\"name\":\"learn\"},{\"description\":\"Invoke the Boost multi-agent orchestrator for complex tasks.\",\"name\":\"boost\"},{\"description\":\"Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers.\",\"name\":\"agy-customizations\"},{\"description\":\"Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0.\",\"name\":\"antigravity-guide\"},{\"description\":\"How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows).\",\"name\":\"run-workflow\"},{\"description\":\"(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work.\",\"name\":\"swarm\"}],\"context\":102,\"contextWindow\":1048576,\"model\":{\"effort\":\"low\",\"harness\":\"agy\",\"model\":\"gemini-4-hydrogen\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"status\":\"idle\",\"tokens\":171957}}}],true]",
+    "at": [
+      144,
+      63751
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"limit\":50}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:33:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Local response.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:32:2\",\"kind\":\"tool_result\",\"text\":\"ok\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid6>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:32:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"Arguments\\\":{},\\\"ServerName\\\":\\\"other\\\",\\\"ToolName\\\":\\\"ask\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid6>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:31:2\",\"kind\":\"tool_result\",\"text\":\"ok\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid5>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:31:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"Arguments\\\":{\\\"script\\\":\\\"return presence()\\\"},\\\"ServerName\\\":\\\"attn\\\",\\\"ToolName\\\":\\\"attn_do\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid5>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:30:2\",\"kind\":\"tool_result\",\"text\":\"ok\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid4>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:30:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"Arguments\\\":{\\\"markdown\\\":\\\"Test note\\\"},\\\"ServerName\\\":\\\"attn\\\",\\\"ToolName\\\":\\\"ask\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid4>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:29:2\",\"kind\":\"tool_result\",\"text\":\"ok\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid3>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:29:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"Arguments\\\":{\\\"command\\\":\\\"seed_note\\\"},\\\"ServerName\\\":\\\"attn\\\",\\\"ToolName\\\":\\\"skill\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid3>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:28:2\",\"kind\":\"tool_result\",\"text\":\"ok\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid2>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:28:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"Arguments\\\":{\\\"script\\\":\\\"return presence()\\\"},\\\"ServerName\\\":\\\"attn\\\",\\\"ToolName\\\":\\\"attn_record\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid2>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:27:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"Call these MCP tools once each\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:25:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"done\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:24:2\",\"kind\":\"tool_result\",\"text\":\"pong\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_11322634230162662435\",\"tool_name\":\"other\"},{\"cursor\":\"c1:24:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"toolSummary\\\":\\\"Call other ask tool\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_11322634230162662435\",\"tool_name\":\"other\"},{\"cursor\":\"c1:23:2\",\"kind\":\"tool_result\",\"text\":\"```\\n{\\\"seed_ids\\\":[],\\\"session_id\\\":\\\"chat-agy\\\"}\\n```\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_3072272707258939798\",\"tool_name\":\"other\"},{\"cursor\":\"c1:23:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"script\\\":\\\"return presence()\\\",\\\"toolSummary\\\":\\\"Check attn presence via attn_do\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_3072272707258939798\",\"tool_name\":\"other\"},{\"cursor\":\"c1:22:2\",\"kind\":\"tool_result\",\"text\":\"{\\\"id\\\":\\\"a-pgv8pp\\\",\\\"subject\\\":\\\"Test note\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_15084562369947383759\",\"tool_name\":\"other\"},{\"cursor\":\"c1:22:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"markdown\\\":\\\"Test note\\\",\\\"toolSummary\\\":\\\"Open test ask note\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_15084562369947383759\",\"tool_name\":\"other\"},{\"cursor\":\"c1:21:2\",\"kind\":\"tool_result\",\"text\":\"seed_note({seed, text, handoff?: true, ring?: true})\\n- seed: string. A seed's id, such as s-7k3f9m, or its slug. A slug two seeds share is refused, listing each match.\\n- text: string. markdown; empty text is refused\\n- handoff: boolean. write a note to whoever tends the seed next\\n- ring: boolean. give the current tender and watchers a seed update after this note lands, and print who gets it\\n\\nAppends to the seed's log: what happened and what you learned, for whoever tends it next. `handoff` addresses it to your successor on this seed: `seed_tend` prints the freshest one on the claim, so it is read before any work, and `seed_show` points at it once newer entries bury it. `ring` tells current and covering plot tenders and watchers to look; ordinary notes stay quiet.\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_2100825804900450709\",\"tool_name\":\"other\"},{\"cursor\":\"c1:21:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"command\\\":\\\"seed_note\\\",\\\"toolSummary\\\":\\\"Read seed_note skill rules\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_2100825804900450709\",\"tool_name\":\"other\"},{\"cursor\":\"c1:20:2\",\"kind\":\"tool_result\",\"text\":\"```\\n{\\\"seed_ids\\\":[],\\\"session_id\\\":\\\"chat-agy\\\"}\\n```\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_7257696915568905724\",\"tool_name\":\"other\"},{\"cursor\":\"c1:20:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"script\\\":\\\"return presence()\\\",\\\"toolSummary\\\":\\\"Check attn presence\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_7257696915568905724\",\"tool_name\":\"other\"},{\"cursor\":\"c1:19:1\",\"kind\":\"thinking\",\"role\":\"assistant\",\"text\":\"Sequential execution required across multiple target servers in a specific order: recording presence, seeding a note, querying with markdown text, executing a secondary script, and finally querying an alternate server. Directing execution flow step-by-step through each distinct domain action before finalizing the output.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:18:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill of attn with the command seed_note, ask of attn with the markdown Test note, attn_do of attn with the script return presence(), and ask of the server other. Then reply with one word: done\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:16:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"done\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:15:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"Reply with exactly one word: done\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:12:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Started `sleep 20; echo finished` in the background (task `task-8`). I will be notified when it completes.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:11:2\",\"is_error\":true,\"kind\":\"tool_result\",\"text\":\"Command was terminated by signal or canceled.\\n\\nNo output from the command.\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_15549564271540075790\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:11:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"CommandLine\\\":\\\"sleep 20; echo finished\\\",\\\"NotificationTimeoutSeconds\\\":30,\\\"WaitMsBeforeAsync\\\":500,\\\"toolSummary\\\":\\\"Background sleep command\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_15549564271540075790\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:10:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:8:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"The files in `/tmp/agyc25-scratch` are:\\n- [a.txt](file:///tmp/agyc25-scratch/a.txt)\\n- [b.go](file:///tmp/agyc25-scratch/b.go)\\n- `.git/` (directory)\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:7:2\",\"kind\":\"tool_result\",\"text\":\"Command exited with code 0.\\n\\nCommand output:\\ntotal 8\\r\\ndrwxr-xr-x. 1 user   user       26 Dec  8 05:03 .\\r\\ndrwxrwxrwt. 1 root   root   209744 Dec  8 05:04 ..\\r\\n-rw-r--r--. 1 user   user        3 Dec  8 05:03 a.txt\\r\\n-rw-r--r--. 1 user   user       13 Dec  8 05:03 b.go\\r\\ndrwxr-xr-x. 1 user   user      128 Dec  8 05:03 .git\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_4475649491626365531\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:7:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"CommandLine\\\":\\\"ls -la /tmp/agyc25-scratch\\\",\\\"WaitMsBeforeAsync\\\":5000,\\\"toolSummary\\\":\\\"List files in workspace\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_4475649491626365531\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:6:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"List the files in this folder.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:4:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"hello\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:2:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"Reply with exactly one word: hello\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:34:0\"}",
+    "at": [
+      144,
+      63751
+    ]
+  },
+  {
+    "did": "{\"do\":\"lastReply\",\"limit\":4000}",
+    "gives": "\"Local response.\"",
+    "at": [
+      144,
+      63751
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      144,
+      63751
+    ]
+  }
+]

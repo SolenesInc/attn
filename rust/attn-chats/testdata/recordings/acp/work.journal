@@ -1,0 +1,80 @@
+! {"does":{"put":{"tools":true,"plugins":[{"name":"notes","description":"A plugin's notes","url":"http://127.0.0.1:2/mcp","headers":{"X-Token":"t-1","A-Header":"a"}},{"name":"files","command":"/opt/files","args":["--root","/tmp"],"env":{"MODE":"ro","ALSO":"x"}}]}}}
+> 1 1 {"id":1,"jsonrpc":"2.0","method":"initialize","params":{}}
+< 1 {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"mcpCapabilities":{"http":true,"sse":false},"promptCapabilities":{"embeddedContext":true,"image":true},"sessionCapabilities":{"additionalDirectories":{},"close":{},"delete":{},"fork":{},"list":{},"resume":{}},"_meta":{"opencode/child-session-updates":true}},"authMethods":[{"description":"Run `opencode auth login` in the terminal","name":"Login with opencode","id":"opencode-login"}],"_meta":{"steering":{"supported":true}},"agentInfo":{"name":"OpenCode","version":"2.4.5"}}}
+> 1 2 {"id":2,"jsonrpc":"2.0","method":"session/new","params":{}}
+< 1 {"jsonrpc":"2.0","id":2,"result":{"sessionId":"@session@","configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"opencode/big-pickle","options":[{"value":"opencode/big-pickle","name":"OpenCode / Big Pickle"},{"value":"opencode/deepseek-v4.1-flash-free","name":"OpenCode / DeepSeek V4.1 Flash Free"},{"value":"opencode/flint-40b-free","name":"OpenCode / Flint 40B Free"}]},{"id":"reasoning_effort","name":"Effort","category":"thought_level","type":"select","currentValue":"medium","options":[{"value":"low","name":"Low"},{"value":"medium","name":"Medium"},{"value":"high","name":"High"}]}]}}
+> 1 3 {"id":3,"jsonrpc":"2.0","method":"session/prompt","params":{"prompt":[{"type":"text","text":"look at the code"}]}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"I look at it."}}}}
+! {"does":{"do":"deliver","input":"steer-1","text":"also read the tests","turn":"steer"}}
+! {"answers":"_session/steering","response":{"result":{"outcome":"injected"}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" Then the tests."}}}}
+! {"does":{"do":"deliver","input":"steer-2","text":"and the docs","turn":"steer"}}
+! {"answers":"_session/steering","response":{"result":{"outcome":"promptRequired","reason":"noRunningTurn"}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" Now the docs."}}}}
+! {"answers":"_session/steering","response":{"result":{"outcome":"injected"}}}
+! {"does":{"do":"deliver","input":"steer-3","text":"and stop there","turn":"steer"}}
+! {"answers":"_session/steering","response":{"error":{"code":-32603,"message":"it cannot take that"}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" Done."}}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"usage_update","used":120000,"size":200000,"cost":{"amount":0.25,"currency":"USD"}}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"plan","entries":[{"content":"Read","priority":"high","status":"completed"},{"content":"Write","priority":"low","status":"in_progress"}]}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"tool_call","toolCallId":"call-1","title":"mcp__notes__add","kind":"other","status":"pending","rawInput":{"text":"a note"}}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"tool_call_update","toolCallId":"call-1","status":"in_progress","title":"Add a note","_meta":{"claudeCode":{"toolResponse":{"backgroundTaskId":"task-1"}}}}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"tool_call_update","toolCallId":"call-1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"added"}}]}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"tool_call","toolCallId":"call-2","title":"Edit src/main.rs","kind":"edit","status":"in_progress","locations":[{"path":"src/main.rs","line":3}],"content":[{"type":"diff","path":"src/main.rs","oldText":"a\nb\n","newText":"a\nc\n"}]}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"tool_call_update","toolCallId":"call-2","status":"failed","rawOutput":{"error":"no such file"}}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"compaction_update","compactionId":"c-1","status":"in_progress"}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"compaction_summary_chunk","compactionId":"c-1","content":{"type":"text","text":"A summary"}}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"compaction_update","compactionId":"c-1","status":"completed"}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"usage_update","used":9000,"size":200000}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"compaction_update","compactionId":"c-2","status":"failed","error":"the model refused"}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"compaction_update","compactionId":"c-3","status":"in_progress"}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"compaction_update","compactionId":"c-3","status":"cancelled"}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"current_mode_update","currentModeId":"agent"}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"session_info_update","title":"A title"}}}
+< 1 {"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","usage":{"inputTokens":100,"outputTokens":20,"cachedReadTokens":5,"cachedWriteTokens":1,"thoughtTokens":3,"totalTokens":129}}}
+! {"does":{"advance":121}}
+> 1 4 {"id":4,"jsonrpc":"2.0","method":"session/prompt","params":{"prompt":[{"type":"text","text":"go on"}]}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Going on."}}}}
+! {"does":{"do":"deliver","input":"steer-4","text":"one more thing","turn":"steer"}}
+< 1 {"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn"}}
+! {"answers":"_session/steering","response":{"result":{"outcome":"injected"}}}
+! {"does":{"put":{"instructions":"New instructions.","instructionsVersion":3}}}
+! {"does":{"do":"sync"}}
+> 1 5 {"id":5,"jsonrpc":"2.0","method":"session/prompt","params":{"prompt":[{"type":"text","text":"/status"}]}}
+< 1 {"jsonrpc":"2.0","id":5,"result":{"stopReason":"end_turn"}}
+> 1 6 {"id":6,"jsonrpc":"2.0","method":"session/prompt","params":{"prompt":[{"type":"text","text":"and now"}]}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Now "}}}}
+! {"does":{"do":"compact","input":"compact-1","text":"","turn":""}}
+< 1 {"jsonrpc":"2.0","id":6,"result":{"stopReason":"end_turn"}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"compacting"}}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"compaction_update","compactionId":"c-4","status":"in_progress"}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"compaction_update","compactionId":"c-4","status":"completed"}}}
+< 1 {"jsonrpc":"2.0","id":7,"result":{"stopReason":"end_turn"}}
+> 1 8 {"id":8,"jsonrpc":"2.0","method":"session/prompt","params":{"prompt":[{"type":"text","text":"write it"}]}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Writing."}}}}
+! {"does":{"do":"deliver","input":"steer-5","text":"faster","turn":"steer"}}
+! {"does":{"do":"interrupt","request":"stop-9"}}
+< 1 {"jsonrpc":"2.0","id":8,"result":{"stopReason":"cancelled"}}
+! {"does":{"do":"model","model":"opencode/deepseek-v4.1-flash-free","effort":"high"}}
+! {"does":{"do":"mode","mode":"yolo"}}
+> 1 9 {"id":9,"jsonrpc":"2.0","method":"session/prompt","params":{"prompt":[{"type":"text","text":"with the other model"}]}}
+! {"answers":"session/set_config_option","response":{"error":{"code":-32602,"message":"no such model"}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Hello again."}}}}
+! {"does":{"exit":1}}
+> 1 10 {"id":10,"jsonrpc":"2.0","method":"session/prompt","params":{"prompt":[{"type":"text","text":"are you there"}]}}
+> 1 1 {"id":1,"jsonrpc":"2.0","method":"initialize","params":{}}
+< 1 {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"mcpCapabilities":{"http":true,"sse":false},"promptCapabilities":{"embeddedContext":true,"image":true},"sessionCapabilities":{"additionalDirectories":{},"close":{},"delete":{},"fork":{},"list":{},"resume":{}},"_meta":{"opencode/child-session-updates":true}},"authMethods":[{"description":"Run `opencode auth login` in the terminal","name":"Login with opencode","id":"opencode-login"}],"_meta":{"steering":{"supported":true}},"agentInfo":{"name":"OpenCode","version":"2.4.5"}}}
+! {"answers":"session/resume","response":{"error":{"code":-32002,"message":"no such session"}}}
+< 1 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"@session@","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"I am new here."}}}}
+! {"does":{"restart":true}}
+! {"does":{"pages":"page","limit":2,"forward":false}}
+! {"does":{"pages":"page","limit":3,"forward":true}}
+! {"does":{"do":"activity","kind":"head"}}
+! {"does":{"do":"activity","kind":"modified"}}
+! {"does":{"do":"activity","kind":"events"}}
+! {"does":{"do":"activity","kind":"events","cursor":"c1:9:0"}}
+! {"does":{"do":"activity","kind":"events","cursor":"c1:x:0"}}
+! {"does":{"do":"page","cursor":"nonsense"}}
+! {"does":{"do":"window"}}
+! {"does":{"do":"deliver","input":"ring-1","text":"somebody wrote to you","voice":"attn","ring":{"address":"other","notified":true,"profile_id":"p","stamp":"s-1"},"afterTurn":true}}
+! {"does":{"do":"end"}}

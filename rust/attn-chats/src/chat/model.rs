@@ -1,0 +1,187 @@
+use attn_harness::Error;
+use attn_harness::chatlog::{
+    self, Add, Batch, Change, Data, Desired, Head, Model, NEWEST, Notice, NoticeEvent, SlashCommand,
+};
+use attn_harness::harness::LaunchRequest;
+use attn_rt::golang::quote;
+use attn_rt::{CancelCtx, random};
+
+use super::switch::{switched, switching};
+use super::{Chat, Harness};
+
+/// What the chat runs on, or is to run on.
+pub(super) fn from_model(head: &Head) -> Option<Model> {
+    let (desired, applied) = (&head.desired, &head.applied);
+    if desired.harness.is_empty() {
+        return (!applied.harness.is_empty()).then(|| Model {
+            harness: applied.harness.clone(),
+            id: applied.model.clone(),
+            effort: applied.effort.clone(),
+        });
+    }
+    let same = applied.harness == desired.harness;
+    let or_applied = |desired: &String, applied: &String| match desired.is_empty() && same {
+        true => applied.clone(),
+        false => desired.clone(),
+    };
+    Some(Model {
+        harness: desired.harness.clone(),
+        id: or_applied(&desired.model, &applied.model),
+        effort: or_applied(&desired.effort, &applied.effort),
+    })
+}
+
+pub(super) async fn commands_of(
+    log: &chatlog::Chat,
+    harness: &str,
+) -> Result<Vec<SlashCommand>, Error> {
+    let mut marks = log.marks(NEWEST).await?;
+    if marks.desired.harness.is_empty() {
+        marks.desired.harness = marks.applied.harness;
+    }
+    let active = marks.desired.harness;
+    let conflicts = |one: &str, other: &str| !one.is_empty() && !other.is_empty() && one != other;
+    if conflicts(&active, harness) {
+        return Ok(Vec::new());
+    }
+    let listed = marks
+        .entries
+        .iter()
+        .rev()
+        .find_map(|entry| match &*entry.data {
+            Data::Notice(Notice {
+                event,
+                commands: Some(commands),
+                ..
+            }) if *event == NoticeEvent::COMMANDS && !conflicts(&commands.harness, &active) => {
+                Some(commands)
+            }
+            _ => None,
+        });
+    let own = listed.filter(|commands| !conflicts(&commands.harness, harness));
+    Ok(own
+        .map(|commands| commands.items.clone())
+        .unwrap_or_default())
+}
+
+pub(super) fn pick_id(kind: &str) -> String {
+    format!("{kind}/{}", random::hex(8))
+}
+
+impl Chat {
+    pub(super) async fn names_command(&self, text: &str) -> Result<bool, Error> {
+        let Some(named) = text.strip_prefix('/') else {
+            return Ok(false);
+        };
+        let name = named.split_whitespace().next().unwrap_or_default();
+        let commands = commands_of(&self.log, self.h.id()).await?;
+        Ok(commands.iter().any(|command| command.name == name))
+    }
+
+    pub(super) async fn init_desired(&self, req: &LaunchRequest) -> Result<(), Error> {
+        let head = self.log.head().await?;
+        if !head.desired.harness.is_empty() {
+            self.sync_desired().await?;
+            return Ok(());
+        }
+        let desired = Desired {
+            harness: self.h.id().clone(),
+            model: req.options.model.clone(),
+            effort: req.options.effort.clone(),
+            instructions_version: self.instructions_version().await,
+            tools_hash: self.tools_hash().await,
+            ..Desired::default()
+        };
+        let batch = Batch {
+            desired: Some(desired),
+            ..Batch::default()
+        };
+        self.log.commit(batch).await?;
+        Ok(())
+    }
+}
+
+impl Harness {
+    pub async fn model(
+        &self,
+        ctx: &CancelCtx,
+        session: &str,
+        model: &str,
+        effort: &str,
+    ) -> Result<String, Error> {
+        let chat = self.held_chat(session).await?;
+        let id = self.id();
+        let mut head = chat.log.head().await?;
+        let leaves = chat.leaves_for(&head).cloned();
+        let stays = leaves.is_some();
+        if head.harness != *id {
+            if let Some(to) = leaves {
+                return Err(switching(session, &to));
+            }
+            chat.claim(ctx).await?;
+            head = chat.log.head().await?;
+            if head.harness != *id {
+                return Err(chat.not_held(&head));
+            }
+        }
+        let offers = chat.mapper().offered(&head.agent_config);
+        if let Some(offered) = &offers.models
+            && !model.is_empty()
+            && !offered.iter().any(|known| known == model)
+        {
+            let name = &self.def().harness.display_name;
+            return Err(format!("{name} offers no model {}", quote(model)).into());
+        }
+        let (desired, applied) = (&head.desired, &head.applied);
+        let model = if !model.is_empty() {
+            model.to_string()
+        } else if desired.harness == *id {
+            desired.model.clone()
+        } else if applied.harness == *id && !applied.model.is_empty() {
+            applied.model.clone()
+        } else {
+            offers.current
+        };
+        let same = desired.harness == *id && desired.model == model && desired.effort == effort;
+        if !stays && same {
+            return Ok(model);
+        }
+        let next = Desired {
+            harness: id.clone(),
+            model: model.clone(),
+            effort: effort.into(),
+            instructions_version: chat.instructions_version().await,
+            tools_hash: chat.tools_hash().await,
+            permission_mode: desired.permission_mode.clone(),
+        };
+        let picked = Model {
+            harness: id.clone(),
+            id: model.clone(),
+            effort: effort.into(),
+        };
+        let who = self.person().await;
+        let from = from_model(&head).filter(|from| from.harness != *id);
+        let text = from.map(|from| switched(&who.name, Some(&from), &picked));
+        let asked = Notice {
+            event: NoticeEvent::MODEL,
+            author: Some(who),
+            model: Some(picked),
+            text: text.unwrap_or_default(),
+            at: chat.now(),
+            ..Notice::default()
+        };
+        let batch = Batch {
+            entries: vec![Change::Add(Add {
+                id: pick_id("model"),
+                data: Data::Notice(asked),
+            })],
+            desired: Some(next),
+            stays,
+            ..Batch::default()
+        };
+        chat.log.commit(batch).await?;
+        chat.clear_start_refusal();
+        chat.sync_compact_timer(ctx).await;
+        Ok(model)
+    }
+}
