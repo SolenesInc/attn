@@ -1,4 +1,6 @@
 use attn_links::bridge::Conn;
+use attn_machine::machinevitals::{Sampler, Vitals};
+use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
 use attn_rt::socket;
 
@@ -23,5 +25,19 @@ impl Daemon {
     /// Has the home answer a socket command that belongs there.
     pub async fn forward(&self, _: &str, _: &[u8], _: &mut socket::Conn) -> Result<(), PartError> {
         self.home_conn().await.map(|_| ())
+    }
+
+    pub async fn machine_vitals(
+        &self,
+        ctx: &CancelCtx,
+        folders: &[String],
+    ) -> Result<Vitals, String> {
+        let sampler = Sampler::new(self.clock.clone());
+        sampler.read(ctx, folders, true).await
+    }
+
+    /// The name of an outpost. None is paired yet.
+    pub async fn outpost_name(&self, host: &str) -> String {
+        host.into()
     }
 }

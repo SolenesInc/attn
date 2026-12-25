@@ -183,7 +183,7 @@ impl Daemon {
     /// Reads the pull requests of every host that is not limited, then the details that are due.
     pub async fn poll_prs(self: &Arc<Self>) {
         let github = &self.repositories.github;
-        let Ok(home) = self.home_context() else {
+        let Some(home) = self.role.context() else {
             return;
         };
         if !github.available() {
@@ -280,7 +280,10 @@ impl Daemon {
         if !github.available() {
             return Err(NOT_AVAILABLE.into());
         }
-        let home = self.home_context()?;
+        let Some(home) = self.role.context() else {
+            let refusal = self.role.refusal("this daemon is not running as home");
+            return Err(refusal.unwrap_or_default());
+        };
         let _refreshing = github.refreshing.lock().await;
         let mut observed = Observed::default();
         let mut failed = None;
@@ -334,7 +337,7 @@ impl Daemon {
     /// Reads the details of every pull request that is not muted, once the hosts are known.
     pub async fn fetch_pr_details_on_connect(&self) {
         let github = &self.repositories.github;
-        let Ok(home) = self.home_context() else {
+        let Some(home) = self.role.context() else {
             return;
         };
         if home.wait(github.hosts_known()).await.is_err() || home.err().is_some() {

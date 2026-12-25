@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_git::Result;
@@ -72,7 +73,7 @@ enum SecondLook {
 impl Daemon {
     /// Removes the worktrees that are idle for long, or for some days while their disk runs low.
     pub(super) async fn sweep_by_policy(
-        &self,
+        self: &Arc<Self>,
         lease: &SweepLease,
         now: SystemTime,
         counts: &mut SweepCounts,
@@ -126,7 +127,7 @@ impl Daemon {
     }
 
     async fn remove_by_policy(
-        &self,
+        self: &Arc<Self>,
         lease: &SweepLease,
         planned: &WorktreeState,
         decision: &RemovalDecision,

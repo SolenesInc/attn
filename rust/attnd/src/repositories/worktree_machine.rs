@@ -11,11 +11,11 @@ use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, files};
 
 use super::checkout_coordinator::{CheckoutKey, LeaseKind, canonical};
-use super::elsewhere::{AFTER_CREATE, AfterCreate, BEFORE_CREATE};
 use super::git_executor::{GitTask, GitTaskKind};
 use super::worktree::WorktreeRequest;
 use super::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use crate::daemon::Daemon;
+use crate::plugins::awaited::{AFTER_CREATE, AfterCreate, BEFORE_CREATE};
 
 pub const DELEGATION: GitTask = GitTask::interactive(GitTaskKind::Delegation);
 

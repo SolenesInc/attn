@@ -83,10 +83,6 @@ impl Daemon {
     }
 
     /// Runs the part of a command that belongs to one machine, there or here.
-    #[expect(
-        dead_code,
-        reason = "no command that runs on another machine is converted"
-    )]
     pub async fn call<M, R>(self: &Arc<Self>, ctx: &CancelCtx, message: M) -> Result<R, PartError>
     where
         M: Command + Serialize + Send + 'static,

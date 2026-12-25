@@ -5,7 +5,6 @@ pub mod branch;
 pub mod checkout_coordinator;
 pub mod checkout_machine;
 pub mod commands_pr;
-pub mod elsewhere;
 pub mod git_domain_helpers;
 pub mod git_executor;
 pub mod git_operation;

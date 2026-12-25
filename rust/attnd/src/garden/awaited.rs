@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use attn_foundation::command::{HandlerError, Refusal};
+use attn_foundation::who::Address;
+use attn_garden::garden::Seed;
 use attn_garden::profiles::Profile;
+use attn_rt::docstore::Collection;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::equal_fold;
 use serde_json::{Value, json};
@@ -72,4 +75,41 @@ impl Daemon {
 
     /// Harvests the seeds whose conditions came true.
     pub async fn settle_harvest_conditions(&self) {}
+
+    /// Err(None) when no garden is declared.
+    pub async fn seeds_collection(&self) -> Result<Collection, Option<String>> {
+        Err(None)
+    }
+
+    pub async fn read_seed(&self, seed: &str) -> Result<Seed, HandlerError> {
+        Err(format!("no seed {seed} is planted here").into())
+    }
+
+    /// The seeds of all profiles, as the garden remembers them. What reads them decides on removals, so it must not hear
+    /// that there are none.
+    pub async fn remembered_garden_seeds(&self) -> Result<Vec<Seed>, String> {
+        Err("no garden is declared".into())
+    }
+
+    pub async fn dispatches_collection(&self) -> Result<Collection, String> {
+        Err("no garden is declared".into())
+    }
+
+    /// Records where the sessions in the folder worked, before it goes.
+    pub async fn capture_garden_executions_in_directory(&self, _target: &str, _path: &str) {}
+
+    /// Whether an open seed can continue from the branch.
+    pub async fn garden_keeps_branch(&self, _target: &str, _repo: &str, _branch: &str) -> bool {
+        true
+    }
+
+    pub async fn append_attn_seed_note(&self, _seed: &str, _note: &str) -> Result<(), String> {
+        Err("no garden is declared".into())
+    }
+
+    pub async fn publish_wait_view_changed(&self, of: &Address) {
+        if let Some(seed) = of.as_tender_of() {
+            self.publish_fact("seed.wait_view.changed", seed).await;
+        }
+    }
 }

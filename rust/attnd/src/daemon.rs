@@ -18,6 +18,7 @@ mod route;
 mod run_command;
 mod steps;
 mod unconverted;
+mod warnings;
 pub mod websocket;
 mod ws_bus;
 mod ws_hello;
@@ -35,6 +36,7 @@ use std::time::Duration;
 
 use attn_foundation::command::Layer;
 use attn_foundation::logging::Logger;
+use attn_foundation::setting::Setting;
 use attn_foundation::{buildinfo, config};
 use attn_rt::bus::{Bus, Logf, Subscription};
 use attn_rt::docstore::DocStore;
@@ -72,6 +74,7 @@ pub struct Daemon {
     enrollment: Mutex<Status>,
     pub jobs: job_queue::JobQueue,
     pin_episodes: Mutex<attn_rt::bus::PinEpisodes>,
+    warnings: Mutex<Vec<attn_protocol::DaemonWarning>>,
     listeners: Mutex<Vec<Subscription>>,
     pub backend: Arc<WorkerBackend>,
     pub client_token: String,
@@ -277,6 +280,7 @@ pub fn register(f: &mut Features) {
     bus_pin_alarm::register(f);
     projections::register(f);
     recovery::register(f);
+    warnings::register(f);
     job_queue::register(f);
     f.step(Step::FenceHome, |d, _| async move {
         d.fence_home();
@@ -371,6 +375,7 @@ impl Daemon {
             enrollment: Mutex::new(enrollment),
             jobs: Default::default(),
             pin_episodes: Default::default(),
+            warnings: Default::default(),
             data_root,
             clock: clock::process(),
             life: life.clone(),
@@ -426,6 +431,11 @@ impl Daemon {
         };
         socket::serve(&self, listener, &self.transports, limits);
         Ok(())
+    }
+
+    pub fn setting(&self, setting: &Setting) -> String {
+        let set = self.store.setting(&setting.key);
+        setting.with_default(&set).to_string()
     }
 
     pub fn logf(&self, message: &str) {

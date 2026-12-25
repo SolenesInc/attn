@@ -77,7 +77,7 @@ fn version_warning(err: &Error) -> (&'static str, String) {
 }
 
 impl Daemon {
-    pub async fn check_github_cli(&self) -> bool {
+    pub async fn check_github_cli(self: &Arc<Self>) -> bool {
         if mock_url().is_some() || off_reason().is_some() {
             return true;
         }
@@ -162,7 +162,7 @@ impl Daemon {
     }
 
     async fn forget_prs_of_hosts_other_than(&self, hosts: Vec<String>) {
-        if self.home_context().is_err() {
+        if !self.role.active() {
             return;
         }
         let forget = async {
@@ -197,7 +197,7 @@ impl Daemon {
         let clients = &self.repositories.github.clients;
         let ensured = clients.ensure(ctx, &logf, host, api_url, token);
         ensured.map_err(|err| err.to_string())?;
-        if self.home_context().is_ok()
+        if self.role.active()
             && let Err(err) = self.store.home().remember_github_host(host).await
         {
             self.logf(&format!("remember GitHub host {host}: {err}"));

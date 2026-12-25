@@ -69,7 +69,6 @@ impl HomeRole {
     }
 
     /// Why this daemon does not do what only a home does. None when it does.
-    #[expect(dead_code, reason = "no command that only a home answers is converted")]
     pub fn refusal(&self, not_home: &str) -> Option<String> {
         match self.role.lock().state {
             State::Active(..) => None,

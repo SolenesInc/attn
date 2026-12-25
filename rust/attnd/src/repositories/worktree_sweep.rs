@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_foundation::setting::{
@@ -277,7 +278,7 @@ impl Daemon {
     }
 
     pub fn sweeps_by_policy(&self) -> bool {
-        parse_bool(&self.setting(&IDLE_WORKTREE_CLEANUP_ENABLED)) && self.home_context().is_ok()
+        parse_bool(&self.setting(&IDLE_WORKTREE_CLEANUP_ENABLED)) && self.role.active()
     }
 
     pub fn sweep_saves_unfinished_changes(&self) -> bool {
@@ -285,7 +286,7 @@ impl Daemon {
     }
 
     /// One tick of the hourly job. A sweep that somebody cut short did not fail.
-    pub async fn sweep_worktrees(&self, ctx: &CancelCtx) -> (SweepCounts, Result<()>) {
+    pub async fn sweep_worktrees(self: &Arc<Self>, ctx: &CancelCtx) -> (SweepCounts, Result<()>) {
         let (counts, swept) = self.run_worktree_sweep(ctx, self.clock.wall()).await;
         self.queue_native_build_cache_prune().await;
         match swept {
@@ -295,13 +296,13 @@ impl Daemon {
     }
 
     pub async fn run_worktree_sweep(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         now: SystemTime,
     ) -> (SweepCounts, Result<()>) {
         let mut counts = SweepCounts::default();
         let lease = self.repositories.maintenance.begin_sweep(ctx).await;
-        if self.home_held() {
+        if self.role.idle_reason().is_some() {
             let preempted = CtxError::Cause(CLEANUP_PREEMPTED.into());
             return (counts, Err(Error::ended(preempted)));
         }
@@ -318,7 +319,7 @@ impl Daemon {
     }
 
     async fn sweep_pass(
-        &self,
+        self: &Arc<Self>,
         lease: &SweepLease,
         now: SystemTime,
         counts: &mut SweepCounts,
@@ -409,7 +410,7 @@ impl Daemon {
     }
 
     async fn sweep_candidate(
-        &self,
+        self: &Arc<Self>,
         lease: &SweepLease,
         facts: &RepositoryFacts,
         candidate: &Candidate<'_>,
@@ -480,7 +481,7 @@ impl Daemon {
 
     /// The last looks before the removal, and the removal, while nothing else may touch the checkout.
     async fn remove_swept(
-        &self,
+        self: &Arc<Self>,
         lease: &SweepLease,
         candidate: &Candidate<'_>,
         wt: &mut Worktree,

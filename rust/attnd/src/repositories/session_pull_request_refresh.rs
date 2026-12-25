@@ -793,7 +793,7 @@ impl Daemon {
 
     /// Queues a look at one pull request, at once without a delay.
     pub async fn schedule_pull_request_look(&self, pr_id: &str, delay: Option<Duration>) {
-        let Some(jobs) = self.job_queue().filter(|jobs| !jobs.disabled()) else {
+        let Some(jobs) = self.jobs.runner().filter(|jobs| !jobs.disabled()) else {
             return;
         };
         let look = Look {

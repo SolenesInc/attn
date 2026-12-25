@@ -1,5 +1,7 @@
 //! Saves a checkout in its repository's git before its folder goes, and puts it back.
 
+use std::sync::Arc;
+
 use attn_foundation::crashpoint;
 use attn_git::git::{ChangedWork, SavedCheckout as InGit, Vouched};
 use attn_git::{Error, Result, disk};
@@ -210,7 +212,7 @@ impl Daemon {
 
     /// Saves the checkout and removes its folder. Every check is made again after each wait for another lease.
     pub async fn save_and_remove_checkout(
-        &self,
+        self: &Arc<Self>,
         protection: &dyn CleanupProtection,
         wt: &mut Worktree,
         opts: &DeleteOptions,
@@ -403,7 +405,7 @@ impl Daemon {
     }
 
     async fn forget_missing_worktree(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         wt: &Worktree,
         opts: &DeleteOptions,
@@ -689,7 +691,7 @@ impl Daemon {
     }
 
     async fn finish_interrupted_removal(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         wt: &Worktree,
         row: &SavedCheckout,
@@ -1130,7 +1132,7 @@ impl Daemon {
         }
     }
 
-    pub async fn settle_leftover_saves(&self, rows: Vec<SavedCheckout>) {
+    pub async fn settle_leftover_saves(self: &Arc<Self>, rows: Vec<SavedCheckout>) {
         for row in rows {
             let checkouts = &self.repositories.checkouts;
             let settled = async {
@@ -1186,7 +1188,7 @@ impl Daemon {
     }
 
     async fn settle_saved_checkout(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         row: &SavedCheckout,
         lease: CheckoutLease,

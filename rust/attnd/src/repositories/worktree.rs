@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use attn_git::checkout::Verdict;
 use attn_git::git::{ChangedWork, Client, WorktreeEntry, generate_worktree_path};
 use attn_git::{Error, Result, disk};
@@ -14,7 +16,6 @@ use attn_store::{SAVED_CHECKOUT_SAVING, SetupPlugins, Worktree};
 use super::checkout_coordinator::{
     CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
 };
-use super::elsewhere::BeforeCreate;
 use super::git_executor::{GitLane, GitTask, GitTaskKind};
 use super::git_operation::DELETE_WORKTREE;
 use super::native_build_cache::PRUNE_KIND;
@@ -25,6 +26,7 @@ use super::worktree_saved::{Removal, RemovalFailure, SavedReturn, kept};
 use super::worktree_surface::normalized;
 use super::worktree_unrecoverable::observing;
 use crate::daemon::Daemon;
+use crate::plugins::awaited::BeforeCreate;
 
 /// Why a worktree was not deleted, as the app tells them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -489,7 +491,7 @@ impl Daemon {
 
     /// Removes a worktree for a person or an agent. Its unfinished work is saved only as they approved.
     pub async fn do_delete_worktree(
-        &self,
+        self: &Arc<Self>,
         path: &str,
         opts: &DeleteOptions,
     ) -> std::result::Result<(), DeleteError> {
@@ -500,7 +502,7 @@ impl Daemon {
     }
 
     pub async fn delete_protected(
-        &self,
+        self: &Arc<Self>,
         protection: &ForegroundProtection,
         path: &str,
         opts: &DeleteOptions,
@@ -516,7 +518,7 @@ impl Daemon {
     }
 
     async fn delete_claimed(
-        &self,
+        self: &Arc<Self>,
         protection: &ForegroundProtection,
         path: &str,
         opts: &DeleteOptions,
@@ -544,7 +546,7 @@ impl Daemon {
                 break found;
             }
         };
-        if self.home_context().is_ok()
+        if self.role.active()
             && let Some((kind, why)) = self.worktree_in_use("", path, opts).await
         {
             let err = Error::new(format!("kept {path}: {why}"));
@@ -572,7 +574,7 @@ impl Daemon {
 
     /// Throws away the worktree of a launch that never started. Its branch goes too when the launch made it.
     pub async fn dispose_unstarted_launch(
-        &self,
+        self: &Arc<Self>,
         protection: &dyn CleanupProtection,
         wt: &Worktree,
         branch_made: bool,
@@ -661,7 +663,7 @@ impl Daemon {
 
     /// The home's part after it went: the sessions in it close, and its seeds get a note.
     pub async fn worktree_removed_here(
-        &self,
+        self: &Arc<Self>,
         target: &str,
         path: &str,
         seeds: &[String],
@@ -716,7 +718,7 @@ impl Daemon {
     }
 
     pub async fn finalize_deleted_worktree(
-        &self,
+        self: &Arc<Self>,
         _: &CancelCtx,
         wt: &Worktree,
         seeds: Vec<String>,
@@ -736,7 +738,7 @@ impl Daemon {
     }
 
     pub async fn queue_native_build_cache_prune(&self) {
-        let Some(jobs) = self.job_queue() else {
+        let Some(jobs) = self.jobs.runner() else {
             return;
         };
         let options = EnqueueOptions {
@@ -749,7 +751,7 @@ impl Daemon {
         }
     }
 
-    async fn close_worktree_sessions(&self, target: &str, path: &str) {
+    async fn close_worktree_sessions(self: &Arc<Self>, target: &str, path: &str) {
         let here = self.is_here(target);
         let place = async |path: &str| match path.trim() {
             "" => String::new(),
@@ -825,7 +827,7 @@ impl Daemon {
     }
 
     pub async fn delete_worktree(
-        &self,
+        self: &Arc<Self>,
         asked: DeleteWorktreeMessage,
         access: &WorktreeAccess,
     ) -> DeleteWorktreeResultMessage {
@@ -869,7 +871,10 @@ impl Daemon {
         };
         let deleted = match self.is_here(&host) {
             true => Ok(self.delete_worktree_here(routed).await),
-            false => self.delete_worktree_on(&host, routed).await,
+            false => self
+                .call(&CancelCtx::background(), routed)
+                .await
+                .map_err(|err| err.to_string()),
         };
         let mut result = deleted.unwrap_or_else(|err| DeleteWorktreeResultMessage {
             error: Some(err),
@@ -883,7 +888,7 @@ impl Daemon {
     }
 
     pub async fn delete_worktree_here(
-        &self,
+        self: &Arc<Self>,
         asked: DeleteWorktreeMessage,
     ) -> DeleteWorktreeResultMessage {
         let mut opts = DeleteOptions {

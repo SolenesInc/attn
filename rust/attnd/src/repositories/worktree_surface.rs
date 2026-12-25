@@ -310,7 +310,7 @@ impl Daemon {
 
     /// Asks for a pass of the sweep now.
     pub async fn queue_worktree_refresh(&self) -> bool {
-        let Some(jobs) = self.job_queue() else {
+        let Some(jobs) = self.jobs.runner() else {
             return false;
         };
         let options = EnqueueOptions {

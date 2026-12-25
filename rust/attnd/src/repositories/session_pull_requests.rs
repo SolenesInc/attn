@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 use attn_asks::automation;
 use attn_foundation::command::HandlerError;
@@ -9,7 +10,8 @@ use attn_git::prreadiness::{
     Mode, REASON_CLOSED, REASON_MERGED, STATE_CLOSED, STATE_MERGED, validate_config,
 };
 use attn_protocol::go_values::REFUSAL_NOT_FOUND;
-use attn_protocol::{PullRequestLinkMessage, SessionID, SessionPullRequest};
+use attn_protocol::{PullRequestLinkMessage, PullRequestLinkResult, SessionID, SessionPullRequest};
+use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 use attn_rt::golang::quote;
 use attn_store::{PullRequestWatch, SessionPullRequestRecord, StoreError};
@@ -374,8 +376,18 @@ impl Daemon {
         self.publish_facts(facts.collect()).await;
     }
 
+    /// Has the monitor of the session keep or forget the pull request, on the session's machine. False when it did not.
+    async fn link_pull_request(
+        self: &Arc<Self>,
+        link: PullRequestLinkMessage,
+    ) -> Result<bool, HandlerError> {
+        let ctx = CancelCtx::background();
+        let linked: PullRequestLinkResult = self.call(&ctx, link).await?;
+        Ok(linked.applied)
+    }
+
     pub async fn record_session_pull_request(
-        &self,
+        self: &Arc<Self>,
         rec: &SessionPullRequestRecord,
     ) -> Result<(), HandlerError> {
         let link = PullRequestLinkMessage {
@@ -387,7 +399,7 @@ impl Daemon {
             url: Some(rec.url.clone()),
             ..PullRequestLinkMessage::default()
         };
-        if !self.link_pull_request(link).await?.applied {
+        if !self.link_pull_request(link).await? {
             let pr_id = &rec.pr_id;
             return Err(
                 format!("record pull request {pr_id}: monitor view was not applied").into(),
@@ -397,7 +409,7 @@ impl Daemon {
     }
 
     async fn forget_monitor_pull_request(
-        &self,
+        self: &Arc<Self>,
         session: &SessionID,
         pr_id: &str,
     ) -> Result<(), HandlerError> {
@@ -407,7 +419,7 @@ impl Daemon {
             pr_id: pr_id.to_string(),
             ..PullRequestLinkMessage::default()
         };
-        if !self.link_pull_request(link).await?.applied {
+        if !self.link_pull_request(link).await? {
             return Err(format!(
                 "forget pull request {pr_id}: the session's monitor could not save it"
             )
@@ -417,7 +429,7 @@ impl Daemon {
     }
 
     pub async fn forget_session_pull_request(
-        &self,
+        self: &Arc<Self>,
         rec: &SessionPullRequestRecord,
     ) -> Result<(), HandlerError> {
         let (session, pr_id) = (&rec.session_id, &rec.pr_id);

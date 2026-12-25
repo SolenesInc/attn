@@ -1,10 +1,12 @@
 //! The worktree that a session starts in: made as steps of its launch, and thrown away when the launch is dropped.
 
+use std::sync::Arc;
+
 use attn_foundation::crashpoint;
 use attn_git::{Error, Result, disk};
 use attn_protocol::{
     CreateWorktreeFromBranchMessage, CreateWorktreeMessage, DelegationWorktreeOwner,
-    GetRepoInfoMessage, LaunchStep, LaunchWorktree,
+    GetRepoInfoMessage, GetRepoInfoResultMessage, LaunchStep, LaunchWorktree, WorktreeCreation,
 };
 use attn_rt::gojson::is_default;
 use attn_rt::golang::filepath;
@@ -16,7 +18,6 @@ use super::branch::default_starting_point;
 use super::checkout_coordinator::{
     CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
 };
-use super::elsewhere::{AFTER_CREATE, AfterCreate, BEFORE_CREATE, CREATE_PROVIDER};
 use super::git_executor::{GitLane, GitTask, GitTaskKind};
 use super::worktree::{DeleteOptions, WorktreeRequest};
 use super::worktree_machine::NotAdopted;
@@ -24,6 +25,7 @@ use super::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use super::worktree_surface::normalized;
 use super::worktree_unrecoverable::observing;
 use crate::daemon::Daemon;
+use crate::plugins::awaited::{AFTER_CREATE, AfterCreate, BEFORE_CREATE, CREATE_PROVIDER};
 
 const LAUNCH_WORKTREE_MADE: &str = "launch-worktree-made-crash";
 const STEP_REPOSITORY: &str = "repository";
@@ -227,7 +229,7 @@ impl Daemon {
     }
 
     pub async fn run_worktree_step(
-        &self,
+        self: &Arc<Self>,
         protection: &ForegroundProtection,
         launch: &mut WorktreeLaunch<'_>,
         step: &WorktreeStep,
@@ -294,7 +296,7 @@ impl Daemon {
     }
 
     pub async fn read_worktree_repository(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         launch: &mut WorktreeLaunch<'_>,
     ) -> Result<()> {
@@ -353,7 +355,7 @@ impl Daemon {
     }
 
     async fn read_remote_launch_repository(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         launch: &mut WorktreeLaunch<'_>,
     ) -> Result<()> {
@@ -362,12 +364,12 @@ impl Daemon {
             repo: launch.cwd.clone(),
             ..GetRepoInfoMessage::new()
         };
-        let read = match self.repo_info_on(ctx, asked).await {
+        let read = match self.call::<_, GetRepoInfoResultMessage>(ctx, asked).await {
             Ok(answer) => match answer.info.filter(|_| answer.success) {
                 Some(info) => Ok(info),
                 None => Err(Error::new(answer.error.unwrap_or_default())),
             },
-            Err(err) => Err(err),
+            Err(err) => Err(Error::new(err.to_string())),
         };
         let info =
             read.map_err(|err| err.within(&format!("read the repository at {}", launch.cwd)))?;
@@ -511,7 +513,7 @@ impl Daemon {
     }
 
     async fn make_remote_launch_worktree(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         launch: &mut WorktreeLaunch<'_>,
     ) -> Result<()> {
@@ -530,7 +532,7 @@ impl Daemon {
                 fetch: Some(launch.found_repository),
                 ..CreateWorktreeFromBranchMessage::new()
             };
-            self.create_worktree_from_branch_on(ctx, asked).await
+            self.call::<_, WorktreeCreation>(ctx, asked).await
         } else {
             let asked = CreateWorktreeMessage {
                 host,
@@ -540,9 +542,9 @@ impl Daemon {
                 starting_from: Some(launch.worktree.starting_from.clone()),
                 ..CreateWorktreeMessage::new()
             };
-            self.create_worktree_on(ctx, asked).await
+            self.call(ctx, asked).await
         };
-        let made = made?;
+        let made = made.map_err(|err| Error::new(err.to_string()))?;
         if !made.path.is_empty() && !made.branch.is_empty() {
             let started = launch.start_in(&made.path, &made.branch).await;
             if made.error.is_none() {
@@ -566,7 +568,7 @@ impl Daemon {
 
     /// Throws away the worktree that a dropped launch made, unless it is somebody else's.
     pub async fn remove_dropped_launch_worktree(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         worktree: &LaunchedWorktree,
         host: &str,
@@ -604,7 +606,7 @@ impl Daemon {
     }
 
     async fn remove_dropped(
-        &self,
+        self: &Arc<Self>,
         protection: &ForegroundProtection,
         id: &str,
         worktree: &LaunchedWorktree,

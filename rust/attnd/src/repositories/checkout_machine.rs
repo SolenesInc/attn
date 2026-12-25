@@ -155,7 +155,7 @@ impl Daemon {
     }
 
     pub async fn inspect_remote_checkout(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         host: &str,
         cwd: &str,
@@ -169,7 +169,7 @@ impl Daemon {
     }
 
     pub async fn route_checkout_inspect(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         msg: CheckoutInspectMessage,
     ) -> Result<CheckoutInspection> {
@@ -180,7 +180,10 @@ impl Daemon {
         let answer = async {
             match self.is_here(&host) {
                 true => self.inspect_checkout_whole(ctx, msg).await,
-                false => self.checkout_inspect_on(ctx, msg).await,
+                false => self
+                    .call(ctx, msg)
+                    .await
+                    .map_err(|err| Error::new(err.to_string())),
             }
         };
         tokio::select! {
@@ -194,7 +197,7 @@ impl Daemon {
 
     /// Only whether the folder is there. Waits for a checkout that is being put back.
     pub async fn present_checkout(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         msg: CheckoutInspectMessage,
     ) -> Result<CheckoutInspection> {
