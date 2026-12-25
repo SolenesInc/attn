@@ -225,7 +225,11 @@ impl Daemon {
                 continue;
             };
             match self.store.automation_definition(id).await {
-                Ok(Some(latest)) if latest.enabled => batch.definition = latest,
+                Ok(Some(latest))
+                    if latest.enabled && latest.spec_json == batch.definition.spec_json =>
+                {
+                    batch.definition = latest;
+                }
                 Ok(_) => return,
                 Err(err) => {
                     return self.logf(&format!("automation GitHub observation reload {id}: {err}"));

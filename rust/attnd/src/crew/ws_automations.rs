@@ -205,7 +205,7 @@ impl Daemon {
     ) {
         let mut answer = AutomationDefinitionsResultMessage::new();
         answer.request_id = m.request_id;
-        let scope = from.client.selected_profile();
+        let scope = from.profile;
         match self.automation_summaries(&scope).await {
             Ok(definitions) => {
                 answer.success = true;
@@ -223,7 +223,7 @@ impl Daemon {
     ) {
         let mut answer = AutomationDefinitionResultMessage::new();
         answer.request_id = m.request_id;
-        let scope = from.client.selected_profile();
+        let scope = from.profile;
         match self.automation_shown(&scope, m.definition_id).await {
             Ok(shown) => {
                 answer.success = true;
@@ -240,7 +240,7 @@ impl Daemon {
         let mut answer = AutomationRunsResultMessage::new();
         answer.request_id = m.request_id;
         answer.definition_id = m.definition_id;
-        let scope = from.client.selected_profile();
+        let scope = from.profile;
         match self.automation_run_summaries(&scope, m.definition_id).await {
             Ok((runs, truncated)) => {
                 answer.success = true;
@@ -259,7 +259,7 @@ impl Daemon {
     ) {
         let mut answer = AutomationValidateResultMessage::new();
         answer.request_id = m.request_id;
-        let scope = from.client.selected_profile();
+        let scope = from.profile;
         let valid = self.automation_validate(&m.definition_yaml, &scope).await;
         answer.success = valid.is_ok();
         answer.error = valid.err().map(|err| err.to_string());
@@ -291,16 +291,11 @@ impl Daemon {
     async fn automation_apply_app(self: Arc<Self>, from: From<Self>, m: AutomationApplyMessage) {
         let mut answer = AutomationApplyResultMessage::new();
         answer.request_id = m.request_id;
-        let scope = from.client.selected_profile();
-        let profile = match scope.is_empty() {
-            true => &from.profile,
-            false => &scope,
-        };
         let (ctx, _limit) = CancelCtx::background().with_timeout(MUTATION_TIMEOUT);
         let edit = AutomationEdit {
             yaml: &m.definition_yaml,
-            profile,
-            scope: &scope,
+            profile: &from.profile,
+            scope: &from.profile,
             expected_id: m.expected_id,
             expected_revision: m.expected_revision,
             launch: Some(LaunchDesktopWrite {
@@ -332,7 +327,7 @@ impl Daemon {
     ) {
         let mut answer = AutomationSetEnabledResultMessage::new();
         answer.request_id = m.request_id;
-        let scope = from.client.selected_profile();
+        let scope = from.profile;
         let (ctx, _limit) = CancelCtx::background().with_timeout(MUTATION_TIMEOUT);
         let set = self.automation_set_enabled(&ctx, &scope, m.definition_id, m.enabled);
         match set.await {
@@ -352,7 +347,7 @@ impl Daemon {
     ) {
         let mut answer = AutomationCleanupResultMessage::new();
         answer.request_id = m.request_id;
-        let scope = from.client.selected_profile();
+        let scope = from.profile;
         let (ctx, _limit) = CancelCtx::background().with_timeout(MUTATION_TIMEOUT);
         match self.clean_automation(&ctx, &scope, m.definition_id).await {
             Ok(done) => {
@@ -370,7 +365,7 @@ impl Daemon {
     async fn automation_run_app(self: Arc<Self>, from: From<Self>, m: AutomationRunMessage) {
         let mut answer = AutomationRunResultMessage::new();
         answer.request_id = Some(m.request_id.clone());
-        let scope = from.client.selected_profile();
+        let scope = from.profile;
         let asked = RunAsked {
             scope: &scope,
             id: m.definition_id,
@@ -399,7 +394,7 @@ impl Daemon {
     async fn automation_delete_app(self: Arc<Self>, from: From<Self>, m: AutomationDeleteMessage) {
         let mut answer = AutomationDeleteResultMessage::new();
         answer.request_id = m.request_id;
-        let scope = from.client.selected_profile();
+        let scope = from.profile;
         let (ctx, _limit) = CancelCtx::background().with_timeout(MUTATION_TIMEOUT);
         let deleted = self.automation_delete(&ctx, &scope, m.definition_id, SessionID::default());
         let deleted = deleted.await;

@@ -351,7 +351,7 @@ impl Daemon {
     }
 
     async fn routine_new_app(self: Arc<Self>, from: From<Self>, m: RoutineNewMessage) {
-        let profile = from.client.selected_profile();
+        let profile = from.profile;
         let made = async {
             self.bots_refusal()?;
             let bot = self.routine_bot(&profile, &m.bot).await?;
@@ -371,7 +371,7 @@ impl Daemon {
     }
 
     async fn routine_set_app(self: Arc<Self>, from: From<Self>, m: RoutineSetMessage) {
-        let profile = from.client.selected_profile();
+        let profile = from.profile;
         let set = async {
             self.bots_refusal()?;
             let routine = self.routine_by_id(&profile, m.routine, false).await?;
@@ -394,7 +394,7 @@ impl Daemon {
     }
 
     async fn routine_remove_app(self: Arc<Self>, from: From<Self>, m: RoutineRemoveMessage) {
-        let profile = from.client.selected_profile();
+        let profile = from.profile;
         let removed = async {
             self.bots_refusal()?;
             let routine = self.routine_by_id(&profile, m.routine, false).await?;
@@ -407,7 +407,7 @@ impl Daemon {
     }
 
     async fn routine_run_app(self: Arc<Self>, from: From<Self>, m: RoutineRunMessage) {
-        let profile = from.client.selected_profile();
+        let profile = from.profile;
         let run = async {
             self.bots_refusal()?;
             let routine = self.routine_by_id(&profile, m.routine, false).await?;
@@ -419,7 +419,7 @@ impl Daemon {
     }
 
     async fn routine_revert_app(self: Arc<Self>, from: From<Self>, m: RoutineRevertMessage) {
-        let profile = from.client.selected_profile();
+        let profile = from.profile;
         let reverted = async {
             self.bots_refusal()?;
             let routine = self.routine_by_id(&profile, m.routine, true).await?;

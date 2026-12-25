@@ -695,7 +695,7 @@ impl Daemon {
             return false;
         }
         let session = self.store.session(session).await;
-        session.is_some_and(|session| !equal_fold(session.agent.trim(), &member.harness()))
+        session.is_some_and(|session| !crew_runs_own(member, &session.agent, &session.kind))
     }
 
     pub async fn crew_for_profile(&self, profile: &str) -> Vec<CrewMember> {
@@ -770,6 +770,6 @@ impl Daemon {
     }
 }
 
-fn crew_runs_own(member: &Member, agent: &str, kind: &str) -> bool {
+pub(super) fn crew_runs_own(member: &Member, agent: &str, kind: &str) -> bool {
     equal_fold(agent.trim(), &member.harness()) && kind == member.session_kind()
 }

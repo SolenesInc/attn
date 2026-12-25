@@ -527,6 +527,7 @@ impl Daemon {
     }
 
     /// Gives the profile the Notebook folder that was picked while its Chief was set up, and moves the Chief's home into it.
+    /// The caller holds the lock of the starts.
     pub(super) async fn place_chief_notebook(
         self: &Arc<Self>,
         member: Member,

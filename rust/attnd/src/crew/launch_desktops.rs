@@ -168,7 +168,7 @@ impl Daemon {
 
     async fn launch_desktop_get(self: Arc<Self>, from: From<Self>, m: LaunchDesktopGetMessage) {
         let asked = LaunchDesktopAsk {
-            scope: &from.client.selected_profile(),
+            scope: &from.profile,
             kind: &m.kind,
             id: &m.item_id,
             ..LaunchDesktopAsk::default()
@@ -180,7 +180,7 @@ impl Daemon {
 
     async fn launch_desktop_set(self: Arc<Self>, from: From<Self>, m: LaunchDesktopSetMessage) {
         let asked = LaunchDesktopAsk {
-            scope: &from.client.selected_profile(),
+            scope: &from.profile,
             kind: &m.kind,
             id: &m.item_id,
             setting: m.setting.as_ref(),
