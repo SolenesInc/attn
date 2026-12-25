@@ -141,14 +141,16 @@ pub fn processes(_: &Fs, users: &mut UserNames) -> Result<Vec<Sample>, String> {
             name,
             user: users.of(proc.uid()),
             cpu_cores: 0.0,
+            ended_cores: 0.0,
             memory: 0,
             unreadable: true,
         };
-        let mut cpu = Duration::ZERO;
+        let (mut cpu, mut ended) = (Duration::ZERO, Duration::ZERO);
         if let Some(all) = pid_info::<libc::proc_taskallinfo>(pid, libc::PROC_PIDTASKALLINFO) {
             let ticks = all.ptinfo.pti_total_user + all.ptinfo.pti_total_system;
             let nanos = ticks * numer / denom;
             cpu = Duration::from_nanos(nanos);
+            ended = Duration::from_nanos(ended_ticks(pid) * numer / denom);
             process.unreadable = false;
             process.memory = all.ptinfo.pti_resident_size;
             let long = text(&all.pbsd.pbi_name.map(|c| c as u8));
@@ -161,9 +163,22 @@ pub fn processes(_: &Fs, users: &mut UserNames) -> Result<Vec<Sample>, String> {
                 process.command = command;
             }
         }
-        out.push(Sample { process, cpu });
+        out.push(Sample {
+            process,
+            cpu,
+            ended,
+        });
     }
     Ok(out)
+}
+
+fn ended_ticks(pid: i32) -> u64 {
+    let mut usage: libc::rusage_info_v1 = unsafe { std::mem::zeroed() };
+    let into = (&raw mut usage).cast::<libc::rusage_info_t>();
+    match unsafe { libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V1, into) } {
+        0 => usage.ri_child_user_time + usage.ri_child_system_time,
+        _ => 0,
+    }
 }
 
 /// Nanoseconds are ticks times the first over the second.

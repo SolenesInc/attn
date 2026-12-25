@@ -125,6 +125,7 @@ struct ProcStat {
     parent: i32,
     flags: u64,
     cpu: Duration,
+    ended: Duration,
     started: Duration,
     resident_pages: u64,
 }
@@ -159,6 +160,7 @@ fn stat(fs: &Fs, pid: i32) -> Result<ProcStat, String> {
         parent: fields[1].parse().unwrap_or_default(),
         flags: number(6),
         cpu: ticks(number(11) + number(12)),
+        ended: ticks(number(13) + number(14)),
         started: ticks(number(19)),
         resident_pages: number(21),
     })
@@ -217,10 +219,12 @@ pub fn processes(fs: &Fs, users: &mut UserNames) -> Result<Vec<Sample>, String> 
                 command,
                 user: users.of(owner.uid()),
                 cpu_cores: 0.0,
+                ended_cores: 0.0,
                 memory: stat.resident_pages * page,
                 unreadable: false,
             },
             cpu: stat.cpu,
+            ended: stat.ended,
         });
     }
     Ok(out)

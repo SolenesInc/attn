@@ -18,6 +18,7 @@ pub struct Process {
     pub command: String,
     pub user: String,
     pub cpu_cores: f64,
+    pub ended_cores: f64,
     pub memory: u64,
     /// The system tells no CPU or memory of it.
     pub unreadable: bool,
@@ -37,29 +38,52 @@ type ProcessKey = (i32, SystemTime);
 pub(super) struct Sample {
     pub process: Process,
     pub cpu: Duration,
+    pub ended: Duration,
 }
 
 impl Sample {
     fn key(&self) -> ProcessKey {
         (self.process.pid, self.process.started)
     }
+
+    fn times(&self) -> Times {
+        Times {
+            parent: self.process.parent,
+            cpu: self.cpu,
+            ended: self.ended,
+        }
+    }
 }
 
 struct Pass {
     /// On the monotonic clock.
     at: Duration,
-    cpu: HashMap<ProcessKey, Duration>,
+    spent: HashMap<ProcessKey, Times>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Times {
+    parent: i32,
+    cpu: Duration,
+    ended: Duration,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Busy {
+    own: f64,
+    ended: f64,
 }
 
 #[derive(Default)]
 struct Measured {
     base: Option<Pass>,
-    busy: HashMap<ProcessKey, f64>,
+    busy: HashMap<ProcessKey, Busy>,
     window: Duration,
 }
 
 /// Reads the process table. Between requests it keeps each process's CPU time from the pass that began the current window,
 /// and the busy cores the last window measured. It has no task and no timer of its own, so it samples only inside read.
+// Receipt (s-6gfarz, oma, 2026-12-25): 22 cores of builds showed 15 in Go's 10 s windows without the CPU of ended children, and 21 with it.
 // Receipt (s-zgpzmf, 2026-12-05): one request costs Go's daemon 8 ms of CPU on oma (589 /proc entries) and 18 ms on the MacBook
 // Air (736 processes), so a request every 2 s uses under 1% of a core.
 pub struct Processes {
@@ -98,9 +122,13 @@ impl Processes {
         let busy = |sample: &Sample| measured.busy.get(&sample.key()).copied();
         let processes = samples
             .into_iter()
-            .map(|sample| Process {
-                cpu_cores: busy(&sample).unwrap_or_default(),
-                ..sample.process
+            .map(|sample| {
+                let busy = busy(&sample).unwrap_or_default();
+                Process {
+                    cpu_cores: busy.own,
+                    ended_cores: busy.ended,
+                    ..sample.process
+                }
             })
             .collect();
         Ok(ProcessTable {
@@ -112,9 +140,9 @@ impl Processes {
     async fn pass(&self) -> Result<(Vec<Sample>, Pass), String> {
         let users = self.users.clone();
         let samples = files::run(move |fs| system::processes(fs, &mut users.lock())).await?;
-        let cpu = samples.iter().map(|s| (s.key(), s.cpu)).collect();
+        let spent = samples.iter().map(|s| (s.key(), s.times())).collect();
         let at = self.clock.monotonic();
-        Ok((samples, Pass { at, cpu }))
+        Ok((samples, Pass { at, spent }))
     }
 }
 
@@ -127,13 +155,47 @@ impl Measured {
         if let Some(base) = base
             && !self.window.is_zero()
         {
-            for (key, cpu) in &pass.cpu {
-                let before = base.cpu.get(key).copied().unwrap_or_default();
-                let used = cpu.saturating_sub(before).as_nanos() as f64;
-                self.busy.insert(*key, used / self.window.as_nanos() as f64);
+            let counted = base.spent_by_ended(&pass);
+            let window = self.window.as_nanos() as f64;
+            let cores = |used: Duration| used.as_nanos() as f64 / window;
+            for (key, now) in &pass.spent {
+                let before = base.spent.get(key).copied().unwrap_or_default();
+                let counted = counted.get(key).copied().unwrap_or_default();
+                let ended = now.ended.saturating_sub(before.ended);
+                let busy = Busy {
+                    own: cores(now.cpu.saturating_sub(before.cpu)),
+                    ended: cores(ended.saturating_sub(counted)),
+                };
+                self.busy.insert(*key, busy);
             }
         }
         self.base = Some(pass);
+    }
+}
+
+impl Pass {
+    fn spent_by_ended(&self, now: &Pass) -> HashMap<ProcessKey, Duration> {
+        let running: HashMap<i32, ProcessKey> =
+            self.spent.keys().map(|key| (key.0, *key)).collect();
+        let mut spent: HashMap<ProcessKey, Duration> = HashMap::new();
+        for (key, ended) in &self.spent {
+            if now.spent.contains_key(key) {
+                continue;
+            }
+            let mut up = running.get(&ended.parent);
+            for _ in 0..self.spent.len() {
+                match up {
+                    Some(key) if !now.spent.contains_key(key) => {
+                        up = running.get(&self.spent[key].parent);
+                    }
+                    _ => break,
+                }
+            }
+            if let Some(up) = up {
+                *spent.entry(*up).or_default() += ended.cpu + ended.ended;
+            }
+        }
+        spent
     }
 }
 

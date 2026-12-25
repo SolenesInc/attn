@@ -1,5 +1,6 @@
 //! The processes of a machine, under what they run for.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -308,35 +309,41 @@ pub fn arrange(
     let rank = |p: &Process| match (p.unreadable, msg.sort.as_str()) {
         (true, _) => -1.0,
         (false, SORT_MEMORY) => p.memory as f64,
-        (false, _) => p.cpu_cores,
+        (false, _) => p.cpu_cores + p.ended_cores,
     };
     let filter = filter_of(msg);
     let mut groups: Vec<Group> = Vec::new();
     let mut group_of: HashMap<Option<*const MachineProcessOwner>, usize> = HashMap::new();
-    let mut kept: Vec<(&Process, usize)> = Vec::new();
+    let mut kept: Vec<(Cow<'_, Process>, usize)> = Vec::new();
     for p in &table.processes {
         let owner = owners.get(&p.pid);
-        if !filter.is_empty()
-            && !contains(&p.name, &filter)
-            && !contains(&p.command, &filter)
-            && !owner.is_some_and(|owner| contains(&owner.name, &filter))
-        {
+        let whole_owner =
+            filter.is_empty() || owner.is_some_and(|owner| contains(&owner.name, &filter));
+        if !whole_owner && !contains(&p.name, &filter) && !contains(&p.command, &filter) {
             continue;
         }
+        let p = match whole_owner {
+            true => Cow::Borrowed(p),
+            false => Cow::Owned(Process {
+                ended_cores: 0.0,
+                ..p.clone()
+            }),
+        };
         let at = *group_of.entry(owner.map(Arc::as_ptr)).or_insert_with(|| {
             let mut new = Group::default();
             new.group.owner = owner.map(|owner| (**owner).clone());
             groups.push(new);
             groups.len() - 1
         });
-        kept.push((p, at));
         let g = &mut groups[at];
         g.group.count += 1;
         if !p.unreadable {
             g.group.cpu_cores += p.cpu_cores;
             g.group.memory += p.memory as i64;
-            g.rank += rank(p);
+            g.rank += rank(&p);
         }
+        add_ended(&mut g.group, p.ended_cores);
+        kept.push((p, at));
     }
     kept.sort_by(|(a, _), (b, _)| descending(rank(a), rank(b)).then(a.pid.cmp(&b.pid)));
     let total = kept.len();
@@ -411,11 +418,7 @@ pub fn redact(
     for (mut g, &foreign) in processes.groups.into_iter().zip(foreign) {
         if foreign || is_attn(g.owner.as_ref()) {
             if let Some(at) = attn {
-                let into = &mut groups[at];
-                into.processes.append(&mut g.processes);
-                into.count += g.count;
-                into.memory += g.memory;
-                into.cpu_cores += g.cpu_cores;
+                merge(&mut groups[at], g);
                 continue;
             }
             attn = Some(groups.len());
@@ -456,6 +459,7 @@ fn filter_redacted(
         };
         let owner_matches = owner.as_ref().is_some_and(|o| contains(&o.name, filter));
         let mut into = attn.filter(|_| runs_for_attn);
+        let ended = g.ended_cpu_cores.unwrap_or_default();
         for p in g.processes {
             if !owner_matches && !contains(&p.name, filter) && !contains(&p.command, filter) {
                 continue;
@@ -478,6 +482,12 @@ fn filter_redacted(
             }
             kept.push((p, at));
         }
+        if let Some(at) = into.filter(|_| owner_matches) {
+            add_ended(&mut groups[at].group, ended);
+            if msg.sort != SORT_MEMORY {
+                groups[at].rank += ended;
+            }
+        }
     }
     kept.sort_by(|(a, _), (b, _)| by_rank(a, b, msg));
     let total = kept.len();
@@ -489,6 +499,22 @@ fn filter_redacted(
         groups: in_order(groups),
         total: total as i64,
     }
+}
+
+fn add_ended(group: &mut MachineProcessGroup, cores: f64) {
+    if cores > 0.0 {
+        group.cpu_cores += cores;
+        *group.ended_cpu_cores.get_or_insert_default() += cores;
+    }
+}
+
+fn merge(into: &mut MachineProcessGroup, mut from: MachineProcessGroup) {
+    let ended = from.ended_cpu_cores.unwrap_or_default();
+    into.processes.append(&mut from.processes);
+    into.count += from.count;
+    into.memory += from.memory;
+    into.cpu_cores += from.cpu_cores - ended;
+    add_ended(into, ended);
 }
 
 fn in_order(mut groups: Vec<Group>) -> Vec<MachineProcessGroup> {

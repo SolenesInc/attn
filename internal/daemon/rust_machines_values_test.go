@@ -42,6 +42,7 @@ type rustProcess struct {
 	Command    string  `json:"command"`
 	User       string  `json:"user"`
 	CPUCores   float64 `json:"cpu_cores"`
+	EndedCores float64 `json:"ended_cores"`
 	Memory     uint64  `json:"memory"`
 	Unreadable bool    `json:"unreadable"`
 }
@@ -67,7 +68,7 @@ func rustProcessesOf(d *daemon.Daemon, mine string, seed uint64) rustProcesses {
 		p := rustProcess{
 			PID: pid, Parent: 9 + random.IntN(i+3), StartedNs: 1_700_000_000_000_000_000 + random.Int64N(1e10)*int64(random.IntN(3)),
 			Name: names[random.IntN(len(names))], User: "u", CPUCores: float64(random.IntN(5)) / 4, Memory: uint64(random.IntN(4)) << 20,
-			Unreadable: random.IntN(6) == 0,
+			Unreadable: random.IntN(6) == 0, EndedCores: float64(max(random.IntN(7)-3, 0)) / 4,
 		}
 		p.Command = "/bin/" + p.Name + " build"
 		if random.IntN(30) == 0 {
@@ -76,7 +77,7 @@ func rustProcessesOf(d *daemon.Daemon, mine string, seed uint64) rustProcesses {
 		said.Table = append(said.Table, p)
 		table.Processes = append(table.Processes, machinevitals.Process{
 			PID: p.PID, Parent: p.Parent, Started: time.Unix(0, p.StartedNs), Name: p.Name, Command: p.Command, User: p.User,
-			CPUCores: p.CPUCores, Memory: p.Memory, Unreadable: p.Unreadable,
+			CPUCores: p.CPUCores, EndedCores: p.EndedCores, Memory: p.Memory, Unreadable: p.Unreadable,
 		})
 		if random.IntN(3) == 0 {
 			owner := random.IntN(len(said.Owners))

@@ -35,6 +35,7 @@ struct Row {
     command: String,
     user: String,
     cpu_cores: f64,
+    ended_cores: f64,
     memory: u64,
     unreadable: bool,
 }
@@ -69,6 +70,7 @@ fn processes_are_arranged_and_hidden_from_other_profiles_as_in_go() {
             command: row.command,
             user: row.user,
             cpu_cores: row.cpu_cores,
+            ended_cores: row.ended_cores,
             memory: row.memory,
             unreadable: row.unreadable,
         };

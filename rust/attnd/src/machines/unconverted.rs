@@ -3,7 +3,11 @@
 use crate::daemon::{Step, Unconverted};
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    app: &["agent_catalog", "connect_outpost_in_terminal", "machine_load"],
+    app: &[
+        "agent_catalog",
+        "connect_outpost_in_terminal",
+        "machine_load",
+    ],
     machine: &["apply_monitor_view", "retry_home"],
     http: &["/ws/machine"],
     bridge_channels: &["attn-app", "call", "copy", "forward", "input", "recover"],
