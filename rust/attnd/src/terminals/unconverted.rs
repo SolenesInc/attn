@@ -4,13 +4,12 @@ use crate::daemon::{Step, Unconverted};
 
 pub const UNCONVERTED: Unconverted = Unconverted {
     app: &["support_snapshot"],
-    machine: &["codex_machine"],
     bridge_channels: &["attach"],
     steps: &[Step::SettleAskTerminals, Step::UpgradeStaleTerminals],
     parts: &[
         (
-            "terminals held by an ask or a chat sign-in",
-            "the start is refused, naming the holder",
+            "ending the shell that an ask held, once the ask is closed",
+            "the shell runs on in no place until its program ends",
         ),
         (
             "replacing a running terminal host with a newer build",

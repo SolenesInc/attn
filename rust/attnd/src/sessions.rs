@@ -1,8 +1,10 @@
+mod adapter_commands;
 mod adapter_terminals;
 mod adopt_terminal;
 mod agent_close_machine;
 mod agent_conversation;
 mod agent_machine;
+mod agent_reload;
 mod app_server_host;
 mod approval_route;
 pub mod awaited;
@@ -24,6 +26,7 @@ mod reload;
 mod rename;
 mod revival;
 mod runtime_facts;
+mod server_adopt;
 mod session_close;
 mod session_close_guard;
 mod session_context_cap;
@@ -67,6 +70,7 @@ pub use no_harness::NoHarness;
 pub use projections::SESSIONS_UPDATED;
 pub use recovered_evidence::LiveTerminal;
 pub use runtime_facts::session_runtime_fact;
+use server_adopt::PendingAdoptions;
 pub use session_close::SessionTeardown;
 use session_cost::CostWindows;
 use session_lifecycle::SessionLifecycles;
@@ -87,6 +91,7 @@ pub struct Sessions {
     /// Held while files that are gone are forgotten.
     forgetting_files: tokio::sync::Mutex<()>,
     cost_windows: CostWindows,
+    pending_adoptions: PendingAdoptions,
 }
 
 impl Sessions {
@@ -100,6 +105,7 @@ impl Sessions {
             fork_offers: ForkOffers::default(),
             forgetting_files: tokio::sync::Mutex::default(),
             cost_windows: CostWindows::default(),
+            pending_adoptions: PendingAdoptions::default(),
         }
     }
 
@@ -122,14 +128,17 @@ impl Sessions {
 }
 
 pub fn register(f: &mut Features) {
+    adapter_commands::register(f);
     agent_close_machine::register(f);
     agent_machine::register(f);
+    agent_reload::register(f);
     harnesses::register(f);
     hooks::register(f);
     fork_offer::register(f);
     inject_test_session::register(f);
     launch::register(f);
     launch_watch::register(f);
+    server_adopt::register(f);
     session_close::register(f);
     session_lifecycle::register(f);
     ws_session::register(f);

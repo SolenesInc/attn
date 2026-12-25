@@ -7,7 +7,7 @@ use attn_store::TerminalBinding;
 use attn_terminals::pty::TerminalTheme;
 use parking_lot::Mutex;
 
-use super::pty_size_owner::{PtySize, TerminalSizes};
+use super::pty_size_owner::{ClientId, PtySize, TerminalSizes};
 use super::terminal_commands::TypedCommand;
 
 /// Go's own number, unmeasured there too.
@@ -111,6 +111,11 @@ impl Terminals {
 
     pub fn owned_size(&self, terminal: &str) -> Option<PtySize> {
         self.sizes.owned(terminal)
+    }
+
+    /// The client's size is the terminal's from its start, unless another client has it already.
+    pub fn claim_size(&self, client: ClientId, terminal: &str, size: PtySize) {
+        self.sizes.request(client, terminal, size);
     }
 
     pub fn theme(&self) -> TerminalTheme {

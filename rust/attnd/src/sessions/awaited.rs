@@ -3,20 +3,27 @@ use std::sync::Arc;
 use attn_asks::automation::LaunchSpec;
 use attn_foundation::command::HandlerError;
 use attn_garden::profiles::{Placement, Profile};
-use attn_harness::Error;
-use attn_harness::harness::{Adoption, Installation, Kind, Receipt, Request};
+use attn_harness::harness::{ConversationRef, Installation, Kind, Request};
 use attn_protocol::{LinkRenameMessage, Session, SessionLedgerEntry};
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
-use attn_store::StoreError;
 
-use super::harness_events::refused;
-use crate::daemon::{COMMANDS_INSTEAD, Daemon, Nothing};
+use crate::daemon::{Daemon, Nothing};
 
 impl Daemon {
     /// The version of its harness that a session's conversation ran on last, or "".
-    pub async fn harness_version(&self, _session: &Session) -> String {
-        String::new()
+    pub async fn harness_version(&self, session: &Session) -> String {
+        let Session {
+            id, agent, kind, ..
+        } = session;
+        let kind = Kind::read(kind).unwrap_or(Kind::Terminal);
+        let conversation = ConversationRef {
+            harness: agent.clone(),
+            session: id.clone(),
+            ..ConversationRef::default()
+        };
+        let conversations = self.adapter_of(agent, kind).conversations();
+        conversations.version(&conversation).await
     }
 
     /// The profile that is asked for, or the one that the user used last when none is.
@@ -58,16 +65,6 @@ impl Daemon {
             ..Request::default()
         };
         harness.accept(&facts, &unattended)
-    }
-
-    /// Starts what shows the session's conversation again, focused, and beside the placement when there is one. Only a
-    /// session that `hidden` names needs it.
-    pub async fn show_hidden(
-        self: &Arc<Self>,
-        session: &str,
-        _beside: Option<Placement>,
-    ) -> Result<(), StoreError> {
-        Err(StoreError::new(format!("session {session} is not hidden")))
     }
 
     pub async fn placement_beside(&self, session: &str) -> Option<Placement> {
@@ -169,24 +166,15 @@ impl Daemon {
 }
 
 impl Daemon {
-    /// Takes in a conversation that the harness's server started beside one of a session.
-    pub async fn adopt_server_conversation(&self, adoption: &Adoption) -> Option<Receipt> {
-        let refusal = format!(
-            "adopting conversation {} is not converted: {COMMANDS_INSTEAD}",
-            adoption.conversation
-        );
-        Some(refused(refusal.into()))
-    }
-
     /// Gives a linked harness the session's new name.
     pub async fn link_renamed(self: &Arc<Self>, session: &str, label: &str) {
         let renamed = LinkRenameMessage {
             session_id: session.into(),
             label: label.into(),
-            ..LinkRenameMessage::default()
+            ..LinkRenameMessage::new()
         };
-        let linked: Result<Nothing, Error> = self.call(&CancelCtx::background(), renamed).await;
-        if let Err(err) = linked {
+        let ctx = CancelCtx::background();
+        if let Err(err) = self.call::<_, Nothing>(&ctx, renamed).await {
             self.logf(&format!("link rename: session={session}: {err}"));
         }
     }
@@ -197,16 +185,5 @@ impl Daemon {
                 adapter.setting_changed(key).await;
             }
         }
-    }
-}
-
-impl Daemon {
-    /// Opens a closed session again beside another. None reopens yet.
-    pub async fn reopen_beside(
-        self: &Arc<Self>,
-        session: &str,
-        _beside: &str,
-    ) -> Result<(), HandlerError> {
-        Err(format!("session {session} cannot be reopened yet").into())
     }
 }

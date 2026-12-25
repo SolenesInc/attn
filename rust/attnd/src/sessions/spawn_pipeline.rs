@@ -38,16 +38,17 @@ use super::session_profile::{
     LaunchCompletion, LaunchPlacement, Placed, check_chat_sign_in_placement,
     check_move_check_placement,
 };
+use crate::asks::AskCommandOpen;
 use crate::crew::failed;
 use crate::daemon::facts::*;
 use crate::daemon::websocket::WsClient;
-use crate::daemon::{COMMANDS_INSTEAD, Daemon, Nothing};
+use crate::daemon::{Daemon, Nothing};
 use crate::pausepoints;
 use crate::repositories::checkout_coordinator::CheckoutLease;
 use crate::repositories::launch_worktree::LaunchedWorktree;
 use crate::repositories::repository_resolve::FoundRepository;
 use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
-use crate::terminals::{MachineLaunch, with_lifecycle_id};
+use crate::terminals::{ClientId, MachineLaunch, PtySize, with_lifecycle_id};
 
 const AGENT_SHELL: &str = "shell";
 const MAX_PTY_DIM_VALUE: i64 = 65535;
@@ -78,6 +79,8 @@ pub struct SpawnPolicy {
     pub before_terminal: Option<BeforeTerminal>,
     pub start: Option<Admission>,
     pub requester: Option<Arc<WsClient>>,
+    /// The app's window or the phone whose size the terminal of an ask's command block takes.
+    pub opener: Option<ClientId>,
     pub bot: Option<Bot>,
     pub off_desktop: bool,
 }
@@ -110,6 +113,7 @@ pub struct SpawnRequest {
     pub repository: Option<FoundRepository>,
     pub worktree: Option<LaunchedWorktree>,
     pub lease: Option<CheckoutLease>,
+    pub ask_command: Option<AskCommandOpen>,
 }
 
 struct SpawnPlan {
@@ -122,6 +126,8 @@ enum Prepared {
     Run(Box<SpawnRequest>),
     /// The session that has the conversation open already, which is shown instead.
     ShowHolder(String, Box<SpawnRequest>),
+    /// The session where the ask's command block runs already.
+    ShowRunning(String),
 }
 
 /// What the failure of a launch is settled by.
@@ -276,26 +282,6 @@ impl Daemon {
             && self.store.session(&msg.id).await.is_some()
     }
 
-    fn refuse_unconverted(&self, msg: &SpawnSessionMessage) -> Result<(), Error> {
-        let placement = msg.placement.clone().unwrap_or_default();
-        let given = |field: &Option<String>| !deref(field).is_empty();
-        let refused = [
-            (
-                placement.ask_command.is_some(),
-                "running a command of an ask",
-            ),
-            (given(&placement.ask_id), "a terminal that an ask holds"),
-            (
-                placement.chat_sign_in.is_some(),
-                "a terminal that a chat sign-in holds",
-            ),
-        ];
-        match refused.into_iter().find(|(asked, _)| *asked) {
-            Some((_, what)) => Err(format!("{what} is not converted: {COMMANDS_INSTEAD}").into()),
-            None => Ok(()),
-        }
-    }
-
     async fn validate_spawn_prelock(
         self: &Arc<Self>,
         mut msg: SpawnSessionMessage,
@@ -326,7 +312,7 @@ impl Daemon {
                 return Err(format!("agent {} is not available", quote(&agent)).into());
             }
         }
-        self.refuse_unconverted(&msg)?;
+        let ask_command = self.prepare_ask_command(&mut msg).await?;
         if !deref(&msg.host).is_empty() {
             let place = self.read_machine(deref(&msg.host)).await?;
             msg.host = self.store.wire_host(place.id());
@@ -443,6 +429,7 @@ impl Daemon {
             repository: None,
             worktree: None,
             lease: None,
+            ask_command,
         })
     }
 
@@ -681,6 +668,9 @@ impl Daemon {
         };
         if let Some(command) = &policy.command {
             options.agent_argv = command.argv.clone();
+        }
+        if let Some(open) = &req.ask_command {
+            options.shell = open.shell.clone();
         }
         if !req.chat() {
             if options.model.is_empty() {
@@ -1373,6 +1363,11 @@ impl Daemon {
     ) -> Result<Prepared, Error> {
         let repository = self.route_repository_start(ctx, &mut msg, &policy).await?;
         let mut req = Box::new(self.validate_spawn_prelock(msg, policy).await?);
+        if let Some(running) = req.ask_command.as_ref().map(|open| &open.open_shell)
+            && !running.is_empty()
+        {
+            return Ok(Prepared::ShowRunning(running.clone()));
+        }
         req.repository = repository;
         let (id, conversation) = (&*req.msg.id, deref(&req.msg.resume_session_id));
         if !req.is_shell {
@@ -1436,6 +1431,14 @@ impl Daemon {
                 let _lease = self.lock_session_lifecycle(id).await;
                 Box::pin(self.run_spawn_request_locked(&ctx, protection, req, run)).await
             }
+            Ok(Prepared::ShowRunning(shown)) => {
+                self.end_launch_run(id, run).await;
+                Ok(Placed {
+                    session: failing.id,
+                    shown,
+                    ..Placed::default()
+                })
+            }
             Ok(Prepared::ShowHolder(holder, req)) => {
                 let shown = self
                     .show_holder(protection, &holder, &req.msg, &req.policy)
@@ -1473,6 +1476,14 @@ impl Daemon {
         let err = match self.prepare_spawn_prelock(&ctx, msg, policy).await {
             Ok(Prepared::Run(req)) => {
                 return Box::pin(self.run_spawn_request_locked(&ctx, protection, req, run)).await;
+            }
+            Ok(Prepared::ShowRunning(shown)) => {
+                self.end_launch_run(&failing.id, run).await;
+                return Ok(Placed {
+                    session: failing.id,
+                    shown,
+                    ..Placed::default()
+                });
             }
             Ok(Prepared::ShowHolder(holder, _)) => {
                 format!("conversation {conversation} is already open in session {holder}").into()
@@ -1618,9 +1629,22 @@ impl Daemon {
                 ..Placed::default()
             });
         }
+        if let Some(opener) = req.policy.opener.filter(|_| req.ask_command.is_some()) {
+            let size = PtySize {
+                cols: req.msg.cols as u16,
+                rows: req.msg.rows as u16,
+                xpixel: 0,
+                ypixel: 0,
+            };
+            self.terminals.claim_size(opener, &req.terminal, size);
+        }
         Box::pin(self.commit_spawn(req, &plan)).await?;
-        let (command, typed) = (deref(&req.msg.command), deref(&req.msg.typed));
-        self.type_as_started(&req.msg.id, command, typed).await;
+        if let Some(open) = req.ask_command.take() {
+            self.run_ask_command(&req.msg.id, open).await;
+        } else {
+            let (command, typed) = (deref(&req.msg.command), deref(&req.msg.typed));
+            self.type_as_started(&req.msg.id, command, typed).await;
+        }
         let options = &plan.options;
         let agent = plan.agent.as_ref().filter(|_| !options.id.is_empty());
         Ok(Placed {

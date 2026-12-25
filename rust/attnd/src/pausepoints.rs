@@ -40,6 +40,7 @@ pub const DAEMON_ENROLLMENT_LOADED: &str = "daemon-enrollment-loaded";
 pub const PR_POLL_SAVING: &str = "pr-poll-saving";
 pub const DAEMON_STARTUP_RECOVERY: &str = "daemon-startup-recovery";
 pub const DAEMON_TERMINALS_FOUND: &str = "daemon-terminals-found";
+pub const DAEMON_TERMINAL_HOST_SILENT: &str = "daemon-terminal-host-silent";
 pub const MODULE_PROGRAM_LAUNCHED: &str = "module-program-launched";
 pub const MODULE_PROGRAM_ENDED: &str = "module-program-ended";
 pub const MODULE_CALL_AWAITS_END: &str = "module-call-awaits-end";

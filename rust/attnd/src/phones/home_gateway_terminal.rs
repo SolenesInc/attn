@@ -8,7 +8,7 @@ use attn_foundation::protocol::{encode_pty_output_frame, pty_output_frame_header
 use attn_harness::harness::Kind;
 use attn_links::homegateway::*;
 use attn_network::cloudlink::MAX_MESSAGE_BYTES;
-use attn_protocol::ChatSendMessage;
+use attn_protocol::{ChatSendMessage, TerminalWriteMessage};
 use attn_rt::{CancelCtx, pausepoint};
 use attn_session_monitor::{Delivery, Stage};
 use attn_terminals::ptybackend::{AttachOptions, Error, OutputEvent, Stream};
@@ -19,7 +19,7 @@ use tokio::sync::mpsc;
 
 use super::home_gateway::PhoneConn;
 use super::home_gateway_commands::{frame_of, submit_prompt_unread, terminal_command_unread};
-use crate::daemon::{Daemon, Features};
+use crate::daemon::{Daemon, Features, Nothing};
 use crate::pausepoints;
 use crate::terminals::{MAX_PTY_DIM_VALUE, PtySize};
 
@@ -491,9 +491,14 @@ impl Daemon {
     async fn phone_terminal_input(self: &Arc<Self>, conn: &Arc<PhoneConn>, id: &str, data: String) {
         self.claim_pty_size(conn.id, id).await;
         let (d, on, terminal) = (self.clone(), conn.clone(), id.to_string());
-        conn.in_terminal_order(id, async move {
-            let written = d.backend.input(d.life.ctx(), &terminal, data.as_bytes());
-            if let Err(err) = written.await {
+        self.phone_in_terminal_order(conn, id, async move {
+            let write = TerminalWriteMessage {
+                terminal_id: terminal.clone(),
+                data,
+                ..TerminalWriteMessage::new()
+            };
+            let written: Result<Nothing, _> = d.call(d.life.ctx(), write).await;
+            if let Err(err) = written {
                 let why = format!("the terminal refused input: {err}");
                 d.phone_terminal_error(&on, &terminal, &why).await;
             }

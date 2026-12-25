@@ -455,7 +455,7 @@ impl Events for HarnessEvents {
     }
 
     fn adopted(&self, adoption: Adoption) -> BoxFuture<'_, Option<Receipt>> {
-        Box::pin(async move { self.d().adopt_server_conversation(&adoption).await })
+        Box::pin(async move { self.d().adopt_server_conversation(adoption).await })
     }
 
     fn compaction<'a>(&'a self, session: &'a str, compaction: Compaction) -> BoxFuture<'a, ()> {

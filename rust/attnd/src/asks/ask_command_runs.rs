@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +17,7 @@ use attn_protocol::{
 use attn_rt::bus::Event;
 use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::PartError;
-use attn_rt::{CancelCtx, files};
+use attn_rt::{BoxFuture, CancelCtx, files};
 use attn_store::Kind;
 use attn_terminals::pty::user_login_shell;
 use attn_transcript::prompts::render_text;
@@ -101,7 +102,6 @@ fn shell_name(open: &AskCommandOpen) -> String {
 impl Daemon {
     /// The block of an ask that a session is opened for, or None when it is opened for something else. The message gets the
     /// block's machine and folder.
-    #[expect(dead_code, reason = "opening a session beside an ask is not converted")]
     pub async fn prepare_ask_command(
         self: &Arc<Self>,
         m: &mut SpawnSessionMessage,
@@ -247,8 +247,7 @@ impl Daemon {
 
     /// Types the block into the session that was opened for it, and tells the ask's agent how it ended. Returns once the run is
     /// stored. The run goes on when the caller stops waiting.
-    #[expect(dead_code, reason = "opening a session beside an ask is not converted")]
-    pub async fn run_ask_command(self: &Arc<Self>, session: &str, open: AskCommandOpen) {
+    pub fn run_ask_command(self: &Arc<Self>, session: &str, open: AskCommandOpen) -> BoxFuture<()> {
         let (d, session) = (self.clone(), session.to_string());
         let (stored, is_stored) = oneshot::channel();
         self.life.go("run an ask's command block", async move {
@@ -281,7 +280,9 @@ impl Daemon {
             d.watch_ask_command(&session, &terminal, open, run, &machine)
                 .await;
         });
-        let _ = is_stored.await;
+        Box::pin(async move {
+            let _ = is_stored.await;
+        })
     }
 
     async fn watch_ask_command(
@@ -484,26 +485,33 @@ impl Daemon {
         carried.await.map_err(|err| format!("{err}."))
     }
 
-    async fn tell_ask_command_unseen(&self, open: &AskCommandOpen, machine: &str, why: &str) {
-        let stored = &open.stored;
-        let text = render_text(
-            "ask",
-            "command-unseen",
-            &[
-                ("subject", &quote(&stored.subject)),
-                ("ask_id", &stored.id),
-                ("block", &open.command.index.to_string()),
-                ("machine", machine),
-                ("why", why),
-            ],
-        );
-        let notice = self.ask_agent_notice(stored, text).await;
-        if let Err(err) = self.send_to_inbox(notice).await {
-            self.logf(&format!(
-                "ask commands: telling {} about ask {}: {err}",
-                stored.to, stored.id
-            ));
-        }
+    fn tell_ask_command_unseen<'a>(
+        &'a self,
+        open: &'a AskCommandOpen,
+        machine: &'a str,
+        why: &'a str,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            let stored = &open.stored;
+            let text = render_text(
+                "ask",
+                "command-unseen",
+                &[
+                    ("subject", &quote(&stored.subject)),
+                    ("ask_id", &stored.id),
+                    ("block", &open.command.index.to_string()),
+                    ("machine", machine),
+                    ("why", why),
+                ],
+            );
+            let notice = self.ask_agent_notice(stored, text).await;
+            if let Err(err) = self.send_to_inbox(notice).await {
+                self.logf(&format!(
+                    "ask commands: telling {} about ask {}: {err}",
+                    stored.to, stored.id
+                ));
+            }
+        })
     }
 
     async fn ask_agent_notice(&self, stored: &attn_store::Ask, text: String) -> Item {
