@@ -21,7 +21,7 @@ use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
 
 const SHARED_CODEX_FACT: &str = "shared_codex.changed";
-const SHARED_CODEX_SNAPSHOT: &str = "shared_codex_changed";
+pub const SHARED_CODEX_SNAPSHOT: &str = "shared_codex_changed";
 const INSTRUCTIONS: &str = "session instructions";
 
 pub fn register(f: &mut Features) {
