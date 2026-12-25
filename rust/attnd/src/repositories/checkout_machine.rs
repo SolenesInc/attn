@@ -11,8 +11,8 @@ use attn_git::{Error, Result};
 use attn_protocol::{
     CheckoutDirectory, CheckoutInspectMessage, CheckoutInspection, CheckoutRef, DelegateCheckout,
 };
-use attn_rt::CancelCtx;
 use attn_rt::golang::{filepath, quote, rfc3339_nano};
+use attn_rt::{CancelCtx, CtxError};
 
 use super::checkout_coordinator::canonical;
 use super::error_of;
@@ -210,16 +210,18 @@ impl Daemon {
         msg: CheckoutInspectMessage,
     ) -> Result<CheckoutInspection> {
         let (host, cwd) = (msg.host.clone(), msg.cwd.clone());
-        let mut deadline = self
-            .clock
-            .new_timer(REMOTE_INSPECT_TIMER, REMOTE_INSPECT_TRIPWIRE);
-        tokio::select! {
-            answered = self.call(ctx, msg) => answered.map_err(error_of),
-            _ = deadline.fired() => Err(Error::new(format!(
-                "{host} did not answer checkout_inspect for {cwd} within {}s",
-                REMOTE_INSPECT_TRIPWIRE.as_secs()
-            ))),
-        }
+        let (limited, _limit) =
+            self.clock
+                .with_timeout(ctx, REMOTE_INSPECT_TIMER, REMOTE_INSPECT_TRIPWIRE);
+        self.call(&limited, msg).await.map_err(|err| {
+            if ctx.err().is_none() && limited.err() == Some(CtxError::DeadlineExceeded) {
+                let within = REMOTE_INSPECT_TRIPWIRE.as_secs();
+                return Error::new(format!(
+                    "{host} did not answer checkout_inspect for {cwd} within {within}s"
+                ));
+            }
+            error_of(err)
+        })
     }
 
     /// Only whether the folder is there. Waits for a checkout that is being put back.

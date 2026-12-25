@@ -94,8 +94,7 @@ impl Daemon {
             }
             let failed = |err: Error| err.within("write delegation worktree owner marker");
             let written = disk::write(fs, &path, format!("{token}\n").as_bytes(), 0o600);
-            files::close(written.map_err(failed)?)
-                .map_err(|err| failed(Error::new(err.to_string())))
+            disk::close(written.map_err(failed)?, &path).map_err(failed)
         })
         .await
     }

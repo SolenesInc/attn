@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs::File;
 use std::path::Path;
 
 use attn_rt::CancelCtx;
@@ -582,7 +583,7 @@ impl Client {
                     continue;
                 };
                 disk::make_dirs(fs, dir(&target), 0o777)?;
-                disk::write(fs, &target, content, 0o666)?;
+                disk::close(disk::write(fs, &target, content, 0o666)?, &target)?;
             }
             Ok::<_, Error>(())
         })
@@ -1281,6 +1282,18 @@ async fn read_part(stdout: &mut Stdout, size: usize) -> Result<Vec<u8>> {
     Ok(part)
 }
 
+/// A file that is written in parts. Closing it can hang, so one that is left over is closed on another thread.
+#[derive(Default)]
+struct Unfinished(Option<File>);
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        if let Some(file) = self.0.take() {
+            files::drop_outside(file);
+        }
+    }
+}
+
 async fn write_blob(stdout: &mut Stdout, root: &str, entry: &TreeEntry) -> Result<()> {
     let mut header = Vec::new();
     let read = stdout.read_until(b'\n', &mut header).await;
@@ -1309,13 +1322,13 @@ async fn write_blob(stdout: &mut Stdout, root: &str, entry: &TreeEntry) -> Resul
         })
         .await?;
     } else {
-        let mut file = None;
+        let mut file = Unfinished::default();
         loop {
             let part = read_part(stdout, left.min(BLOB_PART)).await?;
             left -= part.len();
             let (target, perm) = (target.clone(), entry.perm);
             file = files::outside(move |fs| {
-                let mut open = match file {
+                let mut open = match file.0.take() {
                     Some(open) => open,
                     None => {
                         disk::make_dirs(fs, target.parent().unwrap_or(&target), 0o777)?;
@@ -1324,10 +1337,11 @@ async fn write_blob(stdout: &mut Stdout, root: &str, entry: &TreeEntry) -> Resul
                 };
                 disk::append(&mut open, &target, &part)?;
                 if left > 0 {
-                    return Ok(Some(open));
+                    return Ok(Unfinished(Some(open)));
                 }
                 disk::change_mode(&open, &target, perm)?;
-                Ok::<_, Error>(None)
+                disk::close(open, &target)?;
+                Ok::<_, Error>(Unfinished::default())
             })
             .await?;
             if left == 0 {

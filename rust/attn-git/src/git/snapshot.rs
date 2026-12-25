@@ -84,7 +84,8 @@ fn copy_index(fs: &Fs, from: &str, to: &str) -> Result<()> {
         .set_accessed(modified)
         .set_modified(modified);
     copy.set_times(times)
-        .map_err(|err| Error::new(format!("chtimes {to}: {}", os_error(&err))))
+        .map_err(|err| Error::new(format!("chtimes {to}: {}", os_error(&err))))?;
+    disk::close(copy, to)
 }
 
 impl Client {

@@ -104,6 +104,11 @@ pub fn change_mode(file: &File, path: &Path, mode: u32) -> Result<()> {
         .map_err(|err| failed("chmod", path, err))
 }
 
+/// Go's File.Close. The disk can say only then that it did not keep what was written.
+pub fn close(file: File, path: impl AsRef<Path>) -> Result<()> {
+    attn_rt::files::close(file).map_err(|err| failed("close", path.as_ref(), err))
+}
+
 /// Go's os.MkdirAll.
 pub fn make_dirs(fs: &Fs, path: impl AsRef<Path>, mode: u32) -> Result<()> {
     let path = path.as_ref();
