@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: home move linger subtests fail on macOS",
+  "at": "2026-12-25T07:04:55.226Z",
+  "fixesBug": "0e13664a2eddbbc27b158531ba586b1aadb46b40"
+}
