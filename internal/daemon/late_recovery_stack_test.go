@@ -67,6 +67,30 @@ func TestAShellOpenedWhileRecoveryStillRetriesKeepsItsLaunch(t *testing.T) {
 	}
 }
 
+func TestAnAgentLostInARebootComesBackOnceRecoveryStopsRetryingItsTerminals(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s.Start()
+	app := s.App()
+	session := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
+	before := s.Launched(session)
+	app.TypeLine(session, "add a discount field to checkout")
+	before.Prompted()
+	before.Reply("Done here. <!-- attn:state=idle -->")
+	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+	s.Reboot()
+	leaveATerminalThatDoesNotAnswer(t, s)
+
+	s.Start()
+	for range 2 {
+		s.AwaitArmed(daemon.PTYRecoveryRetryTimer)
+		s.FirePending(daemon.PTYRecoveryRetryTimer)
+	}
+	if after := s.Launched(session); !after.Resumed || after.ConversationID != before.ConversationID {
+		t.Fatalf("the agent came back as %q, want it resuming conversation %s", after.Argv, before.ConversationID)
+	}
+}
+
 func leaveATerminalThatDoesNotAnswer(t *testing.T, s *testworld.Stack) {
 	t.Helper()
 	hosts, err := filepath.Glob(filepath.Join(s.Dir, "pty-hosts", "*", "hosts"))

@@ -67,7 +67,10 @@ pub fn register(f: &mut Features) {
             Box::pin(d.require_session_in_profile(profile, &m.session_id))
         }),
         Recovery::Refused,
-        Rules::default(),
+        Rules {
+            refuses: Some(Daemon::refuse_retry_launch),
+            ..Rules::default()
+        },
     );
     f.step(StartStep::ResumeLaunches, |d, _| {
         Box::pin(async move {
@@ -1081,6 +1084,27 @@ impl Daemon {
         {
             Some(desktop) => self.require_desktop_in_profile(selected, desktop).await,
             None => Ok(()),
+        }
+    }
+
+    fn refuse_retry_launch(
+        &self,
+        client: &Arc<WsClient>,
+        m: &RetryLaunchMessage,
+        refusal: &Refusal,
+    ) {
+        match refusal {
+            Refusal::Recovering => {
+                self.send_command_error(client, "retry_launch", refusal.reason())
+            }
+            Refusal::Denied(denied) => {
+                let answer = RetryLaunchResultMessage {
+                    request_id: m.request_id.clone(),
+                    error: Some(denied.reason.to_string()),
+                    ..RetryLaunchResultMessage::default()
+                };
+                self.send_to_client(client, &answer);
+            }
         }
     }
 

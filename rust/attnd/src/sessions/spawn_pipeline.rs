@@ -923,7 +923,10 @@ impl Daemon {
             Ok(session) => session,
             Err(err) => {
                 self.rollback_plan(&id, Some(plan)).await;
-                return Err(format!("persist session launch intent: {err}").into());
+                return Err(crate::crew::failed(
+                    "persist session launch intent",
+                    err.into(),
+                ));
             }
         };
         if let Err(err) = self.keep_launch_intent(req, plan).await {
@@ -931,7 +934,10 @@ impl Daemon {
             if req.discards_session_on_failure() {
                 self.discard_spawn_session(&id).await;
             }
-            return Err(format!("persist terminal launch intent: {err}").into());
+            return Err(crate::crew::failed(
+                "persist terminal launch intent",
+                err.into(),
+            ));
         }
         self.store
             .set_session_launched_at(&id, req.started_at)
@@ -1252,13 +1258,50 @@ impl Daemon {
                 .await;
             pausepoint::at(pausepoints::SESSION_RESPAWNED).await;
         }
-        if req.host().is_empty() {
-            let (profile, here) = (&session.profile_id, self.store.machine_id());
-            self.store
-                .upsert_recent_location(profile, here, &req.cwd, "")
-                .await;
-        }
+        self.record_recent_location(&session.profile_id, req.host(), &req.cwd)
+            .await;
         Ok(())
+    }
+
+    async fn record_recent_location(self: &Arc<Self>, profile: &str, host: &str, cwd: &str) {
+        if self.is_here(host) {
+            let here = self.store.machine_id();
+            self.store
+                .upsert_recent_location(profile, here, cwd, "")
+                .await;
+            return;
+        }
+        let d = self.clone();
+        let (profile, host, cwd) = (profile.to_string(), host.to_string(), cwd.to_string());
+        self.life.go("recordRemoteRecentLocation", async move {
+            let (folder, root) = d.resolve_remote_recent_location(&host, &cwd).await;
+            d.store
+                .upsert_recent_location(&profile, &host, &folder, &root)
+                .await;
+            pausepoint::at(pausepoints::REMOTE_RECENT_RECORDED).await;
+        });
+    }
+
+    async fn resolve_remote_recent_location(
+        self: &Arc<Self>,
+        host: &str,
+        cwd: &str,
+    ) -> (String, String) {
+        let inspected = self
+            .inspect_remote_checkout(&CancelCtx::background(), host, cwd)
+            .await;
+        match inspected {
+            Err(err) => {
+                self.logf(&format!(
+                    "recent location {cwd} on {host} recorded unresolved: {err}"
+                ));
+                (cwd.into(), String::new())
+            }
+            Ok(found) if found.main_repo != found.repo_root => {
+                (found.main_repo.clone(), found.main_repo)
+            }
+            Ok(found) => (found.cwd, found.repo_root),
+        }
     }
 
     /// A session that cannot be placed does not run on.

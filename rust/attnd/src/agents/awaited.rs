@@ -43,9 +43,6 @@ impl Daemon {
         None
     }
 
-    /// Starts the agents again that a stop cut on the machine.
-    pub async fn revive_recoverable_agents(&self, _: &CancelCtx, _host: &str) {}
-
     /// Puts the skills of the Attn Stack where the agents of this machine find them, or takes them away. The answer is what
     /// the user has to know. Neither is done yet.
     pub async fn sync_attn_stack(&self, _: bool) -> Result<Option<String>, String> {

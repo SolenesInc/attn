@@ -7,7 +7,7 @@ use attn_protocol::{
     AgentLaunchCloseMessage, KillSessionMessage, Session, TerminalKillMessage, UnregisterMessage,
 };
 use attn_rt::receive::{
-    From, Holds, PartError, Recovery, Refusal, Rules, SocketCaller, within_profile,
+    From, Holds, PartError, Recovery, Refusal, Rules, SocketCaller, in_order_beside, within_profile,
 };
 use attn_rt::socket::Conn;
 use attn_rt::{CancelCtx, pausepoint};
@@ -79,12 +79,35 @@ impl SessionTeardown {
 
 impl Daemon {
     fn refuse_unregister(&self, client: &Arc<WsClient>, m: &UnregisterMessage, refusal: &Refusal) {
-        let answered = matches!(refusal, Refusal::Denied(_))
-            && self.answer_command(client, m.request_id.as_deref(), Err(refusal.reason()));
-        if !answered {
-            self.send_command_error(client, "unregister", refusal.reason());
-        }
+        self.refuse_answering(client, "unregister", &m.request_id, refusal);
         self.answer_session_close(client, &m.id, Some(refusal.reason()));
+    }
+
+    /// Refuses a command that waits for a command_outcome only when it carries a request id.
+    pub fn refuse_answering(
+        &self,
+        client: &Arc<WsClient>,
+        cmd: &str,
+        request_id: &Option<String>,
+        refusal: &Refusal,
+    ) {
+        let answered = matches!(refusal, Refusal::Denied(_))
+            && self.answer_command(client, request_id.as_deref(), Err(refusal.reason()));
+        if !answered {
+            self.send_command_error(client, cmd, refusal.reason());
+        }
+    }
+
+    /// Runs the work of a client behind what the terminal of a session on an outpost still waits for, while the client's
+    /// other commands go on.
+    pub async fn beside_in_order_of(
+        self: &Arc<Self>,
+        client: &Arc<WsClient>,
+        session: &str,
+        work: impl Future<Output = ()> + Send + 'static,
+    ) {
+        let terminal = self.primary_terminal(session).await;
+        in_order_beside(&self.life, client, &terminal, work).await;
     }
 
     pub fn answer_session_close(&self, client: &Arc<WsClient>, id: &str, refusal: Option<&str>) {
@@ -96,7 +119,25 @@ impl Daemon {
     }
 
     pub async fn unregister(self: Arc<Self>, from: From<Self>, m: UnregisterMessage) {
-        let (client, id) = (&from.client, m.id.trim());
+        if self.session_host(&m.id).await.is_empty() {
+            self.close_for_client(&from.client, m).await;
+            return;
+        }
+        let (d, client, id) = (self.clone(), from.client.clone(), m.id.clone());
+        let work = async move {
+            if let Some(ended) = d.close_for_client(&client, m).await {
+                ended.cancelled().await;
+            }
+        };
+        self.beside_in_order_of(&from.client, &id, work).await;
+    }
+
+    async fn close_for_client(
+        self: &Arc<Self>,
+        client: &Arc<WsClient>,
+        m: UnregisterMessage,
+    ) -> Option<CancellationToken> {
+        let id = m.id.trim();
         self.logf(&format!("Unregistering session {id} via WebSocket"));
         let by = match m.closed_by.as_deref().unwrap_or_default().trim() {
             "" | "user" => Actor::USER,
@@ -112,7 +153,7 @@ impl Daemon {
             Ok(teardown) => {
                 self.answer_session_close(client, id, None);
                 self.answer_command(client, m.request_id.as_deref(), Ok(()));
-                self.finish_session_close(teardown).await;
+                self.finish_session_close(teardown).await
             }
             Err(err) => {
                 let err = err.to_string();
@@ -120,6 +161,7 @@ impl Daemon {
                     self.send_command_error(client, "unregister", &err);
                 }
                 self.answer_session_close(client, id, Some(&err));
+                None
             }
         }
     }
@@ -740,7 +782,7 @@ impl Daemon {
     }
 
     /// Ends the terminals of the session, and removes those that do not end.
-    async fn terminate_session(self: &Arc<Self>, id: &str, signal: i32) {
+    pub async fn terminate_session(self: &Arc<Self>, id: &str, signal: i32) {
         let Err(err) = self.terminate_session_checked(id, signal).await else {
             return;
         };

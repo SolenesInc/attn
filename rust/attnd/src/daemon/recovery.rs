@@ -18,7 +18,7 @@ use super::websocket::WsClient;
 use super::{Daemon, Features};
 use crate::monitor::decode_pending;
 use crate::pausepoints;
-use crate::sessions::{LiveTerminal, SessionPhase};
+use crate::sessions::{Adoption, LiveTerminal, SessionPhase};
 
 // Go's own numbers, unmeasured there too.
 const RECOVERY_TIMEOUT: Duration = Duration::from_secs(10);
@@ -37,6 +37,8 @@ const STALE_SESSION_MISSING_WORKER: &str = "stale_session_missing_worker";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Settling {
     Unchanged,
+    Adopted,
+    MissingMetadata,
     StateUpdated,
     Recoverable,
     Reaped,
@@ -57,7 +59,13 @@ struct Reconciled {
 impl Reconciled {
     fn note(&mut self, session: &str, settling: Settling) {
         *self.settlings.entry(settling).or_default() += 1;
-        if let Settling::StateUpdated | Settling::Recoverable | Settling::Reaped = settling {
+        let changed = [
+            Settling::Adopted,
+            Settling::StateUpdated,
+            Settling::Recoverable,
+            Settling::Reaped,
+        ];
+        if changed.contains(&settling) {
             self.changed.push(session.into());
         }
     }
@@ -74,6 +82,7 @@ impl Reconciled {
     /// How many sessions need a later pass.
     fn unsettled(&self) -> usize {
         self.count(Settling::LivenessUnknown)
+            + self.count(Settling::MissingMetadata)
             + self.count(Settling::UpdatedSince)
             + self.count(Settling::HostIncomplete)
             + self.count(Settling::CloseWaits)
@@ -82,13 +91,15 @@ impl Reconciled {
     fn summary(&self) -> String {
         let recoverable = self.count(Settling::Recoverable);
         format!(
-            "state_updated={} marked_recoverable={recoverable} reaped={} skipped_idle={} skipped_recent={} likely_alive={} liveness_unknown={}",
+            "created={} state_updated={} marked_recoverable={recoverable} reaped={} skipped_idle={} skipped_recent={} likely_alive={} liveness_unknown={} missing_metadata={}",
+            self.count(Settling::Adopted),
             self.count(Settling::StateUpdated) + recoverable,
             self.count(Settling::Reaped),
             self.count(Settling::HostIncomplete),
             self.count(Settling::UpdatedSince),
             self.count(Settling::LikelyAlive),
             self.count(Settling::LivenessUnknown),
+            self.count(Settling::MissingMetadata),
         )
     }
 }
@@ -108,7 +119,7 @@ const REAPED: Warning = (
     "Removed ",
     "non-recoverable sessions from a previous daemon run.",
 );
-const STARTUP_WARNINGS: [Warning; 6] = [
+const STARTUP_WARNINGS: [Warning; 7] = [
     (
         Settling::HostIncomplete,
         WORKER_RECOVERY_PARTIAL,
@@ -117,6 +128,12 @@ const STARTUP_WARNINGS: [Warning; 6] = [
     ),
     RECOVERABLE,
     REAPED,
+    (
+        Settling::MissingMetadata,
+        WORKER_RECOVERY_PARTIAL,
+        "Recovered workers were missing metadata for ",
+        "sessions.",
+    ),
     (
         Settling::LikelyAlive,
         WORKER_RECOVERY_PARTIAL,
@@ -387,6 +404,7 @@ impl Daemon {
         let unsettled = reconciled.unsettled();
         self.recover_harnesses(&ctx, RecoverPoint::Views).await;
         self.restore_transcript_watchers().await;
+        self.replay_pending_conversations().await;
         self.stop_terminals_without_session().await;
         self.publish_sessions_reconciled(reconciled).await;
         if unsettled > 0 {
@@ -481,23 +499,27 @@ impl Daemon {
         let closing = self.store.session_teardown_intent_ids().await;
         let mut live = HashSet::new();
         let mut reconciled = Reconciled::default();
+        let mut linked = HashSet::new();
         for terminal in self.backend.terminal_ids() {
             let Some(session) = self.terminals.showing(&terminal) else {
+                self.logf(&format!("worker reconciliation left runtime {terminal} to the orphan prune: no session owns it"));
                 continue;
             };
-            if !closing.contains(&session)
-                && self
-                    .recover_live_terminal(&ctx, previous, &session, &terminal)
-                    .await
-            {
-                reconciled.note(&session, Settling::StateUpdated);
+            if self.adapter_terminal(&terminal).await {
+                linked.insert(session);
+                continue;
+            }
+            if !closing.contains(&session) {
+                let recovered = self.recover_live_terminal(&ctx, previous, &session, &terminal);
+                reconciled.note(&session, recovered.await);
             }
             live.insert(session);
         }
-        let mut settled = live.clone();
+        let mut settled: HashSet<String> = live.union(&linked).cloned().collect();
         for session in &closing {
             let shown = live.contains(session);
-            if !shown && !complete && self.store.session(session).await.is_some() {
+            let waits = !complete && self.store.session(session).await.is_some();
+            if !shown && (waits || linked.contains(session)) {
                 continue;
             }
             let closed = self.finish_interrupted_close(session, shown, complete);
@@ -612,9 +634,9 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         previous: &PreviousRun,
-        session: &str,
+        id: &str,
         terminal: &str,
-    ) -> bool {
+    ) -> Settling {
         let info = match self.backend.session_info(ctx, terminal).await {
             Ok(info) => {
                 self.terminals.set_title(terminal, info.title.clone());
@@ -627,23 +649,52 @@ impl Daemon {
                 None
             }
         };
-        if !previous.sessions.contains(session) {
-            return false;
+        let live = LiveTerminal {
+            terminal: terminal.into(),
+            info,
+        };
+        if self.store.session(id).await.is_none() {
+            return self.settle_unstored(id, live).await;
         }
-        let terminal = terminal.into();
-        self.recover_live_session(session, LiveTerminal { terminal, info })
-            .await
-    }
-
-    async fn recover_live_session(self: &Arc<Self>, id: &str, live: LiveTerminal) -> bool {
         let _lease = self.lock_session_lifecycle(id).await;
         if self.session_teardown_in_flight(id) || self.sessions.lifecycles().launch_active(id) {
-            return false;
+            return Settling::Unchanged;
         }
-        let Some(session) = self.store.session(id).await else {
-            return false;
-        };
-        self.resume_monitor(&session, live).await
+        match self.store.session(id).await {
+            Some(session)
+                if previous.sessions.contains(id) && self.resume_monitor(&session, live).await =>
+            {
+                Settling::StateUpdated
+            }
+            _ => Settling::Unchanged,
+        }
+    }
+
+    /// A running terminal shows a session that is not stored as open.
+    async fn settle_unstored(self: &Arc<Self>, id: &str, live: LiveTerminal) -> Settling {
+        let maintenance = &self.repositories.maintenance;
+        let _protection = maintenance
+            .protect_from_automatic_cleanup(&CancelCtx::background())
+            .await;
+        let _lease = self.lock_session_lifecycle(id).await;
+        if self.session_teardown_in_flight(id)
+            || self.sessions.lifecycles().launch_active(id)
+            || self.store.session(id).await.is_some()
+        {
+            return Settling::Unchanged;
+        }
+        if self.store.session_closed(id).await {
+            self.logf(&format!(
+                "worker reconciliation stopped runtime {id}: its session is closed"
+            ));
+            self.terminate_session(id, libc::SIGTERM).await;
+            return Settling::Unchanged;
+        }
+        match self.adopt_live_terminal(id, live).await {
+            Adoption::Unknown => Settling::MissingMetadata,
+            Adoption::Passed => Settling::Unchanged,
+            Adoption::Adopted => Settling::Adopted,
+        }
     }
 
     /// A close that the daemon was stopped in goes on, whether or not its session is still stored as open. While the terminal

@@ -19,7 +19,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "set_session_priority",
         "settle_turn",
         "snooze_turn",
-        "wait_session",
         "wake_turn",
     ],
     socket: &[
