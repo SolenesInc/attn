@@ -8,10 +8,43 @@ use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::os_error;
 
+/// The one instance whose data, port and app this build may use as its own. The build of that instance's app names it, and
+/// it is never production.
+pub const BUILT_FOR: Option<&str> = option_env!("ATTND_BUILT_FOR_INSTANCE");
+const _: () = if let Some(name) = BUILT_FOR {
+    assert!(
+        is_other_than_production(name),
+        "ATTND_BUILT_FOR_INSTANCE must name an instance other than production"
+    );
+};
+
+const fn is_other_than_production(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || bytes.len() > 16 || bytes[0] == b'-' {
+        return false;
+    }
+    let mut at = 0;
+    while at < bytes.len() {
+        if !matches!(bytes[at], b'a'..=b'z' | b'0'..=b'9' | b'-') {
+            return false;
+        }
+        at += 1;
+    }
+    !matches!(bytes, b"default")
+}
+
+pub fn is_built_for(instance: &str) -> bool {
+    BUILT_FOR == Some(instance)
+}
+
 /// This daemon runs only a part of attn. On the data of an instance it would leave the work of the other parts undone, so
-/// it starts only where a data directory and a port of its own are named.
+/// it starts only where a data directory and a port of its own are named, or as the instance it was built for.
 pub fn check(fs: &Fs) -> Result<(), String> {
-    for name in ["ATTN_DATA_DIR", "ATTN_WS_PORT"] {
+    let named: &[&str] = match is_built_for(&config::instance()) {
+        true => &[],
+        false => &["ATTN_DATA_DIR", "ATTN_WS_PORT"],
+    };
+    for name in named {
         if config::trimmed_env(name).is_empty() {
             return Err(format!(
                 "refusing to start: {name} is not set. This daemon runs only a part of attn, so it opens no instance's data and does not read ATTN_INSTANCE. Name a data directory of its own in ATTN_DATA_DIR and a port in ATTN_WS_PORT"
@@ -37,7 +70,7 @@ pub fn check(fs: &Fs) -> Result<(), String> {
     folders.extend(database_files());
     for path in &folders {
         let at = resolved(path)?;
-        if let Some(holder) = instance_folder(fs, &home, &at)? {
+        if let Some(holder) = instance_folder(fs, &home, &at, BUILT_FOR)? {
             return Err(format!(
                 "refusing to start: {path} is in {home}/{holder}, where an attn instance keeps its data, and this daemon runs only a part of attn"
             ));
@@ -70,7 +103,7 @@ fn database_files() -> Vec<String> {
 /// Refuses to speak with a daemon whose port nobody named. The port that belongs to an instance is the same in a scratch
 /// HOME, so it leads to the user's own daemon.
 pub fn refuse_unnamed_port() -> Result<(), String> {
-    if config::trimmed_env("ATTN_WS_PORT").is_empty() {
+    if config::trimmed_env("ATTN_WS_PORT").is_empty() && !is_built_for(&config::instance()) {
         return Err("refusing to run: ATTN_WS_PORT is not set, so this would speak with the daemon on the instance's own port, which can be a real one, and this program is not released".into());
     }
     Ok(())
@@ -82,7 +115,7 @@ pub fn refuse_real_folders(fs: &Fs, folders: &[String]) -> Result<(), String> {
     let home = resolved_account_home(fs)?;
     for folder in folders {
         let at = resolved_folder(fs, folder)?;
-        if let Some(holder) = instance_folder(fs, &home, &at)? {
+        if let Some(holder) = instance_folder(fs, &home, &at, BUILT_FOR)? {
             return Err(format!(
                 "refusing to run: {folder} is in {home}/{holder}, where an attn instance keeps its data, and this program is not released"
             ));
@@ -135,11 +168,18 @@ fn concerns_install(fs: &Fs, folder: &str, path: &str) -> bool {
     is_in(fs, folder, path) || upward(path).any(|at| is_attn(&at))
 }
 
-/// The folder of `home` that holds an instance's data and that `path` is in. The folder can be a link to another place.
-fn instance_folder(fs: &Fs, home: &str, path: &str) -> Result<Option<String>, String> {
+/// The folder of `home` that holds another instance's data than `own`'s and that `path` is in. The folder can be a link to
+/// another place.
+fn instance_folder(
+    fs: &Fs,
+    home: &str,
+    path: &str,
+    own: Option<&str>,
+) -> Result<Option<String>, String> {
+    let own = own.map(|own| format!(".attn-{own}"));
     let is_instance = |name: &str| {
         let name = name.to_lowercase();
-        name == ".attn" || name.starts_with(".attn-")
+        (name == ".attn" || name.starts_with(".attn-")) && own.as_ref() != Some(&name)
     };
     let named = upward(path)
         .find(|at| is_instance(filepath::base(at)) && same_place(fs, &filepath::dir(at), home));
@@ -236,7 +276,7 @@ fn resolved_account_home(fs: &Fs) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{instance_folder, refuse_installed_below};
+    use super::{instance_folder, is_other_than_production, refuse_installed_below};
     use attn_rt::files;
 
     #[test]
@@ -265,10 +305,62 @@ mod tests {
                 ("home/.attnx", None),
                 ("home", None),
             ] {
-                let found = instance_folder(fs, &home, &format!("{root}/{path}"));
+                let found = instance_folder(fs, &home, &format!("{root}/{path}"), None);
                 assert_eq!(found.unwrap().as_deref(), holder, "{path}");
             }
         });
+    }
+
+    #[test]
+    #[allow(clippy::disallowed_methods)]
+    fn a_build_for_one_instance_opens_no_other() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let root = root.to_str().unwrap();
+        files::here(|fs| {
+            for folder in ["home/.attn", "home/.attn-rust", "disk/shared"] {
+                fs.create_dir_all(format!("{root}/{folder}"), 0o755)
+                    .unwrap();
+            }
+            let home = format!("{root}/home");
+            for (path, holder) in [
+                ("home/.attn-rust", None),
+                ("home/.attn-rust/files", None),
+                ("home/.ATTN-Rust/files", None),
+                ("home/.attn", Some(".attn")),
+                ("home/.attn/.attn-rust", Some(".attn")),
+                ("home/.attn-rusty", Some(".attn-rusty")),
+                ("home/.attn-dev", Some(".attn-dev")),
+            ] {
+                let found = instance_folder(fs, &home, &format!("{root}/{path}"), Some("rust"));
+                assert_eq!(found.unwrap().as_deref(), holder, "{path}");
+            }
+            for link in ["home/.attn-dev", "home/.attn-new"] {
+                fs.symlink(format!("{root}/disk/shared"), format!("{root}/{link}"))
+                    .unwrap();
+            }
+            for own in ["dev", "new"] {
+                let shared = format!("{root}/disk/shared/home.db");
+                let found = instance_folder(fs, &home, &shared, Some(own));
+                assert!(found.unwrap().is_some(), "{own} shares its folder");
+            }
+        });
+    }
+
+    #[test]
+    fn no_build_is_for_production() {
+        for (name, allowed) in [
+            ("rust", true),
+            ("agent-7", true),
+            ("", false),
+            ("default", false),
+            ("Default", false),
+            ("-rust", false),
+            ("rust ", false),
+            ("a-name-of-17-byte", false),
+        ] {
+            assert_eq!(is_other_than_production(name), allowed, "{name:?}");
+        }
     }
 
     #[test]

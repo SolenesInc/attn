@@ -4,6 +4,7 @@ use attn_foundation::buildinfo;
 use serde::Serialize;
 
 use super::{outprintln, print_json, short_sha};
+use crate::isolation;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +36,12 @@ pub fn run(args: &[String]) {
 
 pub fn bare(_: &[String]) {
     outprintln!("{}", buildinfo::get().version);
+}
+
+/// The instance this build is for, empty for none. `scripts/check-attnd-is-go.sh` asks before it lets an app pack this
+/// program.
+pub fn built_for(_: &[String]) {
+    outprintln!("{}", isolation::BUILT_FOR.unwrap_or_default());
 }
 
 pub fn protocol_version(_: &[String]) {

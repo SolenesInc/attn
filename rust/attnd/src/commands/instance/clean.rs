@@ -77,6 +77,9 @@ fn plan(args: &[String]) -> Result<Plan, String> {
 
 /// Refuses while a clean would reach what the user's own instance of this name keeps outside every HOME.
 fn refuse_shared_places(instance: &Instance) -> Result<(), String> {
+    if instance.is_own_build() {
+        return Ok(());
+    }
     let label = &instance.label;
     let user = format!("/tmp/attn-{}", unsafe { libc::getuid() });
     let root = outpostssh::control_root();

@@ -18,7 +18,10 @@ pub fn run_register(args: &[String]) {
     let instance = Instance::named(&name);
     let refused = instance
         .refuse_real()
-        .and_then(|()| refuse_real_mime_list());
+        .and_then(|()| match instance.is_own_build() {
+            true => Ok(()),
+            false => refuse_real_mime_list(),
+        });
     refused.unwrap_or_else(|err| fatal(&err));
     let entry = Entry {
         app_name: instance.app_name.clone(),

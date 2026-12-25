@@ -1,4 +1,4 @@
-.PHONY: git-hooks lint lint-go run build build-linux-amd64 build-linux-arm64 build-pty-host build-pty-host-linux-amd64 build-pty-host-linux-arm64 publish-native-vt publish-ghostty-vt-wasm install install-staged install-daemon install-dev install-daemon-dev install-window-recorder dev test test-chief test-scripts test-v test-watch ingest-clickhouse ingest-clickhouse-stop clean generate-types ensure-go-jsonschema check-types check-home-gateway-compat generate-schema check-schema check-migrations build-app ensure-codesign-identity sign-app app-screenshot release
+.PHONY: git-hooks lint lint-go run build build-linux-amd64 build-linux-arm64 build-pty-host build-pty-host-linux-amd64 build-pty-host-linux-arm64 publish-native-vt publish-ghostty-vt-wasm install install-staged install-daemon install-dev install-daemon-dev install-window-recorder dev test test-chief test-scripts test-v test-watch ingest-clickhouse ingest-clickhouse-stop clean generate-types ensure-go-jsonschema check-types check-home-gateway-compat generate-schema check-schema check-migrations build-app rust-app rust-attnd-for-instance ensure-codesign-identity sign-app app-screenshot release
 
 # Bare `make` does the full prod inner loop: install + open the app.
 # `make install` is install-only (for scripts/CI that drive the launch
@@ -639,8 +639,9 @@ check-schema:
 # `attn instance resolve`, claims the port with `attn instance claim-port`, and
 # bakes ATTN_BUILD_INSTANCE / ATTN_BUILD_WS_PORT / ATTN_BUILD_BUNDLE_ID into the
 # app so it can never point at another instance's daemon.
+APP_ATTND = $(abspath $(DAEMON_OUTPUT))
 BUILD_APP_INSTANCE = INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" \
-	ATTND_BIN="$(abspath $(DAEMON_OUTPUT))" \
+	ATTND_BIN="$(APP_ATTND)" \
 	ATTN_PTY_HOST_BIN="$(CURDIR)/$(PTY_HOST_BINARY)" \
 	VERSION='$(VERSION)' GIT_COMMIT='$(GIT_COMMIT)' BUILD_TIME='$(BUILD_TIME)' \
 	MACOS_CODESIGN_IDENTITY='$(MACOS_CODESIGN_IDENTITY)' \
@@ -648,6 +649,21 @@ BUILD_APP_INSTANCE = INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" \
 
 build-app: ensure-codesign-identity build build-pty-host
 	@$(BUILD_APP_INSTANCE)
+
+# The app of a named instance with the Rust daemon, to try beside the attn in use.
+# Install it with `make install-staged INSTANCE=rust`.
+rust-app: INSTANCE := rust
+rust-app: APP_ATTND = $(CURDIR)/rust/target/release/attnd
+rust-app: ensure-codesign-identity build build-pty-host rust-attnd-for-instance
+	@$(BUILD_APP_INSTANCE)
+
+rust-attnd-for-instance:
+	cd rust && ATTND_BUILT_FOR_INSTANCE="$(INSTANCE)" \
+		ATTN_VERSION='$(VERSION)' ATTN_CHANNEL='$(CHANNEL)' ATTN_BUILD_TIME='$(BUILD_TIME)' \
+		ATTN_SOURCE_FINGERPRINT='$(SOURCE_FINGERPRINT)' ATTN_GIT_COMMIT='$(GIT_COMMIT)' \
+		ATTN_RELEASE_SOURCE='$(RELEASE_SOURCE)' ATTN_REPOSITORY_PATH='$(REPOSITORY_PATH)' \
+		ATTN_PTY_HOST_SNAPSHOT_FORMAT='$(SNAPSHOT_FORMAT)' \
+		env -u RUSTUP_TOOLCHAIN cargo build --locked --release -p attnd
 
 ensure-codesign-identity:
 	@identity="$(MACOS_CODESIGN_IDENTITY)"; \

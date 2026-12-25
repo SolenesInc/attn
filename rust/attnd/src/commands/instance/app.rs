@@ -62,7 +62,7 @@ fn instance_to_stop(active: &str, args: &[String]) -> Result<String, String> {
 /// macOS quits an app by its bundle identifier and opens one by its links. An app in a scratch HOME shares both with the
 /// user's own.
 pub fn refuse_users_app(instance: &Instance) -> Result<(), String> {
-    if !MAC {
+    if !MAC || instance.is_own_build() {
         return Ok(());
     }
     let home = isolation::account_home().unwrap_or_default();

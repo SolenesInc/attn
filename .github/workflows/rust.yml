@@ -85,6 +85,9 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           scripts/enginecompare-made-up.sh
 
+      - name: A build of attnd for one instance never reaches production
+        run: bash scripts/rust-app-guard.sh
+
       - name: No package takes the Rust attnd
         run: |
           attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd)"

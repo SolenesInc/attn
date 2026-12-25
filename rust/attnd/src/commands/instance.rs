@@ -133,6 +133,11 @@ impl Instance {
         }
     }
 
+    /// Whether this program was built for this instance, so that what the instance keeps outside its data folder is its own.
+    fn is_own_build(&self) -> bool {
+        isolation::is_built_for(&self.name)
+    }
+
     fn refuse_real_data(&self) -> Result<(), String> {
         disk(|fs| isolation::refuse_real_folders(fs, std::slice::from_ref(&self.data_dir)))
     }
@@ -140,6 +145,9 @@ impl Instance {
     /// For a command that stops, removes or registers the app as well.
     fn refuse_real(&self) -> Result<(), String> {
         self.refuse_real_data()?;
+        if self.is_own_build() {
+            return Ok(());
+        }
         let mut places = vec![self.app_path.clone(), self.app_local_data.clone()];
         places.extend(self.desktop_entry.clone());
         disk(|fs| isolation::refuse_app_folders(fs, &places))

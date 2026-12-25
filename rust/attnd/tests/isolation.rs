@@ -1,8 +1,9 @@
 //! This daemon runs only a part of attn, so it must never open the data of an instance.
 
-#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::io::{BufRead, BufReader};
+use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -98,6 +99,41 @@ fn an_instance_never_opens_the_default_data() {
         );
         assert_eq!(files_in(home.path()), Vec::<String>::new(), "with {env:?}");
     }
+}
+
+#[test]
+fn only_a_build_for_an_instance_starts_as_it() {
+    let home = tempfile::tempdir().unwrap();
+    let production = home.path().join(".attn");
+    std::fs::create_dir(&production).unwrap();
+    std::fs::write(production.join("home.db"), "production").unwrap();
+    let own = home.path().join(".attn-rust");
+    std::fs::create_dir(&own).unwrap();
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    std::fs::write(own.join("ws-port"), port.to_string()).unwrap();
+    let said = start(
+        home.path(),
+        &[
+            ("ATTN_INSTANCE", "rust".into()),
+            ("ATTN_TEST_KEYCHAIN", "none".into()),
+        ],
+    );
+    if option_env!("ATTND_BUILT_FOR_INSTANCE") == Some("rust") {
+        assert!(!said.starts_with("error:"), "{said:?}");
+        assert!(own.join("home.db").exists(), "{:?}", files_in(&own));
+    } else {
+        assert!(said.contains("ATTN_DATA_DIR is not set"), "{said:?}");
+        assert_eq!(files_in(&own), ["ws-port"]);
+    }
+    assert_eq!(files_in(&production), ["home.db"]);
+    assert_eq!(
+        std::fs::read_to_string(production.join("home.db")).unwrap(),
+        "production"
+    );
 }
 
 #[test]

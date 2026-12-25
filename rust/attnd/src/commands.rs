@@ -161,6 +161,10 @@ const COMMANDS: &[Command] = &[
         .unrecorded(),
     command(&["_bridge"], bridge::run).unrecorded(),
     command(&["_reverse-bridge"], bridge::run_reverse).unrecorded(),
+    command(&["_built-for"], version::built_for)
+        .checks(InstanceChecks::Nothing)
+        .unrecorded()
+        .in_real_folders(),
     command(&["_probe-tui"], probe_tui::run).in_real_folders(),
     command(&["_run-command"], run_command::run)
         .checks(InstanceChecks::Nothing)

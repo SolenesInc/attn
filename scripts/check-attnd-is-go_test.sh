@@ -24,7 +24,16 @@ build github.com/victorarias/attn cmd/attn-other other
 printf '#!/bin/sh\n' >"$work/script"
 chmod +x "$work/script"
 
+printf '#!/bin/sh\n[ "$1" = _built-for ] && echo rust\n' >"$work/for-rust"
+chmod +x "$work/for-rust"
+
 check() { bash "$root/scripts/check-attnd-is-go.sh" "$@" >"$work/out" 2>&1; }
+
+check --or-built-for rust "$work/for-rust" "$work/go-attnd" || fail "the app of rust refused its attnd"
+if check "$work/for-rust"; then fail "a release took an attnd built for an instance"; fi
+for instance in "" default dev Rust; do
+  if check --or-built-for "$instance" "$work/for-rust"; then fail "instance '$instance' took the attnd of rust"; fi
+done
 
 check "$work/go-attnd" || fail "the Go attnd was refused"
 for binary in other script missing; do
