@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Links in an ask card in a chat or module screen open into the closed Asks sheet or do nothing",
+  "at": "2026-12-25T20:22:39.398Z",
+  "detail": "Trigger: a bot opens an ask with a link (file, seed, surface, artifact, web address on macOS, video, or an agent or bot mention) and the user clicks it inside the card in the bot's chat while the Asks sheet is closed.\n\nWhy it matters: Prose::of builds its links::Document from document(state, ask), which sets From::Ask even when !at.in_panel(). File, seed, surface, artifact, web and video links add a tab to the closed sheet's panel, so nothing visible happens; mentions hit from.is_out_of_sight(state) and return silently.\n\nFix: when !at.in_panel(), use From::Desktop (or the enclosing screen's tile) instead of From::Ask, and only focus the sheet in follow_pressed_link when document.from.in_ask().\n\nAlso see asks/view.rs:933. Reproduced with a wire test by the reviewer's verifier at 11d43e37d; still on origin/main 351e296028.\n"
+}
