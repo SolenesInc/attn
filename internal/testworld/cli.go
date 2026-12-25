@@ -124,7 +124,7 @@ func (s *Stack) command(ctx context.Context, inv Invocation) *exec.Cmd {
 		cmd.Env = append(cmd.Env, "ATTN_TERMINAL_ID="+terminalID, "ATTN_INSIDE_APP=1")
 	}
 	if len(inv.Args) > 0 && inv.Args[0] == "daemon" && (len(inv.Args) == 1 || inv.Args[1] == "ensure") {
-		file, err := s.wsListener.File()
+		file, err := s.wsListenerFile()
 		if err != nil {
 			s.T.Fatal(err)
 		}

@@ -20,8 +20,9 @@ func (s *Stack) launchWritingFilesOfAtMost(bytes uint64) {
 }
 
 func (s *Stack) daemonCommand() (string, []string) {
+	binary := s.daemonBinary()
 	if s.fileSizeLimitBlocks == 0 {
-		return s.binary, []string{"daemon"}
+		return binary, []string{"daemon"}
 	}
-	return "/bin/bash", []string{"-c", fmt.Sprintf(`ulimit -f %d && exec "$0" daemon`, s.fileSizeLimitBlocks), s.binary}
+	return "/bin/bash", []string{"-c", fmt.Sprintf(`ulimit -f %d && exec "$0" daemon`, s.fileSizeLimitBlocks), binary}
 }

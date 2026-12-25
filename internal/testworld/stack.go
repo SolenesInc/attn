@@ -305,7 +305,7 @@ func (s *Stack) spawnProcess(vars ...string) <-chan string {
 	cmd.Dir = s.DaemonDir
 	cmd.Env = append(append(append(s.env(), s.pauses.env()...), vars...), "ATTN_DAEMON_READY_FD=3", "GOTRACEBACK=all")
 	cmd.ExtraFiles = []*os.File{signal}
-	file, err := s.wsListener.File()
+	file, err := s.wsListenerFile()
 	if err != nil {
 		s.T.Fatal(err)
 	}

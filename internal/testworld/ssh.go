@@ -206,7 +206,7 @@ func (s *SSH) Route(destination string, remote *Stack) {
 		if remote.heldStopped.Load() {
 			return nil, errors.New("ssh: the test holds this machine's daemon stopped")
 		}
-		ws, err := remote.wsListener.File()
+		ws, err := remote.wsListenerFile()
 		if err != nil {
 			return nil, err
 		}

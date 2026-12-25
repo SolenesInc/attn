@@ -88,6 +88,17 @@ func attnBinarySnapshotFormat() string {
 	return build.SnapshotFormat
 }
 
+// daemonBinary is the attn whose daemon the stack runs. ATTN_E2E_DAEMON_BIN names another one than the attn under test, so
+// the commands of an attnd are tested beside the daemon of another before its own daemon can serve them. A test that
+// runs a build of its own keeps that build's daemon.
+func (s *Stack) daemonBinary() string {
+	daemon := os.Getenv("ATTN_E2E_DAEMON_BIN")
+	if tested, err := attnBinary(); daemon == "" || err != nil || s.binary != tested {
+		return s.binary
+	}
+	return daemon
+}
+
 func FakeAgentBinary(t testing.TB) string {
 	t.Helper()
 	binary, err := fakeAgentBinary()
