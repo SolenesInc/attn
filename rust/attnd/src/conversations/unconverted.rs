@@ -1,6 +1,6 @@
 //! What the Go daemon does here and this one does not yet. Converting it removes its line.
 
-use crate::daemon::{Step, Unconverted};
+use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
     app: &[
@@ -24,7 +24,5 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "session transcript",
         "session unsnooze",
     ],
-    steps: &[Step::KeepConversations],
-    jobs: &["conversation_keep", "conversation_keep_tick"],
     ..Unconverted::NOTHING
 };

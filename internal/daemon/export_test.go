@@ -2113,3 +2113,23 @@ func MachinePickOf(c MachinePickCase, identity string) MachinePickCase {
 	}
 	return c
 }
+
+func (d *Daemon) PackConversation(agent, id string, files []string, bytes int64) (archive string, err error) {
+	conversation := store.SessionConversation{NativeID: id, TranscriptPath: files[0]}
+	return conversationArchive(agent, id), d.copyConversation(agent, conversation, files, bytes, time.Now())
+}
+
+func (d *Daemon) UnpackConversation(agent, id string, packed []byte) (bytes int64, err error) {
+	path := conversationArchive(agent, id)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return 0, err
+	}
+	if err := os.WriteFile(path, packed, 0o600); err != nil {
+		return 0, err
+	}
+	kept, err := d.readKeptConversationArchive(agent, id)
+	if err != nil {
+		return 0, err
+	}
+	return kept.Bytes, d.restoreConversationArchive(path, agent, id, time.Now())
+}

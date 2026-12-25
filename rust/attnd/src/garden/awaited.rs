@@ -6,7 +6,7 @@ use attn_foundation::command::{HandlerError, Refusal};
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::setting;
 use attn_foundation::who::{Actor, Address};
-use attn_garden::garden::{Seed, SeedBody};
+use attn_garden::garden::{Execution, Seed, SeedBody};
 use attn_garden::profiles::Profile;
 use attn_protocol::go_values::REFUSAL_NOT_FOUND;
 use attn_rt::docstore::Collection;
@@ -67,6 +67,10 @@ pub enum SeedBodyEdit {
     Conflict,
     Failed(String),
 }
+
+/// Go's gardenWatchMu, held.
+#[must_use]
+pub struct GardenWatch;
 
 impl Daemon {
     pub async fn read_seed(&self, id: &str) -> Result<Seed, RefusedError> {
@@ -235,6 +239,16 @@ impl Daemon {
     /// that there are none.
     pub async fn remembered_garden_seeds(&self) -> Result<Vec<Seed>, String> {
         Err("no garden is declared".into())
+    }
+
+    /// Keeps what seeds point at as it is while this lives. No seed changes here, so there is nothing to hold.
+    pub async fn lock_garden_roles(&self) -> GardenWatch {
+        GardenWatch
+    }
+
+    /// The record of a session that was sent to work on a seed. No garden is declared, so none is known.
+    pub async fn garden_dispatch(&self, _session: &str) -> Option<Execution> {
+        None
     }
 
     pub async fn dispatches_collection(&self) -> Result<Collection, String> {

@@ -1,7 +1,7 @@
 mod awaited;
 mod unconverted;
 
-pub use awaited::NAMESPACE;
+pub use awaited::{NAMESPACE, crew_handoff_time, validate_crew_letter_path};
 use serde_json::{Map, json};
 
 use crate::daemon::Features;

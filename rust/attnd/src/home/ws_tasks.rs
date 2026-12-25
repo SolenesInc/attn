@@ -11,7 +11,7 @@ use attn_rt::receive::{Beside, Denied, From, Recovery, Refusal, Rules, everyone,
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::conversations::awaited::CONVERSATION_KEEP_KIND;
+use crate::conversations::conversation_keep::CONVERSATION_KEEP_KIND;
 use crate::daemon::facts::TASK_CHANGED;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};

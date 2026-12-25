@@ -8,8 +8,8 @@ use attn_garden::crew::{COLLECTION_MEMBERS, Member, validate_id};
 use attn_protocol::PR;
 use attn_rt::CancelCtx;
 use attn_rt::docstore::DocError;
-use attn_rt::files;
-use attn_rt::golang::quote;
+use attn_rt::files::{self, Fs};
+use attn_rt::golang::{parse_rfc3339, quote};
 use attn_rt::receive::Denied;
 use attn_store::{RoutineChat, StoreError};
 
@@ -23,6 +23,30 @@ pub const NAMESPACE: (&str, &str) = (
 
 /// Held while a step must not run beside an automation. None runs yet, so it holds nothing.
 pub struct AutomationsHeld;
+
+const NO_CREW: &str = "this daemon does not read the crew yet";
+
+pub fn validate_crew_letter_path(_: &Fs, _: &str, _: &Member, _: &str) -> Result<(), String> {
+    Err(NO_CREW.into())
+}
+
+/// When the letter with that name was filed.
+pub fn crew_handoff_time(filename: &str) -> Result<SystemTime, String> {
+    const LAYOUT: &str = "2006-01-02T15-04Z";
+    let stamp = filename
+        .split_at_checked(LAYOUT.len())
+        .filter(|(_, rest)| rest.starts_with('-') && rest.ends_with(".md"));
+    let Some((stamp, _)) = stamp else {
+        return Err(format!(
+            "handoff filename {} does not carry a {LAYOUT} UTC date",
+            quote(filename)
+        ));
+    };
+    let (minute, zone) = stamp.split_at(LAYOUT.len() - 1);
+    let (hour, minutes) = minute.rsplit_once('-').unwrap_or_default();
+    parse_rfc3339(&format!("{hour}:{minutes}:00{zone}"))
+        .ok_or_else(|| format!("handoff filename {} has an invalid date", quote(filename)))
+}
 
 impl Daemon {
     pub async fn holding_automations(&self) -> AutomationsHeld {
@@ -124,6 +148,20 @@ impl Daemon {
 
     pub async fn crew_member(&self, _key: &str) -> Option<Member> {
         None
+    }
+
+    /// The crew of every profile. No home of a member is read yet. A daemon that has members says so, because what nobody
+    /// in the crew points at is deleted.
+    pub async fn read_crew_members(&self) -> Result<Vec<Member>, String> {
+        let known = self.store.crew_identities().await;
+        match known.map_err(|err| err.to_string())?.is_empty() {
+            true => Ok(Vec::new()),
+            false => Err(NO_CREW.into()),
+        }
+    }
+
+    pub async fn validate_crew_handoffs_dir(&self, _: &Member) -> Result<String, String> {
+        Err(NO_CREW.into())
     }
 
     pub async fn crew_member_in(

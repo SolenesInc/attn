@@ -4,8 +4,8 @@ use attn_foundation::launchenv::{look_path, merge_environment};
 use attn_foundation::protocol::cli_text;
 use attn_foundation::who::Actor;
 use attn_garden::profiles::Placement;
-use attn_harness::harness::{Adapter, ResolvedCaller};
-use attn_harness::harness::{Kind, environ};
+use attn_harness::Error;
+use attn_harness::harness::{Adapter, Kind, ResolvedCaller, environ};
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::os_error;
@@ -130,6 +130,11 @@ impl Daemon {
         let teardown = self.begin_session_close(id, closed, None).await?;
         self.finish_session_close(teardown).await;
         Ok(())
+    }
+
+    /// The harness's adapter for sessions of that kind. No harness is known yet.
+    pub fn adapter(&self, harness: &str, _: Kind) -> Result<Arc<dyn Adapter>, Error> {
+        Err(format!("unknown harness {harness}").into())
     }
 
     /// Whether an adapter of the harness does not know yet that its program is installed. None for a harness that this

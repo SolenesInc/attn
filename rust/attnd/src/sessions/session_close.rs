@@ -202,6 +202,7 @@ impl Daemon {
             for terminal in &teardown.terminals {
                 self.terminals.forget_title(terminal);
             }
+            self.queue_conversation_keep_for(&session.profile_id).await;
             if let Some(entry) = self.store.session_ledger_entry(id).await {
                 self.publish_fact_with(SESSION_CLOSED, id, &entry).await;
             }

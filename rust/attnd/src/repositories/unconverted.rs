@@ -3,16 +3,6 @@
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    app: &[
-        "kept_conversation_forget",
-        "kept_conversation_keep",
-        "kept_conversation_list",
-    ],
-    socket: &[
-        "kept_conversation_forget",
-        "kept_conversation_keep",
-        "kept_conversation_list",
-    ],
     parts: &[
         (
             "showing the branch that the folder of a session moves to",
