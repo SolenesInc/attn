@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "home move linger subtests fail on macOS",
+  "at": "2026-12-25T07:04:51.511Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51734589534",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "e401e758452e0411fd3f11f10d4f0470af6a73dc"
+}
