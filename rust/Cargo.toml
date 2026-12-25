@@ -9,7 +9,10 @@ type_complexity = "allow"
 
 [profile.release]
 opt-level = 3
-lto = "thin"
+# 2026-12-25, on a busy 24-core Linux machine, attnd after a change in attnd alone: 63 s and 7.3 GiB of memory, against
+# 324 s and 15.7 GiB with thin LTO, 16 units and nothing kept from the last build. A first build takes 15 GiB either way.
+lto = "off"
+incremental = true
 codegen-units = 1
 panic = "unwind"
 strip = "debuginfo"
@@ -18,9 +21,8 @@ strip = "debuginfo"
 panic = "unwind"
 debug = "line-tables-only"
 
-# 2026-12-25, on a busy 24-core Linux machine: attnd alone took 475 s at 16 units, and over 1440 s at 1.
 [profile.release.package.attnd]
-codegen-units = 16
+codegen-units = 256
 
 # As [profile.dev]. Left out, Cargo drops it from a crate that only build scripts and macros use in
 # one build, and compiles that crate again for a build whose own code uses it too.
