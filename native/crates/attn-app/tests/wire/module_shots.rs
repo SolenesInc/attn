@@ -206,9 +206,6 @@ fn a_point_of_the_picture_presses_what_it_shows_there_under_the_notice() {
 
     press_at(&mut world, "add", Target::role("button").name("Add"));
     assert_eq!(says(&world, "presses.said").as_deref(), Some("1 presses"));
-
-    press_at(&mut world, "start", Target::key(format!("{NOTICE}.start")));
-    assert_eq!(world.daemon.sent_of("module_program_set").len(), 1);
 }
 
 /// A window that fits one tile.
@@ -396,7 +393,7 @@ fn a_folded_tile_is_pictured_as_it_is_once_they_go_there() {
     assert_pictured_as_it_is_there(world, |world| go_to_it(world, &folded()));
 }
 
-fn toggle_maximize(world: &mut World) {
+pub(super) fn toggle_maximize(world: &mut World) {
     world.gesture(|app| app.key(chord(Action::TerminalToggleMaximize)));
 }
 

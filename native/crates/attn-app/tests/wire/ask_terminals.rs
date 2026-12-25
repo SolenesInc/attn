@@ -22,7 +22,7 @@ use super::sidebar::chord;
 use super::terminal::output_frame_to;
 use super::terminal_view::paste_key;
 
-const ASK: &str = "a-far";
+pub(super) const ASK: &str = "a-far";
 
 /// An ask from an agent on outpost far: one command addressed to a folder there, one at the
 /// ask's own place.
@@ -97,7 +97,7 @@ fn start_with(state: InitialStateMessage, asks: Vec<Ask>) -> World {
     attaching(start_on(state, asks, &[]))
 }
 
-fn attaching(world: World) -> World {
+pub(super) fn attaching(world: World) -> World {
     world.daemon.on("attach_session", |r| {
         message(AttachResultMessage {
             id: r["id"].as_str().unwrap().into(),
@@ -145,7 +145,7 @@ fn bound(world: &mut World, session: &str, directory: &str, terminal: &str) {
     world.settle();
 }
 
-fn spawns(world: &World) -> Vec<serde_json::Value> {
+pub(super) fn spawns(world: &World) -> Vec<serde_json::Value> {
     world.daemon.sent_of("spawn_session")
 }
 
@@ -905,7 +905,7 @@ pub(super) fn the_drawn_ask() -> Ask {
 }
 
 /// The desktop with the tile that draws the ask: docked, or popped out to `window`.
-fn drawing_state(window: Option<serde_json::Value>) -> InitialStateMessage {
+pub(super) fn drawing_state(window: Option<serde_json::Value>) -> InitialStateMessage {
     let mut drawing = tile("choice-tile", "module");
     drawing["tile_params"] = json!(json!({"module": "helper", "screen": "choice"}).to_string());
     let docked = window.is_none();

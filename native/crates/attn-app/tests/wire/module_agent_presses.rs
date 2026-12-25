@@ -1,0 +1,318 @@
+//! What an agent's press in a module's tile reaches: what the module drew, and never a part that
+//! attn draws there and that acts for the person.
+
+use std::collections::BTreeMap;
+
+use attn_protocol::{
+    InitialStateMessage, ModuleProgramSetResultEvent, ModuleProgramsEvent, ModuleScreen,
+    ModuleScreenProgram, ModuleSourceEvent, TileDrag, TilePoint, TileRequestMessage,
+};
+use attn_testkit::{Target, World, message};
+use serde_json::{Value, json};
+
+use super::ask_terminals::{ASK, attaching, drawing_state, in_the_part, spawns, the_drawn_ask};
+use super::asks::{click, daemon_with, has, question, sent_answers};
+use super::module_screens::says;
+use super::module_shots::toggle_maximize;
+
+const BOTH: &str = r#"
+local ui = require("@rune/ui")
+local pressed = 0
+local heard = "no key"
+return {
+	render = function()
+		return ui.keys({ key = "both.keys", keys = { { "j", "next" } }, onKey = function(e)
+			heard = e.name
+		end }, { ui.col({ grow = 1, minH = 0 }, {
+			ui.button({ label = "Add", onPress = function() pressed += 1 end }),
+			ui.text(`{pressed} presses, {heard}`, { key = "both.said" }),
+			ui.popover({ key = "both.above", anchor = "both.said", side = "top", open = pressed > 1 }, {
+				ui.ask({ key = "above.ask", ask = "a-far" }),
+			}),
+			ui.ask({ key = "choice.ask", ask = "a-far" }),
+		}) })
+	end,
+}
+"#;
+
+const BODY: &str = "module.choice-tile.body";
+const START: &str = "tile.choice-tile.module.programs.start";
+
+/// A window as tall as the tile that draws both, so that every part of the ask is in view.
+const TALL: (f32, f32) = (1600.0, 1400.0);
+
+/// A module's tile on the desktop of `state` that draws a button of its own over an open ask with a
+/// command, under the notice of a changed program.
+fn drawing_both(state: InitialStateMessage) -> World {
+    drawn_by(BOTH, state)
+}
+
+/// [`drawing_both`], with `script` as the screen's.
+fn drawn_by(script: &str, state: InitialStateMessage) -> World {
+    let mut asked = the_drawn_ask();
+    asked.parts[0] = question("q1", "one", "Ship it?", &["Yes", "No"]);
+    let daemon = daemon_with(
+        state,
+        vec![asked],
+        &[("modules_enabled", "true"), ("surfaces_enabled", "true")],
+    );
+    let mut world = attaching(World::start_sized(daemon, TALL));
+    world.daemon.on("module_program_set", |_| {
+        message(ModuleProgramSetResultEvent {
+            success: true,
+            ..ModuleProgramSetResultEvent::new()
+        })
+    });
+    world.daemon.emit(ModuleSourceEvent {
+        module: "helper".into(),
+        title: "Choice".into(),
+        profile_id: "work".into(),
+        version: 1,
+        files: BTreeMap::from([("both.luau".to_owned(), script.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "choice".into(),
+            place: "tile".into(),
+            script: Some("both.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    world.daemon.emit(ModuleProgramsEvent {
+        module: "helper".into(),
+        profile_id: "work".into(),
+        programs: vec![ModuleScreenProgram {
+            program: "feed".into(),
+            state: "changed".into(),
+        }],
+        ..ModuleProgramsEvent::new()
+    });
+    world.settle();
+    world.open_desktop();
+    world
+}
+
+fn starts(world: &World) -> usize {
+    world.daemon.sent_of("module_program_set").len()
+}
+
+fn choice(n: usize) -> String {
+    in_the_part(&format!("asks.q.q1.choice.{n}"))
+}
+
+fn send() -> String {
+    in_the_part("asks.send")
+}
+
+fn run() -> String {
+    in_the_part("asks.command.0.open")
+}
+
+/// The middle of the element `target` names, from the top left of the tile's body.
+fn middle(screen: &attn_testkit::Screen, target: Target) -> TilePoint {
+    let [x, y, w, h] = screen.bounds(target).expect("the element shows");
+    let [left, top, ..] = screen.bounds(Target::key(BODY)).unwrap();
+    TilePoint {
+        x: f64::from(x - left + w / 2.0),
+        y: f64::from(y - top + h / 2.0),
+    }
+}
+
+fn add() -> Target {
+    Target::role("button").name("Add")
+}
+
+fn at(point: &TilePoint) -> TileRequestMessage {
+    TileRequestMessage {
+        at: Some(point.clone()),
+        ..TileRequestMessage::new()
+    }
+}
+
+fn hover(point: &TilePoint) -> TileRequestMessage {
+    TileRequestMessage {
+        hover: Some(point.clone()),
+        ..TileRequestMessage::new()
+    }
+}
+
+fn drag(from: &TilePoint, to: &TilePoint) -> TileRequestMessage {
+    TileRequestMessage {
+        drag: Some(TileDrag {
+            from: from.clone(),
+            to: to.clone(),
+        }),
+        ..TileRequestMessage::new()
+    }
+}
+
+fn agent_presses(world: &mut World, id: &str, request: TileRequestMessage) -> Value {
+    let answer = world.agent_asks(TileRequestMessage {
+        action: "press".into(),
+        request_id: id.into(),
+        desktop_id: "d1".into(),
+        tile_id: "choice-tile".into(),
+        ..request
+    });
+    answer.unwrap_or_else(|| panic!("the window never answered {id}"))
+}
+
+/// Presses, hovers and drags at `point`, with `own` a point on what the module drew, and holds that
+/// each is refused as the user's own.
+fn assert_refused_at(world: &mut World, what: &str, point: &TilePoint, own: &TilePoint) {
+    for (way, request) in [
+        ("press", at(point)),
+        ("hover", hover(point)),
+        ("drag from", drag(point, own)),
+        ("drag to", drag(own, point)),
+    ] {
+        let answer = agent_presses(world, &format!("{way} {what}"), request);
+        assert_ne!(answer["success"], true, "{way} {what}: {answer}");
+        assert!(
+            (answer["error"].as_str()).is_some_and(|why| why.contains("the user's own")),
+            "{way} {what}: {answer}"
+        );
+    }
+}
+
+fn agent_presses_keys(world: &mut World, keys: &[&str]) -> Value {
+    let request = TileRequestMessage {
+        keys: Some(keys.iter().map(|&key| key.to_owned()).collect()),
+        ..TileRequestMessage::new()
+    };
+    agent_presses(world, "keys", request)["missed"].clone()
+}
+
+#[test]
+fn an_agents_press_on_the_programs_notice_starts_nothing_and_a_persons_does() {
+    let mut world = drawing_both(drawing_state(None));
+    let start = middle(&world.screen(), Target::key(START));
+    let own = middle(&world.screen(), add());
+
+    let answer = agent_presses(&mut world, "start", at(&start));
+    assert_eq!(starts(&world), 0, "{answer}");
+    assert_refused_at(&mut world, "Start", &start, &own);
+    assert_eq!(
+        agent_presses_keys(&mut world, &["r", "Enter", "j"]),
+        json!(["r", "Enter"]),
+        "only the screen's own key is heard"
+    );
+    assert_eq!(starts(&world), 0);
+
+    let answer = agent_presses(&mut world, "add", at(&own));
+    assert_eq!(answer["success"], true, "{answer}");
+    assert_eq!(says(&world, "both.said").as_deref(), Some("1 presses, j"));
+
+    click(&mut world, START);
+    assert_eq!(starts(&world), 1, "the person's click starts the programs");
+}
+
+#[test]
+fn an_agents_press_in_an_ask_a_module_draws_answers_and_runs_nothing_and_a_persons_does() {
+    let mut world = drawing_both(drawing_state(None));
+    let screen = world.screen();
+    let own = middle(&screen, add());
+    let yes = middle(&screen, Target::key(choice(0)));
+    let run_at = middle(&screen, Target::key(run()));
+    let prompt = middle(&screen, Target::key("asks.q.q1.prompt"));
+
+    let answer = agent_presses(&mut world, "run", at(&run_at));
+    assert!(spawns(&world).is_empty(), "{answer}");
+    for (what, point) in [("Yes", &yes), ("Run", &run_at), ("the prompt", &prompt)] {
+        assert_refused_at(&mut world, what, point, &own);
+    }
+
+    click(&mut world, &choice(1));
+    let send_at = middle(&world.screen(), Target::key(send()));
+    let answer = agent_presses(&mut world, "send", at(&send_at));
+    assert!(sent_answers(&world).is_empty(), "{answer}");
+    assert_refused_at(&mut world, "Send", &send_at, &own);
+
+    let field = in_the_part("asks.q.q2.text.field");
+    click(&mut world, &field);
+    assert_eq!(
+        agent_presses_keys(&mut world, &["x", "Enter", "Space", "1"]),
+        json!(["x", "Enter", "Space", "1"]),
+        "the ask's field holds the keyboard, and no key of the agent's reaches it"
+    );
+    let written = world.screen().get(Target::key(field)).value;
+    assert_eq!(written.unwrap_or_default(), "");
+    assert!(sent_answers(&world).is_empty() && spawns(&world).is_empty());
+
+    click(&mut world, &run());
+    assert_eq!(spawns(&world).len(), 1, "the person's click runs it");
+    click(&mut world, "asks.close");
+    click(&mut world, &send());
+    let sent = sent_answers(&world);
+    assert_eq!(sent.len(), 1, "the person's click sends the answer");
+    assert!(sent[0].to_string().contains("No"), "{}", sent[0]);
+}
+
+#[test]
+fn an_agents_press_through_an_ask_a_module_opens_above_its_tile_answers_nothing() {
+    let mut world = drawing_both(drawing_state(None));
+    let own = middle(&world.screen(), add());
+    for id in ["first", "second"] {
+        let answer = agent_presses(&mut world, id, at(&own));
+        assert_eq!(answer["success"], true, "{answer}");
+    }
+    let above = |key: &str| format!("above.ask/{ASK}.{key}");
+    assert!(
+        has(&world, &above("asks.command.0.open")),
+        "the ask is open above"
+    );
+
+    let screen = world.screen();
+    let points = ["asks.q.q1.choice.0", "asks.command.0.open", "asks.send"]
+        .map(|key| middle(&screen, Target::key(above(key))));
+    for (n, point) in points.iter().enumerate() {
+        agent_presses(&mut world, &format!("above {n}"), at(point));
+    }
+    assert!(sent_answers(&world).is_empty());
+    assert!(spawns(&world).is_empty());
+
+    click(&mut world, &above("asks.command.0.open"));
+    assert_eq!(spawns(&world).len(), 1, "the person's click runs it");
+}
+
+#[test]
+fn an_agents_press_reaches_no_part_of_attns_in_a_tile_out_of_view_or_in_its_own_window() {
+    let seen = drawing_both(drawing_state(None));
+    let screen = seen.screen();
+    let own = middle(&screen, add());
+    let parts = [START.to_owned(), run(), choice(0)].map(|key| middle(&screen, Target::key(key)));
+    let mut state = drawing_state(None);
+    state.desktops.as_mut().unwrap()[0].active_pane_id = "p0".into();
+    let mut unseen = drawing_both(state);
+    toggle_maximize(&mut unseen);
+    assert!(!has(&unseen, BODY), "the other tile covers it");
+    assert_attns_parts_refused(&mut unseen, &parts, &own);
+
+    let bounds = json!({"x": 10.0, "y": 20.0, "width": 700.0, "height": 1300.0});
+    let mut popped = drawing_both(drawing_state(Some(bounds)));
+    let window = popped.tile_windows()[0].key.clone();
+    let screen = popped.tile_screen(&window);
+    let own = middle(&screen, add());
+    let parts = [START.to_owned(), run(), choice(0)].map(|key| middle(&screen, Target::key(key)));
+    assert_attns_parts_refused(&mut popped, &parts, &own);
+}
+
+fn assert_attns_parts_refused(world: &mut World, parts: &[TilePoint], own: &TilePoint) {
+    for (n, point) in parts.iter().enumerate() {
+        assert_refused_at(world, &format!("part {n}"), point, own);
+    }
+    assert_eq!(starts(world), 0);
+    assert!(spawns(world).is_empty());
+    let answer = agent_presses(world, "add", at(own));
+    assert_eq!(answer["success"], true, "{answer}");
+}
+
+#[test]
+fn an_agents_press_on_the_card_of_a_failed_script_reloads_nothing() {
+    let mut world = drawn_by("error(\"no board\")", drawing_state(None));
+    let reload = middle(&world.screen(), Target::role("button").name("Reload"));
+    let empty = TilePoint {
+        x: 300.0,
+        y: 1000.0,
+    };
+    assert_refused_at(&mut world, "Reload", &reload, &empty);
+}

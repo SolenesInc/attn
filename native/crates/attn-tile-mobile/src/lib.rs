@@ -10,7 +10,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use attn_tile::store::Change;
-use attn_tile::{AskPart, AsksOf, Called, Data, Given, Keep, Kept, Outcome, Saved, Scripts};
+use attn_tile::{
+    AskPart, AsksOf, Called, Data, Given, HostDrawn, Keep, Kept, Outcome, Saved, Scripts,
+};
 use attn_ui::blocks::Stack;
 use attn_ui::colors::scheme_for;
 use attn_ui::system::{Button, RING_REACH, Type, words};
@@ -328,7 +330,7 @@ fn now_ms() -> i64 {
 }
 
 /// A screen's `ui.ask`: what the ask is about, and a button that opens it on the phone's own page.
-fn ask_link(phone: &Phone, part: &AskPart) -> Option<El> {
+fn ask_link(phone: &Phone, part: &AskPart) -> Option<HostDrawn> {
     let Asked { subject, answered } = phone.asks.get(part.ask)?;
     let t = scheme_for(None).colors(part.dark).ui;
     let ask = part.ask.to_owned();
@@ -356,7 +358,8 @@ fn ask_link(phone: &Phone, part: &AskPart) -> Option<El> {
                     .w_full()
                     .wrap(),
             )
-            .child(open),
+            .child(open)
+            .into(),
     )
 }
 

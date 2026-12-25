@@ -320,7 +320,7 @@ pub(crate) fn placed(
         false => shelf_drawing(state, &crate::colors(&state.facts.settings, part.dark).ui),
     };
     Ok(attn_tile::Placed {
-        drawn,
+        drawn: drawn.map(Into::into),
         goes_at: give_way::SHELF,
         version,
     })

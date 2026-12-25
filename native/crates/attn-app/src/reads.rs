@@ -5,7 +5,7 @@
 //! anomalyco/rune#12017 asks for the fix in Rune, and with it this file and its clippy bans can go.
 #![allow(clippy::disallowed_methods)]
 
-use rune::{ElementInfo, Picked, ScrollPos, ShownLink, StateAccess, Tx};
+use rune::{ElementInfo, Pick, Picked, ScrollPos, ShownLink, StateAccess, Tx};
 
 use crate::State;
 
@@ -41,6 +41,7 @@ pub(crate) trait Reads {
         &mut self,
         within: impl Into<String>,
         at: [f32; 2],
+        pick: Pick,
         answer: impl FnOnce(&mut State, Vec<Picked>, &mut Tx) + 'static,
     );
 
@@ -112,10 +113,11 @@ impl Reads for Tx {
         &mut self,
         within: impl Into<String>,
         [x, y]: [f32; 2],
+        pick: Pick,
         answer: impl FnOnce(&mut State, Vec<Picked>, &mut Tx) + 'static,
     ) {
         let asked = self.clock;
-        self.elements_at_in(within, x, y, move |state: &mut State, picked, tx| {
+        self.elements_at_in_with(within, x, y, pick, move |state: &mut State, picked, tx| {
             tx.clock = asked;
             answer(state, picked, tx);
         });

@@ -7,6 +7,7 @@ mod bar;
 mod canvas;
 mod cards;
 mod doors;
+mod drawn_by;
 mod fences;
 mod fields;
 mod files;
@@ -30,6 +31,7 @@ pub mod timing;
 
 pub use asks::{AskPart, AsksOf};
 pub use cards::{CardShown, Opens, PartAt, PartCall, PartsOf};
+pub use drawn_by::{DrawnBy, HostDrawn};
 pub use fields::{Fields, FieldsOf, PastesOf};
 pub use host::{
     Called, Follow, Given, Outcome, Raised, Report, Scripts, Stats, drags, part_key, screen_names,

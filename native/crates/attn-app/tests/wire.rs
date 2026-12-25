@@ -114,6 +114,7 @@ mod wire {
     mod mentions;
     mod migration_failure;
     mod module_about;
+    mod module_agent_presses;
     mod module_commands;
     mod module_data;
     mod module_drops;

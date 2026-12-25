@@ -11,6 +11,7 @@ use rune_luau::HostNode;
 
 use crate::bar::nothing;
 use crate::doors::SharedDoors;
+use crate::drawn_by::HostDrawn;
 use crate::give_way::Frees;
 use crate::nodes::attn_part;
 use crate::screen::Screen;
@@ -18,7 +19,7 @@ use crate::screen::Screen;
 /// What the host has at a place for a screen that draws it.
 pub struct Placed {
     /// The drawing, under a key of its own: none while the place shows nothing.
-    pub drawn: Option<El>,
+    pub drawn: Option<HostDrawn>,
     /// The step of the title bar that takes the drawing away.
     pub goes_at: u32,
     /// Moves when the drawing would be another.
@@ -124,7 +125,7 @@ pub(crate) fn node(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         let Some(placed) = screen.places().take(place)? else {
             return Ok(nothing());
         };
-        let Some(drawn) = placed.drawn else {
+        let Some(drawn) = placed.drawn.map(HostDrawn::into_el) else {
             return Ok(nothing());
         };
         if let Some(key) = drawn.key_ref() {
