@@ -81,7 +81,7 @@ func newReleaseServer(t *testing.T) *releaseServer {
 func releaseBuild(t *testing.T, server *releaseServer, version string) (attn, attnd []byte) {
 	t.Helper()
 	binary := testworld.AttnUpdateBinary(t, version, "release", server.source)
-	return []byte(mustRead(t, binary)), []byte(mustRead(t, filepath.Join(filepath.Dir(binary), "attnd")))
+	return fileBytes(t, binary), fileBytes(t, filepath.Join(filepath.Dir(binary), "attnd"))
 }
 
 type releaseBinaryInstall struct {
@@ -117,8 +117,8 @@ func newReleaseBinaryInstall(t *testing.T, vars ...string) *releaseBinaryInstall
 		t.Fatal(err)
 	}
 	oldAttn, oldAttnd := releaseBuild(t, server, "1.0.0")
-	writeFixtureFile(t, filepath.Join(install.dir, "attn"), string(oldAttn), 0o755)
-	writeFixtureFile(t, filepath.Join(install.dir, "attnd"), string(oldAttnd), 0o755)
+	writeFixtureProgram(t, filepath.Join(install.dir, "attn"), oldAttn, 0o755)
+	writeFixtureProgram(t, filepath.Join(install.dir, "attnd"), oldAttnd, 0o755)
 	writeFixtureFile(t, filepath.Join(install.dir, "someone-elses-tool"), "keep me", 0o755)
 	stack.RunFrom(filepath.Join(install.dir, "attn"))
 	stack.Vars = append(append(stack.Vars, scratchHome(t)), vars...)
@@ -303,8 +303,8 @@ func writeBundle(t *testing.T, bundle string, attn, attnd []byte, reopened strin
 	if err := os.MkdirAll(filepath.Join(bundle, "bin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeFixtureFile(t, filepath.Join(macos, "attn"), string(attn), 0o755)
-	writeFixtureFile(t, filepath.Join(macos, "attnd"), string(attnd), 0o755)
+	writeFixtureProgram(t, filepath.Join(macos, "attn"), attn, 0o755)
+	writeFixtureProgram(t, filepath.Join(macos, "attnd"), attnd, 0o755)
 	writeFixtureFile(t, filepath.Join(bundle, "bin", "attn-app"), "#!/bin/sh\necho reopened > "+reopened+"\n", 0o755)
 }
 

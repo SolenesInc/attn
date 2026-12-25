@@ -23,7 +23,7 @@ func stagedCheckout(t *testing.T, install *sourceInstall) string {
 	}
 	writeFixtureFile(t, filepath.Join(dir, "Makefile"), updateFixtureMakefile, 0o644)
 	for _, name := range []string{"attn", "attnd"} {
-		writeFixtureFile(t, filepath.Join(dir, name), string(fileBytes(t, filepath.Join(filepath.Dir(install.target), name))), 0o755)
+		writeFixtureProgram(t, filepath.Join(dir, name), fileBytes(t, filepath.Join(filepath.Dir(install.target), name)), 0o755)
 	}
 	return dir
 }
@@ -115,7 +115,7 @@ func TestAStagedTreeExitsThreeAndChangesNothingWithNoDaemonOrTheRunningBuild(t *
 
 	install.start(t)
 	for _, name := range []string{"attn", "attnd"} {
-		writeFixtureFile(t, filepath.Join(checkout, name), string(fileBytes(t, filepath.Join(install.tree, "bin", name))), 0o755)
+		writeFixtureProgram(t, filepath.Join(checkout, name), fileBytes(t, filepath.Join(install.tree, "bin", name)), 0o755)
 	}
 
 	result := startStagedUpdate(install, checkout).Wait()

@@ -14,6 +14,8 @@ mkdir -p "$work/bin" "$work/go"
 cp "$(ATTN_RUST_ATTND_PROFILE="${ATTN_RUST_ATTND_PROFILE:-debug}" bash scripts/lib/rust-build-store.sh provide rust-attnd)" "$work/bin/attnd"
 bash scripts/rust-cli.sh build --out "$work/bin/attn"
 (cd rust && cargo build --locked -p attn-terminals --example backend_driver -p attn-links --example bridge_driver)
+# With its debug info attnd is 645 MB, and the update tests held 7.1 GB of its copies in memory (2026-12-25).
+[ "$(uname)" = Darwin ] || strip "$work/bin/attnd"
 export ATTN_E2E_BIN="$work/bin/attn" ATTN_TERMINALS_DRIVER="$PWD/rust/target/debug/examples/backend_driver" ATTN_LINKS_DRIVER="$PWD/rust/target/debug/examples/bridge_driver" ATTN_TEST_HISTORY_DIR="$work/history"
 
 # run_marked MARK ARGS... runs the tests that carry MARK in their third column.

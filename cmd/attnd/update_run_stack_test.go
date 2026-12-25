@@ -56,7 +56,12 @@ func runGit(t *testing.T, dir string, args ...string) string {
 
 func writeFixtureFile(t *testing.T, path, content string, mode os.FileMode) {
 	t.Helper()
-	if err := fakeagent.WriteExecutable(path, []byte(content), mode); err != nil {
+	writeFixtureProgram(t, path, []byte(content), mode)
+}
+
+func writeFixtureProgram(t *testing.T, path string, content []byte, mode os.FileMode) {
+	t.Helper()
+	if err := fakeagent.WriteExecutable(path, content, mode); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -67,11 +72,7 @@ func installFixtureTree(t *testing.T, tree, binary string) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"attn", "attnd"} {
-		bytes, err := os.ReadFile(filepath.Join(filepath.Dir(binary), name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeFixtureFile(t, filepath.Join(tree, "bin", name), string(bytes), 0o755)
+		writeFixtureProgram(t, filepath.Join(tree, "bin", name), fileBytes(t, filepath.Join(filepath.Dir(binary), name)), 0o755)
 	}
 }
 
