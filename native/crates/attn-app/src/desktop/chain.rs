@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 use attn_client::Facts;
@@ -119,8 +120,26 @@ pub(crate) fn shown(session: &Session, facts: &Facts) -> bool {
     dispatched(session) || dispatchers(facts).any(|id| id == session.id)
 }
 
-pub(crate) fn trigger(session: &Session, facts: &Facts) -> Option<Trigger> {
-    shown(session, facts).then(|| trigger_of(session, facts))
+pub(crate) struct Dispatchers<'a> {
+    facts: &'a Facts,
+    ids: OnceCell<HashSet<&'a str>>,
+}
+
+impl<'a> Dispatchers<'a> {
+    pub(crate) fn of(facts: &'a Facts) -> Dispatchers<'a> {
+        Dispatchers {
+            facts,
+            ids: OnceCell::new(),
+        }
+    }
+
+    fn has(&self, id: &str) -> bool {
+        (self.ids.get_or_init(|| dispatchers(self.facts).collect())).contains(id)
+    }
+
+    pub(crate) fn trigger(&self, session: &Session) -> Option<Trigger> {
+        (dispatched(session) || self.has(&session.id)).then(|| trigger_of(session, self.facts))
+    }
 }
 
 /// The triggers of those of `sessions` that have one, for one pass over the garden.
@@ -128,10 +147,9 @@ pub(crate) fn triggers<'a>(
     sessions: &[&'a Session],
     facts: &Facts,
 ) -> impl Iterator<Item = (&'a Session, Trigger)> {
-    let above: HashSet<&str> = dispatchers(facts).collect();
+    let dispatchers = Dispatchers::of(facts);
     (sessions.iter().copied())
-        .filter(move |session| dispatched(session) || above.contains(session.id.as_str()))
-        .map(move |session| (session, trigger_of(session, facts)))
+        .filter_map(move |session| Some((session, dispatchers.trigger(session)?)))
 }
 
 fn trigger_of(session: &Session, facts: &Facts) -> Trigger {

@@ -210,33 +210,35 @@ impl<'a> Places<'a> {
         let mut places: Vec<(Option<&str>, String, Vec<&Session>)> = desktops
             .iter()
             .map(|d| {
-                let sessions = facts
-                    .sessions
-                    .iter()
-                    .filter(|s| {
-                        desktop_of.get(s.id.as_str()) == Some(&d.id.as_str())
-                            && !super::bots::is_routine_chat(facts, s)
-                    })
-                    .collect();
                 (
                     Some(d.id.as_str()),
                     desktop_title(d, &facts.desktops),
-                    sessions,
+                    Vec::new(),
                 )
             })
             .collect();
-        if setting::on(settings, QUEUE_MODE) && setting::on(settings, QUEUE_SHOW_HIDDEN) {
-            let hidden = facts
-                .sessions
-                .iter()
-                .filter(|s| {
-                    s.hidden == Some(true)
-                        && s.profile_id == facts.profiles.selected
-                        && !desktop_of.contains_key(s.id.as_str())
-                        && !super::bots::is_routine_chat(facts, s)
-                })
-                .collect();
-            places.push((None, String::new(), hidden));
+        let place_of: HashMap<&str, usize> = desktops
+            .iter()
+            .enumerate()
+            .map(|(place, d)| (d.id.as_str(), place))
+            .collect();
+        let hidden_place = places.len();
+        let shows_hidden =
+            setting::on(settings, QUEUE_MODE) && setting::on(settings, QUEUE_SHOW_HIDDEN);
+        if shows_hidden {
+            places.push((None, String::new(), Vec::new()));
+        }
+        for session in facts.sessions.iter() {
+            let hidden =
+                session.hidden == Some(true) && session.profile_id == facts.profiles.selected;
+            let place = match desktop_of.get(session.id.as_str()) {
+                Some(desktop) => place_of[desktop],
+                None if shows_hidden && hidden => hidden_place,
+                None => continue,
+            };
+            if !super::bots::is_routine_chat(facts, session) {
+                places[place].2.push(session);
+            }
         }
         Places { places, desktop_of }
     }

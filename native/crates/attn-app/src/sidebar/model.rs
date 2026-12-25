@@ -7,6 +7,7 @@ pub use attn_ui::blocks::AgentState;
 use serde_json::Value;
 
 use crate::asks::OpenAsks;
+use crate::desktop::chain::Dispatchers;
 use crate::tile_kinds::TileKind;
 
 /// Desktops 1 to 9 have their own shortcut slot; the rest number on from 10.
@@ -82,8 +83,8 @@ impl AgentRow {
         self
     }
 
-    pub fn chained(mut self, session: &Session, facts: &Facts) -> AgentRow {
-        self.chain = crate::desktop::chain::trigger(session, facts).map(Box::new);
+    pub(crate) fn chained(mut self, dispatchers: &Dispatchers, session: &Session) -> AgentRow {
+        self.chain = dispatchers.trigger(session).map(Box::new);
         self
     }
 
@@ -647,12 +648,19 @@ pub fn desktop_lines(
                 .map(|p| (p.session_id.as_str(), d.id.as_str()))
         })
         .collect();
+    let mut agents_on: HashMap<&str, Vec<&Session>> = HashMap::new();
+    for session in facts.sessions.iter() {
+        if let Some(desktop) = desktop_of.get(session.id.as_str()) {
+            agents_on.entry(desktop).or_default().push(session);
+        }
+    }
     let crew_sessions: HashSet<&str> = crew_entries
         .iter()
         .filter_map(super::crew::DesktopEntry::active_session)
         .collect();
     let crew_launch_desktops = crew_launch_desktops(facts);
     let open_asks = OpenAsks::of(facts);
+    let dispatchers = Dispatchers::of(facts);
     let mut lines = Vec::new();
     for desktop in ordered_desktops(desktops) {
         if is_automation_desktop(desktop, &by_id) {
@@ -733,6 +741,7 @@ pub fn desktop_lines(
                         children.push(agent_line(
                             facts,
                             &open_asks,
+                            &dispatchers,
                             desktop,
                             &leaf.id,
                             session,
@@ -744,9 +753,8 @@ pub fn desktop_lines(
                 }
             }
         }
-        for session in facts.sessions.iter() {
-            if desktop_of.get(session.id.as_str()) == Some(&desktop.id.as_str())
-                && let Some(pane) = desktop.panes.iter().find(|p| p.session_id == session.id)
+        for &session in agents_on.get(desktop.id.as_str()).into_iter().flatten() {
+            if let Some(pane) = desktop.panes.iter().find(|p| p.session_id == session.id)
                 && placed.insert(session.id.as_str())
             {
                 if super::bots::runs_as_a_bot(facts, session) {
@@ -759,6 +767,7 @@ pub fn desktop_lines(
                 children.push(agent_line(
                     facts,
                     &open_asks,
+                    &dispatchers,
                     desktop,
                     &pane.pane_id,
                     session,
@@ -788,6 +797,7 @@ pub fn desktop_lines(
 fn agent_row_for(
     facts: &Facts,
     open_asks: &OpenAsks,
+    dispatchers: &Dispatchers,
     session: &Session,
     shown: bool,
     active: Option<&str>,
@@ -796,7 +806,7 @@ fn agent_row_for(
     let selected = shown && active == Some(session.id.as_str());
     let mut row = AgentRow::of(session, facts, selected)
         .asking(open_asks, session)
-        .chained(session, facts);
+        .chained(dispatchers, session);
     row.settle_run = row.owed && !row.offline && super::queue::in_automations_queue(session);
     if on_screen.contains(&session.id) {
         row
@@ -809,6 +819,7 @@ fn agent_row_for(
 fn agent_line(
     facts: &Facts,
     open_asks: &OpenAsks,
+    dispatchers: &Dispatchers,
     desktop: &Desktop,
     leaf: &str,
     session: &Session,
@@ -820,7 +831,13 @@ fn agent_line(
         desktop: desktop.id.clone(),
         leaf: leaf.to_owned(),
         row: Box::new(agent_row_for(
-            facts, open_asks, session, shown, active, on_screen,
+            facts,
+            open_asks,
+            dispatchers,
+            session,
+            shown,
+            active,
+            on_screen,
         )),
     }
 }
@@ -836,6 +853,7 @@ pub fn desktop_automations(
     let by_id: HashMap<&str, &Session> =
         facts.sessions.iter().map(|s| (s.id.as_str(), s)).collect();
     let open_asks = OpenAsks::of(facts);
+    let dispatchers = Dispatchers::of(facts);
     let mut active: Vec<(u8, Option<&str>, usize, AutomationRunLine)> = Vec::new();
     let mut finished: Vec<(&str, AutomationRunLine)> = Vec::new();
     let mut needing = 0usize;
@@ -878,7 +896,15 @@ pub fn desktop_automations(
             if !seen.insert(session.id.as_str()) {
                 continue;
             }
-            let row = agent_row_for(facts, &open_asks, session, shown, active_session, on_screen);
+            let row = agent_row_for(
+                facts,
+                &open_asks,
+                &dispatchers,
+                session,
+                shown,
+                active_session,
+                on_screen,
+            );
             let needs = crate::automations::runs::needs_you(session, facts, now_ms);
             if needs {
                 needing += 1;

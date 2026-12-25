@@ -417,6 +417,7 @@ fn sublines(
 ) -> Vec<(String, Subline)> {
     let settles = settles(desktop, facts);
     let seeds = facts.garden.of(&facts.profiles.selected);
+    let dispatchers = super::chain::Dispatchers::of(facts);
     desktop
         .panes
         .iter()
@@ -428,7 +429,7 @@ fn sublines(
                     seeds,
                     &crate::sidebar::display_name(s, &facts.harnesses),
                 ),
-                role: super::chain::trigger(s, facts),
+                role: dispatchers.trigger(s),
                 host: super::host::name(s, &crate::machine::Machines::of(facts)),
                 delegates: super::delegates::of(s, facts),
                 usage: super::usage::badge(s),
