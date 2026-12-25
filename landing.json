@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "ee3220130995fb0f094224477c5a55d1e4aa9362",
+  "head": "4d43f08bfc66ab90c7010b35089912eef082fb81",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 2147.737,
+    "ranOn": "080c047b72291b60cafab379e745cb4c8f4e4343"
+  },
+  "noMediaReason": "the change is motion on a loaded machine, which the tests record frame by frame",
+  "recordings": []
+}
