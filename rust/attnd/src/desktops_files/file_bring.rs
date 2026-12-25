@@ -357,7 +357,6 @@ impl Daemon {
     }
 
     /// Tells an outpost that has just connected, or that is connected as a profile goes.
-    #[expect(dead_code, reason = "no outpost is connected yet")]
     pub async fn forget_files_on(&self, ctx: &CancelCtx, host: &str, conn: &Conn) {
         let forgotten = match self.deleted_profiles().await {
             Ok(deleted) if deleted.is_empty() => return,

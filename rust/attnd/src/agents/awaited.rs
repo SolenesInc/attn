@@ -4,6 +4,7 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::setting;
 use attn_harness::chatlog::Log;
 use attn_protocol::ChatPlaceMessage;
+use attn_rt::CancelCtx;
 
 use crate::daemon::Daemon;
 
@@ -23,6 +24,9 @@ impl Daemon {
     pub fn chat_log(&self) -> Option<Arc<Log>> {
         None
     }
+
+    /// Starts the agents again that a stop cut on the machine.
+    pub async fn revive_recoverable_agents(&self, _: &CancelCtx, _host: &str) {}
 
     /// Puts the skills of the Attn Stack where the agents of this machine find them, or takes them away. The answer is what
     /// the user has to know. Neither is done yet.

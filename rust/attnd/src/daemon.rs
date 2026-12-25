@@ -18,12 +18,8 @@ mod home_role;
 mod job_queue;
 mod legacy_task_import;
 mod login_env;
-#[expect(
-    dead_code,
-    reason = "the commands that rename and pair machines are not converted"
-)]
 mod machine_names;
-mod machine_path;
+pub mod machine_path;
 mod machine_setting_keys;
 mod migration_failure;
 mod profile_action;
@@ -88,6 +84,7 @@ use crate::conversations::Conversations;
 use crate::crew::Crew;
 use crate::delegation::Delegation;
 use crate::desktops_files::DesktopsFiles;
+use crate::machines::Machines;
 use crate::modules::Modules;
 use crate::monitor::Monitors;
 use crate::pausepoints;
@@ -141,6 +138,7 @@ pub struct Daemon {
     pub repositories: Repositories,
     pub delegation: Delegation,
     pub desktops_files: DesktopsFiles,
+    pub machines: Machines,
     pub agents: Agents,
     pub garden: crate::garden::Garden,
     pub snapshots: Snapshots,
@@ -567,6 +565,7 @@ impl Daemon {
             run: OnceLock::new(),
             last_backup_at: Mutex::default(),
             agents: Agents::new(d.clone()),
+            machines: Machines::new(&clock::process()),
             garden: Default::default(),
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),

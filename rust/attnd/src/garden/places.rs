@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use attn_git::git::canonicalize_path;
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_rt::files;
@@ -59,7 +61,7 @@ impl Daemon {
     }
 
     /// The folder that somebody's text names, which may lead with a machine.
-    pub async fn named_place(&self, asker: &Asker, text: &str) -> Result<Place> {
+    pub async fn named_place(self: &Arc<Self>, asker: &Asker, text: &str) -> Result<Place> {
         let by_session = asker.directory.is_empty() && !asker.session.is_empty();
         let mut machine = match by_session {
             true => self.session_machine(&asker.session).await,

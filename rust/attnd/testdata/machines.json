@@ -1,0 +1,5966 @@
+{
+ "processes": [
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 10,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 9,
+     "started_ns": 1700000004817956166,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 12,
+     "started_ns": 1700000009488081950,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 9,
+     "started_ns": 1700000006186304628,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 12,
+     "started_ns": 1700000001332474452,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 0,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 2560729247,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "14": 0
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "filter": "build",
+    "host": "",
+    "limit": 5,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 2560,
+    "groups": [
+     {
+      "count": 4,
+      "cpu_cores": 2.5,
+      "memory": 5242880,
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 1,
+        "memory": 2097152,
+        "name": "node",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:26.186304628Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "Rustc",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:24.817956166Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.75,
+        "memory": 2097152,
+        "name": "zsh",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:29.48808195Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0,
+        "memory": 1048576,
+        "name": "ÉDITEUR",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0,
+      "memory": 0,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0,
+        "memory": 0,
+        "name": "cargo",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:21.332474452Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 5
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "filter": "  ",
+    "host": "",
+    "limit": 4,
+    "sort": "memory"
+   },
+   "foreign": [
+    false,
+    false
+   ],
+   "shown": {
+    "cpu_window_ms": 2560,
+    "groups": [
+     {
+      "count": 4,
+      "cpu_cores": 2.5,
+      "memory": 5242880,
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 1,
+        "memory": 2097152,
+        "name": "node",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:26.186304628Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "Rustc",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:24.817956166Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.75,
+        "memory": 2097152,
+        "name": "zsh",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:29.48808195Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0,
+        "memory": 1048576,
+        "name": "ÉDITEUR",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0,
+      "memory": 0,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0,
+        "memory": 0,
+        "name": "cargo",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:21.332474452Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 5
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 10,
+     "started_ns": 1700000003779565481,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 10,
+     "started_ns": 1700000013499393736,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 12,
+     "started_ns": 1700000007622595332,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 10,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 0,
+     "unreadable": true
+    },
+    {
+     "pid": 14,
+     "parent": 9,
+     "started_ns": 1700000008757949374,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 12,
+     "started_ns": 1700000008043792513,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 3145728,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 1651331022,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "10": 4,
+    "12": 4,
+    "13": 2
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 2,
+    "sort": "memory"
+   },
+   "arranged": {
+    "cpu_window_ms": 1651,
+    "groups": [
+     {
+      "count": 4,
+      "cpu_cores": 1,
+      "memory": 6291456,
+      "owner": {
+       "kind": "program",
+       "name": "Rustc"
+      },
+      "processes": [
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0,
+        "memory": 3145728,
+        "name": "attnd",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:28.043792513Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0,
+        "memory": 2097152,
+        "name": "ÉDITEUR",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:33.499393736Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 6
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 16,
+    "sort": "cpu"
+   },
+   "foreign": [
+    true
+   ],
+   "shown": {
+    "cpu_window_ms": 1651,
+    "groups": [
+     {
+      "count": 4,
+      "cpu_cores": 1,
+      "memory": 6291456,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0,
+        "memory": 2097152,
+        "name": "ÉDITEUR",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:33.499393736Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0,
+        "memory": 3145728,
+        "name": "attnd",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:28.043792513Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 6
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 11,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 10,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 12,
+     "started_ns": 1700000011821142348,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 2097152,
+     "unreadable": true
+    },
+    {
+     "pid": 14,
+     "parent": 10,
+     "started_ns": 1700000000000000000,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 2097152,
+     "unreadable": true
+    },
+    {
+     "pid": 15,
+     "parent": 12,
+     "started_ns": 1700000000282994858,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 15,
+     "started_ns": 1700000000000000000,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": true
+    },
+    {
+     "pid": 17,
+     "parent": 18,
+     "started_ns": 1700000006045670408,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 18,
+     "parent": 19,
+     "started_ns": 1700000004017753566,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 1405291907,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "15": 0,
+    "17": 1
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "filter": "attn",
+    "host": "",
+    "limit": 14,
+    "sort": "memory"
+   },
+   "arranged": {
+    "cpu_window_ms": 1405,
+    "groups": [
+     {
+      "count": 2,
+      "cpu_cores": 0.25,
+      "memory": 1048576,
+      "processes": [
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.25,
+        "memory": 1048576,
+        "name": "attnd",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "name": "attnd",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 2,
+      "cpu_cores": 0,
+      "memory": 0,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0,
+        "memory": 0,
+        "name": "attnd",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:20.282994858Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "name": "Rustc",
+        "pid": 16,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 4
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "filter": "zsh",
+    "host": "",
+    "limit": 14,
+    "sort": "memory"
+   },
+   "foreign": [
+    false,
+    false
+   ],
+   "shown": {
+    "cpu_window_ms": 1405,
+    "groups": [],
+    "total": 0
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 9,
+     "started_ns": 1700000005789846166,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 12,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 11,
+     "started_ns": 1700000005690850550,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 12,
+     "started_ns": 1700000007132547748,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 9,
+     "started_ns": 1700000008736620707,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 2511350673,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "10": 1
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "filter": "  ",
+    "host": "",
+    "limit": 12,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 2511,
+    "groups": [
+     {
+      "count": 4,
+      "cpu_cores": 1.25,
+      "memory": 7340032,
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "zsh",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:25.69085055Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "Rustc",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:28.736620707Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.25,
+        "memory": 1048576,
+        "name": "ÉDITEUR",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0,
+        "memory": 0,
+        "name": "ÉDITEUR",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:27.132547748Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0,
+      "memory": 0,
+      "owner": {
+       "id": "own",
+       "kind": "session",
+       "name": "Fix the Build"
+      },
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0,
+        "memory": 0,
+        "name": "zsh",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:25.789846166Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 5
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 15,
+    "sort": "memory"
+   },
+   "foreign": [
+    false,
+    false
+   ],
+   "shown": {
+    "cpu_window_ms": 2511,
+    "groups": [
+     {
+      "count": 4,
+      "cpu_cores": 1.25,
+      "memory": 7340032,
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "zsh",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:25.69085055Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "Rustc",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:28.736620707Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.25,
+        "memory": 1048576,
+        "name": "ÉDITEUR",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0,
+        "memory": 0,
+        "name": "ÉDITEUR",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:27.132547748Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0,
+      "memory": 0,
+      "owner": {
+       "id": "own",
+       "kind": "session",
+       "name": "Fix the Build"
+      },
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0,
+        "memory": 0,
+        "name": "zsh",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:25.789846166Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 5
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 10,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 9,
+     "started_ns": 1700000008570940861,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 1048576,
+     "unreadable": true
+    },
+    {
+     "pid": 13,
+     "parent": 10,
+     "started_ns": 1700000000000000000,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "cargo",
+     "command": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééx",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 15,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 16,
+     "started_ns": 1700000000000000000,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 2097152,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 1412261931,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "10": 2,
+    "11": 2,
+    "12": 0,
+    "13": 1,
+    "15": 1
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "filter": "build",
+    "host": "",
+    "limit": 1,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 1412,
+    "groups": [
+     {
+      "count": 2,
+      "cpu_cores": 1.5,
+      "memory": 3145728,
+      "owner": {
+       "id": "foreign",
+       "kind": "session",
+       "name": "secret plan"
+      },
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 1,
+        "memory": 3145728,
+        "name": "node",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 7
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": -1,
+    "sort": "cpu"
+   },
+   "foreign": [
+    true
+   ],
+   "shown": {
+    "cpu_window_ms": 1412,
+    "groups": [
+     {
+      "count": 2,
+      "cpu_cores": 1.5,
+      "memory": 3145728,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 1,
+        "memory": 3145728,
+        "name": "node",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 7
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 11,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 10,
+     "started_ns": 1700000000469728326,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 12,
+     "started_ns": 1700000009093701052,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 11,
+     "started_ns": 1700000012414566816,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 10,
+     "started_ns": 1700000001730383619,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 1048576,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 582626859,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "11": 0,
+    "12": 2,
+    "13": 4,
+    "16": 4
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 12,
+    "sort": "memory"
+   },
+   "arranged": {
+    "cpu_window_ms": 582,
+    "groups": [
+     {
+      "count": 2,
+      "cpu_cores": 1.5,
+      "memory": 3145728,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0.75,
+        "memory": 3145728,
+        "name": "node",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "ÉDITEUR",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:20.469728326Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0.75,
+      "memory": 3145728,
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.75,
+        "memory": 3145728,
+        "name": "zsh",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0,
+      "memory": 1048576,
+      "owner": {
+       "id": "foreign",
+       "kind": "session",
+       "name": "secret plan"
+      },
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0,
+        "memory": 1048576,
+        "name": "node",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:29.093701052Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 3,
+      "cpu_cores": 1.25,
+      "memory": 1048576,
+      "owner": {
+       "kind": "program",
+       "name": "Rustc"
+      },
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0.25,
+        "memory": 1048576,
+        "name": "node",
+        "pid": 16,
+        "started_at": "2023-11-14T22:13:21.730383619Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "node",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:32.414566816Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.25,
+        "memory": 0,
+        "name": "ÉDITEUR",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 7
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 5,
+    "sort": "cpu"
+   },
+   "foreign": [
+    false,
+    false,
+    true,
+    true
+   ],
+   "shown": {
+    "cpu_window_ms": 582,
+    "groups": [
+     {
+      "count": 6,
+      "cpu_cores": 2.75,
+      "memory": 5242880,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0.75,
+        "memory": 3145728,
+        "name": "node",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "ÉDITEUR",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:20.469728326Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "node",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:32.414566816Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.25,
+        "memory": 0,
+        "name": "ÉDITEUR",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0.25,
+        "memory": 1048576,
+        "name": "node",
+        "pid": 16,
+        "started_at": "2023-11-14T22:13:21.730383619Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0,
+        "memory": 1048576,
+        "name": "node",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:29.093701052Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0.75,
+      "memory": 3145728,
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.75,
+        "memory": 3145728,
+        "name": "zsh",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 7
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 9,
+     "started_ns": 1700000006196230632,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 3145728,
+     "unreadable": true
+    },
+    {
+     "pid": 11,
+     "parent": 10,
+     "started_ns": 1700000000000000000,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 11,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 0,
+     "unreadable": true
+    },
+    {
+     "pid": 14,
+     "parent": 9,
+     "started_ns": 1700000003600821584,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 13,
+     "started_ns": 1700000008369463442,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 17,
+     "parent": 11,
+     "started_ns": 1700000002990504854,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 18,
+     "parent": 16,
+     "started_ns": 1700000008193295523,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 19,
+     "parent": 14,
+     "started_ns": 1700000003942855736,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 20,
+     "parent": 11,
+     "started_ns": 1700000017421550598,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 21,
+     "parent": 22,
+     "started_ns": 1700000000000000000,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 22,
+     "parent": 20,
+     "started_ns": 1700000000270929726,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 23,
+     "parent": 21,
+     "started_ns": 1700000000208973548,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 2327231027,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "12": 2,
+    "13": 4,
+    "16": 2,
+    "18": 2,
+    "19": 4,
+    "21": 2
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "filter": "  ",
+    "host": "",
+    "limit": 0,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 2327,
+    "groups": [],
+    "total": 14
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "filter": " RUST",
+    "host": "",
+    "limit": 3,
+    "sort": "memory"
+   },
+   "foreign": [],
+   "shown": {
+    "cpu_window_ms": 2327,
+    "groups": [],
+    "total": 14
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 11,
+     "started_ns": 1700000000000000000,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 9,
+     "started_ns": 1700000001947174663,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 9,
+     "started_ns": 1700000006196511451,
+     "name": "Rustc",
+     "command": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééxx",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 14,
+     "started_ns": 1700000000000000000,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 2880148548,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "13": 3
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 5,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 2880,
+    "groups": [
+     {
+      "count": 3,
+      "cpu_cores": 2.25,
+      "memory": 6291456,
+      "processes": [
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 1,
+        "memory": 2097152,
+        "name": "Rustc",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééxx",
+        "cpu_cores": 1,
+        "memory": 1048576,
+        "name": "Rustc",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:26.196511451Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.25,
+        "memory": 3145728,
+        "name": "attnd",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:21.947174663Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0.75,
+      "memory": 0,
+      "owner": {
+       "id": "loose",
+       "kind": "terminal",
+       "name": "zsh"
+      },
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "zsh",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 4
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 18,
+    "sort": "memory"
+   },
+   "foreign": [
+    false,
+    true
+   ],
+   "shown": {
+    "cpu_window_ms": 2880,
+    "groups": [
+     {
+      "count": 3,
+      "cpu_cores": 2.25,
+      "memory": 6291456,
+      "processes": [
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 1,
+        "memory": 2097152,
+        "name": "Rustc",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééxx",
+        "cpu_cores": 1,
+        "memory": 1048576,
+        "name": "Rustc",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:26.196511451Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.25,
+        "memory": 3145728,
+        "name": "attnd",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:21.947174663Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0.75,
+      "memory": 0,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "zsh",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 4
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 11,
+     "started_ns": 1700000014555953910,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 12,
+     "started_ns": 1700000014515996850,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 11,
+     "started_ns": 1700000009468290256,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 12,
+     "started_ns": 1700000004631308285,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 13,
+     "started_ns": 1700000001123835431,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 9,
+     "started_ns": 1700000002724203583,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 16,
+     "started_ns": 1700000011866481488,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 17,
+     "parent": 17,
+     "started_ns": 1700000018543856816,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 18,
+     "parent": 17,
+     "started_ns": 1700000000000000000,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 2097152,
+     "unreadable": true
+    },
+    {
+     "pid": 19,
+     "parent": 12,
+     "started_ns": 1700000004670512370,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 20,
+     "parent": 19,
+     "started_ns": 1700000018887654260,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 21,
+     "parent": 20,
+     "started_ns": 1700000000000000000,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 2097152,
+     "unreadable": true
+    },
+    {
+     "pid": 22,
+     "parent": 17,
+     "started_ns": 1700000002349511061,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 2097152,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 1884917011,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "11": 4,
+    "14": 4,
+    "15": 2,
+    "18": 3,
+    "20": 2,
+    "21": 1
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "filter": "secret",
+    "host": "",
+    "limit": 8,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 1884,
+    "groups": [
+     {
+      "count": 2,
+      "cpu_cores": 0.25,
+      "memory": 5242880,
+      "owner": {
+       "id": "foreign",
+       "kind": "session",
+       "name": "secret plan"
+      },
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.25,
+        "memory": 2097152,
+        "name": "zsh",
+        "pid": 20,
+        "started_at": "2023-11-14T22:13:38.88765426Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0,
+        "memory": 3145728,
+        "name": "zsh",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:22.724203583Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 2
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 18,
+    "sort": "memory"
+   },
+   "foreign": [
+    true
+   ],
+   "shown": {
+    "cpu_window_ms": 1884,
+    "groups": [
+     {
+      "count": 2,
+      "cpu_cores": 0.25,
+      "memory": 5242880,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0,
+        "memory": 3145728,
+        "name": "zsh",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:22.724203583Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.25,
+        "memory": 2097152,
+        "name": "zsh",
+        "pid": 20,
+        "started_at": "2023-11-14T22:13:38.88765426Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 2
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 11,
+     "started_ns": 1700000009228391548,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 10,
+     "started_ns": 1700000009531478746,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 10,
+     "started_ns": 1700000003887738838,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 11,
+     "started_ns": 1700000007628249165,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 15,
+     "started_ns": 1700000000000000000,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 17,
+     "parent": 16,
+     "started_ns": 1700000008739682052,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 18,
+     "parent": 12,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 19,
+     "parent": 12,
+     "started_ns": 1700000000000000000,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 0,
+     "unreadable": true
+    }
+   ],
+   "window_ns": 1108407644,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "12": 3,
+    "16": 2
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 16,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 1108,
+    "groups": [
+     {
+      "count": 5,
+      "cpu_cores": 2.75,
+      "memory": 4194304,
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.75,
+        "memory": 1048576,
+        "name": "zsh",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.75,
+        "memory": 2097152,
+        "name": "cargo",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:29.228391548Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "cargo",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:23.887738838Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.5,
+        "memory": 0,
+        "name": "zsh",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:27.628249165Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0,
+        "memory": 1048576,
+        "name": "zsh",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:29.531478746Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 3,
+      "cpu_cores": 1.25,
+      "memory": 3145728,
+      "owner": {
+       "id": "loose",
+       "kind": "terminal",
+       "name": "zsh"
+      },
+      "processes": [
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "cargo",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "ÉDITEUR",
+        "pid": 18,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "name": "zsh",
+        "pid": 19,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 2,
+      "cpu_cores": 0.5,
+      "memory": 5242880,
+      "owner": {
+       "id": "foreign",
+       "kind": "session",
+       "name": "secret plan"
+      },
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0.5,
+        "memory": 2097152,
+        "name": "node",
+        "pid": 17,
+        "started_at": "2023-11-14T22:13:28.739682052Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0,
+        "memory": 3145728,
+        "name": "cargo",
+        "pid": 16,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 10
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 1,
+    "sort": "memory"
+   },
+   "foreign": [
+    false,
+    true,
+    true
+   ],
+   "shown": {
+    "cpu_window_ms": 1108,
+    "groups": [
+     {
+      "count": 5,
+      "cpu_cores": 1.75,
+      "memory": 8388608,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0,
+        "memory": 3145728,
+        "name": "cargo",
+        "pid": 16,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "ÉDITEUR",
+        "pid": 18,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0.5,
+        "memory": 2097152,
+        "name": "node",
+        "pid": 17,
+        "started_at": "2023-11-14T22:13:28.739682052Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "cargo",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "name": "zsh",
+        "pid": 19,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 5,
+      "cpu_cores": 2.75,
+      "memory": 4194304,
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.75,
+        "memory": 1048576,
+        "name": "zsh",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.75,
+        "memory": 2097152,
+        "name": "cargo",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:29.228391548Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "cargo",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:23.887738838Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.5,
+        "memory": 0,
+        "name": "zsh",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:27.628249165Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0,
+        "memory": 1048576,
+        "name": "zsh",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:29.531478746Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 10
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 10,
+     "started_ns": 1700000011227704818,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 13,
+     "started_ns": 1700000009608709180,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 13,
+     "started_ns": 1700000002064202188,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 14,
+     "started_ns": 1700000013528862158,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 10,
+     "started_ns": 1700000000000000000,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 0,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 2836937657,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "15": 0
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 12,
+    "sort": "memory"
+   },
+   "arranged": {
+    "cpu_window_ms": 2836,
+    "groups": [
+     {
+      "count": 5,
+      "cpu_cores": 3.25,
+      "memory": 8388608,
+      "processes": [
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 1,
+        "memory": 3145728,
+        "name": "cargo",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:29.60870918Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.25,
+        "memory": 2097152,
+        "name": "cargo",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.75,
+        "memory": 1048576,
+        "name": "ÉDITEUR",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:31.227704818Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 1,
+        "memory": 1048576,
+        "name": "Rustc",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:22.064202188Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.25,
+        "memory": 1048576,
+        "name": "attnd",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:33.528862158Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 1,
+      "memory": 0,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 1,
+        "memory": 0,
+        "name": "attnd",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 6
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "filter": "build",
+    "host": "",
+    "limit": 15,
+    "sort": "memory"
+   },
+   "foreign": [
+    false,
+    false
+   ],
+   "shown": {
+    "cpu_window_ms": 2836,
+    "groups": [
+     {
+      "count": 5,
+      "cpu_cores": 3.25,
+      "memory": 8388608,
+      "processes": [
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 1,
+        "memory": 3145728,
+        "name": "cargo",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:29.60870918Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.25,
+        "memory": 2097152,
+        "name": "cargo",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.75,
+        "memory": 1048576,
+        "name": "ÉDITEUR",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:31.227704818Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 1,
+        "memory": 1048576,
+        "name": "Rustc",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:22.064202188Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.25,
+        "memory": 1048576,
+        "name": "attnd",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:33.528862158Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 1,
+      "memory": 0,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 1,
+        "memory": 0,
+        "name": "attnd",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 6
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 10,
+     "started_ns": 1700000002792523630,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 11,
+     "started_ns": 1700000007094680914,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 10,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 14,
+     "started_ns": 1700000003785273760,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 9,
+     "started_ns": 1700000000068458043,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 9,
+     "started_ns": 1700000005937947738,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 17,
+     "parent": 15,
+     "started_ns": 1700000008503768788,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 18,
+     "parent": 12,
+     "started_ns": 1700000009898057441,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 0,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 2976248896,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "15": 4,
+    "16": 2
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "filter": "éd",
+    "host": "",
+    "limit": 5,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 2976,
+    "groups": [],
+    "total": 0
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "filter": "attn",
+    "host": "",
+    "limit": 18,
+    "sort": "memory"
+   },
+   "foreign": [],
+   "shown": {
+    "cpu_window_ms": 2976,
+    "groups": [],
+    "total": 0
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 10,
+     "started_ns": 1700000013637719926,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 12,
+     "started_ns": 1700000001336831791,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 10,
+     "started_ns": 1700000012224726144,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 3145728,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 2895673709,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "10": 3,
+    "11": 2,
+    "12": 2,
+    "13": 0,
+    "14": 3
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 5,
+    "sort": "memory"
+   },
+   "arranged": {
+    "cpu_window_ms": 2895,
+    "groups": [
+     {
+      "count": 2,
+      "cpu_cores": 1.25,
+      "memory": 3145728,
+      "owner": {
+       "id": "loose",
+       "kind": "terminal",
+       "name": "zsh"
+      },
+      "processes": [
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 1,
+        "memory": 3145728,
+        "name": "ÉDITEUR",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:32.224726144Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.25,
+        "memory": 0,
+        "name": "zsh",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:33.637719926Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 2,
+      "cpu_cores": 0.75,
+      "memory": 2097152,
+      "owner": {
+       "id": "foreign",
+       "kind": "session",
+       "name": "secret plan"
+      },
+      "processes": [
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 0.5,
+        "memory": 2097152,
+        "name": "Rustc",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:21.336831791Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.25,
+        "memory": 0,
+        "name": "attnd",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0.25,
+      "memory": 0,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.25,
+        "memory": 0,
+        "name": "zsh",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 5
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "filter": "zsh",
+    "host": "",
+    "limit": 1,
+    "sort": "cpu"
+   },
+   "foreign": [
+    true,
+    true,
+    false
+   ],
+   "shown": {
+    "cpu_window_ms": 2895,
+    "groups": [
+     {
+      "count": 2,
+      "cpu_cores": 0.5,
+      "memory": 0,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.25,
+        "memory": 0,
+        "name": "zsh",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:33.637719926Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 2
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 11,
+     "started_ns": 1700000006576212414,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 12,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 1048576,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 2776843185,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {},
+   "asked": {
+    "cmd": "machine_processes",
+    "filter": " RUST",
+    "host": "",
+    "limit": 0,
+    "sort": "memory"
+   },
+   "arranged": {
+    "cpu_window_ms": 2776,
+    "groups": [],
+    "total": 0
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 14,
+    "sort": "memory"
+   },
+   "foreign": [],
+   "shown": {
+    "cpu_window_ms": 2776,
+    "groups": [],
+    "total": 0
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 10,
+     "started_ns": 1700000005509877580,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééxx",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 0,
+     "unreadable": true
+    },
+    {
+     "pid": 12,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": true
+    },
+    {
+     "pid": 14,
+     "parent": 10,
+     "started_ns": 1700000000696459154,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééx",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": true
+    },
+    {
+     "pid": 16,
+     "parent": 9,
+     "started_ns": 1700000006234212651,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 17,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "cargo",
+     "command": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééx",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 1048576,
+     "unreadable": true
+    },
+    {
+     "pid": 18,
+     "parent": 11,
+     "started_ns": 1700000008293023727,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 19,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 20,
+     "parent": 15,
+     "started_ns": 1700000006162603007,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 1048576,
+     "unreadable": true
+    },
+    {
+     "pid": 21,
+     "parent": 22,
+     "started_ns": 1700000018107937344,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 3145728,
+     "unreadable": true
+    },
+    {
+     "pid": 22,
+     "parent": 20,
+     "started_ns": 1700000000000000000,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 23,
+     "parent": 24,
+     "started_ns": 1700000002288166257,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 1048576,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 674697089,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "16": 3,
+    "18": 4,
+    "19": 2,
+    "20": 4,
+    "22": 2,
+    "23": 4
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "filter": "secret",
+    "host": "",
+    "limit": 0,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 674,
+    "groups": [],
+    "total": 3
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 12,
+    "sort": "memory"
+   },
+   "foreign": [],
+   "shown": {
+    "cpu_window_ms": 674,
+    "groups": [],
+    "total": 3
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 11,
+     "started_ns": 1700000009316108318,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 12,
+     "started_ns": 1700000019949703896,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 10,
+     "started_ns": 1700000000000000000,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 11,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 14,
+     "started_ns": 1700000014488132556,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 17,
+     "started_ns": 1700000002762050418,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 17,
+     "parent": 14,
+     "started_ns": 1700000006321057909,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 18,
+     "parent": 17,
+     "started_ns": 1700000013938680158,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 19,
+     "parent": 14,
+     "started_ns": 1700000016501068780,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 20,
+     "parent": 14,
+     "started_ns": 1700000017188681420,
+     "name": "ÉDITEUR",
+     "command": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééxx",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 21,
+     "parent": 22,
+     "started_ns": 1700000009972298597,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 22,
+     "parent": 22,
+     "started_ns": 1700000001435676049,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 23,
+     "parent": 13,
+     "started_ns": 1700000008708785678,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 0,
+     "unreadable": true
+    },
+    {
+     "pid": 24,
+     "parent": 18,
+     "started_ns": 1700000001222223188,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 3145728,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 260555512,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "10": 4,
+    "12": 4,
+    "14": 0,
+    "23": 4,
+    "24": 4
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "filter": "éd",
+    "host": "",
+    "limit": 7,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 260,
+    "groups": [
+     {
+      "count": 2,
+      "cpu_cores": 1.5,
+      "memory": 0,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "ÉDITEUR",
+        "pid": 17,
+        "started_at": "2023-11-14T22:13:26.321057909Z",
+        "user": "u"
+       },
+       {
+        "command": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "ÉDITEUR",
+        "pid": 20,
+        "started_at": "2023-11-14T22:13:37.18868142Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 2
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 4,
+    "sort": "cpu"
+   },
+   "foreign": [
+    false
+   ],
+   "shown": {
+    "cpu_window_ms": 260,
+    "groups": [
+     {
+      "count": 2,
+      "cpu_cores": 1.5,
+      "memory": 0,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "ÉDITEUR",
+        "pid": 17,
+        "started_at": "2023-11-14T22:13:26.321057909Z",
+        "user": "u"
+       },
+       {
+        "command": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "ÉDITEUR",
+        "pid": 20,
+        "started_at": "2023-11-14T22:13:37.18868142Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 2
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 11,
+     "started_ns": 1700000014407199710,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 12,
+     "started_ns": 1700000000000000000,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 13,
+     "started_ns": 1700000019045467782,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 12,
+     "started_ns": 1700000018046918980,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 10,
+     "started_ns": 1700000000000000000,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 402828025,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "12": 3,
+    "15": 0
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "filter": " RUST",
+    "host": "",
+    "limit": -1,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 402,
+    "groups": [],
+    "total": 2
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 15,
+    "sort": "cpu"
+   },
+   "foreign": [],
+   "shown": {
+    "cpu_window_ms": 402,
+    "groups": [],
+    "total": 2
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 10,
+     "started_ns": 1700000018120690722,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 9,
+     "started_ns": 1700000001612934550,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 9,
+     "started_ns": 1700000003485358065,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 13,
+     "started_ns": 1700000013539060718,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 3145728,
+     "unreadable": true
+    },
+    {
+     "pid": 15,
+     "parent": 12,
+     "started_ns": 1700000012977244574,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 12,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 17,
+     "parent": 11,
+     "started_ns": 1700000007882218078,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 18,
+     "parent": 17,
+     "started_ns": 1700000000969618814,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 19,
+     "parent": 12,
+     "started_ns": 1700000001082411301,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 20,
+     "parent": 15,
+     "started_ns": 1700000000000000000,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 315756973,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "10": 3,
+    "11": 2,
+    "12": 2,
+    "13": 3
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 5,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 315,
+    "groups": [
+     {
+      "count": 8,
+      "cpu_cores": 5.25,
+      "memory": 12582912,
+      "owner": {
+       "id": "foreign",
+       "kind": "session",
+       "name": "secret plan"
+      },
+      "processes": [
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 1,
+        "memory": 2097152,
+        "name": "ÉDITEUR",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:21.61293455Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 1,
+        "memory": 2097152,
+        "name": "Rustc",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.75,
+        "memory": 1048576,
+        "name": "cargo",
+        "pid": 17,
+        "started_at": "2023-11-14T22:13:27.882218078Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.75,
+        "memory": 2097152,
+        "name": "attnd",
+        "pid": 18,
+        "started_at": "2023-11-14T22:13:20.969618814Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "attnd",
+        "pid": 19,
+        "started_at": "2023-11-14T22:13:21.082411301Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 11
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 15,
+    "sort": "memory"
+   },
+   "foreign": [
+    true
+   ],
+   "shown": {
+    "cpu_window_ms": 315,
+    "groups": [
+     {
+      "count": 8,
+      "cpu_cores": 5.25,
+      "memory": 12582912,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 1,
+        "memory": 2097152,
+        "name": "ÉDITEUR",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:21.61293455Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 1,
+        "memory": 2097152,
+        "name": "Rustc",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.75,
+        "memory": 2097152,
+        "name": "attnd",
+        "pid": 18,
+        "started_at": "2023-11-14T22:13:20.969618814Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.75,
+        "memory": 1048576,
+        "name": "cargo",
+        "pid": 17,
+        "started_at": "2023-11-14T22:13:27.882218078Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "attnd",
+        "pid": 19,
+        "started_at": "2023-11-14T22:13:21.082411301Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 11
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 9,
+     "started_ns": 1700000001353342216,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 12,
+     "started_ns": 1700000000000000000,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 13,
+     "started_ns": 1700000012890938534,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 13,
+     "started_ns": 1700000019010092138,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 1048576,
+     "unreadable": true
+    },
+    {
+     "pid": 14,
+     "parent": 12,
+     "started_ns": 1700000005419146230,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 3145728,
+     "unreadable": true
+    },
+    {
+     "pid": 15,
+     "parent": 16,
+     "started_ns": 1700000009258822344,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 9,
+     "started_ns": 1700000003871458680,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 17,
+     "parent": 18,
+     "started_ns": 1700000003797738000,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 18,
+     "parent": 19,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 19,
+     "parent": 12,
+     "started_ns": 1700000000321958774,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 0,
+     "unreadable": true
+    },
+    {
+     "pid": 20,
+     "parent": 17,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 21,
+     "parent": 18,
+     "started_ns": 1700000018065204442,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 22,
+     "parent": 18,
+     "started_ns": 1700000001851268194,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 23,
+     "parent": 20,
+     "started_ns": 1700000003152935212,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 1297095234,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "11": 0,
+    "15": 0,
+    "19": 2
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 6,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 1297,
+    "groups": [
+     {
+      "count": 2,
+      "cpu_cores": 1.5,
+      "memory": 1048576,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 1,
+        "memory": 0,
+        "name": "zsh",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 0.5,
+        "memory": 1048576,
+        "name": "Rustc",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:29.258822344Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 7,
+      "cpu_cores": 1.5,
+      "memory": 16777216,
+      "owner": {
+       "id": "foreign",
+       "kind": "session",
+       "name": "secret plan"
+      },
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "node",
+        "pid": 18,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.5,
+        "memory": 2097152,
+        "name": "zsh",
+        "pid": 23,
+        "started_at": "2023-11-14T22:13:23.152935212Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 5,
+      "cpu_cores": 1.25,
+      "memory": 2097152,
+      "processes": [
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "cargo",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:32.890938534Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 0.25,
+        "memory": 1048576,
+        "name": "Rustc",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:21.353342216Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 14
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 7,
+    "sort": "cpu"
+   },
+   "foreign": [
+    false,
+    true,
+    false
+   ],
+   "shown": {
+    "cpu_window_ms": 1297,
+    "groups": [
+     {
+      "count": 9,
+      "cpu_cores": 3,
+      "memory": 17825792,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 1,
+        "memory": 0,
+        "name": "zsh",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 0.5,
+        "memory": 1048576,
+        "name": "Rustc",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:29.258822344Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "node",
+        "pid": 18,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.5,
+        "memory": 2097152,
+        "name": "zsh",
+        "pid": 23,
+        "started_at": "2023-11-14T22:13:23.152935212Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 5,
+      "cpu_cores": 1.25,
+      "memory": 2097152,
+      "processes": [
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "cargo",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:32.890938534Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 0.25,
+        "memory": 1048576,
+        "name": "Rustc",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:21.353342216Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 14
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 12,
+     "started_ns": 1700000000895525841,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 10,
+     "started_ns": 1700000000000000000,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 12,
+     "started_ns": 1700000009489687808,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 11,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 14,
+     "started_ns": 1700000004901191996,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 17,
+     "parent": 16,
+     "started_ns": 1700000000000000000,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 3145728,
+     "unreadable": true
+    },
+    {
+     "pid": 18,
+     "parent": 10,
+     "started_ns": 1700000007819540359,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 19,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 20,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 1048576,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 1899590136,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "11": 3,
+    "12": 2,
+    "14": 3,
+    "15": 4,
+    "18": 4
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "filter": "secret",
+    "host": "",
+    "limit": -1,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 1899,
+    "groups": [],
+    "total": 3
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 13,
+    "sort": "memory"
+   },
+   "foreign": [],
+   "shown": {
+    "cpu_window_ms": 1899,
+    "groups": [],
+    "total": 3
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 11,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 2097152,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 11,
+     "started_ns": 1700000013967840180,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 3145728,
+     "unreadable": true
+    },
+    {
+     "pid": 12,
+     "parent": 11,
+     "started_ns": 1700000015522670570,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 11,
+     "started_ns": 1700000000126347649,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 12,
+     "started_ns": 1700000005468163730,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 15,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 10,
+     "started_ns": 1700000002761040208,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 17,
+     "parent": 11,
+     "started_ns": 1700000005590060107,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": true
+    },
+    {
+     "pid": 18,
+     "parent": 14,
+     "started_ns": 1700000019513794916,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 19,
+     "parent": 15,
+     "started_ns": 1700000009305490100,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 20,
+     "parent": 21,
+     "started_ns": 1700000005120042623,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 1366318831,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "19": 0
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "filter": "attn",
+    "host": "",
+    "limit": 4,
+    "sort": "memory"
+   },
+   "arranged": {
+    "cpu_window_ms": 1366,
+    "groups": [
+     {
+      "count": 2,
+      "cpu_cores": 0.5,
+      "memory": 3145728,
+      "processes": [
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "attnd",
+        "pid": 20,
+        "started_at": "2023-11-14T22:13:25.120042623Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "name": "attnd",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:33.96784018Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0,
+      "memory": 1048576,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0,
+        "memory": 1048576,
+        "name": "cargo",
+        "pid": 19,
+        "started_at": "2023-11-14T22:13:29.3054901Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 3
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 9,
+    "sort": "memory"
+   },
+   "foreign": [
+    false,
+    false
+   ],
+   "shown": {
+    "cpu_window_ms": 1366,
+    "groups": [
+     {
+      "count": 2,
+      "cpu_cores": 0.5,
+      "memory": 3145728,
+      "processes": [
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "attnd",
+        "pid": 20,
+        "started_at": "2023-11-14T22:13:25.120042623Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "name": "attnd",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:33.96784018Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0,
+      "memory": 1048576,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0,
+        "memory": 1048576,
+        "name": "cargo",
+        "pid": 19,
+        "started_at": "2023-11-14T22:13:29.3054901Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 3
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 11,
+     "started_ns": 1700000000000000000,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 9,
+     "started_ns": 1700000013612853994,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 13,
+     "started_ns": 1700000008180667509,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 11,
+     "started_ns": 1700000001216584258,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 2370110052,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "12": 3
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 17,
+    "sort": "memory"
+   },
+   "arranged": {
+    "cpu_window_ms": 2370,
+    "groups": [
+     {
+      "count": 3,
+      "cpu_cores": 1.25,
+      "memory": 7340032,
+      "processes": [
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "zsh",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:33.612853994Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "cargo",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:21.216584258Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 0.25,
+        "memory": 1048576,
+        "name": "Rustc",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0.25,
+      "memory": 0,
+      "owner": {
+       "id": "loose",
+       "kind": "terminal",
+       "name": "zsh"
+      },
+      "processes": [
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 0.25,
+        "memory": 0,
+        "name": "Rustc",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:28.180667509Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 4
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "filter": "secret",
+    "host": "",
+    "limit": 15,
+    "sort": "memory"
+   },
+   "foreign": [
+    false,
+    true
+   ],
+   "shown": {
+    "cpu_window_ms": 2370,
+    "groups": [],
+    "total": 0
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 11,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 11,
+     "parent": 10,
+     "started_ns": 1700000000371065357,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 14,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 14,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 16,
+     "started_ns": 1700000009690873432,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 3145728,
+     "unreadable": true
+    },
+    {
+     "pid": 17,
+     "parent": 18,
+     "started_ns": 1700000000000000000,
+     "name": "ÉDITEUR",
+     "command": "/bin/ÉDITEUR build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 18,
+     "parent": 10,
+     "started_ns": 1700000000000000000,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 19,
+     "parent": 12,
+     "started_ns": 1700000007107558153,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 3145728,
+     "unreadable": true
+    },
+    {
+     "pid": 20,
+     "parent": 20,
+     "started_ns": 1700000004636243874,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 0,
+     "unreadable": true
+    },
+    {
+     "pid": 21,
+     "parent": 19,
+     "started_ns": 1700000001274086372,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.25,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 22,
+     "parent": 17,
+     "started_ns": 1700000005274729826,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 2097152,
+     "unreadable": true
+    },
+    {
+     "pid": 23,
+     "parent": 17,
+     "started_ns": 1700000006205961606,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 0,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 1125053708,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "11": 0,
+    "18": 1,
+    "19": 0,
+    "22": 2,
+    "23": 3
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 5,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 1125,
+    "groups": [
+     {
+      "count": 4,
+      "cpu_cores": 1.75,
+      "memory": 4194304,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0.75,
+        "memory": 1048576,
+        "name": "node",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "zsh",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:20.371065357Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 2,
+      "cpu_cores": 1.75,
+      "memory": 2097152,
+      "owner": {
+       "id": "own",
+       "kind": "session",
+       "name": "Fix the Build"
+      },
+      "processes": [
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 1,
+        "memory": 1048576,
+        "name": "ÉDITEUR",
+        "pid": 17,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.75,
+        "memory": 1048576,
+        "name": "zsh",
+        "pid": 18,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 6,
+      "cpu_cores": 1,
+      "memory": 4194304,
+      "processes": [
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "ÉDITEUR",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 14
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 11,
+    "sort": "memory"
+   },
+   "foreign": [
+    false,
+    false,
+    false
+   ],
+   "shown": {
+    "cpu_window_ms": 1125,
+    "groups": [
+     {
+      "count": 4,
+      "cpu_cores": 1.75,
+      "memory": 4194304,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 0.75,
+        "memory": 1048576,
+        "name": "node",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "zsh",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:20.371065357Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 6,
+      "cpu_cores": 1,
+      "memory": 4194304,
+      "processes": [
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 0.5,
+        "memory": 3145728,
+        "name": "ÉDITEUR",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 2,
+      "cpu_cores": 1.75,
+      "memory": 2097152,
+      "owner": {
+       "id": "own",
+       "kind": "session",
+       "name": "Fix the Build"
+      },
+      "processes": [
+       {
+        "command": "/bin/ÉDITEUR build",
+        "cpu_cores": 1,
+        "memory": 1048576,
+        "name": "ÉDITEUR",
+        "pid": 17,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "cpu_cores": 0.75,
+        "memory": 1048576,
+        "name": "zsh",
+        "pid": 18,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 14
+   }
+  },
+  {
+   "table": [
+    {
+     "pid": 10,
+     "parent": 11,
+     "started_ns": 1700000000887237759,
+     "name": "zsh",
+     "command": "/bin/zsh build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 0,
+     "unreadable": true
+    },
+    {
+     "pid": 11,
+     "parent": 11,
+     "started_ns": 1700000000000000000,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 12,
+     "parent": 9,
+     "started_ns": 1700000000486703508,
+     "name": "Rustc",
+     "command": "/bin/Rustc build",
+     "user": "u",
+     "cpu_cores": 0.5,
+     "memory": 1048576,
+     "unreadable": false
+    },
+    {
+     "pid": 13,
+     "parent": 9,
+     "started_ns": 1700000000000000000,
+     "name": "cargo",
+     "command": "/bin/cargo build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 3145728,
+     "unreadable": true
+    },
+    {
+     "pid": 14,
+     "parent": 9,
+     "started_ns": 1700000006295180392,
+     "name": "node",
+     "command": "/bin/node build",
+     "user": "u",
+     "cpu_cores": 1,
+     "memory": 0,
+     "unreadable": false
+    },
+    {
+     "pid": 15,
+     "parent": 14,
+     "started_ns": 1700000000000000000,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0,
+     "memory": 3145728,
+     "unreadable": false
+    },
+    {
+     "pid": 16,
+     "parent": 13,
+     "started_ns": 1700000000000000000,
+     "name": "attnd",
+     "command": "/bin/attnd build",
+     "user": "u",
+     "cpu_cores": 0.75,
+     "memory": 0,
+     "unreadable": false
+    }
+   ],
+   "window_ns": 1715051802,
+   "owners": [
+    {
+     "kind": "attn",
+     "name": "attn"
+    },
+    {
+     "id": "own",
+     "kind": "session",
+     "name": "Fix the Build"
+    },
+    {
+     "id": "foreign",
+     "kind": "session",
+     "name": "secret plan"
+    },
+    {
+     "id": "loose",
+     "kind": "terminal",
+     "name": "zsh"
+    },
+    {
+     "kind": "program",
+     "name": "Rustc"
+    }
+   ],
+   "roots": {
+    "16": 3
+   },
+   "asked": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 8,
+    "sort": "cpu"
+   },
+   "arranged": {
+    "cpu_window_ms": 1715,
+    "groups": [
+     {
+      "count": 6,
+      "cpu_cores": 2.25,
+      "memory": 4194304,
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 1,
+        "memory": 0,
+        "name": "node",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:26.295180392Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "cargo",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 0.5,
+        "memory": 1048576,
+        "name": "Rustc",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:20.486703508Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0,
+        "memory": 3145728,
+        "name": "attnd",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "name": "zsh",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20.887237759Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "name": "cargo",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0.75,
+      "memory": 0,
+      "owner": {
+       "id": "loose",
+       "kind": "terminal",
+       "name": "zsh"
+      },
+      "processes": [
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "attnd",
+        "pid": 16,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 7
+   },
+   "hides": {
+    "cmd": "machine_processes",
+    "host": "",
+    "limit": 14,
+    "sort": "cpu"
+   },
+   "foreign": [
+    false,
+    true
+   ],
+   "shown": {
+    "cpu_window_ms": 1715,
+    "groups": [
+     {
+      "count": 6,
+      "cpu_cores": 2.25,
+      "memory": 4194304,
+      "processes": [
+       {
+        "command": "/bin/node build",
+        "cpu_cores": 1,
+        "memory": 0,
+        "name": "node",
+        "pid": 14,
+        "started_at": "2023-11-14T22:13:26.295180392Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "cargo",
+        "pid": 11,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/Rustc build",
+        "cpu_cores": 0.5,
+        "memory": 1048576,
+        "name": "Rustc",
+        "pid": 12,
+        "started_at": "2023-11-14T22:13:20.486703508Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0,
+        "memory": 3145728,
+        "name": "attnd",
+        "pid": 15,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/zsh build",
+        "name": "zsh",
+        "pid": 10,
+        "started_at": "2023-11-14T22:13:20.887237759Z",
+        "user": "u"
+       },
+       {
+        "command": "/bin/cargo build",
+        "name": "cargo",
+        "pid": 13,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     },
+     {
+      "count": 1,
+      "cpu_cores": 0.75,
+      "memory": 0,
+      "owner": {
+       "kind": "attn",
+       "name": "attn"
+      },
+      "processes": [
+       {
+        "command": "/bin/attnd build",
+        "cpu_cores": 0.75,
+        "memory": 0,
+        "name": "attnd",
+        "pid": 16,
+        "started_at": "2023-11-14T22:13:20Z",
+        "user": "u"
+       }
+      ]
+     }
+    ],
+    "total": 7
+   }
+  }
+ ],
+ "links": [
+  [
+   "client_hello",
+   "",
+   "<nil>"
+  ],
+  [
+   "detach_session",
+   "",
+   "<nil>"
+  ],
+  [
+   "get_kitty_image",
+   "",
+   "<nil>"
+  ],
+  [
+   "get_screen_snapshot",
+   "",
+   "<nil>"
+  ],
+  [
+   "get_settings",
+   "",
+   "<nil>"
+  ],
+  [
+   "pty_input",
+   "",
+   "<nil>"
+  ],
+  [
+   "pty_resize",
+   "",
+   "<nil>"
+  ],
+  [
+   "start_update",
+   "",
+   "<nil>"
+  ],
+  [
+   "terminal_focus",
+   "",
+   "<nil>"
+  ],
+  [
+   "terminal_pointer_activity",
+   "",
+   "<nil>"
+  ],
+  [
+   "terminal_read_text",
+   "",
+   "<nil>"
+  ],
+  [
+   "spawn_session",
+   "",
+   "/ws/machine carries only this machine's terminals and settings; send spawn_session to the home"
+  ],
+  [
+   "machine_signal",
+   "",
+   "/ws/machine carries only this machine's terminals and settings; send machine_signal to the home"
+  ],
+  [
+   "attach_session",
+   "",
+   "<nil>"
+  ],
+  [
+   "attach_session",
+   "revive",
+   "reviving a session starts it again, which the home does; send it to the home"
+  ],
+  [
+   "set_setting",
+   "projects_directory",
+   "<nil>"
+  ],
+  [
+   "set_setting",
+   "machines_enabled",
+   "machines_enabled is not a setting of this machine; set it at the home"
+  ],
+  [
+   "set_setting",
+   "no_such",
+   "no_such is not a setting of this machine; set it at the home"
+  ],
+  [
+   "set_setting",
+   "",
+   " is not a setting of this machine; set it at the home"
+  ],
+  [
+   "set_setting",
+   "disabled_plugins",
+   "disabled_plugins is not a setting of this machine; set it at the home"
+  ],
+  [
+   "set_setting",
+   "<harness>_terminal_executable",
+   "<nil>"
+  ],
+  [
+   "set_setting",
+   "claude_terminal_executable",
+   "<nil>"
+  ],
+  [
+   "set_setting",
+   "my-agent_chat_executable",
+   "<nil>"
+  ],
+  [
+   "set_setting",
+   " Mine_terminal_executable",
+   "<nil>"
+  ],
+  [
+   "set_setting",
+   "foo bar_terminal_executable",
+   "foo bar_terminal_executable is not a setting of this machine; set it at the home"
+  ],
+  [
+   "set_setting",
+   "-x_chat_executable",
+   "-x_chat_executable is not a setting of this machine; set it at the home"
+  ]
+ ]
+}

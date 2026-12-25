@@ -228,7 +228,7 @@ impl Daemon {
     /// Scopes the message of a socket's caller, and answers with whom it acts for: the session that the message names,
     /// else the one whose terminal sent it.
     async fn scoped_for_socket<M: NamesSeed>(
-        &self,
+        self: &Arc<Self>,
         caller: &SocketCaller,
         m: &mut M,
     ) -> Result<Option<Actor>> {
@@ -435,7 +435,11 @@ impl Daemon {
         self.send_to_client(&from.client, &reply);
     }
 
-    async fn save_bed(&self, profile: &str, m: &GardenBedSaveMessage) -> Result<GardenBed> {
+    async fn save_bed(
+        self: &Arc<Self>,
+        profile: &str,
+        m: &GardenBedSaveMessage,
+    ) -> Result<GardenBed> {
         if profile.is_empty() {
             return Err(NO_PROFILE.to_string().into());
         }

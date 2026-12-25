@@ -88,7 +88,6 @@ impl HomeRole {
     }
 
     /// False when `ctx` ended first.
-    #[expect(dead_code, reason = "nothing that waits for the home is converted")]
     pub async fn wait_active(&self, ctx: &CancelCtx) -> bool {
         loop {
             let activated = self.activated.notified();

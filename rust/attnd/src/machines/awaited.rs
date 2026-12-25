@@ -1,45 +1,47 @@
-use attn_protocol::Response;
-use serde::Serialize;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_foundation::command::{Caller, HandlerError, Refusal, Then};
-use attn_links::bridge::Conn;
-use attn_machine::machinevitals::{Sampler, Vitals};
-use attn_network::enrollment::Status;
-use attn_protocol::{MachineAgents, MachineReading};
-use attn_rt::CancelCtx;
+use attn_git::Cause;
+use attn_links::bridge::{self, Conn};
+use attn_machine::machinevitals::Vitals;
+use attn_network::enrollment::{Home, Status};
+use attn_protocol::Response;
 use attn_rt::golang::quote;
-use attn_rt::golang::text::to_lower;
 use attn_rt::receive::PartError;
-use attn_rt::socket;
-use attn_store::Machine as MachineRow;
+use attn_rt::{CancelCtx, socket};
+use attn_store::Machine;
+use serde::Serialize;
 
+pub use super::outposts::{REACHABLE, UNREACHABLE};
+pub use super::{HERE, answered_point, unanswered_reason};
+
+use super::outposts;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features, Step};
-use crate::pausepoints::MACHINE_ANSWERED;
 
-pub const HERE: &str = "here";
-pub const REACHABLE: &str = "reachable";
-pub const CONNECTING: &str = "connecting";
-pub const UNREACHABLE: &str = "unreachable";
+/// What a machine that was reached refused with, once it is an error of git.
+const ANSWERED: Cause = Cause::Named("answered by the other machine");
 
-/// Why a machine that is not within reach does not answer.
-pub fn unanswered_reason(reach: &str) -> Option<&'static str> {
-    match reach {
-        CONNECTING => Some("the bridge is connecting"),
-        UNREACHABLE => Some("the bridge is down"),
-        _ => None,
+/// Go's bridgeAnswered: whether the machine at the other end was reached, and refused.
+fn refused_by_machine(err: &bridge::Error) -> bool {
+    err.call_rejected().is_some_and(|said| !said.transient())
+}
+
+pub fn bridge_answered(err: &attn_git::Error) -> bool {
+    *err.cause() == ANSWERED
+}
+
+/// The error of a bridge as one of git, which keeps whether the machine answered.
+pub fn git_error_of(err: &bridge::Error) -> attn_git::Error {
+    match refused_by_machine(err) {
+        true => attn_git::Error::caused(err.to_string(), ANSWERED),
+        false => attn_git::Error::new(err.to_string()),
     }
 }
 
-/// The name that a machine's answer has among the pause points.
-pub fn answered_point(kind: &str, reading: &MachineReading) -> String {
-    let machine = match reading.reach == HERE {
-        true => HERE,
-        false => &reading.id,
-    };
-    format!("{MACHINE_ANSWERED}:{kind}:{machine}")
+/// What names a machine that this home does not have.
+fn unknown_outpost(id: &str) -> PartError {
+    format!("outpost {} does not exist", quote(id)).into()
 }
 
 pub fn register(f: &mut Features) {
@@ -73,8 +75,35 @@ impl Daemon {
         self.outpost_conn(&host).await.is_err().then_some(host)
     }
 
-    /// The bridge from this outpost to its home. None is ever open yet.
+    /// Who this home is to an outpost.
+    pub fn enrollment_home(&self) -> Home {
+        let own = self.bridge_identity();
+        Home {
+            id: own.home_id,
+            daemon_id: own.daemon_id,
+            name: own.name,
+            machine_id: String::new(),
+        }
+    }
+
+    pub async fn known_machine(&self, id: &str) -> Result<Machine, PartError> {
+        let row = self.machine_by_id(id).await?;
+        row.ok_or_else(|| unknown_outpost(id))
+    }
+
+    pub async fn machine_vitals(
+        &self,
+        ctx: &CancelCtx,
+        folders: &[String],
+    ) -> Result<Vitals, String> {
+        self.machines.vitals.read(ctx, folders, true).await
+    }
+
+    /// The bridge from this outpost to its home.
     pub async fn home_conn(&self) -> Result<Conn, PartError> {
+        if let Some(session) = self.machines.outpost.home() {
+            return Ok(session.conn().clone());
+        }
         let name = home_name(&self.enrollment_status());
         Err(self.home_unreachable(&name).into())
     }
@@ -84,16 +113,15 @@ impl Daemon {
         format!("{name} is unreachable; this needs it now")
     }
 
-    /// The bridge from this home to an outpost. None is ever open yet.
+    /// The bridge from this home to an outpost.
     pub async fn outpost_conn(&self, host: &str) -> Result<Conn, PartError> {
-        let name = self.known_outpost(host).await?.name;
-        Err(format!("{name} is unreachable; this needs it now").into())
-    }
-
-    async fn known_outpost(&self, host: &str) -> Result<MachineRow, PartError> {
-        let mut paired = self.store.list_outposts().await?.into_iter();
-        let known = paired.find(|machine| machine.id == host);
-        known.ok_or_else(|| format!("outpost {} does not exist", quote(host)).into())
+        let row = self.known_machine(host).await?;
+        let home = self.enrollment_status().is_home();
+        let dial = self.machines.outposts.dial(&row.id).map(|dial| dial.view());
+        match outposts::reach(home, dial.as_ref()) {
+            (Some(session), outposts::REACHABLE) => Ok(session.conn().clone()),
+            _ => Err(format!("{} is unreachable; this needs it now", row.name).into()),
+        }
     }
 
     /// The id of the machine that asked for a part over its bridge, or "" for this one. None is ever open yet.
@@ -127,15 +155,6 @@ impl Daemon {
         })
     }
 
-    pub async fn machine_vitals(
-        &self,
-        ctx: &CancelCtx,
-        folders: &[String],
-    ) -> Result<Vitals, String> {
-        let sampler = Sampler::new(self.clock.clone());
-        sampler.read(ctx, folders, true).await
-    }
-
     /// The outpost whose app the client is, empty for this machine's. No outpost relays its app here yet.
     pub fn relayed_from(&self, _: &WsClient) -> String {
         String::new()
@@ -146,76 +165,33 @@ impl Daemon {
         false
     }
 
-    /// This machine first, then the outposts by name, each with the agents on it. No bridge is ever open yet, so no
-    /// outpost is within reach.
-    pub async fn machine_readings(&self) -> Result<Vec<MachineReading>, PartError> {
-        let own = self.store.self_machine().await?;
-        let mut outposts = self.store.list_outposts().await?;
-        outposts.sort_by_cached_key(|row| to_lower(&row.name));
-        let mut agents: HashMap<String, MachineAgents> = HashMap::new();
-        for session in self.store.sessions("").await {
-            if session.state == "recoverable" {
-                continue;
-            }
-            let host = session.host.as_deref().unwrap_or_default();
-            let count = agents.entry(self.machine_for(host).id().into());
-            let count = count.or_default();
-            count.live += 1;
-            if session.state == "working" {
-                count.working += 1;
-            }
-        }
-        let reading = |row: MachineRow, reach: &str| MachineReading {
-            agents: agents.get(&row.id).cloned().unwrap_or_default(),
-            clones: self.last_scan(&row.id),
-            groups: row.groups,
-            name: row.name,
-            reach: reach.into(),
-            id: row.id,
-            ..MachineReading::default()
-        };
-        let outposts = outposts.into_iter().map(|row| reading(row, UNREACHABLE));
-        Ok(std::iter::once(reading(own, HERE))
-            .chain(outposts)
-            .collect())
+    /// The name of an outpost of this home.
+    pub async fn outpost_named(&self, id: &str) -> Result<String, String> {
+        let known = self.known_machine(id).await;
+        known.map(|row| row.name).map_err(|err| err.to_string())
     }
 
-    /// Reads the vitals of the machines. None answers yet, so no machine can be picked.
-    pub async fn answer_vitals(
-        self: &Arc<Self>,
-        _: &CancelCtx,
-        readings: &mut [MachineReading],
-        _at_once: bool,
-    ) {
-        for reading in readings {
-            let why = unanswered_reason(&reading.reach);
-            reading.health = UNREACHABLE.into();
-            reading.reason = Some(why.unwrap_or("machine_vitals is not converted").into());
-        }
-    }
-
-    /// Go's machineByID, for the name of an outpost.
-    pub async fn outpost_named(&self, id: &str) -> std::result::Result<String, String> {
-        let known = self.known_outpost(id).await;
-        known
-            .map(|machine| machine.name)
-            .map_err(|err| err.to_string())
-    }
-
-    /// Go's outpostName: its name, or its id when the home does not know it.
+    /// The name of an outpost, or its id when this home does not have it.
     pub async fn outpost_name(&self, host: &str) -> String {
         let named = self.outpost_named(host).await;
         named.unwrap_or_else(|_| host.into())
     }
 
     /// Whether the bridge to an outpost is open.
-    pub async fn outpost_is_connected(&self, _host: &str) -> bool {
-        false
+    pub async fn outpost_is_connected(&self, host: &str) -> bool {
+        self.outpost_conn(host).await.is_ok()
     }
 
     /// A folder of an outpost, as the outpost writes it.
-    pub async fn remote_folder(&self, machine: &str, _path: &str) -> Result<String, HandlerError> {
-        Err(format!("the outpost {machine} cannot be reached").into())
+    pub async fn remote_folder(
+        self: &Arc<Self>,
+        machine: &str,
+        path: &str,
+    ) -> Result<String, HandlerError> {
+        let host = self.machine_id_of(machine);
+        let ctx = CancelCtx::background();
+        let seen = self.inspect_remote_checkout(&ctx, &host, path).await?;
+        Ok(seen.cwd)
     }
 
     /// Has the home answer a socket command that belongs there, and gives its last answer.
@@ -228,21 +204,15 @@ impl Daemon {
         self.home_conn().await?;
         Err("the home did not answer".into())
     }
-}
 
-/// Go's bridgeAnswered: whether an outpost was reached, and refused. No bridge is ever open yet, so none was.
-pub fn bridge_answered(_: &dyn std::error::Error) -> bool {
-    false
-}
-
-impl Daemon {
-    /// The state of this outpost's connection to its home, the home's name, and the last error. None connects yet.
+    /// The state of this outpost's connection to its home, the home's name, and the last error.
     pub fn outpost_settings(&self) -> (String, String, String) {
         let status = self.enrollment_status();
         let home = match status.is_outpost() {
             true => status.copied_from(),
             false => "",
         };
-        ("off".into(), home.into(), String::new())
+        let shown = self.machines.outpost.shown();
+        (shown.state, home.into(), shown.last_error)
     }
 }

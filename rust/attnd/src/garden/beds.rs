@@ -116,7 +116,7 @@ impl Daemon {
     }
 
     async fn resolve_bed_repos(
-        &self,
+        self: &Arc<Self>,
         asker: &Asker,
         raw: &[String],
         current: &[RepoPath],
@@ -356,7 +356,7 @@ impl Daemon {
     }
 
     pub async fn add_bed(
-        &self,
+        self: &Arc<Self>,
         asker: &Asker,
         profile: &str,
         name: &str,
@@ -405,7 +405,7 @@ impl Daemon {
     }
 
     pub async fn set_bed(
-        &self,
+        self: &Arc<Self>,
         asker: &Asker,
         profile: &str,
         reference: &str,

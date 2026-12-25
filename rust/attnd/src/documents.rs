@@ -37,7 +37,7 @@ use commands_doc::AgentEditPolicy;
 #[derive(Default)]
 pub struct OpenDocuments {
     live: live_docs::LiveDocs,
-    blocks: block_docs::BlockDocs,
+    pub blocks: block_docs::BlockDocs,
     notebooks: notebook::Notebooks,
 }
 

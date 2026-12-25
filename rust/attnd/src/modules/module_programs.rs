@@ -1132,10 +1132,6 @@ impl Daemon {
     }
 
     /// The process that leads each running program.
-    #[expect(
-        dead_code,
-        reason = "the list of a machine's processes is not converted"
-    )]
     pub fn module_program_processes(&self) -> Vec<(ProgramKey, i32)> {
         let state = self.modules.programs.state.lock();
         let running = state.processes.iter();

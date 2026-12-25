@@ -38,11 +38,13 @@ use std::sync::Arc;
 
 use attn_git::Error;
 use attn_git::git::CloneIndex;
+use attn_links::bridge;
 use attn_rt::receive::PartError;
 
 use serde_json::{Value, json};
 
 use crate::daemon::Features;
+use crate::machines::awaited::git_error_of;
 
 pub fn register(f: &mut Features) {
     branch::register(f);
@@ -76,11 +78,14 @@ fn outcome(done: Result<(), String>) -> Value {
     }
 }
 
-/// The error of a machine's part, which keeps its cause when this machine ran it.
+/// The error of a machine's part, which keeps its cause when this machine ran it, and that another machine refused.
 fn error_of(err: PartError) -> Error {
     match err.downcast::<Error>() {
         Ok(err) => *err,
-        Err(err) => Error::new(err.to_string()),
+        Err(err) => match err.downcast::<bridge::Error>() {
+            Ok(err) => git_error_of(&err),
+            Err(err) => Error::new(err.to_string()),
+        },
     }
 }
 
