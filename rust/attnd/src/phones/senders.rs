@@ -16,7 +16,7 @@ use attn_rt::receive::{
     Beside, From, Recovery, Rules, SocketCaller, everyone, own_view, within_profile,
 };
 use attn_rt::socket::Conn;
-use attn_store::PairedSender;
+use attn_store::{CLIENT_KIND_SENDER, Client, StoreError};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, oneshot};
 use uuid::Uuid;
@@ -173,8 +173,16 @@ fn new_code() -> String {
 }
 
 impl Daemon {
+    async fn paired_senders(
+        &self,
+        profile: &str,
+    ) -> Result<Vec<attn_protocol::PairedSender>, StoreError> {
+        let clients = self.store.clients(profile, CLIENT_KIND_SENDER).await?;
+        Ok(clients.into_iter().map(Client::into_sender).collect())
+    }
+
     async fn senders_snapshot(&self, profile: &str) -> SendersUpdatedMessage {
-        let senders = self.store.paired_senders(profile).await;
+        let senders = self.paired_senders(profile).await;
         let senders = senders.unwrap_or_else(|err| {
             self.logf(&format!("senders snapshot: {err}"));
             Vec::new()
@@ -244,6 +252,7 @@ impl Daemon {
             name: name.into(),
             code: new_code(),
             requested_at: rfc3339_nano(self.clock.wall()),
+            kind: None,
         };
         let mut pending = self.phones.senders.0.lock().await;
         if let Some(waiting) = &*pending {
@@ -295,10 +304,14 @@ impl Daemon {
             ..attn_protocol::PairedSender::default()
         };
         let hash = sender_token_hash(&token);
-        let added = self.store.add_paired_sender(
-            PairedSender {
-                sender: sender.clone(),
+        let added = self.store.add_client(
+            Client {
+                id: sender.id.clone(),
                 profile_id: profile_id.clone(),
+                name: sender.name.clone(),
+                kind: CLIENT_KIND_SENDER.into(),
+                created_at: sender.created_at.clone(),
+                ..Client::default()
             },
             &hash,
             senders_changed(),
@@ -316,7 +329,7 @@ impl Daemon {
         if conn.send(&paired).await.is_err() {
             let removed = self
                 .store
-                .remove_paired_sender(&profile_id, &id, senders_changed());
+                .delete_client(&profile_id, &id, senders_changed());
             if let Err(err) = removed.await {
                 self.logf(&format!("senders: {name} left the pairing before its token arrived, and removing it failed: {err}"));
             }
@@ -344,11 +357,7 @@ impl Daemon {
         if let Decision::AllowedIn { profile_id } = &decision {
             let profile = self.store.live_profile(profile_id).await?;
             let name = &waiting.request.name;
-            if self
-                .store
-                .paired_sender_name_taken(&profile.id, name)
-                .await?
-            {
+            if self.store.client_name_taken(&profile.id, name).await? {
                 let (profile, name) = (quote(&profile.name), quote(name));
                 return Err(format!("profile {profile} already has a sender named {name}; remove it from Paired senders, then allow again").into());
             }
@@ -396,9 +405,12 @@ impl Daemon {
         let profile = self
             .resolve_garden_profile(caller, requested, selected)
             .await?;
-        let removed =
-            self.store
-                .remove_paired_sender(&profile.id, m.sender.trim(), senders_changed());
+        let removed = self.store.revoke_client(
+            &profile.id,
+            m.sender.trim(),
+            CLIENT_KIND_SENDER,
+            senders_changed(),
+        );
         let named = quote(&m.sender);
         if !removed.await? {
             let profile = quote(&profile.name);
@@ -443,7 +455,7 @@ impl Daemon {
         let listed: Result<_, HandlerError> = async {
             let requested = m.profile_id.as_deref().unwrap_or_default();
             let profile = self.resolve_garden_profile(&from.session, requested, &from.profile);
-            Ok(self.store.paired_senders(&profile.await?.id).await?)
+            Ok(self.paired_senders(&profile.await?.id).await?)
         }
         .await;
         listed.map_or_else(refused, |senders| Response {

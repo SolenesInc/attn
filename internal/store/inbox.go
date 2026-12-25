@@ -110,7 +110,7 @@ func scanInboxDelivery(row inboxDeliveryScanner) (InboxDelivery, error) {
 		if peerID == "" {
 			return InboxDelivery{}, fmt.Errorf("peer mailbox item %s has no peer message", delivery.Item.ID)
 		}
-		sender, err := who.ParseParty(peerSender)
+		sender, err := who.ParseActor(peerSender)
 		if err != nil {
 			return InboxDelivery{}, fmt.Errorf("peer message %s: %w", peerID, err)
 		}

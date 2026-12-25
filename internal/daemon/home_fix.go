@@ -38,7 +38,7 @@ func (d *Daemon) homeFixCommands() map[string]command.Handler {
 			if err != nil {
 				return nil, err
 			}
-			return d.homeFix(ctx, homeFixRequest{profile: profile.ID, member: strings.TrimSpace(a.Crew), session: c.Session, by: d.sessionOrOwner(c.Session)})
+			return d.homeFix(ctx, homeFixRequest{profile: profile.ID, member: strings.TrimSpace(a.Crew), session: c.Session, by: d.callerActor(c)})
 		}),
 	}
 }

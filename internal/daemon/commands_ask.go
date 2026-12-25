@@ -25,13 +25,23 @@ func (d *Daemon) askCommands() map[string]command.Handler {
 			return d.runAsk(ctx, c, command.AskArgs(a), refuseQuestions)
 		}),
 		"ask list": command.Typed(func(_ context.Context, c command.Caller, _ command.AskListArgs) (any, error) {
+			if c.Principal == command.PrincipalClient {
+				return d.askListForProfile(c.Profile)
+			}
 			return d.askList(c.Session)
 		}),
 		"ask show": command.Typed(func(_ context.Context, c command.Caller, a command.AskShowArgs) (any, error) {
+			if c.Principal == command.PrincipalClient {
+				return d.askShowForProfile(c.Profile, a.Ask)
+			}
 			return d.askShow(c.Session, a.Ask)
 		}),
-		"ask amend": command.Typed(d.runAskAmend),
+		"ask amend":  command.Typed(d.runAskAmend),
+		"ask answer": command.Typed(d.runAskAnswer),
 		"ask close": command.Typed(func(_ context.Context, c command.Caller, a command.AskCloseArgs) (any, error) {
+			if c.Principal == command.PrincipalClient {
+				return d.askCloseForProfile(c.Profile, a.Ask, a.Reason, d.callerActor(c))
+			}
 			return d.askClose(c.Session, a.Ask, a.Reason)
 		}),
 	}
@@ -49,6 +59,43 @@ func refuseQuestions(parts []protocol.AskPart) error {
 		return nil
 	}
 	return command.Usage("this holds a question block, and the user can dismiss what you tell them without an answer. To ask them something, use `{attn ask}`")
+}
+
+func (d *Daemon) runAskAnswer(_ context.Context, c command.Caller, a command.AskAnswerArgs) (any, error) {
+	if c.Principal != command.PrincipalClient {
+		return nil, command.Refuse("not_allowed", "only external clients answer asks with a command; the user answers in the app")
+	}
+	askID := strings.TrimSpace(a.Ask)
+	if askID == "" {
+		return nil, command.Usage("{ask} is required")
+	}
+	answers := []protocol.AskAnswer{}
+	if trimmed := bytes.TrimSpace(a.Answers); len(trimmed) > 0 && string(trimmed) != "null" {
+		if err := json.Unmarshal(trimmed, &answers); err != nil {
+			return nil, command.Usage("{answers}: %v", err)
+		}
+		if answers == nil {
+			answers = []protocol.AskAnswer{}
+		}
+	}
+	msg := &protocol.AskAnswerMessage{AskID: askID, Answers: answers}
+	if strings.TrimSpace(a.Note) != "" {
+		msg.Note = protocol.Ptr(a.Note)
+	}
+	if a.ToChief {
+		msg.ToChief = protocol.Ptr(true)
+	}
+	if err := d.answerAsk(msg, c.Profile, d.callerActor(c)); err != nil {
+		if errors.Is(err, errAskGone) {
+			return nil, command.Refuse("ask_not_open", "%s", err.Error())
+		}
+		var validation askValidationError
+		if errors.As(err, &validation) {
+			return nil, command.Usage("%s", validation.Error())
+		}
+		return nil, err
+	}
+	return protocol.AskAnswerCommandResult{ID: askID}, nil
 }
 
 func (d *Daemon) runAsk(ctx context.Context, c command.Caller, a command.AskArgs, refuse func([]protocol.AskPart) error) (any, error) {

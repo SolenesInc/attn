@@ -947,10 +947,10 @@ func (d *Daemon) runSeedBedAssign(_ context.Context, c command.Caller, args comm
 	}
 	msg := seedBedScopeRequest{Cmd: cmdSeedBed, SeedID: args.Seed}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	result, err := d.seedBedAssign(protocol.Deref(msg.ProfileID), msg.SeedID, bed, args.Clear, d.sessionOrOwner(c.Session), c.Session)
+	result, err := d.seedBedAssign(protocol.Deref(msg.ProfileID), msg.SeedID, bed, args.Clear, d.callerActor(c), c.Session)
 	if err != nil {
 		return nil, gardenFailure("bed assign", err)
 	}
@@ -967,10 +967,10 @@ func (d *Daemon) runSeedPulse(_ context.Context, c command.Caller, args command.
 	}
 	msg := seedBedScopeRequest{Cmd: cmdSeedPulse, SeedID: args.Seed}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	result, err := d.seedPulse(msg.SeedID, args.Pulse, args.Clear, d.sessionOrOwner(c.Session), c.Session)
+	result, err := d.seedPulse(msg.SeedID, args.Pulse, args.Clear, d.callerActor(c), c.Session)
 	if err != nil {
 		return nil, gardenFailure("pulse", err)
 	}

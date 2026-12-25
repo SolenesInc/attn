@@ -20,6 +20,8 @@ pub const MAX_ANSWER_BYTES: usize = 16 << 10;
 pub struct Sent<'a> {
     pub answers: &'a [AskAnswer],
     pub note: &'a str,
+    /// The name of the MCP client that answered for the user, or empty when the user did.
+    pub client: &'a str,
     pub files: &'a [Attachment],
     /// The artifacts that the user opened before they answered.
     pub seen: &'a [AskAnswerArtifact],
@@ -41,6 +43,7 @@ pub fn reply(ask: &Ask, sent: Sent, names: &ArtifactNames) -> Result<String, Str
         "ask",
         "answer",
         &[
+            ("client", &quoted_name(sent.client)),
             ("subject", &quote(&ask.subject)),
             ("ask_id", &ask.id),
             ("entries", &entries.join("\n\n")),
@@ -60,6 +63,7 @@ pub fn reply_to_bot(ask: &Ask, sent: Sent, names: &ArtifactNames) -> Result<Stri
         "ask",
         "answer-bot",
         &[
+            ("client", &quoted_name(sent.client)),
             ("lines", &lines.join("\n")),
             ("note", &answered.note),
             ("files", &answered.files),
@@ -67,6 +71,13 @@ pub fn reply_to_bot(ask: &Ask, sent: Sent, names: &ArtifactNames) -> Result<Stri
             ("artifacts_seen", &answered.artifacts_seen),
         ],
     ))
+}
+
+fn quoted_name(client: &str) -> String {
+    if client.is_empty() {
+        return String::new();
+    }
+    quote(client)
 }
 
 fn within_limit(text: String) -> Result<String, String> {

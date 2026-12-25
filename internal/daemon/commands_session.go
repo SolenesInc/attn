@@ -10,9 +10,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
+)
+
+const (
+	sessionWaitDefaultSeconds                = 20
+	sessionWaitMaxSeconds                    = 20
+	sessionWaitTimer          stepclock.Name = "session-wait"
 )
 
 func (d *Daemon) sessionCommands() map[string]command.Handler {
@@ -20,6 +28,7 @@ func (d *Daemon) sessionCommands() map[string]command.Handler {
 		"session transcript": command.Typed(d.runSessionTranscript),
 		"session list":       command.Typed(d.runSessionList),
 		"session show":       command.Typed(d.runSessionShow),
+		"session wait":       command.Typed(d.runSessionWait),
 		"session priority":   command.Typed(d.runSessionPriority),
 		"session snooze":     command.Typed(d.runSessionSnooze),
 		"session unsnooze": command.Typed(func(ctx context.Context, c command.Caller, a command.SessionUnsnoozeArgs) (any, error) {
@@ -247,6 +256,13 @@ func (d *Daemon) runSessionRename(ctx context.Context, c command.Caller, a comma
 	if id, err = d.liveSessionInScope(c, id); err != nil {
 		return nil, err
 	}
+	if c.Principal == command.PrincipalClient {
+		_, isBot := d.botOfSession(id)
+		_, isRoutine := d.routineChatOfSession(id)
+		if isBot || isRoutine {
+			return nil, command.Refuse("not_allowed", "%s is the chat of a bot or a routine, and external clients cannot rename those", shortSessionID(id))
+		}
+	}
 	name := strings.TrimSpace(a.Name)
 	if err := d.renameSession(&protocol.RenameSessionMessage{SessionID: id, Label: name}, c.Session); err != nil {
 		return nil, err
@@ -359,7 +375,7 @@ func (d *Daemon) snoozeEach(c command.Caller, ids []string, until *time.Time) pr
 		live, err := d.liveSessionInScope(c, id)
 		if err == nil {
 			id, outcome.SessionID = live, live
-			err = d.authorizeSnooze(c.Session, id, action)
+			err = d.authorizeSnoozeCaller(c, id, action)
 		}
 		if err == nil && until != nil {
 			stamp := until.UTC().Format(time.RFC3339Nano)
@@ -442,4 +458,168 @@ func (d *Daemon) runSessionReopen(ctx context.Context, c command.Caller, a comma
 		return nil, err
 	}
 	return sessionReopenResult(outcome), nil
+}
+
+func sessionWaitStateNotable(state string) bool {
+	switch state {
+	case string(protocol.SessionStateWaitingInput),
+		string(protocol.SessionStatePendingApproval),
+		string(protocol.SessionStateIdle),
+		"closed":
+		return true
+	default:
+		return false
+	}
+}
+
+func (d *Daemon) runSessionWait(ctx context.Context, c command.Caller, a command.SessionWaitArgs) (any, error) {
+	if len(a.Targets) == 0 {
+		return nil, command.Usage("pass at least one session in {targets}")
+	}
+	timeout := int64(sessionWaitDefaultSeconds)
+	if a.Timeout != nil {
+		if *a.Timeout <= 0 || *a.Timeout > sessionWaitMaxSeconds {
+			return nil, command.Usage("{timeout} must be between 1 and %d seconds", sessionWaitMaxSeconds)
+		}
+		timeout = *a.Timeout
+	}
+	waitPast := strings.TrimSpace(a.WaitPast)
+
+	type waitTarget struct {
+		id             protocol.SessionID
+		profile        store.ProfileStore
+		label          string
+		initialState   string
+		initialOpenAsk bool
+	}
+
+	targets := make([]waitTarget, 0, len(a.Targets))
+	targetIDs := make(map[string]bool, len(a.Targets))
+	for _, raw := range a.Targets {
+		ref := strings.TrimSpace(raw)
+		if ref == "" {
+			return nil, command.Usage("{targets} contains an empty session reference")
+		}
+		notFound := command.Refuse(command.CodeSessionNotFound, "no session %q", ref)
+		match, err := d.resolveTargetSession(ref, c.Profile)
+		if err != nil {
+			return nil, sessionRefusal(ref, err, notFound)
+		}
+		if !c.Sees(match.ProfileID()) {
+			return nil, notFound
+		}
+		profile := d.profileStore(match.ProfileID())
+		label := ""
+		if entry := profile.SessionLedgerEntry(match.ID()); entry != nil {
+			label = entry.Label
+		}
+		targets = append(targets, waitTarget{id: match.ID(), profile: profile, label: label})
+		targetIDs[string(match.ID())] = true
+	}
+
+	wake := make(chan struct{}, 1)
+	unsubscribe := d.eventBus.Subscribe(bus.Filter{
+		FactSessionStateChanged,
+		FactSessionClosed,
+		FactSessionUnregistered,
+		FactSessionPTYExited,
+		FactSessionTerminated,
+		FactAskOpened,
+	}, func(ev bus.Event) {
+		if ev.Name != FactAskOpened && !targetIDs[ev.Subject] {
+			return
+		}
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	})
+	defer unsubscribe()
+
+	snapshot := func(initial bool) ([]protocol.SessionWaitEntry, bool, error) {
+		entries := make([]protocol.SessionWaitEntry, len(targets))
+		ready := false
+		for i := range targets {
+			t := &targets[i]
+			live := t.profile.GetSession(t.id)
+			entry := protocol.SessionWaitEntry{ID: t.id}
+			if live == nil {
+				entry.Closed = true
+				entry.State = "closed"
+				if t.label != "" {
+					entry.Label = protocol.Ptr(t.label)
+				}
+			} else {
+				entry.State = string(live.State)
+				label := live.Label
+				if label == "" {
+					label = t.label
+				} else {
+					t.label = label
+				}
+				if label != "" {
+					entry.Label = protocol.Ptr(label)
+				}
+				hasAsk, err := d.store.HasOpenAskFrom(live.ID)
+				if err != nil {
+					return nil, false, err
+				}
+				entry.OpenAsk = hasAsk
+			}
+			if initial {
+				t.initialState = entry.State
+				t.initialOpenAsk = entry.OpenAsk
+			}
+			entry.Changed = entry.State != t.initialState || entry.OpenAsk != t.initialOpenAsk
+			entries[i] = entry
+			switch {
+			case entry.Closed, entry.OpenAsk:
+				ready = true
+			case waitPast != "":
+				if entry.State != waitPast {
+					ready = true
+				}
+			case sessionWaitStateNotable(entry.State), entry.Changed:
+				ready = true
+			}
+		}
+		return entries, ready, nil
+	}
+
+	entries, ready, err := snapshot(true)
+	if err != nil {
+		return nil, err
+	}
+	if ready {
+		return &protocol.SessionWaitResult{Entries: entries, TimedOut: false}, nil
+	}
+
+	timedOut := make(chan struct{})
+	timer := d.clock.AfterFunc(sessionWaitTimer, time.Duration(timeout)*time.Second, func() {
+		close(timedOut)
+	})
+	defer timer.Stop()
+
+	for {
+		select {
+		case <-wake:
+			entries, ready, err := snapshot(false)
+			if err != nil {
+				return nil, err
+			}
+			if ready {
+				return &protocol.SessionWaitResult{Entries: entries, TimedOut: false}, nil
+			}
+		case <-timedOut:
+			entries, ready, err := snapshot(false)
+			if err != nil {
+				return nil, err
+			}
+			return &protocol.SessionWaitResult{Entries: entries, TimedOut: !ready}, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-d.life.Done():
+			return nil, errDaemonStopping
+		}
+	}
 }

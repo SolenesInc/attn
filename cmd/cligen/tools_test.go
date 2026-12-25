@@ -34,6 +34,7 @@ const oneServer = `server:
   intro: Reach for attn to track work.
   do: {title: Run commands, script: the script, text: Runs a script.}
   record: {title: Record, script: the script, text: Runs a script that records.}
+  read: {title: Read, script: the script, text: Runs a script that reads.}
 `
 
 func TestTheGeneratorRefusesAToolDescriptionClaudeCodeWouldCut(t *testing.T) {

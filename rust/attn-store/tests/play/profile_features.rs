@@ -169,21 +169,28 @@ async fn of_devices(of: &ProfileStore, op: &str, given: &mut Given<'_>) -> Optio
             let live = of.live_session_phone_push_bells(&session, now);
             live.await.map(machines::bells)
         }
-        "PairedSenders" => of.paired_senders().await.and_then(told),
-        "AddPairedSender" => {
-            let sender = machines::sender(given.take());
+        "Clients" => of.clients(&given.text()).await.and_then(told),
+        "AddClient" => {
+            let client = machines::client(given.take());
             let token = given.text();
-            let added = of.add_paired_sender(sender, &token, given.facts());
+            let added = of.add_client(client, &token, given.facts());
             added.await.and_then(told)
         }
-        "PairedSenderNameTaken" => of
-            .paired_sender_name_taken(&given.text())
-            .await
-            .and_then(told),
-        "RemovePairedSender" => {
-            let sender = given.text();
-            let removed = of.remove_paired_sender(&sender, given.facts());
-            removed.await.and_then(told)
+        "ClientNameTaken" => of.client_name_taken(&given.text()).await.and_then(told),
+        "RevokeClient" => {
+            let (client, kind) = (given.text(), given.text());
+            let revoked = of.revoke_client(&client, &kind, given.facts());
+            revoked.await.and_then(told)
+        }
+        "RevokeAllClients" => {
+            let kind = given.text();
+            let revoked = of.revoke_all_clients(&kind, given.facts());
+            revoked.await.and_then(told)
+        }
+        "DeleteClient" => {
+            let client = given.text();
+            let deleted = of.delete_client(&client, given.facts());
+            deleted.await.and_then(told)
         }
         op => return of_bots_and_notices(of, op, given).await,
     })

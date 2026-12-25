@@ -332,6 +332,7 @@ fn families_maps_and_descriptions_are_gos() {
     answers("instruction_settings", c.instruction_settings());
     answers("do_description", c.do_description());
     answers("record_description", c.record_description());
+    answers("read_description", c.read_description());
 }
 
 fn guide(commands: &[&Command], family: &str) -> String {

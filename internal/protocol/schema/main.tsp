@@ -10,7 +10,7 @@ scalar TerminalID extends string;
 // session:<id> or member:<key>.
 scalar PartyRef extends string;
 model PartyView { ref: PartyRef; name: string; session_id?: SessionID; }
-// Actor: Party text, user or attn.
+// Actor: Party text, user, attn, supervisor or client:<id>.
 scalar ActorRef extends string;
 model ActorView { ref: ActorRef; name: string; }
 
@@ -7206,6 +7206,11 @@ model AskCloseResult {
   id: string;
 }
 
+// The ask answered through `ask answer`.
+model AskAnswerCommandResult {
+  id: string;
+}
+
 // picked holds choice labels; other is the user's own choice on a one/any
 // question; text is the answer to a text question. condition qualifies a pick
 // on a one/any question, and needs one. attachments answer a file question:
@@ -11200,9 +11205,10 @@ enum AgentMessageState {
 // The durable peer message returned to its authorized sender or recipient.
 model AgentPeerMessage {
   message_id: string;
-  sender: PartyView;
-  // What the recipient passes to attn agent msg to answer the sender.
-  reply_to: string;
+  sender: ActorView;
+  // What the recipient passes to attn agent msg to answer the sender. Omitted
+  // when the sender is not an addressable party (for example, an external client).
+  reply_to?: string;
   target_session_id: string;
   content: string;
   state: AgentMessageState;
@@ -11227,7 +11233,7 @@ model AgentInboxItem {
   source_id?: string;
   hint?: string;
   content: string;
-  sender?: PartyView;
+  sender?: ActorView;
   reply_to?: string;
   created_at: string;
   notified_at: string;
@@ -11427,6 +11433,21 @@ model SessionShowResult {
   entry: SessionLedgerEntry;
   // Absent only when the daemon could not read the session's saved execution.
   reopen?: SessionReopen;
+}
+
+model SessionWaitEntry {
+  id: SessionID;
+  label?: string;
+  // SessionState value, or "closed" when the session ended.
+  state: string;
+  closed: boolean;
+  open_ask: boolean;
+  changed: boolean;
+}
+
+model SessionWaitResult {
+  entries: SessionWaitEntry[];
+  timed_out: boolean;
 }
 
 // `reopen` resumes the saved conversation where it ran; the worktree actions
@@ -12457,12 +12478,18 @@ model SessionPushBellClearResultMessage {
 
 // Paired senders
 
+enum ClientKind {
+  sender,
+  mcp,
+}
+
 // A program the user allowed, in the app, to send messages as them with attn
-// send. It belongs to the profile the app showed when the user allowed it, and
-// sends only to that profile's sessions.
+// send, or to reach attn over external MCP. It belongs to the profile the app
+// showed when the user allowed it, and acts only within that profile.
 model PairedSender {
   id: string;
   name: string;
+  kind?: ClientKind;
   created_at: string;
   last_used_at?: string;
 }
@@ -12472,6 +12499,7 @@ model PairedSender {
 model SenderPairingRequest {
   id: string;
   name: string;
+  kind?: ClientKind;
   code: string;
   requested_at: string;
 }
@@ -12482,31 +12510,35 @@ model PairedSenderToken {
   token: string;
 }
 
-// Asks the user to pair a sender. The daemon replies twice on one connection:
+// Asks the user to pair a client. The daemon replies twice on one connection:
 // first with sender_pairing, then with paired_sender_token or an error. Closing
 // the connection withdraws the request.
 @extension("x-on", #{ home: true })
 model SenderPairMessage {
   cmd: "sender_pair";
   name: string;
+  kind?: ClientKind;
 }
 
-// profile_id: the profile whose senders to list; the caller session's profile
+// profile_id: the profile whose clients to list; the caller session's profile
 // when it runs inside attn, or the only profile.
 @extension("x-on", #{ home: true })
 model SenderListMessage {
   cmd: "sender_list";
   profile_id?: string;
+  kind?: ClientKind;
 }
 
-// sender: the paired sender's id or name. profile_id as in sender_list; the
-// app's selected profile when the app sends it.
+// sender: the client's id or name (may be empty when all is true). profile_id
+// as in sender_list; the app's selected profile when the app sends it.
 @extension("x-on", #{ home: true })
 model SenderUnpairMessage {
   cmd: "sender_unpair";
   request_id?: string;
   sender: string;
   profile_id?: string;
+  kind?: ClientKind;
+  all?: boolean;
 }
 
 // Lists the live sessions of the paired sender's profile, the ones it can send
@@ -12732,6 +12764,7 @@ model SendersUpdatedMessage {
   event: "senders_updated";
   request?: SenderPairingRequest;
   senders: PairedSender[];
+  mcp_url?: string;
 }
 
 // The authenticated app only.
@@ -12740,6 +12773,7 @@ model SenderPairDecideMessage {
   request_id: string;
   pairing_id: string;
   allow: boolean;
+  expected_profile_id?: string;
 }
 
 model SenderPairDecideResultMessage {

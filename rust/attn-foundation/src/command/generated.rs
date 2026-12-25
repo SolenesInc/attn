@@ -11,6 +11,7 @@ pub const CODE_APP_NOT_SHOWING_PROFILE: &str = "app_not_showing_profile";
 pub const CODE_APP_UNAVAILABLE: &str = "app_unavailable";
 pub const CODE_AS_USER_TO_SHELL_PANE: &str = "as_user_to_shell_pane";
 pub const CODE_AS_USER_WITH_STEER: &str = "as_user_with_steer";
+pub const CODE_ASK_NOT_OPEN: &str = "ask_not_open";
 pub const CODE_BAD_BOOKMARK: &str = "bad_bookmark";
 pub const CODE_BAD_CAPTURE: &str = "bad_capture";
 pub const CODE_BAD_FOLDER: &str = "bad_folder";
@@ -166,6 +167,7 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "artifact withdraw", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("not_found", "Name an artifact artifact_list shows."), ("not_yours", "Ask the artifact's publisher or the tender of its seed to withdraw it.")] },
     Spec { name: "ask", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: true, caller: "", session_target: false, fixes: &[] },
     Spec { name: "ask amend", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: true, caller: "", session_target: false, fixes: &[] },
+    Spec { name: "ask answer", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("ask_not_open", "The ask was already answered or closed; list open asks with ask_list.")] },
     Spec { name: "ask close", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "ask list", needs_session: false, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "ask show", needs_session: false, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
@@ -347,6 +349,7 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "session snooze", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("bad_until", "Pass {until} as an RFC3339 instant, a positive duration like 1h, or tomorrow, saturday or monday, optionally with HH:MM.")] },
     Spec { name: "session transcript", needs_session: false, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("no_session", "Pass {id}, or run it inside an attn session."), ("session_not_found", "Pass a live session's name, or the short id, full id or unique prefix of a session in the ledger."), ("ambiguous_session", "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."), ("transcript_unavailable", "Read again once the session has written its conversation."), ("invalid_cursor", "Pass a cursor an earlier read ended on, or leave out {before} and {after}."), ("cursor_mismatch", "Pass a cursor from a read of this session, or leave out {before} and {after}."), ("cursor_past_end", "Pass the cursor the last read ended on.")] },
     Spec { name: "session unsnooze", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
+    Spec { name: "session wait", needs_session: false, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("session_not_found", "Pass a live session's name, or the short id, full id or unique prefix of a session in the ledger."), ("ambiguous_session", "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids.")] },
     Spec { name: "settings get", needs_session: false, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: true, caller: "", session_target: false, fixes: &[] },
     Spec { name: "settings list", needs_session: false, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: true, caller: "", session_target: false, fixes: &[] },
     Spec { name: "settings set", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: true, caller: "", session_target: false, fixes: &[] },
@@ -528,6 +531,19 @@ pub struct AskAmendArgs {
     pub markdown: String,
     #[serde(deserialize_with = "zero_if_null")]
     pub base_dir: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AskAnswerArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub ask: String,
+    #[serde(deserialize_with = "as_written")]
+    pub answers: Option<Box<RawValue>>,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub note: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub to_chief: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -2412,6 +2428,16 @@ pub struct SessionTranscriptArgs {
 pub struct SessionUnsnoozeArgs {
     #[serde(deserialize_with = "zero_if_null")]
     pub ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SessionWaitArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub targets: Vec<String>,
+    pub timeout: Option<i64>,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub wait_past: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

@@ -11,7 +11,7 @@ use attn_garden::inbox::{
     SEED_UPDATE, State, quick_capture_text,
 };
 use attn_protocol::{
-    AgentInboxBatchResult, AgentInboxItem, AgentPeerMessage, PartyView, Session, SessionID,
+    ActorView, AgentInboxBatchResult, AgentInboxItem, AgentPeerMessage, Session, SessionID,
 };
 use attn_rt::golang::quote;
 use attn_rt::{BoxFuture, CancelCtx};
@@ -241,7 +241,7 @@ impl Daemon {
                 read_at: row.read_at.clone(),
                 source_id: some(&item.source),
                 hint: some(&item.hint),
-                sender: sender.map(|sender| parties.view(sender)),
+                sender: sender.map(|sender| parties.actor(Some(&sender.clone().actor()))),
                 reply_to: match sender {
                     Some(sender) => Some(self.reply_to(sender).await),
                     None => None,
@@ -309,7 +309,7 @@ impl Daemon {
         AgentPeerMessage {
             message_id: message.id.clone(),
             sender,
-            reply_to,
+            reply_to: some(&reply_to),
             target_session_id: target,
             content: message.body.clone(),
             state: record.state().as_str().into(),
@@ -323,10 +323,12 @@ impl Daemon {
     }
 
     /// How a sender is shown, and what answers them.
-    async fn sender_words(&self, sender: Option<&Party>) -> (PartyView, String) {
+    async fn sender_words(&self, sender: Option<&Party>) -> (ActorView, String) {
         match sender {
             Some(sender) => (
-                self.parties_now().await.view(sender),
+                self.parties_now()
+                    .await
+                    .actor(Some(&sender.clone().actor())),
                 self.reply_to(sender).await,
             ),
             None => Default::default(),
@@ -379,7 +381,11 @@ pub fn mailbox_item_content(delivery: &InboxDelivery, tools: bool) -> String {
 
 fn inbox_text(result: &AgentInboxBatchResult) -> String {
     if let Some(message) = &result.message {
-        return peer_message_text(&message.sender, &message.reply_to, &message.content);
+        return peer_message_text(
+            &message.sender,
+            message.reply_to.as_deref().unwrap_or_default(),
+            &message.content,
+        );
     }
     if let Some(item) = &result.item {
         return item_text(item);
@@ -429,7 +435,7 @@ fn item_text(item: &AgentInboxItem) -> String {
     }
 }
 
-fn peer_message_text(sender: &PartyView, reply_to: &str, content: &str) -> String {
+fn peer_message_text(sender: &ActorView, reply_to: &str, content: &str) -> String {
     let origin = origin(sender, reply_to);
     let values = [
         ("origin", &origin[..]),
@@ -439,7 +445,7 @@ fn peer_message_text(sender: &PartyView, reply_to: &str, content: &str) -> Strin
     render_text("session", "peer-message", &values)
 }
 
-fn origin(sender: &PartyView, reply_to: &str) -> String {
+fn origin(sender: &ActorView, reply_to: &str) -> String {
     match sender.name.trim() {
         name if name.is_empty() || name == reply_to => reply_to.into(),
         name => format!("{reply_to} ({name})"),

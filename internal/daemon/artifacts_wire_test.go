@@ -203,13 +203,15 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 
 	t.Run("its address serves nothing of the daemon", func(t *testing.T) {
 		host := hostOf(launcher.Artifact.ID)
-		for _, path := range []string{"/ws", "/mcp", "/health", "/agents", "/v/3", "/../" + other.Artifact.ID} {
+		for _, path := range []string{"/ws", "/mcp", "/v1/mcp", "/health", "/agents", "/v/3", "/../" + other.Artifact.ID} {
 			if status, _, body := a.get(host, http.MethodGet, path, nil); status == http.StatusOK || status == http.StatusSwitchingProtocols || strings.Contains(body, "other") {
 				t.Errorf("GET %s on the artifact's address answered %d %q, want a refusal", path, status, body)
 			}
 		}
-		if status, _, _ := a.get(host, http.MethodPost, "/mcp", nil); status != http.StatusMethodNotAllowed {
-			t.Errorf("POST /mcp on the artifact's address answered %d, want 405", status)
+		for _, path := range []string{"/mcp", "/v1/mcp"} {
+			if status, _, _ := a.get(host, http.MethodPost, path, nil); status != http.StatusMethodNotAllowed {
+				t.Errorf("POST %s on the artifact's address answered %d, want 405", path, status)
+			}
 		}
 		if status, _, _ := a.get(host, http.MethodGet, "/favicon.ico", nil); status != http.StatusNoContent {
 			t.Errorf("GET /favicon.ico answered %d, want 204", status)
@@ -227,13 +229,15 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 		if status != http.StatusOK || !strings.HasPrefix(body, "<!doctype html><script>") || !strings.HasSuffix(body, "</script><p>launcher v1</p>") || header.Get("Content-Security-Policy") != artifactPolicy {
 			t.Fatalf("GET /pick/1 answered %d %q with policy %q, want version 1 with the pick layer after its doctype under the artifact policy", status, body, header.Get("Content-Security-Policy"))
 		}
-		for _, path := range []string{"/ws", "/mcp", "/health", "/agents", "/v/1", "/pick/1"} {
+		for _, path := range []string{"/ws", "/mcp", "/v1/mcp", "/health", "/agents", "/v/1", "/pick/1"} {
 			if status, _, body := a.get(page, http.MethodGet, path, nil); status == http.StatusOK || status == http.StatusSwitchingProtocols || strings.Contains(body, "launcher v") {
 				t.Errorf("GET %s on the page's address answered %d %q, want a refusal", path, status, body)
 			}
 		}
-		if status, _, _ := a.get(page, http.MethodPost, "/mcp", nil); status != http.StatusMethodNotAllowed {
-			t.Errorf("POST /mcp on the page's address answered %d, want 405", status)
+		for _, path := range []string{"/mcp", "/v1/mcp"} {
+			if status, _, _ := a.get(page, http.MethodPost, path, nil); status != http.StatusMethodNotAllowed {
+				t.Errorf("POST %s on the page's address answered %d, want 405", path, status)
+			}
 		}
 		if status, _ := a.commentFromPage(host, page, launcherComments[:1]); status != http.StatusMethodNotAllowed {
 			t.Errorf("POST /comment on the artifact's own address answered %d, want 405", status)

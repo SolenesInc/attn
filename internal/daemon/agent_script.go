@@ -47,14 +47,30 @@ const (
 	codeCommandLimit = "command_limit"
 	codeChangeLimit  = "change_limit"
 	codeCallLimit    = "call_limit"
+	codeClientGone   = "client_gone"
 	codeHomeLost     = "home_lost"
 )
 
 var errScriptCallLimit = fmt.Errorf("one call runs at most %d s", int(scriptCallLimit.Seconds()))
 
 type scriptTool struct {
-	name string
-	most catalog.Effect
+	name     string
+	most     catalog.Effect
+	external bool
+	offered  *offeredTools
+}
+
+func effectRank(effect catalog.Effect) int {
+	switch effect {
+	case catalog.EffectRead:
+		return 1
+	case catalog.EffectRecord:
+		return 2
+	case catalog.EffectAct:
+		return 3
+	default:
+		return 4
+	}
 }
 
 var scriptToolEffects = map[string]catalog.Effect{doToolName: catalog.EffectAct, recordToolName: catalog.EffectRecord}
@@ -63,7 +79,6 @@ type scriptRun struct {
 	d           *Daemon
 	call        *agentCall
 	tool        scriptTool
-	offered     *offeredTools
 	whole       context.Context
 	working     context.Context
 	ran         int
@@ -93,8 +108,8 @@ func (d *Daemon) runAgentScript(ctx context.Context, call *agentCall, tool scrip
 	defer killTimer.Stop()
 
 	started := time.Now()
-	run := &scriptRun{d: d, call: call, tool: tool, offered: d.offeredTools(), whole: whole, working: working}
-	out := script.Run(whole, script.Job{Source: source, Functions: run.offered.commandNames, Limits: script.DefaultLimits, Search: run.search}, run.command)
+	run := &scriptRun{d: d, call: call, tool: tool, whole: whole, working: working}
+	out := script.Run(whole, script.Job{Source: source, Functions: tool.offered.commandNames, Limits: script.DefaultLimits, Search: run.search}, run.command)
 	if context.Cause(working) == errScriptCallLimit {
 		run.limit, run.limitStops = errScriptCallLimit.Error(), "no command after the limit ran"
 	}
@@ -121,7 +136,7 @@ func refuseUnlessItReads(c command.Caller, effect catalog.Effect, what string) e
 }
 
 func (run *scriptRun) command(name string, args json.RawMessage) script.Answer {
-	tool := run.offered.tools[name]
+	tool := run.tool.offered.tools[name]
 	args = tool.input.WholeNumbersAsText(args)
 	caller := run.call.caller
 	if run.homeRunsOnlyReads(tool) {
@@ -135,8 +150,10 @@ func (run *scriptRun) command(name string, args json.RawMessage) script.Answer {
 	refusal := run.refuses(tool, args)
 	var result any
 	var shownOnce bool
-	if refusal == nil {
-		result, shownOnce, refusal = run.runInTime(caller, tool, args)
+	if refusal == nil && run.tool.external && name == "skill" {
+		result, refusal = run.d.runExternalSkillJSON(args)
+	} else if refusal == nil {
+		result, shownOnce, refusal = run.runWhileLive(caller, tool, args)
 		if refusal != nil && tool.changes() && mayHaveTakenEffect(refusal) {
 			run.record(ledgerCall(name, args) + " -> " + refusal.Code + ": it may have taken effect")
 		}
@@ -186,15 +203,18 @@ func (run *scriptRun) search(raw json.RawMessage) script.Answer {
 	if refusal != nil {
 		return refusedAnswer("search", refusal)
 	}
-	result := run.offered.search.Search(opts)
+	result := run.tool.offered.search.Search(opts)
 	if run.tool.most != catalog.EffectAct {
 		for i := range result.Items {
 			item := &result.Items[i]
-			if item.Effect != catalog.EffectAct {
+			if effectRank(item.Effect) <= effectRank(run.tool.most) {
 				continue
 			}
 			item.Note = "acts; call this command in attn_do"
-			if run.homeRunsOnlyReads(run.offered.tools[item.Name]) {
+			if item.Effect == catalog.EffectRecord {
+				item.Note = "changes state; call this command in attn_do"
+			}
+			if run.homeRunsOnlyReads(run.tool.offered.tools[item.Name]) {
 				item.Note = "what it runs decides: one that reads runs here, any other in attn_do"
 			}
 		}
@@ -266,10 +286,30 @@ func (run *scriptRun) atLimit(changes bool) *command.Refusal {
 }
 
 func (run *scriptRun) refuses(tool agentTool, args json.RawMessage) *command.Refusal {
-	if tool.def.Effect == catalog.EffectAct && run.tool.most != catalog.EffectAct {
+	if (run.tool.external || run.call.caller.Principal == command.PrincipalClient) && !tool.def.External {
+		return command.Refuse("not_allowed", "%q is not available to external clients", tool.def.Name)
+	}
+	if effectRank(tool.def.Effect) > effectRank(run.tool.most) {
+		if run.tool.most == catalog.EffectRead {
+			return &command.Refusal{Code: codeActs, Message: run.tool.name + " runs commands that only read, and " + tool.def.Name + " changes state", Fix: "Call it in a script for attn_do."}
+		}
 		return &command.Refusal{Code: codeActs, Message: run.tool.name + " runs commands that read or record, and " + tool.def.Name + " acts", Fix: "Call it in a script for attn_do."}
 	}
 	return tool.withRules(checkArguments(tool.def.Name, args, tool.input))
+}
+
+func (run *scriptRun) runWhileLive(caller command.Caller, tool agentTool, args json.RawMessage) (any, bool, *command.Refusal) {
+	if run.call.live == nil {
+		return run.runInTime(caller, tool, args)
+	}
+	if !run.call.live() {
+		return nil, false, command.Refuse("not_allowed", "the user revoked this client or turned external MCP off")
+	}
+	result, shownOnce, refusal := run.runInTime(caller, tool, args)
+	if !run.call.live() {
+		return nil, false, command.Refuse(codeClientGone, "the user revoked this client or turned external MCP off while %s ran", tool.def.Name)
+	}
+	return result, shownOnce, refusal
 }
 
 func (run *scriptRun) runInTime(caller command.Caller, tool agentTool, args json.RawMessage) (any, bool, *command.Refusal) {
@@ -320,7 +360,7 @@ func (run *scriptRun) cutOff(tool agentTool) *command.Refusal {
 }
 
 func mayHaveTakenEffect(refusal *command.Refusal) bool {
-	return refusal.Code == codeCallLimit || refusal.Code == codeHomeLost || refusal.Code == command.CodeRunUnknown
+	return refusal.Code == codeCallLimit || refusal.Code == codeClientGone || refusal.Code == codeHomeLost || refusal.Code == command.CodeRunUnknown
 }
 
 func scriptAnswer(tool agentTool, result any) script.Answer {
@@ -367,6 +407,9 @@ func (run *scriptRun) result(out script.Output) mcpserver.Result {
 }
 
 func (run *scriptRun) show(tool agentTool, result any) {
+	if run.call.caller.Session == "" {
+		return
+	}
 	if !run.d.sessionAdapter(run.call.caller.Session).Facts().ToolImages {
 		return
 	}
@@ -641,9 +684,12 @@ func cutEnd(text string, limit int) string {
 }
 
 func (d *Daemon) commandRules(name string) (string, bool) {
+	return d.offeredTools().rules(name)
+}
+
+func (offered *offeredTools) rules(name string) (string, bool) {
 	name = strings.TrimPrefix(strings.NewReplacer(" ", "_", "-", "_").Replace(name), "attn_")
 	var parts, family []string
-	offered := d.offeredTools()
 	for _, offeredName := range offered.commandNames {
 		def := offered.tools[offeredName].def
 		if def.Name == name {

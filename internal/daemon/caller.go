@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/who"
 )
@@ -28,6 +29,16 @@ func (d *Daemon) delegationDispatcher(source protocol.SessionID, by who.Actor) w
 		return d.partyOfSession(source).Actor()
 	}
 	return by
+}
+
+func (d *Daemon) callerActor(c command.Caller) who.Actor {
+	if c.Principal == command.PrincipalClient {
+		return who.Client(c.ClientID)
+	}
+	if c.Session != "" {
+		return d.partyOfSession(c.Session).Actor()
+	}
+	return who.User()
 }
 
 func (d *Daemon) sessionOrOwner(session protocol.SessionID) who.Actor {

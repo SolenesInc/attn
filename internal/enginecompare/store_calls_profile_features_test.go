@@ -128,15 +128,17 @@ func init() {
 		"ClearPhonePushBell":        func(p picker) []any { return []any{p.one("", p.featurePhone()), p.session()} },
 		"LivePhonePushBells":        at2,
 		"LiveSessionPhonePushBells": func(p picker) []any { return []any{p.session(), p.moment()} },
-		"PairedSenders":             nothing,
-		"AddPairedSender": func(p picker) []any {
-			sender := map[string]any{"id": p.sender(), "name": p.senderName(), "created_at": p.one("2025-01-01T00:00:00Z", "2025-01-02T00:00:00Z"), "ProfileID": p.profile()}
-			return append([]any{sender, p.token()}, p.facts()...)
+		"Clients":                   func(p picker) []any { return []any{p.clientKind()} },
+		"AddClient": func(p picker) []any {
+			client := map[string]any{"ID": p.sender(), "Name": p.senderName(), "Kind": p.one("sender", "mcp"), "CreatedAt": p.one("2025-01-01T00:00:00Z", "2025-01-02T00:00:00Z"), "ProfileID": p.profile()}
+			return append([]any{client, p.token()}, p.facts()...)
 		},
-		"PairedSenderNameTaken": func(p picker) []any { return []any{p.senderName()} },
-		"RemovePairedSender": func(p picker) []any {
-			return append([]any{p.one(p.sender(), p.senderName())}, p.facts()...)
+		"ClientNameTaken": func(p picker) []any { return []any{p.senderName()} },
+		"RevokeClient": func(p picker) []any {
+			return append([]any{p.one(p.sender(), p.senderName()), p.clientKind()}, p.facts()...)
 		},
+		"RevokeAllClients": func(p picker) []any { return append([]any{p.clientKind()}, p.facts()...) },
+		"DeleteClient":     func(p picker) []any { return append([]any{p.sender()}, p.facts()...) },
 
 		"Bots":   nothing,
 		"SetBot": picker.botChange,

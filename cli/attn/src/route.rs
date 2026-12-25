@@ -1,9 +1,9 @@
 use crate::commands::{
     Run, Stop, activity, agent, artifact, ask, automation, bot, brout, browser, callout, chat,
-    codex, conversation, crew, delegate, doc, enrollment, guide, handoff, home, instance_env,
-    instance_resolve, journal, list, machine, model, module, nav, onboarding, open, pr, presence,
-    print_stdout, review, routine, seed, send, session, settings, skill, state, surface, tell,
-    terminal, ticket, tile, top_level, turn, vent, workflow, worktree,
+    client, codex, conversation, crew, delegate, doc, enrollment, guide, handoff, home,
+    instance_env, instance_resolve, journal, list, machine, mcp, model, module, nav, onboarding,
+    open, pr, presence, print_stdout, review, routine, seed, send, session, settings, skill, state,
+    surface, tell, terminal, ticket, tile, top_level, turn, vent, workflow, worktree,
 };
 use crate::hooks::{COMMANDS, Failure, Hook, terminal_from_env};
 use crate::instance::Paths;
@@ -99,6 +99,8 @@ fn native_command(name: &str, verb: Option<&str>, argv: &[OsString]) -> Option<N
         ("crew", _) => native(crew::run, true),
         ("automation", _) => native(automation::run, true),
         ("callout", _) => native(callout::run, false),
+        ("client", _) => native(client::run, true),
+        ("mcp", _) => native(mcp::run, true),
         ("send", _) => native(send::run, true),
         ("model", _) => Native {
             help: Some(model::HELP),

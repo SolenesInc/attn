@@ -220,7 +220,7 @@ type AgentInboxItem struct {
 	ReplyTo *string `json:"reply_to,omitempty,omitzero"`
 
 	// Sender corresponds to the JSON schema field "sender".
-	Sender *PartyView `json:"sender,omitempty,omitzero"`
+	Sender *ActorView `json:"sender,omitempty,omitzero"`
 
 	// SourceID corresponds to the JSON schema field "source_id".
 	SourceID *string `json:"source_id,omitempty,omitzero"`
@@ -427,10 +427,10 @@ type AgentPeerMessage struct {
 	ReadAt *string `json:"read_at,omitempty,omitzero"`
 
 	// ReplyTo corresponds to the JSON schema field "reply_to".
-	ReplyTo string `json:"reply_to"`
+	ReplyTo *string `json:"reply_to,omitempty,omitzero"`
 
 	// Sender corresponds to the JSON schema field "sender".
-	Sender PartyView `json:"sender"`
+	Sender ActorView `json:"sender"`
 
 	// State corresponds to the JSON schema field "state".
 	State AgentMessageState `json:"state"`
@@ -920,6 +920,11 @@ type AskAnswerArtifact struct {
 
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`
+}
+
+type AskAnswerCommandResult struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
 }
 
 type AskAnswerMessage struct {
@@ -4661,6 +4666,11 @@ type ClientHelloMessage struct {
 	// Version corresponds to the JSON schema field "version".
 	Version string `json:"version"`
 }
+
+type ClientKind string
+
+const ClientKindMcp ClientKind = "mcp"
+const ClientKindSender ClientKind = "sender"
 
 type ClosedDispatcher struct {
 	// DelegationRole corresponds to the JSON schema field "delegation_role".
@@ -14009,6 +14019,9 @@ type PairedSender struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *ClientKind `json:"kind,omitempty,omitzero"`
+
 	// LastUsedAt corresponds to the JSON schema field "last_used_at".
 	LastUsedAt *string `json:"last_used_at,omitempty,omitzero"`
 
@@ -18585,6 +18598,9 @@ type SenderListMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *ClientKind `json:"kind,omitempty,omitzero"`
+
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID *string `json:"profile_id,omitempty,omitzero"`
 }
@@ -18645,6 +18661,9 @@ type SenderPairDecideMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// ExpectedProfileID corresponds to the JSON schema field "expected_profile_id".
+	ExpectedProfileID *string `json:"expected_profile_id,omitempty,omitzero"`
+
 	// PairingID corresponds to the JSON schema field "pairing_id".
 	PairingID string `json:"pairing_id"`
 
@@ -18670,6 +18689,9 @@ type SenderPairMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *ClientKind `json:"kind,omitempty,omitzero"`
+
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 }
@@ -18680,6 +18702,9 @@ type SenderPairingRequest struct {
 
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *ClientKind `json:"kind,omitempty,omitzero"`
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
@@ -18720,8 +18745,14 @@ type SenderSessionsMessage struct {
 }
 
 type SenderUnpairMessage struct {
+	// All corresponds to the JSON schema field "all".
+	All *bool `json:"all,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *ClientKind `json:"kind,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID *string `json:"profile_id,omitempty,omitzero"`
@@ -18755,6 +18786,9 @@ type SendersGetMessage struct {
 type SendersUpdatedMessage struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// McpURL corresponds to the JSON schema field "mcp_url".
+	McpURL *string `json:"mcp_url,omitempty,omitzero"`
 
 	// Request corresponds to the JSON schema field "request".
 	Request *SenderPairingRequest `json:"request,omitempty,omitzero"`
@@ -20043,6 +20077,34 @@ type SessionUsageModel struct {
 
 	// UnpricedReason corresponds to the JSON schema field "unpriced_reason".
 	UnpricedReason *string `json:"unpriced_reason,omitempty,omitzero"`
+}
+
+type SessionWaitEntry struct {
+	// Changed corresponds to the JSON schema field "changed".
+	Changed bool `json:"changed"`
+
+	// Closed corresponds to the JSON schema field "closed".
+	Closed bool `json:"closed"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID SessionID `json:"id"`
+
+	// Label corresponds to the JSON schema field "label".
+	Label *string `json:"label,omitempty,omitzero"`
+
+	// OpenAsk corresponds to the JSON schema field "open_ask".
+	OpenAsk bool `json:"open_ask"`
+
+	// State corresponds to the JSON schema field "state".
+	State string `json:"state"`
+}
+
+type SessionWaitResult struct {
+	// Entries corresponds to the JSON schema field "entries".
+	Entries []SessionWaitEntry `json:"entries"`
+
+	// TimedOut corresponds to the JSON schema field "timed_out".
+	TimedOut bool `json:"timed_out"`
 }
 
 type SessionsUpdatedMessage struct {

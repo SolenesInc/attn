@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/who"
 )
 
 func (d *Daemon) resolveGardenProfile(sessionID protocol.SessionID, requested string, selected string) (profiles.Profile, error) {
@@ -37,7 +39,12 @@ func (d *Daemon) resolveGardenProfile(sessionID protocol.SessionID, requested st
 	}
 	if requested = strings.TrimSpace(requested); requested != "" {
 		for _, profile := range live {
-			if profile.ID == requested || strings.EqualFold(profile.Name, requested) {
+			if profile.ID == requested {
+				return profile, nil
+			}
+		}
+		for _, profile := range live {
+			if strings.EqualFold(profile.Name, requested) {
 				return profile, nil
 			}
 		}
@@ -71,10 +78,29 @@ func (d *Daemon) requireSeedInProfile(id, profileID string, archive bool) error 
 	if err != nil {
 		return err
 	}
-	return protocol.Refuse(protocol.RefusalNotFound, "seed %s belongs to profile %q (%s); caller belongs to profile %q (%s)", id, owner.Name, owner.ID, caller.Name, caller.ID)
+	return seedElsewhere{seedID: seed.ID, error: protocol.Refuse(protocol.RefusalNotFound, "seed %s belongs to profile %q (%s); caller belongs to profile %q (%s)", id, owner.Name, owner.ID, caller.Name, caller.ID)}
+}
+
+type seedElsewhere struct {
+	error
+	seedID string
+}
+
+func (e seedElsewhere) Unwrap() error { return e.error }
+
+func hidingOtherProfiles(by who.Actor, err error) error {
+	var elsewhere seedElsewhere
+	if _, client := by.Client(); client && errors.As(err, &elsewhere) {
+		return noSuchSeed(elsewhere.seedID)
+	}
+	return err
 }
 
 func (d *Daemon) scopeGardenRequest(cmd string, msg any, selected string) error {
+	return d.scopeGardenRequestWithArchive(cmd, msg, selected, true)
+}
+
+func (d *Daemon) scopeGardenRequestWithArchive(cmd string, msg any, selected string, allowArchive bool) error {
 	if !strings.HasPrefix(cmd, "seed_") {
 		return nil
 	}
@@ -119,7 +145,7 @@ func (d *Daemon) scopeGardenRequest(cmd string, msg any, selected string) error 
 		}
 		return protocol.Refuse(protocol.RefusalInvalidInput, "source session belongs to profile %q; app belongs to profile %q", profile.Name, owner.Name)
 	}
-	archive := cmd == cmdSeedShow || cmd == cmdSeedNotes || cmd == protocol.CmdSeedDocumentGet
+	archive := allowArchive && (cmd == cmdSeedShow || cmd == cmdSeedNotes || cmd == protocol.CmdSeedDocumentGet)
 	resolved := map[string]string{"profile_id": profile.ID}
 	for _, ref := range []struct {
 		field string

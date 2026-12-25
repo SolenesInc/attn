@@ -35,6 +35,8 @@ type agentToolDefinition struct {
 	Tool        bool            `json:"tool"`
 	Signature   string          `json:"signature"`
 	Effect      catalog.Effect  `json:"effect"`
+	External    bool            `json:"external"`
+	ClientsOnly bool            `json:"clientsOnly"`
 	InputSchema json.RawMessage `json:"inputSchema"`
 	Args        map[string]any  `json:"args"`
 	Result      any             `json:"result"`
@@ -58,6 +60,7 @@ type agentCall struct {
 	caller command.Caller
 	who    string
 	after  []func()
+	live   func() bool
 	named  func(meta json.RawMessage) (command.Caller, string, *command.Refusal)
 }
 
@@ -199,6 +202,7 @@ type agentToolCatalog struct {
 	Instructions        map[string]string     `json:"instructions"`
 	InstructionSettings []string              `json:"instruction_settings"`
 	Do                  scriptToolDefinition  `json:"do"`
+	Read                scriptToolDefinition  `json:"read"`
 	Record              scriptToolDefinition  `json:"record"`
 	Tools               []agentToolDefinition `json:"tools"`
 }
@@ -215,21 +219,33 @@ var toolSettings = sync.OnceValue(func() []string {
 	return toolCatalog().ToolSettings()
 })
 
+func servedToAgents(def agentToolDefinition) bool { return !def.ClientsOnly }
+
+func servedToClients(def agentToolDefinition) bool { return def.External }
+
 func (d *Daemon) offeredTools() *offeredTools {
+	return d.offeredFrom(&d.agentToolSet.offered, servedToAgents)
+}
+
+func (d *Daemon) clientTools() *offeredTools {
+	return d.offeredFrom(&d.externalMCPSet.offered, servedToClients)
+}
+
+func (d *Daemon) offeredFrom(built *sync.Map, serves func(agentToolDefinition) bool) *offeredTools {
 	on := settingsOn(d, toolSettings())
 	key := strings.Join(on, ",")
-	if held, built := d.agentToolSet.offered.Load(key); built {
+	if held, ok := built.Load(key); ok {
 		return held.(*offeredTools)
 	}
-	held, _ := d.agentToolSet.offered.LoadOrStore(key, newOfferedTools(func(key string) bool { return slices.Contains(on, key) }))
+	held, _ := built.LoadOrStore(key, newOfferedTools(serves, func(key string) bool { return slices.Contains(on, key) }))
 	return held.(*offeredTools)
 }
 
-func newOfferedTools(on func(setting string) bool) *offeredTools {
+func newOfferedTools(serves func(agentToolDefinition) bool, on func(setting string) bool) *offeredTools {
 	offered := &offeredTools{tools: map[string]agentTool{}}
 	var docs []catalog.SearchDoc
 	for _, def := range agentToolsCatalog().Tools {
-		if def.Setting != "" && !on(def.Setting) {
+		if !serves(def) || def.Setting != "" && !on(def.Setting) {
 			continue
 		}
 		def = def.with(on)
@@ -362,7 +378,7 @@ func (d *Daemon) callAgentTool(ctx context.Context, call *agentCall, name string
 		}
 		if refusal = checkArguments(name, arguments, d.agentToolSet.script); refusal == nil {
 			if err := json.Unmarshal(arguments, &in); err == nil {
-				return d.runAgentScript(ctx, call, scriptTool{name: name, most: most}, in.Script)
+				return d.runAgentScript(ctx, call, scriptTool{name: name, most: most, offered: d.offeredTools()}, in.Script)
 			}
 		}
 	}
@@ -379,6 +395,9 @@ func (d *Daemon) refusesAgentCall(call *agentCall, meta json.RawMessage) *comman
 		if call.caller, call.who, refusal = call.named(meta); refusal != nil {
 			return refusal
 		}
+	}
+	if call.caller.Principal == command.PrincipalClient && call.caller.Profile != "" {
+		return nil
 	}
 	if call.caller.Session == "" {
 		return &command.Refusal{Code: command.CodeNoSession, Message: call.who + " is not showing a session"}

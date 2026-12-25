@@ -13,6 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
+	"github.com/victorarias/attn/internal/who"
 )
 
 func (d *Daemon) runAgentInbox(ctx context.Context, c command.Caller, a command.AgentInboxArgs) (any, error) {
@@ -170,8 +171,10 @@ func (d *Daemon) agentInboxBatch(recipientSessionID protocol.SessionID, limit in
 			item.Hint = protocol.Ptr(delivery.Item.Hint)
 		}
 		if delivery.Peer != nil {
-			item.Sender = protocol.Ptr(parties.view(delivery.Peer.Sender))
-			item.ReplyTo = protocol.Ptr(d.replyTo(delivery.Peer.Sender))
+			item.Sender = protocol.Ptr(parties.actor(delivery.Peer.Sender))
+			if party, ok := delivery.Peer.Sender.Party(); ok {
+				item.ReplyTo = protocol.Ptr(d.replyTo(party))
+			}
 		}
 		items = append(items, item)
 	}
@@ -214,14 +217,47 @@ func mailboxItemContent(delivery store.InboxDelivery, tools bool) string {
 	return delivery.Item.Hint
 }
 
+func (d *Daemon) addressProfile(a who.Address) (string, bool) {
+	if seedID, ok := a.TenderOf(); ok {
+		seed, _, err := d.readSeed(seedID)
+		return seed.ProfileID, err == nil && seed.ProfileID != ""
+	}
+	if key, ok := a.Member(); ok {
+		if member, found := d.crewMemberKeyed(key.String()); found && member.ProfileID != "" {
+			return member.ProfileID, true
+		}
+		return "", false
+	}
+	if sessionID, ok := a.Session(); ok {
+		return d.knownSessionProfile(sessionID)
+	}
+	return "", false
+}
+
 func (d *Daemon) runAgentMsgStatus(ctx context.Context, c command.Caller, a command.AgentMsgStatusArgs) (any, error) {
+	messageID := strings.TrimSpace(a.Message)
+	if c.Principal == command.PrincipalClient {
+		if c.Profile == "" {
+			return nil, command.Refuse("not_allowed", "external client caller has no bound profile")
+		}
+		record, err := d.store.PeerMessageRecord(messageID)
+		if err != nil || record.Message.Sender != who.Client(c.ClientID) {
+			if err != nil && !errors.Is(err, store.ErrPeerMessageNotFound) {
+				d.logf("agent msg status: id=%s err=%v", messageID, err)
+			}
+			return nil, command.Refuse("message_not_found", "message %q was not found for this client", messageID)
+		}
+		if recipientProfile, ok := d.addressProfile(record.To); !ok || recipientProfile != c.Profile {
+			return nil, command.Refuse("message_not_found", "message %q was not found for this client", messageID)
+		}
+		return d.peerMessageResult(record), nil
+	}
 	sender, err := d.mailboxSession(c)
 	if err != nil {
 		return nil, err
 	}
-	messageID := strings.TrimSpace(a.Message)
 	record, err := d.store.PeerMessageRecord(messageID)
-	if err != nil || record.Message.Sender != d.partyOfSession(sender.ID) {
+	if err != nil || record.Message.Sender != d.partyOfSession(sender.ID).Actor() {
 		if err != nil && !errors.Is(err, store.ErrPeerMessageNotFound) {
 			d.logf("agent msg status: id=%s err=%v", messageID, err)
 		}
@@ -239,10 +275,13 @@ func (d *Daemon) peerMessageResult(record inbox.PeerRecord) *protocol.AgentPeerM
 		}
 	}
 	result := &protocol.AgentPeerMessage{
-		MessageID: record.Message.ID, Sender: d.partyView(record.Message.Sender),
-		ReplyTo: d.replyTo(record.Message.Sender), TargetSessionID: string(target),
-		Content: record.Message.Body, State: protocol.AgentMessageState(record.State()),
+		MessageID: record.Message.ID, Sender: d.actorView(record.Message.Sender),
+		TargetSessionID: string(target),
+		Content:         record.Message.Body, State: protocol.AgentMessageState(record.State()),
 		CreatedAt: record.Message.CreatedAt,
+	}
+	if party, ok := record.Message.Sender.Party(); ok {
+		result.ReplyTo = protocol.Ptr(d.replyTo(party))
 	}
 	if record.Message.Turn != "" {
 		result.Turn = protocol.Ptr(record.Message.Turn)
@@ -265,7 +304,7 @@ func (d *Daemon) peerMessageResult(record inbox.PeerRecord) *protocol.AgentPeerM
 func agentInboxText(result *protocol.AgentInboxBatchResult) string {
 	switch {
 	case result.Message != nil:
-		return agentPeerMessageText(result.Message.Sender, result.Message.ReplyTo, result.Message.Content)
+		return agentPeerMessageText(result.Message.Sender, protocol.Deref(result.Message.ReplyTo), result.Message.Content)
 	case result.Item != nil:
 		return agentInboxText(&protocol.AgentInboxBatchResult{Items: []protocol.AgentInboxItem{*result.Item}})
 	}
@@ -304,7 +343,7 @@ func agentInboxText(result *protocol.AgentInboxBatchResult) string {
 	return strings.Join(lines, "\n")
 }
 
-func agentPeerMessageText(sender protocol.PartyView, replyTo, content string) string {
+func agentPeerMessageText(sender protocol.ActorView, replyTo, content string) string {
 	return peerMessageText("peer-message", sender, replyTo, content)
 }
 
@@ -313,19 +352,27 @@ func (d *Daemon) peerRingText(message inbox.Message, tools bool) string {
 	if message.Turn == protocol.PeerTurnInterrupt {
 		event = "peer-message-interrupt"
 	}
-	values := peerMessageValues(d.partyView(message.Sender), d.replyTo(message.Sender), message.Body)
+	replyTo := ""
+	if party, ok := message.Sender.Party(); ok {
+		replyTo = d.replyTo(party)
+	}
+	values := peerMessageValues(d.actorView(message.Sender), replyTo, message.Body)
 	values["agent_tools"] = strconv.FormatBool(tools)
 	return prompts.RenderText("session", event, values)
 }
 
-func peerMessageText(event string, sender protocol.PartyView, replyTo, content string) string {
+func peerMessageText(event string, sender protocol.ActorView, replyTo, content string) string {
 	return prompts.RenderText("session", event, peerMessageValues(sender, replyTo, content))
 }
 
-func peerMessageValues(sender protocol.PartyView, replyTo, content string) prompts.Values {
+func peerMessageValues(sender protocol.ActorView, replyTo, content string) prompts.Values {
 	origin := replyTo
 	if name := strings.TrimSpace(sender.Name); name != "" && name != origin {
-		origin = fmt.Sprintf("%s (%s)", origin, name)
+		if origin == "" {
+			origin = name
+		} else {
+			origin = fmt.Sprintf("%s (%s)", origin, name)
+		}
 	}
 	return prompts.Values{"origin": origin, "message": content, "reply_to": replyTo}
 }

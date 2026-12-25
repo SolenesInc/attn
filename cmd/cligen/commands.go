@@ -129,7 +129,7 @@ func writeCommandTables(c *catalog.Catalog, cliRoot, goRoot string) error {
 		if g.sessionFlagNamesTarget(cmd) {
 			caller += ", sessionTarget: true"
 		}
-		fmt.Fprintf(&args, "\t\t%q: {needsSession: %v, anyone: %v, sessionFlag: %v, runsWithoutDaemon: %v%s%s},\n", cmd.Name, cmd.Effect != catalog.EffectRead || cmd.NeedsSession, cmd.Anyone, g.takesSessionFlag(cmd), cmd.RunsWithoutDaemon, caller, fixes)
+		fmt.Fprintf(&args, "\t\t%q: {needsSession: %v, anyone: %v, sessionFlag: %v, runsWithoutDaemon: %v, external: %v%s%s},\n", cmd.Name, cmd.Effect != catalog.EffectRead || cmd.NeedsSession, cmd.Anyone, g.takesSessionFlag(cmd), cmd.RunsWithoutDaemon, cmd.External, caller, fixes)
 	}
 	args.WriteString("\t}\n})\n")
 	for _, cmd := range c.Commands {

@@ -76,7 +76,7 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 			return nil, err
 		}
 		if err := d.requireSeedInProfile(seedID, profile.ID, false); err != nil {
-			return nil, err
+			return nil, hidingOtherProfiles(by, err)
 		}
 		msg.Assignment.SeedID = protocol.Ptr(seedID)
 	}
@@ -628,6 +628,10 @@ func (d *Daemon) delegationOperation(profileID, id string) (*protocol.Delegation
 	return &operation, nil
 }
 
+func noSuchDelegation(id string) error {
+	return protocol.Refuse(protocol.RefusalNotFound, "no delegation %s in this profile", id)
+}
+
 func (d *Daemon) scopedDelegationOperation(id string, sessionID protocol.SessionID, requested string, selected string) (*protocol.DelegationOperation, error) {
 	profile, err := d.resolveGardenProfile(sessionID, requested, selected)
 	if err != nil {
@@ -641,11 +645,11 @@ func (d *Daemon) scopedDelegationOperation(id string, sessionID protocol.Session
 		return nil, fmt.Errorf("source session belongs to profile %q; app belongs to profile %q", profile.Name, app.Name)
 	}
 	record, err := d.profileStore(profile.ID).DelegationOperation(strings.TrimSpace(id))
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && record == nil) {
+		return nil, noSuchDelegation(id)
+	}
 	if err != nil {
 		return nil, err
-	}
-	if record == nil {
-		return nil, fmt.Errorf("delegation %s belongs to another profile; caller belongs to profile %q", id, profile.Name)
 	}
 	var request protocol.DelegateMessage
 	if err := json.Unmarshal([]byte(record.RequestJSON), &request); err != nil {
@@ -653,11 +657,7 @@ func (d *Daemon) scopedDelegationOperation(id string, sessionID protocol.Session
 	}
 	ownerID := protocol.Deref(request.ProfileID)
 	if ownerID != "" && ownerID != profile.ID {
-		owner, err := d.store.GetProfile(ownerID)
-		if err != nil {
-			return nil, err
-		}
-		return nil, fmt.Errorf("delegation %s belongs to profile %q; caller belongs to profile %q", id, owner.Name, profile.Name)
+		return nil, noSuchDelegation(id)
 	}
 	if seedID := protocol.Deref(record.Operation.SeedID); seedID != "" {
 		schema, err := d.seedsCollection()

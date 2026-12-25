@@ -8,7 +8,7 @@ import (
 )
 
 func (c *Client) SenderPair(name string, waiting func(protocol.SenderPairingRequest)) (*protocol.PairedSenderToken, error) {
-	frame, err := c.marshalFrame(protocol.SenderPairMessage{Cmd: protocol.CmdSenderPair, Name: name})
+	frame, err := c.marshalFrame(protocol.SenderPairMessage{Cmd: protocol.CmdSenderPair, Name: name, Kind: protocol.Ptr(protocol.ClientKindSender)})
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func (c *Client) SenderPair(name string, waiting func(protocol.SenderPairingRequ
 }
 
 func (c *Client) PairedSenders(profile string) ([]protocol.PairedSender, error) {
-	resp, err := c.send(protocol.SenderListMessage{Cmd: protocol.CmdSenderList, ProfileID: protocol.Ptr(profile)})
+	resp, err := c.send(protocol.SenderListMessage{Cmd: protocol.CmdSenderList, ProfileID: protocol.Ptr(profile), Kind: protocol.Ptr(protocol.ClientKindSender)})
 	if err != nil {
 		return nil, err
 	}
@@ -59,6 +59,6 @@ func (c *Client) PairedSenders(profile string) ([]protocol.PairedSender, error) 
 }
 
 func (c *Client) UnpairSender(profile, sender string) error {
-	_, err := c.send(protocol.SenderUnpairMessage{Cmd: protocol.CmdSenderUnpair, Sender: sender, ProfileID: protocol.Ptr(profile)})
+	_, err := c.send(protocol.SenderUnpairMessage{Cmd: protocol.CmdSenderUnpair, Sender: sender, ProfileID: protocol.Ptr(profile), Kind: protocol.Ptr(protocol.ClientKindSender)})
 	return err
 }

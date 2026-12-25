@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "43a1694bf2cf";
+pub const PROTOCOL_VERSION: &str = "2dcfaff84e90";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -333,7 +333,7 @@ pub struct AgentInboxItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sender: Option<PartyView>,
+    pub sender: Option<ActorView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_id: Option<String>,
 }
@@ -517,10 +517,10 @@ pub struct AgentPeerMessage {
     pub notified_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<String>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
-    pub reply_to: String,
-    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
-    pub sender: PartyView,
+    pub sender: ActorView,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub state: AgentMessageState,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
@@ -1146,6 +1146,12 @@ pub struct AskAnswerArtifact {
     pub artifact_id: String,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub version: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
+pub struct AskAnswerCommandResult {
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]
@@ -6586,6 +6592,7 @@ impl ClientHelloMessage {
 impl Command for ClientHelloMessage {
     const CMD: &'static str = "client_hello";
 }
+pub type ClientKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ClosedDispatcher {
@@ -20503,6 +20510,8 @@ pub struct PairedSender {
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ClientKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_used_at: Option<String>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub name: String,
@@ -26640,6 +26649,8 @@ pub struct SenderListMessage {
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ClientKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
 }
 
@@ -26647,6 +26658,7 @@ impl Default for SenderListMessage {
     fn default() -> Self {
         Self {
             cmd: "sender_list".to_string(),
+            kind: Default::default(),
             profile_id: Default::default(),
         }
     }
@@ -26734,6 +26746,8 @@ pub struct SenderPairDecideMessage {
     pub allow: bool,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_profile_id: Option<String>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub pairing_id: String,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
@@ -26745,6 +26759,7 @@ impl Default for SenderPairDecideMessage {
         Self {
             allow: Default::default(),
             cmd: "sender_pair_decide".to_string(),
+            expected_profile_id: Default::default(),
             pairing_id: Default::default(),
             request_id: Default::default(),
         }
@@ -26796,6 +26811,8 @@ impl SenderPairDecideResultMessage {
 pub struct SenderPairMessage {
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ClientKind>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub name: String,
 }
@@ -26804,6 +26821,7 @@ impl Default for SenderPairMessage {
     fn default() -> Self {
         Self {
             cmd: "sender_pair".to_string(),
+            kind: Default::default(),
             name: Default::default(),
         }
     }
@@ -26826,6 +26844,8 @@ pub struct SenderPairingRequest {
     pub code: String,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ClientKind>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub name: String,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
@@ -26880,8 +26900,12 @@ impl Command for SenderSessionsMessage {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct SenderUnpairMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all: Option<bool>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ClientKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -26893,7 +26917,9 @@ pub struct SenderUnpairMessage {
 impl Default for SenderUnpairMessage {
     fn default() -> Self {
         Self {
+            all: Default::default(),
             cmd: "sender_unpair".to_string(),
+            kind: Default::default(),
             profile_id: Default::default(),
             request_id: Default::default(),
             sender: Default::default(),
@@ -26972,6 +26998,8 @@ pub struct SendersUpdatedMessage {
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<SenderPairingRequest>,
     #[cfg_attr(not(feature = "missing_as_zero"), serde(deserialize_with = "null_as_default"))]
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
@@ -26982,6 +27010,7 @@ impl Default for SendersUpdatedMessage {
     fn default() -> Self {
         Self {
             event: "senders_updated".to_string(),
+            mcp_url: Default::default(),
             request: Default::default(),
             senders: Default::default(),
         }
@@ -28518,6 +28547,31 @@ pub struct SessionUsageModel {
     pub total_tokens: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unpriced_reason: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
+pub struct SessionWaitEntry {
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub changed: bool,
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub closed: bool,
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub open_ask: bool,
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub state: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
+pub struct SessionWaitResult {
+    #[cfg_attr(not(feature = "missing_as_zero"), serde(deserialize_with = "null_as_default"))]
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
+    pub entries: Vec<SessionWaitEntry>,
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub timed_out: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]

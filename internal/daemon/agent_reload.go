@@ -65,7 +65,7 @@ func (d *Daemon) runAgentReload(ctx context.Context, c command.Caller, a command
 		sessions = append(slices.Delete(sessions, i, i+1), self)
 	}
 	for _, target := range sessions {
-		err := d.mayActOnSession(caller.ID, target, "reload")
+		err := d.mayActOnSession(command.Caller{Session: caller.ID, Profile: caller.ProfileID}, target, "reload")
 		if err == nil {
 			err = d.reloadSession(target.ID, 80, 24)
 		}

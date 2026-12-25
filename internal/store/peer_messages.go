@@ -116,7 +116,7 @@ func (s *Store) ReadPeerMessage(id string, readBy protocol.SessionID, addresses 
 	return record, true, nil
 }
 
-func (s *Store) PeerMessageGuardCounts(sender who.Party, to who.Address, body string, dedupeSince, rateSince time.Time) (inbox.PeerGuardCounts, error) {
+func (s *Store) PeerMessageGuardCounts(sender who.Actor, to who.Address, body string, dedupeSince, rateSince time.Time) (inbox.PeerGuardCounts, error) {
 	recipient := to.String()
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -112,8 +112,8 @@ func TestProfileStoreIsolatesReadsWritesAndRejectsEmptyProfile(t *testing.T) {
 	if _, err := psEmpty.ListNotifications(); !errors.Is(err, ErrProfileRequired) {
 		t.Fatalf("psEmpty.ListNotifications err = %v, want ErrProfileRequired", err)
 	}
-	if _, err := psEmpty.PairedSenders(); !errors.Is(err, ErrProfileRequired) {
-		t.Fatalf("psEmpty.PairedSenders err = %v, want ErrProfileRequired", err)
+	if _, err := psEmpty.Clients(""); !errors.Is(err, ErrProfileRequired) {
+		t.Fatalf("psEmpty.Clients err = %v, want ErrProfileRequired", err)
 	}
 }
 

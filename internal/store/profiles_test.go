@@ -382,8 +382,8 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		"notifications": func(f profileFixture) {
 			mustExec(`INSERT INTO notifications (id, kind, created_at, profile_id) VALUES (?, 'info', ?, ?)`, "notif-"+f.tag, now, f.profileID)
 		},
-		"paired_senders": func(f profileFixture) {
-			mustExec(`INSERT INTO paired_senders (id, profile_id, name, token_hash, created_at) VALUES (?, ?, ?, ?, ?)`, "sender-"+f.tag, f.profileID, "App"+f.tag, "hash-"+f.tag, now)
+		"clients": func(f profileFixture) {
+			mustExec(`INSERT INTO clients (id, profile_id, name, kind, token_hash, created_at) VALUES (?, ?, ?, 'sender', ?, ?)`, "sender-"+f.tag, f.profileID, "App"+f.tag, "hash-"+f.tag, now)
 		},
 		"phone_pairings": func(f profileFixture) {
 			mustExec(`INSERT INTO phone_pairings (device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at) VALUES (?, ?, X'01', X'02', 'Phone', ?, ?)`, "dev-"+f.tag, f.profileID, now, now)

@@ -208,6 +208,9 @@ func homeForwardRefusal(err error) *command.Refusal {
 }
 
 func (d *Daemon) forwardCommand(ctx context.Context, c command.Caller, name string, args json.RawMessage) (any, *command.Refusal) {
+	if c.Principal == command.PrincipalClient {
+		return nil, command.Refuse("not_allowed", "external client commands run only on the home daemon and cannot be forwarded")
+	}
 	msg := protocol.RunCommandMessage{Cmd: protocol.CmdRunCommand, Command: name, Args: args}
 	if c.Session != "" {
 		msg.SessionID = protocol.Ptr(c.Session)

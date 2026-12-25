@@ -34,6 +34,8 @@ func parse(text string) (ref, error) {
 		return ref{member, key.String()}, nil
 	case "seed":
 		return ref{tenderOf, id}, nil
+	case "client":
+		return ref{client, id}, nil
 	}
 	return ref{}, fmt.Errorf("invalid who reference %q", text)
 }
@@ -85,6 +87,8 @@ func (r ref) String() string {
 		return "attn"
 	case supervisor:
 		return "supervisor"
+	case client:
+		return "client:" + r.id
 	}
 	return ""
 }
@@ -98,7 +102,7 @@ func (a Actor) String() string   { return a.actor.String() }
 func (a Address) String() string { return a.address.String() }
 
 func encode(r ref) ([]byte, error) {
-	if r.kind == 0 || (r.addressable() && r.id == "") {
+	if r.kind == 0 || ((r.addressable() || r.kind == client) && r.id == "") {
 		return nil, ErrNobody
 	}
 	text := r.String()

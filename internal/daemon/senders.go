@@ -15,8 +15,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -40,6 +42,43 @@ func senderTokenHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func normalizeClientKind(kind *protocol.ClientKind, defaultKind string) (string, error) {
+	if kind == nil || *kind == "" {
+		return defaultKind, nil
+	}
+	switch *kind {
+	case protocol.ClientKindSender, protocol.ClientKindMcp:
+		return string(*kind), nil
+	default:
+		return "", fmt.Errorf("unknown client kind %q; expected %q or %q", *kind, protocol.ClientKindSender, protocol.ClientKindMcp)
+	}
+}
+
+func clientToPairedSender(c store.Client) protocol.PairedSender {
+	sender := protocol.PairedSender{
+		ID:        c.ID,
+		Name:      c.Name,
+		CreatedAt: c.CreatedAt,
+		Kind:      protocol.Ptr(protocol.ClientKind(c.Kind)),
+	}
+	if c.LastUsedAt != "" {
+		sender.LastUsedAt = protocol.Ptr(c.LastUsedAt)
+	}
+	return sender
+}
+
+const relayedScope = "relayed:"
+
+func (d *Daemon) externalMCPURL() string {
+	port := config.WSPort()
+	if d.httpListener != nil {
+		if _, p, err := net.SplitHostPort(d.httpListener.Addr().String()); err == nil && p != "" {
+			port = p
+		}
+	}
+	return "http://127.0.0.1:" + port + "/v1/mcp"
+}
+
 func (d *Daemon) pendingSenderPairing() *protocol.SenderPairingRequest {
 	d.home.senders.mu.Lock()
 	defer d.home.senders.mu.Unlock()
@@ -59,19 +98,31 @@ func (d *Daemon) registerSenderCommands(commands *commandRegistry) {
 	onSocketCall(commands, protocol.CmdModelCosts, servedInRecovery, d.handleModelCosts)
 	onSocket(commands, protocol.CmdSenderModelCall, servedInRecovery, d.handleSenderModelCall)
 	onApp(commands, protocol.CmdSendersGet, besideClient, servedInRecovery, func(client *wsClient, _ *protocol.SendersGetMessage) {
-		d.sendToClient(client, d.sendersSnapshot(client.selectedProfile()))
+		d.sendToClient(client, d.sendersSnapshot(client.selectedProfile(), client.relayedFrom() != ""))
 	}).quiet()
 	onApp(commands, protocol.CmdSenderPairDecide, besideClient, servedInRecovery, d.handleSenderPairDecide)
 	onApp(commands, protocol.CmdSenderUnpair, besideClient, servedInRecovery, d.handleSenderUnpairWS)
 }
 
-func (d *Daemon) sendersSnapshot(profileID string) protocol.SendersUpdatedMessage {
-	senders, err := d.store.ForProfile(profileID).PairedSenders()
+func (d *Daemon) sendersSnapshot(profileID string, relayed bool) protocol.SendersUpdatedMessage {
+	clients, err := d.profileStore(profileID).Clients("")
+	senders := make([]protocol.PairedSender, 0, len(clients))
 	if err != nil {
 		d.logf("senders snapshot: %v", err)
-		senders = []protocol.PairedSender{}
+	} else {
+		for _, c := range clients {
+			senders = append(senders, clientToPairedSender(c))
+		}
 	}
-	return protocol.SendersUpdatedMessage{Event: protocol.EventSendersUpdated, Request: d.pendingSenderPairing(), Senders: senders}
+	snapshot := protocol.SendersUpdatedMessage{
+		Event:   protocol.EventSendersUpdated,
+		Request: d.pendingSenderPairing(),
+		Senders: senders,
+	}
+	if d.on(setting.ExternalMCPEnabled) && d.enrollmentStatus().IsHome() && !relayed {
+		snapshot.McpURL = protocol.Ptr(d.externalMCPURL())
+	}
+	return snapshot
 }
 
 func (d *Daemon) projectSenders() {
@@ -79,20 +130,42 @@ func (d *Daemon) projectSenders() {
 		return
 	}
 	d.projectSnapshot(snapshotSenders, func() {
-		d.wsHub.PublishPerProfile(func(profileID string) (any, bool) {
-			return d.sendersSnapshot(profileID), true
+		d.wsHub.PublishPerScope(func(client *wsClient) string {
+			if client.machineLink {
+				return ""
+			}
+			profileID := client.selectedProfile()
+			if profileID != "" && client.relayedFrom() != "" {
+				return relayedScope + profileID
+			}
+			return profileID
+		}, func(scope string) (any, bool) {
+			profileID, relayed := strings.CutPrefix(scope, relayedScope)
+			return d.sendersSnapshot(profileID, relayed), true
 		})
 	})
+}
+
+func pairCommand(msg *protocol.SenderPairMessage) string {
+	if protocol.Deref(msg.Kind) == protocol.ClientKindMcp {
+		return "attn client pair"
+	}
+	return "attn send pair"
 }
 
 func (d *Daemon) handleSenderPair(call socketCall, msg *protocol.SenderPairMessage) {
 	conn, caller, callerProfile := call.conn, call.caller, call.profile
 	if caller != "" {
-		d.sendError(conn, fmt.Sprintf("this pair request comes from the environment of attn session %s, and attn refuses those; run attn send pair from the program, outside attn", caller))
+		d.sendError(conn, fmt.Sprintf("this pair request comes from the environment of attn session %s, and attn refuses those; run %s from the program, outside attn", caller, pairCommand(msg)))
+		return
+	}
+	kind, err := normalizeClientKind(msg.Kind, string(protocol.ClientKindSender))
+	if err != nil {
+		d.sendError(conn, err.Error())
 		return
 	}
 	if callerProfile != "" {
-		d.sendError(conn, "this pair request comes from an attn session environment, and attn refuses those; run attn send pair from the program, outside attn")
+		d.sendError(conn, fmt.Sprintf("this pair request comes from an attn session environment, and attn refuses those; run %s from the program, outside attn", pairCommand(msg)))
 		return
 	}
 	name := strings.TrimSpace(msg.Name)
@@ -106,7 +179,13 @@ func (d *Daemon) handleSenderPair(call socketCall, msg *protocol.SenderPairMessa
 		return
 	}
 	pairing := &senderPairing{
-		request: protocol.SenderPairingRequest{ID: uuid.NewString(), Name: name, Code: fmt.Sprintf("%04d", code.Int64()), RequestedAt: d.clock.Wall().UTC().Format(time.RFC3339Nano)},
+		request: protocol.SenderPairingRequest{
+			ID:          uuid.NewString(),
+			Name:        name,
+			Kind:        protocol.Ptr(protocol.ClientKind(kind)),
+			Code:        fmt.Sprintf("%04d", code.Int64()),
+			RequestedAt: d.clock.Wall().UTC().Format(time.RFC3339Nano),
+		},
 		allowed: make(chan senderPairingDecision, 1),
 	}
 	d.home.senders.mu.Lock()
@@ -147,20 +226,26 @@ func (d *Daemon) handleSenderPair(call socketCall, msg *protocol.SenderPairMessa
 			return
 		}
 		token := rand.Text() + rand.Text()
-		sender := store.PairedSender{PairedSender: protocol.PairedSender{ID: uuid.NewString(), Name: name, CreatedAt: d.clock.Wall().UTC().Format(time.RFC3339)}, ProfileID: decision.profileID}
+		client := store.Client{
+			ID:        uuid.NewString(),
+			ProfileID: decision.profileID,
+			Name:      name,
+			Kind:      kind,
+			CreatedAt: d.clock.Wall().UTC().Format(time.RFC3339),
+		}
 		ps := d.profileStore(decision.profileID)
-		if err := ps.AddPairedSender(sender, senderTokenHash(token), busFact(FactSendersChanged, "")); err != nil {
+		if err := ps.AddClient(client, senderTokenHash(token), busFact(FactSendersChanged, "")); err != nil {
 			d.sendError(conn, err.Error())
 			return
 		}
 		committed = true
-		if err := encoder.Encode(protocol.Response{Ok: true, PairedSenderToken: &protocol.PairedSenderToken{Sender: sender.PairedSender, Token: token}}); err != nil {
-			if _, err := ps.RemovePairedSender(sender.ID, busFact(FactSendersChanged, "")); err != nil {
-				d.logf("senders: %q left the pairing before its token arrived, and removing it failed: %v", name, err)
+		if err := encoder.Encode(protocol.Response{Ok: true, PairedSenderToken: &protocol.PairedSenderToken{Sender: clientToPairedSender(client), Token: token}}); err != nil {
+			if _, err := ps.DeleteClient(client.ID, busFact(FactSendersChanged, "")); err != nil {
+				d.logf("senders: %q left the pairing before its token arrived, and deleting it failed: %v", name, err)
 			}
 			return
 		}
-		d.logf("senders: paired %q (%s) in profile %s", name, sender.ID, sender.ProfileID)
+		d.logf("senders: paired %s %q (%s) in profile %s", kind, name, client.ID, client.ProfileID)
 		d.checkModelCallSpare()
 	case <-closed:
 	case <-d.life.Done():
@@ -179,12 +264,16 @@ func (d *Daemon) decideSenderPairing(pairingID string, decision senderPairingDec
 		if err != nil {
 			return err
 		}
-		taken, err := d.profileStore(profile.ID).PairedSenderNameTaken(pairing.request.Name)
+		taken, err := d.profileStore(profile.ID).ClientNameTaken(pairing.request.Name)
 		if err != nil {
 			return err
 		}
 		if taken {
-			return fmt.Errorf("profile %q already has a sender named %q; remove it from Paired senders, then allow again", profile.Name, pairing.request.Name)
+			noun := "a sender"
+			if protocol.Deref(pairing.request.Kind) == protocol.ClientKindMcp {
+				noun = "an MCP client"
+			}
+			return fmt.Errorf("profile %q already has %s named %q; revoke it from Clients, then allow again", profile.Name, noun, pairing.request.Name)
 		}
 	}
 	d.home.senders.pending = nil
@@ -196,7 +285,12 @@ func (d *Daemon) handleSenderPairDecide(client *wsClient, msg *protocol.SenderPa
 	result := protocol.SenderPairDecideResultMessage{Event: protocol.EventSenderPairDecideResult, RequestID: msg.RequestID}
 	err := errors.New("only the authenticated attn app can allow or deny a sender")
 	if client.isTrustedAppClient() {
-		err = d.decideSenderPairing(msg.PairingID, senderPairingDecision{allow: msg.Allow, profileID: client.selectedProfile()})
+		activeProfile := client.selectedProfile()
+		if msg.Allow && msg.ExpectedProfileID != nil && *msg.ExpectedProfileID != "" && *msg.ExpectedProfileID != activeProfile {
+			err = fmt.Errorf("active profile changed from %s to %s; review the pairing request for the active profile and decide again", *msg.ExpectedProfileID, activeProfile)
+		} else {
+			err = d.decideSenderPairing(msg.PairingID, senderPairingDecision{allow: msg.Allow, profileID: activeProfile})
+		}
 	}
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
@@ -206,14 +300,31 @@ func (d *Daemon) handleSenderPairDecide(client *wsClient, msg *protocol.SenderPa
 	d.sendToClient(client, result)
 }
 
-func (d *Daemon) unpairSender(profile profiles.Profile, idOrName string) error {
+func (d *Daemon) unpairClient(profile profiles.Profile, idOrName, kind string, all bool) error {
 	fact := busFact(FactSendersChanged, "")
-	removed, err := d.profileStore(profile.ID).RemovePairedSender(strings.TrimSpace(idOrName), fact)
+	if all {
+		count, err := d.profileStore(profile.ID).RevokeAllClients(kind, fact)
+		if err != nil {
+			return err
+		}
+		d.logf("senders: revoked %d %s client(s) from profile %s", count, kindLabel(kind), profile.ID)
+		d.checkModelCallSpare()
+		d.announceCommitted()
+		return nil
+	}
+	removed, err := d.profileStore(profile.ID).RevokeClient(strings.TrimSpace(idOrName), kind, fact)
 	if err != nil {
 		return err
 	}
 	if !removed {
-		return fmt.Errorf("profile %q has no paired sender named or with id %q; attn send senders lists them", profile.Name, idOrName)
+		switch kind {
+		case string(protocol.ClientKindSender):
+			return fmt.Errorf("profile %q has no paired sender named or with id %q; attn send senders lists them", profile.Name, idOrName)
+		case string(protocol.ClientKindMcp):
+			return fmt.Errorf("profile %q has no MCP client named or with id %q", profile.Name, idOrName)
+		default:
+			return fmt.Errorf("profile %q has no client named or with id %q", profile.Name, idOrName)
+		}
 	}
 	d.logf("senders: unpaired %q from profile %s", idOrName, profile.ID)
 	d.checkModelCallSpare()
@@ -221,11 +332,35 @@ func (d *Daemon) unpairSender(profile profiles.Profile, idOrName string) error {
 	return nil
 }
 
+func kindLabel(kind string) string {
+	if kind == "" {
+		return "live"
+	}
+	return kind
+}
+
 func (d *Daemon) handleSenderUnpairWS(client *wsClient, msg *protocol.SenderUnpairMessage) {
 	result := protocol.SenderUnpairResultMessage{Event: protocol.EventSenderUnpairResult, RequestID: protocol.Deref(msg.RequestID)}
-	profile, err := d.resolveGardenProfile("", protocol.Deref(msg.ProfileID), client.selectedProfile())
-	if err == nil {
-		err = d.unpairSender(profile, msg.Sender)
+	err := errors.New("only the authenticated attn app can revoke a client")
+	if client.isTrustedAppClient() {
+		kind, kindErr := normalizeClientKind(msg.Kind, "")
+		err = kindErr
+		activeProfile := client.selectedProfile()
+		requestedProfile := strings.TrimSpace(protocol.Deref(msg.ProfileID))
+		all := protocol.Deref(msg.All)
+		if err == nil && all && requestedProfile == "" {
+			err = errors.New("revoking all clients requires profile_id")
+		}
+		if err == nil && requestedProfile != "" && requestedProfile != activeProfile {
+			err = fmt.Errorf("active profile changed from %s to %s; review the clients list for the active profile and try again", requestedProfile, activeProfile)
+		}
+		var profile profiles.Profile
+		if err == nil {
+			profile, err = d.store.LiveProfile(activeProfile)
+		}
+		if err == nil {
+			err = d.unpairClient(profile, msg.Sender, kind, all)
+		}
 	}
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
@@ -265,23 +400,35 @@ func (d *Daemon) profileLabel(id string) string {
 
 func (d *Daemon) handleSenderList(call socketCall, msg *protocol.SenderListMessage) {
 	conn, caller, callerProfile := call.conn, call.caller, call.profile
-	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), callerProfile)
-	var senders []protocol.PairedSender
+	kind, err := normalizeClientKind(msg.Kind, "")
+	var profile profiles.Profile
 	if err == nil {
-		senders, err = d.profileStore(profile.ID).PairedSenders()
+		profile, err = d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), callerProfile)
+	}
+	var clients []store.Client
+	if err == nil {
+		clients, err = d.profileStore(profile.ID).Clients(kind)
 	}
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
+	}
+	senders := make([]protocol.PairedSender, 0, len(clients))
+	for _, c := range clients {
+		senders = append(senders, clientToPairedSender(c))
 	}
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, PairedSenders: senders})
 }
 
 func (d *Daemon) handleSenderUnpair(call socketCall, msg *protocol.SenderUnpairMessage) {
 	conn, caller, callerProfile := call.conn, call.caller, call.profile
-	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), callerProfile)
+	kind, err := normalizeClientKind(msg.Kind, "")
+	var profile profiles.Profile
 	if err == nil {
-		err = d.unpairSender(profile, msg.Sender)
+		profile, err = d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), callerProfile)
+	}
+	if err == nil {
+		err = d.unpairClient(profile, msg.Sender, kind, protocol.Deref(msg.All))
 	}
 	if err != nil {
 		d.sendError(conn, err.Error())

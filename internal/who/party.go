@@ -11,6 +11,7 @@ const (
 	user
 	attn
 	supervisor
+	client
 )
 
 type ref struct {
@@ -26,6 +27,7 @@ func Member(k MemberKey) Party                { return Party{ref{member, k.Strin
 func User() Actor                             { return Actor{ref{kind: user}} }
 func Attn() Actor                             { return Actor{ref{kind: attn}} }
 func Supervisor() Actor                       { return Actor{ref{kind: supervisor}} }
+func Client(id string) Actor                  { return Actor{ref{client, id}} }
 func Session(id protocol.SessionID) Party     { return Party{ref{session, string(id)}} }
 func ToSession(id protocol.SessionID) Address { return Address{ref{session, string(id)}} }
 func ToTenderOf(seedID string) Address        { return Address{ref{tenderOf, seedID}} }
@@ -38,6 +40,13 @@ func (a Actor) Party() (Party, bool) {
 		return Party{a.actor}, true
 	}
 	return Party{}, false
+}
+
+func (a Actor) Client() (string, bool) {
+	if a.actor.kind == client {
+		return a.actor.id, true
+	}
+	return "", false
 }
 
 func (p Party) Session() (protocol.SessionID, bool) {

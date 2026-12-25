@@ -2319,22 +2319,61 @@
                 }
               },
               {
+                "name": "sender_kind",
+                "node": {
+                  "kind": "choose",
+                  "condition": {
+                    "field": {
+                      "name": "reply_to",
+                      "kind": "text",
+                      "description": "Reply target."
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "session.peer-sender-agent",
+                      "source": "content/session/peer-sender-agent.md"
+                    },
+                    {
+                      "kind": "text",
+                      "id": "session.peer-sender-client",
+                      "source": "content/session/peer-sender-client.md"
+                    }
+                  ]
+                }
+              },
+              {
                 "name": "reply",
                 "node": {
-                  "kind": "text",
-                  "id": "session.peer-reply",
-                  "source": "content/session/peer-reply.md",
-                  "bindings": [
-                    {
+                  "kind": "when",
+                  "condition": {
+                    "field": {
                       "name": "reply_to",
-                      "node": {
-                        "kind": "input",
-                        "field": {
+                      "kind": "text",
+                      "description": "Reply target."
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "session.peer-reply",
+                      "source": "content/session/peer-reply.md",
+                      "bindings": [
+                        {
                           "name": "reply_to",
-                          "kind": "text",
-                          "description": "Reply target."
+                          "node": {
+                            "kind": "input",
+                            "field": {
+                              "name": "reply_to",
+                              "kind": "text",
+                              "description": "Reply target."
+                            }
+                          }
                         }
-                      }
+                      ]
                     }
                   ]
                 }
@@ -2374,51 +2413,90 @@
                 }
               },
               {
-                "name": "reply",
+                "name": "sender_kind",
                 "node": {
                   "kind": "choose",
                   "condition": {
                     "field": {
-                      "name": "agent_tools",
-                      "kind": "flag",
-                      "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                      "name": "reply_to",
+                      "kind": "text",
+                      "description": "Reply target."
                     },
-                    "test": "enabled"
+                    "test": "present"
                   },
                   "children": [
                     {
                       "kind": "text",
-                      "id": "session.peer-reply-tools",
-                      "source": "content/session/peer-reply-tools.md",
-                      "bindings": [
-                        {
-                          "name": "reply_to",
-                          "node": {
-                            "kind": "input",
-                            "field": {
-                              "name": "reply_to",
-                              "kind": "text",
-                              "description": "Reply target."
-                            }
-                          }
-                        }
-                      ]
+                      "id": "session.peer-sender-agent",
+                      "source": "content/session/peer-sender-agent.md"
                     },
                     {
                       "kind": "text",
-                      "id": "session.peer-reply",
-                      "source": "content/session/peer-reply.md",
-                      "bindings": [
+                      "id": "session.peer-sender-client",
+                      "source": "content/session/peer-sender-client.md"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "reply",
+                "node": {
+                  "kind": "when",
+                  "condition": {
+                    "field": {
+                      "name": "reply_to",
+                      "kind": "text",
+                      "description": "Reply target."
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "choose",
+                      "condition": {
+                        "field": {
+                          "name": "agent_tools",
+                          "kind": "flag",
+                          "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                        },
+                        "test": "enabled"
+                      },
+                      "children": [
                         {
-                          "name": "reply_to",
-                          "node": {
-                            "kind": "input",
-                            "field": {
+                          "kind": "text",
+                          "id": "session.peer-reply-tools",
+                          "source": "content/session/peer-reply-tools.md",
+                          "bindings": [
+                            {
                               "name": "reply_to",
-                              "kind": "text",
-                              "description": "Reply target."
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "reply_to",
+                                  "kind": "text",
+                                  "description": "Reply target."
+                                }
+                              }
                             }
-                          }
+                          ]
+                        },
+                        {
+                          "kind": "text",
+                          "id": "session.peer-reply",
+                          "source": "content/session/peer-reply.md",
+                          "bindings": [
+                            {
+                              "name": "reply_to",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "reply_to",
+                                  "kind": "text",
+                                  "description": "Reply target."
+                                }
+                              }
+                            }
+                          ]
                         }
                       ]
                     }
@@ -2460,51 +2538,90 @@
                 }
               },
               {
-                "name": "reply",
+                "name": "sender_kind",
                 "node": {
                   "kind": "choose",
                   "condition": {
                     "field": {
-                      "name": "agent_tools",
-                      "kind": "flag",
-                      "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                      "name": "reply_to",
+                      "kind": "text",
+                      "description": "Reply target."
                     },
-                    "test": "enabled"
+                    "test": "present"
                   },
                   "children": [
                     {
                       "kind": "text",
-                      "id": "session.peer-reply-tools",
-                      "source": "content/session/peer-reply-tools.md",
-                      "bindings": [
-                        {
-                          "name": "reply_to",
-                          "node": {
-                            "kind": "input",
-                            "field": {
-                              "name": "reply_to",
-                              "kind": "text",
-                              "description": "Reply target."
-                            }
-                          }
-                        }
-                      ]
+                      "id": "session.peer-sender-agent",
+                      "source": "content/session/peer-sender-agent.md"
                     },
                     {
                       "kind": "text",
-                      "id": "session.peer-reply",
-                      "source": "content/session/peer-reply.md",
-                      "bindings": [
+                      "id": "session.peer-sender-client",
+                      "source": "content/session/peer-sender-client.md"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "reply",
+                "node": {
+                  "kind": "when",
+                  "condition": {
+                    "field": {
+                      "name": "reply_to",
+                      "kind": "text",
+                      "description": "Reply target."
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "choose",
+                      "condition": {
+                        "field": {
+                          "name": "agent_tools",
+                          "kind": "flag",
+                          "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                        },
+                        "test": "enabled"
+                      },
+                      "children": [
                         {
-                          "name": "reply_to",
-                          "node": {
-                            "kind": "input",
-                            "field": {
+                          "kind": "text",
+                          "id": "session.peer-reply-tools",
+                          "source": "content/session/peer-reply-tools.md",
+                          "bindings": [
+                            {
                               "name": "reply_to",
-                              "kind": "text",
-                              "description": "Reply target."
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "reply_to",
+                                  "kind": "text",
+                                  "description": "Reply target."
+                                }
+                              }
                             }
-                          }
+                          ]
+                        },
+                        {
+                          "kind": "text",
+                          "id": "session.peer-reply",
+                          "source": "content/session/peer-reply.md",
+                          "bindings": [
+                            {
+                              "name": "reply_to",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "reply_to",
+                                  "kind": "text",
+                                  "description": "Reply target."
+                                }
+                              }
+                            }
+                          ]
                         }
                       ]
                     }
@@ -9818,6 +9935,45 @@
             "source": "content/ask/answer.md",
             "bindings": [
               {
+                "name": "answerer",
+                "node": {
+                  "kind": "choose",
+                  "condition": {
+                    "field": {
+                      "name": "client",
+                      "kind": "text",
+                      "description": "Quoted name of the MCP client that answered for the user; absent when the user answered."
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "ask.answer-from-client",
+                      "source": "content/ask/answer-from-client.md",
+                      "bindings": [
+                        {
+                          "name": "client",
+                          "node": {
+                            "kind": "input",
+                            "field": {
+                              "name": "client",
+                              "kind": "text",
+                              "description": "Quoted name of the MCP client that answered for the user; absent when the user answered."
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "text",
+                      "id": "ask.answer-from-user",
+                      "source": "content/ask/answer-from-user.md"
+                    }
+                  ]
+                }
+              },
+              {
                 "name": "subject",
                 "node": {
                   "kind": "input",
@@ -10013,6 +10169,37 @@
           "body": {
             "kind": "compose",
             "children": [
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "client",
+                    "kind": "text",
+                    "description": "Quoted name of the MCP client that answered for the user; absent when the user answered."
+                  },
+                  "test": "present"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "ask.answer-bot-client",
+                    "source": "content/ask/answer-bot-client.md",
+                    "bindings": [
+                      {
+                        "name": "client",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "client",
+                            "kind": "text",
+                            "description": "Quoted name of the MCP client that answered for the user; absent when the user answered."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
               {
                 "kind": "when",
                 "condition": {
@@ -13207,5 +13394,5 @@
       ]
     }
   ],
-  "definitions_hash": "1185eec55b7f9ae80c879f09ea9d07c04b25742cc6003cad0b6335bb60d03ee0"
+  "definitions_hash": "7f10f7431564833e02e78739940da935b1fc44d78627b8d1132ca4f76640b4a9"
 }

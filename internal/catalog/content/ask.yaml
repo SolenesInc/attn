@@ -4,7 +4,7 @@
 # one list.
 groups:
   - name: ask
-    usage: "[list|show|amend|close]"
+    usage: "[list|show|amend|answer|close]"
     summary: "ask the user something they answer from attn"
     map:
       lead: "When you need a decision or an answer from the user, open an ask (`ask`), not text or a surface: it reaches app and phone, with pictures and GIFs."
@@ -107,6 +107,7 @@ commands:
     grant: own
     effect: read
     upfront: true
+    external: true
     doc: |
       Lists your open asks and those about seeds you tend, then, apart from yours, the open asks of the agents you oversee.
     result: AskListResult
@@ -118,6 +119,7 @@ commands:
     grant: own
     effect: read
     upfront: true
+    external: true
     doc: |
       Prints one ask you hold or oversee, or that another chat of your bot opened: who asked, its seed, its age and its text. An ask that closed in the last day shows what became of it.
     args:
@@ -140,15 +142,34 @@ commands:
     result: Ask
     receipt: [id, subject, seed_id, seed_slug]
 
+  - name: ask answer
+    summary: answer an open ask in your profile
+    runs: home
+    grant: own
+    effect: act
+    external: true
+    clients_only: true
+    doc: |
+      Answers an open ask in your profile. The answer goes to the ask's tender or session, and names you as the client that gave it. `answers` defaults to an empty list for note-only replies.
+    args:
+      - {name: ask, type: text, required: true, cli: pos, placeholder: "<id>", doc: "the ask's id"}
+      - {name: answers, type: ask_answers, cli: "--answers", doc: "answers to the ask's questions, as JSON (defaults to [])"}
+      - {name: note, type: text, cli: "-m", placeholder: '"<note>"', doc: "optional note to include with the answer"}
+      - {name: to_chief, type: bool, cli: "--to-chief", doc: "deliver the answer to the profile's Chief when the ask is stranded"}
+    result: AskAnswerCommandResult
+    errors:
+      - {code: ask_not_open, fix: "The ask was already answered or closed; list open asks with ask_list."}
+
   - name: ask close
     summary: withdraw an ask you no longer need answered
     runs: home
     grant: own
     effect: act
     upfront: true
+    external: true
     doc: |
-      Withdraws an ask you no longer need answered. To withdraw an ask of an agent you oversee, say why in `reason`: attn notes the reason on the ask's seed and tells the agent that asked, so it does not wait for an answer.
+      Withdraws an ask you no longer need answered. To withdraw an ask of an agent you oversee, say why in `reason`: attn notes the reason on the ask's seed and tells the agent that asked, so it does not wait for an answer. An external client says why for every ask.
     args:
       - {name: ask, type: text, required: true, cli: pos, placeholder: "<id>", doc: "the ask's id"}
-      - {name: reason, type: text, cli: "-m", placeholder: '"<why>"', doc: "why you withdraw an ask of an agent you oversee; required for those, and sent to the asker"}
+      - {name: reason, type: text, cli: "-m", placeholder: '"<why>"', doc: "why you withdraw an ask of an agent you oversee; required for those and from external clients, and sent to the asker"}
     result: AskCloseResult

@@ -2420,13 +2420,14 @@
      ]
     },
     {
-     "op": "AddPairedSender",
+     "op": "AddClient",
      "args": [
       {
-       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
-       "created_at": "2025-01-01T00:00:00Z",
-       "id": "p",
-       "name": "n"
+       "CreatedAt": "2025-01-01T00:00:00Z",
+       "ID": "p",
+       "Kind": "sender",
+       "Name": "n",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
       },
       "h"
      ],
@@ -2510,7 +2511,7 @@
     },
     {
      "file": "home",
-     "sql": "INSERT INTO paired_senders (id, profile_id, name, token_hash, created_at) VALUES ('a', 'profile-work', 'Ay', 'h-a', '2025-01-01T00:00:00Z')"
+     "sql": "INSERT INTO clients (id, profile_id, kind, name, token_hash, created_at) VALUES ('a', 'profile-work', 'sender', 'Ay', 'h-a', '2025-01-01T00:00:00Z')"
     },
     {
      "file": "home",
@@ -2740,10 +2741,11 @@
      }
     },
     {
-     "op": "RemovePairedSender",
+     "op": "RevokeClient",
      "args": [
       "profile-work",
       "a",
+      "sender",
       {
        "name": "outpost.changed",
        "payload": "{\"id\":\"box <1>\"}",
@@ -2755,10 +2757,11 @@
      }
     },
     {
-     "op": "RemovePairedSender",
+     "op": "RevokeClient",
      "args": [
       "profile-work",
       "nobody",
+      "sender",
       {
        "name": "outpost.changed",
        "payload": "{\"id\":\"box <1>\"}",
@@ -2768,15 +2771,20 @@
      "answer": false
     },
     {
-     "op": "PairedSenders",
+     "op": "Clients",
      "args": [
-      "profile-work"
+      "profile-work",
+      "sender"
      ],
      "answer": [
       {
        "created_at": "2025-01-01T00:00:00Z",
        "id": "a",
-       "name": "Ay"
+       "kind": "sender",
+       "last_used_at": "",
+       "name": "Ay",
+       "profile_id": "profile-work",
+       "revoked_at": ""
       }
      ]
     },
@@ -3332,20 +3340,22 @@
      "answer": false
     },
     {
-     "op": "PairedSenders",
+     "op": "Clients",
      "args": [
-      "profile-00000000-0000-0000-0000-000000000000"
+      "profile-00000000-0000-0000-0000-000000000000",
+      "sender"
      ],
      "answer": []
     },
     {
-     "op": "AddPairedSender",
+     "op": "AddClient",
      "args": [
       {
-       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
-       "created_at": "2025-01-02T00:00:00Z",
-       "id": "b",
-       "name": "Bee <1>"
+       "CreatedAt": "2025-01-02T00:00:00Z",
+       "ID": "b",
+       "Kind": "sender",
+       "Name": "Bee <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
       },
       "h-b",
       {
@@ -3356,13 +3366,14 @@
      "answer": null
     },
     {
-     "op": "AddPairedSender",
+     "op": "AddClient",
      "args": [
       {
-       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
-       "created_at": "2025-01-02T00:00:00Z",
-       "id": "a",
-       "name": "Ay"
+       "CreatedAt": "2025-01-02T00:00:00Z",
+       "ID": "a",
+       "Kind": "sender",
+       "Name": "Ay",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
       },
       "h-a",
       {
@@ -3373,13 +3384,14 @@
      "answer": null
     },
     {
-     "op": "AddPairedSender",
+     "op": "AddClient",
      "args": [
       {
-       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
-       "created_at": "2025-01-01T00:00:00Z",
-       "id": "c",
-       "name": "ay"
+       "CreatedAt": "2025-01-01T00:00:00Z",
+       "ID": "c",
+       "Kind": "sender",
+       "Name": "ay",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
       },
       "h-c",
       {
@@ -3392,13 +3404,14 @@
      }
     },
     {
-     "op": "AddPairedSender",
+     "op": "AddClient",
      "args": [
       {
-       "ProfileID": "profile-work",
-       "created_at": "2025-01-01T00:00:00Z",
-       "id": "c",
-       "name": "Ay"
+       "CreatedAt": "2025-01-01T00:00:00Z",
+       "ID": "c",
+       "Kind": "sender",
+       "Name": "Ay",
+       "ProfileID": "profile-work"
       },
       "h-c",
       {
@@ -3409,13 +3422,14 @@
      "answer": null
     },
     {
-     "op": "AddPairedSender",
+     "op": "AddClient",
      "args": [
       {
-       "ProfileID": "profile-work",
-       "created_at": "2025-01-01T00:00:00Z",
-       "id": "d",
-       "name": "Dee \"q\""
+       "CreatedAt": "2025-01-01T00:00:00Z",
+       "ID": "d",
+       "Kind": "sender",
+       "Name": "Dee \"q\"",
+       "ProfileID": "profile-work"
       },
       "h-a",
       {
@@ -3424,17 +3438,18 @@
       }
      ],
      "answer": {
-      "error": "UNIQUE constraint failed: paired_senders.token_hash"
+      "error": "UNIQUE constraint failed: clients.token_hash"
      }
     },
     {
-     "op": "AddPairedSender",
+     "op": "AddClient",
      "args": [
       {
-       "ProfileID": "profile-work",
-       "created_at": "2025-01-01T00:00:00Z",
-       "id": "a",
-       "name": "Other"
+       "CreatedAt": "2025-01-01T00:00:00Z",
+       "ID": "a",
+       "Kind": "sender",
+       "Name": "Other",
+       "ProfileID": "profile-work"
       },
       "h-z",
       {
@@ -3443,17 +3458,18 @@
       }
      ],
      "answer": {
-      "error": "UNIQUE constraint failed: paired_senders.id"
+      "error": "UNIQUE constraint failed: clients.id"
      }
     },
     {
-     "op": "AddPairedSender",
+     "op": "AddClient",
      "args": [
       {
-       "ProfileID": "profile-00000000-0000-0000-0000-000000000000",
-       "created_at": "2025-01-01T00:00:00Z",
-       "id": "e",
-       "name": "Bee <1>"
+       "CreatedAt": "2025-01-01T00:00:00Z",
+       "ID": "e",
+       "Kind": "sender",
+       "Name": "Bee <1>",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
       },
       "h-e"
      ],
@@ -3467,45 +3483,60 @@
      "answer": true
     },
     {
-     "op": "PairedSenders",
+     "op": "Clients",
      "args": [
-      "profile-00000000-0000-0000-0000-000000000000"
+      "profile-00000000-0000-0000-0000-000000000000",
+      "sender"
      ],
      "answer": [
       {
        "created_at": "2025-01-02T00:00:00Z",
        "id": "a",
-       "name": "Ay"
+       "kind": "sender",
+       "last_used_at": "",
+       "name": "Ay",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "revoked_at": ""
       },
       {
        "created_at": "2025-01-02T00:00:00Z",
        "id": "b",
-       "name": "Bee <1>"
+       "kind": "sender",
+       "last_used_at": "",
+       "name": "Bee <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "revoked_at": ""
       }
      ]
     },
     {
-     "op": "PairedSenders",
+     "op": "Clients",
      "args": [
-      "profile-work"
+      "profile-work",
+      "sender"
      ],
      "answer": [
       {
        "created_at": "2025-01-01T00:00:00Z",
        "id": "c",
-       "name": "Ay"
+       "kind": "sender",
+       "last_used_at": "",
+       "name": "Ay",
+       "profile_id": "profile-work",
+       "revoked_at": ""
       }
      ]
     },
     {
-     "op": "PairedSenders",
+     "op": "Clients",
      "args": [
-      "nobody"
+      "nobody",
+      "sender"
      ],
      "answer": []
     },
     {
-     "op": "PairedSenderNameTaken",
+     "op": "ClientNameTaken",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "AY"
@@ -3513,7 +3544,7 @@
      "answer": true
     },
     {
-     "op": "PairedSenderNameTaken",
+     "op": "ClientNameTaken",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "nobody"
@@ -3521,7 +3552,7 @@
      "answer": false
     },
     {
-     "op": "PairedSenderNameTaken",
+     "op": "ClientNameTaken",
      "args": [
       "nobody",
       "Ay"
@@ -3565,43 +3596,56 @@
      "answer": null
     },
     {
-     "op": "PairedSenders",
+     "op": "Clients",
      "args": [
-      "profile-00000000-0000-0000-0000-000000000000"
+      "profile-00000000-0000-0000-0000-000000000000",
+      "sender"
      ],
      "answer": [
       {
        "created_at": "2025-01-02T00:00:00Z",
        "id": "a",
+       "kind": "sender",
        "last_used_at": "2025-02-01T10:11:12Z",
-       "name": "Ay"
+       "name": "Ay",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "revoked_at": ""
       },
       {
        "created_at": "2025-01-02T00:00:00Z",
        "id": "b",
-       "name": "Bee <1>"
+       "kind": "sender",
+       "last_used_at": "",
+       "name": "Bee <1>",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "revoked_at": ""
       }
      ]
     },
     {
-     "op": "PairedSenders",
+     "op": "Clients",
      "args": [
-      "profile-work"
+      "profile-work",
+      "sender"
      ],
      "answer": [
       {
        "created_at": "2025-01-01T00:00:00Z",
        "id": "c",
+       "kind": "sender",
        "last_used_at": "0001-01-01T00:00:00Z",
-       "name": "Ay"
+       "name": "Ay",
+       "profile_id": "profile-work",
+       "revoked_at": ""
       }
      ]
     },
     {
-     "op": "RemovePairedSender",
+     "op": "RevokeClient",
      "args": [
       "profile-work",
       "a",
+      "sender",
       {
        "name": "senders.changed",
        "subject": ""
@@ -3610,10 +3654,11 @@
      "answer": false
     },
     {
-     "op": "RemovePairedSender",
+     "op": "RevokeClient",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "bee <1>",
+      "sender",
       {
        "name": "senders.changed",
        "subject": ""
@@ -3622,10 +3667,11 @@
      "answer": true
     },
     {
-     "op": "RemovePairedSender",
+     "op": "RevokeClient",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "a",
+      "sender",
       {
        "name": "senders.changed",
        "subject": ""
@@ -3634,10 +3680,11 @@
      "answer": true
     },
     {
-     "op": "RemovePairedSender",
+     "op": "RevokeClient",
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "a",
+      "sender",
       {
        "name": "senders.changed",
        "subject": ""
@@ -3646,17 +3693,19 @@
      "answer": false
     },
     {
-     "op": "RemovePairedSender",
+     "op": "RevokeClient",
      "args": [
       "profile-work",
-      "Ay"
+      "Ay",
+      "sender"
      ],
      "answer": true
     },
     {
-     "op": "PairedSenders",
+     "op": "Clients",
      "args": [
-      "profile-00000000-0000-0000-0000-000000000000"
+      "profile-00000000-0000-0000-0000-000000000000",
+      "sender"
      ],
      "answer": []
     },
@@ -3752,6 +3801,38 @@
       "subject": ""
      }
     ],
+    "home.clients": [
+     {
+      "created_at": "2025-01-01T00:00:00Z",
+      "id": "c",
+      "kind": "sender",
+      "last_used_at": "0001-01-01T00:00:00Z",
+      "name": "Ay",
+      "profile_id": "profile-work",
+      "revoked_at": "nowTZ",
+      "token_hash": null
+     },
+     {
+      "created_at": "2025-01-02T00:00:00Z",
+      "id": "a",
+      "kind": "sender",
+      "last_used_at": "2025-02-01T10:11:12Z",
+      "name": "Ay",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revoked_at": "nowTZ",
+      "token_hash": null
+     },
+     {
+      "created_at": "2025-01-02T00:00:00Z",
+      "id": "b",
+      "kind": "sender",
+      "last_used_at": "",
+      "name": "Bee <1>",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revoked_at": "nowTZ",
+      "token_hash": null
+     }
+    ],
     "home.sqlite_sequence": [
      {
       "name": "automation_definitions",
@@ -3760,6 +3841,656 @@
      {
       "name": "bus_events",
       "seq": 5
+     },
+     {
+      "name": "outpost_outbox",
+      "seq": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "clients of two kinds",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "AddClient",
+     "args": [
+      {
+       "CreatedAt": "2025-01-01T00:00:00Z",
+       "ID": "s",
+       "Kind": "sender",
+       "Name": "Send",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
+      },
+      "h-s",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddClient",
+     "args": [
+      {
+       "CreatedAt": "2025-01-02T00:00:00Z",
+       "ID": "m",
+       "Kind": "mcp",
+       "Name": "Dots",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
+      },
+      "h-m",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "AddClient",
+     "args": [
+      {
+       "CreatedAt": "2025-01-02T00:00:00Z",
+       "ID": "n",
+       "Kind": "mcp",
+       "Name": "send",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
+      },
+      "h-n",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": {
+      "error": "a paired sender already has this name: \"send\""
+     }
+    },
+    {
+     "op": "AddClient",
+     "args": [
+      {
+       "CreatedAt": "2025-01-02T00:00:00Z",
+       "ID": "o",
+       "Kind": "mcp",
+       "Name": "Dots",
+       "ProfileID": "profile-work"
+      },
+      "h-o",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "Clients",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      ""
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:00Z",
+       "id": "s",
+       "kind": "sender",
+       "last_used_at": "",
+       "name": "Send",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "revoked_at": ""
+      },
+      {
+       "created_at": "2025-01-02T00:00:00Z",
+       "id": "m",
+       "kind": "mcp",
+       "last_used_at": "",
+       "name": "Dots",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "revoked_at": ""
+      }
+     ]
+    },
+    {
+     "op": "Clients",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "mcp"
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-02T00:00:00Z",
+       "id": "m",
+       "kind": "mcp",
+       "last_used_at": "",
+       "name": "Dots",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "revoked_at": ""
+      }
+     ]
+    },
+    {
+     "op": "Clients",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "sender"
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:00Z",
+       "id": "s",
+       "kind": "sender",
+       "last_used_at": "",
+       "name": "Send",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "revoked_at": ""
+      }
+     ]
+    },
+    {
+     "op": "HasPairedSenders",
+     "args": [],
+     "answer": true
+    },
+    {
+     "op": "UsePairedSender",
+     "args": [
+      "h-m",
+      "2025-02-01T00:00:00Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "UseClient",
+     "args": [
+      "h-s",
+      "mcp",
+      "2025-02-01T00:00:00Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "UseClient",
+     "args": [
+      "h-m",
+      "mcp",
+      "2025-02-01T00:00:00Z"
+     ],
+     "answer": {
+      "created_at": "2025-01-02T00:00:00Z",
+      "id": "m",
+      "kind": "mcp",
+      "last_used_at": "2025-02-01T00:00:00Z",
+      "name": "Dots",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revoked_at": ""
+     }
+    },
+    {
+     "op": "UseClient",
+     "args": [
+      "h-m",
+      "mcp",
+      "2025-02-01T00:00:59Z"
+     ],
+     "answer": {
+      "created_at": "2025-01-02T00:00:00Z",
+      "id": "m",
+      "kind": "mcp",
+      "last_used_at": "2025-02-01T00:00:00Z",
+      "name": "Dots",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revoked_at": ""
+     }
+    },
+    {
+     "op": "UseClient",
+     "args": [
+      "h-m",
+      "mcp",
+      "2025-02-01T00:01:00Z"
+     ],
+     "answer": {
+      "created_at": "2025-01-02T00:00:00Z",
+      "id": "m",
+      "kind": "mcp",
+      "last_used_at": "2025-02-01T00:01:00Z",
+      "name": "Dots",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revoked_at": ""
+     }
+    },
+    {
+     "op": "UseClient",
+     "args": [
+      "h-none",
+      "mcp",
+      "2025-02-01T00:00:00Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "ClientTokenLive",
+     "args": [
+      "h-m",
+      "mcp"
+     ],
+     "answer": true
+    },
+    {
+     "op": "ClientTokenLive",
+     "args": [
+      "h-m",
+      "sender"
+     ],
+     "answer": false
+    },
+    {
+     "op": "ClientName",
+     "args": [
+      "m"
+     ],
+     "answer": [
+      "Dots",
+      true
+     ]
+    },
+    {
+     "op": "ClientName",
+     "args": [
+      "nobody"
+     ],
+     "answer": [
+      "",
+      false
+     ]
+    },
+    {
+     "op": "RevokeClient",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "m",
+      "sender",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "RevokeClient",
+     "args": [
+      "profile-work",
+      "m",
+      "mcp",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "RevokeClient",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "dots",
+      "mcp",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "RevokeClient",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "m",
+      "",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "ClientTokenLive",
+     "args": [
+      "h-m",
+      "mcp"
+     ],
+     "answer": false
+    },
+    {
+     "op": "UseClient",
+     "args": [
+      "h-m",
+      "mcp",
+      "2025-02-02T00:00:00Z"
+     ],
+     "answer": null
+    },
+    {
+     "op": "ClientName",
+     "args": [
+      "m"
+     ],
+     "answer": [
+      "Dots",
+      true
+     ]
+    },
+    {
+     "op": "ClientNameTaken",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "Dots"
+     ],
+     "answer": false
+    },
+    {
+     "op": "AddClient",
+     "args": [
+      {
+       "CreatedAt": "2025-01-03T00:00:00Z",
+       "ID": "p",
+       "Kind": "mcp",
+       "Name": "Dots",
+       "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
+      },
+      "h-m",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": null
+    },
+    {
+     "op": "RevokeAllClients",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "mcp",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": 1
+    },
+    {
+     "op": "RevokeAllClients",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "mcp",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": 0
+    },
+    {
+     "op": "Clients",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      ""
+     ],
+     "answer": [
+      {
+       "created_at": "2025-01-01T00:00:00Z",
+       "id": "s",
+       "kind": "sender",
+       "last_used_at": "",
+       "name": "Send",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "revoked_at": ""
+      }
+     ]
+    },
+    {
+     "op": "RevokeAllClients",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": 1
+    },
+    {
+     "op": "DeleteClient",
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "o",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": false
+    },
+    {
+     "op": "DeleteClient",
+     "args": [
+      "profile-work",
+      "o",
+      {
+       "name": "senders.changed",
+       "subject": ""
+      }
+     ],
+     "answer": true
+    },
+    {
+     "op": "ClientName",
+     "args": [
+      "o"
+     ],
+     "answer": [
+      "",
+      false
+     ]
+    },
+    {
+     "op": "HasPairedSenders",
+     "args": [],
+     "answer": false
+    },
+    {
+     "op": "Rows",
+     "args": [
+      "home.bus_events"
+     ],
+     "answer": [
+      {
+       "created_at": "nowTZ",
+       "name": "senders.changed",
+       "payload": "",
+       "seq": 1,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "senders.changed",
+       "payload": "",
+       "seq": 2,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "senders.changed",
+       "payload": "",
+       "seq": 3,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "senders.changed",
+       "payload": "",
+       "seq": 4,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "senders.changed",
+       "payload": "",
+       "seq": 5,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "senders.changed",
+       "payload": "",
+       "seq": 6,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "senders.changed",
+       "payload": "",
+       "seq": 7,
+       "source": "",
+       "subject": ""
+      },
+      {
+       "created_at": "nowTZ",
+       "name": "senders.changed",
+       "payload": "",
+       "seq": 8,
+       "source": "",
+       "subject": ""
+      }
+     ]
+    }
+   ],
+   "rows": {
+    "home.bus_events": [
+     {
+      "created_at": "nowTZ",
+      "name": "senders.changed",
+      "payload": "",
+      "seq": 1,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "senders.changed",
+      "payload": "",
+      "seq": 2,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "senders.changed",
+      "payload": "",
+      "seq": 3,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "senders.changed",
+      "payload": "",
+      "seq": 4,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "senders.changed",
+      "payload": "",
+      "seq": 5,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "senders.changed",
+      "payload": "",
+      "seq": 6,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "senders.changed",
+      "payload": "",
+      "seq": 7,
+      "source": "",
+      "subject": ""
+     },
+     {
+      "created_at": "nowTZ",
+      "name": "senders.changed",
+      "payload": "",
+      "seq": 8,
+      "source": "",
+      "subject": ""
+     }
+    ],
+    "home.clients": [
+     {
+      "created_at": "2025-01-01T00:00:00Z",
+      "id": "s",
+      "kind": "sender",
+      "last_used_at": "",
+      "name": "Send",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revoked_at": "nowTZ",
+      "token_hash": null
+     },
+     {
+      "created_at": "2025-01-02T00:00:00Z",
+      "id": "m",
+      "kind": "mcp",
+      "last_used_at": "2025-02-01T00:01:00Z",
+      "name": "Dots",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revoked_at": "nowTZ",
+      "token_hash": null
+     },
+     {
+      "created_at": "2025-01-03T00:00:00Z",
+      "id": "p",
+      "kind": "mcp",
+      "last_used_at": "",
+      "name": "Dots",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revoked_at": "nowTZ",
+      "token_hash": null
+     }
+    ],
+    "home.sqlite_sequence": [
+     {
+      "name": "automation_definitions",
+      "seq": 0
+     },
+     {
+      "name": "bus_events",
+      "seq": 8
      },
      {
       "name": "outpost_outbox",

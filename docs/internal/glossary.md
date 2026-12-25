@@ -291,10 +291,12 @@ quick capture           a quick message (with optional attachments) the user
                         sends from outside attn: to chief or crew with a global
                         shortcut, or to any session through a paired sender;
                         like macOS Quick Note
-paired sender           a program the user allowed in the app to send quick
-                        captures as them with attn send, to the sessions of
-                        the profile it was allowed in, and to make model
-                        calls; like an OAuth client
+client                  an external program the user paired with one profile in
+│                       the app; like an OAuth client
+├─ paired sender        a client allowed to send quick captures as the user
+│                       with attn send and to make model calls
+└─ MCP client           a client allowed to read and drive the profile's
+                        sessions and garden over attn's external MCP endpoint
 model call              one request attn sends to a model outside any agent
                         session, for a task: one of attn's own, or a paired
                         sender's; like an API request. Each has a task, a

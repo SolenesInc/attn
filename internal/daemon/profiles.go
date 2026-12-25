@@ -1160,7 +1160,7 @@ func clientProfileSnapshots() []clientProfileSnapshot {
 		{
 			name: "senders",
 			send: func(d *Daemon, client *wsClient, profileID string) {
-				d.sendToClient(client, d.sendersSnapshot(profileID))
+				d.sendToClient(client, d.sendersSnapshot(profileID, client.relayedFrom() != ""))
 			},
 		},
 		{

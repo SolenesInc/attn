@@ -52,7 +52,7 @@ func (d *Daemon) resolveAgentPeekTarget(asker crewAsker, target string) (*protoc
 	}
 	profileID, err := d.crewAskerProfile(asker)
 	if err != nil {
-		if session, resolveErr := d.resolveLiveSession(target, ""); !errors.Is(resolveErr, errSessionNotFound) {
+		if session, resolveErr := d.resolveLiveSession(target, asker.profileID); !errors.Is(resolveErr, errSessionNotFound) {
 			return session, resolveErr
 		}
 		namesMember, crewErr := d.namesMemberOfALiveProfile(target)
@@ -79,7 +79,7 @@ func (d *Daemon) resolveAgentPeekTarget(asker crewAsker, target string) (*protoc
 		}
 		return nil, errCrewMemberAsleep
 	}
-	session, err := d.resolveLiveSession(target, "")
+	session, err := d.resolveLiveSession(target, profileID)
 	if errors.Is(err, errSessionNotFound) {
 		return d.liveSessionNamed(target, profileID)
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
+	"github.com/victorarias/attn/internal/who"
 )
 
 // homeGatewayImageChunkBytes keeps a chunk's base64 (54,616 bytes) and its fields inside one Home Gateway message.
@@ -219,7 +220,7 @@ func (d *Daemon) homeGatewayAnswerAsk(conn *homeGatewayConn, command homegateway
 		seen[i] = protocol.AskAnswerArtifact{ArtifactID: artifact.ArtifactID, Version: artifact.Version}
 	}
 	result := homegateway.HomeGatewayAskAnswerResult{Event: "ask_answer_result", RequestID: command.RequestID, AskID: command.AskID}
-	err := d.answerAsk(&protocol.AskAnswerMessage{AskID: command.AskID, Answers: answers, Note: command.Note, ToChief: command.ToChief, ArtifactsSeen: seen}, conn.phone.ProfileID)
+	err := d.answerAsk(&protocol.AskAnswerMessage{AskID: command.AskID, Answers: answers, Note: command.Note, ToChief: command.ToChief, ArtifactsSeen: seen}, conn.phone.ProfileID, who.User())
 	if err != nil {
 		d.logf("asks: answer to %s from the phone refused: %v", command.AskID, err)
 		result.Error = protocol.Ptr(err.Error())

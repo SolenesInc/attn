@@ -92,6 +92,25 @@ func TestWhoCodecMatchesItsTextSpecification(t *testing.T) {
 				t.Fatalf("address accepted %q", text)
 			}
 		}
+		for _, text := range []string{"client:" + id} {
+			a, err := who.ParseActor(text)
+			if err != nil {
+				t.Fatal(err)
+			}
+			roundTrip(t, a, who.ParseActor)
+			if gotID, ok := a.Client(); !ok || gotID != id || a != who.Client(id) {
+				t.Fatalf("client accessor %q = %q, %v", text, gotID, ok)
+			}
+			if p, ok := a.Party(); ok || !p.IsZero() {
+				t.Fatalf("%s narrowed to party %v, %v", text, p, ok)
+			}
+			if _, err := who.ParseParty(text); err == nil {
+				t.Fatalf("party accepted %q", text)
+			}
+			if _, err := who.ParseAddress(text); err == nil {
+				t.Fatalf("address accepted %q", text)
+			}
+		}
 		for _, text := range []string{"seed:" + id} {
 			a, err := who.ParseAddress(text)
 			if err != nil {
@@ -122,7 +141,7 @@ func TestNobodyCannotEncode(t *testing.T) {
 	for _, x := range []interface {
 		encoding.TextMarshaler
 		driver.Valuer
-	}{who.Party{}, who.Actor{}, who.Address{}, who.Member(who.MemberKey{})} {
+	}{who.Party{}, who.Actor{}, who.Address{}, who.Member(who.MemberKey{}), who.Client("")} {
 		if _, err := x.MarshalText(); !errors.Is(err, who.ErrNobody) {
 			t.Fatalf("%T encoded: %v", x, err)
 		}
@@ -133,7 +152,7 @@ func TestNobodyCannotEncode(t *testing.T) {
 			t.Fatalf("%T JSON encoded: %v", x, err)
 		}
 	}
-	for _, text := range []string{"", "session:", "member:", "seed:", "chief:", "session:has space", "chief:\t", "member:UPPER", "session:has\nnewline"} {
+	for _, text := range []string{"", "session:", "member:", "seed:", "client:", "chief:", "session:has space", "client:has space", "chief:\t", "member:UPPER", "session:has\nnewline"} {
 		if _, err := who.ParseParty(text); err == nil {
 			t.Fatalf("party accepted %q", text)
 		}

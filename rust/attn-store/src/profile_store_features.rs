@@ -6,8 +6,8 @@ use attn_foundation::who::{Address, Party};
 use attn_garden::inbox::Item;
 use attn_garden::profiles::Code;
 use attn_protocol::{
-    ApprovalRule, AskReply, AttachmentOwner, ModelCall, NoticeRunCost,
-    PairedSender as ListedSender, QuickCaptureRecord, QuickCaptureSendMessage, TaskCost,
+    ApprovalRule, AskReply, AttachmentOwner, ModelCall, NoticeRunCost, QuickCaptureRecord,
+    QuickCaptureSendMessage, TaskCost,
 };
 use attn_rt::bus::Event;
 use attn_rt::docstore::Written;
@@ -22,6 +22,7 @@ use crate::automations::{
     AutomationDefinition, AutomationProvenanceRecord, AutomationRun, AutomationRunWithOccurrenceKey,
 };
 use crate::bots::{BotChange, BotSaved};
+use crate::clients::Client;
 use crate::command_usage::CommandUsage;
 use crate::crew_members::CrewIdentity;
 use crate::delegation_operations::DelegationOperationRecord;
@@ -30,7 +31,6 @@ use crate::launch_desktops::LaunchDesktopSetting;
 use crate::model_calls::ModelCallFilter;
 use crate::module_command_runs::ModuleCommandRun;
 use crate::notifications::NotificationRecord;
-use crate::paired_senders::PairedSender;
 use crate::phone_pairings::PhonePairing;
 use crate::phone_push_bells::PhonePushBell;
 use crate::profile_store::{ProfileStore, another_profiles};
@@ -414,35 +414,47 @@ impl ProfileStore {
             .await
     }
 
-    pub async fn paired_senders(&self) -> Result<Vec<ListedSender>> {
-        self.store.paired_senders(self.required()?).await
+    pub async fn clients(&self, kind: &str) -> Result<Vec<Client>> {
+        self.store.clients(self.required()?, kind).await
     }
 
-    pub async fn add_paired_sender(
+    pub async fn add_client(
         &self,
-        sender: PairedSender,
+        client: Client,
         token_hash: &str,
         facts: Vec<Event>,
     ) -> Result<()> {
-        let sender = PairedSender {
+        let client = Client {
             profile_id: self.required()?.into(),
-            ..sender
+            ..client
         };
+        self.store.add_client(client, token_hash, facts).await
+    }
+
+    pub async fn client_name_taken(&self, name: &str) -> Result<bool> {
+        self.store.client_name_taken(self.required()?, name).await
+    }
+
+    pub async fn revoke_client(
+        &self,
+        id_or_name: &str,
+        kind: &str,
+        facts: Vec<Event>,
+    ) -> Result<bool> {
+        let profile = self.required()?;
         self.store
-            .add_paired_sender(sender, token_hash, facts)
+            .revoke_client(profile, id_or_name, kind, facts)
             .await
     }
 
-    pub async fn paired_sender_name_taken(&self, name: &str) -> Result<bool> {
-        let profile = self.required()?;
-        self.store.paired_sender_name_taken(profile, name).await
+    pub async fn revoke_all_clients(&self, kind: &str, facts: Vec<Event>) -> Result<usize> {
+        self.store
+            .revoke_all_clients(self.required()?, kind, facts)
+            .await
     }
 
-    pub async fn remove_paired_sender(&self, id_or_name: &str, facts: Vec<Event>) -> Result<bool> {
-        let profile = self.required()?;
-        self.store
-            .remove_paired_sender(profile, id_or_name, facts)
-            .await
+    pub async fn delete_client(&self, id: &str, facts: Vec<Event>) -> Result<bool> {
+        self.store.delete_client(self.required()?, id, facts).await
     }
 }
 

@@ -67,3 +67,8 @@ server:
       }
 
       The commands agents call most that act, with ? on an optional argument, are below; attn_record lists those that read or record. Call these without reading about them first: a refusal about arguments names them all. Read any other command's rules with `skill({command: "seed_park"})`, or a family's signatures with `skill({command: "crew"})`, before you first call it.
+  read:
+    title: Read from attn (external MCP)
+    script: the script, in JavaScript
+    text: |
+      Runs a read-only JavaScript script of attn commands allowed for external clients within the client's bound profile. Every command that changes state is refused here; call attn_do for writes. Use `search("...")` to discover allowed commands, or `skill({command: "..."})` to read a command's rules.

@@ -531,6 +531,8 @@ func (d *Daemon) wakeSeedWaitNowAs(seedID string, setter who.Actor) (*protocol.S
 	by := ""
 	if _, isParty := setter.Party(); isParty {
 		by = d.actorView(setter).Name
+	} else if _, isClient := setter.Client(); isClient {
+		by = d.actorView(setter).Name
 	}
 	d.unblockTenderResume(seed.ID)
 	posted, err := d.postWaitWake(seed.ID, wait.SetAt, seedWaitWakeNowItem(seed, wait.Wait, by), true, "")

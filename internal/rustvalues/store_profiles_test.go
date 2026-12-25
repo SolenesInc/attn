@@ -99,7 +99,7 @@ func everythingOf() []storeplay.Seed {
 		`INSERT INTO module_command_runs (profile_id, run_id, module, command, program, caller, started_at) VALUES ('profile-$p', 'r', '', '', '', '', '')`,
 		`INSERT INTO notice_runs (id, profile_id, ended_at, session_id) VALUES ($n, 'profile-$p', '', '')`,
 		`INSERT INTO notifications (id, kind, created_at, profile_id) VALUES ('$p', 'k', '', 'profile-$p')`,
-		`INSERT INTO paired_senders (id, profile_id, name, token_hash, created_at) VALUES ('$p', 'profile-$p', 'S', '$p', '')`,
+		`INSERT INTO clients (id, profile_id, kind, name, token_hash, created_at) VALUES ('$p', 'profile-$p', 'sender', 'S', '$p', '')`,
 		`INSERT INTO phone_pairings (device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at) VALUES ('$p', 'profile-$p', x'01', x'02', 'P', '', '')`,
 		`INSERT INTO phone_push_bells (profile_id, device_id, session_id, level) VALUES ('profile-$p', 'd', 's', 'all')`,
 		`INSERT INTO profile_settings VALUES ('profile-$p', 'k', 'v')`,

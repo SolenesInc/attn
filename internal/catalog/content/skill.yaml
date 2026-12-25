@@ -12,6 +12,7 @@ commands:
     tool: true
     anyone: true
     runs_without_daemon: true
+    external: true
     doc: |
       Prints the map of what attn can do. `reference` prints one capability's rules instead, such as garden or delegation; read a capability's rules before you first use it. `list` prints the names of the bundled references, one per line.{skill_command} The text matches the running release.
     args:

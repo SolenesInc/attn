@@ -60,10 +60,13 @@ func (d *Daemon) startCauseLine(delivery store.InboxDelivery, tools bool) string
 	return ""
 }
 
-func (d *Daemon) peerSenderName(sender who.Party) string {
-	if key, member := sender.Member(); member {
-		return d.crewMemberName(key.String())
+func (d *Daemon) peerSenderName(sender who.Actor) string {
+	if party, ok := sender.Party(); ok {
+		if key, member := party.Member(); member {
+			return d.crewMemberName(key.String())
+		}
+		id, _ := party.Session()
+		return d.launchRequester(id, "another agent")
 	}
-	id, _ := sender.Session()
-	return d.launchRequester(id, "another agent")
+	return d.actorName(sender)
 }

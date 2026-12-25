@@ -233,6 +233,15 @@ func (d *Daemon) admitDelegationCheckout(subject protocol.SessionID, host, direc
 	return start, occupants, nil
 }
 
+func (d *Daemon) occupantsAsSeenIn(profileID string, occupants []string) string {
+	ps := d.profileStore(profileID)
+	seen := slices.DeleteFunc(slices.Clone(occupants), func(id string) bool { return !ps.OwnsSession(protocol.SessionID(id)) })
+	if len(seen) == 0 {
+		return "an active Attn session of another profile"
+	}
+	return "active Attn session " + strings.Join(seen, ", ")
+}
+
 func (d *Daemon) createDelegationWorktree(protection foregroundCleanupProtection, msg *resolvedDelegationLaunch, operationID, ownedPath, ownedToken string) (string, bool, error) {
 	request := msg.Worktree
 	expectedPath := msg.Inspection.WorktreePath
@@ -529,7 +538,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	inspection := start.Inspection()
 	directory = inspection.Cwd
 	if len(occupants) > 0 && !protocol.Deref(msg.AllowWorktreeReuse) {
-		return nil, fmt.Errorf("checkout %s is used by active Attn session %s; pass --allow-worktree-reuse only when sharing it is intentional", inspection.RepoRoot, strings.Join(occupants, ", "))
+		return nil, fmt.Errorf("checkout %s is used by %s; pass --allow-worktree-reuse only when sharing it is intentional", inspection.RepoRoot, d.occupantsAsSeenIn(protocol.Deref(msg.ProfileID), occupants))
 	}
 
 	if name == "" {

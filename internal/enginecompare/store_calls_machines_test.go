@@ -19,6 +19,8 @@ func (p picker) sender() string { return p.one("sender-a", "sender-b", "sender-c
 
 func (p picker) senderName() string { return p.one("Bee", "bee", "Ay <1>", "") }
 
+func (p picker) clientKind() string { return p.one("", "sender", "mcp") }
+
 func (p picker) token() string { return p.one("hash-a", "hash-b", "hash-c") }
 
 func (p picker) secretKey() string {
@@ -61,16 +63,21 @@ func init() {
 		"ClearOutpostPins":            func(p picker) []any { return append([]any{p.outpost()}, p.facts()...) },
 		"DeleteOutpost":               func(p picker) []any { return append([]any{p.outpost()}, p.facts()...) },
 
-		"PairedSenders": func(p picker) []any { return []any{p.profile()} },
-		"AddPairedSender": func(p picker) []any {
-			sender := map[string]any{"id": p.sender(), "name": p.senderName(), "created_at": p.one("2025-01-01T00:00:00Z", "2025-01-02T00:00:00Z"), "ProfileID": p.profile()}
-			return append([]any{sender, p.token()}, p.facts()...)
+		"Clients": func(p picker) []any { return []any{p.profile(), p.clientKind()} },
+		"AddClient": func(p picker) []any {
+			client := map[string]any{"ID": p.sender(), "Name": p.senderName(), "Kind": p.one("sender", "mcp"), "CreatedAt": p.one("2025-01-01T00:00:00Z", "2025-01-02T00:00:00Z"), "ProfileID": p.profile()}
+			return append([]any{client, p.token()}, p.facts()...)
 		},
-		"PairedSenderNameTaken": func(p picker) []any { return []any{p.profile(), p.senderName()} },
-		"UsePairedSender":       func(p picker) []any { return []any{p.token(), p.moment()} },
-		"RemovePairedSender": func(p picker) []any {
-			return append([]any{p.profile(), p.one(p.sender(), p.senderName())}, p.facts()...)
+		"ClientNameTaken": func(p picker) []any { return []any{p.profile(), p.senderName()} },
+		"UsePairedSender": func(p picker) []any { return []any{p.token(), p.moment()} },
+		"RevokeClient": func(p picker) []any {
+			return append([]any{p.profile(), p.one(p.sender(), p.senderName()), p.clientKind()}, p.facts()...)
 		},
+		"RevokeAllClients": func(p picker) []any { return append([]any{p.profile(), p.clientKind()}, p.facts()...) },
+		"DeleteClient":     func(p picker) []any { return append([]any{p.profile(), p.sender()}, p.facts()...) },
+		"UseClient":        func(p picker) []any { return []any{p.token(), p.one("sender", "mcp"), p.moment()} },
+		"ClientName":       func(p picker) []any { return []any{p.sender()} },
+		"ClientTokenLive":  func(p picker) []any { return []any{p.token(), p.one("sender", "mcp")} },
 		"HasPairedSenders": nothing,
 
 		"PhonePairings":                 nothing,
@@ -142,7 +149,7 @@ func init() {
 	madeUpStoreSeeds = append(madeUpStoreSeeds, []storeplay.Seed{
 		{File: "home", SQL: `INSERT INTO machines (id, name, transport, host_key, daemon_id, added_at, groups) VALUES ('seeded', 'Seeded <1>', 'reverse', 'hk', 'd-seeded', '2025-01-02T00:00:00Z', '["a"]')`},
 		{File: "home", SQL: `INSERT INTO recent_locations (host, path, last_seen) VALUES ('box', '/a', '2025-01-01T00:00:00Z')`},
-		{File: "home", SQL: `INSERT INTO paired_senders (id, profile_id, name, token_hash, created_at) VALUES ('sender-a', 'profile-work', 'Ay <1>', 'hash-a', '2025-01-01T00:00:00Z')`},
+		{File: "home", SQL: `INSERT INTO clients (id, profile_id, kind, name, token_hash, created_at) VALUES ('sender-a', 'profile-work', 'sender', 'Ay <1>', 'hash-a', '2025-01-01T00:00:00Z')`},
 		{File: "home", SQL: `INSERT INTO phone_pairings (device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_paused, push_paused_until) VALUES ('phone-a', 'profile-work', X'41', X'42', 'n', '2025-01-01T00:00:00Z', 'x', 1, '2025-01-01T00:00:50Z')`},
 		{File: "home", SQL: `INSERT INTO phone_push_bells VALUES ('profile-work', '', 'there', 'loud', 'soon')`},
 		{File: "home", SQL: `INSERT INTO update_runs (id, install_kind, phase, created_at) VALUES ('run-1', 'app', 'p', '2025-01-01T00:00:00.000000000Z')`},

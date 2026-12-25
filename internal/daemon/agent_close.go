@@ -87,7 +87,7 @@ func (d *Daemon) beginAgentClose(msg *agentCloseRequest) (*protocol.AgentCloseRe
 		}
 	}
 
-	if err := d.mayActOnSession(caller.ID, target, "close"); err != nil {
+	if err := d.mayActOnSession(command.Caller{Session: caller.ID, Profile: caller.ProfileID}, target, "close"); err != nil {
 		return nil, sessionCloseInFlight{}, &agentCloseRefusal{"close_not_authorized", err.Error()}
 	}
 	rule := protocol.AgentCloseRuleDispatcher

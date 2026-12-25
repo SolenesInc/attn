@@ -15,6 +15,7 @@ import (
 type parties struct {
 	sessions map[protocol.SessionID]sessionParty
 	members  map[string]memberParty
+	store    *store.Store
 	waits    map[string]store.SeedWait
 }
 
@@ -93,7 +94,7 @@ func (d *Daemon) readParties() (parties, error) {
 		launching: d.sessionLifecycles.launchingSet(),
 		starting:  !d.terminalsFound.Load(),
 	}
-	out := parties{sessions: make(map[protocol.SessionID]sessionParty, len(claims))}
+	out := parties{sessions: make(map[protocol.SessionID]sessionParty, len(claims)), store: d.store}
 	for _, claim := range claims {
 		party := sessionParty{claim: sessionClaim(claim, workers), open: claim.Open, name: shortSessionID(claim.ID)}
 		if claim.Open {
@@ -223,7 +224,17 @@ func (p parties) actor(a who.Actor) protocol.ActorView {
 		view := p.view(party)
 		return protocol.ActorView{Ref: protocol.ActorRef(view.Ref), Name: view.Name}
 	}
+	if id, ok := a.Client(); ok {
+		return protocol.ActorView{Ref: protocol.ActorRef(a.String()), Name: clientName(p.store, id)}
+	}
 	return protocol.ActorView{Ref: protocol.ActorRef(a.String()), Name: actorName(a)}
+}
+
+func clientName(clients *store.Store, id string) string {
+	if name, found, err := clients.ClientName(id); err == nil && found && name != "" {
+		return name
+	}
+	return who.Client(id).String()
 }
 
 func (r *terminalRegistry) showingAny(live map[harness.TerminalID]struct{}) map[protocol.SessionID]bool {

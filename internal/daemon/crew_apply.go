@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/prompts"
@@ -59,7 +60,7 @@ func (d *Daemon) crewApplyTarget(asker crewAsker, name string) (crew.Member, *pr
 			Detail:  between + "; its next session uses the saved settings",
 		}, nil
 	}
-	if err := d.mayActOnSession(asker.session, session, "apply settings to"); err != nil {
+	if err := d.mayActOnSession(command.Caller{Session: asker.session, Profile: asker.profileID}, session, "apply settings to"); err != nil {
 		return crew.Member{}, nil, nil, err
 	}
 	return member, session, nil, nil

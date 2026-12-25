@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/attndoc"
+	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/garden"
 	seedEvents "github.com/victorarias/attn/internal/garden/events"
@@ -182,6 +183,10 @@ func (d *Daemon) seedPlantingOccurrences(seed garden.Seed) ([]seedEvents.Occurre
 	return occurrences, nil
 }
 
+func noSuchSeed(id string) error {
+	return protocol.Refuse(protocol.RefusalNotFound, "no seed %s is planted here; `{attn seed ls}` lists the garden", id)
+}
+
 func (d *Daemon) readSeed(id string) (garden.Seed, docstore.Document, error) {
 	id = strings.TrimSpace(id)
 	if err := garden.ValidateID(id); err != nil {
@@ -196,7 +201,7 @@ func (d *Daemon) readSeed(id string) (garden.Seed, docstore.Document, error) {
 		return garden.Seed{}, docstore.Document{}, err
 	}
 	if !found {
-		return garden.Seed{}, docstore.Document{}, protocol.Refuse(protocol.RefusalNotFound, "no seed %s is planted here; `{attn seed ls}` lists the garden", id)
+		return garden.Seed{}, docstore.Document{}, noSuchSeed(id)
 	}
 	seed, err := garden.Decode(doc.Body)
 	if err != nil {
@@ -1862,7 +1867,7 @@ func (d *Daemon) liveDelegateToClose(seed garden.Seed, callerSessionID protocol.
 	if live == nil || !d.sessionHasLiveWorker(live.ID) {
 		return nil
 	}
-	if d.mayActOnSession(callerSessionID, live, "close") != nil || d.sessionCloseError(live.ID) != nil {
+	if d.mayActOnSession(command.Caller{Session: callerSessionID}, live, "close") != nil || d.sessionCloseError(live.ID) != nil {
 		return nil
 	}
 	return protocol.Ptr(execID)

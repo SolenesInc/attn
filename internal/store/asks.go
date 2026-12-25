@@ -154,6 +154,17 @@ func (s *Store) OpenAsksFrom(session protocol.SessionID) ([]Ask, error) {
 	return s.queryAsks("SELECT "+askColumns+" FROM asks WHERE session_id = ? AND "+openAsk+" ORDER BY created_at, id", session)
 }
 
+func (s *Store) HasOpenAskFrom(session protocol.SessionID) (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.home.db == nil {
+		return false, nil
+	}
+	var exists bool
+	err := s.home.db.QueryRow("SELECT EXISTS(SELECT 1 FROM asks WHERE session_id = ? AND "+openAsk+")", session).Scan(&exists)
+	return exists, err
+}
+
 func (s *Store) queryAsks(query string, args ...any) ([]Ask, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

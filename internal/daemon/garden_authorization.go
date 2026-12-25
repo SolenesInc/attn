@@ -245,8 +245,14 @@ func partyAt(a who.Address) (who.Party, bool) {
 }
 
 func (d *Daemon) checkSeedStanding(seed garden.Seed, setter who.Actor, action string) error {
-	if _, isParty := setter.Party(); !isParty {
+	if setter == who.User() || setter == who.Attn() || setter == who.Supervisor() {
 		return nil
+	}
+	if _, isClient := setter.Client(); isClient {
+		return nil
+	}
+	if _, isParty := setter.Party(); !isParty {
+		return fmt.Errorf("actor %s cannot %s", setter, action)
 	}
 	standing := gardenStanding{daemon: d, profileID: seed.ProfileID}
 	held := seed.Tender
@@ -269,10 +275,13 @@ func (d *Daemon) seedAuthorizationView(parties parties, a *garden.Authorization)
 }
 
 func (d *Daemon) authorizationSetterName(a garden.Authorization) string {
-	if _, isParty := a.SetBy.Party(); !isParty {
-		return ""
+	if _, isParty := a.SetBy.Party(); isParty {
+		return d.actorView(a.SetBy).Name
 	}
-	return d.actorView(a.SetBy).Name
+	if _, isClient := a.SetBy.Client(); isClient {
+		return d.actorView(a.SetBy).Name
+	}
+	return ""
 }
 
 func (d *Daemon) handleSeedAuthorization(call socketCall, msg *protocol.SeedAuthorizationMessage) {

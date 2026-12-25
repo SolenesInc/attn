@@ -135,13 +135,21 @@ func (d *Daemon) scoped(msg any, cmd string) error {
 	return d.scopeGardenRequest(cmd, msg, "")
 }
 
+func (d *Daemon) scopedFor(c command.Caller, msg any, cmd string) error {
+	selected := ""
+	if c.Principal == command.PrincipalClient {
+		selected = c.Profile
+	}
+	return hidingOtherProfiles(d.callerActor(c), d.scopeGardenRequestWithArchive(cmd, msg, selected, c.Principal != command.PrincipalClient))
+}
+
 func (d *Daemon) runSeedSearch(_ context.Context, c command.Caller, args command.SeedSearchArgs) (any, error) {
 	msg := seedSearchRequest{Cmd: cmdSeedSearch, Query: args.Query}
 	if args.Limit != nil && *args.Limit != 0 {
 		msg.Limit = protocol.Ptr(int(*args.Limit))
 	}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
 	return d.seedSearch(&msg)
@@ -175,10 +183,10 @@ func (d *Daemon) runSeedPlant(ctx context.Context, c command.Caller, args comman
 		DiscoveredFrom:  optionalText(strings.TrimSpace(args.DiscoveredFrom)),
 	}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	return d.seedPlant(ctx, &msg, d.sessionOrOwner(c.Session))
+	return d.seedPlant(ctx, &msg, d.callerActor(c))
 }
 
 type plotPayload struct {
@@ -222,19 +230,19 @@ func (d *Daemon) runSeedPlot(ctx context.Context, c command.Caller, args command
 		msg.Children = append(msg.Children, seedPlotChild{Title: child.Title, Body: optionalText(child.Body), Checks: child.Checks, After: child.After})
 	}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	return d.seedPlot(ctx, &msg, d.sessionOrOwner(c.Session))
+	return d.seedPlot(ctx, &msg, d.callerActor(c))
 }
 
 func (d *Daemon) runSeedLink(c command.Caller, a, relation, b string, unlink bool) (any, error) {
 	msg := seedLinkRequest{Cmd: cmdSeedLink, SeedID: a, Kind: relation, ToSeedID: b, Unlink: optionalTrue(unlink)}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	return d.seedLink(&msg, d.sessionOrOwner(c.Session))
+	return d.seedLink(&msg, d.callerActor(c))
 }
 
 func parseWindow(raw string) (time.Duration, error) {
@@ -278,7 +286,7 @@ func (d *Daemon) runSeedList(_ context.Context, c command.Caller, args command.S
 		}
 	}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
 	return d.seedList(&msg)
@@ -338,7 +346,7 @@ func (d *Daemon) runSeedShow(ctx context.Context, c command.Caller, args command
 func (d *Daemon) showFor(ctx context.Context, c command.Caller, seed string, since *int) (*protocol.SeedShowResult, error) {
 	msg := seedShowRequest{Cmd: cmdSeedShow, SeedID: seed, Since: since}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
 	return d.seedShow(ctx, &msg)
@@ -354,7 +362,7 @@ func (d *Daemon) runSeedNotes(_ context.Context, c command.Caller, args command.
 		msg.Limit = protocol.Ptr(int(*args.Limit))
 	}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
 	return d.seedNotesRead(&msg)
@@ -370,10 +378,10 @@ func (d *Daemon) runSeedNote(_ context.Context, c command.Caller, args command.S
 
 func (d *Daemon) noteFor(c command.Caller, msg *protocol.SeedNoteMessage) (*protocol.SeedNoteResult, error) {
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	return d.seedNote(msg, d.sessionOrOwner(c.Session))
+	return d.seedNote(msg, d.callerActor(c))
 }
 
 func (d *Daemon) runSeedReady(_ context.Context, c command.Caller, args command.SeedReadyArgs) (any, error) {
@@ -407,10 +415,10 @@ func (d *Daemon) runSeedMove(c command.Caller, verb, seed, reason, assignee stri
 
 func (d *Daemon) moveFor(c command.Caller, msg *protocol.SeedTransitionMessage) (*protocol.SeedTransitionResult, error) {
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	return d.seedTransition(msg, d.sessionOrOwner(c.Session))
+	return d.seedTransition(msg, d.callerActor(c))
 }
 
 func pullRequestURLProblem(raw string) string {
@@ -474,10 +482,10 @@ func (d *Daemon) runSeedSendToChief(ctx context.Context, c command.Caller, args 
 	}
 	msg := protocol.SeedSendToChiefMessage{Cmd: protocol.CmdSeedSendToChief, SeedID: shown.Seed.ID, ExpectedRev: shown.Seed.Rev, Guidance: optionalText(strings.TrimSpace(args.Guidance))}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	result, err := d.sendSeedToChief(&msg, protocol.Deref(msg.ProfileID), d.sessionOrOwner(c.Session))
+	result, err := d.sendSeedToChief(&msg, protocol.Deref(msg.ProfileID), d.callerActor(c))
 	if err != nil {
 		return nil, gardenFailure("send-to-chief", err)
 	}
@@ -573,10 +581,10 @@ func (d *Daemon) runSeedCheck(ctx context.Context, c command.Caller, verb string
 		}
 	}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	outcome, err := d.applySeedCheck(ctx, &msg, d.sessionOrOwner(c.Session))
+	outcome, err := d.applySeedCheck(ctx, &msg, d.callerActor(c))
 	if err != nil {
 		return nil, gardenFailure("check", err)
 	}
@@ -610,10 +618,10 @@ func (d *Daemon) runSeedWait(_ context.Context, c command.Caller, args command.S
 	msg := seedWaitRequest{Cmd: cmdSeedWait, SeedID: args.Seed, Stay: args.Stay, Clear: args.Clear, WakeNow: args.WakeNow, PullRequestURLs: args.PullRequests,
 		WaitRequest: garden.WaitRequest{Note: note, In: args.In, At: args.At, SeedCloses: args.SeedCloses}}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	result, closeSelf, err := d.seedWaitRequest(&msg, d.sessionOrOwner(c.Session))
+	result, closeSelf, err := d.seedWaitRequest(&msg, d.callerActor(c))
 	if err != nil {
 		return nil, gardenFailure("wait", err)
 	}
@@ -705,7 +713,7 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 	}
 	msg := seedEditRequest{Cmd: cmdSeedEdit, SeedID: args.Seed, Note: protocol.Ptr(args.Note)}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
 	seed, docRow, err := d.readSeed(msg.SeedID)
@@ -735,7 +743,7 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 				return d.seedEditPreview(seed, docRow, currentSB, currentStamp, next, nil), nil
 			}
 			msg.Body, msg.BaseBodySHA256 = next, currentStamp
-			result, err := d.applySeedBodyEdit(&msg, d.sessionOrOwner(c.Session))
+			result, err := d.applySeedBodyEdit(&msg, d.callerActor(c))
 			if err != nil {
 				var conflict seedBodyConflictError
 				if errors.As(err, &conflict) {
@@ -779,7 +787,7 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 		msg.Body = exported
 		msg.Doc = &nextDoc
 		msg.BaseBodySHA256 = currentStamp
-		result, err := d.applySeedBodyEdit(&msg, d.sessionOrOwner(c.Session))
+		result, err := d.applySeedBodyEdit(&msg, d.callerActor(c))
 		if err != nil {
 			var conflict seedBodyConflictError
 			if errors.As(err, &conflict) {
@@ -826,7 +834,7 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 		msg.Body = exported
 		msg.Doc = &nextDoc
 		msg.BaseBodySHA256 = stamped.bodySHA256
-		result, err := d.applySeedBodyEdit(&msg, d.sessionOrOwner(c.Session))
+		result, err := d.applySeedBodyEdit(&msg, d.callerActor(c))
 		if err != nil {
 			var conflict seedBodyConflictError
 			if errors.As(err, &conflict) {
@@ -843,7 +851,7 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 		return d.seedEditPreview(seed, docRow, currentSB, currentStamp, stamped.body, nil), nil
 	}
 	msg.Body, msg.BaseBodySHA256 = stamped.body, stamped.bodySHA256
-	result, err := d.applySeedBodyEdit(&msg, d.sessionOrOwner(c.Session))
+	result, err := d.applySeedBodyEdit(&msg, d.callerActor(c))
 	if err != nil {
 		var conflict seedBodyConflictError
 		if errors.As(err, &conflict) {
@@ -897,7 +905,7 @@ func (d *Daemon) runSeedPatch(_ context.Context, c command.Caller, args command.
 	msg.Body = exported
 	msg.Doc = &nextDoc
 	msg.BaseBodySHA256 = currentStamp
-	result, err := d.applySeedBodyEdit(&msg, d.sessionOrOwner(c.Session))
+	result, err := d.applySeedBodyEdit(&msg, d.callerActor(c))
 	if err != nil {
 		var conflict seedBodyConflictError
 		if errors.As(err, &conflict) {
@@ -916,10 +924,10 @@ func (d *Daemon) runSeedRollback(_ context.Context, c command.Caller, args comma
 		msg.Version = protocol.Ptr(int(*args.Version))
 	}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	result, err := d.rollbackSeedBody(&msg, d.sessionOrOwner(c.Session))
+	result, err := d.rollbackSeedBody(&msg, d.callerActor(c))
 	if err != nil {
 		return nil, gardenFailure("rollback", err)
 	}
@@ -936,10 +944,10 @@ func (d *Daemon) runSeedAuthorization(_ context.Context, c command.Caller, args 
 	}
 	msg := protocol.SeedAuthorizationMessage{Cmd: protocol.CmdSeedAuthorization, SeedID: args.Seed, Text: optionalText(words), Clear: optionalTrue(args.Clear)}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	result, err := d.seedAuthorizationRequest(&msg, d.sessionOrOwner(c.Session))
+	result, err := d.seedAuthorizationRequest(&msg, d.callerActor(c))
 	if err != nil {
 		return nil, gardenFailure("authorization", err)
 	}
@@ -1016,10 +1024,10 @@ func (d *Daemon) commandSeedFileTransfer(ctx context.Context, c command.Caller, 
 		msg.Operation, msg.Filename, msg.DestinationPath = "detach", protocol.Ptr(a.Path), protocol.Ptr(a.To)
 	}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
+	if err := d.scopedFor(c, &msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	result, err := d.submitSeedFileTransfer(ctx, &msg, d.sessionOrOwner(c.Session))
+	result, err := d.submitSeedFileTransfer(ctx, &msg, d.callerActor(c))
 	if err != nil {
 		return nil, gardenFailure("file", err)
 	}

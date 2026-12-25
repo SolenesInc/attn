@@ -71,7 +71,7 @@ record!(TypesFile, "catalog.typesFile", { "types" => types });
 record!(ServerFile, "catalog.serverFile", { "server" => server });
 record!(Server, "catalog.Server", {
     "name" => name, "description" => description, "intro" => intro, "leads" => leads, "do" => act,
-    "record" => record
+    "record" => record, "read" => read
 });
 record!(ScriptTool, "catalog.ScriptTool", { "title" => title, "text" => text, "script" => script });
 record!(Type, "catalog.Type", {
@@ -97,7 +97,8 @@ record!(Reference, "catalog.Reference", { "name" => name, "title" => title, "int
 record!(Command, "catalog.Command", {
     "name" => name, "summary" => summary, "tool" => tool, "upfront" => upfront, "runs" => runs,
     "grant" => grant, "may_need" => may_need, "doc" => doc, "args" => args, "effect" => effect,
-    "needs_session" => needs_session, "anyone" => anyone, "caller" => caller,
+    "external" => external, "clients_only" => clients_only, "needs_session" => needs_session,
+    "anyone" => anyone, "caller" => caller,
     "runs_without_daemon" => runs_without_daemon, "result" => result, "returns" => returns,
     "receipt" => receipt, "picture" => picture, "errors" => errors, "examples" => examples,
     "offered" => offered, "reason" => reason, "usage" => usage, "hidden" => hidden, "map" => map

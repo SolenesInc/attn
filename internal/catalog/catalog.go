@@ -67,6 +67,7 @@ type Server struct {
 	Leads       []string   `yaml:"leads"`
 	Do          ScriptTool `yaml:"do"`
 	Record      ScriptTool `yaml:"record"`
+	Read        ScriptTool `yaml:"read"`
 }
 
 type ScriptTool struct {
@@ -152,6 +153,8 @@ type Command struct {
 	Doc               string           `yaml:"doc"`
 	Args              []Arg            `yaml:"args"`
 	Effect            Effect           `yaml:"effect"`
+	External          bool             `yaml:"external"`
+	ClientsOnly       bool             `yaml:"clients_only"`
 	NeedsSession      bool             `yaml:"needs_session"`
 	Anyone            bool             `yaml:"anyone"`
 	Caller            string           `yaml:"caller"`
@@ -333,7 +336,7 @@ func (c *Catalog) FamilyCommands(family string) []*Command {
 func (c *Catalog) GroupCommands(group string) []*Command {
 	var out []*Command
 	for i := range c.Commands {
-		if strings.HasPrefix(c.Commands[i].Name, group+" ") {
+		if strings.HasPrefix(c.Commands[i].Name, group+" ") && !c.Commands[i].ClientsOnly {
 			out = append(out, &c.Commands[i])
 		}
 	}
@@ -440,10 +443,13 @@ func (c *Catalog) check() []string {
 	for _, tool := range []struct {
 		name string
 		ScriptTool
-	}{{"do", c.Server.Do}, {"record", c.Server.Record}} {
+	}{{"do", c.Server.Do}, {"record", c.Server.Record}, {"read", c.Server.Read}} {
 		if tool.Title == "" || strings.TrimSpace(tool.Text) == "" || tool.Script == "" {
 			add("%s: server %s needs a title, a text and a script", ServerFile, tool.name)
 		}
+	}
+	if n := utf8.RuneCountInString(c.ReadDescription()); n > MaxUpfrontChars {
+		add("%s: the description of attn_read is %d characters, over the limit of %d that Claude Code keeps; cut read.text", ServerFile, n, MaxUpfrontChars)
 	}
 	if strings.TrimSpace(c.Server.Intro) == "" {
 		add("%s: server intro is empty", ServerFile)
@@ -524,6 +530,9 @@ func (c *Catalog) check() []string {
 		}
 		if cmd.IsTool() && cmd.Effect == EffectRecord && !namesWord(c.Server.Record.Text, cmd.ToolName()) {
 			add("%s: %s records, so %s's record.text must name it among the commands that record", where, cmd.ToolName(), ServerFile)
+		}
+		if cmd.ClientsOnly && (!cmd.External || !cmd.IsTool()) {
+			add("%s: clients_only is for an offered command with external: true", where)
 		}
 		if cmd.Hidden && cmd.IsOffered() {
 			add("%s: hidden is for a command that is not offered", where)
@@ -831,6 +840,10 @@ func (c *Catalog) DoDescription() string {
 
 func (c *Catalog) RecordDescription() string {
 	return c.scriptDescription(c.Server.Record.Text, func(e Effect) bool { return e != EffectAct })
+}
+
+func (c *Catalog) ReadDescription() string {
+	return strings.TrimSpace(c.Server.Read.Text)
 }
 
 func namesWord(text, word string) bool {

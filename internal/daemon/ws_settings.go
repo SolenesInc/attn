@@ -250,6 +250,9 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 	if key == setting.PhoneAccessEnabled.Key {
 		d.configurePhoneAccess()
 	}
+	if key == setting.ExternalMCPEnabled.Key {
+		d.projectSenders()
+	}
 	if key == setting.PhoneHoldAtComputer.Key || key == setting.ActivityPresenceIdleSeconds.Key {
 		d.phoneHoldChanged()
 	}

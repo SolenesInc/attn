@@ -31,8 +31,8 @@ func (d *Daemon) machineCommands() map[string]command.Handler {
 	return map[string]command.Handler{"machine ls": command.Typed(d.runMachineLs), "machine ps": command.Typed(d.runMachinePs)}
 }
 
-func (d *Daemon) runMachineLs(ctx context.Context, _ command.Caller, _ command.MachineLsArgs) (any, error) {
-	machines, err := d.readMachines(ctx)
+func (d *Daemon) runMachineLs(ctx context.Context, c command.Caller, _ command.MachineLsArgs) (any, error) {
+	machines, err := d.readMachinesFor(ctx, c.Sees)
 	if err != nil {
 		return nil, err
 	}
@@ -51,10 +51,14 @@ func (d *Daemon) handleMachinesRead(client *wsClient, msg *protocol.MachinesRead
 }
 
 func (d *Daemon) readMachines(ctx context.Context) ([]protocol.MachineReading, error) {
+	return d.readMachinesFor(ctx, nil)
+}
+
+func (d *Daemon) readMachinesFor(ctx context.Context, sees func(string) bool) ([]protocol.MachineReading, error) {
 	if !d.on(setting.MachinesEnabled) {
 		return nil, setting.MachinesEnabled.Refusal()
 	}
-	readings, err := d.machineReadings()
+	readings, err := d.machineReadingsFor(sees)
 	if err != nil {
 		return nil, err
 	}
@@ -157,6 +161,10 @@ func callMachine[R any](d *Daemon, ctx context.Context, msg protocol.Placed) (R,
 }
 
 func (d *Daemon) machineReadings() ([]protocol.MachineReading, error) {
+	return d.machineReadingsFor(nil)
+}
+
+func (d *Daemon) machineReadingsFor(sees func(string) bool) ([]protocol.MachineReading, error) {
 	self, err := d.store.SelfMachine()
 	if err != nil {
 		return nil, err
@@ -169,6 +177,9 @@ func (d *Daemon) machineReadings() ([]protocol.MachineReading, error) {
 	agents := map[string]*protocol.MachineAgents{}
 	for _, session := range d.store.List("") {
 		if session.State == protocol.SessionStateRecoverable {
+			continue
+		}
+		if sees != nil && !sees(session.ProfileID) {
 			continue
 		}
 		id := d.machineOnWire(session.Host).ID()

@@ -3089,7 +3089,7 @@ fn sender_pairing(dark: bool) {
             message(attn_protocol::SenderPairDecideResultMessage {
                 success: false,
                 error: Some(
-                    "profile \"Work\" already has a sender named \"engineering-observability-staging-deploy-bot\"; remove it from Paired senders, then allow again"
+                    "profile \"Work\" already has a sender named \"engineering-observability-staging-deploy-bot\"; revoke it from Clients, then allow again"
                         .into(),
                 ),
                 ..attn_protocol::SenderPairDecideResultMessage::new()
@@ -3101,6 +3101,7 @@ fn sender_pairing(dark: bool) {
             request: Some(attn_protocol::SenderPairingRequest {
                 id: "pair-1".into(),
                 name: "engineering-observability-staging-deploy-bot".into(),
+                kind: None,
                 code: "4821".into(),
                 requested_at: "2026-11-12T09:00:00Z".into(),
             }),
@@ -5997,6 +5998,7 @@ fn settings_refused_rows(dark: bool) {
                 let sender = |id: &str, name: &str| attn_protocol::PairedSender {
                     id: id.into(),
                     name: name.into(),
+                    kind: None,
                     created_at: "2026-11-01T09:00:00Z".into(),
                     last_used_at: Some("2026-11-19T17:45:00Z".into()),
                 };
@@ -6898,26 +6900,30 @@ fn settings_smallest_pages(dark: bool) {
         dark,
         "senders",
         "senders",
-        &[],
+        &[("external_mcp_enabled", "true")],
         |_| {},
         |daemon| {
             daemon.on("senders_get", |_: &Request| {
-                let sender =
-                    |id: &str, name: &str, used: Option<&str>| attn_protocol::PairedSender {
+                let sender = |id: &str, name: &str, kind: Option<&str>, used: Option<&str>| {
+                    attn_protocol::PairedSender {
                         id: id.into(),
                         name: name.into(),
+                        kind: kind.map(str::to_owned),
                         created_at: "2026-11-01T09:00:00Z".into(),
                         last_used_at: used.map(str::to_owned),
-                    };
+                    }
+                };
                 message(attn_protocol::SendersUpdatedMessage {
                     senders: vec![
                         sender(
                             "s1",
                             "engineering-observability-staging-deploy-bot",
+                            None,
                             Some("2026-11-19T17:45:00Z"),
                         ),
-                        sender("s2", "ci", None),
+                        sender("s2", "claude-code", Some("mcp"), None),
                     ],
+                    mcp_url: Some("http://127.0.0.1:9849/v1/mcp".into()),
                     ..attn_protocol::SendersUpdatedMessage::new()
                 })
             });

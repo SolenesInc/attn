@@ -41,6 +41,9 @@ func (d *Daemon) actorName(a who.Actor) string {
 	if p, ok := a.Party(); ok {
 		return d.partyName(p)
 	}
+	if id, ok := a.Client(); ok {
+		return clientName(d.store, id)
+	}
 	return actorName(a)
 }
 

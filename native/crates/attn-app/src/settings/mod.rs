@@ -465,6 +465,7 @@ pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: 
     let settings = crate::machine::settings(&state.facts);
     state.window.settings.autosave.sync(&settings);
     if profile_switched {
+        senders::profile_switched(state);
         flushed(state, tx);
     }
     catalogs::follow(state);

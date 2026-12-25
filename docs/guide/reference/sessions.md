@@ -248,9 +248,8 @@ send more files. Attn types the message into the agent's conversation as yours. 
 `attn agent attachment <attachment-id> --out <path>` command that saves the file where the
 agent runs, including on an outpost.
 
-To see a profile's paired programs, open the **Paired senders** list in
-Settings or run `attn send senders`. To stop a program sending, click
-**Remove** there or run `attn send unpair <name>`. Run `attn send --help` for
+To see a profile's paired programs, open **Clients** in Settings or run
+`attn send senders`. To stop a program sending, click **Revoke** there or run `attn send unpair <name>`. Run `attn send --help` for
 the details.
 
 ## Call a model from outside Attn

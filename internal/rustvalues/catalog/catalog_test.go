@@ -275,7 +275,7 @@ func catalogAnswersOfTheBuiltin(c *catalog.Catalog) map[string]any {
 		"commands": commands, "top_level": topLevel, "families": families, "family_teaching": teaching,
 		"layer_families": list(c.LayerFamilies()), "tool_settings": list(c.ToolSettings()), "instruction_settings": list(settings),
 		"intents": intents, "rows": rows, "leads": leads, "without_gated_args": gated,
-		"do_description": c.DoDescription(), "record_description": c.RecordDescription(),
+		"do_description": c.DoDescription(), "record_description": c.RecordDescription(), "read_description": c.ReadDescription(),
 		"texts": catalogDigest(texts),
 	}
 }
@@ -429,6 +429,7 @@ const catalogServer = `server:
   intro: Reach for attn to track work.
   do: {title: Run commands, script: the script, text: Runs a script.}
   record: {title: Record, script: the script, text: Runs a script that records.}
+  read: {title: Read, script: the script, text: Reads.}
 `
 
 const catalogNotOffered = `commands:
@@ -802,6 +803,8 @@ func catalogBroken(add func(string, map[string]string), family, server func(name
 	family("a receipt on a command that reads", "grant: own", "grant: own\n    result: SeedShowResult\n    receipt: [seed.id]")
 	family("a receipt without a result", "effect: read", "effect: act\n    receipt: [seed.id]")
 	family("a hidden command that is offered", "grant: own", "grant: own\n    hidden: true")
+	family("a clients-only command", "grant: own", "grant: own\n    external: true\n    clients_only: true")
+	family("a clients-only command that is not external", "grant: own", "grant: own\n    clients_only: true")
 	add("upfront with a type that needs its doc", map[string]string{catalog.TypesFile: catalogTypes + "  patch_ops:\n    json: {type: string, minLength: 1}\n    needs_doc: true\n", "seed.yaml": replaced("effect: read", "effect: read\n    upfront: true", "type: seed", "type: patch_ops")})
 	family("a group doc over the limit", "    summary: track work\n", "    summary: track work\n    doc: "+strings.Repeat("é", catalog.MaxGroupDocChars+1)+"\n")
 	family("a group doc at the limit", "    summary: track work\n", "    summary: track work\n    doc: \"  "+strings.Repeat("é", catalog.MaxGroupDocChars)+"  \"\n")

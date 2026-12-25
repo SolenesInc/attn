@@ -156,7 +156,7 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 - `KeepSecretsInKeychainOf`. It is the argument of `Secrets::new`. The daemon makes one `Secrets` and clones it, so one lock orders every write of a secret.
 
-## update_runs.go, paired_senders.go, phone_pairings.go, phone_push_bells.go, sent_phone_pushes.go and held_phone_pushes.go
+## update_runs.go, clients.go, phone_pairings.go, phone_push_bells.go, sent_phone_pushes.go and held_phone_pushes.go
 
 - Nothing.
 

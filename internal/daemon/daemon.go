@@ -51,6 +51,7 @@ import (
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/logging"
 	"github.com/victorarias/attn/internal/machinevitals"
+	"github.com/victorarias/attn/internal/mcpserver"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/pathutil"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -138,6 +139,7 @@ type Daemon struct {
 	agentKeyMu            sync.Mutex
 	loadedAgentKey        agentKey
 	agentToolSet          agentToolServers
+	externalMCPSet        externalMCPServers
 	store                 *store.Store
 	repositoryStores      repositoryStores
 	listener              net.Listener
@@ -2464,6 +2466,7 @@ func (d *Daemon) initHTTPServer() {
 	mux.HandleFunc("/health", d.handleHealth)
 	mux.HandleFunc("/agents", d.handleAgents)
 	mux.Handle("/mcp", d.agentToolsHandler())
+	mux.Handle("/v1/mcp", mcpserver.RequireLoopbackPeer(d.externalMCPHandler()))
 	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, _ *http.Request) {
 		setNoStoreHeaders(w.Header())
 		w.WriteHeader(http.StatusNoContent)
@@ -2471,9 +2474,11 @@ func (d *Daemon) initHTTPServer() {
 	d.httpHandler = d.refuseRebindableHosts(d.artifactHosts(mux))
 
 	d.httpServer = &http.Server{
-		Addr:        net.JoinHostPort(config.WSBindAddress(), config.WSPort()),
-		Handler:     d.httpHandler,
-		ConnContext: withRawConn,
+		Addr:              net.JoinHostPort(config.WSBindAddress(), config.WSPort()),
+		Handler:           d.httpHandler,
+		ConnContext:       withRawConn,
+		ReadHeaderTimeout: 10 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 }
 

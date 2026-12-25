@@ -51,7 +51,7 @@ type Item struct {
 
 type Message struct {
 	ID        string
-	Sender    who.Party
+	Sender    who.Actor
 	Body      string
 	CreatedAt string
 	Turn      protocol.PeerTurn

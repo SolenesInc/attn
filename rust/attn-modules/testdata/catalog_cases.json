@@ -1,24 +1,24 @@
 {
  "base": {
   "seed.yaml": "groups:\n  - name: seed\n    usage: \"<command>\"\n    summary: track work\n    map:\n      rows:\n        - {need: Read a seed, tools: [seed_show]}\ncommands:\n  - name: seed show\n    summary: one seed\n    runs: home\n    grant: own\n    effect: read\n    doc: Reads one seed.\n    args:\n      - {name: seed, type: seed, required: true, cli: pos}\n",
-  "server.yaml": "server:\n  name: attn\n  description: attn's tools.\n  intro: Reach for attn to track work.\n  do: {title: Run commands, script: the script, text: Runs a script.}\n  record: {title: Record, script: the script, text: Runs a script that records.}\n",
+  "server.yaml": "server:\n  name: attn\n  description: attn's tools.\n  intro: Reach for attn to track work.\n  do: {title: Run commands, script: the script, text: Runs a script.}\n  record: {title: Record, script: the script, text: Runs a script that records.}\n  read: {title: Read, script: the script, text: Reads.}\n",
   "types.yaml": "types:\n  seed:\n    json: {type: string, minLength: 1}\n    placeholder: \"<id>\"\n  flag:\n    json: {type: boolean}\n"
  },
  "cases": [
   {
    "name": "the good catalog",
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "with a command not offered",
    "changes": {
     "not-offered.yaml": "commands:\n  - {name: daemon, usage: \"[ensure|stop]\", summary: run the daemon, offered: false, reason: Stops the process that serves the call.}\n"
    },
-   "catalog": "593400f063cd8da5"
+   "catalog": "25728970589be944"
   },
   {
    "name": "bool 0 \"true\"",
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 1 \"True\"",
@@ -29,7 +29,7 @@
      "T"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 2 \"TRUE\"",
@@ -40,7 +40,7 @@
      "TRUE"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 3 \"false\"",
@@ -51,7 +51,7 @@
      "fals"
     ]
    },
-   "catalog": "45b91a9928300a55"
+   "catalog": "99a1c5c11e6dc2e3"
   },
   {
    "name": "bool 4 \"False\"",
@@ -62,7 +62,7 @@
      "Fals"
     ]
    },
-   "catalog": "45b91a9928300a55"
+   "catalog": "99a1c5c11e6dc2e3"
   },
   {
    "name": "bool 5 \"FALSE\"",
@@ -73,7 +73,7 @@
      "FALSE"
     ]
    },
-   "catalog": "45b91a9928300a55"
+   "catalog": "99a1c5c11e6dc2e3"
   },
   {
    "name": "bool 6 \"yes\"",
@@ -84,7 +84,7 @@
      "yes"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 7 \"Yes\"",
@@ -95,7 +95,7 @@
      "Yes"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 8 \"YES\"",
@@ -106,7 +106,7 @@
      "YES"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 9 \"on\"",
@@ -117,7 +117,7 @@
      "on"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 10 \"On\"",
@@ -128,7 +128,7 @@
      "On"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 11 \"ON\"",
@@ -139,7 +139,7 @@
      "ON"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 12 \"y\"",
@@ -150,7 +150,7 @@
      "y"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 13 \"Y\"",
@@ -161,7 +161,7 @@
      "Y"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 14 \"n\"",
@@ -172,7 +172,7 @@
      "n"
     ]
    },
-   "catalog": "45b91a9928300a55"
+   "catalog": "99a1c5c11e6dc2e3"
   },
   {
    "name": "bool 15 \"N\"",
@@ -183,7 +183,7 @@
      "N"
     ]
    },
-   "catalog": "45b91a9928300a55"
+   "catalog": "99a1c5c11e6dc2e3"
   },
   {
    "name": "bool 16 \"no\"",
@@ -194,7 +194,7 @@
      "no"
     ]
    },
-   "catalog": "45b91a9928300a55"
+   "catalog": "99a1c5c11e6dc2e3"
   },
   {
    "name": "bool 17 \"off\"",
@@ -205,7 +205,7 @@
      "off"
     ]
    },
-   "catalog": "45b91a9928300a55"
+   "catalog": "99a1c5c11e6dc2e3"
   },
   {
    "name": "bool 18 \"OFF\"",
@@ -216,7 +216,7 @@
      "OFF"
     ]
    },
-   "catalog": "45b91a9928300a55"
+   "catalog": "99a1c5c11e6dc2e3"
   },
   {
    "name": "bool 19 \"\\\"yes\\\"\"",
@@ -227,7 +227,7 @@
      "\"yes\""
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 20 \"\\\"true\\\"\"",
@@ -249,7 +249,7 @@
      "'off'"
     ]
    },
-   "catalog": "45b91a9928300a55"
+   "catalog": "99a1c5c11e6dc2e3"
   },
   {
    "name": "bool 22 \"tRue\"",
@@ -304,7 +304,7 @@
      "~"
     ]
    },
-   "catalog": "45b91a9928300a55"
+   "catalog": "99a1c5c11e6dc2e3"
   },
   {
    "name": "bool 27 \"null\"",
@@ -315,7 +315,7 @@
      "null"
     ]
    },
-   "catalog": "45b91a9928300a55"
+   "catalog": "99a1c5c11e6dc2e3"
   },
   {
    "name": "bool 28 \"\"",
@@ -326,7 +326,7 @@
      ""
     ]
    },
-   "catalog": "45b91a9928300a55"
+   "catalog": "99a1c5c11e6dc2e3"
   },
   {
    "name": "bool 29 \"maybe\"",
@@ -370,7 +370,7 @@
      "!!bool "
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 33 \"!!bool yes\"",
@@ -403,7 +403,7 @@
      "!!str yes"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 36 \"!!int 1\"",
@@ -436,7 +436,7 @@
      "!flag yes"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "bool 39 \"2020-01-01\"",
@@ -458,7 +458,7 @@
      "!!null null"
     ]
    },
-   "catalog": "45b91a9928300a55"
+   "catalog": "99a1c5c11e6dc2e3"
   },
   {
    "name": "bool 41 \"|\\n      true\"",
@@ -491,7 +491,7 @@
      ", maxLength: 5"
     ]
    },
-   "catalog": "4f72946e396c084c"
+   "catalog": "991c4c46f90ea287"
   },
   {
    "name": "int 1 \"0\"",
@@ -502,7 +502,7 @@
      ", maxLength: 0"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "int 2 \"-3\"",
@@ -513,7 +513,7 @@
      ", maxLength: -3"
     ]
    },
-   "catalog": "3e2b169ca36b91e6"
+   "catalog": "6ab444080c3c343f"
   },
   {
    "name": "int 3 \"+5\"",
@@ -524,7 +524,7 @@
      ", maxLength: +5"
     ]
    },
-   "catalog": "4f72946e396c084c"
+   "catalog": "991c4c46f90ea287"
   },
   {
    "name": "int 4 \"007\"",
@@ -535,7 +535,7 @@
      ", maxLength: 007"
     ]
    },
-   "catalog": "6d2ddf6307557eb1"
+   "catalog": "acc964c8328b5fed"
   },
   {
    "name": "int 5 \"0x10\"",
@@ -546,7 +546,7 @@
      ", maxLength: 0x10"
     ]
    },
-   "catalog": "b8c88d82e4dd7a16"
+   "catalog": "dfff05c4fa7523c7"
   },
   {
    "name": "int 6 \"0X1f\"",
@@ -557,7 +557,7 @@
      ", maxLength: 0X1f"
     ]
    },
-   "catalog": "43486aa0f663fa11"
+   "catalog": "89f6f045797a9775"
   },
   {
    "name": "int 7 \"0o17\"",
@@ -568,7 +568,7 @@
      ", maxLength: 0o17"
     ]
    },
-   "catalog": "d8b2d163de001add"
+   "catalog": "7b518e0a0c445104"
   },
   {
    "name": "int 8 \"0O17\"",
@@ -579,7 +579,7 @@
      ", maxLength: 0O17"
     ]
    },
-   "catalog": "d8b2d163de001add"
+   "catalog": "7b518e0a0c445104"
   },
   {
    "name": "int 9 \"017\"",
@@ -590,7 +590,7 @@
      ", maxLength: 017"
     ]
    },
-   "catalog": "d8b2d163de001add"
+   "catalog": "7b518e0a0c445104"
   },
   {
    "name": "int 10 \"09\"",
@@ -601,7 +601,7 @@
      ", maxLength: 09"
     ]
    },
-   "catalog": "43ff5ef209ba3078"
+   "catalog": "6d2e4b67332bbb73"
   },
   {
    "name": "int 11 \"0b11\"",
@@ -612,7 +612,7 @@
      ", maxLength: 0b11"
     ]
    },
-   "catalog": "1a75ddbf29d54675"
+   "catalog": "6978d64d5aaf1b36"
   },
   {
    "name": "int 12 \"-0b11\"",
@@ -623,7 +623,7 @@
      ", maxLength: -0b11"
     ]
    },
-   "catalog": "3e2b169ca36b91e6"
+   "catalog": "6ab444080c3c343f"
   },
   {
    "name": "int 13 \"0b-11\"",
@@ -634,7 +634,7 @@
      ", maxLength: 0b-11"
     ]
    },
-   "catalog": "3e2b169ca36b91e6"
+   "catalog": "6ab444080c3c343f"
   },
   {
    "name": "int 14 \"0o+7\"",
@@ -645,7 +645,7 @@
      ", maxLength: 0o+7"
     ]
    },
-   "catalog": "6d2ddf6307557eb1"
+   "catalog": "acc964c8328b5fed"
   },
   {
    "name": "int 15 \"1_000\"",
@@ -656,7 +656,7 @@
      ", maxLength: 1_000"
     ]
    },
-   "catalog": "39c70d4b06f61290"
+   "catalog": "ea06925b384a7443"
   },
   {
    "name": "int 16 \"_1\"",
@@ -678,7 +678,7 @@
      ", maxLength: 1.5"
     ]
    },
-   "catalog": "76ed222b9d184da3"
+   "catalog": "f1029dca6477e332"
   },
   {
    "name": "int 18 \"-1.5\"",
@@ -689,7 +689,7 @@
      ", maxLength: -1.5"
     ]
    },
-   "catalog": "571882fb369bff2f"
+   "catalog": "2a0a9d1afcb2b3a5"
   },
   {
    "name": "int 19 \"1e3\"",
@@ -700,7 +700,7 @@
      ", maxLength: 1e3"
     ]
    },
-   "catalog": "39c70d4b06f61290"
+   "catalog": "ea06925b384a7443"
   },
   {
    "name": "int 20 \".5\"",
@@ -711,7 +711,7 @@
      ", maxLength: .5"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "int 21 \"1.\"",
@@ -722,7 +722,7 @@
      ", maxLength: 1."
     ]
    },
-   "catalog": "76ed222b9d184da3"
+   "catalog": "f1029dca6477e332"
   },
   {
    "name": "int 22 \"1e400\"",
@@ -755,7 +755,7 @@
      ", maxLength: -.inf"
     ]
    },
-   "catalog": "92c4fee804b1be72"
+   "catalog": "6008f45235f14159"
   },
   {
    "name": "int 25 \".nan\"",
@@ -799,7 +799,7 @@
      ", maxLength: 9223372036854775807"
     ]
    },
-   "catalog": "7ad7f629696278de"
+   "catalog": "a8762543cb715e24"
   },
   {
    "name": "int 29 \"-9223372036854775808\"",
@@ -810,7 +810,7 @@
      ", maxLength: -9223372036854775808"
     ]
    },
-   "catalog": "92c4fee804b1be72"
+   "catalog": "6008f45235f14159"
   },
   {
    "name": "int 30 \"9223372036854775808\"",
@@ -865,7 +865,7 @@
      ", maxLength: ~"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "int 35 \"[1]\"",
@@ -898,7 +898,7 @@
      ", maxLength: !!int 5"
     ]
    },
-   "catalog": "4f72946e396c084c"
+   "catalog": "991c4c46f90ea287"
   },
   {
    "name": "int 38 \"!!int \\\"5\\\"\"",
@@ -909,7 +909,7 @@
      ", maxLength: !!int \"5\""
     ]
    },
-   "catalog": "4f72946e396c084c"
+   "catalog": "991c4c46f90ea287"
   },
   {
    "name": "int 39 \"!!int abc\"",
@@ -931,7 +931,7 @@
      ", maxLength: !!float 5"
     ]
    },
-   "catalog": "4f72946e396c084c"
+   "catalog": "991c4c46f90ea287"
   },
   {
    "name": "int 41 \"!!str 5\"",
@@ -1074,7 +1074,7 @@
      "true"
     ]
    },
-   "catalog": "51ef456eb6b156bb"
+   "catalog": "f5fb117f7a0d0af0"
   },
   {
    "name": "string 1 \"No\"",
@@ -1085,7 +1085,7 @@
      "No"
     ]
    },
-   "catalog": "e4a141d2651705f1"
+   "catalog": "879de2c1bb8c7d2b"
   },
   {
    "name": "string 2 \"0x10\"",
@@ -1096,7 +1096,7 @@
      "0x10"
     ]
    },
-   "catalog": "ca931b5a1827ba02"
+   "catalog": "ff9b8485d3939d0d"
   },
   {
    "name": "string 3 \"1.50\"",
@@ -1107,7 +1107,7 @@
      "1.50"
     ]
    },
-   "catalog": "6f42b21c9a63633d"
+   "catalog": "9cdb89f9bfabcc85"
   },
   {
    "name": "string 4 \"-0\"",
@@ -1118,7 +1118,7 @@
      "-0"
     ]
    },
-   "catalog": "7ce09b3d44b6cf60"
+   "catalog": "a4bda7e8c7dabc64"
   },
   {
    "name": "string 5 \"1_000\"",
@@ -1129,7 +1129,7 @@
      "1_000"
     ]
    },
-   "catalog": "d616c2b48631dbc2"
+   "catalog": "4c3437806fac1895"
   },
   {
    "name": "string 6 \"2020-01-01\"",
@@ -1140,7 +1140,7 @@
      "2020-01-01"
     ]
    },
-   "catalog": "05b8ff583e633379"
+   "catalog": "a98f251c3244d18f"
   },
   {
    "name": "string 7 \"2001-12-14t21:59:43.10-05:00\"",
@@ -1151,7 +1151,7 @@
      "2001-12-14t21:59:43.10-05:00"
     ]
    },
-   "catalog": "f7e47a08dd965e24"
+   "catalog": "9d208549e5a849af"
   },
   {
    "name": "string 8 \"~\"",
@@ -1195,7 +1195,7 @@
      "\"null\""
     ]
    },
-   "catalog": "c35279531c263383"
+   "catalog": "afda26f0a906fecc"
   },
   {
    "name": "string 12 \"''\"",
@@ -1228,7 +1228,7 @@
      "'it''s'"
     ]
    },
-   "catalog": "21273ec242918e74"
+   "catalog": "e342a57293299e36"
   },
   {
    "name": "string 15 \"\\\"tab\\\\there \\\\xe9\\\"\"",
@@ -1239,7 +1239,7 @@
      "\"tab\\there \\xe9\""
     ]
    },
-   "catalog": "56e35755b695d357"
+   "catalog": "d150561189a759dd"
   },
   {
    "name": "string 16 \"plain: no\"",
@@ -1261,7 +1261,7 @@
      "a # comment"
     ]
    },
-   "catalog": "ab630a95f4db2b46"
+   "catalog": "7f002ff101331934"
   },
   {
    "name": "string 18 \"\\\"#\\\"\"",
@@ -1272,7 +1272,7 @@
      "\"#\""
     ]
    },
-   "catalog": "56343977844d0529"
+   "catalog": "86c8953457f7e3e9"
   },
   {
    "name": "string 19 \"- x\"",
@@ -1316,7 +1316,7 @@
      "!!str 12"
     ]
    },
-   "catalog": "e8a67b2d665f87ef"
+   "catalog": "dbaa5ce52840c73e"
   },
   {
    "name": "string 23 \"!!int 12\"",
@@ -1327,7 +1327,7 @@
      "!!int 12"
     ]
    },
-   "catalog": "e8a67b2d665f87ef"
+   "catalog": "dbaa5ce52840c73e"
   },
   {
    "name": "string 24 \"!!int x\"",
@@ -1349,7 +1349,7 @@
      "!!binary aGVsbG8="
     ]
    },
-   "catalog": "ee987c7853afbe38"
+   "catalog": "1bae884c7aaaaed7"
   },
   {
    "name": "string 26 \"!!binary |\\n      aGVs\\n      bG8=\"",
@@ -1360,7 +1360,7 @@
      "!!binary |\n      aGVs\n      bG8="
     ]
    },
-   "catalog": "ee987c7853afbe38"
+   "catalog": "1bae884c7aaaaed7"
   },
   {
    "name": "string 27 \"!!binary ???\"",
@@ -1382,7 +1382,7 @@
      "!local text"
     ]
    },
-   "catalog": "49cca5baf7addedc"
+   "catalog": "25626f0af5ebcb4a"
   },
   {
    "name": "string 29 \"!!map text\"",
@@ -1393,7 +1393,7 @@
      "!!map text"
     ]
    },
-   "catalog": "49cca5baf7addedc"
+   "catalog": "25626f0af5ebcb4a"
   },
   {
    "name": "string 30 \"<<\"",
@@ -1404,7 +1404,7 @@
      "<<"
     ]
    },
-   "catalog": "ce7b1914012f2161"
+   "catalog": "c4d6fcbf48494674"
   },
   {
    "name": "string 31 \"!!merge <<\"",
@@ -1415,7 +1415,7 @@
      "!!merge <<"
     ]
    },
-   "catalog": "ce7b1914012f2161"
+   "catalog": "c4d6fcbf48494674"
   },
   {
    "name": "string 32 \".NaN\"",
@@ -1426,7 +1426,7 @@
      ".NaN"
     ]
    },
-   "catalog": "86e3a05e9d664840"
+   "catalog": "af72650c3500a9a9"
   },
   {
    "name": "string 33 \"+.INF\"",
@@ -1437,7 +1437,7 @@
      "+.INF"
     ]
    },
-   "catalog": "7201185b5c1c2128"
+   "catalog": "25f8f8b25c5e4f59"
   },
   {
    "name": "string 34 \"=\"",
@@ -1448,7 +1448,7 @@
      "="
     ]
    },
-   "catalog": "3679b9cd384c62d9"
+   "catalog": "7fe3ea887cb1d967"
   },
   {
    "name": "string 35 \"@at\"",
@@ -1492,7 +1492,7 @@
      "|\n      one\n      two\n\n"
     ]
    },
-   "catalog": "4697fcb550ce7a4d"
+   "catalog": "171f2ab586915646"
   },
   {
    "name": "string 39 \"|-\\n      one\\n      two\"",
@@ -1503,7 +1503,7 @@
      "|-\n      one\n      two"
     ]
    },
-   "catalog": "239d27f86e0d73bf"
+   "catalog": "5bea37bf4aac9bc7"
   },
   {
    "name": "string 40 \"|+\\n      one\\n\\n\"",
@@ -1514,7 +1514,7 @@
      "|+\n      one\n\n"
     ]
    },
-   "catalog": "f438a3dd60b89193"
+   "catalog": "40fa5f00a0028802"
   },
   {
    "name": "string 41 \"|2\\n        indented\"",
@@ -1525,7 +1525,7 @@
      "|2\n        indented"
     ]
    },
-   "catalog": "c2a8759c389dbb39"
+   "catalog": "353b9dfb8478c40b"
   },
   {
    "name": "string 42 \">\\n      one\\n      two\\n\\n      three\"",
@@ -1536,7 +1536,7 @@
      ">\n      one\n      two\n\n      three"
     ]
    },
-   "catalog": "fc70fcdb1ff43122"
+   "catalog": "336205786bd77046"
   },
   {
    "name": "string 43 \">-\\n      one\\n       kept\\n      two\"",
@@ -1547,7 +1547,7 @@
      ">-\n      one\n       kept\n      two"
     ]
    },
-   "catalog": "67c927d708f3cf93"
+   "catalog": "336ee913947190f7"
   },
   {
    "name": "string 44 \"two\\n      lines\"",
@@ -1558,7 +1558,7 @@
      "two\n      lines"
     ]
    },
-   "catalog": "9befcc6a68878c2f"
+   "catalog": "5ad971e4f699a224"
   },
   {
    "name": "string 45 \"\\\"two\\n      lines\\\"\"",
@@ -1569,7 +1569,7 @@
      "\"two\n      lines\""
     ]
    },
-   "catalog": "9befcc6a68878c2f"
+   "catalog": "5ad971e4f699a224"
   },
   {
    "name": "anchors and aliases",
@@ -1580,7 +1580,7 @@
      "&s track work\n    doc: *s"
     ]
    },
-   "catalog": "a6df92b4caef9267"
+   "catalog": "9d170bbc30a4cb02"
   },
   {
    "name": "an alias of a whole list",
@@ -1646,7 +1646,7 @@
      "&first {name: seed, type: seed, required: true, cli: pos}\n      - {<<: *first, name: other, required: false"
     ]
    },
-   "catalog": "5c1f678a260d6441"
+   "catalog": "2809f86973ef1457"
   },
   {
    "name": "a merge after the keys",
@@ -1657,7 +1657,7 @@
      "&first {name: seed, type: seed, required: true, cli: pos}\n      - {name: other, required: false, <<: *first"
     ]
    },
-   "catalog": "5c1f678a260d6441"
+   "catalog": "2809f86973ef1457"
   },
   {
    "name": "a merge of two",
@@ -1668,7 +1668,7 @@
      "&first {name: seed, type: seed, cli: pos, doc: first}\n      - &second {name: two, type: seed, cli: --two, doc: second, placeholder: p}\n      - {<<: [*first, *second], name: third, cli: --three"
     ]
    },
-   "catalog": "3fd87fe54e6df49e"
+   "catalog": "6c1c622e830ecfdd"
   },
   {
    "name": "a merge within a merge",
@@ -1679,7 +1679,7 @@
      "&a {name: seed, type: seed, cli: pos, doc: a}\n      - &b {<<: *a, name: b, cli: --b, placeholder: b}\n      - {<<: *b, name: c, cli: --c"
     ]
    },
-   "catalog": "b285fc68af4533d5"
+   "catalog": "0352735b196e9da5"
   },
   {
    "name": "a merge written in place",
@@ -1690,7 +1690,7 @@
      "<<: {doc: Merged, grant: full}"
     ]
    },
-   "catalog": "59e20fdc1fbc31b2"
+   "catalog": "fa68ae8dd750fea9"
   },
   {
    "name": "a merge of a scalar",
@@ -1756,7 +1756,7 @@
      "  merged:\n    json: {<<: &base {type: string, minLength: 2}, minLength: 3, anyOf: [*base]}\n"
     ]
    },
-   "catalog": "37c0f76d9b7f0bfc"
+   "catalog": "d2fa20e2eaff791c"
   },
   {
    "name": "an unknown field of a command",
@@ -1921,7 +1921,7 @@
      "a\n    ~: 1"
     ]
    },
-   "catalog": "ab630a95f4db2b46"
+   "catalog": "7f002ff101331934"
   },
   {
    "name": "a number key",
@@ -1976,7 +1976,7 @@
      "!!binary ZG9j"
     ]
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "a map for a string",
@@ -2119,7 +2119,7 @@
      " ~"
     ]
    },
-   "catalog": "35d464e9da44a27c"
+   "catalog": "7d251de052106f0d"
   },
   {
    "name": "a list for effect",
@@ -2174,7 +2174,7 @@
      "  every:\n    json:\n      type: object\n      int: 5\n      negative: -5\n      big: 18446744073709551615\n      float: 1.5\n      whole: 2.0\n      exponent: 1.0e+22\n      small: 1.0e-9\n      hex: 0x1F\n      yes: yes\n      truth: true\n      quoted: \"5\"\n      nothing: ''\n      date: 2020-01-02\n      instant: 2001-12-14t21:59:43.10-05:00\n      spaced: 2001-12-14 21:59:43.000000001\n      zulu: 2001-1-2T3:4:5Z\n      twospaces: 2001-12-14  21:59:43\n      sixtieth: 2001-12-14T21:59:43+05:60\n      notadate: 2020-13-40\n      yearly: 2020-02-30\n      offset: 2020-01-01T00:00:00+00:00\n      list: [1, a, ~, [2, {b: ~}]]\n      nested: {deeper: {deepest: [{}]}}\n      tagged: !thing x\n      binary: !!binary aGVsbG8=\n      \"quoted key\": 1\n      7: seven\n      true: yes\n"
     ]
    },
-   "catalog": "0f9e5f3d2bcf6306"
+   "catalog": "35316921916c1fca"
   },
   {
    "name": "examples",
@@ -2240,7 +2240,7 @@
      "  other:\n    json: {}\n"
     ]
    },
-   "catalog": "ec0ba1648e757715"
+   "catalog": "4cecdfc768e673cb"
   },
   {
    "name": "an empty file",
@@ -2261,21 +2261,21 @@
    "changes": {
     "other.yaml": "~\n"
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "a file of an empty map",
    "changes": {
     "other.yaml": "{}\n"
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "a document start alone",
    "changes": {
     "other.yaml": "---\n"
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "a file of a scalar",
@@ -2296,7 +2296,7 @@
    "changes": {
     "other.yaml": "commands: []\n---\ncommands: 5\n"
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "a second document that does not parse",
@@ -2429,14 +2429,14 @@
    "changes": {
     "other.yaml": "﻿commands: []\n"
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "windows line ends",
    "changes": {
     "other.yaml": "commands:\r\n  - {name: daemon, summary: s, offered: false, reason: r}\r\n"
    },
-   "catalog": "49bd23221bb89ba6"
+   "catalog": "b105a733d2142859"
   },
   {
    "name": "a scalar tagged a list",
@@ -2486,7 +2486,7 @@
    "changes": {
     "server.yaml": [
      0,
-     239,
+     295,
      ""
     ]
    },
@@ -2497,11 +2497,11 @@
    "changes": {
     "server.yaml": [
      0,
-     238,
+     294,
      "{"
     ]
    },
-   "error": "server.yaml: server do needs a title, a text and a script\nserver.yaml: server record needs a title, a text and a script\nserver.yaml: server intro is empty\nserver.yaml: server description must be one line"
+   "error": "server.yaml: server do needs a title, a text and a script\nserver.yaml: server record needs a title, a text and a script\nserver.yaml: server read needs a title, a text and a script\nserver.yaml: server intro is empty\nserver.yaml: server description must be one line"
   },
   {
    "name": "a types file of a map",
@@ -2519,7 +2519,7 @@
    "changes": {
     "seed.yaml": null
    },
-   "catalog": "a6ed71e17256caa4"
+   "catalog": "0883cb208e5c1285"
   },
   {
    "name": "a file that is not yaml is left alone",
@@ -2527,7 +2527,7 @@
     "deeper/x.yaml": "[",
     "notes.md": "["
    },
-   "catalog": "8c81b0151ab34470"
+   "catalog": "8541c361bf5af611"
   },
   {
    "name": "families in the order of their names",
@@ -2535,7 +2535,7 @@
     "a.yaml": "commands:\n  - {name: daemon, usage: \"[ensure|stop]\", summary: run the daemon, offered: false, reason: Stops the process that serves the call.}\n",
     "z.yaml": "commands:\n  - {name: later, usage: \"[ensure|stop]\", summary: run the later, offered: false, reason: Stops the process that serves the call.}\n"
    },
-   "catalog": "00379a9f3775dc5b"
+   "catalog": "be4bc9057bdfd6b4"
   },
   {
    "name": "internal on a required arg",
@@ -2650,7 +2650,7 @@
      "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
     ]
    },
-   "catalog": "c17acf0e7aa5e3c9"
+   "catalog": "74a9171a01e4ecb6"
   },
   {
    "name": "a do description over the cut",
@@ -2743,7 +2743,7 @@
      "leads: [list, seed, nothing]\n  "
     ]
    },
-   "catalog": "994f3ed10669a9af"
+   "catalog": "85d983271a777587"
   },
   {
    "name": "a family that offers tools without a map",
@@ -2845,7 +2845,7 @@
      ", cli_extra: [seed old, seed older, seed check a, seed check b]"
     ]
    },
-   "catalog": "b952a2df8d38680e"
+   "catalog": "9ce28429a2328746"
   },
   {
    "name": "a shell command a row already names as a tool",
@@ -2892,7 +2892,7 @@
    "changes": {
     "list.yaml": "commands:\n  - {name: list, summary: list sessions, runs: home, grant: full, effect: read, doc: Lists sessions., map: {rows: [{need: See every session, tools: [list]}]}}\n"
    },
-   "catalog": "a5e9e4a781959600"
+   "catalog": "01915c60fafe0274"
   },
   {
    "name": "a command without runs",
@@ -3125,6 +3125,28 @@
    "error": "seed.yaml: seed show: hidden is for a command that is not offered"
   },
   {
+   "name": "a clients-only command",
+   "changes": {
+    "seed.yaml": [
+     228,
+     228,
+     "xternal: true\n    clients_only: true\n    e"
+    ]
+   },
+   "error": "seed.yaml: family \"seed\": map row \"Read a seed\" names \"seed_show\", which is not a tool of this family"
+  },
+  {
+   "name": "a clients-only command that is not external",
+   "changes": {
+    "seed.yaml": [
+     227,
+     227,
+     "clients_only: true\n    "
+    ]
+   },
+   "error": "seed.yaml: seed show: clients_only is for an offered command with external: true\nseed.yaml: family \"seed\": map row \"Read a seed\" names \"seed_show\", which is not a tool of this family"
+  },
+  {
    "name": "upfront with a type that needs its doc",
    "changes": {
     "seed.yaml": [
@@ -3160,7 +3182,7 @@
      "doc: \"  éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé  \"\n    "
     ]
    },
-   "catalog": "82e5e2902a7cd7fa"
+   "catalog": "8020adb8e718fd22"
   },
   {
    "name": "a command without a name",
@@ -3258,7 +3280,7 @@
      "  items:\n    json: {type: array, items: {type: object, required: [a]}}\n"
     ]
    },
-   "catalog": "703fedd41cc181c2"
+   "catalog": "2150e87179c0d93a"
   },
   {
    "name": "dashes without a list",
@@ -3291,7 +3313,7 @@
      "-x..."
     ]
    },
-   "catalog": "961d8a7744eda148"
+   "catalog": "f5328421fd002ec8"
   },
   {
    "name": "flags without values",
@@ -3356,7 +3378,7 @@
      "  id:\n    json: {type: string, pattern: \"^s-\"}\n  word:\n    json: {type: string}\n  anchored:\n    json: {type: string, pattern: \"^s-.\"}\n"
     ]
    },
-   "catalog": "f9433e451f417f9d"
+   "catalog": "dec8a5d2431dbdfc"
   },
   {
    "name": "an example that names no arg",

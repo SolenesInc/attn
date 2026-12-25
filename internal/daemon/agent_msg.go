@@ -44,16 +44,36 @@ func agentMessageGuardVerdict(counts inbox.PeerGuardCounts) string {
 }
 
 func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.AgentMsgArgs) (any, error) {
-	if c.Session == "" {
-		return nil, command.Refuse(command.CodeNoSender, "no sender: this shell is not an attn session, so pass --source-session <id> (`{attn agent list}` names the sessions)")
-	}
-	scope := c.Profile
-	if scope == "" {
-		scope, _ = d.store.SessionProfileID(c.Session)
-	}
-	sender := d.profileStore(scope).GetSession(c.Session)
-	if sender == nil {
-		return nil, senderRefusal(string(c.Session), "sender")
+	var (
+		sender      *protocol.Session
+		senderID    protocol.SessionID
+		profileID   string
+		senderActor who.Actor
+	)
+	if c.Principal == command.PrincipalClient {
+		if c.Profile == "" {
+			return nil, command.Refuse("not_allowed", "external client caller has no bound profile")
+		}
+		if a.AsUser {
+			return nil, command.Refuse("as_user_forbidden", "external clients cannot send messages as the user")
+		}
+		profileID = c.Profile
+		senderActor = who.Client(c.ClientID)
+	} else {
+		if c.Session == "" {
+			return nil, command.Refuse(command.CodeNoSender, "no sender: this shell is not an attn session, so pass --source-session <id> (`{attn agent list}` names the sessions)")
+		}
+		scope := c.Profile
+		if scope == "" {
+			scope, _ = d.store.SessionProfileID(c.Session)
+		}
+		sender = d.profileStore(scope).GetSession(c.Session)
+		if sender == nil {
+			return nil, senderRefusal(string(c.Session), "sender")
+		}
+		senderID = sender.ID
+		profileID = sender.ProfileID
+		senderActor = d.partyOfSession(sender.ID).Actor()
 	}
 	msg := agentMsgTarget(a.Target)
 	switch {
@@ -80,8 +100,8 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 	targetRef := protocol.SessionID(msg.TargetSessionID)
 	var address who.Address
 	if seedID := strings.TrimSpace(protocol.Deref(msg.TargetSeedID)); seedID != "" {
-		if err := d.requireSeedInProfile(seedID, sender.ProfileID, false); err != nil {
-			return nil, command.Refuse("cross_profile", "%s", err.Error())
+		if err := d.requireSeedInProfile(seedID, profileID, false); err != nil {
+			return nil, command.Refuse("cross_profile", "%s", hidingOtherProfiles(senderActor, err).Error())
 		}
 		seed, _, err := d.readSeed(seedID)
 		if err != nil {
@@ -92,11 +112,11 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 		notFound := func() error {
 			return command.Refuse("session_or_crew_member_not_found", "no session or crew member matches %q; `{attn agent list}` names sessions and `{attn crew list}` names members", protocol.TrimID(targetRef))
 		}
-		member, found, memberErr := d.crewMemberIn(sender.ProfileID, string(targetRef))
+		member, found, memberErr := d.crewMemberIn(profileID, string(targetRef))
 		if found {
 			address = who.Member(member.Key).Address()
 		} else {
-			target, err := d.resolveLiveTargetSession(string(targetRef), sender.ProfileID)
+			target, err := d.resolveLiveTargetSession(string(targetRef), profileID)
 			if err != nil {
 				if memberErr != nil {
 					return nil, memberErr
@@ -106,7 +126,7 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 				}
 				return nil, command.Refuse(command.CodeAmbiguousSession, "%s", ambiguousSessionMessage(string(targetRef), err, "%q matches more than one session; give more of the full id (`{attn agent list --json}` carries full ids)"))
 			}
-			if target.ProfileID != sender.ProfileID {
+			if target.ProfileID != profileID {
 				return nil, notFound()
 			}
 			address = d.inboxAddressOf(target.ID)
@@ -121,7 +141,7 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 	target := d.inboxHolder(address)
 	if target != nil {
 		result.TargetSessionID = target.ID
-		if sender.ID == target.ID {
+		if senderID != "" && senderID == target.ID {
 			result.Detail = "that is this session; a message to yourself is not a conversation"
 			return result, nil
 		}
@@ -130,8 +150,7 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 		}
 	}
 	now := d.clock.Wall()
-	senderParty := d.partyOfSession(sender.ID)
-	counts, err := d.store.PeerMessageGuardCounts(senderParty, address, content, now.Add(-agentMessageDedupeWindow), now.Add(-agentMessageRateWindow))
+	counts, err := d.store.PeerMessageGuardCounts(senderActor, address, content, now.Add(-agentMessageDedupeWindow), now.Add(-agentMessageRateWindow))
 	if err != nil {
 		d.logf("agent msg guard counts: %v", err)
 		return nil, err
@@ -140,7 +159,7 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 		result.Detail = verdict
 		return result, nil
 	}
-	message := inbox.Message{ID: uuid.NewString(), Sender: senderParty, Body: content, CreatedAt: now.UTC().Format(time.RFC3339Nano), AsUser: a.AsUser}
+	message := inbox.Message{ID: uuid.NewString(), Sender: senderActor, Body: content, CreatedAt: now.UTC().Format(time.RFC3339Nano), AsUser: a.AsUser}
 	switch {
 	case a.Steer:
 		message.Turn = protocol.PeerTurnSteer

@@ -184,7 +184,7 @@ func (d *Daemon) terminalAct(caller *protocol.Session, target *selectedTerminal,
 
 func (d *Daemon) mayActOnTerminal(caller *protocol.Session, target *selectedTerminal, action string) error {
 	if target.Agent != protocol.AgentShellValue {
-		return d.mayActOnSession(caller.ID, target.Session, action)
+		return d.mayActOnSession(command.Caller{Session: caller.ID, Profile: caller.ProfileID}, target.Session, action)
 	}
 	return nil
 }

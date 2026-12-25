@@ -101,6 +101,7 @@ pub struct Server {
     #[serde(rename = "do")]
     pub act: ScriptTool,
     pub record: ScriptTool,
+    pub read: ScriptTool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -231,6 +232,8 @@ pub struct Command {
     pub doc: String,
     pub args: Vec<Arg>,
     pub effect: Effect,
+    pub external: bool,
+    pub clients_only: bool,
     pub needs_session: bool,
     pub anyone: bool,
     pub caller: String,
@@ -474,7 +477,7 @@ impl Catalog {
         let prefix = format!("{group} ");
         let commands = self.commands.iter();
         commands
-            .filter(|command| command.name.starts_with(&prefix))
+            .filter(|command| command.name.starts_with(&prefix) && !command.clients_only)
             .collect()
     }
 
@@ -581,12 +584,20 @@ impl Catalog {
                 problems.push(format!("{SERVER_FILE}: the description of {name} is {n} characters, over the limit of {MAX_UPFRONT_CHARS} that Claude Code keeps; {cut}"));
             }
         }
-        for (name, tool) in [("do", &self.server.act), ("record", &self.server.record)] {
+        for (name, tool) in [
+            ("do", &self.server.act),
+            ("record", &self.server.record),
+            ("read", &self.server.read),
+        ] {
             if tool.title.is_empty() || tool.text.trim().is_empty() || tool.script.is_empty() {
                 problems.push(format!(
                     "{SERVER_FILE}: server {name} needs a title, a text and a script"
                 ));
             }
+        }
+        let n = self.read_description().chars().count();
+        if n > MAX_UPFRONT_CHARS {
+            problems.push(format!("{SERVER_FILE}: the description of attn_read is {n} characters, over the limit of {MAX_UPFRONT_CHARS} that Claude Code keeps; cut read.text"));
         }
         if self.server.intro.trim().is_empty() {
             problems.push(format!("{SERVER_FILE}: server intro is empty"));
@@ -685,6 +696,9 @@ impl Catalog {
                 ": {} records, so {SERVER_FILE}'s record.text must name it among the commands that record",
                 command.tool_name()
             ));
+        }
+        if command.clients_only && !(command.external && command.is_tool()) {
+            add(": clients_only is for an offered command with external: true".into());
         }
         if command.hidden && command.is_offered() {
             add(": hidden is for a command that is not offered".into());
@@ -1004,6 +1018,10 @@ impl Catalog {
 
     pub fn record_description(&self) -> String {
         self.script_description(&self.server.record.text, |effect| *effect != Effect::ACT)
+    }
+
+    pub fn read_description(&self) -> String {
+        self.server.read.text.trim().to_string()
     }
 
     fn script_description(&self, text: &str, runs: impl Fn(&Effect) -> bool) -> String {

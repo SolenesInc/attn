@@ -89,7 +89,11 @@ func (d *Daemon) runCrewStart(_ context.Context, c command.Caller, a command.Cre
 	msg := &protocol.CrewStartMessage{Member: a.Member, Agent: optionalText(strings.TrimSpace(a.Agent))}
 	msg.Kind = askedKind(a.Chat, msg.Agent != nil)
 	msg.SourceSessionID, msg.ProfileID = crewAskerOf(c).source()
-	result, err := d.crewStartAsked(msg, crewStartRequest{RequestedBy: d.launchRequester(c.Session, "attn crew start")})
+	requestedBy := d.launchRequester(c.Session, "attn crew start")
+	if c.Principal == command.PrincipalClient && c.ClientName != "" {
+		requestedBy = c.ClientName
+	}
+	result, err := d.crewStartAsked(msg, crewStartRequest{RequestedBy: requestedBy})
 	if err != nil {
 		return nil, crewFailed("start", err)
 	}

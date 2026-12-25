@@ -72,9 +72,9 @@ func outpostScenes(t *testing.T) []scene {
 			do("PinOutpost", "box", "moved", "hk", "d-moved"),
 			do("GetSetting", "new_session_yolo_box"), do("GetSetting", "new_session_yolo_moved"), do("ProfileArrangementSeq", "profile-work"), do("Get", "three")),
 		aScene(t, "a fenced home keeps its machines", nil, do("Home.Fence"), do("AddOutpost", "one", "me@one"), do("ListOutposts"),
-			do("AddPairedSender", made{"id": "p", "name": "n", "created_at": "2025-01-01T00:00:00Z", "ProfileID": aDefaultProfile}, "h"), do("HasPairedSenders")),
+			do("AddClient", made{"ID": "p", "Name": "n", "Kind": "sender", "CreatedAt": "2025-01-01T00:00:00Z", "ProfileID": aDefaultProfile}, "h"), do("HasPairedSenders")),
 		aScene(t, "a fenced home takes no write of machines, senders, phones or updates", append(outposts, inHome(
-			`INSERT INTO paired_senders (id, profile_id, name, token_hash, created_at) VALUES ('a', 'profile-work', 'Ay', 'h-a', '2025-01-01T00:00:00Z')`,
+			`INSERT INTO clients (id, profile_id, kind, name, token_hash, created_at) VALUES ('a', 'profile-work', 'sender', 'Ay', 'h-a', '2025-01-01T00:00:00Z')`,
 			`INSERT INTO phone_pairings (device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_paused, push_paused_until) VALUES ('d', 'profile-work', X'41', X'42', 'n', '2025-01-01T00:00:00Z', '', 1, '2025-01-01T00:00:00Z')`,
 			`INSERT INTO phone_push_bells VALUES ('profile-work', '', 's', 'none', '2025-01-01T00:00:00Z')`,
 			`INSERT INTO update_runs (id, install_kind, phase, created_at) VALUES ('u', 'app', 'p', '2025-01-01T00:00:00.000000000Z')`)...),
@@ -82,7 +82,7 @@ func outpostScenes(t *testing.T) []scene {
 			do("SetMachineGroups", "box", []string{"a"}), do("PinOutpost", "box", "", "hk", "d", fact), do("SetOutpostIdentity", "box", "/h", "/p", fact), do("SetOutpostIdentity", "rev", "", "/srv/p", fact),
 			do("SetOutpostProjectsDirectory", "box", "/p"), do("SetOutpostPlatform", "box", "linux/amd64"), do("SetOutpostPlatform", "nobody", "linux/amd64"), do("ClearOutpostPins", "rev"), do("DeleteOutpost", "box", fact),
 			do("AddReverseMachine", "r2", "R", "hk", "d-2", fact), do("ListOutposts"),
-			do("UsePairedSender", "h-a", "2025-02-01T00:00:00Z"), do("RemovePairedSender", aLaterProfile, "a", fact), do("RemovePairedSender", aLaterProfile, "nobody", fact), do("PairedSenders", aLaterProfile),
+			do("UsePairedSender", "h-a", "2025-02-01T00:00:00Z"), do("RevokeClient", aLaterProfile, "a", "sender", fact), do("RevokeClient", aLaterProfile, "nobody", "sender", fact), do("Clients", aLaterProfile, "sender"),
 			do("AddPhonePairing", made{"PhoneID": "e", "ProfileID": aLaterProfile, "PhoneSignPub": "s", "PhoneNoisePub": "n", "Name": "e"}), do("SetPhonePairingAPI", "d", aLaterProfile, 3),
 			do("PhonePushKey", "d", aLaterProfile, made{"ID": "i", "Key": "k"}), do("SetPhonePairingPushPrefs", "d", aLaterProfile, "all", false, "", fact), do("TouchPhonePairing", "d", aLaterProfile, "2025-02-01T00:00:00Z", fact),
 			do("ActivePhonePairings", "2025-02-01T00:00:00Z"), do("PhonePairings"), do("RemovePhonePairing", "d", aLaterProfile, fact),
@@ -103,25 +103,44 @@ const storeplayNobody = "00000000-0000-0000-0000-000000000000"
 func senderScenes(t *testing.T) []scene {
 	do := storeplay.Do
 	sender := func(id, profile, name, created string) made {
-		return made{"id": id, "name": name, "created_at": created, "ProfileID": profile}
+		return made{"ID": id, "Name": name, "Kind": "sender", "CreatedAt": created, "ProfileID": profile}
+	}
+	mcp := func(id, profile, name, created string) made {
+		client := sender(id, profile, name, created)
+		client["Kind"] = "mcp"
+		return client
 	}
 	fact := made{"name": "senders.changed", "subject": ""}
 	return []scene{
 		aScene(t, "paired senders of two profiles", inHome(aPhoneWork),
-			do("HasPairedSenders"), do("PairedSenders", aDefaultProfile),
-			do("AddPairedSender", sender("b", aDefaultProfile, "Bee <1>", "2025-01-02T00:00:00Z"), "h-b", fact),
-			do("AddPairedSender", sender("a", aDefaultProfile, "Ay", "2025-01-02T00:00:00Z"), "h-a", fact),
-			do("AddPairedSender", sender("c", aDefaultProfile, "ay", "2025-01-01T00:00:00Z"), "h-c", fact),
-			do("AddPairedSender", sender("c", aLaterProfile, "Ay", "2025-01-01T00:00:00Z"), "h-c", fact),
-			do("AddPairedSender", sender("d", aLaterProfile, "Dee \"q\"", "2025-01-01T00:00:00Z"), "h-a", fact),
-			do("AddPairedSender", sender("a", aLaterProfile, "Other", "2025-01-01T00:00:00Z"), "h-z", fact),
-			do("AddPairedSender", sender("e", aDefaultProfile, "Bee <1>", "2025-01-01T00:00:00Z"), "h-e"),
-			do("HasPairedSenders"), do("PairedSenders", aDefaultProfile), do("PairedSenders", aLaterProfile), do("PairedSenders", "nobody"),
-			do("PairedSenderNameTaken", aDefaultProfile, "AY"), do("PairedSenderNameTaken", aDefaultProfile, "nobody"), do("PairedSenderNameTaken", "nobody", "Ay"),
+			do("HasPairedSenders"), do("Clients", aDefaultProfile, "sender"),
+			do("AddClient", sender("b", aDefaultProfile, "Bee <1>", "2025-01-02T00:00:00Z"), "h-b", fact),
+			do("AddClient", sender("a", aDefaultProfile, "Ay", "2025-01-02T00:00:00Z"), "h-a", fact),
+			do("AddClient", sender("c", aDefaultProfile, "ay", "2025-01-01T00:00:00Z"), "h-c", fact),
+			do("AddClient", sender("c", aLaterProfile, "Ay", "2025-01-01T00:00:00Z"), "h-c", fact),
+			do("AddClient", sender("d", aLaterProfile, "Dee \"q\"", "2025-01-01T00:00:00Z"), "h-a", fact),
+			do("AddClient", sender("a", aLaterProfile, "Other", "2025-01-01T00:00:00Z"), "h-z", fact),
+			do("AddClient", sender("e", aDefaultProfile, "Bee <1>", "2025-01-01T00:00:00Z"), "h-e"),
+			do("HasPairedSenders"), do("Clients", aDefaultProfile, "sender"), do("Clients", aLaterProfile, "sender"), do("Clients", "nobody", "sender"),
+			do("ClientNameTaken", aDefaultProfile, "AY"), do("ClientNameTaken", aDefaultProfile, "nobody"), do("ClientNameTaken", "nobody", "Ay"),
 			do("UsePairedSender", "h-a", "2025-02-01T10:11:12.5Z"), do("UsePairedSender", "h-c", ""), do("UsePairedSender", "h-none", "2025-02-01T10:11:12Z"),
-			do("PairedSenders", aDefaultProfile), do("PairedSenders", aLaterProfile),
-			do("RemovePairedSender", aLaterProfile, "a", fact), do("RemovePairedSender", aDefaultProfile, "bee <1>", fact), do("RemovePairedSender", aDefaultProfile, "a", fact),
-			do("RemovePairedSender", aDefaultProfile, "a", fact), do("RemovePairedSender", aLaterProfile, "Ay"), do("PairedSenders", aDefaultProfile), do("Rows", "home.bus_events")),
+			do("Clients", aDefaultProfile, "sender"), do("Clients", aLaterProfile, "sender"),
+			do("RevokeClient", aLaterProfile, "a", "sender", fact), do("RevokeClient", aDefaultProfile, "bee <1>", "sender", fact), do("RevokeClient", aDefaultProfile, "a", "sender", fact),
+			do("RevokeClient", aDefaultProfile, "a", "sender", fact), do("RevokeClient", aLaterProfile, "Ay", "sender"), do("Clients", aDefaultProfile, "sender"), do("Rows", "home.bus_events")),
+		aScene(t, "clients of two kinds", inHome(aPhoneWork),
+			do("AddClient", sender("s", aDefaultProfile, "Send", "2025-01-01T00:00:00Z"), "h-s", fact),
+			do("AddClient", mcp("m", aDefaultProfile, "Dots", "2025-01-02T00:00:00Z"), "h-m", fact),
+			do("AddClient", mcp("n", aDefaultProfile, "send", "2025-01-02T00:00:00Z"), "h-n", fact),
+			do("AddClient", mcp("o", aLaterProfile, "Dots", "2025-01-02T00:00:00Z"), "h-o", fact),
+			do("Clients", aDefaultProfile, ""), do("Clients", aDefaultProfile, "mcp"), do("Clients", aDefaultProfile, "sender"), do("HasPairedSenders"),
+			do("UsePairedSender", "h-m", "2025-02-01T00:00:00Z"), do("UseClient", "h-s", "mcp", "2025-02-01T00:00:00Z"), do("UseClient", "h-m", "mcp", "2025-02-01T00:00:00Z"),
+			do("UseClient", "h-m", "mcp", "2025-02-01T00:00:59Z"), do("UseClient", "h-m", "mcp", "2025-02-01T00:01:00Z"), do("UseClient", "h-none", "mcp", "2025-02-01T00:00:00Z"),
+			do("ClientTokenLive", "h-m", "mcp"), do("ClientTokenLive", "h-m", "sender"), do("ClientName", "m"), do("ClientName", "nobody"),
+			do("RevokeClient", aDefaultProfile, "m", "sender", fact), do("RevokeClient", aLaterProfile, "m", "mcp", fact), do("RevokeClient", aDefaultProfile, "dots", "mcp", fact), do("RevokeClient", aDefaultProfile, "m", "", fact),
+			do("ClientTokenLive", "h-m", "mcp"), do("UseClient", "h-m", "mcp", "2025-02-02T00:00:00Z"), do("ClientName", "m"), do("ClientNameTaken", aDefaultProfile, "Dots"),
+			do("AddClient", mcp("p", aDefaultProfile, "Dots", "2025-01-03T00:00:00Z"), "h-m", fact),
+			do("RevokeAllClients", aDefaultProfile, "mcp", fact), do("RevokeAllClients", aDefaultProfile, "mcp", fact), do("Clients", aDefaultProfile, ""), do("RevokeAllClients", aDefaultProfile, "", fact),
+			do("DeleteClient", aDefaultProfile, "o", fact), do("DeleteClient", aLaterProfile, "o", fact), do("ClientName", "o"), do("HasPairedSenders"), do("Rows", "home.bus_events")),
 	}
 }
 

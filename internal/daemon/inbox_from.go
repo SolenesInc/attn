@@ -39,8 +39,12 @@ func (d *Daemon) ringFrom(untyped []store.InboxDelivery) *protocol.ChatFrom {
 
 func (d *Daemon) fromPeer(message inbox.Message) *protocol.ChatFrom {
 	from := protocol.ChatFrom{Kind: protocol.ChatFromKindSession, Name: d.peerSenderName(message.Sender)}
-	session, _ := message.Sender.Session()
-	if member, ok := message.Sender.Member(); ok {
+	sender, isParty := message.Sender.Party()
+	if !isParty {
+		return &from
+	}
+	session, _ := sender.Session()
+	if member, ok := sender.Member(); ok {
 		bound, err := d.crewSessionBoundTo(member.String())
 		if err != nil {
 			d.logf("inbox: the session of %s: %v", from.Name, err)

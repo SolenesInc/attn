@@ -23,6 +23,7 @@ mod automations;
 mod bot_versions;
 mod bots;
 mod bus;
+mod clients;
 mod code_nav_setups;
 mod command_terminals;
 mod command_usage;
@@ -60,7 +61,6 @@ mod notebook_folders;
 mod notice_runs;
 mod notifications;
 mod outpost_copy;
-mod paired_senders;
 mod peer_messages;
 mod phone_pairings;
 mod phone_push_bells;
@@ -135,6 +135,7 @@ pub use automations::{
 };
 pub use bots::{BotChange, BotSaved};
 pub use bus::trim_garden_receipts;
+pub use clients::{CLIENT_KIND_SENDER, Client, PairedSender};
 pub use command_usage::CommandUsage;
 pub use conversation::SessionConversation;
 pub use crew_members::{CrewHomeMove, CrewIdentity, CrewRetireFacts, CrewRetirement};
@@ -170,7 +171,6 @@ pub use module_command_runs::ModuleCommandRun;
 pub use notebook_folders::NotebookFolderKey;
 pub use notifications::{NotificationAction, NotificationRecord, NotificationSeverity};
 pub use outpost_copy::OutboxBatch;
-pub use paired_senders::PairedSender;
 pub use phone_pairings::{PhonePairing, PhonePushKey};
 pub use phone_push_bells::{
     PHONE_PUSH_LEVEL_ALL, PHONE_PUSH_LEVEL_ATTENTION, PHONE_PUSH_LEVEL_NONE, PhonePushBell,

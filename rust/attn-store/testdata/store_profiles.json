@@ -27198,7 +27198,7 @@
     },
     {
      "file": "home",
-     "sql": "INSERT INTO paired_senders (id, profile_id, name, token_hash, created_at) VALUES ('old', 'profile-old', 'S', 'old', '')"
+     "sql": "INSERT INTO clients (id, profile_id, kind, name, token_hash, created_at) VALUES ('old', 'profile-old', 'sender', 'S', 'old', '')"
     },
     {
      "file": "home",
@@ -27462,7 +27462,7 @@
     },
     {
      "file": "home",
-     "sql": "INSERT INTO paired_senders (id, profile_id, name, token_hash, created_at) VALUES ('kept', 'profile-kept', 'S', 'kept', '')"
+     "sql": "INSERT INTO clients (id, profile_id, kind, name, token_hash, created_at) VALUES ('kept', 'profile-kept', 'sender', 'S', 'kept', '')"
     },
     {
      "file": "home",
@@ -28261,6 +28261,18 @@
       "subject": "profile-old"
      }
     ],
+    "home.clients": [
+     {
+      "created_at": "",
+      "id": "kept",
+      "kind": "sender",
+      "last_used_at": "",
+      "name": "S",
+      "profile_id": "profile-kept",
+      "revoked_at": "",
+      "token_hash": "kept"
+     }
+    ],
     "home.code_nav_setups": [
      {
       "host": "box",
@@ -28869,16 +28881,6 @@
       "id": 3,
       "key": "old",
       "tbl": "approval_rules"
-     }
-    ],
-    "home.paired_senders": [
-     {
-      "created_at": "",
-      "id": "kept",
-      "last_used_at": "",
-      "name": "S",
-      "profile_id": "profile-kept",
-      "token_hash": "kept"
      }
     ],
     "home.peer_messages": [

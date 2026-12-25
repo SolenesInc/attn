@@ -53,8 +53,10 @@ func askRecipient() Recipient {
 		fragment("answer-bot", botQuestion, botAnswer),
 		fragment("answer-bot-unanswered", botQuestion))
 	botLines := ProducedBy(text("lines", "Each question's line in order, joined by the adapter."), "ask/answer-bot-line")
-	botReply := Compose(When(Present(botLines), Input(botLines)), rest())
+	client := text("client", "Quoted name of the MCP client that answered for the user; absent when the user answered.")
+	botReply := Compose(When(Present(client), fragment("answer-bot-client", client)), When(Present(botLines), Input(botLines)), rest())
 	reply := Use("ask.answer", "content/ask/answer.md",
+		Bind("answerer", Choose(Present(client), fragment("answer-from-client", client), fragment("answer-from-user"))),
 		Bind("subject", Input(text("subject", "Quoted ask subject."))),
 		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
 		Bind("body", Compose(

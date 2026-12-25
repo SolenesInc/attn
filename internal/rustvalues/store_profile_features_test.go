@@ -213,21 +213,21 @@ func profilePhoneScene(t *testing.T) scene {
 		return made{"ProfileID": profile, "DeviceID": device, "SessionID": session, "Level": "all"}
 	}
 	sender := func(id, profile, name string) made {
-		return made{"id": id, "name": name, "created_at": anOldMoment, "ProfileID": profile}
+		return made{"ID": id, "Name": name, "Kind": "sender", "CreatedAt": anOldMoment, "ProfileID": profile}
 	}
 	now := "2025-02-01T00:00:00Z"
 	listed := calls(inEach("PhonePairings"), inEach("ActivePhonePairings", now), inEach("LivePhonePushBells", now), inEach("LiveSessionPhonePushBells", "s-1", now),
-		inEach("PairedSenders"), inEach("PairedSenderNameTaken", "one"), inEach("PairedSenderNameTaken", "TWO"))
+		inEach("Clients", "sender"), inEach("ClientNameTaken", "one"), inEach("ClientNameTaken", "TWO"))
 	written := one(
 		paired("a", mine), paired("b", "profile-work"), paired("c", "profile-work"),
 		in(mine, "SetPhonePairingPushPrefs", "b", "none", true, "", fact), in(workOfActivity, "SetPhonePairingPushPrefs", "b", "none", true, "", fact), in(mine, "SetPhonePairingPushPrefs", "a", "attention", false, "", fact),
 		in(mine, "SetPhonePushBell", bell("profile-work", "a", "s-1")), in(workOfActivity, "SetPhonePushBell", bell(mine, "b", "s-1")), in(workOfActivity, "SetPhonePushBell", bell("", "", "s-1")),
-		in(mine, "AddPairedSender", sender("one", "profile-work", "One"), "h-1", fact), in(workOfActivity, "AddPairedSender", sender("two", mine, "Two"), "h-2", fact), in(mine, "AddPairedSender", sender("two", mine, "Three"), "h-3", fact))
+		in(mine, "AddClient", sender("one", "profile-work", "One"), "h-1", fact), in(workOfActivity, "AddClient", sender("two", mine, "Two"), "h-2", fact), in(mine, "AddClient", sender("two", mine, "Three"), "h-3", fact))
 	removed := one(
 		in(mine, "ClearPhonePushBell", "b", "s-1"), in(workOfActivity, "ClearPhonePushBell", "b", "s-1"), in(mine, "ClearPhonePushBell", "a", "s-1"),
 		in(mine, "RemovePhonePairing", "c", fact), in(workOfActivity, "RemovePhonePairing", "c", fact), in(workOfActivity, "RemovePhonePairing", "c", fact), in(mine, "RemovePhonePairing", "a", fact),
-		in(mine, "RemovePairedSender", "two", fact), in(mine, "RemovePairedSender", "Two", fact), in(workOfActivity, "RemovePairedSender", "Two", fact), in(mine, "RemovePairedSender", "one", fact))
-	return aScene(t, "phones, bells and senders of two profiles", featureSeeds(), calls(written, listed, removed, listed, one(do("Rows", "home.paired_senders"), do("Rows", "home.bus_events")))...)
+		in(mine, "RevokeClient", "two", "sender", fact), in(mine, "RevokeClient", "Two", "sender", fact), in(workOfActivity, "RevokeClient", "Two", "sender", fact), in(mine, "RevokeClient", "one", "sender", fact))
+	return aScene(t, "phones, bells and senders of two profiles", featureSeeds(), calls(written, listed, removed, listed, one(do("Rows", "home.clients"), do("Rows", "home.bus_events")))...)
 }
 
 func profileBotScene(t *testing.T) scene {
@@ -376,7 +376,7 @@ func noProfileScene(t *testing.T) scene {
 		no("AnalyticsRecords", "run", 0, 1), no("DeclinePendingUpdateRequests"), no("ModuleCommandRun", "r"),
 		no("PhonePairings"), no("ActivePhonePairings", at), no("SetPhonePairingPushPrefs", "a", "all", false, ""), no("RemovePhonePairing", "a"),
 		no("SetPhonePushBell", made{"ProfileID": mine, "SessionID": "s", "Level": "all"}), no("ClearPhonePushBell", "", "s"), no("LivePhonePushBells", at), no("LiveSessionPhonePushBells", "s", at),
-		no("PairedSenders"), no("AddPairedSender", made{"id": "i", "name": "n", "created_at": at, "ProfileID": mine}, "h"), no("PairedSenderNameTaken", "n"), no("RemovePairedSender", "n"),
+		no("Clients", ""), no("AddClient", made{"ID": "i", "Name": "n", "Kind": "sender", "CreatedAt": at, "ProfileID": mine}, "h"), no("ClientNameTaken", "n"), no("RevokeClient", "n", ""), no("RevokeAllClients", ""), no("DeleteClient", "i"),
 		no("Bots"), no("SetBot", "b", made{"By": "user"}), no("RevertBot", "b", "instructions", 0, "user"), no("BotVersions", "b"),
 		no("ListNotifications"), no("UnreadNotificationCount"), no("UnreadCriticalNotifications"), no("MarkNotificationRead", "n", at), no("MarkAllNotificationsRead", at),
 		no("ApprovalRules"), no("RevokeApprovalRule", "r"),

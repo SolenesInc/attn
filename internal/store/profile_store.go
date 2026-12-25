@@ -1135,33 +1135,47 @@ func (p ProfileStore) MarkAllNotificationsRead(now time.Time, readFact ...string
 	return p.store.MarkAllNotificationsRead(p.profileID, now, readFact...)
 }
 
-func (p ProfileStore) PairedSenders() ([]protocol.PairedSender, error) {
+func (p ProfileStore) Clients(kind string) ([]Client, error) {
 	if !p.valid() {
 		return nil, ErrProfileRequired
 	}
-	return p.store.PairedSenders(p.profileID)
+	return p.store.Clients(p.profileID, kind)
 }
 
-func (p ProfileStore) AddPairedSender(sender PairedSender, tokenHash string, facts ...BusEvent) error {
+func (p ProfileStore) AddClient(client Client, tokenHash string, facts ...BusEvent) error {
 	if !p.valid() {
 		return ErrProfileRequired
 	}
-	sender.ProfileID = p.profileID
-	return p.store.AddPairedSender(sender, tokenHash, facts...)
+	client.ProfileID = p.profileID
+	return p.store.AddClient(client, tokenHash, facts...)
 }
 
-func (p ProfileStore) PairedSenderNameTaken(name string) (bool, error) {
+func (p ProfileStore) ClientNameTaken(name string) (bool, error) {
 	if !p.valid() {
 		return false, ErrProfileRequired
 	}
-	return p.store.PairedSenderNameTaken(p.profileID, name)
+	return p.store.ClientNameTaken(p.profileID, name)
 }
 
-func (p ProfileStore) RemovePairedSender(idOrName string, facts ...BusEvent) (bool, error) {
+func (p ProfileStore) RevokeClient(idOrName, kind string, facts ...BusEvent) (bool, error) {
 	if !p.valid() {
 		return false, ErrProfileRequired
 	}
-	return p.store.RemovePairedSender(p.profileID, idOrName, facts...)
+	return p.store.RevokeClient(p.profileID, idOrName, kind, facts...)
+}
+
+func (p ProfileStore) RevokeAllClients(kind string, facts ...BusEvent) (int, error) {
+	if !p.valid() {
+		return 0, ErrProfileRequired
+	}
+	return p.store.RevokeAllClients(p.profileID, kind, facts...)
+}
+
+func (p ProfileStore) DeleteClient(id string, facts ...BusEvent) (bool, error) {
+	if !p.valid() {
+		return false, ErrProfileRequired
+	}
+	return p.store.DeleteClient(p.profileID, id, facts...)
 }
 
 func (p ProfileStore) Setting(key string) string {

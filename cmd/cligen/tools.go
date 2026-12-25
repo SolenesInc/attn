@@ -24,6 +24,8 @@ type toolDefinition struct {
 	Tool        bool           `json:"tool,omitempty"`
 	Signature   string         `json:"signature"`
 	Effect      catalog.Effect `json:"effect"`
+	External    bool           `json:"external,omitempty"`
+	ClientsOnly bool           `json:"clientsOnly,omitempty"`
 	InputSchema map[string]any `json:"inputSchema"`
 	Args        any            `json:"args,omitempty"`
 	Result      any            `json:"result,omitempty"`
@@ -55,6 +57,8 @@ func writeTools(c *catalog.Catalog, goRoot string) error {
 			Tool:        cmd.Tool,
 			Signature:   c.Signature(cmd),
 			Effect:      cmd.Effect,
+			External:    cmd.External,
+			ClientsOnly: cmd.ClientsOnly,
 			InputSchema: g.inputSchema(cmd),
 			Setting:     c.Setting(cmd),
 			Receipt:     cmd.Receipt,
@@ -86,12 +90,13 @@ func writeTools(c *catalog.Catalog, goRoot string) error {
 	if err := g.fail(); err != nil {
 		return err
 	}
-	do, record := c.Server.Do, c.Server.Record
+	do, record, read := c.Server.Do, c.Server.Record, c.Server.Read
 	server, err := json.Marshal(map[string]any{
 		"name": c.Server.Name, "description": c.Server.Description,
 		"instructions": instructions, "instruction_settings": c.InstructionSettings(),
 		"do":     scriptTool{Title: do.Title, Description: c.DoDescription(), Script: do.Script},
 		"record": scriptTool{Title: record.Title, Description: c.RecordDescription(), Script: record.Script},
+		"read":   scriptTool{Title: read.Title, Description: c.ReadDescription(), Script: read.Script},
 	})
 	if err != nil {
 		return err

@@ -496,12 +496,71 @@ func (d *Daemon) askClose(sessionID protocol.SessionID, askID, reason string) (*
 	return &protocol.AskCloseResult{ID: shown.stored.ID}, nil
 }
 
+func (d *Daemon) askListForProfile(profileID string) (*protocol.AskListResult, error) {
+	if profileID == "" {
+		return nil, errors.New("no profile selected")
+	}
+	result := &protocol.AskListResult{Enabled: true, Asks: []protocol.Ask{}, Overseen: []protocol.OverseenAsk{}}
+	for _, a := range d.asks() {
+		if a.stored.Reply != nil || !askShownIn(profileID, a.profileID) {
+			continue
+		}
+		result.Asks = append(result.Asks, a.wire)
+	}
+	return result, nil
+}
+
+func (d *Daemon) openAskInProfile(profileID, askID string) (shownAsk, error) {
+	unreachable := fmt.Errorf("%s is not an open ask in this profile", askID)
+	stored, err := d.profileStore(profileID).GetOpenAsk(strings.TrimSpace(askID))
+	if err != nil {
+		return shownAsk{}, unreachable
+	}
+	shown, err := d.readAsk(stored)
+	if err != nil {
+		return shownAsk{}, err
+	}
+	if !askShownIn(profileID, shown.profileID) {
+		return shownAsk{}, unreachable
+	}
+	return shown, nil
+}
+
+func (d *Daemon) askShowForProfile(profileID, askID string) (*protocol.AskShowResult, error) {
+	shown, err := d.openAskInProfile(profileID, askID)
+	if err != nil {
+		return nil, err
+	}
+	return &protocol.AskShowResult{
+		Ask: shown.wire, Markdown: shown.stored.Markdown, From: d.actorView(d.askerOf(shown.stored).Actor()), Held: false,
+	}, nil
+}
+
+func (d *Daemon) askCloseForProfile(profileID, askID, reason string, by who.Actor) (*protocol.AskCloseResult, error) {
+	shown, err := d.openAskInProfile(profileID, askID)
+	if err != nil {
+		return nil, err
+	}
+	if reason = strings.TrimSpace(reason); reason == "" {
+		return nil, protocol.Refuse(protocol.RefusalInvalidInput, "say why you withdraw %s in {reason}, and attn tells its asker", shown.stored.ID)
+	}
+	if err := d.profileStore(profileID).CloseAsk(shown.stored.ID, busFact(FactAskClosed, shown.stored.ID)); err != nil {
+		return nil, err
+	}
+	d.tellWithdrawnAskAs(by, "", shown.stored, reason)
+	d.announceClosedAsks([]string{shown.stored.ID})
+	return &protocol.AskCloseResult{ID: shown.stored.ID}, nil
+}
+
 func (d *Daemon) tellWithdrawnAsk(overseer protocol.SessionID, withdrawn store.Ask, reason string) {
-	by := d.partyOfSession(overseer)
+	d.tellWithdrawnAskAs(d.partyOfSession(overseer).Actor(), overseer, withdrawn, reason)
+}
+
+func (d *Daemon) tellWithdrawnAskAs(by who.Actor, overseer protocol.SessionID, withdrawn store.Ask, reason string) {
 	text := fmt.Sprintf("%s withdrew the ask %s (%q) from the user, so no answer will come. Why: %s",
-		d.partyView(by).Name, withdrawn.ID, withdrawn.Subject, reason)
+		d.actorView(by).Name, withdrawn.ID, withdrawn.Subject, reason)
 	if seedID, ok := withdrawn.To.TenderOf(); ok {
-		if _, err := d.appendSeedNote(seedID, text, by.Actor(), garden.NoteKindNote, nil, false, overseer); err != nil {
+		if _, err := d.appendSeedNote(seedID, text, by, garden.NoteKindNote, nil, false, overseer); err != nil {
 			d.logf("asks: noting the withdrawal of %s on %s: %v", withdrawn.ID, seedID, err)
 		}
 	}
@@ -529,7 +588,7 @@ func (d *Daemon) seedOpenAsks(seedID string) []protocol.SeedOpenAsk {
 
 func (d *Daemon) handleAskAnswer(client *wsClient, msg *protocol.AskAnswerMessage) {
 	result := protocol.AskAnswerResultMessage{Event: protocol.EventAskAnswerResult, RequestID: msg.RequestID, AskID: msg.AskID}
-	if err := d.answerAsk(msg, client.selectedProfile()); err != nil {
+	if err := d.answerAsk(msg, client.selectedProfile(), who.User()); err != nil {
 		d.logf("asks: answer to %s refused: %v", msg.AskID, err)
 		result.Error = protocol.Ptr(err.Error())
 	} else {
@@ -540,7 +599,12 @@ func (d *Daemon) handleAskAnswer(client *wsClient, msg *protocol.AskAnswerMessag
 
 var errAskGone = errors.New("this ask was already answered or withdrawn")
 
-func (d *Daemon) answerAsk(msg *protocol.AskAnswerMessage, profileID string) error {
+type askValidationError struct{ err error }
+
+func (e askValidationError) Error() string { return e.err.Error() }
+func (e askValidationError) Unwrap() error { return e.err }
+
+func (d *Daemon) answerAsk(msg *protocol.AskAnswerMessage, profileID string, by who.Actor) error {
 	askID := strings.TrimSpace(msg.AskID)
 	submission := strings.TrimSpace(protocol.Deref(msg.AnswerID))
 	stored, err := d.profileStore(profileID).GetOpenAsk(askID)
@@ -567,7 +631,7 @@ func (d *Daemon) answerAsk(msg *protocol.AskAnswerMessage, profileID string) err
 	if err != nil {
 		return err
 	}
-	if err := d.commitAnswer(profileID, stored, shown.wire, msg, to); err != nil {
+	if err := d.commitAnswer(profileID, stored, shown.wire, msg, to, by); err != nil {
 		return err
 	}
 	d.kickInboxAfterCommit(to)
@@ -595,7 +659,7 @@ func (d *Daemon) answerAlreadyCommitted(profileID, askID, submission string) boo
 	return err == nil && exists
 }
 
-func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.Ask, msg *protocol.AskAnswerMessage, to who.Address) error {
+func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.Ask, msg *protocol.AskAnswerMessage, to who.Address, by who.Actor) error {
 	d.home.attachmentMu.Lock()
 	defer d.home.attachmentMu.Unlock()
 	ids := slices.Clone(msg.Attachments)
@@ -607,9 +671,13 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 		return err
 	}
 	names := d.answerArtifactNames(profileID, msg)
-	text, err := ask.Reply(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names)
+	clientName, author := "", who.Actor{}
+	if _, client := by.Client(); client {
+		clientName, author = d.actorName(by), by
+	}
+	text, err := ask.Reply(wire, clientName, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names)
 	if err != nil {
-		return err
+		return askValidationError{err: err}
 	}
 	reply := protocol.AskReply{Answers: msg.Answers, Note: msg.Note, Attachments: files}
 	itemID := uuid.NewString()
@@ -626,13 +694,13 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	inBotChat := d.askedInBotChat(stored, to)
 	if inBotChat {
 		answer.Key = askAnsweredKey + stored.ID
-		if answer.Text, err = ask.ReplyToBot(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names); err != nil {
+		if answer.Text, err = ask.ReplyToBot(wire, clientName, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names); err != nil {
 			return err
 		}
 	}
 	closedFact := busFact(FactAskClosed, stored.ID)
 	if seedID, seed := stored.To.TenderOf(); seed {
-		note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: text}
+		note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: text, Author: author}
 		err = d.replyToAskWithNote(profileID, stored.ID, reply, &answer, note, closedFact)
 	} else {
 		err = d.profileStore(profileID).ReplyToAsk(stored.ID, reply, &answer, d.clock.Wall(), closedFact)

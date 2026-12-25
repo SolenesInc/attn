@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -34,6 +35,10 @@ func (d *Daemon) handleWakeTurnConn(conn net.Conn, msg *protocol.WakeTurnMessage
 }
 
 func (d *Daemon) authorizeSnooze(callerID, sessionID protocol.SessionID, action string) error {
+	return d.authorizeSnoozeCaller(command.Caller{Session: protocol.TrimID(callerID)}, sessionID, action)
+}
+
+func (d *Daemon) authorizeSnoozeCaller(caller command.Caller, sessionID protocol.SessionID, action string) error {
 	sessionID = protocol.TrimID(sessionID)
 	profileID, err := d.store.SessionProfileID(sessionID)
 	var session *protocol.Session
@@ -43,7 +48,7 @@ func (d *Daemon) authorizeSnooze(callerID, sessionID protocol.SessionID, action 
 	if session == nil {
 		return fmt.Errorf("unknown live session %s", sessionID)
 	}
-	return d.mayActOnSession(protocol.TrimID(callerID), session, action)
+	return d.mayActOnSession(caller, session, action)
 }
 
 func (d *Daemon) handleSnoozeTurn(msg *protocol.SnoozeTurnMessage) error {

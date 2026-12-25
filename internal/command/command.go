@@ -12,6 +12,13 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
+type Principal uint8
+
+const (
+	PrincipalLocalUser Principal = iota
+	PrincipalClient
+)
+
 type Caller struct {
 	Session        protocol.SessionID
 	Profile        string
@@ -20,9 +27,15 @@ type Caller struct {
 	GitEnvironment map[string]string
 	ThroughTools   bool
 	OnlyReads      bool
+	Principal      Principal
+	ClientID       string
+	ClientName     string
 }
 
 func (c Caller) Sees(profile string) bool {
+	if c.Principal == PrincipalClient {
+		return c.Profile != "" && c.Profile == profile
+	}
 	return c.Profile == "" || c.Profile == profile
 }
 
@@ -66,6 +79,7 @@ type spec struct {
 	anyone            bool
 	sessionFlag       bool
 	runsWithoutDaemon bool
+	external          bool
 	caller            string
 	sessionTarget     bool
 	fixes             map[string]string
@@ -123,6 +137,14 @@ func (l *Layer) Run(ctx context.Context, c Caller, name string, args json.RawMes
 	handler, ok := l.handlers[name]
 	if !ok {
 		return nil, Usage("%q is not a command", name)
+	}
+	if c.Principal == PrincipalClient {
+		if c.Profile == "" {
+			return nil, Refuse("not_allowed", "external client caller has no bound profile")
+		}
+		if !specs()[name].external {
+			return nil, Refuse("not_allowed", "%q is not available to external clients", name)
+		}
 	}
 	if c.Terminal != "" && !specs()[name].anyone && (specs()[name].needsSession || c.Profile == "") {
 		if !specs()[name].sessionFlag {

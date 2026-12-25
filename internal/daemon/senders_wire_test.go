@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -76,7 +77,7 @@ func TestOnlyAPairedSenderAuthorsQuickCapturesOnTheCommandSocket(t *testing.T) {
 		t.Fatal("a client that is not the authenticated app allowed a sender")
 	}
 	shown := testworld.Request(app, protocol.SendersGetMessage{Cmd: protocol.CmdSendersGet}, protocol.EventSendersUpdated, func(m protocol.SendersUpdatedMessage) bool { return m.Request != nil })
-	if *shown.Request != denied || len(denied.Code) != 4 {
+	if !reflect.DeepEqual(*shown.Request, denied) || len(denied.Code) != 4 {
 		t.Fatalf("the app shows %+v; the program was told %+v", shown.Request, denied)
 	}
 	if r := decideSenderPairing(t, app, denied.ID, false); !r.Success {
