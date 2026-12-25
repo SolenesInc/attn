@@ -57,7 +57,7 @@ pub fn register(f: &mut Features) {
 }
 
 /// The member as it is now, and whether another change came before the one that was asked for.
-pub(super) struct SetMember {
+pub struct SetMember {
     pub member: CrewMember,
     pub conflict: bool,
 }
@@ -112,7 +112,7 @@ impl Daemon {
         self.send_to_client(&from.client, &answer);
     }
 
-    pub(super) async fn crew_set(
+    pub async fn crew_set(
         self: &Arc<Self>,
         asker: &CrewAsker,
         asked: &CrewSetMessage,

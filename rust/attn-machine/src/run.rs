@@ -16,7 +16,7 @@ pub struct Ran {
 }
 
 impl Ran {
-    fn failed(why: String) -> Ran {
+    pub fn failed(why: String) -> Ran {
         Ran {
             output: String::new(),
             ended: Err(why),

@@ -163,6 +163,7 @@ pub use live_docs::{LiveDoc, LiveDocCollab, LiveDocOp};
 pub use machine_store::MachineStore;
 pub use machines::{Machine, OutpostRekey, TRANSPORT_REVERSE};
 pub use markdown_annotations::MarkdownAnnotationDraft;
+pub use mirror_db::MIRROR_DB_FILE_NAME;
 pub use mirror_store::MirrorStore;
 pub use model_calls::{ModelCallFilter, model_call_time};
 pub use module_command_runs::ModuleCommandRun;

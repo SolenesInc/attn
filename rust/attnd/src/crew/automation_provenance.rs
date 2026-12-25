@@ -1,6 +1,35 @@
+use std::collections::HashMap;
+
 use attn_asks::automation::{DefinitionSpec, ScheduleSpec, parse_pull_request_input};
-use attn_protocol::{AutomationProvenance, PullRequestProvenance};
+use attn_protocol::{AutomationProvenance, PullRequestProvenance, SessionID};
 use attn_store::AutomationProvenanceRecord;
+
+use crate::daemon::Daemon;
+
+impl Daemon {
+    /// What started each session that an automation started last.
+    pub async fn latest_automation_provenance(&self) -> HashMap<SessionID, AutomationProvenance> {
+        let records = match self.store.latest_automation_provenance_records().await {
+            Ok(records) => records,
+            Err(err) => {
+                self.logf(&format!("list automation provenance: {err}"));
+                return HashMap::new();
+            }
+        };
+        let mut by_session = HashMap::new();
+        for record in records {
+            if record.session_id.is_empty() || by_session.contains_key(&record.session_id) {
+                continue;
+            }
+            let (provenance, _, complete) = automation_provenance(&record);
+            if let Err(err) = complete {
+                self.logf(&format!("automation provenance: {err}"));
+            }
+            by_session.insert(record.session_id, provenance);
+        }
+        by_session
+    }
+}
 
 /// What started a run, with what the definition says now, and why a part of it is missing.
 pub fn automation_provenance(

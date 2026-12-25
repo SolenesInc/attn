@@ -123,7 +123,7 @@ impl Daemon {
         })
     }
 
-    async fn request_crew_close(
+    pub async fn request_crew_close(
         &self,
         member: &Member,
         session: &SessionID,

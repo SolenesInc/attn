@@ -1,5 +1,5 @@
 use attn_foundation::command::HandlerError;
-use attn_protocol::TerminalText;
+use attn_protocol::{HomeMoveCheck, TerminalText};
 use attn_rt::CancelCtx;
 use std::collections::HashSet;
 
@@ -24,6 +24,14 @@ impl Daemon {
         live.filter_map(|terminal| self.terminals.showing(&terminal))
             .collect()
     }
+
+    /// Ends the shells that a check of a home's move to the machine holds open, unless the check still fails. No terminal
+    /// is held for one yet.
+    pub async fn settle_move_check_terminals(&self, _machine: &str, _checks: &[HomeMoveCheck]) {}
+
+    /// Ends the shells that any check of a home's move holds open, because the move to the machine began. No terminal is
+    /// held for one yet.
+    pub async fn end_move_check_terminals(&self, _machine: &str) {}
 
     /// The key under which a client's commands to the session run one after the other.
     pub fn session_order(&self, session: &str) -> String {

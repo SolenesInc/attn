@@ -196,7 +196,7 @@ impl Daemon {
         }
     }
 
-    async fn chief_member(&self, profile: &str) -> Option<Member> {
+    pub async fn chief_member(&self, profile: &str) -> Option<Member> {
         let members = self.crew_members_to_find_chiefs().await.into_iter();
         let mut chiefs = members.filter(|member| member.chief);
         chiefs.find(|chief| chief.profile_id == profile)

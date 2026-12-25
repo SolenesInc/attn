@@ -69,6 +69,16 @@ impl HomeRole {
         }
     }
 
+    /// Whether the home moves to another machine.
+    pub fn held(&self) -> bool {
+        matches!(self.role.lock().state, State::Held)
+    }
+
+    /// Why the home waits here for the machine that a move was rolled back from. None when it does not.
+    pub fn yielded(&self) -> Option<&'static str> {
+        matches!(self.role.lock().state, State::Yielded).then_some(YIELDED)
+    }
+
     /// Why this daemon does not do what only a home does. None when it does.
     pub fn refusal(&self, not_home: &str) -> Option<String> {
         match self.role.lock().state {
@@ -129,13 +139,11 @@ impl Daemon {
     }
 
     /// A daemon that starts in the middle of a move of its home begins held.
-    #[expect(dead_code, reason = "a move of the home is not converted")]
     pub fn start_held(&self) {
         self.role.role.lock().state = State::Held;
     }
 
     /// A daemon that rolled a move back begins waiting for the other machine.
-    #[expect(dead_code, reason = "a move of the home is not converted")]
     pub fn start_yielded(&self) {
         self.role.role.lock().state = State::Yielded;
     }
@@ -161,7 +169,6 @@ impl Daemon {
     }
 
     /// Ends the home's work and keeps its state as it is, for a move to another machine.
-    #[expect(dead_code, reason = "a move of the home is not converted")]
     pub async fn hold_home(self: &Arc<Self>, move_id: &str) -> Result<(), String> {
         let _changing = self.role.changing.lock().await;
         {
@@ -180,7 +187,6 @@ impl Daemon {
         Ok(())
     }
 
-    #[expect(dead_code, reason = "a move of the home is not converted")]
     pub async fn resume_home(self: &Arc<Self>) -> Result<(), String> {
         let _changing = self.role.changing.lock().await;
         let is_home = self.enrollment_status().is_home() && !self.life.ended();

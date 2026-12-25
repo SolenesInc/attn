@@ -25,7 +25,7 @@ use serde::{Deserialize, Deserializer};
 use tokio::sync::{Semaphore, oneshot};
 
 pub use paths::{ProcessPaths, read_process_command, read_process_paths};
-pub use processes::{PROCESS_WINDOW_TIMER, Process, ProcessTable, Processes, signal};
+pub use processes::{PROCESS_WINDOW_TIMER, Process, ProcessTable, Processes, signal, user_name};
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
