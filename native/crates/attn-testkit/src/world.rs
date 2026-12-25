@@ -87,6 +87,7 @@ pub struct World {
     files: tempfile::TempDir,
     path_requests: Vec<rune::PathRequest>,
     runtime: Runtime<State>,
+    readbacks: crate::frames::Readbacks,
     screens: Screens,
     covered: bool,
     terminal_frames: usize,
@@ -534,6 +535,7 @@ impl World {
                 state.log_input_to(&data_dir.join("debug"));
             });
         }
+        let readbacks = crate::frames::Readbacks::of(&mut runtime);
         let mut world = World {
             performance,
             files,
@@ -542,6 +544,7 @@ impl World {
             machine,
             clipboard,
             runtime,
+            readbacks,
             screens: Screens::default(),
             covered: false,
             terminal_frames: 0,
@@ -930,7 +933,7 @@ impl World {
 
     fn main_frame(&mut self, dt: f64) -> bool {
         self.window_frames += 1;
-        let awake = crate::frames::draw(&mut self.runtime, dt);
+        let awake = self.readbacks.draw(&mut self.runtime, dt);
         if !self.covered && self.screens.draw_without_gpu(&mut self.runtime) {
             self.terminal_frames += 1;
         }

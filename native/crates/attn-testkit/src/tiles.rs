@@ -117,6 +117,7 @@ pub(crate) struct TileRuntime {
     /// Where the window is, which the app reads back as its placement.
     pub frame: Arc<Mutex<Frame>>,
     terminals: attn_app::TerminalInbox,
+    readbacks: crate::frames::Readbacks,
     screens: attn_app::screen::Screens,
 }
 
@@ -166,9 +167,11 @@ impl TileRuntime {
             set_up(state, tx);
             true
         }));
+        let readbacks = crate::frames::Readbacks::of(&mut runtime);
         TileRuntime {
             key,
             runtime,
+            readbacks,
             inbox,
             shown: true,
             keeps_running,
@@ -211,7 +214,7 @@ impl TileRuntime {
     }
 
     fn frame(&mut self, dt: f64) {
-        crate::frames::draw(&mut self.runtime, dt);
+        self.readbacks.draw(&mut self.runtime, dt);
         if self.shown {
             self.screens.draw_without_gpu(&mut self.runtime);
         }

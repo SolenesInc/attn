@@ -22,6 +22,28 @@ pub(crate) fn owed(rt: &mut Runtime<State>) -> bool {
         || (rt.core().has_immediate_wake_pending() && woken(rt))
 }
 
+/// The pictures a window asked its GPU for. As a GPU does, it hands each over at the first frame
+/// the window draws after the one it was taken of, and a window that draws none gets none.
+#[derive(Default)]
+pub(crate) struct Readbacks(Vec<(u64, Result<rune::Pixels, String>)>);
+
+impl Readbacks {
+    pub(crate) fn of<S: 'static>(rt: &mut Runtime<S>) -> Readbacks {
+        rt.core_mut().set_subtree_capture_hosted(true);
+        Readbacks::default()
+    }
+
+    /// [`draw`] with the pictures taken of earlier frames handed over first.
+    pub(crate) fn draw<S: 'static>(&mut self, rt: &mut Runtime<S>, dt: f64) -> bool {
+        rt.core_mut().resolve_subtree_captures(self.0.drain(..));
+        let awake = draw(rt, dt);
+        for (id, key, _) in rt.core_mut().take_subtree_captures() {
+            self.0.push((id, rt.capture_subtree_pixels(&key)));
+        }
+        awake
+    }
+}
+
 /// Draws a frame of `rt`, `dt` seconds on, as a window does, and fails the test when a backdrop
 /// blur in it blurs only the layer it sits in: an ancestor that fades or draws as one layer
 /// leaves it no window to blur, so the person sees a dim backdrop with no blur until the layer

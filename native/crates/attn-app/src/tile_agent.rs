@@ -14,11 +14,19 @@ use crate::visibility::SurfaceVisibility;
 /// daemon's `tileTimeout`, so the answer still reaches the agent.
 const DRAWS_WITHIN_S: f64 = 5.0;
 
-/// The shots and presses that wait on a tile the person does not see. The tile counts as shown,
-/// and is drawn unseen, until its request is answered.
+/// The shots and presses that wait on a tile the person does not see, whose tile counts as shown
+/// and is drawn unseen until its request is answered, and the pictures being taken.
 #[derive(Default)]
 pub(crate) struct Requests {
     waiting: Vec<Waiting>,
+    pictured: Vec<Pictured>,
+}
+
+/// A shot whose picture is on its way back from the GPU, which hands it over only to a window that
+/// draws: an idle one would answer at its next frame, seconds later.
+struct Pictured {
+    request: String,
+    since: f64,
 }
 
 struct Waiting {
@@ -79,6 +87,14 @@ impl Requests {
 
     fn answered(&mut self, id: &str) {
         (self.waiting).retain(|waiting| waiting.request.request_id != id);
+        (self.pictured).retain(|pictured| pictured.request != id);
+    }
+
+    fn draw_until_pictured(&mut self, now: f64, tx: &mut Tx) {
+        (self.pictured).retain(|pictured| now < pictured.since + DRAWS_WITHIN_S);
+        if !self.pictured.is_empty() {
+            tx.wake_after(std::time::Duration::ZERO);
+        }
     }
 }
 
@@ -147,6 +163,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         (state.window.tile_requests).enter(&request.request_id, Stage::Acting);
         act(state, target, &place, request, tx);
     }
+    (state.window.tile_requests).draw_until_pictured(now, tx);
     changed
 }
 
@@ -216,7 +233,7 @@ fn act(
 ) {
     let id = request.request_id.clone();
     match request.action.as_str() {
-        "shot" => shoot(id, target, place, tx),
+        "shot" => shoot(&mut state.window.tile_requests, id, target, place, tx),
         "press" => press(state, id, target, place, request, tx),
         other => answer(
             state,
@@ -363,7 +380,7 @@ fn pressable_key(target: Target, tile: &str) -> Option<String> {
     }
 }
 
-fn shoot(id: String, target: Target, place: &TileKey, tx: &mut Tx) {
+fn shoot(requests: &mut Requests, id: String, target: Target, place: &TileKey, tx: &mut Tx) {
     tx.settle();
     let key = picture_key(target, &place.tile);
     if target.kind == TargetKind::Drawn && !target.unseen {
@@ -378,6 +395,11 @@ fn shoot(id: String, target: Target, place: &TileKey, tx: &mut Tx) {
             });
         });
     }
+    requests.pictured.push(Pictured {
+        request: id.clone(),
+        since: tx.clock(),
+    });
+    requests.draw_until_pictured(tx.clock(), tx);
     tx.capture_subtree(key, move |state: &mut State, taken, tx: &mut Tx| {
         let scale = tx.scale();
         let reply = taken.and_then(|pixels| {
