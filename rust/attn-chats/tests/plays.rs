@@ -11,7 +11,7 @@ mod play;
 use std::path::{Path, PathBuf};
 
 use play::storm::Storm;
-use play::{Stage, Step, accounts, attnx, daemon, program, recorded, stops};
+use play::{Stage, Step, accounts, attnx, daemon, left, program, recorded, stops};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn daemon() {
@@ -432,6 +432,14 @@ async fn bot_chat_of_claude() {
 #[tokio::test(flavor = "multi_thread")]
 async fn bot_chat_of_pi() {
     bot_chat("pi", recorded::acp("work")).await;
+}
+
+/// Go's test of it is TestAnAgentThatAnotherHarnessLeftRunningEndsWhenTheCallThatTakesItsChatHasRunOutOfTime.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_left_running_ends_when_the_launch_that_takes_its_chat_has_run_out_of_time() {
+    let mut stage = Stage::new("claude", None, None);
+    left::play(&mut stage).await;
+    stage.end().await;
 }
 
 /// Sessions in which chance picks what the person, the program and the clock do. They reach what no recording does.

@@ -393,7 +393,7 @@ impl Chat {
             }
             return self.park(&mut state).await;
         }
-        if !self.hold(ctx, &head).await? {
+        if !self.hold(&head).await? {
             return match extra.inputs.is_empty() {
                 true => Ok(()),
                 false => Err(self.not_held(&head)),
@@ -441,7 +441,7 @@ impl Chat {
             ..extra
         };
         if let Err(err) = self.log.commit(batch).await {
-            let _ = agent.host.stop(ctx, &agent.id).await;
+            let _ = agent.host.stop(self.host().life().ctx(), &agent.id).await;
             return Err(err);
         }
         state.agent = Some(agent.clone());

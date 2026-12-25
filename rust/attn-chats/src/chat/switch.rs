@@ -5,6 +5,7 @@ use attn_foundation::crashpoint;
 use attn_harness::Error;
 use attn_harness::chatlog::{Add, Batch, Change, Data, Desired, Head, Model, Notice, NoticeEvent};
 use attn_harness::harness::Choice;
+use attn_ptyhost::harnesshost;
 use attn_rt::{CancelCtx, pausepoint};
 
 use super::model::{from_model, pick_id};
@@ -132,7 +133,7 @@ impl Chat {
         if self.leaves_for(&head).is_some() {
             return self.park(&mut state).await;
         }
-        if self.hold(ctx, &head).await? {
+        if self.hold(&head).await? {
             return Ok(());
         }
         let head = self.log.head().await?;
@@ -153,7 +154,7 @@ impl Chat {
     }
 
     /// Takes the chat for this harness when no other holds it, and says whether this one does. The caller has the state.
-    pub(super) async fn hold(&self, ctx: &CancelCtx, head: &Head) -> Result<bool, Error> {
+    pub(super) async fn hold(&self, head: &Head) -> Result<bool, Error> {
         let id = self.h.id();
         if head.harness == *id {
             return Ok(true);
@@ -165,7 +166,7 @@ impl Chat {
             crashpoint::at(points::CHAT_SWITCH_HELD).await;
             pausepoint::at(points::CHAT_SWITCH_HELD).await;
         }
-        self.end_journal(ctx, &left.host).await;
+        self.end_journal(&left.host).await;
         Ok(true)
     }
 
@@ -183,7 +184,7 @@ impl Chat {
         Ok(())
     }
 
-    async fn end_journal(&self, ctx: &CancelCtx, mark: &str) {
+    async fn end_journal(&self, mark: &str) {
         let Some((incarnation, agent)) = journal_of(mark) else {
             return;
         };
@@ -197,8 +198,11 @@ impl Chat {
         if exists(&dir).await.is_ok_and(|there| !there) {
             return;
         }
-        if let Err(err) = host.stop(ctx, agent).await {
+        if let Err(err) = host.stop(self.host().life().ctx(), agent).await {
             self.logf(&format!("stop agent {agent} another harness left: {err}"));
+            if !matches!(err, harnesshost::Error::Gone) && !err.is_agent_not_found() {
+                return;
+            }
         }
         let _ = remove_folder(&dir).await;
     }

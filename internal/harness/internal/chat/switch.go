@@ -11,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/chatdef"
+	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/pausepoint"
 )
 
@@ -162,7 +163,7 @@ func (c *Chat) holdLocked(ctx context.Context, head chatlog.Head) (bool, error) 
 		crashpoint.At(pausepoint.ChatSwitchHeld)
 		pausepoint.At(pausepoint.ChatSwitchHeld)
 	}
-	c.endJournal(ctx, left.Host)
+	c.endJournal(left.Host)
 	return true, nil
 }
 
@@ -179,7 +180,7 @@ func (c *Chat) parkLocked(ctx context.Context) error {
 	return nil
 }
 
-func (c *Chat) endJournal(ctx context.Context, mark string) {
+func (c *Chat) endJournal(mark string) {
 	incarnation, id, ok := JournalOf(mark)
 	if !ok {
 		return
@@ -195,8 +196,12 @@ func (c *Chat) endJournal(ctx context.Context, mark string) {
 	if _, err := os.Stat(host.AgentDir(id)); errors.Is(err, os.ErrNotExist) {
 		return
 	}
-	if err := host.Stop(ctx, id); err != nil {
+	err = host.Stop(c.h.host.Life().Context(), id)
+	if err != nil {
 		c.h.host.Logf("%s: chat %s: stop agent %s another harness left: %v", c.h.def.ID(), c.id, id, err)
+	}
+	if err != nil && !errors.Is(err, harnesshost.ErrGone) && !errors.Is(err, harnesshost.ErrAgentNotFound) {
+		return
 	}
 	_ = os.RemoveAll(host.AgentDir(id))
 }

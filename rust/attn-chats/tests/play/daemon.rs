@@ -147,6 +147,8 @@ struct Order {
     module: String,
     screen: String,
     later: bool,
+    #[serde(rename = "out_of_time")]
+    is_out_of_time: bool,
 }
 
 struct Daemon {
@@ -280,7 +282,12 @@ impl Daemon {
         log: &chatlog::Log,
         order: &Order,
     ) -> Result<Value, Error> {
-        let (ctx, id) = (self.life.ctx().clone(), self.cfg.session.clone());
+        let (mut ctx, id) = (self.life.ctx().clone(), self.cfg.session.clone());
+        if order.is_out_of_time {
+            let (ended, end) = ctx.with_cancel();
+            drop(end);
+            ctx = ended;
+        }
         let ctx = &ctx;
         let chat = log.chat(&id);
         match &order.what[..] {
