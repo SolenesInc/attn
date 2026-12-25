@@ -13,7 +13,7 @@ use rune_kit::{MenuItem, Placement};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::asks::AsksAt;
-use crate::controls::{self, Overlay};
+use crate::controls;
 use crate::doors::{Popover, SharedDoors};
 use crate::fields::{FieldsOf, Paste};
 use crate::form::Input;
@@ -464,12 +464,7 @@ fn opened(
         anchor,
         beside: Box::new(beside),
     };
-    let overlay = Overlay {
-        modal,
-        menu,
-        popover: popover.into(),
-    };
-    controls::opened(overlay, doors)
+    controls::opened(popover, modal, menu, doors)
 }
 
 fn focus_returned(shown: El, returns_focus: bool, anchor: String) -> El {

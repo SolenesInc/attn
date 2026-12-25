@@ -28,6 +28,7 @@ use crate::local::{Kept, Local, Saved};
 use crate::order::{Ordered, Part, Position, Readers, Run};
 use crate::pictures::{self, Drawn, Pictures, Shown};
 use crate::places::Places;
+use crate::steps::{Move, Progress};
 use crate::store::{Change, Path, Store, Touched};
 use crate::surface::Surfaces;
 
@@ -696,8 +697,10 @@ pub(crate) struct Screen {
     /// A count that moves with the armed pill.
     armed_turns: Cell<u64>,
     picks: RefCell<Picks>,
-    /// A count that moves with each pick in a `ui.choice`.
-    pick_turns: Cell<u64>,
+    /// How far the person is through each `ui.steps`, by its key.
+    steps: RefCell<HashMap<String, Progress>>,
+    /// A count that moves with each pick in a `ui.choice` and each move in a `ui.steps`.
+    answer_turns: Cell<u64>,
 }
 
 /// What decides how a screen's parts look besides what its script says: a drawing kept from before
@@ -711,7 +714,7 @@ pub(crate) struct LookAt {
     pub(crate) inks: u64,
     dark: bool,
     armed: u64,
-    picks: u64,
+    answers: u64,
 }
 
 /// A countdown a settling line draws, and the list item its row is of.
@@ -783,7 +786,8 @@ impl Screen {
             armed: RefCell::default(),
             armed_turns: Cell::default(),
             picks: RefCell::default(),
-            pick_turns: Cell::default(),
+            steps: RefCell::default(),
+            answer_turns: Cell::default(),
         })
     }
 
@@ -927,7 +931,26 @@ impl Screen {
     /// Keeps what the person picked in the `ui.choice` keyed `key`, and draws the screen again.
     pub(crate) fn pick(&self, key: &str, picked: Vec<String>) {
         self.picks.borrow_mut().set(key, picked);
-        self.pick_turns.set(self.pick_turns.get().wrapping_add(1));
+        self.answered();
+    }
+
+    /// How far the person is through the `ui.steps` keyed `key`, which draws `items` now.
+    pub(crate) fn progress(&self, key: &str, items: &[String]) -> Progress {
+        let mut steps = self.steps.borrow_mut();
+        let progress = steps.entry(key.to_owned()).or_default();
+        progress.hold(items);
+        progress.clone()
+    }
+
+    /// Goes `to` another of the `items` of the `ui.steps` keyed `key`, and draws the screen again.
+    pub(crate) fn step(&self, key: &str, to: Move, items: &[String]) {
+        (self.steps.borrow_mut().entry(key.to_owned()).or_default()).go(to, items);
+        self.answered();
+    }
+
+    fn answered(&self) {
+        self.answer_turns
+            .set(self.answer_turns.get().wrapping_add(1));
         self.moved();
     }
 
@@ -941,6 +964,7 @@ impl Screen {
     pub(crate) fn restart(&self, module: String) {
         if *self.module.borrow() != module {
             self.picks.borrow_mut().clear();
+            self.steps.borrow_mut().clear();
         }
         *self.module.borrow_mut() = module;
         *self.before.borrow_mut() = std::mem::take(&mut *self.lists.borrow_mut());
@@ -1047,7 +1071,7 @@ impl Screen {
             inks: self.shared.inks.given(),
             dark: self.doors.borrow().dark,
             armed: self.armed_turns.get(),
-            picks: self.pick_turns.get(),
+            answers: self.answer_turns.get(),
         }
     }
 

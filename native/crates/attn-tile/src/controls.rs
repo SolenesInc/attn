@@ -16,13 +16,15 @@ use crate::nodes::{FieldEscape, TileKeys};
 pub(crate) struct Entry {
     pub(crate) keys: Vec<TileKeys>,
     pub(crate) escapes: Vec<FieldEscape>,
-    overlays: Vec<Overlay>,
+    pub(crate) overlays: Vec<Overlay>,
     /// The names of its fields.
     pub(crate) fields: BTreeSet<String>,
 }
 
 /// A menu or a popover that an entry holds open.
 pub(crate) struct Overlay {
+    /// The key of what stands in its place in the drawing.
+    pub(crate) at: String,
     pub(crate) modal: bool,
     /// The name of a menu, and when it opened.
     pub(crate) menu: Option<(String, i64)>,
@@ -75,23 +77,40 @@ pub(crate) fn standing(drawn: El, entry: Entry, drawn_as: &str, doors: &SharedDo
         })
 }
 
-/// What an open menu or popover draws in its place: nothing. In an entry it has a new key each
-/// build, so the window draws its layers again as it comes and goes.
-pub(crate) fn opened(overlay: Overlay, doors: &SharedDoors) -> El {
-    let in_place = el().absolute(0.0, 0.0);
+/// Opens `popover`, and gives what it draws in its place: nothing. In an entry that has a new key
+/// each build, so the window draws the layers again as it comes and goes.
+pub(crate) fn opened(
+    popover: Popover,
+    modal: bool,
+    menu: Option<(String, i64)>,
+    doors: &SharedDoors,
+) -> El {
     let mut d = doors.borrow_mut();
-    let Some(entry) = d.entry.as_mut() else {
-        d.modal |= overlay.modal;
-        d.menus.extend(overlay.menu);
-        d.popovers.push(overlay.popover.into_inner());
-        return in_place;
+    let in_entry = d.entry.is_some();
+    let place = match in_entry {
+        true => {
+            d.opened += 1;
+            format!("\u{1}opened:{}", d.opened)
+        }
+        false => format!("\u{1}over:{}", d.popovers.len()),
     };
-    entry.overlays.push(overlay);
-    d.opened += 1;
-    let key = d.part(&format!("\u{1}opened:{}", d.opened));
-    d.key_owners.insert(key.clone());
-    in_place
-        .key(key)
-        .on_mount_any(|_| {})
-        .on_unmount_any(|_| {})
+    let at = d.own_keys(&place);
+    let in_place = el().key(at.clone()).absolute(0.0, 0.0);
+    let overlay = Overlay {
+        at,
+        modal,
+        menu,
+        popover: popover.into(),
+    };
+    match d.entry.as_mut() {
+        Some(entry) => entry.overlays.push(overlay),
+        None => {
+            d.menus.extend(overlay.menu.clone());
+            d.popovers.push(overlay);
+        }
+    }
+    match in_entry {
+        true => in_place.on_mount_any(|_| {}).on_unmount_any(|_| {}),
+        false => in_place,
+    }
 }

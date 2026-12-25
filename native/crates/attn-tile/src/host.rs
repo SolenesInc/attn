@@ -581,20 +581,15 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             Popover::Placed(layers) => layers,
         };
         let opened = std::mem::take(&mut tile.doors.borrow_mut().popovers);
-        let mut placed: Vec<El> = opened.into_iter().flat_map(place).collect();
-        tile.doors.borrow_mut().popovers = match placed.is_empty() {
-            true => Vec::new(),
-            false => vec![Popover::Placed(placed.clone())],
-        };
         let standing: Vec<Controls> = tile.doors.borrow().standing.values().cloned().collect();
-        for overlay in standing
-            .iter()
-            .flat_map(|controls| controls.overlays.iter())
-        {
+        let mut placed = Vec::new();
+        let in_entries = standing.iter().flat_map(|controls| &*controls.overlays);
+        for overlay in opened.iter().chain(in_entries) {
             let layers = place(overlay.popover.replace(Popover::Placed(Vec::new())));
             placed.extend(layers.iter().cloned());
             overlay.popover.replace(Popover::Placed(layers));
         }
+        tile.doors.borrow_mut().popovers = opened;
         placed
     }
 
@@ -1935,7 +1930,6 @@ pub(crate) fn render<S: 'static>(
         doors.field_keys.clear();
         doors.key_owners.clear();
         doors.popovers.clear();
-        doors.modal = false;
         doors.menus_were = std::mem::take(&mut doors.menus);
         doors.name_cards_were = std::mem::take(&mut doors.name_cards);
         doors.drawing = true;

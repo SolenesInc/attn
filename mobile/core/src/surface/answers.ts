@@ -1,7 +1,12 @@
 import { actionOf, ancestorsOf, nodesUnder, same, textProp, type SurfaceNode, type SurfaceTree } from './tree'
 
 export type Verdict = 'kept' | 'skipped'
-export type Step = { readonly index: number; readonly verdicts: Readonly<Record<string, Verdict>> }
+export type Step = {
+  readonly index: number
+  /** The item at `index`, which stays shown when others come or go before it, or null on the summary. */
+  readonly shown: string | null
+  readonly verdicts: Readonly<Record<string, Verdict>>
+}
 
 /** What the person did to one surface's nodes, by node id, until the program has taken it. */
 export type Draft = {
@@ -27,9 +32,29 @@ export const pickedIn = (draft: Draft, choice: SurfaceNode): ReadonlyArray<strin
 export const checkedIn = (draft: Draft, check: SurfaceNode): boolean =>
   draft.checked[check.id] ?? check.props['checked'] === true
 
+const stepAt = (steps: SurfaceNode, at: number, verdicts: Step['verdicts']): Step => {
+  const index = Math.min(at, steps.children.length)
+  return { index, shown: steps.children[index]?.id ?? null, verdicts }
+}
+
 export const stepIn = (draft: Draft, steps: SurfaceNode): Step => {
-  const step = draft.steps[steps.id] ?? { index: 0, verdicts: {} }
-  return { ...step, index: Math.min(step.index, steps.children.length) }
+  const step = draft.steps[steps.id] ?? { index: 0, shown: null, verdicts: {} }
+  const held = steps.children.findIndex(({ id }) => id === step.shown)
+  return stepAt(steps, held < 0 ? step.index : held, step.verdicts)
+}
+
+/** What keeps the first item in front of a person who has not moved yet, when `after` puts others before it. */
+export const holding = (draft: Draft, before: SurfaceTree, after: SurfaceTree): Draft => {
+  const steps = [...before.at.values()].flatMap(({ node }) => {
+    const first = node.children[0]?.id
+    const now = after.at.get(node.id)?.node
+    return node.kind === 'steps' &&
+      draft.steps[node.id] === undefined &&
+      now?.children.some(({ id }, at) => at > 0 && id === first)
+      ? [[node.id, stepAt(node, 0, {})] as const]
+      : []
+  })
+  return { ...emptyDraft, steps: Object.fromEntries(steps) }
 }
 
 /** The draft with `change`, which is what one of the functions below returns. */
@@ -66,16 +91,12 @@ export type StepMove =
 export const stepping = (draft: Draft, steps: SurfaceNode, move: StepMove): Draft => {
   const { index, verdicts } = stepIn(draft, steps)
   const item = steps.children[index]
-  const last = steps.children.length
-  const next: Step =
+  const next =
     move.to === 'back'
-      ? { index: Math.max(0, index - 1), verdicts }
+      ? stepAt(steps, Math.max(0, index - 1), verdicts)
       : move.to === 'item'
-        ? { index: Math.min(move.index, last), verdicts }
-        : {
-            index: Math.min(index + 1, last),
-            verdicts: item ? { ...verdicts, [item.id]: move.verdict } : verdicts,
-          }
+        ? stepAt(steps, move.index, verdicts)
+        : stepAt(steps, index + 1, item ? { ...verdicts, [item.id]: move.verdict } : verdicts)
   return { ...emptyDraft, steps: { [steps.id]: next } }
 }
 

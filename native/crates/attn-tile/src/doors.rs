@@ -37,8 +37,6 @@ pub(crate) struct Doors {
     /// The menus the last render drew open, by name, and when each opened.
     pub(crate) menus: BTreeMap<String, i64>,
     pub(crate) menus_were: BTreeMap<String, i64>,
-    /// Whether the last render opened a menu, or a popover that holds the keyboard.
-    pub(crate) modal: bool,
     /// The name cards the last render drew, by the key of the field in each.
     pub(crate) name_cards: BTreeMap<String, crate::nodes::DrawnNameCard>,
     pub(crate) name_cards_were: BTreeMap<String, crate::nodes::DrawnNameCard>,
@@ -56,13 +54,16 @@ pub(crate) struct Doors {
     /// Keyed elements built this render that own their own keyboard handling (`ui.list`, `ui.field`,
     /// `ui.keys`).
     pub(crate) key_owners: BTreeSet<String>,
-    pub(crate) popovers: Vec<Popover>,
+    pub(crate) popovers: Vec<Overlay>,
     /// The row or head of a `ui.list` being built, or none while `render` runs.
     pub(crate) entry: Option<Entry>,
     /// The controls of the rows and heads that are mounted, by the key each is drawn under.
     pub(crate) standing: BTreeMap<String, Controls>,
     /// How many menus and popovers rows and heads opened.
     pub(crate) opened: u64,
+    /// The `onChange` of each `ui.choice` drawn since the screen started, by its key, kept across
+    /// renders as a part a render reuses runs no node.
+    pub(crate) changes: BTreeMap<String, rune_luau::Press>,
     /// Each `ui.drop` and `ui.desktopChip` drawn since the screen started, by key, kept across renders as a list row
     /// a render reuses runs no node.
     pub(crate) drops: BTreeMap<String, String>,
@@ -166,7 +167,7 @@ impl Doors {
     }
 
     pub(crate) fn has_modal(&self) -> bool {
-        self.modal || self.standing_overlays().any(|overlay| overlay.modal)
+        (self.popovers.iter().chain(self.standing_overlays())).any(|overlay| overlay.modal)
     }
 
     pub(crate) fn has_popover(&self) -> bool {
@@ -179,6 +180,33 @@ impl Doors {
             .filter_map(|overlay| overlay.menu.as_ref())
             .find(|(name, _)| name == menu);
         (self.menus_were.get(menu).copied()).or(in_entries.map(|(_, opened)| *opened))
+    }
+
+    /// The element key of a part that the script keyed `key`, which handles keys of its own.
+    pub(crate) fn own_keys(&mut self, key: &str) -> String {
+        let at = self.part(key);
+        self.key_owners.insert(at.clone());
+        at
+    }
+
+    pub(crate) fn hear_changes(&mut self, choice: &str, change: Option<rune_luau::Press>) {
+        match change {
+            Some(change) => _ = self.changes.insert(choice.to_owned(), change),
+            None => _ = self.changes.remove(choice),
+        }
+    }
+
+    /// Takes back what the parts in `hidden`, which a render built and does not draw, asked of
+    /// the keyboard and opened over the window.
+    pub(crate) fn leave_out(&mut self, hidden: &[&El]) {
+        let gone = crate::form::keys(hidden);
+        let (keys, escapes, overlays) = match &mut self.entry {
+            Some(entry) => (&mut entry.keys, &mut entry.escapes, &mut entry.overlays),
+            None => (&mut self.keys, &mut self.field_keys, &mut self.popovers),
+        };
+        keys.retain(|keys| !gone.contains(&*keys.at));
+        escapes.retain(|field| !gone.contains(&*field.at));
+        overlays.retain(|overlay| !gone.contains(overlay.at.as_str()));
     }
 
     /// The key of the element of the part the script keyed `key`.

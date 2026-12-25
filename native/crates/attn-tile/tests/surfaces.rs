@@ -1289,6 +1289,206 @@ fn a_scripts_choice_keeps_the_persons_picks_and_its_form_hands_them_on() {
     assert_eq!(picked(&window, "left", "ink"), [] as [usize; 0]);
 }
 
+const REVIEW: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local agreed, sent, stray, hidden = false, {}, {}, nil
+local posts = ORDER
+
+local function show(value)
+	if typeof(value) ~= "table" then
+		return tostring(value)
+	end
+	local parts = {}
+	for key, held in value do
+		table.insert(parts, `{key}={show(held)}`)
+	end
+	table.sort(parts)
+	return `({table.concat(parts, " ")})`
+end
+
+local function body(name)
+	if name == "rome" then
+		return {
+			ui.text("Trip to Rome", {}),
+			ui.field({ key = "note" }),
+			ui.choice({ key = "ink", options = { "Teal", "Ochre" }, onChange = function(event)
+				table.insert(stray, `ink {event.value}`)
+			end }),
+		}
+	end
+	return {
+		ui.text(`A day in {name}`, {}),
+		ui.check({ key = name .. "-ok", label = "Agreed", checked = agreed, onChange = function(event)
+			agreed = event.checked
+		end }),
+		ui.choice({ key = name .. "-tags", options = { "core", "apps" }, multiple = true }),
+		ui.keys({ key = name .. "-keys", keys = { { "x", "stray" }, { "Escape", "stray" } }, onKey = function(event)
+			table.insert(stray, `{name} {event.name}`)
+		end }, {}),
+	}
+end
+
+return {
+	render = function()
+		local items = {}
+		for i, name in posts do
+			items[i] = ui.col({ key = name, label = `Post {name}` }, body(name))
+		end
+		return ui.col({ grow = 1 }, {
+			ui.steps({ key = "review", submit = "Finish", onSubmit = function(event)
+				table.insert(sent, show(event.items) .. " all " .. show(event.values))
+			end }, items),
+			ui.button({ key = "reach", label = "Reach", onPress = function() attn.focus("review") end }),
+			ui.text(`{attn.drawing()} sent {#sent}: {sent[#sent] or ""}`, {}),
+			ui.text(`{attn.drawing()} heard {table.concat(stray, ",")}`, {}),
+		})
+	end,
+}
+"#;
+
+fn reviews(screens: &[&str], order: &str) -> Window {
+    let source = REVIEW.replace("ORDER", order);
+    let screens: Vec<(&str, &str)> = (screens.iter())
+        .map(|name| (*name, source.as_str()))
+        .collect();
+    let mut window = Window::module_screens("post", &screens, (900.0, 500.0), |world| {
+        world.scripts.show_surfaces(true);
+        world.scripts.keep_fields(fields);
+    });
+    window.frames(3);
+    window
+}
+
+fn press_key(window: &mut Window, key: Key) {
+    window.rt.key(KeyEvent {
+        key,
+        mods: Mods::default(),
+    });
+    window.frames(3);
+}
+
+#[test]
+fn a_scripts_steps_show_one_item_at_a_time_and_send_what_the_person_decided() {
+    let _turn = pointer();
+    let mut window = reviews(&["left", "right"], r#"{ "rome", "oslo" }"#);
+    let left = |key: &str| attn_tile::part_key("left", key);
+    let says = |window: &Window, line: &str| {
+        assert!(said(window).contains(line), "{line}: {}", said(window));
+    };
+    let drawn = |window: &Window, key: &str| window.rt.find(&left(key)).is_some();
+
+    says(&window, "Item 1 of 2");
+    says(&window, "Trip to Rome");
+    assert!(!said(&window).contains("A day in oslo"));
+
+    press_at(&mut window, &left("note.input"));
+    type_text(&mut window, "se1");
+    press_at(&mut window, &left("review.next"));
+    says(&window, "A day in oslo");
+    assert!(!drawn(&window, "note.input"), "one item at a time");
+    press_at(&mut window, &left("oslo-tags.opt.1"));
+    press_at(&mut window, &left("review.skip"));
+    says(&window, "Summary — 2 items");
+    says(&window, "Post rome");
+    says(&window, "Post oslo");
+    assert!(!drawn(&window, "oslo-tags"), "the summary shows no item");
+    says(&window, "left sent 0: ");
+
+    press_at(&mut window, &left("review.sum.0"));
+    says(&window, "Trip to Rome");
+    press_at(&mut window, &left("note.input"));
+    end_of_line(&mut window);
+    type_text(&mut window, "!");
+    press_at(&mut window, &left("review.dot.1"));
+    press_at(&mut window, &left("review.back"));
+    press_at(&mut window, &left("review.skip"));
+    press_at(&mut window, &left("review.next"));
+    press_at(&mut window, &left("review.send"));
+    says(
+        &window,
+        "left sent 1: (oslo=(values=(oslo-ok=false oslo-tags=(1=apps)) verdict=kept) \
+         rome=(values=(note=se1!) verdict=skipped)) all (note=se1! oslo-ok=false oslo-tags=(1=apps))",
+    );
+    says(&window, "right sent 0: ");
+    says(&window, "Item 1 of 2");
+}
+
+#[test]
+fn the_keys_of_a_scripts_steps_reach_only_the_item_shown() {
+    let _turn = pointer();
+    let mut window = reviews(&["left"], r#"{ "rome", "oslo" }"#);
+    let left = |key: &str| attn_tile::part_key("left", key);
+    let says = |window: &Window, line: &str| {
+        assert!(said(window).contains(line), "{line}: {}", said(window));
+    };
+    let bound = |window: &mut Window| {
+        let mut bound = 0;
+        window.update_tx(|world, tx| bound = world.scripts.keys(&"left".to_owned(), tx).len());
+        bound
+    };
+
+    assert_eq!(bound(&mut window), 0, "the ui.keys of the item not shown");
+    press_at(&mut window, &left("reach"));
+    type_text(&mut window, "x");
+    type_text(&mut window, "2");
+    says(&window, "left heard ink Ochre\"");
+    type_text(&mut window, "e");
+    type_text(&mut window, "s2");
+    says(&window, "Item 1 of 2");
+
+    press_at(&mut window, &left("reach"));
+    press_key(&mut window, Key::Enter);
+    says(&window, "Item 2 of 2");
+    assert_eq!(bound(&mut window), 1, "the ui.keys of the item shown");
+    type_text(&mut window, "1");
+    press_key(&mut window, Key::Left);
+    says(&window, "Item 1 of 2");
+    press_key(&mut window, Key::Right);
+    press_key(&mut window, Key::Right);
+    says(&window, "Summary");
+    press_key(&mut window, Key::Enter);
+    says(
+        &window,
+        "left sent 1: (oslo=(values=(oslo-ok=false oslo-tags=(1=core)) verdict=unseen) \
+         rome=(values=(ink=Ochre note=s2) verdict=kept))",
+    );
+    says(&window, "left heard ink Ochre\"");
+}
+
+#[test]
+fn a_scripts_steps_stay_with_the_item_shown_when_others_come_and_go() {
+    let _turn = pointer();
+    let mut window = reviews(&["left"], r#"{ "rome", "oslo" }"#);
+    let left = |key: &str| attn_tile::part_key("left", key);
+    let says = |window: &Window, line: &str| {
+        assert!(said(window).contains(line), "{line}: {}", said(window));
+    };
+    let reload = |window: &mut Window, order: &str| {
+        let source = REVIEW.replace("ORDER", order);
+        window.update(|world| world.screens[0].2 = world::files(&source));
+        window.frames(3);
+    };
+
+    reload(&mut window, r#"{ "bergen", "rome", "oslo" }"#);
+    says(&window, "Item 2 of 3");
+    says(&window, "Trip to Rome");
+    press_at(&mut window, &left("review.next"));
+    reload(&mut window, r#"{ "oslo", "bergen" }"#);
+    says(&window, "Item 1 of 2");
+    says(&window, "A day in oslo");
+    press_at(&mut window, &left("review.skip"));
+    press_at(&mut window, &left("review.dot.1"));
+    reload(&mut window, r#"{ "oslo", "rome" }"#);
+    says(&window, "Item 2 of 2");
+    press_at(&mut window, &left("review.skip"));
+    press_at(&mut window, &left("review.send"));
+    says(
+        &window,
+        "(oslo=(values=(oslo-ok=false oslo-tags=()) verdict=skipped) rome=(values=(note=) verdict=skipped))",
+    );
+}
+
 #[test]
 fn a_form_collects_choice_field_and_local_check_values_on_submit() {
     let _turn = pointer();
@@ -1489,6 +1689,69 @@ fn steps_walks_items_with_press_surface_key_and_submits_verdicts_and_values() {
 }
 
 #[test]
+fn steps_stay_with_the_item_the_person_sees_when_the_program_adds_one_before_it() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    let item = |id: &str, at: &str| {
+        [
+            node(id, "col", "review", at, map(&[])),
+            text(&format!("{id}.text"), id, "a", &format!("Body of {id}")),
+        ]
+    };
+    let shows = |window: &Window, place: &str, body: &str| {
+        let said = said(window);
+        assert!(said.contains(place) && said.contains(body), "{said}");
+    };
+    let steps = node("review", "steps", "", "a", map(&[]));
+    let first: Vec<Change> = [steps]
+        .into_iter()
+        .chain(item("rome", "h"))
+        .chain(item("oslo", "m"))
+        .collect();
+    apply(&mut window, first);
+    shows(&window, "Item 1 of 2", "Body of rome");
+
+    apply(&mut window, item("bergen", "c").into());
+    shows(&window, "Item 2 of 3", "Body of rome");
+    press_at(&mut window, "board/kanban.board/review.next");
+    apply(&mut window, item("lima", "a").into());
+    shows(&window, "Item 4 of 4", "Body of oslo");
+}
+
+#[test]
+fn a_popover_in_an_item_not_shown_leaves_the_keyboard_to_the_window() {
+    let _turn = pointer();
+    let source = r#"
+local ui = require("@rune/ui")
+return { render = function()
+	return ui.col({ grow = 1 }, {
+		ui.button({ key = "hint", label = "Hint" }),
+		ui.popover({ key = "peek", anchor = "hint", open = true, w = 80 }, { ui.text("Peek", {}) }),
+		ui.steps({ key = "review" }, {
+			ui.text("First", { key = "a" }),
+			ui.col({ key = "b" }, {
+				ui.button({ key = "more", label = "More" }),
+				ui.popover({ key = "form", anchor = "more", open = true, title = "Rename", onDismiss = function() end }, {}),
+			}),
+		}),
+	})
+end }
+"#;
+    let mut window = Window::module_screens("post", &[("left", source)], (900.0, 500.0), |world| {
+        world.scripts.show_surfaces(true);
+    });
+    window.frames(3);
+    let modals = |window: &mut Window| {
+        let mut modals = 0;
+        window.update(|world| modals = world.scripts.with_modals().len());
+        modals
+    };
+    assert_eq!(modals(&mut window), 0);
+    press_at(&mut window, &attn_tile::part_key("left", "review.next"));
+    assert_eq!(modals(&mut window), 1);
+}
+
+#[test]
 fn facts_table_and_media_render_their_content() {
     let mut window = boards(&["board"]);
     apply(
@@ -1582,13 +1845,53 @@ fn example_nodes(nodes: &serde_json::Value) -> Vec<Change> {
         .collect()
 }
 
-fn example_step(window: &mut Window, nodes: &serde_json::Value, step: &serde_json::Value) {
+/// The Luau that draws `id` of a surface's `nodes` and everything under it.
+fn as_script(nodes: &serde_json::Value, id: &str) -> String {
+    let node = &nodes[id];
+    let mut under: Vec<(&str, &String)> = (nodes.as_object().expect("nodes by id").iter())
+        .filter(|(_, node)| node["parent"] == id)
+        .map(|(id, node)| (node["at"].as_str().expect("a position"), id))
+        .collect();
+    under.sort();
+    let under: Vec<String> = under.iter().map(|(_, id)| as_script(nodes, id)).collect();
+    let kind = node["k"].as_str().expect("a kind");
+    let mut props = vec![format!("key = {id:?}")];
+    for (name, value) in node["p"].as_object().into_iter().flatten() {
+        match (kind, name.as_str()) {
+            ("col", "head") => props.push(format!("label = {value}")),
+            ("text", "text") | (_, "actions") => {}
+            (_, "options") => {
+                let options = value.to_string().replace('[', "{").replace(']', "}");
+                props.push(format!("options = {options}"));
+            }
+            _ => props.push(format!("{name} = {value}")),
+        }
+    }
+    if kind == "steps" {
+        props.push("onSubmit = send".to_owned());
+    }
+    match kind {
+        "text" => format!("ui.text({}, {{ {} }})", node["p"]["text"], props.join(", ")),
+        _ => format!(
+            "ui.{kind}({{ {} }}, {{ {} }})",
+            props.join(", "),
+            under.join(", ")
+        ),
+    }
+}
+
+fn example_step(
+    window: &mut Window,
+    nodes: &serde_json::Value,
+    step: &serde_json::Value,
+    lead: &str,
+) {
     let (what, on) = step
         .as_object()
         .and_then(|step| step.iter().next())
         .expect("a step names one thing the person does");
     let id = on.as_str().or_else(|| on[0].as_str()).expect("a node");
-    let last = |ending: &str| format!("board/kanban.board/{id}{ending}");
+    let last = |ending: &str| format!("{lead}{id}{ending}");
     match what.as_str() {
         "pick" => {
             let option = nodes[id]["p"]["options"]
@@ -1630,7 +1933,7 @@ fn a_surface_sends_the_answers_of_the_examples_the_phone_shares() {
         let mut window = boards_sized(&["board"], (300.0, 800.0));
         apply(&mut window, example_nodes(nodes));
         for step in example["does"].as_array().expect("steps") {
-            example_step(&mut window, nodes, step);
+            example_step(&mut window, nodes, step, "board/kanban.board/");
         }
         let runs = calls(&mut window);
         assert_eq!(runs.len(), 1, "{name}: {runs:?}");
@@ -1641,6 +1944,50 @@ fn a_surface_sends_the_answers_of_the_examples_the_phone_shares() {
         assert_eq!(sends["action"], runs[0].command.as_str(), "{name}");
         assert_eq!(data(&args), runs[0].args, "{name}");
     }
+}
+
+#[test]
+fn a_scripts_steps_send_the_answers_a_surfaces_steps_do() {
+    let _turn = pointer();
+    let examples: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../internal/surface/testdata/answers.json"
+    ))
+    .expect("the examples are JSON");
+    let steps = |example: &&serde_json::Value| {
+        let sender = example["sends"]["node_id"].as_str().expect("a node");
+        example["nodes"][sender]["k"] == "steps"
+    };
+    let examples = examples.as_array().expect("a list of examples");
+    let mut compared = 0;
+    for example in examples.iter().filter(steps) {
+        let (name, nodes) = (&example["name"], &example["nodes"]);
+        let source = format!(
+            r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local function send(event)
+	attn.run("send", {{ items = event.items, values = event.values }})
+end
+return {{ render = function() return ui.col({{ grow = 1 }}, {{ {} }}) end }}
+"#,
+            as_script(nodes, example["sends"]["node_id"].as_str().expect("a node"))
+        );
+        let screens = [("board", source.as_str())];
+        let mut window = Window::module_screens("post", &screens, (300.0, 800.0), |world| {
+            world.scripts.show_surfaces(true);
+            world.scripts.keep_fields(fields);
+        });
+        window.frames(3);
+        for step in example["does"].as_array().expect("steps") {
+            example_step(&mut window, nodes, step, &attn_tile::part_key("board", ""));
+        }
+        let runs = calls(&mut window);
+        assert_eq!(runs.len(), 1, "{name}: {runs:?}");
+        let sends = &example["sends"]["args"];
+        assert_eq!(data(sends), runs[0].args, "{name}");
+        compared += 1;
+    }
+    assert!(compared > 1, "the examples have steps");
 }
 
 #[test]

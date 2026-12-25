@@ -27,6 +27,7 @@ mod pictures;
 mod places;
 pub mod screen;
 mod sidebar;
+mod steps;
 pub mod store;
 mod surface;
 mod times;

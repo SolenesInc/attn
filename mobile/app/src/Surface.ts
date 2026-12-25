@@ -14,6 +14,7 @@ import {
   checkedIn,
   checking,
   draftedIds,
+  holding,
   labelOf,
   moved,
   pickedIn,
@@ -983,9 +984,17 @@ export const Surface = Native.component({
           tree: shown,
           ...(gone ? { lift: null, places: null } : {}),
         })
-        return lost.length === 0
-          ? next
-          : next.send(Owner, AppMessage.LostSurfaceNodes({ pairingId, surfaceId, ids: lost }))
+        const settled =
+          lost.length === 0
+            ? next
+            : next.send(Owner, AppMessage.LostSurfaceNodes({ pairingId, surfaceId, ids: lost }))
+        const held = tree === null ? null : holding(work.draft, tree, shown)
+        return held === null || draftedIds(held).length === 0
+          ? settled
+          : settled.send(
+              Owner,
+              AppMessage.DraftedSurface({ pairingId, surfaceId, change: held, answers: null }),
+            )
       }
       case 'TypedInSurface':
         return draft(message.id, typing(message.id, message.text))

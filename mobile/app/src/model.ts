@@ -207,6 +207,7 @@ export const SurfaceDraft = Schema.Struct({
     Schema.String,
     Schema.Struct({
       index: Schema.Finite,
+      shown: Schema.NullOr(Schema.String),
       verdicts: Schema.Record(Schema.String, Schema.Literals(['kept', 'skipped'])),
     }),
   ),

@@ -21,10 +21,10 @@ use crate::choice;
 use crate::doors::{Call, Done, SharedDoors};
 use crate::fields::{Field, FieldsOf, Submitted};
 use crate::kinds::{
-    self, ChoiceParts, Edit, FieldParts, Hook, Jump, KeyAction, Node, On, Pick, Props, StepVerdict,
-    StepsParts,
+    self, ChoiceParts, Edit, FieldParts, Hook, KeyAction, Node, On, Pick, Props, Step, StepsParts,
 };
 use crate::screen::Screen;
+use crate::steps::{self, Act, Move, Progress};
 use crate::store::{Path, Store, Touched};
 
 const ROOT: &str = "";
@@ -254,12 +254,6 @@ enum Run {
     Refused(String),
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct StepState {
-    index: usize,
-    verdicts: HashMap<String, StepVerdict>,
-}
-
 type KeyHandler = Rc<dyn Fn(&Rc<Screen>, &rune::KeyEvent) -> bool>;
 
 /// A tile's surfaces: each one's tree, the actions its nodes run, the person's text in its
@@ -272,7 +266,7 @@ pub(crate) struct Surfaces {
     typed: HashMap<(Path, String), u64>,
     choices: HashMap<(Path, String), Vec<String>>,
     checks: HashMap<(Path, String), bool>,
-    steps: HashMap<(Path, String), StepState>,
+    steps: std::cell::RefCell<HashMap<(Path, String), Progress>>,
     pictured: std::cell::RefCell<HashMap<(Path, String), (String, f32)>>,
     key_handlers: std::cell::RefCell<HashMap<(Path, String), KeyHandler>>,
 }
@@ -313,7 +307,7 @@ impl Surfaces {
                 .get(surface)
                 .is_some_and(|tree| tree.at.contains_key(id))
         });
-        self.steps.retain(|(surface, id), _| {
+        self.steps.get_mut().retain(|(surface, id), _| {
             trees
                 .get(surface)
                 .is_some_and(|tree| tree.at.contains_key(id))
@@ -329,6 +323,13 @@ impl Surfaces {
                 .is_some_and(|tree| tree.at.contains_key(id))
         });
         removed
+    }
+
+    fn progress(&self, surface: &Path, id: &str, items: &[String]) -> Progress {
+        let mut steps = self.steps.borrow_mut();
+        let progress = steps.entry((surface.clone(), id.to_owned())).or_default();
+        progress.hold(items);
+        progress.clone()
     }
 
     fn set_key_handler(&self, surface: &Path, id: &str, handler: Option<KeyHandler>) {
@@ -1102,17 +1103,7 @@ impl<S: 'static> Walk<'_, S> {
                     .unwrap_or_else(|| cid.clone())
             })
             .collect();
-        let state = self
-            .surfaces
-            .steps
-            .get(&(self.place.surface.clone(), id.to_owned()))
-            .cloned()
-            .unwrap_or_default();
-        let verdicts: Vec<Option<StepVerdict>> = child_ids
-            .iter()
-            .map(|cid| state.verdicts.get(cid).copied())
-            .collect();
-        let total = child_ids.len();
+        let progress = (self.surfaces).progress(&self.place.surface, id, &child_ids);
 
         let make_submit = {
             let doors = self.place.doors.clone();
@@ -1127,37 +1118,20 @@ impl<S: 'static> Walk<'_, S> {
                     let store = screen.store();
                     let surfaces = screen.surfaces();
                     let doors_ref = doors.borrow();
-                    let st = surfaces
-                        .steps
-                        .get(&(surface.clone(), id.clone()))
-                        .cloned()
-                        .unwrap_or_default();
-                    let mut items = BTreeMap::new();
-                    for cid in &child_ids {
-                        let verdict = match st.verdicts.get(cid) {
-                            Some(StepVerdict::Kept) => "kept",
-                            Some(StepVerdict::Skipped) => "skipped",
-                            None => "unseen",
-                        };
-                        let item_vals = collect_values(
+                    let under = |id: &str| {
+                        Data::Map(collect_values(
                             &store,
                             &surfaces,
                             &doors_ref.fields,
                             &surface,
                             &from,
-                            cid,
-                        );
-                        items.insert(
-                            cid.clone(),
-                            Data::Map(BTreeMap::from([
-                                ("verdict".to_owned(), Data::from(verdict)),
-                                ("values".to_owned(), Data::Map(item_vals)),
-                            ])),
-                        );
-                    }
-                    let values =
-                        collect_values(&store, &surfaces, &doors_ref.fields, &surface, &from, &id);
-                    (items, values)
+                            id,
+                        ))
+                    };
+                    let items = surfaces
+                        .progress(&surface, &id, &child_ids)
+                        .answers(&child_ids, under);
+                    (items, under(&id))
                 };
                 dispatch_action(
                     screen,
@@ -1170,64 +1144,19 @@ impl<S: 'static> Walk<'_, S> {
                     "submit",
                     false,
                     None,
-                    vec![("items", Data::Map(items)), ("values", Data::Map(values))],
+                    vec![("items", items), ("values", values)],
                 );
             })
         };
 
-        let on_prev: On<S> = {
-            let screen = Rc::downgrade(&self.place.screen);
-            let surface = self.place.surface.clone();
-            let id = id.to_owned();
-            Rc::new(move |_: &mut S, _: &mut Tx, _| {
-                if let Some(screen) = screen.upgrade() {
-                    step_move(&screen, &surface, &id, total, |st| {
-                        st.index = st.index.saturating_sub(1);
-                    });
-                }
-            })
-        };
-        let on_keep: On<S> = {
+        let on_move: Step<S> = {
             let screen = Rc::downgrade(&self.place.screen);
             let surface = self.place.surface.clone();
             let id = id.to_owned();
             let child_ids = child_ids.clone();
-            Rc::new(move |_: &mut S, _: &mut Tx, _| {
+            Rc::new(move |_: &mut S, _: &mut Tx, to| {
                 if let Some(screen) = screen.upgrade() {
-                    step_move(&screen, &surface, &id, total, |st| {
-                        if let Some(cid) = child_ids.get(st.index) {
-                            st.verdicts.insert(cid.clone(), StepVerdict::Kept);
-                            st.index = (st.index + 1).min(total);
-                        }
-                    });
-                }
-            })
-        };
-        let on_skip: On<S> = {
-            let screen = Rc::downgrade(&self.place.screen);
-            let surface = self.place.surface.clone();
-            let id = id.to_owned();
-            let child_ids = child_ids.clone();
-            Rc::new(move |_: &mut S, _: &mut Tx, _| {
-                if let Some(screen) = screen.upgrade() {
-                    step_move(&screen, &surface, &id, total, |st| {
-                        if let Some(cid) = child_ids.get(st.index) {
-                            st.verdicts.insert(cid.clone(), StepVerdict::Skipped);
-                            st.index = (st.index + 1).min(total);
-                        }
-                    });
-                }
-            })
-        };
-        let on_jump: Jump<S> = {
-            let screen = Rc::downgrade(&self.place.screen);
-            let surface = self.place.surface.clone();
-            let id = id.to_owned();
-            Rc::new(move |_: &mut S, _: &mut Tx, target: usize| {
-                if let Some(screen) = screen.upgrade() {
-                    step_move(&screen, &surface, &id, total, |st| {
-                        st.index = target.min(total);
-                    });
+                    step_move(&screen, &surface, &id, &child_ids, to);
                 }
             })
         };
@@ -1271,14 +1200,11 @@ impl<S: 'static> Walk<'_, S> {
         };
         (
             StepsParts {
-                index: state.index,
+                index: progress.index(&child_ids),
                 labels,
-                verdicts,
-                on_prev,
-                on_keep,
-                on_skip,
+                verdicts: (child_ids.iter().map(|id| progress.verdict(id))).collect(),
+                on_move,
                 on_submit,
-                on_jump,
                 on_key,
             },
             key_action,
@@ -1286,23 +1212,13 @@ impl<S: 'static> Walk<'_, S> {
     }
 }
 
-fn step_move(
-    screen: &Rc<Screen>,
-    surface: &Path,
-    id: &str,
-    total: usize,
-    edit: impl FnOnce(&mut StepState),
-) {
+fn step_move(screen: &Rc<Screen>, surface: &Path, id: &str, items: &[String], to: Move) {
     {
         let mut surfaces = screen.surfaces_mut();
-        let st = surfaces
-            .steps
+        (surfaces.steps.get_mut())
             .entry((surface.clone(), id.to_owned()))
-            .or_default();
-        if st.index > total {
-            st.index = total;
-        }
-        edit(st);
+            .or_default()
+            .go(to, items);
         surfaces.touch(surface, &[id]);
     }
     screen.surface_moved();
@@ -1320,107 +1236,41 @@ fn handle_steps_key(
     k: &rune::KeyEvent,
     submit: &dyn Fn(&Rc<Screen>),
 ) -> bool {
-    let Some(name) = crate::nodes::key_name(k) else {
+    let at = screen
+        .surfaces()
+        .progress(surface, id, child_ids)
+        .index(child_ids);
+    let Some(act) = steps::act(k, at >= child_ids.len()) else {
         return false;
     };
-    let total = child_ids.len();
-    match name.as_str() {
-        "Left" => {
-            step_move(screen, surface, id, total, |st| {
-                st.index = st.index.saturating_sub(1);
-            });
-            true
-        }
-        "Right" => {
-            step_move(screen, surface, id, total, |st| {
-                st.index = (st.index + 1).min(total);
-            });
-            true
-        }
-        "Enter" => {
-            let at_summary = screen
-                .surfaces()
-                .steps
-                .get(&(surface.clone(), id.to_owned()))
-                .is_some_and(|st| st.index >= total);
-            if at_summary {
-                submit(screen);
-            } else {
-                step_move(screen, surface, id, total, |st| {
-                    if let Some(cid) = child_ids.get(st.index) {
-                        st.verdicts.insert(cid.clone(), StepVerdict::Kept);
-                        st.index = (st.index + 1).min(total);
-                    }
-                });
-            }
-            true
-        }
-        "s" | "S" => {
-            step_move(screen, surface, id, total, |st| {
-                if let Some(cid) = child_ids.get(st.index) {
-                    st.verdicts.insert(cid.clone(), StepVerdict::Skipped);
-                    st.index = (st.index + 1).min(total);
-                }
-            });
-            true
-        }
-        "e" | "E" => {
-            let cur_idx = screen
-                .surfaces()
-                .steps
-                .get(&(surface.clone(), id.to_owned()))
-                .map_or(0, |st| st.index);
-            if let Some(cid) = child_ids.get(cur_idx) {
-                let field_id = {
-                    let store = screen.store();
-                    let surfaces = screen.surfaces();
-                    first_kind_under(&store, &surfaces, surface, cid, "field")
-                };
-                if let Some(fid) = field_id {
-                    doors.borrow_mut().focus = Some((format!("{tile}/{from}/{fid}"), false));
-                    screen.surface_moved();
-                    return true;
-                }
-            }
-            false
-        }
-        other if other.len() == 1 => {
-            let Some(d) = other.chars().next().and_then(|c| c.to_digit(10)) else {
+    let first = |kind: &str| {
+        let (store, surfaces) = (screen.store(), screen.surfaces());
+        first_kind_under(&store, &surfaces, surface, child_ids.get(at)?, kind)
+    };
+    match act {
+        Act::Go(to) => step_move(screen, surface, id, child_ids, to),
+        Act::Submit => submit(screen),
+        Act::Edit => {
+            let Some(field) = first("field") else {
                 return false;
             };
-            if d < 1 {
-                return false;
-            }
-            let cur_idx = screen
-                .surfaces()
-                .steps
-                .get(&(surface.clone(), id.to_owned()))
-                .map_or(0, |st| st.index);
-            let Some(cid) = child_ids.get(cur_idx) else {
-                return false;
-            };
-            let choice_handler = {
-                let store = screen.store();
+            doors.borrow_mut().focus = Some((format!("{tile}/{from}/{field}"), false));
+            screen.surface_moved();
+        }
+        Act::Pick => {
+            let picks = first("choice").and_then(|choice| {
                 let surfaces = screen.surfaces();
-                first_kind_under(&store, &surfaces, surface, cid, "choice").and_then(|choice_id| {
-                    surfaces
-                        .key_handlers
-                        .borrow()
-                        .get(&(surface.clone(), choice_id))
-                        .cloned()
-                })
-            };
-            if let Some(handler) = choice_handler
-                && handler(screen, k)
-            {
-                screen.surfaces_mut().touch(surface, &[id]);
-                screen.surface_moved();
-                return true;
+                let handlers = surfaces.key_handlers.borrow();
+                handlers.get(&(surface.clone(), choice)).cloned()
+            });
+            if !picks.is_some_and(|picks| picks(screen, k)) {
+                return false;
             }
-            false
+            screen.surfaces_mut().touch(surface, &[id]);
+            screen.surface_moved();
         }
-        _ => false,
     }
+    true
 }
 
 fn collect_active_key_handlers(
@@ -1448,11 +1298,9 @@ fn collect_active_key_handlers(
             matches!(store.get(&path), Some(Data::Map(node)) if node.get("k").and_then(Data::as_str) == Some("steps"))
         };
     if is_steps {
-        let cur_idx = surfaces
-            .steps
-            .get(&(surface.clone(), node_id.to_owned()))
-            .map_or(0, |st| st.index);
-        if let Some(active_child) = tree.children(node_id).nth(cur_idx) {
+        let items: Vec<String> = tree.children(node_id).map(str::to_owned).collect();
+        let at = surfaces.progress(surface, node_id, &items).index(&items);
+        if let Some(active_child) = items.get(at) {
             collect_active_key_handlers(store, surfaces, surface, active_child, out);
         }
         return;

@@ -20,22 +20,65 @@ impl Input {
     pub(crate) fn mark(self, el: El) -> El {
         el.data(self)
     }
+}
 
-    fn of(el: &El) -> Option<&Input> {
-        let marks = &el.cold.rare_get()?.data;
-        marks.iter().find_map(|mark| mark.downcast_ref())
+/// The inputs an element stands for without drawing them: those in the steps not shown.
+pub(crate) struct Undrawn(Vec<Input>);
+
+impl Undrawn {
+    pub(crate) fn mark(self, el: El) -> El {
+        el.data(self)
     }
 }
 
-/// The inputs among `drawn` and everything inside it, kept parts included.
-pub(crate) fn inputs(drawn: &[El]) -> Vec<Input> {
-    let mut found = Vec::new();
-    let mut left: Vec<&El> = drawn.iter().rev().collect();
-    while let Some(el) = left.pop() {
-        found.extend(Input::of(el).cloned());
+fn marked<T: 'static>(el: &El) -> Option<&T> {
+    let marks = &el.cold.rare_get()?.data;
+    marks.iter().find_map(|mark| mark.downcast_ref())
+}
+
+/// The elements `roots` and everything inside them, kept parts included, in the order drawn.
+fn within<'a>(roots: impl DoubleEndedIterator<Item = &'a El>) -> impl Iterator<Item = &'a El> {
+    let mut left: Vec<&El> = roots.rev().collect();
+    std::iter::from_fn(move || {
+        let el = left.pop()?;
+        let inside = left.len();
         left.extend(el.all_children());
+        left[inside..].reverse();
+        Some(el)
+    })
+}
+
+/// The inputs that `root` draws.
+pub(crate) fn drawn(root: &El) -> Vec<Input> {
+    within([root].into_iter())
+        .filter_map(marked)
+        .cloned()
+        .collect()
+}
+
+/// The inputs among `roots` and everything inside them, those of steps not shown included.
+pub(crate) fn inputs<'a>(roots: impl DoubleEndedIterator<Item = &'a El>) -> Vec<Input> {
+    let mut found = Vec::new();
+    for el in within(roots) {
+        found.extend(marked::<Input>(el).cloned());
+        found.extend(
+            marked::<Undrawn>(el)
+                .into_iter()
+                .flat_map(|undrawn| undrawn.0.iter().cloned()),
+        );
     }
     found
+}
+
+pub(crate) fn undrawn(hidden: &[&El]) -> Undrawn {
+    Undrawn(inputs(hidden.iter().copied()))
+}
+
+/// The keys of the elements `roots` and everything inside them.
+pub(crate) fn keys<'a>(roots: &[&'a El]) -> std::collections::HashSet<&'a str> {
+    within(roots.iter().copied())
+        .filter_map(El::key_ref)
+        .collect()
 }
 
 /// What each of `inputs` holds now, given the text of the screen's `fields` and its `picks`. A
