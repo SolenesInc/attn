@@ -9,7 +9,6 @@ mod delegation_operation;
 mod delegation_preferences;
 pub mod delegation_routing;
 mod seed_handover;
-mod unconverted;
 
 pub use delegated_launch::{exit_error, screen_tail};
 pub use delegation_operation::WaitEnded;
@@ -34,5 +33,4 @@ pub fn register(f: &mut Features) {
         d.resume_pending_delegations().await;
         Ok(())
     });
-    f.left_out(&unconverted::UNCONVERTED);
 }
