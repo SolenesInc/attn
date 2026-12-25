@@ -17,6 +17,9 @@ struct Header {
     paletted: bool,
 }
 
+/// What `size` refuses a file with that ends before it says its size.
+pub const CUT_SHORT: &str = "unexpected EOF";
+
 fn format(why: impl std::fmt::Display) -> String {
     format!("png: invalid format: {why}")
 }
@@ -32,7 +35,7 @@ fn number(bytes: &[u8]) -> u32 {
 impl<'a> Reader<'a> {
     fn take(&mut self, count: usize) -> Result<&'a [u8], String> {
         let rest = &self.file[self.at..];
-        let taken = rest.get(..count).ok_or("unexpected EOF")?;
+        let taken = rest.get(..count).ok_or(CUT_SHORT)?;
         self.at += count;
         Ok(taken)
     }

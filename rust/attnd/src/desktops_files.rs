@@ -35,6 +35,7 @@ mod fs;
 mod fs_index;
 mod fs_watch;
 mod home_desktop;
+mod home_gateway_files;
 mod notebooks_of_others;
 mod review;
 mod tile_commands;
@@ -60,6 +61,8 @@ use crate::daemon::app_requests::AppRequests;
 use crate::daemon::{Daemon, Features};
 pub use agent_tiles::{AgentLocation, AgentTile};
 pub use desktop_tile_content::DocumentTile;
+pub use file_copies::LinkedFile;
+pub use home_gateway_files::PhoneFiles;
 pub use notebooks_of_others::FolderOnDisk;
 pub use tile_commands::PlacedTile;
 pub use tile_requests::tile_press_request;
@@ -80,6 +83,8 @@ pub struct DesktopsFiles {
     tile_documents: tile_documents::TileDocumentWatch,
     desktop_tiles: desktop_tile_content::DesktopTiles,
     code_nav: code_nav::CodeNavigation,
+    /// Held while a phone's copy of a picture is made, so that only one takes that memory.
+    phone_pictures: tokio::sync::Mutex<()>,
 }
 
 impl DesktopsFiles {
@@ -101,6 +106,7 @@ impl DesktopsFiles {
             tickets: Default::default(),
             tile_documents: Default::default(),
             desktop_tiles: Default::default(),
+            phone_pictures: Default::default(),
             code_nav: code_nav::CodeNavigation::new(
                 daemon,
                 clock.clone(),
@@ -158,6 +164,7 @@ pub fn register(f: &mut Features) {
     fs_index::register(f);
     fs_watch::register(f);
     home_desktop::register(f);
+    home_gateway_files::register(f);
     review::register(f);
     tile_commands::register(f);
     tile_documents::register(f);

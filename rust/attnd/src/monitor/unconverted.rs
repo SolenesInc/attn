@@ -4,7 +4,6 @@ use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
     machine: &[
-        "chat_link_path",
         "compacting_close_begin",
         "compacting_close_check",
         "compacting_close_finish",

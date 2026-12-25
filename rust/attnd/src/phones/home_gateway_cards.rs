@@ -71,7 +71,6 @@ impl PhoneCards {
         }
     }
 
-    #[expect(dead_code, reason = "the pictures of a card call it")]
     pub fn watches(&self, module: &str) -> bool {
         self.watched.lock().subjects.contains_key(module)
     }

@@ -13,7 +13,7 @@ mod home_gateway_terminal;
 mod home_gateway_watches;
 mod module_facts;
 mod pairing;
-#[expect(dead_code, reason = "the files and chats of a phone call it")]
+#[expect(dead_code, reason = "the chats of a phone call it")]
 mod phone_picture;
 mod phone_push_rules;
 mod unconverted;
@@ -21,9 +21,10 @@ mod whatsnew;
 
 pub use awaited::PHONE_PICTURE_SUFFIX;
 pub use home_gateway::PhoneConn;
-pub use home_gateway_commands::{Unread, artifact_comment_unread, read_address, read_command};
+pub use home_gateway_commands::{
+    NOTHING, Unread, artifact_comment_unread, file_unread, read_address, read_command,
+};
 pub use pairing::{PHONES_UPDATED, Phones};
-#[expect(unused_imports, reason = "the files of a phone call it")]
 pub use phone_picture::{PHONE_PICTURE_BYTES, PHONE_PICTURE_PIXELS, encode_phone_picture};
 
 use crate::daemon::Features;

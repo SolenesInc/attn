@@ -3,9 +3,10 @@
 use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
-use attn_foundation::setting::SURFACES_ENABLED;
+use attn_foundation::setting::{MODULES_ENABLED, SURFACES_ENABLED};
 use attn_links::homegateway::*;
 use attn_markdown::json::Value;
+use attn_modules::surface::Surface;
 use serde::Serialize;
 use serde_json::value::RawValue;
 
@@ -13,7 +14,8 @@ use super::home_gateway::PhoneConn;
 use super::home_gateway_commands::{NOTHING, frame_of, surface_action_unread};
 use crate::asks::some_text;
 use crate::daemon::{Daemon, Features};
-use crate::modules::{SurfaceAction, raw};
+use crate::desktops_files::LinkedFile;
+use crate::modules::{SurfaceAction, raw, refused_module};
 
 // A board of 400 cards is 379 KB in 3,605 nodes, and a table of 1,000 rows is 97 KB. The phone draws the first 25 of
 // each list, in 0.9 s and 0.6 s on an iPhone 17 Pro Simulator and 1.7 s and 0.5 s on an Android emulator (s-4y6yrg).
@@ -139,4 +141,49 @@ impl Daemon {
         self.home_gateway_send_surface_changes(conn).await?;
         conn.send(result).await
     }
+
+    pub fn surface_shows_file(
+        &self,
+        profile: &str,
+        id: &str,
+        target: &str,
+    ) -> Result<LinkedFile, HandlerError> {
+        if !self.on(&SURFACES_ENABLED) {
+            return Err(SURFACES_ENABLED.refusal().into());
+        }
+        let (host, shown) = self.surface_files(profile, id)?;
+        file_of(&shown, host, target)
+    }
+
+    pub async fn module_shows_file(
+        self: &Arc<Self>,
+        profile: &str,
+        module: &str,
+        data: &str,
+        target: &str,
+    ) -> Result<LinkedFile, HandlerError> {
+        if !self.on(&MODULES_ENABLED) {
+            return Err(MODULES_ENABLED.refusal().into());
+        }
+        let source = self.running_module(profile, module).await?;
+        let (profile, data) = (profile.to_owned(), data.to_owned());
+        let shown = self.with_module_data(move |d, fs, trees| {
+            let tree = trees.tree(d, fs, &profile, &source.manifest)?;
+            let nodes = tree.0.get(&data).and_then(|kept| kept.get("nodes"));
+            let shown = Surface::load(nodes);
+            Ok(shown.files().into_iter().map(Into::into).collect())
+        });
+        let shown: Vec<String> = shown.await.map_err(refused_module)?;
+        file_of(&shown, String::new(), target)
+    }
+}
+
+fn file_of(shown: &[String], host: String, target: &str) -> Result<LinkedFile, HandlerError> {
+    if target.is_empty() || !shown.iter().any(|path| path == target) {
+        return Err("this surface shows no such file".into());
+    }
+    Ok(LinkedFile {
+        host,
+        path: target.into(),
+    })
 }

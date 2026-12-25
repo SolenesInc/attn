@@ -17,10 +17,9 @@ use attn_network::cloudlink::{MAX_MESSAGE_BYTES, Phone, PushKey, SendError, Stre
 use attn_protocol::go_values::{CREW_KEY_REF_PREFIX, MAX_SOCKET_FRAME_BYTES};
 use attn_protocol::{LaunchStep, Session, SessionDelegationRole};
 use attn_rt::bus::Event;
-use attn_rt::docstore;
-use attn_rt::files;
 use attn_rt::golang::{parse_rfc3339, quote, tolerant_json};
 use attn_rt::keyed::KeyedOrder;
+use attn_rt::{CancelCtx, docstore, files};
 use attn_store::{PhonePushBell, effective_phone_push_bell};
 use base64::Engine;
 use base64::prelude::{BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD};
@@ -42,6 +41,7 @@ use crate::crew::members::CrewAsker;
 use crate::daemon::facts::*;
 use crate::daemon::websocket::next_client_id;
 use crate::daemon::{Daemon, Features, home_display_name};
+use crate::desktops_files::PhoneFiles;
 use crate::garden::{is_beds_fact, is_seeds_fact};
 use crate::repositories::ws_pr::{AUTHOR_MUTE_CHANGED, REPO_MUTE_CHANGED};
 use crate::terminals::ClientId;
@@ -130,6 +130,9 @@ impl HomeGatewayPhone {
 
 /// The connection of a phone through the Home Gateway.
 pub struct PhoneConn {
+    /// Ends when the phone leaves.
+    pub ctx: CancelCtx,
+    pub files: PhoneFiles,
     pub id: ClientId,
     pub phone: HomeGatewayPhone,
     pub caller: Actor,
@@ -234,12 +237,15 @@ impl HomeGatewayConns {
 
 impl PhoneConn {
     fn new(
+        ctx: CancelCtx,
         phone: HomeGatewayPhone,
         stream: Stream,
         surface_results: mpsc::UnboundedSender<SurfaceResult>,
         card_results: mpsc::UnboundedSender<CardResult>,
     ) -> PhoneConn {
         PhoneConn {
+            ctx,
+            files: PhoneFiles::default(),
             id: next_client_id(),
             terminals: PhoneTerminals::default(),
             terminal_order: KeyedOrder::default(),
@@ -513,7 +519,8 @@ impl Daemon {
     ) -> String {
         let (surface_results, surfaces) = mpsc::unbounded_channel();
         let (card_results, cards) = mpsc::unbounded_channel();
-        let conn = PhoneConn::new(phone, stream, surface_results, card_results);
+        let (ctx, _leaving) = self.life.ctx().with_cancel();
+        let conn = PhoneConn::new(ctx, phone, stream, surface_results, card_results);
         let conn = Arc::new(conn);
         let Some(_held) = self.life.hold("home-gateway") else {
             conn.stream.close().await;
