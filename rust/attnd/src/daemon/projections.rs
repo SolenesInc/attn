@@ -384,6 +384,6 @@ impl Daemon {
             sent.into_iter().for_each(|sent| sent());
         }
         self.send_module_sources(client).await;
-        self.send_harness_catalog(client);
+        self.send_harness_catalog(client).await;
     }
 }

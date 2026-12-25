@@ -2,7 +2,6 @@ mod connection;
 mod declarative;
 mod driver;
 mod harness_catalog;
-#[expect(dead_code, reason = "no harness is there yet to ask for its models")]
 pub mod harness_models;
 mod host;
 mod jsonrpc_peer;
@@ -10,7 +9,6 @@ mod registry;
 mod rpc;
 mod runtime;
 mod skill_dirs;
-mod unconverted;
 #[cfg(test)]
 mod values;
 pub mod worktree;
@@ -78,6 +76,7 @@ impl Plugins {
 
 pub fn register(f: &mut Features) {
     ws_plugins::register(f);
+    harness_catalog::register(f);
     f.step(Step::EnsurePluginSupervisor, |_, _| async { Ok(()) });
     f.step(Step::ReapStrandedPluginRuntimes, |d, _| async move {
         d.reap_stranded_plugin_runtimes().await;
@@ -91,7 +90,6 @@ pub fn register(f: &mut Features) {
         d.refresh_declarative_plugins().await;
         Ok(())
     });
-    f.left_out(&unconverted::UNCONVERTED);
 }
 
 impl Daemon {

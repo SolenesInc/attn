@@ -154,22 +154,22 @@ pub fn lookup_setting(key: &str) -> Option<&'static Setting> {
     let spec = setting::lookup(key).filter(|spec| !spec.internal)?;
     let of_agents = [&setting::TERMINAL_EXECUTABLE, &setting::CHAT_EXECUTABLE];
     let names_an_agent = of_agents.iter().any(|family| family.key == spec.key) && spec.key != key;
-    if names_an_agent && !is_agent_executable_setting_key(key) {
+    if names_an_agent && harness_of_executable_setting(key).is_none() {
         return None;
     }
     Some(spec)
 }
 
-/// Whether the key names the program of one harness.
-pub fn is_agent_executable_setting_key(key: &str) -> bool {
+/// The harness whose program the key names.
+pub fn harness_of_executable_setting(key: &str) -> Option<String> {
     let key = to_lower(key);
-    ["_terminal_executable", "_chat_executable"]
-        .iter()
-        .any(|kind| {
-            let agent = key.trim().strip_suffix(kind).unwrap_or_default().trim();
-            let named = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
-            agent.starts_with(named) && agent.chars().all(|c| named(c) || c == '-' || c == '_')
-        })
+    let named = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
+    let kinds = ["_terminal_executable", "_chat_executable"].iter();
+    let mut agents = kinds.filter_map(|kind| Some(key.trim().strip_suffix(kind)?.trim()));
+    let agent = agents.find(|agent| {
+        agent.starts_with(named) && agent.chars().all(|c| named(c) || c == '-' || c == '_')
+    });
+    agent.map(String::from)
 }
 
 pub fn writable_setting(key: &str) -> Result<&'static Setting, String> {
