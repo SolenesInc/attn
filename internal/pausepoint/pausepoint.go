@@ -31,6 +31,7 @@ const (
 	SettingCommitted          = "setting-committed"
 	GardenCommitAnnouncing    = "garden-commit-announcing"
 	BusEventHandled           = "bus-event-handled"
+	BusCursorAdvanced         = "bus-cursor-advanced"
 	BusProducersReading       = "bus-producers-reading"
 	DocumentQueryReading      = "document-query-reading"
 	GardenSeedsReading        = "garden-seeds-reading"

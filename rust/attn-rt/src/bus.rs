@@ -23,6 +23,7 @@ use crate::{BoxFuture, CancelCtx, CancelGuard, Clock, Hold, Lifetime, golang, pa
 
 pub const ANNOUNCE: &str = "bus-announce";
 pub const EVENT_HANDLED: &str = "bus-event-handled";
+pub const CURSOR_ADVANCED: &str = "bus-cursor-advanced";
 
 // Go's own numbers, unmeasured there too.
 pub const DEFAULT_RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
@@ -856,6 +857,7 @@ impl Bus {
             return Err(Undrained::Disabled);
         }
         d.state.lock().cursor = seq;
+        pausepoint::at(CURSOR_ADVANCED).await;
         Ok(())
     }
 

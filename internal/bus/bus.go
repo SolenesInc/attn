@@ -25,7 +25,7 @@ const (
 )
 
 const (
-	deliverTimer stepclock.Name = "bus-deliver"
+	DeliverTimer stepclock.Name = "bus-deliver"
 	trimTimer    stepclock.Name = "bus-trim"
 )
 
@@ -771,7 +771,7 @@ func (b *Bus) Stop() {
 }
 
 func (b *Bus) deliver(d *durable) {
-	timer := b.clock.NewTimer(deliverTimer, b.pollInterval)
+	timer := b.clock.NewTimer(DeliverTimer, b.pollInterval)
 	defer timer.Stop()
 	defer func() { d.takeBusy()() }()
 
@@ -1024,6 +1024,7 @@ func (b *Bus) advance(d *durable, seq int64) error {
 		return errDisabled
 	}
 	d.setCursor(seq)
+	pausepoint.At(pausepoint.BusCursorAdvanced)
 	return nil
 }
 

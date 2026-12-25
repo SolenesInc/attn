@@ -17,9 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -30,6 +32,7 @@ type engine struct {
 	t                 *testing.T
 	home              string
 	starting, started time.Time
+	advanced          <-chan struct{}
 }
 
 func requireNoNetwork(t *testing.T) {
@@ -84,6 +87,7 @@ func startEngine(t *testing.T, work, name, binary string, s source) *engine {
 	path := freshHome(t, dir, s)
 	requireNothingToActOn(t, path, s)
 	e := &engine{Stack: testworld.StackOf(world, binary), t: t, home: path}
+	e.advanced = e.PassesOf(pausepoint.BusCursorAdvanced)
 	e.starting = time.Now()
 	e.Start()
 	e.started = time.Now()
@@ -165,16 +169,34 @@ func (p *pair) step() {
 	p.rust.Advance(step)
 }
 
+// statusOnceConsumersCaughtUp has each consumer read the log, as an event wakes only those that take it, and asks again
+// each time one moves on, until none that is switched on has events to read.
+func (e *engine) statusOnceConsumersCaughtUp(app *testworld.Peer, at string) protocol.BusStatusResultMessage {
+	e.t.Helper()
+	e.SyncPeers()
+	e.AwaitJobsSettled()
+	e.FirePending(bus.DeliverTimer)
+	for try := 0; ; try++ {
+		request := fmt.Sprintf("%s, %d", at, try)
+		status := testworld.Request(app, protocol.BusStatusGetMessage{Cmd: protocol.CmdBusStatusGet, RequestID: request},
+			protocol.EventBusStatusResult, func(m protocol.BusStatusResultMessage) bool { return m.RequestID == request })
+		if !slices.ContainsFunc(status.Consumers, func(c protocol.BusConsumerStatus) bool { return c.Live && c.Enabled && c.Lag > 0 }) {
+			return status
+		}
+		select {
+		case <-e.advanced:
+		case <-time.After(fakeagent.HangGuard):
+			e.t.Fatalf("%s: a consumer stays behind: %+v", at, status.Consumers)
+		}
+	}
+}
+
 func (p *pair) status(at string) {
 	p.t.Helper()
 	read := func(e *engine) string {
-		e.SyncPeers()
-		e.AwaitJobsSettled()
 		app := e.App()
 		defer app.Close()
-		status := testworld.Request(app, protocol.BusStatusGetMessage{Cmd: protocol.CmdBusStatusGet, RequestID: at},
-			protocol.EventBusStatusResult, func(m protocol.BusStatusResultMessage) bool { return m.RequestID == at })
-		raw, err := json.Marshal(status)
+		raw, err := json.Marshal(e.statusOnceConsumersCaughtUp(app, at))
 		if err != nil {
 			e.t.Fatal(err)
 		}
