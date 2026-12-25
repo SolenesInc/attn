@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Retired delegate fields are dropped instead of refused (Rust)",
+  "at": "2026-12-25T15:18:15.859Z",
+  "detail": "Trigger: a delegate frame with a retired field such as approval_policy or sandbox_mode. The raw message type ignores it and the delegation starts, where Go refuses it by name.\nFixed on main by b722b1537 before this was recorded.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/delegation/commands_delegate.rs",
+    "line": 32
+  },
+  "culprit": "109409eb761e42fbc52ee82c192553784aa3429f"
+}
