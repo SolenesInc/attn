@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Document refinements bypass the shared model call limit",
+  "at": "2026-12-25T09:44:03.448Z",
+  "detail": "2.\n- Commit: 1ba9bda34\n- Location: rust/attnd/src/monitor/awaited.rs:5-12 (and rust/attnd/src/monitor/model_calls/sender.rs:24-33, 234)\n- Severity: P1\n- Title: admit_model_call left as a no-op stub, letting document refinements bypass the shared 8-call tripwire\n- Trigger: A user triggers concurrent document refinements (document_refine / live_doc_refine) alongside each other or alongside paired-sender model calls.\n- Why it matters: 1ba9bda34 converted model_calls with Monitors.running (Semaphore::new(8) in model_calls/sender.rs:24-33) used only in sender_model_call, while leaving Daemon::admit_model_call in monitor/awaited.rs:10-12 as an unconditional Some(AdmittedModelCall) stub. rust/attnd/src/documents/refine.rs:169 and :400, 424 call admit_model_call() expecting an RAII permit against the same 8-process tripwire Go shares via d.modelCallsRunning (internal/daemon/livedoc_refine.go:95, 196 and internal/daemon/model_calls.go:204). Because each harness process uses 200-300 MB, document refinements can spawn unbounded concurrent harness processes and are not counted against paired-sender calls.\n- What a fix needs: Share the single Semaphore (via Arc<Semaphore> so try_acquire_owned yields an OwnedSemaphorePermit usable inside refine.rs's 'static life.go task) and a single RUNNING_TRIPWIRE / MODEL_CALLS_RUNNING_TRIPWIRE constant between sender_model_call and Daemon::admit_model_call, and remove the stub AdmittedModelCall from monitor/awaited.rs.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/monitor/awaited.rs",
+    "line": 5
+  },
+  "culprit": "1ba9bda3466cc07d098a7ccfed2e3d4d5033485b"
+}
