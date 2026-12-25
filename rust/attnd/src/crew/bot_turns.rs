@@ -1,0 +1,329 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use attn_documents::bot::{self, Bot, Line};
+use attn_foundation::statemarker;
+use attn_harness::chatlog::{CARD_ENTRY, Chat, Data, Entry};
+use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
+use attn_protocol::{Ask, SessionID};
+use attn_rt::bus::Event;
+use attn_session_monitor::{Policy, View};
+use serde_json::json;
+
+use super::bots::{BOT_ASK_CARDS, BOT_ASK_SCREEN};
+use super::routine_cards::{BotCard, ROUTINE_RUN_CARDS, UNSTARTED_RUN_CARDS};
+use super::routine_runs::said_time;
+use crate::daemon::facts::{ASK_CLOSED, BOT_CHANGED, SESSION_STATE_CHANGED};
+use crate::daemon::{Daemon, Features};
+
+pub fn register(f: &mut Features) {
+    f.reactions.on([ASK_CLOSED], |d, event| async move {
+        let closing = d.clone();
+        d.life.go("botQuestionClosed", async move {
+            closing.bot_question_closed(&event.subject).await;
+        });
+    });
+    f.reactions
+        .on([SESSION_STATE_CHANGED], |d, event| async move {
+            if d.policy_of(&event.subject).bot {
+                let ending = d.clone();
+                d.life.go("botRunEnded", async move {
+                    ending.bot_run_ended(&event).await;
+                });
+            }
+        });
+}
+
+/// What a bot's chat said last: the line that is news, and the one that its row shows.
+#[derive(Default)]
+struct BotSaid {
+    line: Line,
+    row: Line,
+    asks: bool,
+    at: Option<SystemTime>,
+}
+
+fn said_by(last: Option<&Entry>) -> BotSaid {
+    let Some(last) = last else {
+        return BotSaid::default();
+    };
+    match &*last.data {
+        Data::Card(card) => BotSaid {
+            line: Line {
+                text: card.text.clone(),
+                ..Line::default()
+            },
+            asks: is_card(last, BOT_ASK_CARDS),
+            at: Some(said_time(card.at)),
+            ..BotSaid::default()
+        },
+        Data::Assistant(said) => BotSaid {
+            line: bot::first_line(&statemarker::strip(&said.text)),
+            at: Some(said_time(said.at)),
+            ..BotSaid::default()
+        },
+        _ => BotSaid::default(),
+    }
+}
+
+fn is_card(entry: &Entry, cards: &str) -> bool {
+    let key = entry.id.strip_prefix(CARD_ENTRY);
+    key.is_some_and(|key| key.starts_with(cards))
+}
+
+fn turn_owed(view: &View) -> bool {
+    view.turn.opened_at > view.turn.settled_at
+}
+
+impl Daemon {
+    pub(super) fn policy_of(&self, session: &str) -> Policy {
+        let monitor = self.session_monitor(session);
+        monitor.map(|monitor| monitor.policy()).unwrap_or_default()
+    }
+
+    /// The view that the fact carries, or the session's now when it carries none.
+    pub(super) async fn session_event_view(&self, event: &Event) -> Option<View> {
+        match self.carried_view(event) {
+            Some(view) => Some(view),
+            None => self.session_runtime_view(&event.subject).await,
+        }
+    }
+
+    async fn bot_run_ended(self: &Arc<Self>, event: &Event) {
+        let session = &event.subject;
+        let Some(view) = self.session_event_view(event).await else {
+            return;
+        };
+        let state = &*view.state.state;
+        if state != STATE_IDLE && state != STATE_WAITING_INPUT {
+            return;
+        }
+        let Some(bot) = self.bot_of_session(session).await else {
+            return;
+        };
+        if !turn_owed(&view) {
+            self.show_open_question(&bot).await;
+            return;
+        }
+        let said = self.bot_last_said(session).await;
+        self.keep_bot_last_line(&bot, &said.row).await;
+        if !said.line.text.is_empty() || state != STATE_IDLE {
+            self.settle_seen_bot_chats().await;
+            return;
+        }
+        let live = self.session_runtime_view(session).await;
+        let went_on = live.is_some_and(|live| {
+            !turn_owed(&live)
+                || live.turn.opened_at != view.turn.opened_at
+                || live.state.state != STATE_IDLE
+        });
+        if went_on {
+            return;
+        }
+        if let Err(err) = self.monitor_command(session, "settle", None, "").await {
+            let name = &bot.name;
+            self.logf(&format!(
+                "bots: settle the chat of {name}, which has no reply: {err}"
+            ));
+        }
+    }
+
+    /// Shows the ask in the chat of the bot that asked.
+    pub async fn place_bot_question(self: &Arc<Self>, bot: &Bot, asked: &Ask) {
+        let card = BotCard {
+            screen: BOT_ASK_SCREEN,
+            key: format!("{BOT_ASK_CARDS}{}", asked.id),
+            subject: json!({"ask": asked.id}),
+            text: format!("Asked you: {}", attn_asks::ask::plain(&asked.subject)),
+        };
+        if let Err(err) = self.place_bot_card(bot, card).await {
+            let (ask, id) = (&asked.id, &bot.id);
+            self.logf(&format!(
+                "bots: place the card of the ask {ask} of {id}: {err}"
+            ));
+            return;
+        }
+        self.show_open_question(bot).await;
+    }
+
+    /// Opens the resting bot's turn for a question that the user has not seen, where no reply opened it.
+    async fn show_open_question(self: &Arc<Self>, bot: &Bot) {
+        let session = &bot.session_id;
+        let said = self.bot_last_said(session).await;
+        let Some(view) = self.session_runtime_view(session).await else {
+            return;
+        };
+        if !said.asks || view.state.state != STATE_IDLE {
+            return;
+        }
+        self.keep_bot_last_line(bot, &said.row).await;
+        if turn_owed(&view)
+            || said.at <= view.turn.settled_at
+            || self.seen_chats().contains(session)
+        {
+            return;
+        }
+        if let Err(err) = self.monitor_command(session, "surface", None, "").await {
+            let name = &bot.name;
+            self.logf(&format!(
+                "bots: open the turn of {name} for its question: {err}"
+            ));
+        }
+    }
+
+    async fn bot_question_closed(self: &Arc<Self>, ask: &str) {
+        let Some(bot) = self.bot_that_asked(ask).await else {
+            return;
+        };
+        let session = &bot.session_id;
+        let said = self.bot_last_said(session).await;
+        self.keep_bot_last_line(&bot, &said.row).await;
+        let Some(view) = self.session_runtime_view(session).await else {
+            return;
+        };
+        if view.state.state != STATE_IDLE || !turn_owed(&view) || said.at > view.turn.settled_at {
+            return;
+        }
+        if let Err(err) = self.monitor_command(session, "settle", None, "").await {
+            let name = &bot.name;
+            self.logf(&format!(
+                "bots: settle the chat of {name}, whose question closed: {err}"
+            ));
+        }
+    }
+
+    /// Finds the bot by its card, because a withdrawn ask is gone from the store.
+    async fn bot_that_asked(&self, ask: &str) -> Option<Bot> {
+        let bots = self.store.all_bots().await.unwrap_or_else(|err| {
+            self.logf(&format!("bots: find who asked {ask}: {err}"));
+            Vec::new()
+        });
+        let log = self.chat_log()?;
+        let card = format!("{CARD_ENTRY}{BOT_ASK_CARDS}{ask}");
+        for bot in bots {
+            match log.chat(&bot.session_id).entry(&card).await {
+                Ok(Some(_)) => return Some(bot),
+                Ok(None) => {}
+                Err(err) => {
+                    let name = &bot.name;
+                    self.logf(&format!(
+                        "bots: look for the ask {ask} in the chat of {name}: {err}"
+                    ));
+                }
+            }
+        }
+        None
+    }
+
+    /// Shows in the bot's row what its chat said last.
+    pub(super) async fn show_bot_last_line(&self, bot: &Bot) {
+        let said = self.bot_last_said(&bot.session_id).await;
+        self.keep_bot_last_line(bot, &said.row).await;
+    }
+
+    async fn keep_bot_last_line(&self, bot: &Bot, line: &Line) {
+        if *line == bot.last_line {
+            return;
+        }
+        let facts = vec![Event::new(BOT_CHANGED, &bot.id)];
+        let written = self
+            .store
+            .set_bot_last_line(&bot.session_id, line, facts)
+            .await;
+        match written {
+            Ok(true) => self.announce_committed().await,
+            Ok(false) => {}
+            Err(err) => {
+                let name = &bot.name;
+                self.logf(&format!("bots: keep the last line of {name}: {err}"));
+            }
+        }
+    }
+
+    async fn bot_last_said(&self, session: &str) -> BotSaid {
+        let Some(log) = self.chat_log() else {
+            return BotSaid::default();
+        };
+        let record = log.chat(session);
+        let mut asks = HashMap::new();
+        let last = self.last_spoken(&record, &mut asks, true).await;
+        let last = last.unwrap_or_else(|err| {
+            self.logf(&format!(
+                "bots: read what the chat {session} said last: {err}"
+            ));
+            None
+        });
+        let mut said = said_by(last.as_ref());
+        if !last.is_some_and(|last| is_card(&last, UNSTARTED_RUN_CARDS)) {
+            said.row = said.line.clone();
+            return said;
+        }
+        let in_row = self.last_spoken(&record, &mut asks, false).await;
+        let in_row = in_row.unwrap_or_else(|err| {
+            self.logf(&format!(
+                "bots: read what the row of the chat {session} says: {err}"
+            ));
+            None
+        });
+        said.row = said_by(in_row.as_ref()).line;
+        said
+    }
+
+    /// The newest entry that speaks for the bot, where an ask speaks while it is open. `asks` keeps which are.
+    async fn last_spoken(
+        &self,
+        record: &Chat,
+        asks: &mut HashMap<String, bool>,
+        with_unstarted_runs: bool,
+    ) -> Result<Option<Entry>, attn_harness::Error> {
+        loop {
+            let speaks = |key: &str| match key.strip_prefix(BOT_ASK_CARDS) {
+                Some(ask) => asks.get(ask).copied().unwrap_or(true),
+                None => {
+                    key.starts_with(ROUTINE_RUN_CARDS)
+                        || with_unstarted_runs && key.starts_with(UNSTARTED_RUN_CARDS)
+                }
+            };
+            let last = record.last_said(speaks).await?;
+            let ask = last.as_ref().and_then(|last| {
+                let key = last.id.strip_prefix(CARD_ENTRY)?;
+                key.strip_prefix(BOT_ASK_CARDS)
+            });
+            let Some(ask) = ask.filter(|ask| !asks.contains_key(*ask)) else {
+                return Ok(last);
+            };
+            let open = self.asks_still(ask).await;
+            asks.insert(ask.into(), open);
+        }
+    }
+
+    async fn asks_still(&self, ask: &str) -> bool {
+        match self.store.get_open_ask(ask).await {
+            Ok(_) => true,
+            Err(err) => {
+                if !err.is(attn_store::Kind::AskNotOpen) {
+                    self.logf(&format!("bots: read the ask {ask}: {err}"));
+                }
+                false
+            }
+        }
+    }
+
+    /// Settles the turns of the bots whose chats the user looks at.
+    pub async fn settle_seen_bot_chats(self: &Arc<Self>) {
+        let seen: Vec<SessionID> = self.seen_chats().into_iter().collect();
+        for session in seen {
+            if !self.policy_of(&session).bot {
+                continue;
+            }
+            let view = self.session_runtime_view(&session).await;
+            if !view.is_some_and(|view| view.state.state == STATE_IDLE && turn_owed(&view)) {
+                continue;
+            }
+            if let Err(err) = self.monitor_command(&session, "settle", None, "").await {
+                self.logf(&format!("bots: settle the seen chat {session}: {err}"));
+            }
+        }
+    }
+}

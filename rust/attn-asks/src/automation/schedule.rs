@@ -131,9 +131,13 @@ fn local_instant(text: &str, zone: &Zone) -> Result<i64, String> {
 }
 
 pub fn weekday_and_day(civil: &Civil) -> String {
-    let weekday = &WEEKDAYS[weekday(civil) as usize][..3];
-    let month = MONTHS[civil.month as usize - 1];
+    let (weekday, month) = short_names(civil);
     format!("{weekday} {} {month} {:04}", civil.day, civil.year)
+}
+
+fn short_names(civil: &Civil) -> (&'static str, &'static str) {
+    let weekday = &WEEKDAYS[weekday(civil) as usize][..3];
+    (weekday, MONTHS[civil.month as usize - 1])
 }
 
 impl ScheduleSpec {
@@ -165,21 +169,31 @@ impl ScheduleSpec {
         Err(ScheduleError::TimePassed(format!(
             "{} has passed. It is now {}. {GIVE_A_TIME_TO_COME}",
             self.at,
-            due(now, &zone)
+            zone.due_text(now)
         )))
     }
 }
 
-/// Go's Mon 2 Jan 2006 15:04 MST.
-fn due(at: SystemTime, zone: &Zone) -> String {
-    let civil = zone.civil(unix(at));
-    format!(
-        "{} {:02}:{:02} {}",
-        weekday_and_day(&civil),
-        civil.hour,
-        civil.minute,
-        zone.abbreviation(unix(at))
-    )
+impl Zone {
+    /// Go's Mon 2 Jan 2006 15:04 MST.
+    pub fn due_text(&self, at: SystemTime) -> String {
+        let day = weekday_and_day(&self.civil(unix(at)));
+        let zone = self.abbreviation(unix(at));
+        format!("{day} {} {zone}", self.clock(at))
+    }
+
+    /// Go's Mon 2 Jan 15:04, of whole seconds since 1970.
+    pub fn day_and_clock(&self, unix: i64) -> String {
+        let civil = self.civil(unix);
+        let (weekday, month) = short_names(&civil);
+        format!("{weekday} {} {month} {}", civil.day, self.clock(at(unix)))
+    }
+
+    /// Go's 15:04.
+    pub fn clock(&self, at: SystemTime) -> String {
+        let civil = self.civil(unix(at));
+        format!("{:02}:{:02}", civil.hour, civil.minute)
+    }
 }
 
 impl CompiledSchedule {
@@ -223,7 +237,7 @@ impl CompiledSchedule {
 
     /// In the schedule's time zone, for a person.
     pub fn due_text(&self, instant: SystemTime) -> String {
-        due(instant, &self.zone)
+        self.zone.due_text(instant)
     }
 }
 

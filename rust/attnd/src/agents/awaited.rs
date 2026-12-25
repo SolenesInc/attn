@@ -1,12 +1,13 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
 use attn_foundation::setting;
 use attn_harness::Error;
 use attn_harness::chatlog::Log;
-use attn_harness::harness::Compaction;
 use attn_harness::harness::Kind;
-use attn_protocol::{ChatModelMessage, ChatPlaceMessage, SpawnSessionMessage};
+use attn_harness::harness::{Choice, Compaction};
+use attn_protocol::{ChatModelMessage, ChatPlaceMessage, SessionID, SpawnSessionMessage};
 use attn_rt::CancelCtx;
 use attn_rt::golang::text::to_lower;
 
@@ -102,6 +103,24 @@ impl Daemon {
     /// Gives a chat another model or effort. No chat runs yet.
     pub async fn choose_chat_model(&self, _chosen: ChatModelMessage) -> Result<(), HandlerError> {
         Err("no chat runs in this daemon yet".into())
+    }
+
+    /// Gives a chat the instructions and the tools that it should have now. No chat runs yet.
+    pub async fn sync_chat_desired(&self, _session: &str) {}
+
+    /// Moves a chat to another harness. No chat runs yet.
+    pub async fn switch_chat(
+        &self,
+        _: &CancelCtx,
+        _session: &str,
+        _to: Choice,
+    ) -> Result<(), HandlerError> {
+        Err("no chat runs in this daemon yet".into())
+    }
+
+    /// The chats that the visible apps show. No app opens one yet.
+    pub fn seen_chats(&self) -> HashSet<SessionID> {
+        HashSet::new()
     }
 
     /// The user wrote in the chat of a session. No chat runs yet.

@@ -1,16 +1,10 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 
-use attn_asks::automation::WorkRequest;
-use attn_documents::bot::Bot;
-use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::cli_text;
-use attn_harness::harness::BotTold;
-use attn_protocol::{Ask, SessionID};
-use attn_rt::CancelCtx;
+use attn_protocol::SessionID;
 use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
-use attn_store::{AutomationRun, RoutineChat};
+use attn_store::RoutineChat;
 
 use crate::daemon::Daemon;
 
@@ -21,30 +15,6 @@ pub const NAMESPACE: (&str, &str) = (
 );
 
 impl Daemon {
-    /// Starts the chat of a new bot in its folder, and adds the bot with it. This daemon starts no chat yet.
-    pub async fn start_bot_chat(&self, _bot: &Bot, _folder: &str) -> Result<(), HandlerError> {
-        Err("no chat runs in this daemon yet".into())
-    }
-
-    /// Starts the chat of a routine's run. This daemon starts no chat yet.
-    pub(super) async fn deliver_routine_run(
-        self: &Arc<Self>,
-        _: &CancelCtx,
-        _: &AutomationRun,
-        _: &WorkRequest,
-    ) -> Result<(), HandlerError> {
-        Err("no chat runs in this daemon yet".into())
-    }
-
-    /// Tells the bot's chat that a run of its routine could not start. No chat is there to tell yet.
-    pub(super) async fn routine_run_failed_to_start(
-        &self,
-        _: &AutomationRun,
-        _: &str,
-    ) -> Result<(), HandlerError> {
-        Ok(())
-    }
-
     pub async fn routine_chat_of_session(&self, session: &str) -> Option<RoutineChat> {
         let chat = self
             .store
@@ -126,29 +96,10 @@ impl Daemon {
         bot.is_some() && bot == self.bot_running(other).await.map(|bot| bot.id)
     }
 
-    /// Shows the ask in the chat of the bot that asked. No chat runs yet, so no bot asks.
-    pub async fn place_bot_question(&self, _bot: &Bot, _asked: &Ask) {}
-}
-
-/// The members and bots of a session. None is started yet, so a session has none.
-impl Daemon {
-    pub async fn routine_of_session(&self, _: &str) -> Option<i64> {
-        None
+    pub async fn routine_of_session(&self, session: &str) -> Option<i64> {
+        let chat = self.routine_chat_of_session(session).await;
+        chat.map(|chat| chat.routine)
     }
-
-    pub async fn bot_notes(
-        &self,
-        _: &CancelCtx,
-        _session: &str,
-        told: BotTold,
-    ) -> (Vec<String>, BotTold) {
-        (Vec::new(), told)
-    }
-}
-
-/// Crew, bots and automations. None runs yet.
-impl Daemon {
-    pub async fn settle_seen_bot_chats(&self) {}
 
     pub async fn crew_bound_sessions(&self) -> HashSet<SessionID> {
         self.crew_members_by_session().await.into_keys().collect()

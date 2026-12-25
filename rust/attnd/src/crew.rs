@@ -16,6 +16,7 @@ mod automations_session;
 pub mod awaited;
 mod background_launch;
 mod bot_commands;
+mod bot_turns;
 mod bots;
 mod chief_member;
 mod chief_of_staff;
@@ -38,9 +39,10 @@ pub mod members;
 mod onboarding;
 mod repos;
 mod routine_cards;
+mod routine_changes;
 mod routine_commands;
+mod routine_runs;
 mod routines;
-mod unconverted;
 mod ws_automations;
 
 use std::collections::{HashMap, HashSet};
@@ -82,6 +84,8 @@ pub struct Crew {
     repository_stores: KeyedLocks<String>,
     /// Held from the read of a charter's member to the end of its write.
     charters: Arc<tokio::sync::Mutex<()>>,
+    /// Held while the results of routines are handed to their bots, so that none is handed twice.
+    handoffs: tokio::sync::Mutex<routine_runs::RoutineHandoffs>,
     /// The session of each member that ended by itself, until its next start names it.
     exited: Mutex<HashMap<String, SessionID>>,
 }
@@ -200,7 +204,8 @@ pub fn register(f: &mut Features) {
     commands_automation::register(f);
     ws_automations::register(f);
     bot_commands::register(f);
+    bot_turns::register(f);
     routine_commands::register(f);
+    routine_runs::register(f);
     onboarding::register(f);
-    f.left_out(&unconverted::UNCONVERTED);
 }

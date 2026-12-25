@@ -2,10 +2,9 @@ use std::sync::Arc;
 
 use attn_asks::automation::LaunchSpec;
 use attn_foundation::command::HandlerError;
-use attn_garden::crew::Member;
 use attn_garden::profiles::{Placement, Profile};
 use attn_harness::harness::{Adoption, Installation, Kind, Receipt, Request};
-use attn_protocol::{Session, SessionID, SessionLedgerEntry};
+use attn_protocol::{Session, SessionLedgerEntry};
 use attn_rt::golang::quote;
 use attn_store::StoreError;
 
@@ -233,18 +232,5 @@ impl Daemon {
 
     pub async fn wake_turn(&self, session: &str) -> Result<(), HandlerError> {
         Err(not_here_yet(session))
-    }
-}
-
-/// What a member's session needs of agents. No harness starts one yet, so no member has a session here.
-impl Daemon {
-    /// Starts a member's next session on the harness that it has now, from the letter of the session that it ends. No session
-    /// can start here, so the member stays in the one it has.
-    pub async fn crew_switch_harness(
-        self: &Arc<Self>,
-        _: &Member,
-        _: &SessionID,
-    ) -> Result<SessionID, HandlerError> {
-        Err("this daemon does not start agents yet".into())
     }
 }

@@ -31,8 +31,8 @@ use super::undeclared;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
 
-const LAUNCH_COLS: i64 = 80;
-const LAUNCH_ROWS: i64 = 24;
+pub(super) const LAUNCH_COLS: i64 = 80;
+pub(super) const LAUNCH_ROWS: i64 = 24;
 
 pub fn register(f: &mut Features) {
     f.commands.app(

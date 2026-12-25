@@ -1,14 +1,20 @@
 use std::sync::Arc;
 
-use attn_documents::bot::{self, Bot, FOLDERS_DIR, Mention, Version};
+use attn_documents::bot::{self, Bot, FOLDERS_DIR, INSTRUCTIONS, Line, Version, unread_change};
 use attn_foundation::command::{HandlerError, refuse};
+use attn_foundation::protocol::SESSION_KIND_CHAT;
 use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, parse_bool};
 use attn_harness::chatlog::{Data, End};
-use attn_protocol::{Bot as WireBot, BotLineMention, BotVersion, ChatModelMessage, SessionID};
+use attn_harness::harness::BotTold;
+use attn_protocol::{
+    Bot as WireBot, BotLineMention, BotVersion, ChatModelMessage, SessionID, SpawnSessionMessage,
+};
+use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 use attn_rt::files;
 use attn_rt::golang::filepath;
 use attn_store::{BotChange, Kind, SessionClose, StoreError};
+use attn_transcript::prompts::render_text;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -16,6 +22,7 @@ use super::routine_cards::BotCard;
 use super::{failed, filled};
 use crate::daemon::Daemon;
 use crate::daemon::facts::{BOT_CHANGED, SESSION_RENAMED};
+use crate::sessions::SpawnPolicy;
 
 pub(super) const BOT_NOT_FOUND: &str = "not_found";
 const BAD_NAME: &str = "bad_name";
@@ -27,6 +34,9 @@ const NOT_NEWEST: &str = "not_newest";
 pub(super) const CHAT_LOG_CLOSED: &str = "the log of the chats is not open";
 pub(super) const BOTS_MODULE: &str = "bots";
 pub(super) const BOT_CHANGE_SCREEN: &str = "change";
+pub(super) const BOT_RUN_SCREEN: &str = "run";
+pub(super) const BOT_ASK_SCREEN: &str = "question";
+pub(super) const BOT_ASK_CARDS: &str = "ask/";
 
 /// What a bot is given anew, and by whom. An empty model or effort keeps what its chat has.
 pub(super) struct ChangedBot {
@@ -34,6 +44,16 @@ pub(super) struct ChangedBot {
     pub model: String,
     pub effort: String,
     pub from: SessionID,
+}
+
+fn mentions_wire(line: &Line) -> Option<Vec<BotLineMention>> {
+    let named = line.mentions.iter().map(|named| BotLineMention {
+        at: named.at,
+        kind: named.kind.clone(),
+        id: named.id.clone(),
+    });
+    let named: Vec<BotLineMention> = named.collect();
+    (!named.is_empty()).then_some(named)
 }
 
 fn bad_name(err: impl ToString) -> HandlerError {
@@ -87,11 +107,11 @@ impl Daemon {
     /// The bot of the profile that a name or an id means.
     pub async fn bot_named(&self, profile: &str, named: &str) -> Result<Bot, HandlerError> {
         let bots = self.store.for_profile(profile).bots().await?;
-        let unknown = || {
+        let found = bot::resolve(named, &bots).cloned();
+        found.ok_or_else(|| {
             let why = format!("this profile has no bot {}", named.trim());
             refuse(BOT_NOT_FOUND, why).into()
-        };
-        bot::resolve(named, &bots).cloned().ok_or_else(unknown)
+        })
     }
 
     pub async fn bot_of_session(&self, session: &str) -> Option<Bot> {
@@ -138,7 +158,22 @@ impl Daemon {
             session_id: Uuid::new_v4().to_string(),
             ..Bot::default()
         };
-        if let Err(rejected) = self.start_bot_chat(&made, &folder).await {
+        let message = SpawnSessionMessage {
+            id: made.session_id.clone(),
+            cwd: folder.clone(),
+            profile_id: profile.into(),
+            kind: Some(SESSION_KIND_CHAT.into()),
+            cols: 80,
+            rows: 24,
+            label: Some(made.name.clone()),
+            ..SpawnSessionMessage::default()
+        };
+        let policy = SpawnPolicy {
+            bot: Some(made.clone()),
+            ..SpawnPolicy::default()
+        };
+        let started = Box::pin(self.run_spawn_pipeline(message, policy, None)).await;
+        if let Err(rejected) = started {
             let _ = files::outside(move |fs| fs.remove_dir(&folder)).await;
             self.publish_fact(BOT_CHANGED, &made.id).await;
             return Err(name_refusal(rejected));
@@ -294,10 +329,6 @@ impl Daemon {
     }
 
     pub(super) async fn bot_wire(&self, bot: &Bot) -> WireBot {
-        let named = bot.last_line.mentions.iter().cloned();
-        let mentions: Vec<BotLineMention> = named
-            .map(|Mention { at, kind, id }| BotLineMention { at, kind, id })
-            .collect();
         WireBot {
             id: bot.id.clone(),
             profile_id: bot.profile_id.clone(),
@@ -309,7 +340,7 @@ impl Daemon {
             folder: self.bot_folder(bot).await,
             session_id: bot.session_id.clone(),
             last_line: filled(&bot.last_line.text),
-            last_line_mentions: (!mentions.is_empty()).then_some(mentions),
+            last_line_mentions: mentions_wire(&bot.last_line),
             not_started: None,
             versions: None,
         }
@@ -321,5 +352,78 @@ impl Daemon {
             Ok(root) => filepath::join(&[&root, FOLDERS_DIR, &bot.folder]),
             Err(_) => String::new(),
         }
+    }
+
+    /// What others changed in the bot that the session runs since its agent was last told, and what it is told of then.
+    pub async fn bot_notes(
+        &self,
+        _: &CancelCtx,
+        session: &str,
+        mut told: BotTold,
+    ) -> (Vec<String>, BotTold) {
+        let Some(bot) = self.bot_running(session).await else {
+            return (Vec::new(), told);
+        };
+        let (id, mut notes) = (&bot.id, Vec::new());
+        match self
+            .others_changed_instructions(&bot, told.instructions)
+            .await
+        {
+            Ok((note, _)) => {
+                told.instructions = Some(bot.instructions_version);
+                notes.extend(filled(&note));
+            }
+            Err(err) => {
+                let had = told.instructions.unwrap_or_default();
+                self.logf(&format!(
+                    "bots: read what changed in the instructions of {id} since version {had}: {err}"
+                ));
+            }
+        }
+        if bot.session_id != session {
+            return (notes, told);
+        }
+        match self
+            .others_changed_routines(&bot, told.routine_changes)
+            .await
+        {
+            Ok((changed, newest)) => {
+                told.routine_changes = Some(newest);
+                notes.extend(changed);
+            }
+            Err(err) => self.logf(&format!(
+                "bots: read what changed in the routines of {id}: {err}"
+            )),
+        }
+        (notes, told)
+    }
+
+    /// The note on what others changed in the bot's instructions since version `had`, empty for none, and the version that
+    /// their newest change made.
+    pub(super) async fn others_changed_instructions(
+        &self,
+        bot: &Bot,
+        had: Option<i64>,
+    ) -> Result<(String, i64), HandlerError> {
+        let Some(had) = had.filter(|had| *had != bot.instructions_version) else {
+            return Ok(Default::default());
+        };
+        let mut kept = self.store.bot_versions(&bot.id).await?;
+        kept.retain(|version| version.what == INSTRUCTIONS);
+        kept.reverse();
+        let Some(unread) = unread_change(&kept, had) else {
+            return Ok(Default::default());
+        };
+        let note = render_text(
+            "session",
+            "instructions-note",
+            &[
+                ("reverted", &unread.reverted.to_string()),
+                ("unlisted", &unread.unlisted.to_string()),
+                ("removed", &unread.removed.join("\n")),
+                ("added", &unread.added.join("\n")),
+            ],
+        );
+        Ok((note, unread.newest))
     }
 }
