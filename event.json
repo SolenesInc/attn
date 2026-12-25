@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Startup recovery finishes teardown of remote sessions without the outpost",
+  "at": "2026-12-25T09:35:21.285Z",
+  "detail": "- **Trigger:** A user or agent begins closing a session running on an outpost (recording a row in `session_teardown_tombstones`), and the home daemon crashes or restarts before remote teardown completes.\n   - **Why it matters:** `reconcile_sessions` loads every ID from `store.session_teardown_intent_ids()` without filtering out remote or copied sessions (unlike `previous_run()` at `recovery.rs:189-196` and Go `internal/daemon/daemon.go:1346-1350`). Because `live` (`recovery.rs:285`) and `teardown.runs_in(&self.backend.terminal_ids())` (`recovery.rs:474`) inspect only local PTY terminals, once local PTY recovery finishes (`complete == true`), `finish_interrupted_close` runs `resume_session_teardown` -> `close_session` (which skips `DRAIN/COMMITTED/RELEASED` when the outpost is unreachable at `session_close.rs:319-321`, leaving `InServer` conversations unarchived), skips `terminate_session_async` (`SIGTERM` + `TerminalRemove`), and calls `finish_resumed_teardown`, which clears `session_intentional_close` (`session_close.rs:549`) before outpost recovery can run.\n   - **What a fix needs:** Filter `session_teardown_intent_ids()` in `reconcile_sessions` to sessions running on this machine (not remote-hosted and not copied), matching `previous_run()` and Go `daemon.go:1346-1350`.\n"
+}
