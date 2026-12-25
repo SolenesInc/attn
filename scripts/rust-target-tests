@@ -2585,3 +2585,5 @@
 ./cmd/attnd TestAnOutpostOnTheReleaseKeepsItsTerminalsWhenTheHomeAddsAndUpdatesIt
 ./cmd/attnd TestEveryStepOfAnOutpostsReviewActsOnTheOutpostAndNotTheHome
 ./cmd/attnd TestACallFromAnOutpostMeansItsOwnFilesWhateverMachineItNames
+./cmd/attnd TestEveryCatalogCommandThatOffersJSONPrintsItsResultAsJSON
+./cmd/attnd TestPresenceOutsideAttnPrintsItsAnswerAsJSON
