@@ -293,6 +293,7 @@ func (d *Daemon) startJobQueue(home bool) error {
 		d.logf("conversation keep: enqueue startup: %v", err)
 	}
 	d.settleHarvestConditions()
+	d.settleSeedWaits()
 	return nil
 }
 

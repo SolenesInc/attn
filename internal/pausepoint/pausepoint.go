@@ -37,6 +37,7 @@ const (
 	SeedRollbackRead          = "seed-rollback-read"
 	SeedBodiesAdopting        = "seed-bodies-adopting"
 	SeedWaitRead              = "seed-wait-read"
+	SeedWaitSaving            = "seed-wait-saving"
 
 	SavedCheckoutBegun        = "saved-checkout-begun"
 	SavedCheckoutRecorded     = "saved-checkout-recorded"

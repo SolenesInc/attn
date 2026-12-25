@@ -148,6 +148,9 @@ func (d *Daemon) writeSeedWait(seedID string, wait *garden.Wait, setter who.Acto
 	if err != nil {
 		return nil, err
 	}
+	if wait != nil {
+		pausepoint.At(pausepoint.SeedWaitSaving)
+	}
 	const attempts = 3
 	for range attempts {
 		seed, doc, err := d.readSeed(seedID)
@@ -197,6 +200,9 @@ func (d *Daemon) writeSeedWait(seedID string, wait *garden.Wait, setter who.Acto
 			}
 		}
 		d.unblockTenderResume(seed.ID)
+		if wait != nil {
+			d.postAwaitedSeedsAlreadyClosed(*wait)
+		}
 		return &protocol.SeedWaitResult{Seed: d.seedWire(seed, written), Changed: true}, nil
 	}
 	return nil, protocol.Refuse(protocol.RefusalConflict,
@@ -610,6 +616,30 @@ func seedWaitDeadlineItem(seed garden.Seed, wait garden.Wait, setBy string) inbo
 	return inbox.Item{
 		ID: seedWaitDeadlineItemID(seed.ID, wait), To: who.ToTenderOf(seed.ID), Kind: inbox.Notice,
 		Key: garden.WaitWakeKey, Source: seedWaitDeadlineSource, Hint: seedWaitDeadlineHint, Text: text,
+	}
+}
+
+func (d *Daemon) settleSeedWaits() {
+	waits, err := d.store.SeedWaits(d.clock.Now())
+	if err != nil {
+		d.logf("seed waits: list the open waits: %v", err)
+		return
+	}
+	for _, wait := range waits {
+		if wait.Open() {
+			d.postAwaitedSeedsAlreadyClosed(wait.Wait)
+		}
+	}
+}
+
+func (d *Daemon) postAwaitedSeedsAlreadyClosed(wait garden.Wait) {
+	for _, awaited := range wait.SeedsAwaited() {
+		seed, _, err := d.readSeed(awaited)
+		if err != nil {
+			d.logf("seed waits: look whether %s closed: %v", awaited, err)
+			continue
+		}
+		d.postAwaitedSeedClosed(seed)
 	}
 }
 

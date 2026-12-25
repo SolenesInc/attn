@@ -264,6 +264,64 @@ func TestAWaitEndsEarlyWhenASeedItWaitsOnCloses(t *testing.T) {
 	})
 }
 
+func TestAWaitHearsOfASeedThatClosedWhileNobodyCouldTellIt(t *testing.T) {
+	setWait := func(cli *client.Client, tender, seed, awaited string) error {
+		_, err := cli.WithGardenProfile("", protocol.SessionID(tender)).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "20h", SeedCloses: []string{awaited}, Stay: true})
+		return err
+	}
+	hearsOfTheClosingOnce := func(t *testing.T, cli *client.Client, tender, seed, awaited string) {
+		t.Helper()
+		if mail := seedMail(t, cli, tender, seed); len(mail) != 1 || protocol.Deref(mail[0].SourceID) != awaited {
+			t.Fatalf("the mailbox of %s holds %q, want one notice that %s closed", seed, inboxContents(mail), awaited)
+		}
+		endedBy(t, cli, seed, protocol.SeedWaitEndCauseCondition, true)
+	}
+
+	t.Run("it closed while the wait was being set", func(t *testing.T) {
+		inWorld(t, func(t *testing.T, w *world) {
+			cli := w.Client()
+			registerSessions(t, w, cli, "tender", "other")
+			seed := plantSeedAs(t, cli, "tender", "Ship the release")
+			lifeMove(t, cli, "tender", seed, "tend", "", "")
+			awaited := plantSeedAs(t, cli, "other", "Land the schema change")
+			saving := w.PauseAt(pausepoint.SeedWaitSaving)
+			set := make(chan error, 1)
+			go func() { set <- setWait(cli, "tender", seed, awaited) }()
+			saving.Await()
+			lifeMove(t, cli, "other", awaited, "harvest", "Landed", "")
+			saving.Release()
+			if err := <-set; err != nil {
+				t.Fatalf("seed wait --seed-closes: %v", err)
+			}
+			hearsOfTheClosingOnce(t, cli, "tender", seed, awaited)
+		})
+	})
+
+	t.Run("attn was killed as it closed", func(t *testing.T) {
+		p := newTendedPlot(t)
+		cli := p.Client()
+		awaited := gardenNudgePlant(t, cli, "", "Land the schema change", "")
+		if err := setWait(cli, p.tender, p.plot, awaited); err != nil {
+			t.Fatalf("seed wait --seed-closes: %v", err)
+		}
+		saved := p.PauseAt(pausepoint.GardenCommitAnnouncing)
+		answered := make(chan struct{})
+		go func() {
+			defer close(answered)
+			_, _ = cli.SeedTransition("", awaited, "harvest", "Landed", false, client.SeedTransitionOptions{})
+		}()
+		saved.Await()
+		p.stack.Kill()
+		saved.Release()
+		<-answered
+		p.start()
+		p.stack.ReleasePauses()
+		p.App()
+		p.settle()
+		hearsOfTheClosingOnce(t, p.Client(), p.tender, p.plot, awaited)
+	})
+}
+
 func TestAGrandchildsNewsStaysUnreadUntilSomethingEndsTheWait(t *testing.T) {
 	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
