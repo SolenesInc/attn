@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/crew"
@@ -34,7 +33,7 @@ func (d *Daemon) crewApply(asker crewAsker, name string) (*protocol.CrewApplyRes
 	if member.Harness() == "" {
 		return nil, memberHasNoHarness(member)
 	}
-	if strings.EqualFold(strings.TrimSpace(session.Agent), member.Harness()) && session.Kind == member.SessionKind() {
+	if crewRunsOwn(member, session.Agent, session.Kind) {
 		return d.crewApplyInPlace(member, session.ID)
 	}
 	return d.crewRequestHarnessSwitch(member, session.ID)

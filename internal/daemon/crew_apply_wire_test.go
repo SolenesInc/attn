@@ -75,6 +75,39 @@ func TestApplyingAModelChangeReloadsTheMemberInPlaceWithItsConversation(t *testi
 	})
 }
 
+func TestApplyingAChangeFromTerminalToChatTurnsTheLetterIntoAChat(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	day := startCrew(t, cli, "trellis", "")
+	w.Launched(string(day.SessionID))
+
+	setCrew(t, cli, "trellis", protocol.CrewSetMessage{Kind: protocol.Ptr(protocol.SessionKindChat)})
+	if applied := applyCrew(t, cli, "trellis"); applied.Outcome != protocol.CrewApplyOutcomeLetterRequested {
+		t.Fatalf("applying trellis's change to chat = %+v, want its letter requested", applied)
+	}
+	if !protocol.Deref(crewRosterMember(t, cli, "trellis").SwitchPending) {
+		t.Error("the roster does not show trellis's pending change to chat")
+	}
+
+	handed := crewHandoff(t, cli, string(day.SessionID), "Dear next trellis,\n\n#901 is waiting on review.\n", false)
+	successor := protocol.Deref(handed.SessionID)
+	if protocol.Deref(handed.Outcome) != protocol.CrewDayCloseSuccessor || handed.SuccessorError != nil || successor == "" || successor == day.SessionID {
+		t.Fatalf("handoff = %+v, want a successor", handed)
+	}
+	wake := w.HeadlessTask()
+	defer wake.Answer("awake")
+	if !strings.Contains(wake.Instructions, "#901 is waiting on review.") {
+		t.Errorf("the chat successor started without the letter in its instructions: %q", wake.Instructions)
+	}
+	if session := queriedSession(t, cli, string(successor)); session.Kind != protocol.SessionKindChat {
+		t.Errorf("the successor is a %s session, want a chat", session.Kind)
+	}
+	if got := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession); got != successor {
+		t.Errorf("roster binding = %q, want the successor %s", got, successor)
+	}
+}
+
 func TestApplyingAHarnessChangeTurnsTheLetterIntoASessionOnTheNewHarness(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude, fakeagent.Codex)
 	cli := w.Client()

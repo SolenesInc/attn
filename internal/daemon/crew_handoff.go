@@ -111,7 +111,7 @@ func (d *Daemon) crewTurnover(member crew.Member, sessionID protocol.SessionID, 
 func (d *Daemon) crewSwitchDue(member crew.Member, sessionID protocol.SessionID) bool {
 	session := d.store.Get(sessionID)
 	return member.SwitchingSession == sessionID && !member.Retired && session != nil &&
-		!strings.EqualFold(strings.TrimSpace(session.Agent), member.Harness())
+		!crewRunsOwn(member, session.Agent, session.Kind)
 }
 
 func (d *Daemon) crewLetterForHandoff(member crew.Member, sessionID protocol.SessionID, note string, retry bool) (string, error) {
