@@ -29,6 +29,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
 
 use super::home_gateway::{HomeGatewayConns, HomeGatewayPhone};
+use super::phone_push::{PHONE_PUSH_CONSUMER, PHONE_PUSH_FACTS, PhonePushes};
 use crate::daemon::facts::PHONES_CHANGED;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features, Step, home_display_name};
@@ -57,6 +58,7 @@ struct Linked {
 
 struct Running {
     link: Arc<Link>,
+    pushes: Arc<PhonePushes>,
     stop: CancelGuard,
     /// Closed once the link has ended.
     ended: oneshot::Receiver<()>,
@@ -189,7 +191,7 @@ impl PhoneHome {
     }
 }
 
-fn cloudlink_pairing(stored: store::PhonePairing) -> Pairing {
+pub(super) fn cloudlink_pairing(stored: store::PhonePairing) -> Pairing {
     Pairing {
         phone_id: stored.phone_id,
         profile_id: stored.profile_id,
@@ -385,16 +387,41 @@ impl Daemon {
         let (ctx, stop) = home.with_cancel();
         let (ending, ended) = oneshot::channel::<()>();
         let running = link.clone();
+        let (pushes, pushing) = PhonePushes::new(self, &link);
         let started = self.life.go("cloudLink", async move {
-            running.run(&ctx).await;
+            tokio::join!(running.run(&ctx), pushing.run(ctx.clone()));
             drop(ending);
         });
-        if started {
-            *self.phones.linked.lock() = Linked {
-                running: Some(Running { link, stop, ended }),
-                why_unlinked: String::new(),
-            };
+        if !started {
+            return;
         }
+        let told = pushes.clone();
+        *self.phones.linked.lock() = Linked {
+            running: Some(Running {
+                link,
+                pushes,
+                stop,
+                ended,
+            }),
+            why_unlinked: String::new(),
+        };
+        let handle = move |ctx, event| {
+            let told = told.clone();
+            async move { told.handle(ctx, event).await }
+        };
+        let facts = PHONE_PUSH_FACTS.into();
+        let registered = self.bus.register(PHONE_PUSH_CONSUMER, facts, handle).await;
+        if let Err(err) = registered {
+            self.logf(&format!("phone push: {err}"));
+        }
+    }
+
+    pub(super) fn phone_pushes(&self) -> Option<Arc<PhonePushes>> {
+        let linked = self.phones.linked.lock();
+        linked
+            .running
+            .as_ref()
+            .map(|running| running.pushes.clone())
     }
 
     async fn stop_cloud_link(&self, why_unlinked: &str) {
@@ -404,6 +431,9 @@ impl Daemon {
             linked.running.take()
         };
         if let Some(Running { stop, ended, .. }) = running {
+            if let Err(err) = self.bus.unregister(PHONE_PUSH_CONSUMER).await {
+                self.logf(&format!("phone push: {err}"));
+            }
             drop(stop);
             let _ = ended.await;
         }

@@ -37,11 +37,15 @@ pub fn register(f: &mut Features) {
 
 /// What a bot's chat said last: the line that is news, and the one that its row shows.
 #[derive(Default)]
-struct BotSaid {
-    line: Line,
+pub struct BotSaid {
+    pub line: Line,
     row: Line,
-    asks: bool,
-    at: Option<SystemTime>,
+    /// It is a card that asks something.
+    pub asks: bool,
+    /// The card's entry in the chat. Empty for words of the bot.
+    pub card: String,
+    seq: i64,
+    pub at: Option<SystemTime>,
 }
 
 fn said_by(last: Option<&Entry>) -> BotSaid {
@@ -55,6 +59,8 @@ fn said_by(last: Option<&Entry>) -> BotSaid {
                 ..Line::default()
             },
             asks: is_card(last, BOT_ASK_CARDS),
+            card: last.id.clone(),
+            seq: last.seq,
             at: Some(said_time(card.at)),
             ..BotSaid::default()
         },
@@ -241,7 +247,25 @@ impl Daemon {
         }
     }
 
-    async fn bot_last_said(&self, session: &str) -> BotSaid {
+    /// Whether a run of the bot's failed before it said anything, so that its card is the news.
+    pub async fn failed_run_is_newest(&self, session: &str, said: &BotSaid) -> bool {
+        if said.card.is_empty() {
+            return false;
+        }
+        let Some(log) = self.chat_log() else {
+            return false;
+        };
+        let ended = log.chat(session).shown_end_after(said.seq).await;
+        let ended = ended.unwrap_or_else(|err| {
+            self.logf(&format!(
+                "bots: read whether a run of the chat {session} ended after its newest card: {err}"
+            ));
+            true
+        });
+        !ended
+    }
+
+    pub async fn bot_last_said(&self, session: &str) -> BotSaid {
         let Some(log) = self.chat_log() else {
             return BotSaid::default();
         };

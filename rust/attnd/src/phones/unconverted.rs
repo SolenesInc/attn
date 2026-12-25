@@ -33,6 +33,10 @@ pub const UNCONVERTED: Unconverted = Unconverted {
             "no terminal of an outpost can be shown yet: the feature that converts them opens it again once the outpost answers",
         ),
         (
+            "pushes about a bot's chat, and holding pushes while the user is at a computer",
+            "no chat runs and no app tells of its presence yet: bot_last_said, bot_chat_seen, failed_run_is_newest, session_fact_view and present_until stand in for them",
+        ),
+        (
             "the harnesses of plugins in a card's data",
             "harness_catalog lists no harness yet, so a card names those built in; it is to read harness_catalog once that lists them",
         ),

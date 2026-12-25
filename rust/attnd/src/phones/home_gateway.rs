@@ -51,7 +51,7 @@ pub const WAIT_API: i64 = 12;
 pub const ASK_CONDITIONAL_API: i64 = 15;
 pub const PUSH_BELL_API: i64 = 16;
 /// The first phone api whose app handles a silent clear push and reads `turn_owed`.
-const PUSH_CLEAR_API: i64 = 17;
+pub const PUSH_CLEAR_API: i64 = 17;
 const PUSH_RULES_API: i64 = 24;
 pub const ATTN_DOC_API: i64 = 26;
 const CHAT_API: i64 = 34;

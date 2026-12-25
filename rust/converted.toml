@@ -466,6 +466,8 @@ files = [
   "internal/daemon/notifications.go",
   "internal/daemon/onboarding.go",
   "internal/daemon/phone_picture.go",
+  "internal/daemon/phone_push.go",
+  "internal/daemon/phone_push_rules.go",
   "internal/daemon/phones.go",
   "internal/daemon/outpost_update.go",
   "internal/daemon/plugin_declarative.go",

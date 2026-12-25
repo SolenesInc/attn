@@ -1067,6 +1067,7 @@
 ./cmd/attnd TestUsingAPairingCodeKeepsThePhoneAndDropsOtherHoldersOfIt
 ./internal/daemon TestAClientWhoseProfileIsDeletedWhileItsFirstScreenIsBuiltStartsOnTheProfileThatIsLeft
 ./internal/daemon TestACommandFromAChatIsTheChatsOwn
+./internal/daemon TestAHybridPhoneGetsOnePushKeyPerPairingAndItsNotesAreSealedWithIt
 ./cmd/attnd TestABadReleaseDownloadIsRefusedAndChangesNothing
 ./cmd/attnd TestABuildPastItsLimitFailsAndNamesTheLimit
 ./cmd/attnd TestADaemonOutsideItsAppTreeIsRefusedAndNothingAroundItChanges
@@ -1229,3 +1230,4 @@
 ./internal/daemon TestARestartKeepsAWorkingAgentWhoseTerminalDoesNotAnswer
 ./internal/daemon TestReloadKeepsTheApprovalItStartedWith
 ./internal/daemon TestAnOpenCodeAutomationSaysItRunsWithNoApprovalPromptsAndApprovesWhatItsRulesDoNotDeny
+./internal/daemon TestPhonePushSendsNoSilentClearToAPhoneThatSpeaksAnOlderApi
