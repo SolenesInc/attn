@@ -636,10 +636,6 @@ impl Daemon {
     }
 
     /// Shows the reviews of the repository again, whose setups changed.
-    #[expect(
-        dead_code,
-        reason = "only a setup changes them, and delegation is not converted"
-    )]
     pub(super) fn reviews_of_repository_changed(&self, host: &str, repository: &str) {
         let mut delivery = self.desktops_files.desktop_tiles.delivery.lock();
         for (document, held) in &mut delivery.documents {

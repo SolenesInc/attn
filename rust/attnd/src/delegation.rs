@@ -12,6 +12,7 @@ mod seed_handover;
 mod unconverted;
 
 pub use delegated_launch::{exit_error, screen_tail};
+pub use delegation_operation::WaitEnded;
 
 use crate::daemon::{Features, Step};
 
