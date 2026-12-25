@@ -213,7 +213,7 @@ pub fn register(f: &mut Features) {
             d.queue_analytics_ship().await;
         },
     );
-    f.client_drained(|d, client| async move {
+    f.client_gone(|d, client| async move {
         d.home.analytics.performance.fail_for(&client, || None);
     });
 }

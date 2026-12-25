@@ -172,7 +172,6 @@ pub struct Features {
     pub bridge_channels: HashMap<(End, &'static str), OnChannel>,
     http: Vec<(&'static str, OnHttp)>,
     client_gone: Vec<OnClient>,
-    client_drained: Vec<OnClient>,
     left_profile: Vec<OnClient>,
     home_reset: Vec<OnReset>,
     left_out_settings: HashSet<&'static str>,
@@ -448,21 +447,12 @@ impl Features {
             .push((path, Box::new(move |d, request| Box::pin(run(d, request)))));
     }
 
-    /// Runs when a client's connection has ended.
+    /// Runs when a client's connection has ended and its last command was handled.
     pub fn client_gone<F: Future<Output = ()> + Send + 'static>(
         &mut self,
         run: impl Fn(Arc<Daemon>, Arc<WsClient>) -> F + Send + Sync + 'static,
     ) {
         self.client_gone
-            .push(Box::new(move |d, client| Box::pin(run(d, client))));
-    }
-
-    /// Runs once the last command of a client that has gone was handled.
-    pub fn client_drained<F: Future<Output = ()> + Send + 'static>(
-        &mut self,
-        run: impl Fn(Arc<Daemon>, Arc<WsClient>) -> F + Send + Sync + 'static,
-    ) {
-        self.client_drained
             .push(Box::new(move |d, client| Box::pin(run(d, client))));
     }
 
@@ -677,12 +667,6 @@ impl Features {
 
     pub async fn tell_client_gone(&self, d: &Arc<Daemon>, client: &Arc<WsClient>) {
         for run in &self.client_gone {
-            run(d.clone(), client.clone()).await;
-        }
-    }
-
-    pub async fn tell_client_drained(&self, d: &Arc<Daemon>, client: &Arc<WsClient>) {
-        for run in &self.client_drained {
             run(d.clone(), client.clone()).await;
         }
     }

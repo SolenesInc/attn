@@ -165,7 +165,7 @@ pub fn register(f: &mut Features) {
     tile_waits::register(f);
     tilecontent::register(f);
     ws_picker::register(f);
-    f.client_drained(|d, client| async move {
+    f.client_gone(|d, client| async move {
         let asked = &d.desktops_files;
         let host_gone = || Err("the in-app browser host disconnected".into());
         asked.browser_pages.fail_for(&client, host_gone);

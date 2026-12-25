@@ -157,7 +157,7 @@ pub fn register(f: &mut Features) {
             ..Rules::default()
         },
     );
-    f.client_drained(|d, client| async move {
+    f.client_gone(|d, client| async move {
         d.modules.screen_reports.0.lock().remove(&client.id);
     });
 }
