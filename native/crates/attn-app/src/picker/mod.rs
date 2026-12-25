@@ -13,7 +13,7 @@ use rune::{Chord, KeyEvent, LiveRegion, Tx};
 
 use crate::State;
 use crate::launcher::Launcher;
-pub(crate) use agents::{Agents, CHAT, TERMINAL};
+pub(crate) use agents::{Agents, CHAT, Entry, LAUNCHER_LISTS, Lists, TERMINAL};
 pub(crate) use memory::{Memory, remember, remembered};
 pub(crate) use paths::display as display_path;
 pub(crate) use view::{
@@ -85,7 +85,8 @@ impl Choice {
     }
 
     pub(crate) fn agent(&self, state: &State) -> String {
-        self.agent_among(&Agents::from_catalog(&state.facts.harnesses))
+        let lists = Lists::saved(&state.facts.settings);
+        self.agent_among(&Agents::from_catalog(&state.facts.harnesses).listing(lists))
     }
 
     pub(crate) fn agent_among(&self, agents: &Agents) -> String {

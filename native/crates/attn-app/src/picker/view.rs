@@ -1,10 +1,10 @@
 use attn_ui::Tokens;
-use attn_ui::blocks::Inline;
+use attn_ui::blocks::{Inline, Stack};
 use attn_ui::finder::{self, FinderSize};
-use attn_ui::system::{Segment, Segmented, Type, words};
+use attn_ui::system::{IconSize, Segment, Segmented, Type, words};
 use rune::{El, Tx, col, el};
 
-use super::{Choice, Offer, Which, agents, numbered};
+use super::{Choice, Entry, Offer, Which, agents, numbered};
 use crate::State;
 
 pub(crate) fn dialog(state: &State, t: &Tokens) -> Vec<El> {
@@ -55,6 +55,7 @@ pub(crate) struct AgentOption {
     pub(crate) checking: bool,
     pub(crate) absent: bool,
     pub(crate) title: Option<String>,
+    pub(crate) entry: Entry,
 }
 
 pub(crate) fn agent_options(state: &State, choice: &Choice, offer: &Offer) -> Vec<AgentOption> {
@@ -98,6 +99,7 @@ pub(crate) fn agent_options(state: &State, choice: &Choice, offer: &Offer) -> Ve
             };
             AgentOption {
                 chosen: current == agent,
+                entry: agents.entry(&agent),
                 agent,
                 label,
                 selectable,
@@ -144,7 +146,10 @@ pub(crate) fn harness_toggle(
         .expect("the Alt chord parses")
         .keycaps_on(attn_ui::platform())
         .swap_remove(0);
-    let segments = options.into_iter().map(|option| {
+    let apart = (options.iter()).any(|o| o.entry == Entry::ChatOnlyHarness);
+    let (chats, clis): (Vec<_>, Vec<_>) =
+        (options.into_iter()).partition(|o| apart && o.entry != Entry::Cli);
+    let segment = |option: AgentOption| {
         let picked = option.agent.clone();
         let key = format!("{w}.agent.{}", option.agent);
         let chord = option
@@ -179,18 +184,40 @@ pub(crate) fn harness_toggle(
             segment = segment.shortcut(chord);
         }
         segment
-    });
-    Inline::loose()
-        .children(catalog_note(state, which, t))
-        .child(words(legend, Type::Mono, t.text_muted).a11y_hidden())
-        .child(
-            Segmented::new(format!("{w}.agents"), "Session agent")
+    };
+    let group = |name: &str, label: &str, options: Vec<AgentOption>| {
+        El::from(
+            Segmented::new(format!("{w}.{name}"), label)
                 .without_tab_stops()
                 .needed(needed)
-                .options(segments)
-                .build(t)
-                .into(),
+                .options(options.into_iter().map(segment))
+                .build(t),
         )
+    };
+    let row = |mark: Option<rune::IconSource>, group: El| {
+        Inline::loose()
+            .children(mark.map(|mark| {
+                attn_ui::system::icon(mark, IconSize::Regular, t.text_secondary).a11y_hidden()
+            }))
+            .child(words(legend.clone(), Type::Mono, t.text_muted).a11y_hidden())
+            .child(group)
+    };
+    let rows = if apart {
+        Stack::tight()
+            .child(row(
+                Some(crate::harness::logo::shell()),
+                group("agents", "Session agent", clis),
+            ))
+            .child(row(
+                Some(crate::harness::logo::chat()),
+                group("chats", "Session agent in a chat", chats),
+            ))
+    } else {
+        row(None, group("agents", "Session agent", clis))
+    };
+    Inline::loose()
+        .children(catalog_note(state, which, t))
+        .child(rows)
         .children(needed.then(|| {
             words(agents::choose_one(), Type::Small, t.accent)
                 .key(format!("{w}.agents.needed"))

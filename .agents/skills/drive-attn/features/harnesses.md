@@ -32,10 +32,10 @@ harness's logo.
 
 ### People
 
-- **Launcher** (`native/crates/attn-app/src/picker/view.rs`): "Session agent" choice with `⌥1`–`⌥9` for harnesses, `⌥T` for a shell, and the Chat entry (`launcher.agent.chat`, last with the next `⌥` number, while `chat_agents_enabled` is on and a chat adapter is offered). See [agent-launch.md](agent-launch.md).
+- **Launcher** (`native/crates/attn-app/src/picker/view.rs`): "Session agent" choice with `⌥1`–`⌥9` for harnesses, `⌥T` for a shell, and the Chat entry (`launcher.agent.chat`, last with the next `⌥` number, while `chat_agents_enabled` is on, a chat adapter is offered and `launcher_lists` is not `clis`). `launcher_lists` `all` adds each harness that runs only in a chat, and puts these and Chat in a second row (`launcher.chats`). See [agent-launch.md](agent-launch.md).
 - **Settings → Agents and models** (section `agents`, `native/crates/attn-app/src/settings/agents.rs`): lists terminal harnesses, the default session agent, each harness's executable, default model, effort and context cap, "Auto-approve", supported capabilities, model price overrides, "Waiting seeds" (`garden.tender_resume` `on`/`off`, [garden.md](garden.md) `seed-wait`), and "Ring on my own PR comments" ([pull-requests.md](pull-requests.md)).
 - **Settings → Chat** (section `chat`, `native/crates/attn-app/src/settings/chat.rs`, shown while `chat_agents_enabled` is on):
-  - "New chats": route chip `settings.route.new-chat` ("Start on"), saving `new_chat_harness`, `new_chat_model`, and `new_chat_effort`.
+  - "New chats": "Show in launcher" (`settings.choice.launcher_lists`), saving `launcher_lists` (`clis_and_chat` by default, `all`, `chat`, `clis`); route chip `settings.route.new-chat` ("Start on"), saving `new_chat_harness`, `new_chat_model`, and `new_chat_effort`.
   - "You": field `settings.setting.your_name` ("Your name"), saving `your_name`, which names the person in chat lines and in what an agent reads when they refuse or stop its call. Empty uses the login name.
   - "Harnesses on `<machine>`" (`settings.chat.<host or home>`): per-harness rows `settings.chat.<host or home>.<agent>` (`.status`, `.sign_in`, `.update`, `.remove`, `.sign_out`, `.install`, `.cancel`, and inline `<row>.setup` terminal) for the home and each reachable outpost.
   - "Advanced" (`settings.chat.advanced.<host or home>`): per-machine executable fields `settings.field.<harness>_chat_executable`.
@@ -63,7 +63,7 @@ harness's logo.
 
 - `attn plugin install <source>`, `link <dir>` (both also take `--path`), `reload <name> [--no-install]`, `update <name>`, `list`, `enable <name>`, `disable <name>`, `uninstall <name>`, and `remove <name>` (`cmd/attnd/plugin.go`; a plugin may be declarative only, shipping modules, skills or MCP servers with no process), each printing JSON; `attn plugin --help` lists them.
 - `attn delegate --agent <harness> --chat [--model <model>] [--effort <effort>]` starts a delegated chat session ([delegation.md](delegation.md)).
-- `attn settings get|set` for `new_session_agent`, `claude_terminal_executable`, `codex_terminal_executable`, `opencode_terminal_enabled`, `opencode_terminal_executable`, `chat_agents_enabled`, `new_chat_harness`, `new_chat_model`, `new_chat_effort`, `your_name`, `<harness>_chat_executable` (`claude`, `codex`, `agy`, `opencode`, `pi`, `attnx`), `attnx_chat_enabled`, `attnx.openai_key`, `attnx.anthropic_key`, `auto_approve_enabled`, `sidebar_harness_logos_enabled`, and `model_tier_overrides` ([settings.md](settings.md)).
+- `attn settings get|set` for `new_session_agent`, `claude_terminal_executable`, `codex_terminal_executable`, `opencode_terminal_enabled`, `opencode_terminal_executable`, `chat_agents_enabled`, `launcher_lists`, `new_chat_harness`, `new_chat_model`, `new_chat_effort`, `your_name`, `<harness>_chat_executable` (`claude`, `codex`, `agy`, `opencode`, `pi`, `attnx`), `attnx_chat_enabled`, `attnx.openai_key`, `attnx.anthropic_key`, `auto_approve_enabled`, `sidebar_harness_logos_enabled`, and `model_tier_overrides` ([settings.md](settings.md)).
 - Prompts: a plugin adapter that asks for launch instructions gets the same agent or chief guidance as the other harnesses (`internal/harness/internal/plugin/plugin.go`; [agent-guidance.md](agent-guidance.md)).
 
 ### Triggers

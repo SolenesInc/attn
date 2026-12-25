@@ -18,8 +18,8 @@ use crate::State;
 use crate::folders::FolderFor;
 use crate::machine::Machines;
 use crate::picker::{
-    Agents, Choice, Direction, Memory, Offer, Spawn, TERMINAL, Which, agent_key, agents, close,
-    paths, remember, remembered, spawn_then, worktree_name,
+    Agents, Choice, Direction, Lists, Memory, Offer, Spawn, TERMINAL, Which, agent_key, agents,
+    close, paths, remember, remembered, spawn_then, worktree_name,
 };
 pub(crate) use address::{
     Address, Machine, address_of, home, machine_for, machine_prefix, named_address, parse,
@@ -355,7 +355,13 @@ pub(crate) fn change(state: &mut State, session: &str, tx: &mut Tx) {
         .cwd
         .clone()
         .unwrap_or_else(|| failed.directory.clone());
-    let agent = failed.agent.to_string();
+    let agent = if failed.kind == crate::harness::catalog::CHAT_KIND
+        && !crate::harness::catalog::opens_a_chat(&state.facts.harnesses, &failed.agent)
+    {
+        crate::picker::CHAT.to_owned()
+    } else {
+        failed.agent.to_string()
+    };
     let worktree = launch
         .worktree
         .clone()
@@ -586,6 +592,7 @@ impl Launcher {
     pub(crate) fn agents(&self, state: &State) -> Agents {
         Agents::from_catalog(&state.facts.harnesses)
             .with_installed(self.catalogs.values().flatten().flatten().cloned())
+            .listing(Lists::saved(&state.facts.settings))
     }
 
     pub(crate) fn agent(&self, state: &State) -> String {
@@ -2549,7 +2556,9 @@ fn begin(
 fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
     let failed = state.facts.sessions.iter().find(|s| s.id == session)?;
     let launch = failed.launch.as_ref()?;
-    let chat = spawn.agent == crate::picker::CHAT;
+    let any_harness = spawn.agent == crate::picker::CHAT;
+    let chat =
+        any_harness || crate::harness::catalog::opens_a_chat(&state.facts.harnesses, &spawn.agent);
     if failed.host != spawn.host
         || launch.repository != spawn.repository
         || (failed.kind == crate::harness::catalog::CHAT_KIND) != chat
@@ -2568,7 +2577,7 @@ fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
         _ => false,
     };
     same_place.then(|| {
-        if chat {
+        if any_harness {
             failed.agent.clone()
         } else {
             spawn.agent.clone()

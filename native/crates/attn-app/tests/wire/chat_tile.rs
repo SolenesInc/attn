@@ -1692,6 +1692,19 @@ fn the_chat_s_model_picker_walks_and_searches_harnesses_keeps_the_model_for_an_e
         world.screen().focused().and_then(|n| n.key).as_deref(),
         Some(COMPOSER)
     );
+
+    let chip = format!("settings.route.chat.{SESSION}");
+    world.gesture(|app| app.click(Target::key(chip)));
+    world.gesture(|app| app.type_text("opus"));
+    press(&mut world, Key::Enter);
+    assert!(!picker_open(&world));
+    world.gesture(|app| app.type_text("hello"));
+    world.settle();
+    assert_eq!(
+        composed(&world),
+        "hello",
+        "a pick made from the chip leaves the keyboard in the composer"
+    );
 }
 
 #[test]

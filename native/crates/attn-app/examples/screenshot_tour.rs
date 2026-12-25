@@ -4022,6 +4022,39 @@ fn launcher_dialog(dark: bool) {
     snap(&mut world, "launcher-dialog", dark);
 }
 
+fn launcher_lists(dark: bool) {
+    let mut harnesses = attn_testkit::built_in_harnesses();
+    for harness in &mut harnesses {
+        if let Some(chat) = harness.chat.as_mut() {
+            chat.offered = true;
+        }
+    }
+    for (id, name) in [("agy", "Agy"), ("opencode", "OpenCode"), ("pi", "Pi")] {
+        harnesses.push(Harness {
+            id: id.into(),
+            name: name.into(),
+            chat: Some(attn_protocol::HarnessAdapter {
+                installation: "installed".into(),
+                offered: true,
+                ..attn_protocol::HarnessAdapter::default()
+            }),
+            ..Harness::default()
+        });
+    }
+    for lists in ["clis_and_chat", "all", "chat", "clis"] {
+        let mut state = launcher_state(dark, false);
+        if let Some(settings) = state.settings.as_mut() {
+            settings.insert("chat_agents_enabled".into(), "true".into());
+            settings.insert("launcher_lists".into(), lists.into());
+        }
+        let daemon = launcher_serving(state);
+        daemon.set_harnesses(harnesses.clone());
+        let mut world = start(daemon);
+        press(&mut world, Action::SessionNew);
+        snap(&mut world, &format!("launcher-lists-{lists}"), dark);
+    }
+}
+
 fn launcher_dialog_last(dark: bool) {
     let daemon = launcher_daemon(dark, false);
     daemon.on("get_recent_locations", |_: &Request| {
@@ -12763,6 +12796,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("tile_window", || tile_window(dark));
         scene("launch_tiles", || launch_tiles(dark));
         scene("launcher_dialog", || launcher_dialog(dark));
+        scene("launcher_lists", || launcher_lists(dark));
         scene("launcher_dialog_last", || launcher_dialog_last(dark));
         scene("launcher_where", || launcher_where(dark));
         scene("launcher_empty_desktop", || launcher_empty_desktop(dark));

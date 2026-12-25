@@ -43,15 +43,20 @@ pub(crate) fn kind_named(kind: Option<&str>) -> &'static str {
 }
 
 pub(crate) fn new_session_kind(harness: &Harness) -> &'static str {
-    if harness.terminal.is_some() {
-        TERMINAL_KIND
-    } else {
+    let offers = |kind| adapter(harness, kind).is_some_and(|a| a.offered);
+    if offers(CHAT_KIND) && !offers(TERMINAL_KIND) || harness.terminal.is_none() {
         CHAT_KIND
+    } else {
+        TERMINAL_KIND
     }
 }
 
 pub(crate) fn launch_kind(harnesses: &[Harness], id: &str) -> Option<String> {
     by_id(harnesses, id).map(|h| new_session_kind(h).to_owned())
+}
+
+pub(crate) fn opens_a_chat(harnesses: &[Harness], id: &str) -> bool {
+    by_id(harnesses, id).is_some_and(|h| new_session_kind(h) == CHAT_KIND)
 }
 
 pub(crate) fn new_session_adapter(harness: &Harness) -> Option<&HarnessAdapter> {

@@ -17,8 +17,8 @@ use super::{
 };
 use crate::State;
 use crate::picker::{
-    AgentOption, NOTE, TERMINAL, Which, agent_options, desktop_label, harness_toggle, paths, yolo,
-    yolo_control,
+    AgentOption, Entry, NOTE, TERMINAL, Which, agent_options, desktop_label, harness_toggle, paths,
+    yolo, yolo_control,
 };
 
 fn keycaps(spec: &str) -> Vec<String> {
@@ -145,6 +145,7 @@ fn controls(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> E
             checking: false,
             absent: false,
             title: Some("Write a note in the Notebook".to_owned()),
+            entry: Entry::Cli,
         },
     );
     let toggle = harness_toggle(state, which, options, launcher.choice.asked && !noting, t);

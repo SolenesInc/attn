@@ -281,6 +281,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "new_session_destination_<repository>", machine: false, secret: false, default_on: false },
     Setting { key: "default_terminal_model_<harness>", machine: false, secret: false, default_on: false },
     Setting { key: "default_terminal_effort_<harness>", machine: false, secret: false, default_on: false },
+    Setting { key: "launcher_lists", machine: false, secret: false, default_on: false },
     Setting { key: "new_chat_harness", machine: false, secret: false, default_on: false },
     Setting { key: "new_chat_model", machine: false, secret: false, default_on: false },
     Setting { key: "new_chat_effort", machine: false, secret: false, default_on: false },

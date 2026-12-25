@@ -287,6 +287,10 @@ pub(crate) fn of(state: &State, harness_id: &str) -> IconSource {
     state.logos.of(&state.facts.harnesses, harness_id)
 }
 
+pub(crate) fn shell() -> IconSource {
+    IconSource::Static(&SHELL)
+}
+
 pub(crate) fn chat() -> IconSource {
     IconSource::Static(&CHAT)
 }

@@ -424,6 +424,70 @@ fn change_to_another_harness_in_the_worktree_the_failed_launch_made_goes_on_with
 }
 
 #[test]
+fn change_on_a_failed_chat_opens_on_its_harness_and_goes_on_with_another_that_runs_in_a_chat() {
+    let made = format!("{SHOP}--fix-login");
+    let mut initial = state(SessionLaunch {
+        made_worktree: Some(made.clone()),
+        ..failed_worktree()
+    });
+    for session in initial.sessions.iter_mut().flatten() {
+        session.agent = "opencode".into();
+        session.kind = "chat".into();
+    }
+    (initial.settings.get_or_insert_default()).insert("launcher_lists".into(), "all".into());
+    let daemon = Daemon::scripted().state(initial);
+    let mut harnesses = attn_testkit::built_in_harnesses();
+    for (id, name) in [("opencode", "OpenCode"), ("pi", "Pi")] {
+        harnesses.push(attn_protocol::Harness {
+            id: id.into(),
+            name: name.into(),
+            chat: Some(attn_protocol::HarnessAdapter {
+                installation: "installed".into(),
+                offered: true,
+                ..attn_protocol::HarnessAdapter::default()
+            }),
+            ..attn_protocol::Harness::default()
+        });
+    }
+    daemon.set_harnesses(harnesses);
+    daemon.on("get_repo_info", move |_| {
+        message(GetRepoInfoResultMessage {
+            success: true,
+            info: Some(RepoInfo {
+                repo: SHOP.into(),
+                current_branch: "topic".into(),
+                default_branch: "origin/main".into(),
+                worktrees: vec![Worktree {
+                    path: made.clone(),
+                    branch: "fix-login".into(),
+                    main_repo: SHOP.into(),
+                    ..Worktree::default()
+                }],
+                ..RepoInfo::default()
+            }),
+            ..GetRepoInfoResultMessage::new()
+        })
+    });
+    let mut world = World::start(daemon);
+    world.open_desktop();
+
+    world.gesture(|app| app.press("c"));
+    let checked = |world: &World, name: &str| {
+        (world.screen().find(Target::role("radio-button").name(name)))
+            .is_some_and(|n| n.is("checked"))
+    };
+    assert!(checked(&world, "OpenCode"));
+    world.gesture(|app| app.click(Target::role("radio-button").name("Pi")));
+    assert!(checked(&world, "Pi"));
+    world.gesture(|app| app.press("enter"));
+
+    assert!(world.daemon.sent_of("spawn_session").is_empty());
+    let retried = world.daemon.sent_of("retry_launch");
+    assert_eq!(retried.len(), 1);
+    assert_eq!(retried[0]["choices"]["agent"], "pi", "{}", retried[0]);
+}
+
+#[test]
 fn a_refused_change_leaves_the_failed_launch_to_try_again() {
     let mut world = changing();
     world.gesture(|app| app.press("c"));

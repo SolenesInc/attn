@@ -95,6 +95,15 @@ pub fn register(f: &mut Features) {
             id => d.harnesses().adapter(&id, Kind::Chat).map(drop),
         }
     });
+    f.setting_check(&setting::LAUNCHER_LISTS, |_, _, value| async move {
+        let choices = [
+            setting::LAUNCHER_LISTS_CLIS_AND_CHAT,
+            setting::LAUNCHER_LISTS_ALL,
+            setting::LAUNCHER_LISTS_CHAT,
+            setting::LAUNCHER_LISTS_CLIS,
+        ];
+        one_of("launcher lists", &value, &choices)
+    });
     f.setting_check(&setting::CHAT_IDLE_COMPACTION, |_, _, value| async move {
         let choices = [
             setting::CHAT_IDLE_COMPACTION_BEFORE_CACHE_EXPIRES,

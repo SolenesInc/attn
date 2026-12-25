@@ -7,11 +7,12 @@ use attn_ui::system::{Button, Look, Size, Type, words};
 use rune::{El, Tx};
 
 use super::autosave::{self, Codec, PLAIN, TRIMMED};
-use super::controls::SettingField;
+use super::controls::{SettingField, segmented};
 use super::route::{self, Route, RouteHarness, Rules, Target};
 use crate::State;
 use crate::accounts::{self, Card, Harness};
 use crate::harness::catalog::{self, CHAT_KIND};
+use crate::picker::{LAUNCHER_LISTS, Lists};
 use crate::requests::Answer;
 
 const HARNESS: &str = "new_chat_harness";
@@ -418,8 +419,31 @@ fn row(state: &State, harness: &Harness, scale: f32, t: &Tokens) -> Block {
         .build(t)
 }
 
+const LISTS_SAID: &[(&str, &str)] = &[
+    (Lists::ClisAndChat.value(), "CLIs and Chat"),
+    (Lists::All.value(), "All"),
+    (Lists::Chat.value(), "Chat only"),
+    (Lists::Clis.value(), "CLIs only"),
+];
+
 fn new_chats(state: &State, t: &Tokens) -> Block {
     Section::new("settings.chat.new", "New chats")
+        .push(
+            SettingRow::new(
+                "settings.chat.launcher-lists",
+                "Show in launcher",
+                "All adds the harnesses that run only in a chat.",
+                segmented(
+                    LAUNCHER_LISTS,
+                    "Show in launcher",
+                    LISTS_SAID,
+                    Lists::saved(&state.facts.settings).value(),
+                    t,
+                    |state, value, tx| autosave::apply(state, LAUNCHER_LISTS, value, tx),
+                ),
+            )
+            .build(t),
+        )
         .push(
             SettingRow::new(
                 "settings.chat.start-on",

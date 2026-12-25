@@ -473,7 +473,8 @@ fn launches_an_available_interactive_plugin_offered_in_the_catalog() {
     rest(&mut world);
 }
 
-/// The built-in harnesses with chats on, and a harness that runs only in a chat.
+/// The built-in harnesses with chats on, and a harness whose terminal is off, so that it runs only
+/// in a chat.
 fn chats_on() -> Vec<Harness> {
     let mut listed = attn_testkit::built_in_harnesses();
     for h in &mut listed {
@@ -482,7 +483,10 @@ fn chats_on() -> Vec<Harness> {
         }
     }
     let mut opencode = harness_item("opencode", "OpenCode", "installed", false);
-    opencode.chat = opencode.terminal.take();
+    opencode.chat = opencode.terminal.clone();
+    if let Some(terminal) = opencode.terminal.as_mut() {
+        terminal.offered = false;
+    }
     listed.push(opencode);
     listed
 }
@@ -506,6 +510,81 @@ fn the_launcher_offers_one_chat_entry_beside_the_terminal_harnesses_only_while_a
         ["Terminal", "Note", "Claude Code", "Codex"]
     );
     rest(&mut world);
+}
+
+/// The launcher's entries in the row that opens chats, while it stands apart.
+fn chat_row(world: &World) -> Vec<String> {
+    (world.screen())
+        .descendants(Target::key("new-session.chats"))
+        .into_iter()
+        .filter(|n| n.role == "radio-button")
+        .filter_map(|n| n.name)
+        .collect()
+}
+
+#[test]
+fn the_launcher_lists_what_its_setting_says_and_its_number_keys_follow_the_list() {
+    let listing = |lists: &'static str| {
+        let mut world = busy_desktop_with(&[], &[("launcher_lists", lists)]);
+        push_harnesses(&mut world, chats_on());
+        open_dialog(&mut world);
+        world
+    };
+
+    let mut all = listing("all");
+    assert_eq!(
+        agent_names(&all),
+        [
+            "Terminal",
+            "Note",
+            "Claude Code",
+            "Codex",
+            "OpenCode",
+            "Chat"
+        ]
+    );
+    assert_eq!(chat_row(&all), ["OpenCode", "Chat"]);
+    all.gesture(|app| app.press("alt+3"));
+    assert_eq!(chosen(&all), "OpenCode");
+    let spawned = launch_typed(&mut all, "/srv/app");
+    assert_eq!(spawned["agent"], "opencode");
+    assert_eq!(spawned["kind"], "chat");
+
+    let mut chat = listing("chat");
+    assert_eq!(agent_names(&chat), ["Terminal", "Note", "Chat"]);
+    assert_eq!(chosen(&chat), "Chat", "the one entry left is chosen");
+    chat.gesture(|app| app.press("alt+t"));
+    assert_eq!(chosen(&chat), "Terminal");
+    chat.gesture(|app| app.press("alt+1"));
+    assert_eq!(chosen(&chat), "Chat");
+    let spawned = launch_typed(&mut chat, "/srv/app");
+    assert_eq!(spawned["agent"], "");
+    assert_eq!(spawned["kind"], "chat");
+
+    let clis = listing("clis");
+    assert_eq!(
+        agent_names(&clis),
+        ["Terminal", "Note", "Claude Code", "Codex"]
+    );
+    assert_eq!(chosen(&clis), "Claude Code");
+}
+
+#[test]
+fn a_last_pick_the_launcher_no_longer_lists_opens_it_on_chat() {
+    let mut world = busy_desktop_with(&[], &[("new_session_agent", "opencode")]);
+    push_harnesses(&mut world, chats_on());
+    open_dialog(&mut world);
+    assert_eq!(chosen(&world), "Chat");
+}
+
+#[test]
+fn a_launcher_set_to_chat_only_lists_the_harnesses_while_no_harness_runs_in_a_chat() {
+    let mut world = busy_desktop_with(&[], &[("launcher_lists", "chat")]);
+    open_dialog(&mut world);
+    assert_eq!(
+        agent_names(&world),
+        ["Terminal", "Note", "Claude Code", "Codex"]
+    );
 }
 
 /// Each harness entry's name with the name of the mark drawn before it.

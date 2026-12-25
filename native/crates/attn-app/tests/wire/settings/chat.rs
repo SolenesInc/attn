@@ -277,6 +277,36 @@ fn picking_a_harness_s_model_and_effort_sets_the_three_new_chat_settings_and_the
     rest(&mut world);
 }
 
+#[test]
+fn the_launcher_lists_the_clis_and_chat_until_the_person_picks_another_list() {
+    let mut world = on_rows();
+    let picked = |world: &World| {
+        (world.screen())
+            .descendants(Target::key("settings.choice.launcher_lists"))
+            .into_iter()
+            .filter(|n| n.role == "radio-button" && n.is("checked"))
+            .filter_map(|n| n.name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(picked(&world), ["CLIs and Chat"]);
+    for (name, value) in [
+        ("All", "all"),
+        ("Chat only", "chat"),
+        ("CLIs only", "clis"),
+        ("CLIs and Chat", "clis_and_chat"),
+    ] {
+        world.gesture(|app| app.click(Target::role("radio-button").name(name)));
+        world.settle();
+        assert_eq!(picked(&world), [name]);
+        let wrote = writes(&world);
+        assert_eq!(
+            wrote.last(),
+            Some(&("launcher_lists".to_owned(), value.to_owned())),
+            "{wrote:?}"
+        );
+    }
+}
+
 const MODEL_KEYS: [&str; 3] = ["new_chat_harness", "new_chat_model", "new_chat_effort"];
 
 #[test]

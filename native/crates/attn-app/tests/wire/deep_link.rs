@@ -135,6 +135,27 @@ fn a_spawn_link_waits_for_the_current_desktop_then_starts_the_harness_last_picke
 }
 
 #[test]
+fn a_spawn_link_starts_a_chat_when_the_launcher_lists_only_chat() {
+    let mut harnesses = built_in_harnesses();
+    for chat in harnesses.iter_mut().filter_map(|h| h.chat.as_mut()) {
+        chat.offered = true;
+    }
+    let daemon = Daemon::scripted();
+    daemon.set_harnesses(harnesses);
+    let mut world = world_on(
+        daemon,
+        "d1",
+        vec![],
+        &[LAST_PICK, ("launcher_lists", "chat")],
+    );
+    open(&mut world, PLAN);
+    let spawns = world.daemon.sent_of("spawn_session");
+    assert_eq!(spawns.len(), 1);
+    assert_eq!(spawns[0]["kind"], "chat");
+    assert_eq!(spawns[0]["agent"], "");
+}
+
+#[test]
 fn a_cold_spawn_link_waits_for_the_harness_catalog_before_starting_the_saved_harness_with_its_label()
  {
     let mut world = World::start(Daemon::scripted().without_harness_catalog().state(

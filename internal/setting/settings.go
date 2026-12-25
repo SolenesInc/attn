@@ -245,6 +245,13 @@ const (
 )
 
 const (
+	LauncherListsClisAndChat = "clis_and_chat"
+	LauncherListsAll         = "all"
+	LauncherListsChat        = "chat"
+	LauncherListsClis        = "clis"
+)
+
+const (
 	BotChatShowsLast = "last"
 	BotChatShowsSent = "sent"
 	BotChatShowsAll  = "all"
@@ -342,6 +349,7 @@ var (
 	NewSessionDestination        = add(&Setting{Key: "new_session_destination_<repository>", Class: Home, Kind: Checked, Description: "New session destination for a repository: new_worktree or main_repo. Use local_<absolute-path> as the suffix for this machine, or <outpost-id>_<absolute-path> for a repository on an outpost. Empty uses the default destination."})
 	DefaultTerminalModel         = add(&Setting{Key: "default_terminal_model_<harness>", Class: Home, Kind: Free, Description: "Model for new terminal sessions. Empty uses the harness default."})
 	DefaultTerminalEffort        = add(&Setting{Key: "default_terminal_effort_<harness>", Class: Home, Kind: Free, Description: "Reasoning effort for new terminal sessions. Empty uses the harness default."})
+	LauncherLists                = add(&Setting{Key: "launcher_lists", Class: Home, Kind: Checked, Default: LauncherListsClisAndChat, Description: "What the launcher lists beside Terminal and Note: clis_and_chat (terminal harnesses and Chat), all (terminal harnesses, chat-only harnesses and Chat), chat (Chat only) or clis (terminal harnesses only). clis_and_chat by default. Needs chat_agents_enabled."})
 	NewChatHarness               = add(&Setting{Key: "new_chat_harness", Class: Home, Kind: Checked, Description: "Harness a new chat runs when its launch names none, such as a chat started from the launcher's Chat entry. Empty uses the first harness that runs in a chat."})
 	NewChatModel                 = add(&Setting{Key: "new_chat_model", Class: Home, Kind: Free, Description: "Model a new chat starts on when its launch names no harness, by its id in new_chat_harness's chat models. A pick inside a chat changes that chat alone. Empty uses the harness's default model."})
 	NewChatEffort                = add(&Setting{Key: "new_chat_effort", Class: Home, Kind: Free, Description: "Reasoning effort a new chat starts on when its launch names no harness. Empty uses the model's default."})

@@ -7,19 +7,66 @@ pub(crate) use crate::harness::catalog::{Availability, TERMINAL};
 /// The launcher's Chat entry: a chat on the new chat default, which names no harness.
 pub(crate) const CHAT: &str = "chat";
 
+pub(crate) const LAUNCHER_LISTS: &str = "launcher_lists";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Lists {
+    #[default]
+    ClisAndChat,
+    All,
+    Chat,
+    Clis,
+}
+
+impl Lists {
+    pub(crate) const fn value(self) -> &'static str {
+        match self {
+            Lists::ClisAndChat => "clis_and_chat",
+            Lists::All => "all",
+            Lists::Chat => "chat",
+            Lists::Clis => "clis",
+        }
+    }
+
+    pub(crate) fn saved(settings: &BTreeMap<String, String>) -> Lists {
+        let saved = settings.get(LAUNCHER_LISTS).map(String::as_str);
+        [Lists::All, Lists::Chat, Lists::Clis]
+            .into_iter()
+            .find(|lists| Some(lists.value()) == saved)
+            .unwrap_or_default()
+    }
+
+    fn holds(self, entry: Entry) -> bool {
+        match self {
+            Lists::All => true,
+            Lists::ClisAndChat => entry != Entry::ChatOnlyHarness,
+            Lists::Chat => entry == Entry::Chat,
+            Lists::Clis => entry == Entry::Cli,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Entry {
+    Cli,
+    ChatOnlyHarness,
+    Chat,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Agents {
     availability: BTreeMap<String, Availability>,
     order: Vec<String>,
+    chat_only: BTreeSet<String>,
+    unlisted: BTreeSet<String>,
 }
 
 impl Agents {
     pub(crate) fn from_catalog(harnesses: &[Harness]) -> Agents {
-        use crate::harness::catalog::{CHAT_KIND, TERMINAL_KIND, adapter, normalize};
-        let offers = |h: &Harness, kind| adapter(h, kind).is_some_and(|a| a.offered);
+        use crate::harness::catalog::{CHAT_KIND, adapter, new_session_kind, normalize, offered};
         let mut availability = BTreeMap::new();
         let mut order = Vec::new();
-        for h in harnesses.iter().filter(|h| offers(h, TERMINAL_KIND)) {
+        for h in offered(harnesses) {
             let id = normalize(&h.id);
             if id.is_empty() || id == TERMINAL || id == CHAT {
                 continue;
@@ -30,13 +77,45 @@ impl Agents {
             availability.insert(id, crate::harness::catalog::availability(h));
         }
         availability.insert(TERMINAL.into(), Availability::Available);
-        if harnesses.iter().any(|h| offers(h, CHAT_KIND)) {
+        let runs_chats = |h: &Harness| adapter(h, CHAT_KIND).is_some_and(|a| a.offered);
+        if harnesses.iter().any(runs_chats) {
             availability.insert(CHAT.into(), Availability::Available);
             order.push(CHAT.into());
         }
         Agents {
             availability,
             order,
+            chat_only: (harnesses.iter())
+                .filter(|h| new_session_kind(h) == CHAT_KIND)
+                .map(|h| normalize(&h.id))
+                .collect(),
+            unlisted: BTreeSet::new(),
+        }
+    }
+
+    pub(crate) fn listing(mut self, lists: Lists) -> Agents {
+        let lists = if self.selectable(CHAT) {
+            lists
+        } else {
+            Lists::Clis
+        };
+        let unlisted: BTreeSet<String> = (self.availability.keys())
+            .filter(|id| *id != TERMINAL && !lists.holds(self.entry(id)))
+            .cloned()
+            .collect();
+        self.availability.retain(|id, _| !unlisted.contains(id));
+        self.order.retain(|id| !unlisted.contains(id));
+        self.unlisted = unlisted;
+        self
+    }
+
+    pub(crate) fn entry(&self, agent: &str) -> Entry {
+        if agent == CHAT {
+            Entry::Chat
+        } else if self.chat_only.contains(agent) {
+            Entry::ChatOnlyHarness
+        } else {
+            Entry::Cli
         }
     }
 
@@ -91,11 +170,11 @@ impl Agents {
             .filter(|k| *k != TERMINAL && !self.order.contains(k))
             .collect();
         rest.sort();
-        let harnesses = self.order.iter().filter(|a| *a != CHAT);
-        let chat = self.order.iter().filter(|a| *a == CHAT);
-        for agent in harnesses.chain(rest).chain(chat) {
-            if !listed.contains(agent) {
-                listed.push(agent.clone());
+        for entry in [Entry::Cli, Entry::ChatOnlyHarness, Entry::Chat] {
+            for agent in self.order.iter().chain(rest.iter().copied()) {
+                if self.entry(agent) == entry && !listed.contains(agent) {
+                    listed.push(agent.clone());
+                }
             }
         }
         listed
@@ -105,6 +184,11 @@ impl Agents {
         let preferred = crate::harness::catalog::normalize(preferred);
         if self.selectable(&preferred) {
             preferred
+        } else if self.selectable(CHAT)
+            && (self.unlisted.contains(&preferred)
+                || self.availability.keys().all(|id| Agents::everywhere(id)))
+        {
+            CHAT.to_owned()
         } else {
             String::new()
         }

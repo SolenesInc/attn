@@ -16,6 +16,10 @@ See [Harnesses](harnesses.md) for what each harness supports, and
 [Writing a harness plugin](writing-harness-plugins.md) to add one. You get each harness as its makers built it,
 and you can still use its bare CLI whenever you want.
 
+- While `chat_agents_enabled` is on, the launcher lists the terminal harnesses and
+  **Chat** beside Terminal and Note. **Show in launcher** in Settings → Chat
+  adds the harnesses that run only in a chat, or keeps only Chat or only the
+  terminal harnesses.
 - Type a project or a path, and use ↑ and ↓ to move through the list. Enter
   starts on the selected row. The launcher searches your recent projects, and
   lists folders once the text starts with `~` or `/`.
