@@ -194,11 +194,12 @@ impl Doors {
     }
 
     /// The parts of which the furthest right ends the drawing whose root is `root`, looked up
-    /// through each shortcut scope that is all its container holds.
+    /// through each shortcut scope that is all another holds.
     pub(crate) fn ends(&self, rows: &[Row], root: &str) -> Option<Vec<String>> {
         let last = |rows: &[Row], key: &str| rows.iter().rposition(|row| row.key == key);
         let mut at = last(rows, root)?;
-        while let [part] = &*rows[at].parts
+        while self.key_owners.contains(&rows[at].key)
+            && let [part] = &*rows[at].parts
             && self.key_owners.contains(part)
             && let Some(inner) = last(&rows[..at], part)
         {
