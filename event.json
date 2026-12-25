@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Failed chat reopen test red: reopen now refused in preparation",
+  "at": "2026-12-25T13:17:26.913Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51787414814",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "a4abbed8c70a3ee2b1d61d065b45d74bfb579e20"
+}
