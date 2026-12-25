@@ -584,6 +584,16 @@ impl World {
         self.settle();
     }
 
+    /// The person resizes the window to `size` points wide and tall, and it draws one frame.
+    pub fn resize_one_frame(&mut self, size: (f32, f32)) {
+        self.computer.heard_input();
+        Driver {
+            runtime: &mut self.runtime,
+        }
+        .resize(size);
+        self.next_frame();
+    }
+
     /// The window's own controls take `leading` points of the title bar's leading edge, as a
     /// macOS window reports its traffic lights (0 in full screen), and `trailing` points of its
     /// trailing edge, as Rune's own Linux frame reports its caption buttons, then the window

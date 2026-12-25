@@ -123,6 +123,7 @@ pub(crate) struct Env {
     pub(crate) garbage: Weak<RefCell<Vec<c_int>>>,
     pub(crate) prefix: Rc<str>,
     pub(crate) key_prefix: Rc<str>,
+    pub(crate) rows: crate::Rows,
     pub(crate) nodes: Rc<[host::HostNode]>,
     pub(crate) warned: Rc<RefCell<FxHashSet<String>>>,
     /// Colours this render resolved, by name: a render uses a handful, many times each.

@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
+use attn_tile::give_way::{self, Frees, GivesWay};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    BADGE_OVERHANG, DesktopChip, DesktopMark, Inline, MoreDesktops, PillPart, Rail, RunsChip,
-    WaitingPill, chip_strip, waiting_dot,
+    BADGE_OVERHANG, DesktopChip, DesktopMark, Inline, MoreDesktops, Rail, RunsChip, WaitingPill,
+    chip_strip, waiting_dot,
 };
 use attn_ui::system::{self, GroupHead, IconSize, Type, words};
 use rune::{El, Tx};
@@ -15,7 +16,7 @@ use super::open_desktop;
 use super::queue::Bands;
 use crate::State;
 
-use super::crowding::{Contents, DesktopWidths, GivenUp, Part};
+use super::crowding::{DesktopWidths, Middle};
 use crate::shell::View;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -373,7 +374,7 @@ fn rail_chip(chip: &Chip, t: &Tokens) -> El {
     .on_press(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
 }
 
-pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens) -> (El, GivenUp) {
+pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens) -> (El, Middle) {
     let owed = bands.owed();
     let crumbs: Vec<String> = bands
         .turns
@@ -387,70 +388,90 @@ pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens)
     let (gathered_chips, gathered_extras) = slotted(&user_chips, true);
     let full = desktops_width(&full_chips, &full_extras);
     let gathered = desktops_width(&gathered_chips, &gathered_extras);
-    let held = Contents::new(state, Some(DesktopWidths { full, gathered }));
-    let given_up = super::crowding::given_up(state, &held);
+    let step = super::crowding::step(state);
+    let notice = crate::notifications::bar_notice(&state.facts.notifications, t);
+    let runs = runs_chip(state, t);
+    let gives_way = gives_way(notice.is_some(), runs.is_some(), full > gathered, gathered);
     let pill = WaitingPill {
         key: super::bar_peek::PILL.into(),
         waiting: owed.0,
         unreachable: owed.1,
         names: &crumbs,
         more,
-        trail: given_up < GivenUp::Crumbs,
-        words: given_up < GivenUp::PillWord,
+        trail: step < give_way::NAMES,
+        words: step < give_way::PILL_WORD,
     }
     .build(
         |state: &mut State, tx: &mut Tx| Peek::Waiting.press(state, tx),
-        |part, el| {
-            let part = match part {
-                PillPart::Trail => Part::Trail,
-                PillPart::Caret => Part::Caret,
-            };
-            super::crowding::part(state, el, part)
-        },
         t,
     )
     .on_hover_change(|state: &mut State, inside, _: &mut Tx| {
         super::bar_peek::hovered(state, Anchor::own(Peek::Waiting), inside)
     });
-    let crowded = given_up >= GivenUp::Desktops;
+    let crowded = step >= give_way::RUNS;
     let bar = Inline::joined()
         .key("queue-bar")
         .role("group")
         .label("Queue bar")
         .h_full()
         .child(pill)
-        .children(
-            (given_up < GivenUp::Strip)
-                .then(|| crate::notifications::bar_notice(&state.facts.notifications, t))
-                .flatten()
-                .map(|strip| super::crowding::part(state, strip, Part::Strip)),
-        )
-        .children(
-            (given_up < GivenUp::Shelf).then(|| super::crowding::part(state, shelf, Part::Shelf)),
-        )
-        .children(
-            (!crowded)
-                .then(|| runs_chip(state, t))
-                .flatten()
-                .map(|runs| super::crowding::part(state, runs, Part::Runs)),
-        )
-        .children((given_up < GivenUp::Chips).then(|| {
+        .children(notice.filter(|_| step < give_way::CRITICAL))
+        .children((step < give_way::SHELF).then_some(shelf))
+        .children(runs.filter(|_| !crowded))
+        .children((step < give_way::DESKTOPS).then(|| {
             let (chips, extras) = if crowded {
                 (gathered_chips, gathered_extras)
             } else {
                 (full_chips, full_extras)
             };
-            super::crowding::part(state, desktops(state, chips, extras, t), Part::Chips)
+            desktops(state, chips, extras, t)
         }));
-    (
-        super::crowding::filled(state, bar, held, given_up),
-        given_up,
-    )
+    let middle = Middle {
+        gives_way,
+        desktops: Some(DesktopWidths { full, gathered }),
+    };
+    (super::filled(bar), middle)
 }
+
+/// How the queue bar gives way, with a critical `notice` or none, with `runs` or none, and with
+/// desktops that `gather` into a row `gathered` wide.
+fn gives_way(notice: bool, runs: bool, gather: bool, gathered: f32) -> GivesWay {
+    let pill = super::bar_peek::PILL;
+    let part = |key: &str| Frees::Part(key.to_owned());
+    let mut way = super::gives_way([
+        pill,
+        crate::notifications::CRITICAL,
+        crate::desktop::SHELF_SLOT,
+        super::bar_peek::RUNS,
+        DESKTOPS,
+    ]);
+    way.step(
+        give_way::NAMES,
+        Frees::Trail {
+            of: pill.to_owned(),
+            trail: WaitingPill::trail_key(pill),
+            caret: WaitingPill::caret_key(pill),
+        },
+    );
+    if notice {
+        way.step(give_way::CRITICAL, part(crate::notifications::CRITICAL));
+    }
+    if runs {
+        way.step(give_way::RUNS, part(super::bar_peek::RUNS));
+    }
+    if gather {
+        way.step(give_way::RUNS, Frees::Past(DESKTOPS.to_owned(), gathered));
+    }
+    way.step(give_way::DESKTOPS, part(DESKTOPS));
+    way.step(give_way::PILL_WORD, Frees::Unknown);
+    way
+}
+
+const DESKTOPS: &str = "queue-bar.desktops";
 
 fn desktops(state: &State, chips: Vec<&Chip>, extras: Extras, t: &Tokens) -> El {
     Inline::joined()
-        .key("queue-bar.desktops")
+        .key(DESKTOPS)
         .role("group")
         .label("Desktops")
         .h_full()

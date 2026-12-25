@@ -459,10 +459,12 @@ fn record(state: &mut State, key: &str, rect: [f32; 4], tx: &mut Tx) {
     rects.insert(key.to_owned(), rect);
 }
 
+pub(crate) const SLOT: &str = "shelf.slot";
+
 pub(crate) fn slot(state: &State, t: &Tokens) -> El {
     let shelf = Shelf::of(state);
     row()
-        .key("shelf.slot")
+        .key(SLOT)
         .grow(1.0)
         .min_w(shelf.as_ref().map_or(0.0, |s| s.row.least_px()))
         .h_full()
@@ -715,12 +717,7 @@ pub(crate) fn width_label(state: &State, t: &Tokens) -> Option<El> {
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
-            .child(card.anchored(
-                "shelf.slot",
-                rune::Side::Bottom,
-                rune::Align::Center,
-                ANCHOR_GAP_PX,
-            )),
+            .child(card.anchored(SLOT, rune::Side::Bottom, rune::Align::Center, ANCHOR_GAP_PX)),
     )
 }
 

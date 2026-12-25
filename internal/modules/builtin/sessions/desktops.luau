@@ -4,7 +4,7 @@ local store = require("@attn/store")
 local rules = require("./rules")
 local read = store.of("attn").read
 
-type Chips = { at: string, bar: boolean?, slotted: { any }, extras: { any }, waiting: (string) -> number, run: (string, any?) -> () }
+type Chips = { at: string, bar: boolean?, slotted: { any }, extras: { any }, crowded: boolean?, waiting: (string) -> number, run: (string, any?) -> () }
 
 local function order(d): { any }?
 	if not d.listed then
@@ -36,7 +36,12 @@ local function chips(of: Chips): { any }
 		end
 	end
 	local drawn = {}
+	local extras = if of.crowded then table.clone(of.extras) else of.extras
 	for _, d in of.slotted do
+		if of.crowded and not d.current then
+			table.insert(extras, d)
+			continue
+		end
 		table.insert(drawn, ui.desktopChip({
 			key = of.at .. "." .. d.slot, id = d.id, name = d.name, slot = d.slot, keys = read.value("keys", "desktop.select" .. d.slot), bar = of.bar,
 			current = d.current, home = home, empty = d.empty, waiting = of.waiting(d.id), asks = asks[d.id], drop = drop_on(d.id),
@@ -46,12 +51,12 @@ local function chips(of: Chips): { any }
 		}))
 	end
 	local current, waiting = false, 0
-	for _, d in of.extras do
+	for _, d in extras do
 		current, waiting = current or d.current, waiting + of.waiting(d.id)
 	end
-	if #of.extras > 0 then
+	if #extras > 0 then
 		table.insert(drawn, ui.desktopChip({
-			key = of.at .. "-extras", more = #of.extras, current = current, waiting = waiting, bar = of.bar,
+			key = of.at .. "-extras", more = #extras, current = current, waiting = waiting, crowded = of.crowded, bar = of.bar,
 			onPress = function()
 				of.run("desktop.overview")
 			end,

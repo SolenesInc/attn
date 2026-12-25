@@ -12,7 +12,7 @@ use crate::State;
 use crate::requests::{Answer, Refused};
 use crate::shell::Layer;
 
-pub(crate) use view::{bar_notice, critical_strip, panel, title_button};
+pub(crate) use view::{CRITICAL, bar_notice, critical_strip, panel, title_button};
 
 #[derive(Default)]
 pub(crate) struct Panel {

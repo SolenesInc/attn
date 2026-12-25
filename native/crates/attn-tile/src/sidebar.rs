@@ -13,7 +13,9 @@ use rune::{El, Tx};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::agents::{Lead, anchored, count};
+use crate::bar::nothing;
 use crate::doors::SharedDoors;
+use crate::give_way::{self, Frees};
 use crate::nodes::attn_part;
 use crate::parts::{key_of, pressable, said, tokens, with_action};
 use crate::screen::Screen;
@@ -255,6 +257,7 @@ fn desktop_chip<S: 'static>(doors: SharedDoors) -> HostNode {
     attn_part("desktopChip", &[], move |args| {
         let key = doors.borrow().part(&key_of(args)?);
         let t = tokens(args, &doors);
+        let bar_key = args.flag("bar").then(|| key.clone());
         let chip = match args.data("more") {
             None | Some(Data::Nil) => {
                 let name = args.string("name").ok_or("needs its name")?;
@@ -289,7 +292,12 @@ fn desktop_chip<S: 'static>(doors: SharedDoors) -> HostNode {
             }
             .build(&t),
         };
-        Ok(pressable::<S>(chip, args))
+        let shown = bar_key
+            .is_none_or(|key| (doors.borrow_mut()).before(give_way::DESKTOPS, Frees::Part(key)));
+        match shown {
+            true => Ok(pressable::<S>(chip, args)),
+            false => Ok(nothing()),
+        }
     })
     .props(|n| {
         matches!(

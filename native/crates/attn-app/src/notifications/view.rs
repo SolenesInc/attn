@@ -14,6 +14,7 @@ use rune_kit::{Placement, popover};
 use super::{Act, Severity};
 use crate::State;
 
+pub(crate) const CRITICAL: &str = "sidebar.critical";
 pub(crate) const PANEL: &str = "notifications.panel";
 const BELL: &str = "titlebar.notifications";
 const BELL_SLOT: &str = "titlebar.notifications.slot";
@@ -47,7 +48,7 @@ pub(crate) fn title_button(state: &State, t: &Tokens) -> El {
 
 fn critical_notice(counts: &Notifications) -> CriticalNotice<'_> {
     CriticalNotice {
-        key: "sidebar.critical".into(),
+        key: CRITICAL.into(),
         count: usize::try_from(counts.unread_critical).unwrap_or_default(),
         title: counts.critical_title.as_deref(),
     }

@@ -415,6 +415,26 @@ declare attn: {
 	run: (command: string, args: { [string]: any }?) -> Outcome,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
 	size: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
+	-- What a title-bar screen gives up while the title bar's parts would overlap. Call it in render: it
+	-- returns the highest step the bar has taken, or 0 while everything fits. Draw less from each of
+	-- your steps on. at lists your steps, each a whole number above 0. The bar has one order for attn's
+	-- parts and every screen in it: it takes the lowest number first and gives the highest back first,
+	-- and it takes steps with one number together. attn's own numbers:
+	--   10 the waiting pill's names go       50 the desktop chips go
+	--   20 the critical notice goes          60 the shelf goes
+	--   30 the runs chip goes and attn's     70 the waiting pill keeps only its number
+	--      desktops gather into one chip
+	--   40 the profile's name is cut short
+	-- In a title-bar screen ui.waitingPill takes 10 and 70 by itself, ui.criticalNotice 20, ui.runsChip
+	-- 30 and a ui.desktopChip with bar 50, so don't list those. To gather your own desktop chips, list
+	-- 30 and from then on draw one ui.desktopChip with more and crowded in their place.
+	-- hides names the parts by key that a step leaves out, when it does nothing else. attn then knows
+	-- the room it frees and takes the next step in the same frame. It draws and measures a step without
+	-- hides first, so more than two of those can show one crowded frame.
+	-- holds is what changes the room your parts need, such as the names or the count they show, or {}.
+	-- When it changes, the steps start over from 0. Leave out what your steps change themselves.
+	-- In any other screen it returns 0, and attn module show lists a warning.
+	giveWay: (asks: { holds: any, at: { number | { at: number, hides: { string }? } } }) -> number,
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing; for a ui.virtualList's row, key is what its rowKey returns
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list or ui.keys keyed key
 	-- What the screen's tile or chat card was opened for, kept for its life; nil without one. A file whose

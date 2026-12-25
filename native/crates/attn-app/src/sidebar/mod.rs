@@ -18,6 +18,8 @@ pub(crate) mod width;
 use std::cell::Cell;
 
 use attn_protocol::DesktopShowSessionMessage;
+use attn_tile::Row;
+use attn_tile::give_way::{self, Frees, GivesWay};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
     AgentFace, AgentLead, Countdown, DesktopMark, SettlingLine, agent_tint, agent_title,
@@ -87,19 +89,46 @@ fn comes_and_goes() -> rune::Transition {
     )
 }
 
-pub(crate) fn title_middle(state: &State, shelf: El, t: &Tokens) -> (El, crowding::GivenUp) {
+pub(crate) fn title_middle(state: &State, shelf: El, t: &Tokens) -> (El, crowding::Middle) {
     if actions::queue_flow(state) && state.window.sidebar_hidden {
         let bands = queue::bands(&state.facts, state.window.now_ms);
         chips::queue_bar(state, &bands, shelf, t)
     } else {
-        let held = crowding::Contents::new(state, None);
-        let given_up = crowding::given_up(state, &held);
-        let shown = given_up < crowding::GivenUp::Shelf;
+        let shown = crowding::step(state) < give_way::SHELF;
         let middle = rune::row()
             .items_center()
             .h_full()
-            .children(shown.then(|| crowding::part(state, shelf, crowding::Part::Shelf)));
-        (crowding::filled(state, middle, held, given_up), given_up)
+            .children(shown.then_some(shelf));
+        let middle_holds = crowding::Middle {
+            gives_way: gives_way([crate::desktop::SHELF_SLOT]),
+            ..crowding::Middle::default()
+        };
+        (filled(middle), middle_holds)
+    }
+}
+
+/// attn's own `middle` of the title bar across all its room, with a last part that ends it a gap
+/// past the others.
+fn filled(middle: El) -> El {
+    middle
+        .grow(1.0)
+        .shrink()
+        .child(rune::el().key(MIDDLE_END).w(0.0))
+}
+
+const MIDDLE_END: &str = "titlebar.middle.end";
+
+/// How attn's own middle of the title bar gives way with `parts` in a row, the shelf one of them.
+fn gives_way<const N: usize>(parts: [&str; N]) -> GivesWay {
+    let shelf = crate::desktop::SHELF_SLOT.to_owned();
+    GivesWay {
+        steps: [(give_way::SHELF, vec![Frees::Part(shelf)])].into(),
+        rows: vec![Row {
+            key: crowding::MIDDLE.to_owned(),
+            parts: parts.map(str::to_owned).to_vec(),
+        }],
+        ends: vec![MIDDLE_END.to_owned()],
+        ..GivesWay::default()
     }
 }
 

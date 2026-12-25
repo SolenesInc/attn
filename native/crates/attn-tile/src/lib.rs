@@ -10,6 +10,7 @@ mod doors;
 mod fences;
 mod fields;
 mod files;
+pub mod give_way;
 mod host;
 mod inks;
 mod kinds;
@@ -35,5 +36,5 @@ pub use host::{
 pub use local::{Keep, Kept, Saved};
 pub use nodes::{Escape, TileKeys};
 pub use pictures::{Drawn, Pictures, load_across, load_across_still};
-pub use rune_luau::Data;
+pub use rune_luau::{Data, Row};
 pub use times::ChangeSummary;

@@ -10,6 +10,7 @@ use rune::{El, col, el, row, spacer, text};
 
 use super::props::{self, Atom, Props, Value};
 use super::{Callback, Env, Frame, Reuse, Slots, guard, top};
+use crate::rows_seen::{self, Row};
 
 /// The built-in constructors, as `(name, C function)`.
 pub(crate) const BUILTINS: &[(&str, ffi::lua_CFunction)] = &[
@@ -354,11 +355,23 @@ unsafe fn build(
                 (slot, Some((p, press)))
             }
         };
+        let row = (env.rows.borrow().as_ref())
+            .filter(|_| children > 0)
+            .map(Vec::len);
+        let mut parts = Vec::new();
         if children > 0 {
             let (slots, el) = arena.split(slot);
             let mut failed = None;
             // SAFETY: `children` is a table on this stack.
-            el.extend_children(unsafe { Children::new(state, children, slots, env, &mut failed) });
+            let children = unsafe { Children::new(state, children, slots, env, &mut failed) };
+            match row {
+                None => el.extend_children(children),
+                Some(row) => el.extend_children(children.enumerate().map(|(i, mut child)| {
+                    let place = || format!("{row}.{i}");
+                    parts.push(rows_seen::key_of(&mut child, &env.key_prefix, place));
+                    child
+                })),
+            };
             if let Some(message) = failed {
                 return Err(message);
             }
@@ -375,6 +388,11 @@ unsafe fn build(
                 arena.get_mut(slot),
                 rich_default_color.unwrap_or_else(|| env.text_color()),
             );
+        }
+        if let (Some(row), Some(rows)) = (row, env.rows.borrow_mut().as_mut()) {
+            let el = arena.get_mut(slot);
+            let key = rows_seen::key_of(el, &env.key_prefix, || row.to_string());
+            rows.push(Row { key, parts });
         }
         // SAFETY: pushes the handle as this C function's result.
         unsafe { ffi::lua_pushlightuserdata(state, arena.handle(slot)) };

@@ -1,36 +1,17 @@
-//! What the title bar's middle, such as the queue bar's desktop chips, gives up while its parts
-//! would overlap. The view reads where the middle's content and its box were laid out, at the
+//! What the title bar gives up while its parts would overlap: attn's own parts and those of the
+//! module screens in it, in one order. The view reads where the bar's parts were laid out, at the
 //! text size in use, and is built again before the frame paints when they moved, so a bar that
 //! changes shows what fits from its first frame. Each step is
 //! taken only while something would overlap, and steps back once the bar is as wide as that
 //! step's content last needed, for as long as what the bar holds is unchanged.
 
-use rune::{Cx, Tx};
+use std::collections::BTreeMap;
+
+use attn_tile::Data;
+use attn_tile::give_way::{Frees, GivesWay};
+use rune::{Cx, El, Tx, el};
 
 use crate::State;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum GivenUp {
-    #[default]
-    Nothing,
-    Crumbs,
-    Strip,
-    Desktops,
-    ProfileName,
-    Chips,
-    Shelf,
-    PillWord,
-}
-
-const STEPS: [GivenUp; 7] = [
-    GivenUp::Crumbs,
-    GivenUp::Strip,
-    GivenUp::Desktops,
-    GivenUp::ProfileName,
-    GivenUp::Chips,
-    GivenUp::Shelf,
-    GivenUp::PillWord,
-];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct DesktopWidths {
@@ -38,226 +19,201 @@ pub(super) struct DesktopWidths {
     pub(super) gathered: f32,
 }
 
+/// How attn's own middle of the bar gives way.
+#[derive(Default)]
+pub(crate) struct Middle {
+    pub(super) gives_way: GivesWay,
+    pub(super) desktops: Option<DesktopWidths>,
+}
+
+/// What decides how much room the bar needs. A change starts its steps over.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Contents {
+struct Held {
     desktop: Option<String>,
-    desktop_widths: Option<DesktopWidths>,
-    runs: bool,
-    critical: bool,
+    desktops: Option<DesktopWidths>,
     shelf: Option<(String, [usize; 3])>,
     profile: String,
     scale: u32,
     sidebar: u32,
+    drawings: Vec<Said>,
 }
 
-impl Contents {
-    pub(super) fn new(state: &State, desktop_widths: Option<DesktopWidths>) -> Self {
-        let facts = &state.facts;
-        let runs = desktop_widths.is_some()
-            && !crate::automations::runs::on_desktops(facts, state.window.now_ms).is_empty();
-        Self {
-            desktop: facts.current_desktop().map(|d| d.id.clone()),
-            desktop_widths,
-            runs,
-            critical: facts.notifications.unread_critical > 0,
-            shelf: crate::desktop::shelf_columns(state),
-            profile: facts.profiles.selected.clone(),
-            scale: (crate::settings::text_scale(&facts.settings) * 100.0).round() as u32,
-            sidebar: super::width::of(state).round() as u32,
-        }
-    }
-
-    fn frees_room(&self, step: GivenUp) -> bool {
-        let queue_bar = self.desktop_widths.is_some();
-        match step {
-            GivenUp::Nothing | GivenUp::ProfileName | GivenUp::Shelf => true,
-            GivenUp::Strip => queue_bar && self.critical,
-            GivenUp::Desktops => {
-                self.runs
-                    || self
-                        .desktop_widths
-                        .is_some_and(|widths| widths.full > widths.gathered)
-            }
-            GivenUp::Crumbs | GivenUp::Chips | GivenUp::PillWord => queue_bar,
-        }
-    }
-}
-
+/// What a drawing in the bar says of the room it needs. A screen beside the middle that never
+/// says it is known by its width.
 #[derive(Clone, Debug, PartialEq)]
-struct Crowding {
-    taken: Vec<(GivenUp, f32)>,
-    contents: Contents,
+enum Said {
+    Steps(Vec<Data>, BTreeMap<u32, Vec<Frees>>),
+    Width(u32),
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+/// The bar as the view last built it.
+#[derive(Clone, Debug)]
+struct Built {
+    step: u32,
+    held: Held,
+    drawings: Vec<GivesWay>,
+    /// The parts of which the furthest right ends the middle's content.
+    ends: Vec<String>,
+    /// How far from the window's edge the bar's last part ends.
+    trailing: f32,
+}
+
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Room {
-    /// What the bar held and had given up as the view last built it.
-    built: Option<(Contents, GivenUp)>,
-    /// The key of the element that last drew each part.
-    keys: [Option<String>; PARTS],
-    widths: [f32; PARTS],
-    crowding: Option<Crowding>,
-    /// A step was taken, and the bar has not been measured since.
+    built: Option<Built>,
+    /// The steps taken, each with how wide a bar its content needed.
+    taken: Vec<(u32, f32)>,
+    /// How often the steps taken changed.
+    turns: u64,
+    /// The steps taken changed, and the bar has not been measured since.
     unsettled: bool,
 }
 
-pub(super) fn given_up(state: &State, held: &Contents) -> GivenUp {
-    let room = state.window.queue_bar_room.borrow();
-    match &room.crowding {
-        Some(crowding) if crowding.contents == *held => crowding
-            .taken
-            .last()
-            .map_or(GivenUp::Nothing, |(step, _)| *step),
-        _ => GivenUp::Nothing,
+impl Room {
+    fn step(&self) -> u32 {
+        self.taken.last().map_or(0, |(step, _)| *step)
+    }
+
+    fn turned(&mut self) {
+        self.turns += 1;
+        self.unsettled = true;
     }
 }
 
-/// Settles what the title bar gives up against the layout of the bar the view last built.
-pub(crate) fn settle(state: &State, cx: &Cx<State>) {
-    let room = &mut *state.window.queue_bar_room.borrow_mut();
-    let width = |key: &str| cx.layout_with(key, |[_, _, w, _]| w);
-    for (key, held) in room.keys.iter().zip(&mut room.widths) {
-        if let Some(w) = key.as_deref().and_then(width) {
-            *held = w;
-        }
-    }
-    let Some((contents, drawn)) = room.built.clone() else {
-        return;
-    };
-    let bar_w = width(BAR);
-    let middle_right = cx.layout_with(MIDDLE, |[x, _, w, _]| x + w);
-    let content_right = cx.layout_with(&end_key(drawn), |[x, ..]| x);
-    if let (Some(bar_w), Some(middle), Some(content)) = (bar_w, middle_right, content_right) {
-        measure(room, bar_w, content - middle, contents, drawn);
-    }
+/// The highest step the title bar took, or 0.
+pub(crate) fn step(state: &State) -> u32 {
+    state.window.queue_bar_room.borrow().step()
 }
 
 pub(crate) const BAR: &str = "titlebar";
 pub(crate) const MIDDLE: &str = "titlebar.middle";
+pub(crate) const RIGHT: &str = "titlebar.right";
 
-fn end_key(drawn: GivenUp) -> String {
-    format!("titlebar.middle.end.{drawn:?}")
-}
-
-/// The middle's `content` across the whole middle, its parts in a row whose end is measured
-/// with what the bar held and had given up as `state`'s view built it. The end is its own
-/// element for each set of steps drawn, so a drawing reports where it ends even where the last
-/// one ended. A commit builds the view again only so many times, so while a step taken waits to
-/// be measured, the end's layout asks for one more commit.
-pub(super) fn filled(state: &State, content: rune::El, held: Contents, drawn: GivenUp) -> rune::El {
-    state.window.queue_bar_room.borrow_mut().built = Some((held, drawn));
-    content
-        .grow(1.0)
-        .shrink()
-        .child(rune::el().key(end_key(drawn)).w(0.0).on_layout_tx(
-            |state: &mut State, _, tx: &mut Tx| {
-                if !state.window.queue_bar_room.borrow().unsettled {
-                    tx.live_only();
-                }
-            },
-        ))
-}
-
-fn measure(room: &mut Room, bar_w: f32, overflow: f32, contents: Contents, drawn: GivenUp) {
+/// Settles what the title bar gives up against the layout of the bar the view last built.
+pub(crate) fn settle(state: &State, cx: &Cx<State>) {
+    let room = &mut *state.window.queue_bar_room.borrow_mut();
     room.unsettled = false;
-    let crowding = room.crowding.get_or_insert_with(|| Crowding {
-        taken: Vec::new(),
-        contents: contents.clone(),
-    });
-    if crowding.contents != contents {
-        *crowding = Crowding {
-            taken: Vec::new(),
-            contents: contents.clone(),
-        };
-    }
-    let mut last = crowding.taken.last().map_or(GivenUp::Nothing, |(s, _)| *s);
-    if drawn != last {
-        room.unsettled = true;
+    let Some(built) = &room.built else {
         return;
-    }
-    if overflow > 0.5 {
-        let mut left = overflow;
-        while left > 0.5 {
-            let Some(next) = STEPS
-                .into_iter()
-                .find(|step| *step > last && contents.frees_room(*step))
-            else {
+    };
+    let at = |key: &str| laid_out(cx, key);
+    let (Some([bar_x, bar_w]), Some([middle_x, middle_w])) = (at(BAR), at(MIDDLE)) else {
+        return;
+    };
+    let end = |[x, w]: [f32; 2]| x + w;
+    let content = (built.ends.iter())
+        .filter_map(|key| at(key).map(end))
+        .reduce(f32::max);
+    let within = content.map_or(0.0, |content| content - (middle_x + middle_w));
+    let past = at(RIGHT).map_or(0.0, |right| end(right) - (bar_x + bar_w - built.trailing));
+    let mut left = within.max(0.0) + past.max(0.0);
+    let before = room.taken.last().map_or(0, |(step, _)| *step);
+    if left > OVERLAPS {
+        while left > OVERLAPS {
+            let last = room.taken.last().map_or(0, |(step, _)| *step);
+            let listed = built.drawings.iter().flat_map(|part| part.steps.keys());
+            let Some(next) = listed.copied().filter(|step| *step > last).min() else {
                 break;
             };
-            crowding.taken.push((next, bar_w + left));
-            room.unsettled = true;
-            last = next;
-            match freed_by(&room.widths, next, &contents) {
+            room.taken.push((next, bar_w + left));
+            let freed = built.drawings.iter().map(|part| part.freed(next, &at));
+            match freed.sum::<Option<f32>>() {
                 Some(freed) => left -= freed,
                 None => break,
             }
         }
     } else {
-        while crowding
-            .taken
-            .last()
-            .is_some_and(|(_, needed)| bar_w >= *needed)
-        {
-            crowding.taken.pop();
+        while (room.taken.last()).is_some_and(|(_, needed)| bar_w >= *needed) {
+            room.taken.pop();
         }
+    }
+    if room.step() != before {
+        room.turned();
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Part {
-    Trail,
-    Caret,
-    Strip,
-    Profile,
-    Chips,
-    Runs,
-    Shelf,
+/// Rects are rounded to the device's pixels, so parts that touch can read as this much over.
+const OVERLAPS: f32 = 0.5;
+
+fn laid_out(cx: &Cx<State>, key: &str) -> Option<[f32; 2]> {
+    cx.layout_with(key, |[x, _, w, _]| [x, w])
 }
 
-const PARTS: usize = 7;
-
-/// The room `step` frees from a bar holding `contents`, when it is known before the step is
-/// taken: the part it removes and the gap before it, for the crumbs all of the pill's trail
-/// but its caret, and for gathering the desktops the runs chip and what the chips stand
-/// past their gathered width. Saying only the waiting number leaves something in the
-/// pill's place, and a profile pill last laid out short says nothing of its whole name, so
-/// what they free is measured after.
-fn freed_by(widths: &[f32; PARTS], step: GivenUp, contents: &Contents) -> Option<f32> {
-    let gap = attn_ui::blocks::Inline::joined_gap();
-    let wide = |part: Part| widths[part as usize];
-    match step {
-        GivenUp::Crumbs => Some((wide(Part::Trail) - wide(Part::Caret)).max(0.0)),
-        GivenUp::Desktops => {
-            let runs = if contents.runs {
-                wide(Part::Runs) + gap
-            } else {
-                0.0
-            };
-            let chips = contents
-                .desktop_widths
-                .map_or(0.0, |widths| (wide(Part::Chips) - widths.gathered).max(0.0));
-            Some(runs + chips)
+/// Keeps the bar the view just built, to be measured once it is laid out, and says whether the
+/// view must build it again: what it holds changed, so its steps start over. What changes along
+/// with a step is that step's doing.
+pub(crate) fn built(state: &State, cx: &Cx<State>, middle: Middle, trailing: f32) -> bool {
+    let facts = &state.facts;
+    let mut ends = middle.gives_way.ends.clone();
+    let own = [middle.gives_way, crate::profile_switcher::gives_way()];
+    let mut drawings = own.to_vec();
+    let mut said: Vec<Said> = own.into_iter().map(Said::of).collect();
+    for screen in crate::module::title_bar_drawings(state) {
+        let width = || laid_out(cx, &screen.key).map_or(0, |[_, w]| w.round() as u32);
+        said.push(match screen.in_middle || screen.gives_way.says_its_room() {
+            true => Said::of(screen.gives_way.clone()),
+            false => Said::Width(width()),
+        });
+        if screen.in_middle {
+            ends.extend(screen.gives_way.ends.iter().cloned());
         }
-        GivenUp::Strip => Some(wide(Part::Strip) + gap),
-        GivenUp::ProfileName if wide(Part::Profile) <= PROFILE_SHORT_W => None,
-        GivenUp::ProfileName => Some(wide(Part::Profile) - PROFILE_SHORT_W),
-        GivenUp::Chips => Some(wide(Part::Chips) + gap),
-        GivenUp::Shelf => Some(wide(Part::Shelf) + gap),
-        GivenUp::Nothing | GivenUp::PillWord => None,
+        drawings.push(screen.gives_way);
     }
-}
-
-/// `content`, measured as the bar's `part`.
-pub(crate) fn part(state: &State, content: rune::El, part: Part) -> rune::El {
-    let content = match content.key_ref() {
-        Some(_) => content,
-        None => content.key(format!("titlebar.part.{}", part as usize)),
+    let held = Held {
+        desktop: facts.current_desktop().map(|d| d.id.clone()),
+        desktops: middle.desktops,
+        shelf: crate::desktop::shelf_columns(state),
+        profile: facts.profiles.selected.clone(),
+        scale: (crate::settings::text_scale(&facts.settings) * 100.0).round() as u32,
+        sidebar: super::width::of(state).round() as u32,
+        drawings: said,
     };
-    state.window.queue_bar_room.borrow_mut().keys[part as usize] =
-        content.key_ref().map(ToString::to_string);
-    content
+    let room = &mut *state.window.queue_bar_room.borrow_mut();
+    let step = room.step();
+    let starts_over =
+        step > 0 && (room.built.as_ref()).is_some_and(|was| was.step == step && was.held != held);
+    if starts_over {
+        room.taken.clear();
+        room.turned();
+    }
+    let built = Built {
+        step,
+        held,
+        drawings,
+        ends,
+        trailing,
+    };
+    built.heard(cx);
+    room.built = Some(built);
+    starts_over
 }
 
-/// The profile pill's widest while the title bar is crowded: its caret and the room around it,
-/// with the name's first few letters.
-pub(crate) const PROFILE_SHORT_W: f32 = 64.0;
+impl Said {
+    fn of(drawing: GivesWay) -> Said {
+        Said::Steps(drawing.holds, drawing.steps)
+    }
+}
+
+impl Built {
+    /// Reads where each part is, so that the view is built again when the layout moves one.
+    fn heard(&self, cx: &Cx<State>) {
+        let parts = self.drawings.iter().flat_map(GivesWay::parts);
+        for key in parts.chain([BAR, MIDDLE, RIGHT]) {
+            laid_out(cx, key);
+        }
+    }
+}
+
+/// Has a bar whose steps changed measured. A commit builds the view again only so many times, so
+/// while a change waits to be measured, the layout of this part asks for one more commit. It is
+/// its own element for each change, so that each is laid out anew.
+pub(crate) fn settling(state: &State) -> El {
+    let turns = state.window.queue_bar_room.borrow().turns;
+    el().key(format!("titlebar.settling.{turns}"))
+        .absolute(0.0, 0.0)
+        .on_layout_tx(|state: &mut State, _, tx: &mut Tx| {
+            if !state.window.queue_bar_room.borrow().unsettled {
+                tx.live_only();
+            }
+        })
+}

@@ -9,6 +9,7 @@ use rune_luau::{Data, HostNode, NodeArgs, Press};
 use crate::agents::count;
 use crate::cards::{Opens, PartAt, PartCall, Parts};
 use crate::doors::SharedDoors;
+use crate::give_way::{self, Frees};
 use crate::nodes::attn_part;
 use crate::parts::{key_of, tokens};
 use crate::screen::Screen;
@@ -82,7 +83,7 @@ impl<S: 'static> Opener<S> {
 }
 
 /// What a part with nothing to say draws, which takes no room in a row or its gaps.
-fn nothing() -> El {
+pub(crate) fn nothing() -> El {
     el().absolute(0.0, 0.0)
 }
 
@@ -110,16 +111,24 @@ fn waiting_pill<S: 'static>(
         let t = tokens(args, &doors);
         let names = names(args)?;
         let opener = Opener::of(args, &key, Opens::WaitingList, parts.as_ref());
+        let wordy = args.get("words").is_none() || args.flag("words");
+        let trail = Frees::Trail {
+            of: key.clone(),
+            trail: WaitingPill::trail_key(&key),
+            caret: WaitingPill::caret_key(&key),
+        };
+        let trail = doors.borrow_mut().before(give_way::NAMES, trail);
+        let words = wordy && (doors.borrow_mut()).before(give_way::PILL_WORD, Frees::Unknown);
         let pill = WaitingPill {
             key,
             waiting: count(args, "waiting")?,
             unreachable: count(args, "unreachable")?,
             names: &names,
             more: count(args, "more")?,
-            trail: true,
-            words: args.get("words").is_none() || args.flag("words"),
+            trail,
+            words,
         }
-        .build(opener.pressed(), |_, part| part, &t);
+        .build(opener.pressed(), &t);
         Ok(opener.drawn(pill, args, &screen))
     })
     .props(|n| {
@@ -142,7 +151,7 @@ fn runs_chip<S: 'static>(
         let t = tokens(args, &doors);
         let opener = Opener::of(args, &key, Opens::RunsList, parts.as_ref());
         let chip = RunsChip {
-            key,
+            key: key.clone(),
             automations: count(args, "automations")?,
             runs: count(args, "runs")?,
             needing: count(args, "needing")?,
@@ -150,6 +159,10 @@ fn runs_chip<S: 'static>(
             keys: args.string("keys"),
         }
         .build(opener.pressed(), &t);
+        let chip = chip.filter(|_| {
+            let frees = Frees::Part(key);
+            doors.borrow_mut().before(give_way::RUNS, frees)
+        });
         Ok(match chip {
             Some(chip) => opener.drawn(chip, args, &screen),
             None => nothing(),
@@ -175,11 +188,15 @@ fn critical_notice<S: 'static>(
         let t = tokens(args, &doors);
         let opener = Opener::of(args, &key, Opens::Notifications, parts.as_ref());
         let notice = CriticalNotice {
-            key,
+            key: key.clone(),
             count: count(args, "count")?,
             title: args.string("title"),
         }
         .in_bar(&t);
+        let notice = notice.filter(|_| {
+            let frees = Frees::Part(key);
+            doors.borrow_mut().before(give_way::CRITICAL, frees)
+        });
         Ok(match notice {
             Some(notice) => {
                 let notice = notice.on_press(opener.pressed());

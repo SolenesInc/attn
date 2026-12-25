@@ -7,6 +7,7 @@ use rune_luau::{Completer, Data, Host};
 
 use crate::canvas::{Canvas, List, Shared};
 use crate::fences;
+use crate::give_way::{Asked, Frees, GivesWay};
 use crate::inks::Inks;
 use crate::screen::Screen;
 use crate::store::{Change, Path};
@@ -15,6 +16,11 @@ use crate::store::{Change, Path};
 #[derive(Default)]
 pub(crate) struct Doors {
     pub(crate) size: [f32; 2],
+    /// The step the title bar draws at, for a screen in it.
+    pub(crate) bar_step: Option<u32>,
+    /// How the last render gives way, for a screen in the title bar.
+    pub(crate) gives_way: GivesWay,
+    pub(crate) rows: rune_luau::Rows,
     pub(crate) dark: bool,
     pub(crate) inks: Rc<Inks>,
     pub(crate) user_event: bool,
@@ -158,6 +164,35 @@ impl Doors {
         format!("{}{key}", self.lead)
     }
 
+    /// Keeps that `step` frees a part of attn's in the title bar, and says whether the part is
+    /// still drawn whole.
+    pub(crate) fn before(&mut self, step: u32, frees: Frees) -> bool {
+        let Some(taken) = self.bar_step else {
+            return true;
+        };
+        self.gives_way.step(step, frees);
+        taken < step
+    }
+
+    /// `attn.giveWay`: keeps the screen's own steps, and gives the highest one the title bar took.
+    fn give_way(&mut self, asked: Asked) -> u32 {
+        let Some(taken) = self.bar_step else {
+            self.warn("attn.giveWay gives 0 here: only a screen in the title bar gives way");
+            return 0;
+        };
+        self.gives_way.holds.push(asked.holds);
+        for (at, hides) in asked.steps {
+            let hidden = hides.map(|keys| {
+                (keys.iter())
+                    .map(|key| Frees::Part(self.part(key)))
+                    .collect::<Vec<_>>()
+            });
+            (self.gives_way.steps.entry(at).or_default())
+                .extend(hidden.unwrap_or_else(|| vec![Frees::Unknown]));
+        }
+        taken
+    }
+
     pub(crate) fn canvas(&mut self, name: &str) -> Option<Shared> {
         if !self.canvases.contains_key(name) && self.canvases.len() >= fences::CANVASES {
             return None;
@@ -279,6 +314,20 @@ pub(crate) fn bind(
             t.set("w", w)?;
             t.set("h", h)?;
             Ok(t)
+        })?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "giveWay",
+        host.lua().create_function(move |_, asked: Data| {
+            let asked = Asked::of(&asked)?;
+            let mut doors = d.borrow_mut();
+            if !doors.drawing {
+                return Err(mlua::Error::runtime(
+                    "attn.giveWay: a screen calls it from render, while it draws",
+                ));
+            }
+            Ok(doors.give_way(asked))
         })?,
     )?;
     let d = doors.clone();

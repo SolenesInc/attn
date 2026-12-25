@@ -668,6 +668,7 @@ impl Inner {
             recording: RefCell::new(None),
             prefix: self.prefix.clone(),
             key_prefix: self.options.key_prefix.clone(),
+            rows: self.options.rows.clone(),
             nodes: self.nodes.clone(),
             warned: self.warned.clone(),
             colors: RefCell::new(Vec::new()),

@@ -1,0 +1,516 @@
+//! What the title bar gives up as the window narrows: attn's own bar, the Sessions module's in its
+//! place, and a module's own screens with the steps they list in `attn.giveWay`.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use attn_app::Action;
+use attn_protocol::{
+    AutomationProvenance, Desktop, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
+    NotificationsUpdatedMessage, Session, SettingsUpdatedMessage,
+};
+use attn_testkit::{Daemon, Target, World};
+
+use super::queue::{queue, slotted, turn};
+use super::sidebar::{chord, desktop, pane, state};
+
+const HEIGHT: f32 = 900.0;
+const WIDE: usize = 1600;
+const NARROW: usize = 480;
+/// attn's tools at the two ends and the waiting pill's number take 556 points: narrower than
+/// that, no step makes room, for attn's own bar either.
+const ENDS_FIT: usize = 560;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum At {
+    Home,
+    OneTile,
+}
+
+/// Four agents that wait, an automation's run and nine desktops, seven of them with a number.
+fn crowded() -> InitialStateMessage {
+    let names = [
+        "Invoice totals · Orchestrator",
+        "Move the shop to one basket · Orchestrator",
+        "Parcels show late · Orchestrator",
+        "Empty shelves in the stock list · Builder",
+    ];
+    let mut sessions: Vec<Session> = (names.iter().enumerate())
+        .map(|(i, name)| Session {
+            label: (*name).into(),
+            ..turn(&format!("t{i}"), 10 + 7 * i as i64)
+        })
+        .collect();
+    sessions.push(Session {
+        automations_queue: Some(true),
+        automation: Some(AutomationProvenance {
+            definition_id: 1,
+            run_id: "run-x".into(),
+            ..AutomationProvenance::default()
+        }),
+        ..turn("run", 5)
+    });
+    let desktops: Vec<Desktop> = (1..=9)
+        .map(|n| {
+            let id = format!("d{n}");
+            let panes = (sessions.get(n - 1))
+                .map(|s| pane(&id, &format!("p{n}"), &s.id))
+                .into_iter()
+                .collect();
+            let desktop = desktop(&id, &n.to_string(), &format!("Desk {n}"), panes);
+            match n {
+                1..=7 => slotted(desktop, n as i64),
+                _ => desktop,
+            }
+        })
+        .collect();
+    queue(state(sessions, desktops))
+}
+
+fn started(mut message: InitialStateMessage, module: Option<ModuleSourceEvent>, at: At) -> World {
+    let settings = message.settings.get_or_insert_default();
+    settings.insert("modules_enabled".into(), "true".into());
+    if let Some(module) = &module {
+        let sidebar = (module.screens.iter()).find(|screen| screen.place == "sidebar");
+        if let Some(sidebar) = sidebar {
+            let named = format!("{}/{}", module.module, sidebar.name);
+            settings.insert("sidebar.screen".into(), named);
+        }
+    }
+    let size = (WIDE as f32, HEIGHT);
+    let mut world = World::start_sized(Daemon::scripted().state(message), size);
+    if at == At::OneTile {
+        world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
+    }
+    if let Some(module) = module {
+        world.daemon.emit(module);
+    }
+    world.daemon.emit(critical(1));
+    world.settle();
+    world.gesture(|app| app.key(chord(Action::SessionToggleSidebar)));
+    world
+}
+
+fn critical(count: i64) -> NotificationsUpdatedMessage {
+    NotificationsUpdatedMessage {
+        unread_critical_count: count,
+        ..NotificationsUpdatedMessage::new()
+    }
+}
+
+fn own(at: At) -> World {
+    started(crowded(), None, at)
+}
+
+fn sessions(at: At) -> World {
+    started(crowded(), Some(super::modules::the_sessions_module()), at)
+}
+
+fn resize(world: &mut World, width: usize) {
+    world.resize((width as f32, HEIGHT));
+}
+
+/// The rects of the title bar's parts, by the last part of each key.
+type Parts = BTreeMap<String, [f32; 4]>;
+
+fn parts(world: &World) -> Parts {
+    let keyed = |key: &str| {
+        let own = key.rsplit(':').next().unwrap_or(key);
+        let part = own
+            .strip_prefix("queue-bar.")
+            .or_else(|| own.strip_prefix("sessions-bar."))?;
+        let whole = part == "pill"
+            || part == "runs"
+            || part == "critical"
+            || part == "desktop-extras"
+            || (part.strip_prefix("desktop.")).is_some_and(|n| n.parse::<u8>().is_ok());
+        whole.then(|| part.to_owned())
+    };
+    (world.runtime().elements().iter())
+        .filter_map(|e| {
+            let key = e.key.as_deref()?;
+            let part = match key {
+                "sidebar.critical" => "critical".to_owned(),
+                "titlebar.left" | "titlebar.right" | "titlebar.profile.slot" => key.to_owned(),
+                _ => keyed(key)?,
+            };
+            Some((part, e.rect))
+        })
+        .collect()
+}
+
+/// The parts that lie over another, those of the bar's two ends among them when `ends` says so.
+fn overlapping(parts: &Parts, ends: bool) -> Vec<String> {
+    let mut across: Vec<_> = (parts.iter())
+        .filter(|(part, _)| *part != "titlebar.profile.slot")
+        .filter(|(part, _)| ends || !part.starts_with("titlebar."))
+        .collect();
+    across.sort_by(|(_, a), (_, b)| a[0].total_cmp(&b[0]));
+    (across.windows(2))
+        .filter(|two| two[0].1[0] + two[0].1[2] > two[1].1[0] + 0.5)
+        .map(|two| {
+            format!(
+                "{} {:?} over {} {:?}",
+                two[0].0, two[0].1, two[1].0, two[1].1
+            )
+        })
+        .collect()
+}
+
+/// What the bar shows, with the profile pill's name whole or cut.
+fn shown(parts: &Parts, whole_name: f32) -> BTreeSet<String> {
+    (parts.iter())
+        .map(|(part, rect)| match part.as_str() {
+            "titlebar.profile.slot" if rect[2] < whole_name => "profile cut".to_owned(),
+            _ => part.clone(),
+        })
+        .collect()
+}
+
+#[test]
+fn no_part_of_the_sessions_bar_lies_over_another_at_any_width() {
+    for at in [At::Home, At::OneTile] {
+        let mut world = sessions(at);
+        for width in [1600, 1280, 1000, 900, 800, 720, 640, 560, 480] {
+            resize(&mut world, width);
+            let parts = parts(&world);
+            assert!(
+                parts.contains_key("pill"),
+                "at {width} on {at:?}: {parts:?}"
+            );
+            let over = overlapping(&parts, width >= ENDS_FIT);
+            assert!(over.is_empty(), "at {width} on {at:?}: {over:?}");
+        }
+    }
+}
+
+#[test]
+fn the_sessions_bar_gives_up_and_takes_back_what_attns_own_does_at_each_width() {
+    for at in [At::Home, At::OneTile] {
+        let (mut own, mut module) = (own(at), sessions(at));
+        let whole = parts(&own)["titlebar.profile.slot"][2];
+        let widths: Vec<usize> = (NARROW..=WIDE).step_by(80).collect();
+        let mut forms = BTreeSet::new();
+        for width in widths.iter().rev().chain(&widths) {
+            resize(&mut own, *width);
+            resize(&mut module, *width);
+            let form = shown(&parts(&own), whole);
+            assert_eq!(shown(&parts(&module), whole), form, "at {width} on {at:?}");
+            forms.insert(form);
+        }
+        assert!(
+            forms.len() >= 4,
+            "the bar gives up its parts in turn: {forms:?}"
+        );
+    }
+}
+
+#[test]
+fn a_sudden_resize_paints_the_final_form_in_its_first_frame() {
+    for mut world in [own(At::Home), sessions(At::Home)] {
+        for width in (NARROW..WIDE).step_by(160) {
+            resize(&mut world, WIDE);
+            world.resize_one_frame((width as f32, HEIGHT));
+            let first = parts(&world);
+            world.settle();
+            assert_eq!(first, parts(&world), "at {width}");
+            assert!(
+                world.runtime_rests_for(std::time::Duration::from_secs(1)),
+                "at {width}"
+            );
+        }
+    }
+}
+
+const MIDDLE: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local read = require("@attn/store").of("attn").read
+return {
+	render = function()
+		local wide = tonumber(read.value("settings", "bar.wide")) or 200
+		local step = attn.giveWay({
+			holds = { read.value("settings", "bar.holds") },
+			at = { 15, { at = 40, hides = { "mid.extra" } }, 45 },
+		})
+		local parts = {
+			ui.waitingPill({ key = "mid.pill", waiting = 2, names = { "Move the shop to one basket", "Parcels show late" } }),
+			ui.criticalNotice({ key = "mid.critical", count = 1, title = "The build machine is out of disk" }),
+			ui.runsChip({ key = "mid.runs", automations = 1, runs = 2 }),
+			ui.box({ key = "mid.wide", w = if step >= 45 then 20 elseif step >= 15 then wide / 2 else wide, h = 10, shrink = false }),
+		}
+		if step < 40 then
+			table.insert(parts, ui.box({ key = "mid.extra", w = 60, h = 10, shrink = false }))
+		end
+		table.insert(parts, ui.text("step " .. step, { key = "mid.step", wrap = false }))
+		return ui.row({ key = "mid", grow = 1, gap = 4, align = "center" }, parts)
+	end,
+}
+"#;
+
+const START: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		local step = attn.giveWay({ holds = {}, at = { 12 } })
+		return ui.row({ gap = 4, align = "center" }, {
+			ui.text("step " .. step, { key = "start.step", wrap = false }),
+			ui.box({ key = "start.wide", w = if step >= 12 then 10 else 90, h = 10 }),
+		})
+	end,
+}
+"#;
+
+const END: &str = r#"
+local ui = require("@rune/ui")
+local read = require("@attn/store").of("attn").read
+return {
+	render = function()
+		return ui.box({ key = "end.wide", w = tonumber(read.value("settings", "bar.end")) or 20, h = 10 })
+	end,
+}
+"#;
+
+const LIST: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		return ui.col({}, { ui.text("step " .. attn.giveWay({ holds = {}, at = { 5 } }), { key = "list.step" }) })
+	end,
+}
+"#;
+
+/// Lists no step, and draws less from one of attn's own on.
+const STEPLESS_START: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		local step = attn.giveWay({ holds = {}, at = {} })
+		return ui.row({ gap = 4, align = "center" }, {
+			ui.text("step " .. step, { key = "start.step", wrap = false }),
+			ui.box({ key = "start.wide", w = if step >= 10 then 10 else 90, h = 10 }),
+		})
+	end,
+}
+"#;
+
+fn listing(start: &str) -> ModuleSourceEvent {
+    let screen = |name: &str, place: &str, at: Option<&str>| ModuleScreen {
+        title: None,
+        name: name.into(),
+        place: place.into(),
+        script: Some(format!("{name}.luau")),
+        surface: None,
+        at: at.map(Into::into),
+    };
+    ModuleSourceEvent {
+        module: "bar".into(),
+        title: "Bar".into(),
+        profile_id: "work".into(),
+        version: 1,
+        files: [
+            ("mid", MIDDLE),
+            ("start", start),
+            ("end", END),
+            ("list", LIST),
+        ]
+        .map(|(name, text)| (format!("{name}.luau"), text.to_owned()))
+        .into(),
+        screens: vec![
+            screen("list", "sidebar", None),
+            screen("start", "title-bar", Some("start")),
+            screen("mid", "title-bar", Some("middle")),
+            screen("end", "title-bar", Some("end")),
+        ],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn listed() -> World {
+    listed_with(START)
+}
+
+fn listed_with(start: &str) -> World {
+    let mut world = started(crowded(), Some(listing(start)), At::Home);
+    world.settle_until("the module's screens draw in the title bar", |world| {
+        rect(world, "mid.step").is_some() && rect(world, "start.step").is_some()
+    });
+    world
+}
+
+fn rect(world: &World, key: &str) -> Option<[f32; 4]> {
+    let of_screen = format!(":{key}");
+    (world.runtime().elements().iter())
+        .find(|e| (e.key.as_deref()).is_some_and(|k| k == key || k.ends_with(&of_screen)))
+        .map(|e| e.rect)
+}
+
+fn step_of(world: &World, screen: &str) -> u32 {
+    let text = (world.screen())
+        .find(Target::key(format!("{screen}.step")))
+        .and_then(|node| node.name.or(node.value))
+        .unwrap_or_default();
+    (text.rsplit(' ').next())
+        .and_then(|step| step.parse().ok())
+        .unwrap_or_else(|| panic!("{screen} says its step: {text:?}\n{}", world.screen()))
+}
+
+/// Has the home hold `bar` among its settings, in place of what an earlier call set.
+fn set(world: &mut World, bar: &[(&str, &str)]) {
+    let on = [
+        ("modules_enabled", "true"),
+        ("queue_mode_enabled", "true"),
+        ("sidebar.screen", "bar/list"),
+    ];
+    let settings = (on.iter().chain(bar))
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(settings),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+/// Narrows the window until the bar takes a step from `at` on, and returns its width.
+fn narrowed_to(world: &mut World, at: u32) -> usize {
+    (NARROW..=WIDE)
+        .rev()
+        .step_by(20)
+        .find(|width| {
+            resize(world, *width);
+            step_of(world, "mid") >= at
+        })
+        .unwrap_or_else(|| panic!("the bar takes step {at}"))
+}
+
+#[test]
+fn the_parts_of_every_screen_and_attns_give_way_in_one_order_and_come_back_in_reverse() {
+    let mut world = listed();
+    let whole = rect(&world, "titlebar.profile.slot").unwrap()[2];
+    let widths: Vec<usize> = (NARROW..=WIDE).step_by(40).collect();
+    let mut taken = vec![0];
+    let mut given_back = Vec::new();
+    for (narrowing, width) in
+        (widths.iter().rev().map(|w| (true, *w))).chain(widths.iter().map(|w| (false, *w)))
+    {
+        resize(&mut world, width);
+        let step = step_of(&world, "mid");
+        assert_eq!(
+            step_of(&world, "start"),
+            step,
+            "one step for the bar at {width}"
+        );
+        let cut = rect(&world, "titlebar.profile.slot").unwrap()[2] < whole;
+        let drawn = |key: &str| rect(&world, key).is_some();
+        assert_eq!(
+            (
+                cut,
+                drawn("mid.extra"),
+                drawn("mid.critical"),
+                drawn("mid.runs")
+            ),
+            (step >= 40, step < 40, step < 20, step < 30),
+            "at step {step}, {width} wide"
+        );
+        let steps = if narrowing {
+            &mut taken
+        } else {
+            &mut given_back
+        };
+        if steps.last() != Some(&step) {
+            steps.push(step);
+        }
+    }
+    assert!(taken.is_sorted(), "the lowest first: {taken:?}");
+    assert!(taken.len() >= 6, "each in its turn: {taken:?}");
+    given_back.reverse();
+    assert_eq!(given_back, taken, "the last one taken comes back first");
+}
+
+#[test]
+fn a_part_of_attns_that_goes_leaves_no_gap_in_a_modules_row() {
+    let mut world = listed();
+    let gap = |world: &World, a: &str, b: &str| {
+        let (a, b) = (rect(world, a).unwrap(), rect(world, b).unwrap());
+        b[0] - (a[0] + a[2])
+    };
+    let before = gap(&world, "mid.pill", "mid.critical");
+    narrowed_to(&mut world, 20);
+    assert!((gap(&world, "mid.pill", "mid.runs") - before).abs() < 1.0);
+    narrowed_to(&mut world, 30);
+    assert!((gap(&world, "mid.pill", "mid.wide") - before).abs() < 1.0);
+}
+
+#[test]
+fn a_step_stays_until_the_bar_is_as_wide_as_it_needed_or_what_the_screens_hold_changes() {
+    let mut world = listed();
+    let width = narrowed_to(&mut world, 30);
+    let step = step_of(&world, "mid");
+
+    world.gesture(|app| app.move_to((width as f32 / 2.0, 20.0)));
+    set(&mut world, &[("bar.wide", "20")]);
+    assert_eq!(
+        step_of(&world, "mid"),
+        step,
+        "no screen said it needs less room"
+    );
+
+    let less = [("bar.wide", "20"), ("bar.holds", "less")];
+    set(&mut world, &less);
+    let fewer = step_of(&world, "mid");
+    assert!(fewer < step, "the screen holds less, at step {fewer}");
+
+    set(&mut world, &[less[0], less[1], ("bar.end", "400")]);
+    assert!(
+        step_of(&world, "mid") > fewer,
+        "a screen with no steps grew"
+    );
+    set(&mut world, &less);
+    assert_eq!(step_of(&world, "mid"), fewer, "and shrank");
+}
+
+#[test]
+fn a_bar_rests_when_a_screen_that_lists_no_step_draws_less_from_one_of_attns_on() {
+    let mut world = listed_with(STEPLESS_START);
+    let mut gave_way = 0;
+    for width in (ENDS_FIT..=WIDE).rev().step_by(40) {
+        world.resize_one_frame((width as f32, HEIGHT));
+        let steps: Vec<u32> = (0..6)
+            .map(|_| {
+                world.next_frame();
+                step_of(&world, "start")
+            })
+            .collect();
+        let step = steps[5];
+        assert_eq!(steps[3..], [step; 3], "at {width}: {steps:?}");
+        world.settle();
+        assert!(
+            world.runtime_rests_for(std::time::Duration::from_secs(1)),
+            "at {width}"
+        );
+        let wide = if step >= 10 { 10.0 } else { 90.0 };
+        assert_eq!(rect(&world, "start.wide").unwrap()[2], wide, "at {width}");
+        gave_way += usize::from(step >= 10);
+    }
+    assert!(gave_way > 0, "the bar gives way at some width");
+}
+
+#[test]
+fn a_screen_elsewhere_gets_0_and_its_module_shows_why() {
+    let mut world = listed();
+    world.gesture(|app| app.key(chord(Action::SessionToggleSidebar)));
+    resize(&mut world, 800);
+    assert_eq!(step_of(&world, "list"), 0);
+    let warned: BTreeSet<String> = (world.daemon.sent_of("module_screen_report").iter())
+        .filter(|report| report["warnings"].to_string().contains("attn.giveWay"))
+        .map(|report| report["screen"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(
+        warned,
+        BTreeSet::from(["list".to_owned()]),
+        "the home hears why"
+    );
+}

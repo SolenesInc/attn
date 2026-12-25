@@ -24,22 +24,18 @@ pub struct WaitingPill<'a> {
     pub words: bool,
 }
 
-/// A part of the pill that gives way before the rest of it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PillPart {
-    /// All after the count: the names and the caret.
-    Trail,
-    Caret,
-}
-
 impl WaitingPill<'_> {
-    /// The pill, with each part that gives way as `part` returns it.
-    pub fn build<S: 'static>(
-        self,
-        press: impl Fn(&mut S, &mut Tx) + 'static,
-        part: impl Fn(PillPart, El) -> El,
-        t: &Tokens,
-    ) -> El {
+    /// The key of all after the count in the pill keyed `key`: the names and the caret.
+    pub fn trail_key(key: &str) -> String {
+        format!("{key}.trail")
+    }
+
+    /// The key of the caret in the trail of the pill keyed `key`.
+    pub fn caret_key(key: &str) -> String {
+        format!("{key}.caret")
+    }
+
+    pub fn build<S: 'static>(self, press: impl Fn(&mut S, &mut Tx) + 'static, t: &Tokens) -> El {
         let count = owed_words(self.waiting, self.unreachable).unwrap_or_else(|| NOTHING.into());
         let names = match self.more {
             0 => self.names.join(" › "),
@@ -57,6 +53,7 @@ impl WaitingPill<'_> {
             t.text_dimmed
         };
         let after = Inline::joined()
+            .key(Self::trail_key(&self.key))
             .shrink()
             .children(trail.map(|trail| {
                 words(trail, Type::Small, t.text_secondary)
@@ -65,8 +62,8 @@ impl WaitingPill<'_> {
                     .shrink()
             }))
             .children(self.words.then(|| {
-                let caret = system::glyph(crate::glyph::CARET_DOWN, IconSize::Small, t.text_dimmed);
-                part(PillPart::Caret, caret)
+                system::glyph(crate::glyph::CARET_DOWN, IconSize::Small, t.text_dimmed)
+                    .key(Self::caret_key(&self.key))
             }));
         let shown = match self.words {
             true => count,
@@ -77,7 +74,7 @@ impl WaitingPill<'_> {
                 .size(Size::Compact)
                 .leading(dot(ink, DotShape::Filled, DotSize::Regular))
                 .whole()
-                .trailing(part(PillPart::Trail, after))
+                .trailing(after)
                 .on_press(press)
                 .build(t),
         )

@@ -725,12 +725,27 @@ const WORK_AREA_FLOOR: f32 = 125.0;
 
 fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
     crate::sidebar::crowding::settle(state, cx);
-    let connected = connection::shows_desktops(&state.facts.connection);
     let controls = cx.chrome_insets();
     let gap = TITLE_BAR_GAP_PAST_CONTROLS / crate::settings::text_scale(&state.facts.settings);
     let past_controls = |taken: f32| (taken > 0.0).then_some(taken + gap);
-    let leading = past_controls(controls.leading);
-    let trailing = past_controls(controls.trailing);
+    let edges = [controls.leading, controls.trailing].map(past_controls);
+    let trailing = edges[1].unwrap_or(attn_ui::blocks::WindowBar::inset());
+    loop {
+        let (bar, middle) = title_bar_now(state, edges, t);
+        if !crate::sidebar::crowding::built(state, cx, middle, trailing) {
+            return bar;
+        }
+    }
+}
+
+/// The title bar with what it gives up now, between the `leading` and `trailing` edges that the
+/// window's own controls leave it.
+fn title_bar_now(
+    state: &State,
+    [leading, trailing]: [Option<f32>; 2],
+    t: &Tokens,
+) -> (El, crate::sidebar::crowding::Middle) {
+    let connected = connection::shows_desktops(&state.facts.connection);
     let start = leading.unwrap_or(attn_ui::blocks::WindowBar::inset());
     let beside_sidebar =
         !state.window.sidebar_hidden && !crate::desktop::shows_an_agent_alone(state);
@@ -747,13 +762,13 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
                 .into_iter()
                 .flatten(),
         );
-    let (middle, given_up) = if connected {
+    let (middle, own_middle) = if connected {
         match crate::module::title_middle(state, t) {
-            Some(middle) => (middle, crate::sidebar::crowding::GivenUp::Nothing),
+            Some(middle) => (middle, crate::sidebar::crowding::Middle::default()),
             None => crate::sidebar::title_middle(state, crate::desktop::shelf_slot(state, t), t),
         }
     } else {
-        (row(), crate::sidebar::crowding::GivenUp::Nothing)
+        (row(), crate::sidebar::crowding::Middle::default())
     };
     let middle = row()
         .key(crate::sidebar::crowding::MIDDLE)
@@ -761,10 +776,10 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
         .min_w(0.0)
         .h_full()
         .items_center()
-        .child(middle);
-    let short_profile = given_up >= crate::sidebar::crowding::GivenUp::ProfileName;
+        .child(middle)
+        .child(crate::sidebar::crowding::settling(state));
     let right = attn_ui::blocks::Inline::joined()
-        .key("titlebar.right")
+        .key(crate::sidebar::crowding::RIGHT)
         .children(
             connected
                 .then(|| crate::title_bar::title_panels(state, t))
@@ -773,7 +788,7 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
         )
         .children(connected.then(|| attn_ui::blocks::WindowBar::rule(t)))
         .children(instance_marker(state, t))
-        .children(connected.then(|| crate::profile_switcher::pill(state, short_profile, t)));
+        .children(connected.then(|| crate::profile_switcher::pill(state, t)));
     let parts = [left, middle, right];
     let covered = connected && crate::visibility::title_bar_covered(state);
     let bar = if crate::desktop::shows_islands(state) {
@@ -781,7 +796,8 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
     } else {
         attn_ui::blocks::WindowBar::across(leading, trailing, t)
     };
-    bar.key(crate::sidebar::crowding::BAR)
+    let bar = bar
+        .key(crate::sidebar::crowding::BAR)
         .role("banner")
         .label("Title bar")
         .window_drag()
@@ -798,7 +814,8 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
             } else {
                 part
             }
-        }))
+        }));
+    (bar, own_middle)
 }
 
 const COVERED_OPACITY: f32 = 0.45;

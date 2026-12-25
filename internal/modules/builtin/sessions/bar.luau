@@ -10,6 +10,8 @@ local desktops = require("./desktops")
 local NAMED = 3
 -- attn's own: BADGE_OVERHANG in desktop_chip.rs
 local BADGE_ROOM = 6
+-- attn's own: RUNS and DESKTOPS in give_way.rs
+local GATHERS, NO_DESKTOPS = 30, 50
 local said: string? = nil
 
 local function run(command: string, args: any?)
@@ -74,8 +76,19 @@ end
 return {
 	render = function()
 		local read = from_attn.read
+		local slotted, extras = desktop_list:items("slotted"), desktop_list:items("extras")
+		local slots, others = {}, 0
+		for i, d in slotted do
+			slots[i] = d.slot
+			others += if d.current then 0 else 1
+		end
+		local steps: { any } = { { at = NO_DESKTOPS, hides = { "sessions-bar.desktops" } } }
+		if others > 0 and others + #extras > 1 then
+			table.insert(steps, GATHERS)
+		end
+		local step = attn.giveWay({ holds = { slots, #extras, others, said or "" }, at = steps })
 		local chips = desktops.chips({
-			at = "sessions-bar.desktop", bar = true, slotted = desktop_list:items("slotted"), extras = desktop_list:items("extras"), run = run,
+			at = "sessions-bar.desktop", bar = true, slotted = slotted, extras = extras, crowded = step >= GATHERS, run = run,
 			waiting = function(id: string)
 				return turns_on:count(id)
 			end,
@@ -87,12 +100,16 @@ return {
 				key = "sessions-bar.critical", count = read.value("notifications", "critical"),
 				title = read.value("notifications", "critical_title"),
 			}),
+			ui.spacer(),
 			runs_chip(),
-			ui.row({ key = "sessions-bar.desktops", gap = 4, align = "center", role = "group", label = "Desktops" }, chips),
 		}
+		if step < NO_DESKTOPS then
+			table.insert(parts, ui.row({ key = "sessions-bar.desktops", gap = 4, align = "center", role = "group", label = "Desktops" }, chips))
+		end
 		if said then
 			table.insert(parts, ui.words(said, { key = "sessions-bar.said", type = "small", color = "text-2" }))
 		end
+		table.insert(parts, none())
 		return ui.row({ key = "sessions-bar", grow = 1, gap = 4, align = "center", role = "group", label = "Queue bar" }, parts)
 	end,
 }

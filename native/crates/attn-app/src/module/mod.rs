@@ -118,6 +118,8 @@ impl Screen {
                     dark: t.dark,
                     subject,
                     reaches_out: self.place == TITLE_BAR_PLACE,
+                    bar_step: (self.place == TITLE_BAR_PLACE)
+                        .then(|| crate::sidebar::crowding::step(state)),
                 };
                 scripts.draw_screen(
                     state,
@@ -227,7 +229,7 @@ pub(crate) fn title_bar(state: &State, at: At, t: &Tokens) -> Vec<El> {
                 At::Start | At::End => cut_past_badge(drawn.w_fit().grow(0.0)),
             };
             let row = rune::row()
-                .key(format!("module.title-bar.{}", screen.named()))
+                .key(title_bar_slot(&screen))
                 .h_full()
                 .items_center()
                 .child(drawn);
@@ -235,6 +237,35 @@ pub(crate) fn title_bar(state: &State, at: At, t: &Tokens) -> Vec<El> {
                 At::Middle => row.grow(1.0).min_w(0.0),
                 At::Start | At::End => row,
             }
+        })
+        .collect()
+}
+
+fn title_bar_slot(screen: &Screen) -> String {
+    format!("module.title-bar.{}", screen.named())
+}
+
+/// A module's screen in the title bar, as it was last drawn.
+pub(crate) struct TitleBarDrawing {
+    pub(crate) key: String,
+    pub(crate) in_middle: bool,
+    pub(crate) gives_way: attn_tile::give_way::GivesWay,
+}
+
+pub(crate) fn title_bar_drawings(state: &State) -> Vec<TitleBarDrawing> {
+    if !crate::connection::shows_desktops(&state.facts.connection) {
+        return Vec::new();
+    }
+    ([At::Start, At::Middle, At::End].into_iter())
+        .flat_map(|at| {
+            title_bar_screens(state, at)
+                .into_iter()
+                .zip(std::iter::repeat(at))
+        })
+        .map(|(screen, at)| TitleBarDrawing {
+            key: title_bar_slot(&screen),
+            in_middle: at == At::Middle,
+            gives_way: state.scripts.gives_way(&title_bar_key(&screen)),
         })
         .collect()
 }

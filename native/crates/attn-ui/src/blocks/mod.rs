@@ -86,7 +86,7 @@ pub use agent_row::{
 pub use arming::{Armed, Arming};
 pub use banner::{Banner, BannerTone};
 pub use bar::Bar;
-pub use bar_parts::{CriticalNotice, PillPart, RunsChip, WaitingPill, owed_words};
+pub use bar_parts::{CriticalNotice, RunsChip, WaitingPill, owed_words};
 pub use block::Block;
 pub use board::{Board, BoardCard};
 pub use bot_row::BotRow;

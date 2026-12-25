@@ -54,6 +54,7 @@ pub struct ScriptOptions {
     pub(crate) weights: [f32; 4],
     /// What leads each key the script gives a node ([`ScriptOptions::key_prefix`]).
     pub(crate) key_prefix: Rc<str>,
+    pub(crate) rows: crate::Rows,
 }
 
 impl Default for ScriptOptions {
@@ -74,6 +75,7 @@ impl Default for ScriptOptions {
             text: TextStyle::new(13.0, 400.0),
             weights: [400.0, 500.0, 600.0, 700.0],
             key_prefix: Rc::from(""),
+            rows: crate::Rows::default(),
         }
     }
 }

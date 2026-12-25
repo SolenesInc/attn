@@ -2,6 +2,7 @@ use attn_protocol::{
     Profile, ProfileActionResultMessage, ProfileCreateMessage, ProfileDeleteMessage,
     ProfileRenameMessage, ProfileSelectMessage,
 };
+use attn_tile::give_way::{self, Frees, GivesWay};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Field, Menu, Notice, Prose};
 use attn_ui::system::{
@@ -429,7 +430,7 @@ fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-pub(crate) fn pill(state: &State, short: bool, t: &Tokens) -> El {
+pub(crate) fn pill(state: &State, t: &Tokens) -> El {
     let facts = &state.facts;
     let name = name_of(state, &facts.profiles.selected).unwrap_or_else(|| "Profile".into());
     let keys = state
@@ -456,17 +457,27 @@ pub(crate) fn pill(state: &State, short: bool, t: &Tokens) -> El {
         .role("button")
         .description(help.clone())
         .help(help)
-        .max_w(if short {
-            crate::sidebar::crowding::PROFILE_SHORT_W
-        } else {
-            PILL_MAX_W
-        });
-    crate::sidebar::crowding::part(
-        state,
-        crate::shell::title_bar_slot(PILL_SLOT, pill),
-        crate::sidebar::crowding::Part::Profile,
-    )
+        .max_w(
+            if crate::sidebar::crowding::step(state) < give_way::PROFILE_NAME {
+                PILL_MAX_W
+            } else {
+                PILL_SHORT_W
+            },
+        );
+    crate::shell::title_bar_slot(PILL_SLOT, pill)
 }
+
+/// How the pill gives way in the title bar.
+pub(crate) fn gives_way() -> GivesWay {
+    let mut way = GivesWay::default();
+    let name = Frees::Past(PILL_SLOT.to_owned(), PILL_SHORT_W);
+    way.step(give_way::PROFILE_NAME, name);
+    way
+}
+
+/// The pill's widest while the title bar is crowded: its caret and the room around it, with the
+/// name's first few letters.
+const PILL_SHORT_W: f32 = 64.0;
 
 /// The pill's widest: a profile's name truncates past it, leaving the title bar its room.
 const PILL_MAX_W: f32 = 140.0;

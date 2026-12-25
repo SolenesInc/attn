@@ -8,13 +8,14 @@ use std::time::Duration;
 use attn_ui::blocks::{Notice, Reader};
 use attn_ui::system::{Button, Look};
 use rune::{El, Tx, Waker, col};
-use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
+use rune_luau::{Data, LogLevel, Row, Script, ScriptOptions, Sources, mlua};
 
 use crate::asks::{self, AsksOf};
 use crate::cards::{CardShown, PartAt, Parts, PartsOf};
 use crate::doors::{self, Done, Doors, Failure, Popover, SharedDoors};
 use crate::fences::{self, Account};
 use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
+use crate::give_way::GivesWay;
 use crate::kinds;
 use crate::local::{Kept, Saved};
 use crate::nodes::{self, Dragged};
@@ -32,6 +33,8 @@ pub struct Given {
     /// Whether what stands at the screen's edge, such as a focus ring or the count on a chip's
     /// corner, may draw past it. The host leaves room for it.
     pub reaches_out: bool,
+    /// The step the title bar draws at, for a screen in it.
+    pub bar_step: Option<u32>,
 }
 
 /// A change in a tile's script: it started, failed, was stopped, logged a warning or runs again, or
@@ -613,6 +616,14 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .is_some_and(|tile| tile.running() && tile.doors.borrow().returned_nil)
     }
 
+    /// How the title-bar screen drawn at `key` gives way, as it was last drawn.
+    pub fn gives_way(&self, key: &K) -> GivesWay {
+        (self.tiles.borrow().get(key))
+            .filter(|tile| tile.running())
+            .map(|tile| tile.doors.borrow().gives_way.clone())
+            .unwrap_or_default()
+    }
+
     /// Names the tiles drawn for an agent alone, which never take the keyboard.
     pub fn draw_unseen(&mut self, unseen: HashSet<K>) {
         for (key, tile) in self.tiles.borrow().iter() {
@@ -685,7 +696,10 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         given: Given,
     ) -> El {
         let clips = !given.reaches_out;
+        let bar_step = given.bar_step;
         let tile = self.tile(key, name, source, given);
+        let step_moved =
+            std::mem::replace(&mut tile.doors.borrow_mut().bar_step, bar_step) != bar_step;
         tile.screen.give_pictures(pictures);
         let dark = tile.doors.borrow().dark;
         let look_at = tile.screen.look_at();
@@ -704,7 +718,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             }
             Life::Running => {
                 let typed = self.fields.of(&tile.name.borrow());
-                surface::<S, K>(&tile, typed, dark, asks)
+                surface::<S, K>(&tile, typed, dark, asks, step_moved)
             }
         };
         let started_animating = !was_animating && tile.doors.borrow().animate;
@@ -1661,6 +1675,7 @@ pub(crate) fn options<S: 'static>(
         .memory_limit(fences::MEMORY)
         .palette(doors.borrow().inks.palette())
         .key_prefix(&lead)
+        .rows(doors.borrow().rows.clone())
         .setup(move |host| {
             let at_press = doors::bind(host, bound.clone(), binds.clone())?;
             screen::bind(host, &binds, bound.clone(), at_press)
@@ -1737,6 +1752,7 @@ fn surface<S: 'static, K>(
     typed: BTreeMap<String, crate::fields::Field>,
     dark: bool,
     asks: asks::Given<S>,
+    step_moved: bool,
 ) -> El {
     let script = tile.script.borrow().clone();
     let asks_read = tile.screen.asks().reads(RENDER, asks);
@@ -1753,6 +1769,7 @@ fn surface<S: 'static, K>(
         tile.screen.lets_files_out(),
         &typed,
         asks_read,
+        tile.doors.borrow().bar_step,
     )
         .hash(&mut h);
     let mut hash = h.finish();
@@ -1760,7 +1777,7 @@ fn surface<S: 'static, K>(
         .find(|(_, field)| field.edit.focused)
         .map(|(key, _)| key.clone());
     let focus_moved = tile.focused_in_drawing.replace(focused.clone()) != focused;
-    let waits = !tile.account.borrow().turn && !asks_moved && !focus_moved;
+    let waits = !tile.account.borrow().turn && !asks_moved && !focus_moved && !step_moved;
     if tile.drawn.get() != 0 && tile.drawn.get() != hash && waits {
         hash = tile.drawn.get();
         tile.owes_draw.set(true);
@@ -1771,7 +1788,8 @@ fn surface<S: 'static, K>(
         let outside = tile.doors.borrow_mut().error.take();
         let hits = tile.doors.borrow().fence_hits.len();
         tile.doors.borrow_mut().fields = typed;
-        if tile.screen.asks().names_at(RENDER) || tile.screen.render_drew_parts() {
+        let in_bar = tile.doors.borrow().bar_step.is_some();
+        if in_bar || tile.screen.asks().names_at(RENDER) || tile.screen.render_drew_parts() {
             forget_memos(&script);
         }
         let cpu_ms = Cell::new(0.0);
@@ -1799,6 +1817,11 @@ fn surface<S: 'static, K>(
                     field.at = Rc::from(id.as_str());
                 }
             }
+            let rows = doors.rows.borrow_mut().take().unwrap_or_default();
+            let of_root = |row: &&Row| Some(&row.key) == root.as_ref();
+            doors.gives_way.ends =
+                (rows.iter().rfind(of_root)).map_or(vec![id.clone()], |row| row.parts.clone());
+            doors.gives_way.rows = rows;
             doors.root = root;
         }
         let el = el.key(id);
@@ -1835,6 +1858,8 @@ pub(crate) fn render<S: 'static>(
         doors.name_cards_were = std::mem::take(&mut doors.name_cards);
         doors.drawing = true;
         doors.returned_nil = false;
+        doors.gives_way = GivesWay::default();
+        *doors.rows.borrow_mut() = doors.bar_step.map(|_| Vec::new());
     }
     screen.rendering();
     let drawn = entered(doors, || script.render_uncached::<S>("render", dark));
