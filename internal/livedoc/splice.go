@@ -25,6 +25,14 @@ func Transform(a, b Op) Op {
 	return a
 }
 
+// TransformBoth moves two operations on one text past each other: a then bAfterA ends in the same text as b then aAfterB.
+func TransformBoth(a, b Op) (aAfterB, bAfterA Op) {
+	if len(a.Splices) > 0 && len(b.Splices) > 0 {
+		a.Splices, b.Splices = transform(deletesAndInserts(a.Splices), deletesAndInserts(b.Splices), a.Client < b.Client)
+	}
+	return a, b
+}
+
 func deletesAndInserts(splices []Splice) []Splice {
 	var out []Splice
 	for _, s := range splices {

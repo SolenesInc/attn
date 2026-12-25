@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -374,6 +375,128 @@ func TestAnOutsideWriteLandingBeforeAPendingWriteOutIsKept(t *testing.T) {
 	liveAwaitWrittenOut(t, app, root, "race.md")
 	if got, want := liveFile(t, root, "race.md"), "Dear reader, The slow brown fox jumps.\n"; got != want || editor.confirmed.Text != want {
 		t.Fatalf("the file holds %q and the document %q, want both changes: %q", got, editor.confirmed.Text, want)
+	}
+}
+
+// Every text of the schedules is one word, which a diff never cuts, and attn's writes fail in the rounds that refuse them.
+func TestEachTextOfTheUserAndTwoOutsideWritersIsInTheFileOnce(t *testing.T) {
+	type round struct {
+		outside string
+		refused bool
+	}
+	rounds := []round{{}, {"a", false}, {"a", true}, {"b", false}, {"b", true}, {"ab", false}, {"ab", true}}
+	w, root := liveWorld(t)
+	app := w.App()
+	for i, first := range rounds {
+		for j, second := range rounds {
+			random := rand.New(rand.NewPCG(uint64(i), uint64(j)))
+			withLine := func(text, line string) (string, int) {
+				lines := strings.SplitAfter(text, "\n")
+				at := len(strings.Join(lines[:random.IntN(len(lines))], ""))
+				return text[:at] + line + text[at:], at
+			}
+			dir := fmt.Sprintf("schedule-%d-%d", i, j)
+			path := filepath.Join(root, dir, "note.md")
+			fsWriteFile(t, path, []byte("one\ntwo\nthree\n"))
+			editor := liveOpen(t, app, dir+"/note.md")
+			texts := []string{"one", "two", "three"}
+			for n, r := range []round{first, second, {}} {
+				typed := fmt.Sprintf("user%d", n)
+				texts = append(texts, typed)
+				_, at := withLine(editor.confirmed.Text, typed)
+				editor.send(typed, insertAt(at, typed+"\n"))
+				editor.confirm(typed)
+				for _, writer := range r.outside {
+					text := fmt.Sprintf("%c%d", writer, n)
+					texts = append(texts, text)
+					written, _ := withLine(liveFile(t, root, dir+"/note.md"), text+"\n")
+					fsWriteFile(t, path, []byte(written))
+				}
+				mode := os.FileMode(0o755)
+				if r.refused {
+					mode = 0o555
+				}
+				if err := os.Chmod(filepath.Dir(path), mode); err != nil {
+					t.Fatal(err)
+				}
+				w.awaitTimer(daemon.LiveDocWriteOutTimer)
+				w.clock.Fire(daemon.LiveDocWriteOutTimer)
+				if r.outside != "" {
+					editor.next()
+				}
+				if !r.refused {
+					liveAwaitWrittenOut(t, app, root, dir+"/note.md")
+					continue
+				}
+				w.awaitTimer(daemon.LiveDocWriteOutTimer)
+				if random.IntN(2) == 0 {
+					editor.close()
+					editor = liveOpen(t, app, dir+"/note.md")
+				}
+			}
+			file := liveFile(t, root, dir+"/note.md")
+			for _, text := range texts {
+				if n := strings.Count(file, text); n != 1 {
+					t.Errorf("after %+v and %+v the file holds %q %d times, want once: %q", first, second, text, n, file)
+				}
+			}
+			if got, want := len(strings.Join(strings.Fields(file), "")), len(strings.Join(texts, "")); got != want {
+				t.Errorf("after %+v and %+v the file holds more than %q: %q", first, second, texts, file)
+			}
+			if file != editor.confirmed.Text {
+				t.Errorf("after %+v and %+v the file holds %q and the document %q", first, second, file, editor.confirmed.Text)
+			}
+		}
+	}
+}
+
+func TestANoteReopenedBeforeItsFileHoldsAnOutsideWriteKeepsEachTextOnce(t *testing.T) {
+	w, root := liveWorld(t)
+	app := w.App()
+	long := strings.Repeat("long", 10)
+	notes := []struct{ name, typed, outside string }{
+		{"long-typing.md", "typed" + long, "outside"},
+		{"long-outside.md", "typed", "outside" + long},
+	}
+	for _, note := range notes {
+		fsWriteFile(t, filepath.Join(root, note.name), []byte("one\ntwo\nthree\n"))
+		editor := liveOpen(t, app, note.name)
+		editor.send("typed", insertAt(0, note.typed+"\n"))
+		editor.confirm("typed")
+		w.awaitTimer(daemon.LiveDocWriteOutTimer)
+	}
+	if err := os.Chmod(root, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	add := func(name, text string) {
+		fsWriteFile(t, filepath.Join(root, name), []byte(liveFile(t, root, name)+text+"\n"))
+	}
+	for _, note := range notes {
+		add(note.name, note.outside)
+	}
+	w.clock.Fire(daemon.LiveDocWriteOutTimer)
+	for range notes {
+		testworld.Await(app, protocol.EventLiveDocOps, func(m protocol.LiveDocOpsMessage) bool {
+			return len(m.Entries) == 1 && m.Entries[0].Edit != nil
+		})
+	}
+	for _, note := range notes {
+		add(note.name, "later")
+	}
+	w.restart()
+	if err := os.Chmod(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	app = w.App()
+	for _, note := range notes {
+		want := note.typed + "\none\ntwo\nthree\n" + note.outside + "\nlater\n"
+		if got := liveOpen(t, app, note.name).confirmed.Text; got != want {
+			t.Errorf("%s reopened with %q, want each text once: %q", note.name, got, want)
+		}
+		if got := liveFile(t, root, note.name); got != want {
+			t.Errorf("the file of %s holds %q, want each text once: %q", note.name, got, want)
+		}
 	}
 }
 

@@ -67,7 +67,9 @@ type liveDoc struct {
 	writtenRev    int
 	textRev       int
 	fileRev       int
-	fileText      string
+	fileText      string       // what the file held when attn last wrote it or took in an outside write
+	unwritten     []livedoc.Op // turns fileText into doc.Text
+	rowText       string       // the text that the stored row holds
 	history       []liveDocEntry
 	floors        map[string]int
 	publishing    map[string]bool
@@ -113,6 +115,19 @@ type liveDocReconcile struct {
 	Report   *livedoc.Author `json:"report,omitempty"`
 	Awaiting string          `json:"awaiting,omitempty"`
 	Absorbed string          `json:"absorbed,omitempty"`
+	// Outside turns the row's text into the text whose hash is Absorbed.
+	Outside []livedoc.Splice `json:"outside,omitempty"`
+}
+
+func (r liveDocReconcile) absorbedText(rowText, content string) (string, bool) {
+	if notebook.Hash([]byte(content)) == r.Absorbed {
+		return content, true
+	}
+	doc := livedoc.NewDocument(rowText)
+	if r.Absorbed == "" || doc.Apply(livedoc.Op{Splices: r.Outside}, livedoc.ByUser()) != nil {
+		return "", false
+	}
+	return doc.Text, notebook.Hash([]byte(doc.Text)) == r.Absorbed
 }
 
 func (e liveDocEntry) applyTo(doc *livedoc.Document) ([]livedoc.Splice, error) {
@@ -372,9 +387,17 @@ func (ld *liveDoc) load() error {
 	}
 	ld.doc, ld.reconciling, ld.rev, ld.writtenRev, ld.textRev, ld.history = doc, reconciling, rev, row.WrittenRev, lastTextRev, history
 	ld.d.liveDocs.setCollab(ld.backing, ld.doc.Collab)
-	ld.fileText, ld.fileRev = rowText, ld.writtenRev
-	if exists && ld.rev > ld.writtenRev && changeSize(ld.doc.Text, content) < changeSize(rowText, content) {
-		ld.fileText, ld.fileRev = ld.doc.Text, ld.rev
+	ld.rowText, ld.fileText, ld.fileRev = rowText, rowText, ld.writtenRev
+	for _, e := range history {
+		if e.Op != nil {
+			ld.unwritten = append(ld.unwritten, *e.Op)
+		}
+	}
+	if absorbed, ok := ld.reconciling.absorbedText(rowText, content); ok {
+		ld.fileText, ld.unwritten = absorbed, []livedoc.Op{{Client: liveDocDaemonClient, Splices: livedoc.Diff(absorbed, ld.doc.Text)}}
+	}
+	if exists && ld.rev > ld.writtenRev && changeSize(ld.doc.Text, content) < changeSize(ld.fileText, content) {
+		ld.fileText, ld.fileRev, ld.unwritten = ld.doc.Text, ld.rev, nil
 	}
 	ld.failWaiting("attn restarted before the model answered")
 	if ld.textRev > ld.fileRev || exists && content != ld.fileText {
@@ -388,7 +411,11 @@ func (ld *liveDoc) storeWritten() error {
 	if err != nil {
 		return err
 	}
-	return ld.d.store.WriteLiveDoc(ld.backing.Key(), ld.rev, written, ld.reconcileJSON())
+	if err := ld.d.store.WriteLiveDoc(ld.backing.Key(), ld.rev, written, ld.reconcileJSON()); err != nil {
+		return err
+	}
+	ld.rowText = ld.doc.Text
+	return nil
 }
 
 func (ld *liveDoc) reconcileJSON() json.RawMessage {
@@ -430,6 +457,9 @@ func (ld *liveDoc) sequence(e liveDocEntry, client string) error {
 		ld.textRev = e.Rev
 	}
 	ld.history = append(ld.history, e)
+	if e.Op != nil {
+		ld.unwritten = append(ld.unwritten, *e.Op)
+	}
 	entries := []protocol.LiveDocEntry{recoded[protocol.LiveDocEntry](e)}
 	for clientID, conn := range ld.memberConns() {
 		ld.d.sendToClient(conn, protocol.LiveDocOpsMessage{Event: protocol.EventLiveDocOps, Doc: ld.id, Client: clientID, Entries: entries})
@@ -714,7 +744,7 @@ func (ld *liveDoc) writeOut() (wrote, knownExists, exists bool) {
 		}
 		knownExists, exists = true, present
 		text := ld.doc.Text
-		if present && content != text && content != ld.fileText && notebook.Hash([]byte(content)) != ld.reconciling.Absorbed {
+		if present && content != text && content != ld.fileText {
 			if err := ld.reconcile(content); err != nil {
 				ld.d.logf("live document %s: reconcile an outside write: %v", key, err)
 				return "", false
@@ -748,7 +778,8 @@ func (ld *liveDoc) writeOut() (wrote, knownExists, exists bool) {
 		crashpoint.At(crashAfterLiveDocWritten)
 	}
 	if holds {
-		ld.fileText, ld.fileRev, ld.reconciling.Absorbed = ld.doc.Text, ld.rev, ""
+		ld.fileText, ld.fileRev, ld.unwritten = ld.doc.Text, ld.rev, nil
+		ld.reconciling.Absorbed, ld.reconciling.Outside = "", nil
 		ld.trimHistory()
 		if err := ld.storeWritten(); err != nil {
 			ld.d.logf("live document %s: store its row: %v", key, err)
@@ -761,8 +792,11 @@ func (ld *liveDoc) writeOut() (wrote, knownExists, exists bool) {
 }
 
 func (ld *liveDoc) reconcile(content string) error {
-	op := livedoc.Op{ID: uuid.NewString(), Base: ld.fileRev, Client: liveDocDaemonClient, Splices: livedoc.Diff(ld.fileText, content)}
-	op = ld.transformed(op)
+	op := livedoc.Op{ID: uuid.NewString(), Base: ld.rev, Client: liveDocDaemonClient, Splices: livedoc.Diff(ld.fileText, content)}
+	unwritten := make([]livedoc.Op, len(ld.unwritten))
+	for i, ours := range ld.unwritten {
+		op, unwritten[i] = livedoc.TransformBoth(op, ours)
+	}
 	author := livedoc.Author{Kind: livedoc.AuthorUnknown}
 	edit := livedoc.Edit{ID: uuid.NewString(), Activity: "File write", At: stepclock.Process().Wall()}
 	before := ld.reconciling
@@ -772,11 +806,13 @@ func (ld *liveDoc) reconcile(content string) error {
 		ld.reconciling.Awaiting = edit.ID
 	}
 	ld.reconciling.Absorbed = notebook.Hash([]byte(content))
+	ld.reconciling.Outside = livedoc.Diff(ld.rowText, content)
 	edit.Author = author
 	if err := ld.sequence(liveDocEntry{Kind: liveDocSplices, Op: &op, Edit: &edit}, liveDocDaemonClient); err != nil {
 		ld.reconciling = before
 		return err
 	}
+	ld.fileText, ld.unwritten = content, unwritten
 	return nil
 }
 
