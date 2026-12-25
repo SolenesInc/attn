@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -226,6 +227,9 @@ func (d *Daemon) deliverDesktopTileContent() {
 	for document := range delivery.documents {
 		if !shown[document] {
 			delete(delivery.documents, document)
+			for _, tiles := range delivery.delivered {
+				maps.DeleteFunc(tiles, func(_ desktopTileKey, was deliveredTileFile) bool { return was.document == document })
+			}
 			delivery.signalHostLocked(document.host)
 		}
 	}

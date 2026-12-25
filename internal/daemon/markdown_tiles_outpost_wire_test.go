@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -115,6 +116,7 @@ type editableOutpostFile struct {
 	mu      sync.Mutex
 	content string
 	version int
+	reading func(path string)
 }
 
 func (f *editableOutpostFile) edit(content string) {
@@ -124,13 +126,17 @@ func (f *editableOutpostFile) edit(content string) {
 }
 
 func (f *editableOutpostFile) answer(_ *bridge.Conn, incoming bridge.NewChannel) {
-	bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
+	go bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
 		var call struct {
 			Cmd       string   `json:"cmd"`
+			Path      string   `json:"path"`
 			Documents []string `json:"documents"`
 		}
 		if err := json.Unmarshal(raw, &call); err != nil {
 			return nil, err
+		}
+		if f.reading != nil && call.Cmd == protocol.CmdTileDocumentRead {
+			f.reading(call.Path)
 		}
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -185,6 +191,51 @@ func TestAnOutpostTileSaysWhenItsOutpostIsUnreachableAndRecoversWithTheCurrentFi
 		if back.Content != "# after the outage\n" {
 			t.Fatalf("after the outpost came back the tile shows %q, want the file's current content", back.Content)
 		}
+	})
+}
+
+func TestAnEditorTileBackOnAnOutpostsFileBeforeAnotherLoadedShowsTheFileAsItIsNow(t *testing.T) {
+	inWorld(t, func(t *testing.T, w *world) {
+		slowAsked, slowAnswers := make(chan struct{}), make(chan struct{})
+		file := &editableOutpostFile{content: "# before\n", version: 1, reading: func(path string) {
+			if path == "/far/slow.md" {
+				close(slowAsked)
+				<-slowAnswers
+			}
+		}}
+		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: file.answer})
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
+		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
+		}).Outposts[0].ID
+		showing := func(name string) string {
+			return fmt.Sprintf(`{"host":%q,"root":"/far","path":%q}`, host, name)
+		}
+		dockTile(t, app, currentDesktop(t, w), "tile-editor", "notebook", showing("notes.md"))
+		awaitTileContent(app, "tile-editor", "/far/notes.md")
+
+		show := func(name string) {
+			t.Helper()
+			if shown := desktopAction(app, protocol.DesktopUpdateTileMessage{
+				Cmd: protocol.CmdDesktopUpdateTile, DesktopID: currentDesktop(t, w).ID, TileID: "tile-editor", TileParams: protocol.Ptr(showing(name)),
+			}); !shown.Success {
+				t.Fatalf("showing %s in the editor: %s", name, protocol.Deref(shown.Error))
+			}
+		}
+		show("slow.md")
+		<-slowAsked
+		file.edit("# after\n")
+		mark := app.EventCount()
+		show("notes.md")
+		back := testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+			return m.TileID == "tile-editor"
+		})
+		if back.Path != "/far/notes.md" || back.Content != "# after\n" {
+			t.Errorf("back on notes.md the editor got %s with %q, want the file as it is now", back.Path, back.Content)
+		}
+		close(slowAnswers)
 	})
 }
 
