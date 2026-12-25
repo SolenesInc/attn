@@ -158,6 +158,8 @@ type Desired struct {
 	// PermissionMode is the mode the person picked, empty until they pick one. It outlives a switch to a harness
 	// without it.
 	PermissionMode protocol.ChatPermissionMode `json:"permission_mode,omitempty"`
+	// Shows is bot_chat_shows in a bot's own chat, and empty in every other chat.
+	Shows string `json:"shows,omitempty"`
 }
 
 type Applied struct {
@@ -177,6 +179,8 @@ type Applied struct {
 	DesiredGen       int64  `json:"desired_gen,omitempty"`
 	// AgentMode is the agent's own word for the mode attn last put it in.
 	AgentMode string `json:"agent_mode,omitempty"`
+	// Shows is Desired.Shows as it was when this agent started.
+	Shows string `json:"shows,omitempty"`
 }
 
 type BackgroundKind string

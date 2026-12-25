@@ -1863,25 +1863,25 @@ func VerifyInstructionsVersionTracksCrewPrimingAndNotebookRoot(t testing.TB, dir
 	member.FirstDay = &crew.FirstDay{Onboarding: protocol.OnboardingPathTour}
 	saveMember(member)
 
-	base := d.instructionsVersion(sessionID)
+	base := d.instructionsVersion(sessionID, "")
 
 	member.CWD = filepath.Join(dir, "cwd-b")
 	saveMember(member)
-	afterCWD := d.instructionsVersion(sessionID)
+	afterCWD := d.instructionsVersion(sessionID, "")
 	if afterCWD == base {
 		t.Fatalf("instructionsVersion did not change when crew CWD changed (%d)", base)
 	}
 
 	member.AwarenessDirs = []string{filepath.Join(dir, "aware-a"), filepath.Join(dir, "aware-b")}
 	saveMember(member)
-	afterAwareness := d.instructionsVersion(sessionID)
+	afterAwareness := d.instructionsVersion(sessionID, "")
 	if afterAwareness == afterCWD {
 		t.Fatalf("instructionsVersion did not change when crew AwarenessDirs changed (%d)", afterCWD)
 	}
 
 	member.FirstDay = nil
 	saveMember(member)
-	afterOnboarding := d.instructionsVersion(sessionID)
+	afterOnboarding := d.instructionsVersion(sessionID, "")
 	if afterOnboarding == afterAwareness {
 		t.Fatalf("instructionsVersion did not change when Chief PendingOnboarding cleared (%d)", afterAwareness)
 	}
@@ -1889,7 +1889,7 @@ func VerifyInstructionsVersionTracksCrewPrimingAndNotebookRoot(t testing.TB, dir
 	if err := d.profileStore(profileID).SetSetting(setting.NotebookRoot.Key, filepath.Join(dir, "notebook-b")); err != nil {
 		t.Fatalf("SetSetting(NotebookRoot): %v", err)
 	}
-	afterNotebook := d.instructionsVersion(sessionID)
+	afterNotebook := d.instructionsVersion(sessionID, "")
 	if afterNotebook == afterOnboarding {
 		t.Fatalf("instructionsVersion did not change when Chief NotebookRoot changed (%d)", afterOnboarding)
 	}

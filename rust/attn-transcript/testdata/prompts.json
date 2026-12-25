@@ -97,6 +97,8 @@
     "artifacts_enabled",
     "asks_enabled",
     "bot_chat",
+    "bot_chat_shows_last",
+    "bot_chat_shows_sent",
     "bot_instructions",
     "bot_instructions_cleared",
     "bot_name",
@@ -306,7 +308,6 @@
     294912,
     327680,
     393216,
-    524287,
     524288,
     524289,
     524290,
@@ -326,29 +327,75 @@
     557056,
     589824,
     655360,
-    786431,
     786432,
-    917503,
-    983039,
-    1015807,
-    1032191,
-    1040383,
-    1044479,
-    1046527,
-    1047551,
-    1048063,
-    1048319,
-    1048447,
-    1048511,
-    1048543,
-    1048559,
-    1048567,
-    1048571,
-    1048573,
-    1048574,
-    1048575
+    1048576,
+    1048577,
+    1048578,
+    1048580,
+    1048584,
+    1048592,
+    1048608,
+    1048640,
+    1048704,
+    1048832,
+    1049088,
+    1049600,
+    1050624,
+    1052672,
+    1056768,
+    1064960,
+    1081344,
+    1114112,
+    1179648,
+    1310720,
+    1572864,
+    2097151,
+    2097152,
+    2097153,
+    2097154,
+    2097156,
+    2097160,
+    2097168,
+    2097184,
+    2097216,
+    2097280,
+    2097408,
+    2097664,
+    2098176,
+    2099200,
+    2101248,
+    2105344,
+    2113536,
+    2129920,
+    2162688,
+    2228224,
+    2359296,
+    2621440,
+    3145727,
+    3145728,
+    3670015,
+    3932159,
+    4063231,
+    4128767,
+    4161535,
+    4177919,
+    4186111,
+    4190207,
+    4192255,
+    4193279,
+    4193791,
+    4194047,
+    4194175,
+    4194239,
+    4194271,
+    4194287,
+    4194295,
+    4194299,
+    4194301,
+    4194302,
+    4194303
    ],
-   "sha256": "6c4d22e4a54333a0716ed1db41440cfb0c495646b5662015a054e438b8b2376b"
+   "sha256": "b963afa65a7b570a6bbba050d0660a84dfb0245964c096ca293d51b8f1fb3ff2"
   },
   {
    "recipient": "session",
@@ -3157,7 +3204,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": false,
     "IntentMap": "",
@@ -3184,7 +3232,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": false,
     "IntentMap": "",
@@ -3220,7 +3269,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": true,
     "IntentMap": "A map.",
@@ -3247,7 +3297,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": false,
     "IntentMap": "",
@@ -3274,7 +3325,8 @@
      "Folder": "/a b",
      "Instructions": "Be kind.",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": false,
     "IntentMap": "",
@@ -3301,7 +3353,8 @@
      "Folder": "/a b",
      "Instructions": "",
      "Cleared": true,
-     "InBotChat": true
+     "InBotChat": true,
+     "Shows": ""
     },
     "AgentTools": true,
     "IntentMap": "",
@@ -3309,6 +3362,90 @@
    },
    "instructions": "f6a8557c2ab0b7e5f258c8de9929523bac8845380f64bf37e14c3b868d6dc0e9",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": null,
+    "Chat": true,
+    "Crew": "",
+    "Bot": {
+     "ID": "bot-1",
+     "Name": "Ada",
+     "Folder": "/a b",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": true,
+     "Shows": "last"
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "356347082a032b112277fe13997d7d5c137c0b94da1126c8ba719b0208b42a02",
+   "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": null,
+    "Chat": true,
+    "Crew": "",
+    "Bot": {
+     "ID": "bot-1",
+     "Name": "Ada",
+     "Folder": "/a b",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": true,
+     "Shows": "sent"
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "cd530a51f8257185919b6e6ad2e656c81e049409c9f13b53517082b984ffb24f",
+   "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
+  },
+  {
+   "launch": {
+    "SelfReportPullRequests": false,
+    "Garden": false,
+    "GardenV2": false,
+    "GardenBeds": "",
+    "Asks": false,
+    "Vent": false,
+    "ToolVents": false,
+    "Settings": null,
+    "Chat": true,
+    "Crew": "",
+    "Bot": {
+     "ID": "bot-1",
+     "Name": "Ada",
+     "Folder": "/a b",
+     "Instructions": "",
+     "Cleared": false,
+     "InBotChat": true,
+     "Shows": "all"
+    },
+    "AgentTools": false,
+    "IntentMap": "",
+    "ClaudeCodePeerTools": false
+   },
+   "instructions": "9866ca58bb468d2b7db35e66ae856640057676722d6b4d7792ad7c24923d7f3c",
+   "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
    "launch": {
@@ -3330,7 +3467,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": false,
     "IntentMap": "",
@@ -3359,7 +3497,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": true,
     "IntentMap": "",
@@ -3388,7 +3527,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": false,
     "IntentMap": "",
@@ -3417,7 +3557,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": true,
     "IntentMap": "",
@@ -3446,7 +3587,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": false,
     "IntentMap": "",
@@ -3475,7 +3617,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": true,
     "IntentMap": "",
@@ -3504,7 +3647,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": false,
     "IntentMap": "",
@@ -3533,7 +3677,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": true,
     "IntentMap": "",
@@ -3562,7 +3707,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": false,
     "IntentMap": "",
@@ -3591,7 +3737,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": true,
     "IntentMap": "",
@@ -3620,7 +3767,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": false,
     "IntentMap": "",
@@ -3649,7 +3797,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": true,
     "IntentMap": "",
@@ -3678,7 +3827,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": false,
     "IntentMap": "",
@@ -3707,7 +3857,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": true,
     "IntentMap": "",
@@ -3736,7 +3887,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": false,
     "IntentMap": "",
@@ -3765,7 +3917,8 @@
      "Folder": "",
      "Instructions": "",
      "Cleared": false,
-     "InBotChat": false
+     "InBotChat": false,
+     "Shows": ""
     },
     "AgentTools": true,
     "IntentMap": "",

@@ -18,6 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/hooks"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 )
 
 const output = "rust/attn-transcript/testdata/prompts.json"
@@ -207,6 +208,9 @@ func sampleLaunches() []prompts.Launch {
 		{SelfReportPullRequests: true, Chat: true, Crew: " Crew instructions.\n", ClaudeCodePeerTools: true},
 		{Bot: prompts.LaunchBot{ID: "bot-1", Name: "Ada", Folder: "/a b", Instructions: "Be kind."}},
 		{Bot: prompts.LaunchBot{ID: "bot-1", Name: "Ada", Folder: "/a b", Cleared: true, InBotChat: true}, Chat: true, AgentTools: true, Vent: true},
+		{Bot: prompts.LaunchBot{ID: "bot-1", Name: "Ada", Folder: "/a b", InBotChat: true, Shows: setting.BotChatShowsLast}, Chat: true},
+		{Bot: prompts.LaunchBot{ID: "bot-1", Name: "Ada", Folder: "/a b", InBotChat: true, Shows: setting.BotChatShowsSent}, Chat: true},
+		{Bot: prompts.LaunchBot{ID: "bot-1", Name: "Ada", Folder: "/a b", InBotChat: true, Shows: setting.BotChatShowsAll}, Chat: true},
 	}
 	for _, setting := range settings {
 		launches = append(launches, prompts.Launch{Settings: []string{setting}}, prompts.Launch{Settings: []string{setting}, AgentTools: true})

@@ -173,6 +173,7 @@ impl Daemon {
                 instructions: bot.instructions.clone(),
                 cleared: cleared(&bot),
                 in_bot_chat: self.bot_of_session(session).await.is_some(),
+                ..LaunchBot::default()
             };
             snapshot.bot = Some((bot, folder));
         }

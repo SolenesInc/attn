@@ -55,6 +55,7 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 		ToolsHash:             s.Desired.ToolsHash,
 		DesiredGen:            s.DesiredGen,
 		AgentMode:             o.PermissionMode.Or(""),
+		Shows:                 s.Desired.Shows,
 	}
 	return chat.Spawn{Argv: append([]string{l.Command}, l.Args...), Env: l.Env, Dir: l.Dir, Out: w.lines, State: state, Applied: applied}, nil
 }
@@ -65,7 +66,7 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 	if err != nil {
 		return claudesdk.Options{}, model{}, 0, err
 	}
-	tools := m.c.Tools()
+	tools := m.c.Tools(s.Desired.Shows)
 	offered := tools.HasAttn()
 	inAttn := launchenv.Agent{Name: string(def.ID()), Caller: string(harness.ChatAnchor(m.c.ID())), Attn: launchenv.ActiveAttnExecutable(), Routing: m.h.host.SpawnRoutingEnv()}
 	if offered {
@@ -88,7 +89,7 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 		Type:   claudesdk.SystemPromptPreset,
 		Preset: systemPromptPreset,
 	}
-	text, instrVersion := m.h.host.Sessions().Instructions(m.c.ID(), offered, tools.LaunchMap)
+	text, instrVersion := m.h.host.Sessions().Instructions(m.c.ID(), offered, tools.LaunchMap, s.Desired.Shows)
 	if instrVersion != 0 {
 		prompt.Snapshot = claudesdk.Value(false)
 	}

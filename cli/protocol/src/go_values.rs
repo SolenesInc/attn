@@ -285,6 +285,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "new_chat_effort", machine: false, secret: false, default_on: false },
     Setting { key: "your_name", machine: false, secret: false, default_on: false },
     Setting { key: "chat_idle_compaction", machine: false, secret: false, default_on: false },
+    Setting { key: "bot_chat_shows", machine: false, secret: false, default_on: false },
     Setting { key: "default_terminal_context_window_cap_<harness>", machine: false, secret: false, default_on: false },
     Setting { key: "session_cost.price.<model>", machine: false, secret: false, default_on: false },
     Setting { key: "session_cost.billed_as.<model>", machine: false, secret: false, default_on: false },

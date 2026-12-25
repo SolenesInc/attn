@@ -55,6 +55,7 @@ type sessionOpenMeta struct {
 	InstructionsInSess  bool   `json:"instructions_in_session,omitempty"`
 	InstructionsVersion int    `json:"instructions_version,omitempty"`
 	ToolsHash           string `json:"tools_hash,omitempty"`
+	Shows               string `json:"shows,omitempty"`
 }
 
 type agentState struct {
@@ -62,9 +63,11 @@ type agentState struct {
 	Launched *launched `json:"launched,omitempty"`
 }
 
+// launched is what the agent's process was started with. InstructionsVersion is nil when it took no instructions then.
 type launched struct {
-	InstructionsVersion int    `json:"instructions_version"`
+	InstructionsVersion *int   `json:"instructions_version,omitempty"`
 	ToolsHash           string `json:"tools_hash"`
+	Shows               string `json:"shows,omitempty"`
 }
 
 type step struct {
@@ -193,20 +196,21 @@ func (h *handler) Spawn(_ context.Context, s chat.Spawning) (chat.Spawn, error) 
 	if err != nil {
 		return chat.Spawn{}, err
 	}
-	tools := h.c.Tools()
+	tools := h.c.Tools(s.Desired.Shows)
 	spawn := chat.Spawn{
 		Argv: append([]string{executable}, def.Args...),
 		Env:  h.harness.agentEnv(executable, h.harness.inAttn(h.c.ID()), tools.Attn),
 		Dir:  s.Dir,
 	}
-	if def.PiCommand == "" || !tools.HasAttn() {
-		return spawn, nil
+	started := launched{ToolsHash: s.Desired.ToolsHash, Shows: s.Desired.Shows}
+	if def.PiCommand != "" && tools.HasAttn() {
+		text, version := h.harness.host.Sessions().Instructions(h.c.ID(), true, tools.LaunchMap, s.Desired.Shows)
+		if spawn.Env, err = h.harness.withPiExtension(spawn.Env, *tools.Attn, text); err != nil {
+			return chat.Spawn{}, err
+		}
+		started.InstructionsVersion = &version
 	}
-	text, version := h.harness.host.Sessions().Instructions(h.c.ID(), true, tools.LaunchMap)
-	if spawn.Env, err = h.harness.withPiExtension(spawn.Env, *tools.Attn, text); err != nil {
-		return chat.Spawn{}, err
-	}
-	spawn.State, err = json.Marshal(agentState{Launched: &launched{InstructionsVersion: version, ToolsHash: s.Desired.ToolsHash}})
+	spawn.State, err = json.Marshal(agentState{Launched: &started})
 	return spawn, err
 }
 
@@ -473,13 +477,13 @@ func (h *handler) newSession(s *step) (acpconn.NewSessionParams, string) {
 	if h.instructsByReopening() {
 		return acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: []acpconn.MCPServer{}}, ""
 	}
-	tools := h.c.Tools()
+	tools := h.c.Tools(h.startedWith(s).Shows)
 	prompt, meta, openMeta := h.instructions(s, tools)
 	return acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: h.servers(tools), SystemPrompt: prompt, Meta: meta}, encodeOpenMeta(openMeta)
 }
 
 func (h *handler) loadSession(s *step, session string) (acpconn.LoadSessionParams, string) {
-	tools := h.c.Tools()
+	tools := h.c.Tools(h.startedWith(s).Shows)
 	prompt, meta, openMeta := h.instructions(s, tools)
 	return acpconn.LoadSessionParams{SessionID: session, Cwd: h.cwd(), MCPServers: h.servers(tools), SystemPrompt: prompt, Meta: meta}, encodeOpenMeta(openMeta)
 }
@@ -497,23 +501,33 @@ func decodeOpenMeta(raw string) sessionOpenMeta {
 	return m
 }
 
-func (h *handler) instructions(s *step, tools chat.Tools) (*acpconn.SystemPrompt, map[string]any, sessionOpenMeta) {
+func (h *handler) startedWith(s *step) launched {
 	if h.launched != nil {
+		return *h.launched
+	}
+	return launched{ToolsHash: s.Desired.ToolsHash, Shows: s.Desired.Shows}
+}
+
+func (h *handler) instructions(s *step, tools chat.Tools) (*acpconn.SystemPrompt, map[string]any, sessionOpenMeta) {
+	started := h.startedWith(s)
+	if started.InstructionsVersion != nil {
 		return nil, nil, sessionOpenMeta{
 			Instructed:          true,
 			InstructionsInSess:  true,
-			InstructionsVersion: h.launched.InstructionsVersion,
-			ToolsHash:           h.launched.ToolsHash,
+			InstructionsVersion: *started.InstructionsVersion,
+			ToolsHash:           started.ToolsHash,
+			Shows:               started.Shows,
 		}
 	}
 	openMeta := sessionOpenMeta{
 		InstructionsInSess: h.takesInstructionsInSession(),
-		ToolsHash:          s.Desired.ToolsHash,
+		ToolsHash:          started.ToolsHash,
+		Shows:              started.Shows,
 	}
 	if !openMeta.InstructionsInSess {
 		return nil, nil, openMeta
 	}
-	text, version := h.harness.host.Sessions().Instructions(h.c.ID(), tools.HasAttn(), tools.LaunchMap)
+	text, version := h.harness.host.Sessions().Instructions(h.c.ID(), tools.HasAttn(), tools.LaunchMap, started.Shows)
 	openMeta.Instructed = true
 	openMeta.InstructionsVersion = version
 	if text == "" {
@@ -1250,6 +1264,7 @@ func (h *handler) started(s *step, got received, options []acpconn.ConfigOption,
 		DesiredGen:            s.Applied.DesiredGen,
 		InstructionsInSession: meta.InstructionsInSess,
 		AgentMode:             s.config.current(acpconn.CategoryMode),
+		Shows:                 meta.Shows,
 	}
 	switch {
 	case isNew:
@@ -1331,8 +1346,8 @@ func (h *handler) reconcile(s *step, drift chat.Drift, hasInput, isCommand bool)
 		}
 	}
 	if drift.Instructions && !owesRestart && hasInput && !isCommand {
-		tools := h.c.Tools()
-		text, version := h.harness.host.Sessions().Instructions(h.c.ID(), tools.HasAttn(), tools.LaunchMap)
+		tools := h.c.Tools(s.Desired.Shows)
+		text, version := h.harness.host.Sessions().Instructions(h.c.ID(), tools.HasAttn(), tools.LaunchMap, s.Desired.Shows)
 		if text != "" {
 			return chat.ReconcilePlan{Action: chat.InjectPrompt, Instructions: text, InstructionsVersion: version}, nil
 		}

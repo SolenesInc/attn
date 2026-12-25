@@ -631,7 +631,7 @@ func (s sharedSessions) LaunchInfo(id harness.SessionID, _ harness.ID) harness.S
 	return harness.SessionLaunchInfo{ContextCap: of.Cap, ApprovalRoute: launchcontract.ApprovalRoute(of.Route), CrewBound: of.Crew, AwarenessDirs: of.Dirs}
 }
 
-func (s sharedSessions) Instructions(id harness.SessionID, tools bool, launchMap string) (string, int) {
+func (s sharedSessions) Instructions(id harness.SessionID, tools bool, launchMap, _ string) (string, int) {
 	if id == "" {
 		return "", 0
 	}

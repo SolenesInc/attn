@@ -289,7 +289,9 @@ type End struct {
 	CacheExpiresAt int64      `json:"cache_expires_at,omitempty"`
 	Model          string     `json:"model,omitempty"`
 	Harness        string     `json:"harness,omitempty"`
-	At             int64      `json:"at"`
+	// Shows is Applied.Shows of the agent that ran it. Empty reads as all.
+	Shows string `json:"shows,omitempty"`
+	At    int64  `json:"at"`
 }
 
 // Why is Message as a sentence that stands without the run it ended.

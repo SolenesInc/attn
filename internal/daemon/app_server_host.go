@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -214,8 +215,12 @@ func (h adapterHost) TerminalTools(t harness.TerminalID) (harness.AgentTools, bo
 	return h.offeredTools(h.d.agentTools(t))
 }
 
-func (h adapterHost) ChatTools(s harness.SessionID) (harness.AgentTools, bool) {
-	return h.offeredTools(h.d.agentToolsFor(agentCredential{kind: credentialChat, name: string(s)}))
+func (h adapterHost) ChatTools(s harness.SessionID, shows string) (harness.AgentTools, bool) {
+	tools, offered := h.offeredTools(h.d.agentToolsFor(agentCredential{kind: credentialChat, name: string(s)}))
+	if offered && shows != "" {
+		tools.URL += "?" + url.Values{"shows": {shows}}.Encode()
+	}
+	return tools, offered
 }
 
 func (h adapterHost) offeredTools(tools *harness.AgentTools) (harness.AgentTools, bool) {
@@ -296,8 +301,10 @@ func (h hostSessions) LaunchInfo(id harness.SessionID, agent harness.ID) harness
 func (h hostSessions) BotNotes(ctx context.Context, id harness.SessionID, told harness.BotTold) ([]string, harness.BotTold) {
 	return h.d.botNotes(ctx, id, told)
 }
-func (h hostSessions) InstructionsVersion(id harness.SessionID) int {
-	return h.d.instructionsVersion(protocol.SessionID(id))
+func (h hostSessions) BotChatShows(id harness.SessionID) string { return h.d.botChatShows(id) }
+
+func (h hostSessions) InstructionsVersion(id harness.SessionID, shows string) int {
+	return h.d.instructionsVersion(id, shows)
 }
 
 func (h hostSessions) RefuseStart(id harness.SessionID) error {
@@ -308,11 +315,11 @@ func (h hostSessions) RefuseStart(id harness.SessionID) error {
 	return err
 }
 
-func (h hostSessions) Instructions(id harness.SessionID, agentTools bool, launchMap string) (string, int) {
-	launch, _, version, err := h.d.prepareLaunchContextWithVersion(id, false, agentTools)
+func (h hostSessions) Instructions(id harness.SessionID, agentTools bool, launchMap, shows string) (string, int) {
+	launch, _, version, err := h.d.prepareLaunchContextWithVersion(id, false, agentTools, shows)
 	if err != nil {
 		h.d.logf("no attn instructions for session %s: %v", id, err)
-		return launchMap, h.d.instructionsVersion(protocol.SessionID(id))
+		return launchMap, h.d.instructionsVersion(id, shows)
 	}
 	launch.AgentTools, launch.IntentMap = agentTools, launchMap
 	return launch.Instructions(), version

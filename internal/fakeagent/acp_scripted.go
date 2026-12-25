@@ -167,6 +167,7 @@ type ACPRead struct {
 const (
 	acpCompactGate    = "acp-compact-gate"
 	acpSessionNewGate = "acp-session-new-gate"
+	acpNoResume       = "acp-no-resume"
 )
 
 func acpGatePath(name string) string {
@@ -598,11 +599,16 @@ func (a *scriptedACP) handle(l acpLine) {
 		}
 		_ = json.Unmarshal(l.Params, &p)
 		a.tell(ACPRead{Method: l.Method, Text: string(p.ClientCapabilities), Env: os.Environ()})
-		if ex, ok := a.recorded[l.Method]; ok {
+		resumes := acpGatePath(acpNoResume) == ""
+		if ex, ok := a.recorded[l.Method]; ok && resumes {
 			a.replay(l.ID, ex, "")
 			return
 		}
-		result := map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true, "promptCapabilities": map[string]any{"image": true}, "mcpCapabilities": map[string]any{"http": true}, "sessionCapabilities": map[string]any{"resume": map[string]any{}, "systemPrompt": map[string]any{}}}, "authMethods": authMethods(l.Params)}
+		sessions := map[string]any{"systemPrompt": map[string]any{}}
+		if resumes {
+			sessions["resume"] = map[string]any{}
+		}
+		result := map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": resumes, "promptCapabilities": map[string]any{"image": true}, "mcpCapabilities": map[string]any{"http": true}, "sessionCapabilities": sessions}, "authMethods": authMethods(l.Params)}
 		a.reply(l.ID, result)
 	case l.Method == "session/new":
 		session := "fake-" + strconv.Itoa(os.Getpid())

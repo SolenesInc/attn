@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "34a142b9937f";
+pub const PROTOCOL_VERSION: &str = "2bed9f4cc7a4";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -5746,6 +5746,7 @@ impl ChatSendMessage {
 impl Command for ChatSendMessage {
     const CMD: &'static str = "chat_send";
 }
+pub type ChatShows = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatSignIn {
@@ -5996,6 +5997,8 @@ pub struct ChatState {
     pub model: Option<ChatModelSelection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permission: Option<ChatPermission>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shows: Option<ChatShows>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub silent: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

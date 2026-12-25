@@ -33,10 +33,11 @@ type stubSessions struct {
 	list []*protocol.Session
 }
 
-func (s stubSessions) List() []*protocol.Session                 { return s.list }
-func (s stubSessions) Get(harness.SessionID) *protocol.Session   { return nil }
-func (s stubSessions) Remote(harness.SessionID) bool             { return false }
-func (s stubSessions) InstructionsVersion(harness.SessionID) int { return 0 }
+func (s stubSessions) List() []*protocol.Session                         { return s.list }
+func (s stubSessions) Get(harness.SessionID) *protocol.Session           { return nil }
+func (s stubSessions) Remote(harness.SessionID) bool                     { return false }
+func (s stubSessions) BotChatShows(harness.SessionID) string             { return "" }
+func (s stubSessions) InstructionsVersion(harness.SessionID, string) int { return 0 }
 func (stubSessions) BotNotes(_ context.Context, _ harness.SessionID, told harness.BotTold) ([]string, harness.BotTold) {
 	return nil, told
 }
@@ -97,7 +98,7 @@ func (h *stubHost) Life() harness.Life             { return h.life }
 func (h *stubHost) Sessions() harness.HostSessions { return h.sessions }
 func (h *stubHost) Events() harness.Events         { return h.events }
 func (h *stubHost) DataDir() string                { return h.dir }
-func (h *stubHost) ChatTools(harness.SessionID) (harness.AgentTools, bool) {
+func (h *stubHost) ChatTools(harness.SessionID, string) (harness.AgentTools, bool) {
 	return harness.AgentTools{}, false
 }
 func (h *stubHost) PluginMCPServers() []harness.MCPServer { return nil }

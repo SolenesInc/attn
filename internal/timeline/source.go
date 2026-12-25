@@ -9,6 +9,7 @@ import (
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 )
 
 // readPage is how many entries one read of the log takes when the timeline pages through it.
@@ -18,6 +19,8 @@ const readPage = 256
 type Harnesses struct {
 	CompactThreshold func(harness, model string, window int64) int64
 	Permission       func(harness string, picked protocol.ChatPermissionMode) *protocol.ChatPermission
+	// Shows is bot_chat_shows in a bot's own chat, and empty in every other chat.
+	Shows func() string
 }
 
 func Source(chat *chatlog.Chat, conversation string, harnesses Harnesses) courier.Source {
@@ -84,6 +87,7 @@ type view struct {
 	windowRun       runStart
 	desired         chatlog.Desired
 	applied         chatlog.Applied
+	showsAtOpen     string
 	background      []chatlog.BackgroundTask
 	commandsHarness string
 	wireCommands    []protocol.ChatSlashCommand
@@ -103,6 +107,9 @@ func (v *view) open(ctx context.Context, chat *chatlog.Chat) error {
 	}
 	v.position = newest.Position
 	v.desired, v.applied, v.background = newest.Desired, newest.Applied, newest.Background
+	if v.harnesses.Shows != nil {
+		v.showsAtOpen = v.harnesses.Shows()
+	}
 	for _, e := range newest.Entries {
 		v.newest = e.Seq
 	}
@@ -344,6 +351,7 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 	if m := currentModel(v.desired, v.applied); m != nil {
 		state.Model = m
 	}
+	state.Shows = v.shows()
 	if v.harnesses.Permission != nil {
 		state.Permission = v.harnesses.Permission(v.activeHarness(), v.desired.PermissionMode)
 	}
@@ -362,6 +370,19 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 		state.Background = append(state.Background, protocol.ChatBackgroundTask{ID: task.ID, Kind: protocol.ChatBackgroundKind(task.Kind), Description: optional(task.Description), Since: nonzero(task.Started)})
 	}
 	return state
+}
+
+// shows is the value the chat's agent runs with, or will start with. A log that an older attn wrote holds neither: its
+// agent ran as all.
+func (v *view) shows() *protocol.ChatShows {
+	shows := cmp.Or(v.desired.Shows, v.showsAtOpen)
+	if shows != "" && v.applied.Agent != "" {
+		shows = cmp.Or(v.applied.Shows, setting.BotChatShowsAll)
+	}
+	if shows == "" {
+		return nil
+	}
+	return protocol.Ptr(protocol.ChatShows(shows))
 }
 
 func currentModel(d chatlog.Desired, a chatlog.Applied) *protocol.ChatModelSelection {

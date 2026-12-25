@@ -40,12 +40,13 @@ func (s *reconcileACPSessions) Get(id harness.SessionID) *protocol.Session {
 }
 func (s *reconcileACPSessions) RefuseStart(harness.SessionID) error { return nil }
 
-func (s *reconcileACPSessions) Instructions(harness.SessionID, bool, string) (string, int) {
+func (s *reconcileACPSessions) Instructions(harness.SessionID, bool, string, string) (string, int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.instructions, s.version
 }
-func (s *reconcileACPSessions) InstructionsVersion(harness.SessionID) int {
+func (s *reconcileACPSessions) BotChatShows(harness.SessionID) string { return "" }
+func (s *reconcileACPSessions) InstructionsVersion(harness.SessionID, string) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.version
@@ -75,7 +76,7 @@ func (h *reconcileACPHost) Setting(s *setting.Setting) string {
 	}
 	return ""
 }
-func (h *reconcileACPHost) ChatTools(harness.SessionID) (harness.AgentTools, bool) {
+func (h *reconcileACPHost) ChatTools(harness.SessionID, string) (harness.AgentTools, bool) {
 	return harness.AgentTools{}, false
 }
 func (h *reconcileACPHost) PluginMCPServers() []harness.MCPServer { return nil }

@@ -376,7 +376,7 @@ func (d *daemon) InvalidateModels(id harness.ID, kind harness.Kind, profile stri
 	d.say("models", id, kind, profile)
 }
 
-func (d *daemon) ChatTools(s harness.SessionID) (harness.AgentTools, bool) {
+func (d *daemon) ChatTools(s harness.SessionID, _ string) (harness.AgentTools, bool) {
 	return harness.AgentTools{URL: "http://127.0.0.1:1/mcp/attn", Credential: "secret-" + string(s), Name: "attn", Description: "attn's tools", Instructions: "Use them."}, d.now().Tools
 }
 
@@ -473,7 +473,7 @@ func (s sessions) RefuseStart(harness.SessionID) error {
 	return nil
 }
 
-func (s sessions) Instructions(_ harness.SessionID, tools bool, launchMap string) (string, int) {
+func (s sessions) Instructions(_ harness.SessionID, tools bool, launchMap, _ string) (string, int) {
 	w := s.d.now()
 	if w.Instructions == "" {
 		return "", w.InstructionsVersion
@@ -481,7 +481,10 @@ func (s sessions) Instructions(_ harness.SessionID, tools bool, launchMap string
 	return fmt.Sprintf("%s\ntools: %t\n%s", w.Instructions, tools, launchMap), w.InstructionsVersion
 }
 
-func (s sessions) InstructionsVersion(harness.SessionID) int { return s.d.now().InstructionsVersion }
+func (s sessions) BotChatShows(harness.SessionID) string { return "" }
+func (s sessions) InstructionsVersion(harness.SessionID, string) int {
+	return s.d.now().InstructionsVersion
+}
 
 func (s sessions) BotNotes(_ context.Context, _ harness.SessionID, told harness.BotTold) ([]string, harness.BotTold) {
 	return s.d.now().BotNotes, told

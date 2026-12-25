@@ -1,3 +1,4 @@
+use attn_foundation::setting;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::render_text;
@@ -38,6 +39,8 @@ pub struct LaunchBot {
     pub instructions: String,
     pub cleared: bool,
     pub in_bot_chat: bool,
+    /// The value of bot_chat_shows that the agent of a bot's own chat starts with.
+    pub shows: String,
 }
 
 impl Launch {
@@ -64,6 +67,14 @@ impl Launch {
             ("chat_session", flag(self.chat)),
             ("bot_instructions_cleared", flag(self.bot.cleared)),
             ("bot_chat", flag(self.bot.in_bot_chat)),
+            (
+                "bot_chat_shows_last",
+                flag(self.bot.shows == setting::BOT_CHAT_SHOWS_LAST),
+            ),
+            (
+                "bot_chat_shows_sent",
+                flag(self.bot.shows == setting::BOT_CHAT_SHOWS_SENT),
+            ),
             ("agent_tools", flag(self.agent_tools)),
             ("claude_code_peer_tools", flag(self.claude_code_peer_tools)),
             ("garden_beds", &self.garden_beds),

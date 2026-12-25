@@ -29,14 +29,15 @@ func (h modelTestHost) Setting(s *setting.Setting) string {
 
 type modelTestSessions struct{ harness.HostSessions }
 
-func (modelTestSessions) InstructionsVersion(harness.SessionID) int { return 0 }
+func (modelTestSessions) BotChatShows(harness.SessionID) string             { return "" }
+func (modelTestSessions) InstructionsVersion(harness.SessionID, string) int { return 0 }
 func (modelTestSessions) BotNotes(_ context.Context, _ harness.SessionID, told harness.BotTold) ([]string, harness.BotTold) {
 	return nil, told
 }
 
 func (h modelTestHost) Sessions() harness.HostSessions { return modelTestSessions{} }
 
-func (h modelTestHost) ChatTools(harness.SessionID) (harness.AgentTools, bool) {
+func (h modelTestHost) ChatTools(harness.SessionID, string) (harness.AgentTools, bool) {
 	return harness.AgentTools{}, false
 }
 

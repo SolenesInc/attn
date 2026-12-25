@@ -71,8 +71,11 @@ func (bgTestSessions) BeginLaunch(harness.SessionID, string, string, string) {}
 func (bgTestSessions) RestoreRun(harness.SessionID, string)                  {}
 func (bgTestSessions) RefuseStart(harness.SessionID) error                   { return nil }
 
-func (bgTestSessions) Instructions(harness.SessionID, bool, string) (string, int) { return "", 0 }
-func (bgTestSessions) InstructionsVersion(harness.SessionID) int                  { return 0 }
+func (bgTestSessions) Instructions(harness.SessionID, bool, string, string) (string, int) {
+	return "", 0
+}
+func (bgTestSessions) BotChatShows(harness.SessionID) string             { return "" }
+func (bgTestSessions) InstructionsVersion(harness.SessionID, string) int { return 0 }
 func (bgTestSessions) BotNotes(_ context.Context, _ harness.SessionID, told harness.BotTold) ([]string, harness.BotTold) {
 	return nil, told
 }
@@ -99,7 +102,7 @@ func (h bgTestHost) Clock() harness.Clock           { return h.clock }
 func (h bgTestHost) Life() harness.Life             { return h.life }
 func (h bgTestHost) Sessions() harness.HostSessions { return h.sessions }
 func (h bgTestHost) Events() harness.Events         { return bgTestEvents{} }
-func (h bgTestHost) ChatTools(harness.SessionID) (harness.AgentTools, bool) {
+func (h bgTestHost) ChatTools(harness.SessionID, string) (harness.AgentTools, bool) {
 	return harness.AgentTools{}, false
 }
 func (h bgTestHost) PluginMCPServers() []harness.MCPServer { return nil }

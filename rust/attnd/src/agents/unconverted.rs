@@ -54,6 +54,7 @@ pub const UNCONVERTED: Unconverted = Unconverted {
     http: &["/agents"],
     settings: &[
         &setting::CHAT_IDLE_COMPACTION,
+        &setting::BOT_CHAT_SHOWS,
         &setting::MODEL_TIER_OVERRIDES,
         &setting::NEW_CHAT_HARNESS,
     ],

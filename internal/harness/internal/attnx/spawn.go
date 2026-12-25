@@ -40,8 +40,8 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 	if err != nil {
 		return chat.Spawn{}, err
 	}
-	tools := m.c.Tools()
-	applied := chatlog.Applied{Agent: s.Agent, Harness: m.h.def.ID(), ToolsHash: s.Desired.ToolsHash, DesiredGen: s.DesiredGen, Instructed: true, InstructionsInSession: true}
+	tools := m.c.Tools(s.Desired.Shows)
+	applied := chatlog.Applied{Agent: s.Agent, Harness: m.h.def.ID(), ToolsHash: s.Desired.ToolsHash, DesiredGen: s.DesiredGen, Instructed: true, InstructionsInSession: true, Shows: s.Desired.Shows}
 	setup, err := m.setup(s.Desired, tools, s.Dir, &applied)
 	if err != nil {
 		return chat.Spawn{}, err
@@ -114,7 +114,7 @@ func mcpServers(tools chat.Tools) (string, error) {
 }
 
 func (m *mapper) setup(d chatlog.Desired, tools chat.Tools, dir string, applied *chatlog.Applied) (setup, error) {
-	text, version := m.h.host.Sessions().Instructions(m.c.ID(), tools.HasAttn(), tools.LaunchMap)
+	text, version := m.h.host.Sessions().Instructions(m.c.ID(), tools.HasAttn(), tools.LaunchMap, d.Shows)
 	s := setup{Cwd: dir, Instructions: text}
 	applied.InstructionsVersion, applied.Model, applied.Effort = version, "", ""
 	applied.AgentMode = m.h.def.Modes[m.h.def.PermissionMode(d.PermissionMode)]

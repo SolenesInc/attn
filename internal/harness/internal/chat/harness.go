@@ -345,6 +345,7 @@ func (h *Harness) Timeline(_ context.Context, s harness.SessionID) (courier.Sour
 			}
 			return &protocol.ChatPermission{Mode: def.PermissionMode(picked), Modes: def.PermissionModes()}
 		},
+		Shows: c.Shows,
 	}), nil
 }
 

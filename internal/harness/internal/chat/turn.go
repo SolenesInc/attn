@@ -119,7 +119,7 @@ func (t *Turn) BeginOwn(idleCompact bool) {
 }
 
 func (t *Turn) Finish(st *Step, id string, end chatlog.End, at int64, harnessID harness.ID, quiet bool) chatlog.Entry {
-	end.At, end.Harness = at, string(harnessID)
+	end.At, end.Harness, end.Shows = at, string(harnessID), st.Applied.Shows
 	st.Change(chatlog.Add{ID: id, Data: end})
 	t.reset()
 	if !quiet {

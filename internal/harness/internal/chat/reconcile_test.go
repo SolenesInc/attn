@@ -36,7 +36,7 @@ func (h *reconcileTestHost) Setting(s *setting.Setting) string {
 
 func (h *reconcileTestHost) LoginEnv() []string { return slices.Clone(h.loginEnv) }
 
-func (h *reconcileTestHost) ChatTools(harness.SessionID) (harness.AgentTools, bool) {
+func (h *reconcileTestHost) ChatTools(harness.SessionID, string) (harness.AgentTools, bool) {
 	if h.chatTools == nil {
 		return harness.AgentTools{}, false
 	}
@@ -108,7 +108,7 @@ func TestCanonicalToolsAssemblyAndHashEnvExpansionParity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tools := c.Tools()
+	tools := c.Tools("")
 	if !tools.HasAttn() || tools.Attn.URL != "http://127.0.0.1:9999/mcp" {
 		t.Fatalf("Attn tools = %+v, want attn HTTP server", tools.Attn)
 	}
@@ -128,22 +128,22 @@ func TestCanonicalToolsAssemblyAndHashEnvExpansionParity(t *testing.T) {
 		t.Fatalf("zebra expanded env = %q, want local-v1", got)
 	}
 
-	hash1 := c.toolsHash()
+	hash1 := c.toolsHash("")
 	if hash1 == "" {
 		t.Fatal("toolsHash = empty, want non-empty hash")
 	}
-	if hash1Again := c.toolsHash(); hash1Again != hash1 {
+	if hash1Again := c.toolsHash(""); hash1Again != hash1 {
 		t.Fatalf("toolsHash drifted with unchanged inputs: %q != %q", hash1Again, hash1)
 	}
 
 	host.loginEnv = []string{"API_TOKEN=secret-v2", "STDIO_SECRET=local-v1"}
-	hash2 := c.toolsHash()
+	hash2 := c.toolsHash("")
 	if hash2 == hash1 {
 		t.Fatalf("toolsHash did not change when expanded HTTP header env value changed (%q)", hash2)
 	}
 
 	host.loginEnv = []string{"API_TOKEN=secret-v2", "STDIO_SECRET=local-v2"}
-	hash3 := c.toolsHash()
+	hash3 := c.toolsHash("")
 	if hash3 == hash2 {
 		t.Fatalf("toolsHash did not change when expanded stdio env value changed (%q)", hash3)
 	}
@@ -155,14 +155,14 @@ func TestCanonicalToolsAssemblyAndHashEnvExpansionParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	noHTTPTools := cNoHTTP.Tools()
+	noHTTPTools := cNoHTTP.Tools("")
 	if noHTTPTools.HasAttn() || len(noHTTPTools.Plugins) != 1 || noHTTPTools.Plugins[0].Name != "zebra" {
 		t.Fatalf("no-HTTP tools = %+v, want only stdio plugin zebra", noHTTPTools)
 	}
 
 	host.chatTools = nil
 	host.pluginMCP = nil
-	if emptyHash := c.toolsHash(); emptyHash != "" {
+	if emptyHash := c.toolsHash(""); emptyHash != "" {
 		t.Fatalf("toolsHash with no exe/env/tools = %q, want empty", emptyHash)
 	}
 }

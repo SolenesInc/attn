@@ -13626,6 +13626,8 @@ enum ChatStatus { idle, working, compacting }
 // Why a chat compacts. idle: its cache is about to expire and nobody waits.
 // full: the run's context is full, and the run goes on after it. request: the
 // person asked for it with /compact. `return`: the person's message waits for it.
+enum ChatShows { last, sent, all }
+
 enum ChatCompactionCause { idle, full, request, `return` }
 
 model ChatModelSelection {
@@ -13700,6 +13702,10 @@ model ChatState {
   compaction?: ChatCompactionCause;
   `model`?: ChatModelSelection;
   permission?: ChatPermission;
+  // In a bot's own chat: the value of bot_chat_shows that its agent runs with, or will start with.
+  // A client then draws the chat's rows in the daemon's order, with every text row outside a work
+  // row as a message.
+  shows?: ChatShows;
   // Oldest first.
   inbox?: ChatQueuedInput[];
   // The tokens the chat's runs spent.

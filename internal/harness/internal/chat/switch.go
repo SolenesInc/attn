@@ -45,12 +45,14 @@ func (h *Harness) Leave(ctx context.Context, s harness.SessionID, to harness.Cho
 		picked := chatlog.Model{Harness: to.Harness, ID: to.Model, Effort: to.Effort}
 		who := h.person()
 		notice := chatlog.Notice{Event: chatlog.NoticeModel, Author: &who, Text: switched(who.Name, from, picked) + modeAfterSwitch(head.Desired.PermissionMode, to.Harness), Model: &picked, At: c.Now()}
+		shows := c.Shows()
 		next := chatlog.Desired{
 			Harness:             to.Harness,
 			Model:               to.Model,
 			Effort:              to.Effort,
-			InstructionsVersion: c.InstructionsVersion(),
+			InstructionsVersion: c.InstructionsVersion(shows),
 			PermissionMode:      head.Desired.PermissionMode,
+			Shows:               shows,
 		}
 		if _, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: id, Data: notice}}, Leaving: &to, Desired: &next}); err != nil {
 			return err

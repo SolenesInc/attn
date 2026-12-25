@@ -116,13 +116,15 @@ func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort 
 	if !stays && head.Desired.Harness == h.def.ID() && head.Desired.Model == model && head.Desired.Effort == effort {
 		return model, nil
 	}
+	shows := c.Shows()
 	next := chatlog.Desired{
 		Harness:             h.def.ID(),
 		Model:               model,
 		Effort:              effort,
-		InstructionsVersion: c.InstructionsVersion(),
-		ToolsHash:           c.toolsHash(),
+		InstructionsVersion: c.InstructionsVersion(shows),
+		ToolsHash:           c.toolsHash(shows),
 		PermissionMode:      head.Desired.PermissionMode,
+		Shows:               shows,
 	}
 	pick, err := pickID("model")
 	if err != nil {
@@ -163,12 +165,14 @@ func (h *Harness) initDesired(ctx context.Context, c *Chat, req harness.LaunchRe
 		_, err = c.syncDesired(ctx)
 		return err
 	}
+	shows := c.Shows()
 	desired := chatlog.Desired{
 		Harness:             h.def.ID(),
 		Model:               req.Options.Model,
 		Effort:              req.Options.Effort,
-		InstructionsVersion: c.InstructionsVersion(),
-		ToolsHash:           c.toolsHash(),
+		InstructionsVersion: c.InstructionsVersion(shows),
+		ToolsHash:           c.toolsHash(shows),
+		Shows:               shows,
 	}
 	_, err = c.log.Commit(ctx, chatlog.Batch{Desired: &desired})
 	return err

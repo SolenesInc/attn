@@ -185,11 +185,12 @@ func (sessions) Remote(harness.SessionID) bool { return false }
 
 func (s sessions) RefuseStart(harness.SessionID) error { return nil }
 
-func (s sessions) Instructions(harness.SessionID, bool, string) (string, int) {
+func (s sessions) Instructions(harness.SessionID, bool, string, string) (string, int) {
 	return s.instructions, 0
 }
 
-func (s sessions) InstructionsVersion(harness.SessionID) int { return 0 }
+func (s sessions) BotChatShows(harness.SessionID) string             { return "" }
+func (s sessions) InstructionsVersion(harness.SessionID, string) int { return 0 }
 func (sessions) BotNotes(_ context.Context, _ harness.SessionID, told harness.BotTold) ([]string, harness.BotTold) {
 	return nil, told
 }
@@ -241,7 +242,7 @@ func (h *host) Executable(harness.ID, harness.Kind, harness.Executable, string) 
 
 var errNoClaude = errors.New("no claude executable is installed")
 
-func (h *host) ChatTools(harness.SessionID) (harness.AgentTools, bool) {
+func (h *host) ChatTools(harness.SessionID, string) (harness.AgentTools, bool) {
 	return harness.AgentTools{URL: toolsURL, Credential: credential, Name: toolsName}, true
 }
 

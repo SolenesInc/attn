@@ -330,7 +330,7 @@ func (fx *effects) configure() error {
 	if want.Model == has.Model && want.Effort == has.Effort && want.InstructionsVersion == has.InstructionsVersion && agentMode == has.AgentMode {
 		return nil
 	}
-	setup, err := fx.m.setup(want, fx.m.c.Tools(), fx.s.Dir, &has)
+	setup, err := fx.m.setup(want, fx.m.c.Tools(want.Shows), fx.s.Dir, &has)
 	if err != nil {
 		return err
 	}

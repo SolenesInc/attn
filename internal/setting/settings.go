@@ -244,6 +244,12 @@ const (
 	ChatIdleCompactionNever              = "never"
 )
 
+const (
+	BotChatShowsLast = "last"
+	BotChatShowsSent = "sent"
+	BotChatShowsAll  = "all"
+)
+
 var (
 	NotebookSyncState            = add(&Setting{Key: "notebook_sync_state", Class: Machine, Kind: Computed, Description: "Current Notebook sync state on this machine."})
 	NotebookSyncLastError        = add(&Setting{Key: "notebook_sync_last_error", Class: Machine, Kind: Computed, Description: "Current Notebook sync error and its reason."})
@@ -340,6 +346,7 @@ var (
 	NewChatEffort                = add(&Setting{Key: "new_chat_effort", Class: Home, Kind: Free, Description: "Reasoning effort a new chat starts on when its launch names no harness. Empty uses the model's default."})
 	YourName                     = add(&Setting{Key: "your_name", Class: Home, Kind: Free, Description: "Your name in chats: in the lines that say what you did, such as switching the model, and in what an agent reads when you refuse or stop its call. A change names you in new lines alone. Empty uses your login name on the chat's machine."})
 	ChatIdleCompaction           = add(&Setting{Key: "chat_idle_compaction", Class: Home, Kind: Checked, Default: ChatIdleCompactionBeforeCacheExpires, Description: "When attn compacts an idle Claude Code chat of 200,000 tokens or more: before_cache_expires, on_return (before your next message, once the cache has expired) or never. before_cache_expires by default. Needs chat_idle_compaction_enabled."})
+	BotChatShows                 = add(&Setting{Key: "bot_chat_shows", Class: Home, Kind: Checked, Default: BotChatShowsAll, Description: "What shows as a bot's messages in its chat: last (the last text it writes in a turn), sent (nothing it writes; it messages you with a tool it gets for that) or all (every text it writes). All by default."})
 	DefaultTerminalContextCap    = add(&Setting{Key: "default_terminal_context_window_cap_<harness>", Class: Home, Kind: Checked, Description: "Context budget for new terminal sessions, from 10000 to 2000000 tokens. Empty uses the harness default."})
 	SessionCostPrice             = add(&Setting{Key: "session_cost.price.<model>", Class: Home, Kind: Checked, Description: "Custom model token prices as JSON. Empty uses catalog prices."})
 	SessionCostBilledAs          = add(&Setting{Key: "session_cost.billed_as.<model>", Class: Home, Kind: Checked, Description: "Billing model alias. Empty removes the alias."})

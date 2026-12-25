@@ -88,6 +88,50 @@
                                 }
                               ]
                             }
+                          },
+                          {
+                            "name": "what_shows",
+                            "node": {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "bot_chat_shows_last",
+                                  "kind": "flag",
+                                  "description": "This session is the bot chat of a bot whose agent starts with bot_chat_shows at last."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "text",
+                                  "id": "session.bot-shows-last",
+                                  "source": "content/session/bot-shows-last.md"
+                                },
+                                {
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
+                                      "name": "bot_chat_shows_sent",
+                                      "kind": "flag",
+                                      "description": "This session is the bot chat of a bot whose agent starts with bot_chat_shows at sent."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "session.bot-shows-sent",
+                                      "source": "content/session/bot-shows-sent.md"
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "session.bot-shows-all",
+                                      "source": "content/session/bot-shows-all.md"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
                           }
                         ]
                       },
@@ -13163,5 +13207,5 @@
       ]
     }
   ],
-  "definitions_hash": "191a6eef02147a8ac0bb18560be9edef9040af4b2aa0cd97779e518d14839b00"
+  "definitions_hash": "1185eec55b7f9ae80c879f09ea9d07c04b25742cc6003cad0b6335bb60d03ee0"
 }

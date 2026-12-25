@@ -186,6 +186,15 @@ func (k *Kit) HoldACPSessionNew() func() {
 	return k.holdACPGate(acpSessionNewGate)
 }
 
+// OfferNoACPResume has every fake ACP agent that starts from then on say that it can neither resume nor load a session,
+// two capabilities that ACP leaves to the agent.
+func (k *Kit) OfferNoACPResume() {
+	k.t.Helper()
+	if err := os.WriteFile(filepath.Join(k.cfg.Bin, acpNoResume), nil, 0o600); err != nil {
+		k.t.Fatal(err)
+	}
+}
+
 func (k *Kit) holdACPGate(name string) func() {
 	k.t.Helper()
 	path := filepath.Join(k.cfg.Bin, name)

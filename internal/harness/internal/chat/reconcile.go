@@ -74,9 +74,9 @@ func (s *Step) Reconcile(hasInput, isCompact bool, converge func(Drift) (Reconci
 	return plan, nil
 }
 
-func (c *Chat) toolsHash() string {
+func (c *Chat) toolsHash(shows string) string {
 	exe := strings.TrimSpace(c.h.host.Setting(setting.ChatExecutable.For(c.h.def.ID())))
-	tools := c.Tools()
+	tools := c.Tools(shows)
 	extraEnv := c.h.def.ExtraEnv(c.h.host.Setting, tools.Attn)
 	if exe == "" && len(extraEnv) == 0 && tools.Attn == nil && len(tools.Plugins) == 0 {
 		return ""
@@ -124,6 +124,7 @@ func (c *Chat) toolsHash() string {
 
 func (c *Chat) desiredFrom(head chatlog.Head) chatlog.Desired {
 	d := head.Desired
+	d.Shows = c.Shows()
 	if c.leavesFor(head) != nil {
 		return d
 	}
@@ -131,8 +132,8 @@ func (c *Chat) desiredFrom(head chatlog.Head) chatlog.Desired {
 		d.Harness = c.h.def.ID()
 	}
 	if d.Harness == c.h.def.ID() {
-		d.InstructionsVersion = c.InstructionsVersion()
-		d.ToolsHash = c.toolsHash()
+		d.InstructionsVersion = c.InstructionsVersion(d.Shows)
+		d.ToolsHash = c.toolsHash(d.Shows)
 	}
 	return d
 }

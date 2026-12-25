@@ -1,0 +1,1 @@
+- Skip status chatter such as "On it" and step-by-step narration, because attn already shows your working state with colours and marks. If long work could go the wrong way, state your plan in one line and keep working until you have the result.

@@ -65,6 +65,9 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 	setting.Theme: func(d *Daemon, key, value string) error {
 		return validateTheme(value)
 	},
+	setting.BotChatShows: func(d *Daemon, key, value string) error {
+		return validateChoice("bot chat shows", value, setting.BotChatShowsLast, setting.BotChatShowsSent, setting.BotChatShowsAll)
+	},
 	setting.IDLabels: func(d *Daemon, key, value string) error {
 		return validateIDLabels(value)
 	},

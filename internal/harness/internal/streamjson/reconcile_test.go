@@ -36,10 +36,11 @@ func (s *spawnTestSessions) Get(id harness.SessionID) *protocol.Session {
 }
 func (s *spawnTestSessions) RefuseStart(harness.SessionID) error { return nil }
 
-func (s *spawnTestSessions) Instructions(harness.SessionID, bool, string) (string, int) {
+func (s *spawnTestSessions) Instructions(harness.SessionID, bool, string, string) (string, int) {
 	return s.instructions, s.version
 }
-func (s *spawnTestSessions) InstructionsVersion(harness.SessionID) int { return s.version }
+func (s *spawnTestSessions) BotChatShows(harness.SessionID) string             { return "" }
+func (s *spawnTestSessions) InstructionsVersion(harness.SessionID, string) int { return s.version }
 
 type spawnTestHost struct {
 	harness.Host
@@ -65,7 +66,7 @@ func (h *spawnTestHost) Setting(s *setting.Setting) string {
 	}
 	return ""
 }
-func (h *spawnTestHost) ChatTools(harness.SessionID) (harness.AgentTools, bool) {
+func (h *spawnTestHost) ChatTools(harness.SessionID, string) (harness.AgentTools, bool) {
 	return harness.AgentTools{}, false
 }
 func (h *spawnTestHost) PluginMCPServers() []harness.MCPServer { return h.plugins }

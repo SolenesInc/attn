@@ -27,7 +27,8 @@ type Host interface {
 	SpawnRoutingEnv() []string
 	ServerTools(subject string) (AgentTools, bool)
 	TerminalTools(t TerminalID) (AgentTools, bool)
-	ChatTools(s SessionID) (AgentTools, bool)
+	// ChatTools are attn's tools for a chat whose agent starts with shows, as BotChatShows gives it.
+	ChatTools(s SessionID, shows string) (AgentTools, bool)
 	PluginMCPServers() []MCPServer
 	ExecutableHealth(id ID, kind Kind, exe Executable, offered bool) Health
 	InvalidateModels(id ID, kind Kind, profile string)
@@ -109,8 +110,10 @@ type HostSessions interface {
 	Hidden(id SessionID) bool
 	MirrorLabel(id SessionID)
 	LaunchInfo(id SessionID, agent ID) SessionLaunchInfo
-	Instructions(id SessionID, agentTools bool, launchMap string) (string, int)
-	InstructionsVersion(id SessionID) int
+	// BotChatShows is the value of bot_chat_shows for a bot's own chat, and empty for every other session.
+	BotChatShows(id SessionID) string
+	Instructions(id SessionID, agentTools bool, launchMap, shows string) (string, int)
+	InstructionsVersion(id SessionID, shows string) int
 	// BotNotes are what a prompt says of the changes that others made to the session's bot since told, and what its agent
 	// has been told with them.
 	BotNotes(ctx context.Context, id SessionID, told BotTold) (notes []string, now BotTold)

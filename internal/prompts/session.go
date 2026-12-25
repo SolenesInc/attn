@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+
+	"github.com/victorarias/attn/internal/setting"
 )
 
 //go:embed content
@@ -27,6 +29,8 @@ var (
 	botFolder              = Trimmed(TextField("bot_folder", "That bot's bot folder."))
 	botInstructions        = Trimmed(TextField("bot_instructions", "That bot's instructions, as the bot or the user last wrote them."))
 	botChat                = FlagField("bot_chat", "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats.")
+	botChatShowsLast       = FlagField("bot_chat_shows_last", "This session is the bot chat of a bot whose agent starts with bot_chat_shows at last.")
+	botChatShowsSent       = FlagField("bot_chat_shows_sent", "This session is the bot chat of a bot whose agent starts with bot_chat_shows at sent.")
 	botInstructionsCleared = FlagField("bot_instructions_cleared", "That bot's instructions were cleared after it had some.")
 	chatSession            = FlagField("chat_session", "The session runs in a chat tile rather than a terminal.")
 	crewPriming            = ProducedBy(Trimmed(TextField("crew_priming", "Rendered crew identity and predecessor letter, supplied by internal/crew.")), "crew/priming")
@@ -126,7 +130,9 @@ var session = Recipient{
 			Compose(
 				When(Present(botName), Compose(
 					Use("session.bot-tools", "content/session/bot-tools.md",
-						Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)), Bind("card", When(Enabled(botChat), Use("session.bot-ask-card", "content/session/bot-ask-card.md")))),
+						Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)), Bind("card", When(Enabled(botChat), Use("session.bot-ask-card", "content/session/bot-ask-card.md"))),
+						Bind("what_shows", Choose(Enabled(botChatShowsLast), Use("session.bot-shows-last", "content/session/bot-shows-last.md"),
+							Choose(Enabled(botChatShowsSent), Use("session.bot-shows-sent", "content/session/bot-shows-sent.md"), Use("session.bot-shows-all", "content/session/bot-shows-all.md"))))),
 					When(Enabled(botInstructionsCleared), Use("session.bot-instructions-cleared", "content/session/bot-instructions-cleared.md")),
 					Choose(Present(botInstructions),
 						Use("session.bot-instructions", "content/session/bot-instructions.md", Bind("instructions", Input(botInstructions))),
@@ -201,6 +207,8 @@ type LaunchBot struct {
 	Instructions string
 	Cleared      bool
 	InBotChat    bool
+	// Shows is the value of bot_chat_shows that the agent of a bot's own chat starts with.
+	Shows string
 }
 
 func (l Launch) on(setting string) bool { return slices.Contains(l.Settings, setting) }
@@ -226,6 +234,8 @@ func (l Launch) Values() Values {
 		botInstructions.Name:        l.Bot.Instructions,
 		botInstructionsCleared.Name: strconv.FormatBool(l.Bot.Cleared),
 		botChat.Name:                strconv.FormatBool(l.Bot.InBotChat),
+		botChatShowsLast.Name:       strconv.FormatBool(l.Bot.Shows == setting.BotChatShowsLast),
+		botChatShowsSent.Name:       strconv.FormatBool(l.Bot.Shows == setting.BotChatShowsSent),
 		agentToolsCarried.Name:      strconv.FormatBool(l.AgentTools),
 		intentMap.Name:              l.IntentMap,
 		claudeCodePeerTools.Name:    strconv.FormatBool(l.ClaudeCodePeerTools),

@@ -68,6 +68,7 @@ struct GoBot {
     instructions: String,
     cleared: bool,
     in_bot_chat: bool,
+    shows: String,
 }
 
 #[derive(Deserialize)]
@@ -169,6 +170,7 @@ fn a_launch_is_instructed_as_go_instructs_it() {
                 instructions: of.bot.instructions,
                 cleared: of.bot.cleared,
                 in_bot_chat: of.bot.in_bot_chat,
+                shows: of.bot.shows,
             },
             agent_tools: of.agent_tools,
             intent_map: of.intent_map,

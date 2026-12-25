@@ -74,6 +74,9 @@ func (w *World) HoldACPCompact() func() { return w.kit.HoldACPCompact() }
 // HoldACPSessionNew holds the next session/new reply on any fake ACP agent until the returned opener is called.
 func (w *World) HoldACPSessionNew() func() { return w.kit.HoldACPSessionNew() }
 
+// OfferNoACPResume has every fake ACP agent that starts from then on say that it can neither resume nor load a session.
+func (w *World) OfferNoACPResume() { w.kit.OfferNoACPResume() }
+
 func (w *World) SetClaudeFolderTrust(dir string) {
 	w.kit.SetClaudeFolderTrust(dir)
 }

@@ -28,10 +28,10 @@ type MCPServer struct {
 
 func (t Tools) HasAttn() bool { return t.Attn != nil }
 
-func (c *Chat) Tools() Tools {
+func (c *Chat) Tools(shows string) Tools {
 	var out Tools
 	if c.h.def.HTTPTools {
-		if tools, offered := c.h.host.ChatTools(c.id); offered {
+		if tools, offered := c.h.host.ChatTools(c.id, shows); offered {
 			if c.h.def.MapAtLaunch {
 				tools, out.LaunchMap = tools.MapAtLaunch()
 			}

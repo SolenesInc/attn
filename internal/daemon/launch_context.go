@@ -31,6 +31,7 @@ type instructionSnapshot struct {
 	bot                 bot.Bot
 	hasBot              bool
 	botFolder           string
+	botChatShows        string
 }
 
 func (d *Daemon) baseInstructionSnapshot(sessionID protocol.SessionID) instructionSnapshot {
@@ -123,6 +124,9 @@ func (d *Daemon) hashInstructions(snap instructionSnapshot) int {
 		writeField("bot.instructions", b.Instructions)
 		writeField("bot.cleared", strconv.FormatBool(b.InstructionsVersion > 0 && strings.TrimSpace(b.Instructions) == ""))
 	}
+	if snap.botChatShows != "" {
+		writeField("bot_chat_shows", snap.botChatShows)
+	}
 	sum := h.Sum(nil)
 	v := int(binary.BigEndian.Uint64(sum[:8]) & 0x7fffffff)
 	if v == 0 {
@@ -132,12 +136,13 @@ func (d *Daemon) hashInstructions(snap instructionSnapshot) int {
 }
 
 func (d *Daemon) prepareLaunchContext(sessionID protocol.SessionID, selfReportPullRequests, agentTools bool) (hooks.Launch, []string, error) {
-	launch, dirs, _, err := d.prepareLaunchContextWithVersion(sessionID, selfReportPullRequests, agentTools)
+	launch, dirs, _, err := d.prepareLaunchContextWithVersion(sessionID, selfReportPullRequests, agentTools, "")
 	return launch, dirs, err
 }
 
-func (d *Daemon) prepareLaunchContextWithVersion(sessionID protocol.SessionID, selfReportPullRequests, agentTools bool) (hooks.Launch, []string, int, error) {
+func (d *Daemon) prepareLaunchContextWithVersion(sessionID protocol.SessionID, selfReportPullRequests, agentTools bool, shows string) (hooks.Launch, []string, int, error) {
 	snap := d.baseInstructionSnapshot(sessionID)
+	snap.botChatShows = shows
 	launch := hooks.Launch{
 		Garden:                 true,
 		GardenV2:               snap.gardenV2,
@@ -169,13 +174,22 @@ func (d *Daemon) prepareLaunchContextWithVersion(sessionID protocol.SessionID, s
 		folder := d.botFolder(b)
 		snap.bot, snap.hasBot, snap.botFolder = b, true, folder
 		_, inBotChat := d.botOfSession(sessionID)
-		launch.Bot = hooks.LaunchBot{ID: b.ID, Name: b.Name, Folder: folder, Instructions: b.Instructions, Cleared: b.InstructionsVersion > 0 && strings.TrimSpace(b.Instructions) == "", InBotChat: inBotChat}
+		launch.Bot = hooks.LaunchBot{ID: b.ID, Name: b.Name, Folder: folder, Instructions: b.Instructions, Cleared: b.InstructionsVersion > 0 && strings.TrimSpace(b.Instructions) == "", InBotChat: inBotChat, Shows: shows}
 	}
 	return launch, member.AwarenessDirs, d.hashInstructions(snap), nil
 }
 
-func (d *Daemon) instructionsVersion(sessionID protocol.SessionID) int {
+// botChatShows is bot_chat_shows for a bot's own chat, and empty for every other session.
+func (d *Daemon) botChatShows(sessionID protocol.SessionID) string {
+	if _, ok := d.botOfSession(sessionID); !ok {
+		return ""
+	}
+	return d.setting(setting.BotChatShows)
+}
+
+func (d *Daemon) instructionsVersion(sessionID protocol.SessionID, shows string) int {
 	snap := d.baseInstructionSnapshot(sessionID)
+	snap.botChatShows = shows
 	snap.member, snap.crewBound = d.crewMemberForSession(sessionID)
 	if snap.crewBound {
 		snap.crewCharter = d.crewCharterText(snap.member)
@@ -197,7 +211,8 @@ func instructionSettingKey(key string) bool {
 		setting.AsksEnabled.Key,
 		setting.AnalyticsEnabled.Key,
 		setting.AnalyticsToolVents.Key,
-		setting.NotebookRoot.Key:
+		setting.NotebookRoot.Key,
+		setting.BotChatShows.Key:
 		return true
 	}
 	return slices.Contains(prompts.HintSettings(), key)

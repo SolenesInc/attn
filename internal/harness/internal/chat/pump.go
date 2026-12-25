@@ -111,7 +111,7 @@ func (t *Turn) Pump(ctx context.Context, st *Step, stored *[]chatlog.Input, opts
 	var preface []string
 	owed := st.Head.Owed
 	if !isCompact && st.Head.Owed != nil {
-		told, err := CatchUp(ctx, st.chat.Log(), *st.Head.Owed, st.chat.Tools().HasAttn())
+		told, err := CatchUp(ctx, st.chat.Log(), *st.Head.Owed, st.chat.Tools(st.Desired.Shows).HasAttn())
 		if err != nil {
 			return err
 		}

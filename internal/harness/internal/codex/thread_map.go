@@ -30,7 +30,7 @@ func serveCodexTools(config map[string]any, offered harness.AgentTools, ok bool)
 }
 
 func (r *codexShared) instruct(ctx context.Context, params map[string]any, launchAs protocol.SessionID, hasTools bool, launchMap, profile, dir string) error {
-	instructions, _ := r.host.Sessions().Instructions(launchAs, hasTools, launchMap)
+	instructions, _ := r.host.Sessions().Instructions(launchAs, hasTools, launchMap, "")
 	if instructions == "" {
 		return nil
 	}
