@@ -49,10 +49,11 @@ pub use steps::Step;
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, Write};
 use std::os::fd::AsRawFd;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use attn_foundation::command::Layer;
 use attn_foundation::logging::Logger;
@@ -224,6 +225,7 @@ async fn lock_pid_file(
 ) -> Result<File, StartError> {
     let mut release = None;
     let mut left_by = None;
+    let mut waited_from: Option<Instant> = None;
     loop {
         let at = path.to_path_buf();
         let (tried, lock) = files::run(move |fs| {
@@ -233,7 +235,15 @@ async fn lock_pid_file(
         .await;
         file = tried;
         let gone = match lock {
-            PidLock::Taken => return Ok(file),
+            PidLock::Taken => {
+                if let Some(began) = waited_from {
+                    let waited = golang::duration_string(began.elapsed());
+                    log.info(&format!(
+                        "PID lock came free {waited} after its daemon was gone"
+                    ));
+                }
+                return Ok(file);
+            }
             PidLock::Running(_) | PidLock::LeftBy(_) if by_home_unit => {
                 return await_running_daemon_exit(path, file, log).await;
             }
@@ -243,6 +253,7 @@ async fn lock_pid_file(
             PidLock::Running(_) => left_by.clone().unwrap_or_default(),
             PidLock::LeftBy(pid) => left_by.get_or_insert(pid).clone(),
         };
+        waited_from.get_or_insert_with(Instant::now);
         let release = release.get_or_insert_with(|| {
             clock::process().new_timer("pid-lock-release", PID_LOCK_RELEASE_TRIPWIRE)
         });
@@ -269,7 +280,8 @@ async fn acquire_pid_lock(by_home_unit: bool, log: &Logger) -> Result<(File, Pat
                 .read(true)
                 .write(true)
                 .create(true)
-                .truncate(false),
+                .truncate(false)
+                .mode(0o644),
             at,
         )
     })

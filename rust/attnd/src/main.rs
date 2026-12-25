@@ -47,8 +47,12 @@ fn run() -> ExitCode {
         eprintln!("{err}");
         return ExitCode::from(1);
     }
-    let checked =
-        attn_rt::files::here(isolation::check).and_then(|()| daemonctl::exit_when_harness_goes());
+    let checked = attn_rt::files::here(|fs| {
+        isolation::check(fs)?;
+        attn_foundation::pathutil::ensure_gui_path(fs);
+        Ok(())
+    });
+    let checked = checked.and_then(|()| daemonctl::exit_when_harness_goes());
     if let Err(err) = checked {
         signal.fail(&err);
         eprintln!("{err}");
