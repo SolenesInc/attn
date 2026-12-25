@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A profile switch drops or falsely fails in-flight delegate replies (Rust)",
+  "at": "2026-12-25T15:18:07.838Z",
+  "detail": "Trigger: the app switches profiles while delegate or delegate_status waits. The wait ends on the profile context and reads the newly selected profile, so the reply is dropped (the handover edit stays busy) or a false not-found is sent.\nFixed on main by b722b1537 before this was recorded.\n"
+}
