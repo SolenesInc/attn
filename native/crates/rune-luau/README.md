@@ -94,8 +94,8 @@ return {
 
 Nothing a script does panics the app. A render error shows an error card with a Reload button;
 a task error is logged; the watchdog stops any entry that uses more than 250 ms of its thread's
-CPU time (time spent waiting for a CPU or on a host call isn't charged; 20 times that in wall time
-bounds it), at a Luau safepoint, and that script carries on with its next call.
+CPU time (time spent waiting for a CPU or on a host call isn't charged), at a Luau safepoint, and
+that script carries on with its next call.
 
 ## Build
 

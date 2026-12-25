@@ -34,10 +34,6 @@ pub fn count_time(step: Duration) {
     }));
 }
 
-pub(crate) fn counts_time() -> bool {
-    COUNTED.get().is_some()
-}
-
 fn counted() -> Option<f64> {
     let counted = COUNTED.get()?;
     let now_ns = counted.now_ns + counted.step_ns;

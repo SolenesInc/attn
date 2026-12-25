@@ -178,6 +178,39 @@ fn an_endless_loop_stops_at_the_time_limit() {
     assert_still_answers("endless", &script);
 }
 
+/// Holds that the CPU time of another thread, which a busy machine takes from this one, is not
+/// charged to the script that waits for it.
+#[test]
+fn a_script_that_waits_and_uses_little_cpu_runs_on() {
+    const LIMIT: Duration = Duration::from_millis(5);
+    let options = ScriptOptions::new().time_limit(LIMIT).setup(|host| {
+        let wait = host.lua().create_function(|_, ()| {
+            let work = || {
+                let start = rune::thread_cpu_mark().expect("a CPU clock");
+                let busy = (LIMIT * 40).as_nanos() as f64;
+                while rune::thread_cpu_since(start).expect("a CPU clock") < busy {}
+            };
+            std::thread::spawn(work).join().expect("the other thread");
+            Ok(())
+        })?;
+        let module = host.lua().create_table()?;
+        module.set("wait", wait)?;
+        host.register_module("@test/host", module)
+    });
+    let src = r#"
+local wait = require("@test/host").wait
+return { run = function()
+    wait()
+    local n = 0
+    for i = 1, 1000 do n += 1 end
+    return n
+end }
+"#;
+    let script = Script::with_options("waits", Sources::single(src), options);
+    let ran = script.query("run", []);
+    assert_eq!(ran.map(|n| n.as_i64()).map_err(|e| e.kind), Ok(Some(1000)));
+}
+
 fn polled(name: &str, src: &str, options: ScriptOptions) -> Runtime<Script> {
     let options = options.time_limit(Duration::from_millis(5));
     let script = Script::with_options(name, Sources::single(src), options);
