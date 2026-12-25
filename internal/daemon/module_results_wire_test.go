@@ -26,6 +26,7 @@ while IFS= read -r line; do
   result='{"id":"call-'$n'","count":'$n'}'
   case "$line" in
     *'"text":"wrong"'*) result='{"id":"call-'$n'","count":"many"}' ;;
+    *'"command":"quote"'*) result='"<b>Rain & wind</b>"' ;;
     *'"text":"bare"'*) printf '{"run":"%%s","outcome":"ok"}\n' "$id"; continue ;;
   esac
   printf '{"run":"%%s","outcome":"ok","result":%%s}\n' "$id" "$result"

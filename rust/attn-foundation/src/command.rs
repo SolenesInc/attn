@@ -106,6 +106,8 @@ pub struct Then {
     pub shown_once: bool,
     /// The result is a guide, which an agent's tools show in their own words for the commands it names.
     pub teaching: bool,
+    /// The result is JSON as a program wrote it, so a string stays JSON.
+    pub as_written: bool,
 }
 
 impl Then {
@@ -123,8 +125,20 @@ impl Then {
         })
     }
 
+    /// The answer of a program, in its own JSON.
+    pub fn as_written(json: Box<RawValue>) -> Then {
+        Then {
+            result: json,
+            as_written: true,
+            ..Then::default()
+        }
+    }
+
     /// The result when it is text.
     pub fn text(&self) -> Option<String> {
+        if self.as_written {
+            return None;
+        }
         serde_json::from_str(self.result.get()).ok()
     }
 }

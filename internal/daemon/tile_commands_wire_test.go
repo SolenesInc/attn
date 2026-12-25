@@ -103,6 +103,24 @@ func TestAnAgentReadsAndCallsATileByWhatItShows(t *testing.T) {
 	}
 }
 
+func TestAnAgentGetsAModulesAnswerInTheJSONThatItsProgramWrote(t *testing.T) {
+	m := newMailWorld(t, mailManifest+`
+[command.quote]
+effect  = "read"
+allow   = ["agent"]
+program = "adapter"
+result  = "string"
+`)
+	setSetting(t, m.app, "tile_calls_enabled", "true")
+	desktop, _ := placedPane(t, m.world, "s1")
+	dockTile(t, m.app, desktop, "tile-mail", "module", `{"module":"mail","screen":"inbox"}`)
+	for _, script := range []string{`tile_call({tile: "tile-mail", method: "quote"})`, `module_run({module: "mail", command: "quote"})`} {
+		if text, _ := m.agent.script(t, "attn_record", script); !strings.Contains(text, `"<b>Rain & wind</b>"`) {
+			t.Errorf("%s answered %s, want the program's string in its quotes", script, text)
+		}
+	}
+}
+
 func TestEveryTileCommandReadsATileOfAnotherProfileAsNotFound(t *testing.T) {
 	m, _ := newTilesWorld(t)
 	other := createProfile(m.app, "Other")

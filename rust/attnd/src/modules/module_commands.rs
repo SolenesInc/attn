@@ -9,7 +9,7 @@ use attn_modules::modules::{Command, Effect, Program, Source, When, codes, decod
 use attn_protocol::{ModuleRunTile, RunModuleCommandMessage};
 use attn_rt::CancelCtx;
 use attn_rt::gojson::{self, Raw};
-use attn_rt::golang::{self, compact_json, quote};
+use attn_rt::golang::{self, compact_json_unescaped, quote};
 use attn_rt::receive::{Beside, From, Recovery, Rules, within_profile};
 use attn_store::ModuleCommandRun;
 use parking_lot::Mutex;
@@ -149,7 +149,7 @@ pub fn argument_object(text: &str) -> Result<Value, HandlerError> {
 }
 
 fn kept_json(text: &str) -> Option<Box<RawValue>> {
-    RawValue::from_string(compact_json(text)).ok()
+    RawValue::from_string(compact_json_unescaped(text)).ok()
 }
 
 #[derive(Serialize)]
