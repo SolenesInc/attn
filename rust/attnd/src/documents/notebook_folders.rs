@@ -18,6 +18,8 @@ pub struct NotebookFolder {
     pub key: String,
     pub name: String,
     pub home_path: String,
+    /// When the home first listed the folder. An outpost whose copy is of another epoch starts over.
+    pub epoch: String,
     pub profiles: Vec<String>,
 }
 
@@ -64,6 +66,7 @@ fn folders_of(
                 key: key.key,
                 name: key.copy_name,
                 home_path: notebook.path.clone(),
+                epoch: String::new(),
                 profiles: Vec::new(),
             }
         });
@@ -123,7 +126,6 @@ impl Daemon {
         keys.map_err(|err| err.to_string())
     }
 
-    #[expect(dead_code, reason = "the Notebook sync is not converted")]
     pub async fn notebook_folder_id(&self, root: &str) -> Result<String, String> {
         let mut keys = self.notebook_folder_keys(vec![root.to_owned()]).await?;
         Ok(keys.remove(root).unwrap_or_default().id)
@@ -182,5 +184,8 @@ impl Daemon {
     /// Follows the folders that the profiles chose.
     pub async fn notebook_folders_changed(self: &Arc<Self>) {
         self.prune_root_watchers().await;
+        if self.role.active() {
+            self.configure_notebook_sync().await;
+        }
     }
 }

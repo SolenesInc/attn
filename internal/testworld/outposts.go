@@ -1,8 +1,10 @@
 package testworld
 
 import (
-	"github.com/victorarias/attn/internal/protocol"
+	"os"
 	"testing"
+
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 type OutpostPair struct {
@@ -21,8 +23,13 @@ func (p *OutpostPair) Reconnect() {
 	p.SSH.Restore(p.Destination)
 }
 
+// PrepareOutpostPair runs the outpost on the attn that ATTN_E2E_OUTPOST_BIN names, so that the daemon of one attnd is
+// tested as the home of another's. An outpost that a test gave a build of its own keeps it.
 func PrepareOutpostPair(t *testing.T, home, outpost *Stack) *OutpostPair {
 	t.Helper()
+	if other := os.Getenv("ATTN_E2E_OUTPOST_BIN"); other != "" && outpost.binary == AttnBinary(t) {
+		outpost.binary = other
+	}
 	ssh := NewSSH(t)
 	ssh.Use(home.World)
 	return &OutpostPair{Home: home, Outpost: outpost, SSH: ssh, Destination: "outpost"}

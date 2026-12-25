@@ -13,52 +13,18 @@ use attn_foundation::config;
 use attn_rt::bus::Logf;
 use attn_rt::files::Fs;
 use attn_rt::golang::text::os_error;
-use attn_rt::golang::{self, filepath, zero_if_null};
+use attn_rt::golang::{self, filepath};
 use attn_rt::{CancelCtx, gojson};
 use attn_schema::migrations::latest_schema_version;
 use attn_store::{
     MovedHome, MovedHomeFiles, build_moved_home, forget_secrets_in_keychain, keep_moved_secrets,
 };
-use serde::{Deserialize, Serialize};
 use tokio::runtime::Handle;
 
 use super::target::moved_home_path;
 use crate::daemon::Daemon;
+use crate::documents::NotebookState;
 use crate::home::home_move_unit::{at, is_there, write_private};
-
-/// The state of the Notebook's copies as the daemon keeps it on the disk.
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "PascalCase")]
-struct NotebookState {
-    #[serde(deserialize_with = "zero_if_null")]
-    home: String,
-    #[serde(
-        skip_serializing_if = "String::is_empty",
-        deserialize_with = "zero_if_null"
-    )]
-    home_device: String,
-    folders: Option<BTreeMap<String, NotebookFolderState>>,
-}
-
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "PascalCase")]
-struct NotebookFolderState {
-    #[serde(deserialize_with = "zero_if_null")]
-    root: String,
-    #[serde(deserialize_with = "zero_if_null")]
-    epoch: String,
-    #[serde(deserialize_with = "zero_if_null")]
-    previous_root: String,
-    #[serde(deserialize_with = "zero_if_null")]
-    initialized: bool,
-    completed: Option<BTreeMap<String, bool>>,
-    #[serde(
-        skip_serializing_if = "BTreeMap::is_empty",
-        deserialize_with = "zero_if_null"
-    )]
-    copies: BTreeMap<String, String>,
-    profiles: Option<Vec<String>>,
-}
 
 /// Ends or undoes a move of the home that the daemon stopped in the middle of. For a thread that may block inside the
 /// runtime, before anything opens the store.

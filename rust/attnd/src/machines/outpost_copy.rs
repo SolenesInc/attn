@@ -279,11 +279,7 @@ impl Daemon {
         self.refresh_changed_settings(&before, &[]).await;
         self.stop_terminals_without_session().await;
         self.tell_released("linkReleasedAfterEnrollment", released);
-        let notebook = match status.is_home() {
-            true => &status.home_id,
-            false => home,
-        };
-        self.drop_notebook_sync_from_other_home(notebook).await?;
+        self.drop_notebook_sync_from_other_home().await?;
         self.apply_enrollment(unchanged).await
     }
 

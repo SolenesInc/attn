@@ -158,11 +158,11 @@ fn choose_copy_path(
     Ok(candidate)
 }
 
-fn is_conflict(path: &str) -> bool {
+pub fn is_conflict(path: &str) -> bool {
     filepath::base(path).contains(CONFLICT_MARK)
 }
 
-fn conflict_original(path: &str) -> String {
+pub fn conflict_original(path: &str) -> String {
     let Some((original, suffix)) = path.split_once(CONFLICT_MARK) else {
         return path.to_owned();
     };
@@ -535,22 +535,27 @@ impl Daemon {
                 continue;
             }
             let copy: String = rel.nfc().collect();
-            let conflicting = match self.merge_attn_doc_conflict(root, &copy).await {
-                Ok(conflicting) => conflicting,
-                Err(err) => {
-                    self.logf(&format!("Attn doc conflict merge {copy}: {err}"));
-                    continue;
-                }
-            };
-            if conflicting == 0 {
-                continue;
+            if let Err(err) = self.settle_attn_doc_conflict(root, &copy).await {
+                self.logf(&format!("Attn doc conflict merge {copy}: {err}"));
             }
-            let original = conflict_original(&copy);
-            let notified = self.notify_attn_doc_conflict(root, &original, &copy, conflicting);
+        }
+    }
+
+    /// Merges a conflict copy into its document, and tells of the blocks that conflict.
+    pub async fn settle_attn_doc_conflict(
+        self: &Arc<Self>,
+        root: &str,
+        copy: &str,
+    ) -> Result<(), String> {
+        let conflicting = self.merge_attn_doc_conflict(root, copy).await?;
+        if conflicting > 0 {
+            let original = conflict_original(copy);
+            let notified = self.notify_attn_doc_conflict(root, &original, copy, conflicting);
             if let Err(err) = notified.await {
                 self.logf(&format!("Attn doc conflict notification {original}: {err}"));
             }
         }
+        Ok(())
     }
 
     /// How many blocks conflict.

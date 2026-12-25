@@ -529,14 +529,16 @@ impl Daemon {
         };
         let host = m.host.as_deref().unwrap_or_default();
         let remote = !self.is_here(host);
+        let mut session = None;
         if remote {
-            self.outpost_conn(host).await?;
+            session = Some(self.outpost_session_for(host).await?);
             here.host = host.into();
             here.notebook_folder = Some(self.seed_notebook_folder(m.seed_id.trim()).await?);
         }
         let transferred: MachineTransfer = self.call(ctx, here).await?;
-        if remote && transferred.receipt.is_some() {
-            self.wait_for_notebook_seed_file(ctx, host).await?;
+        if let (Some(session), Some(receipt)) = (&session, &transferred.receipt) {
+            self.wait_for_notebook_seed_file(ctx, session, host, receipt)
+                .await?;
         }
         Ok(transferred)
     }

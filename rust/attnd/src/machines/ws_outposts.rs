@@ -17,7 +17,7 @@ use crate::daemon::facts::OUTPOST_CHANGED;
 use crate::daemon::{Daemon, Features, fields_of};
 use crate::pausepoints::{OUTPOST_REMOVE_CLOSING_SESSION, OUTPOSTS_LIST_BUILT};
 
-const EVENT: &str = "outposts_updated";
+pub const EVENT: &str = "outposts_updated";
 const STATE_CONNECTING: &str = "connecting";
 const STATE_LOST: &str = "lost";
 

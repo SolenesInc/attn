@@ -18,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::bridge_session::BridgeSession;
 use crate::daemon::{Features, Step};
+use crate::documents::Shown;
 
 pub const PHASE_CONNECTING: &str = "connecting";
 pub const PHASE_DONE: &str = "done";
@@ -499,6 +500,24 @@ impl Outposts {
         known.dials.get(id).is_none_or(|dial| {
             std::mem::replace(&mut dial.view.lock().platform, platform.into()) != platform
         })
+    }
+
+    /// Shows how the outpost's copies of the Notebook are.
+    pub fn set_notebook(&self, id: &str, now: OutpostNotebook) -> Shown {
+        let known = self.known.lock();
+        let Some(dial) = known.dials.get(id) else {
+            return Shown::Same;
+        };
+        let shown = {
+            let mut view = dial.view.lock();
+            let shown = Shown::between(view.notebook.as_ref(), &now);
+            view.notebook = Some(now);
+            shown
+        };
+        if shown == Shown::Changed {
+            self.notify(&known);
+        }
+        shown
     }
 
     pub fn platform(&self, row: &Machine) -> String {

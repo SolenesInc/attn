@@ -2,7 +2,6 @@ mod annotation_payload;
 mod annotations;
 mod attn_doc_commands;
 mod attndoc_files;
-pub mod awaited;
 mod block_docs;
 mod commands_doc;
 mod commands_journal;
@@ -13,13 +12,18 @@ mod live_doc_commands;
 mod live_docs;
 mod notebook;
 mod notebook_folders;
+mod notebook_sync;
 mod refine;
 mod store_commands;
-mod unconverted;
+mod sync_engine;
+mod sync_program;
 
 pub use annotations::file_document_uri;
 pub use doc_backing::{seed_backing_doc, seed_backing_hash};
 pub use notebook::expand_notebook_root;
+pub use notebook_sync::{NotebookState, Shown};
+
+use std::sync::Arc;
 
 use attn_foundation::command::{Caller, Then};
 use attn_foundation::setting;
@@ -39,6 +43,7 @@ pub struct OpenDocuments {
     live: live_docs::LiveDocs,
     pub blocks: block_docs::BlockDocs,
     notebooks: notebook::Notebooks,
+    sync: Arc<notebook_sync::NotebookSync>,
 }
 
 impl OpenDocuments {
@@ -55,6 +60,7 @@ fn of_shown_profile<M: Sync>() -> Scope<Daemon, M> {
 pub fn register(f: &mut Features) {
     store_commands::register(f);
     annotations::register(f);
+    notebook_sync::register(f);
     register_live_docs(f);
     register_block_docs(f);
     register_catalog(f);
@@ -72,7 +78,6 @@ pub fn register(f: &mut Features) {
             d.drop_live_doc_client(&client).await;
         }
     });
-    f.left_out(&unconverted::UNCONVERTED);
 }
 
 macro_rules! serve {

@@ -331,7 +331,8 @@ impl Daemon {
         let mut path = path.clone();
         let machine = self.machine_for(host);
         if !machine.outpost().is_empty() {
-            match self.notebook_path_at_home(profile, machine.outpost(), &path) {
+            let own = self.notebook_path_at_home(profile, machine.outpost(), &path);
+            match own.await {
                 Some(own) => path = own,
                 None => return Ok(at),
             }
@@ -380,7 +381,7 @@ impl Daemon {
         if !here.is_empty() || !source.is_empty() {
             return here;
         }
-        let Some(copied) = self.notebook_path_on(profile, outpost, &path) else {
+        let Some(copied) = self.notebook_path_on(profile, outpost, &path).await else {
             return String::new();
         };
         let there = self.open_file_on_outpost(ctx, profile, outpost, &copied);
