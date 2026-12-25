@@ -1,4 +1,5 @@
-//! What this build is: set when it was compiled, or written into the finished executable, as the test world does.
+//! What this build is, written into the finished executable by `scripts/stamp-attnd`: a commit compiled in would build
+//! every crate again.
 
 use std::sync::LazyLock;
 
@@ -36,21 +37,17 @@ pub fn get() -> &'static BuildInfo {
     static BUILD: LazyLock<BuildInfo> = LazyLock::new(|| {
         // The compiler knows the bytes it wrote, not the ones that a patch put in their place.
         let slot = unsafe { std::ptr::read_volatile(&raw const OVERRIDE_SLOT) };
-        let compiled = |value: Option<&str>, unset: &str| value.unwrap_or(unset).to_string();
-        let build = [
-            compiled(option_env!("ATTN_VERSION"), "dev"),
-            compiled(option_env!("ATTN_CHANNEL"), "unknown"),
-            compiled(option_env!("ATTN_BUILD_TIME"), "unknown"),
-            compiled(option_env!("ATTN_SOURCE_FINGERPRINT"), "unknown"),
-            compiled(option_env!("ATTN_GIT_COMMIT"), "unknown"),
-            compiled(option_env!("ATTN_PTY_HOST_SNAPSHOT_FORMAT"), "unknown"),
-            compiled(
-                option_env!("ATTN_RELEASE_SOURCE"),
-                "https://github.com/SolenesInc/attn/releases/download",
-            ),
-            compiled(option_env!("ATTN_REPOSITORY_PATH"), ""),
+        let unstamped = [
+            "dev",
+            "unknown",
+            "unknown",
+            "unknown",
+            "unknown",
+            option_env!("ATTN_PTY_HOST_SNAPSHOT_FORMAT").unwrap_or("unknown"),
+            "https://github.com/SolenesInc/attn/releases/download",
+            "",
         ];
-        BuildInfo::of(patched(&slot).unwrap_or(build))
+        BuildInfo::of(patched(&slot).unwrap_or(unstamped.map(String::from)))
     });
     &BUILD
 }

@@ -64,6 +64,12 @@ CLI_TARGET ?=
 # `daemon ensure` with Killed: 9.
 UNAME_S := $(shell uname -s)
 GO_LDFLAGS = -w -X 'github.com/victorarias/attn/internal/buildinfo.ReleaseSource=$(RELEASE_SOURCE)' -X 'github.com/victorarias/attn/internal/buildinfo.RepositoryPath=$(REPOSITORY_PATH)' -X github.com/victorarias/attn/internal/buildinfo.Version=$(VERSION) -X github.com/victorarias/attn/internal/buildinfo.Channel=$(CHANNEL) -X github.com/victorarias/attn/internal/buildinfo.BuildTime=$(BUILD_TIME) -X github.com/victorarias/attn/internal/buildinfo.SourceFingerprint=$(SOURCE_FINGERPRINT) -X github.com/victorarias/attn/internal/buildinfo.GitCommit=$(GIT_COMMIT) -X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat=$(SNAPSHOT_FORMAT)
+# A Rust attnd is compiled without its identity, which this writes into a copy: STAMP_ATTND BUILT OUTPUT.
+STAMP_ATTND = ATTN_VERSION='$(VERSION)' ATTN_CHANNEL='$(CHANNEL)' ATTN_BUILD_TIME='$(BUILD_TIME)' \
+	ATTN_SOURCE_FINGERPRINT='$(SOURCE_FINGERPRINT)' ATTN_GIT_COMMIT='$(GIT_COMMIT)' \
+	ATTN_PTY_HOST_SNAPSHOT_FORMAT='$(SNAPSHOT_FORMAT)' \
+	ATTN_RELEASE_SOURCE='$(RELEASE_SOURCE)' ATTN_REPOSITORY_PATH='$(REPOSITORY_PATH)' \
+	env -u GOOS -u GOARCH -u CC -u CXX -u CGO_ENABLED go run ./scripts/stamp-attnd
 # Honor the repository's .tool-versions even when an older standalone Zig is
 # earlier on PATH.
 ZIG ?= $(shell bash -c 'source scripts/lib/libghostty-vt.sh && vt_zig')
@@ -663,14 +669,13 @@ rust-app: ensure-codesign-identity build build-pty-host rust-attnd-for-instance
 			bash ./scripts/build-outpost-binaries.sh "$$platform" || exit 1; \
 	done
 
+RUST_ATTND_BUILT = rust/target/$(if $(RUST_TARGET),$(RUST_TARGET)/)release/attnd
+rust-attnd-for-instance: override SOURCE_FINGERPRINT := $(SOURCE_FINGERPRINT)+attnd-rust
 rust-attnd-for-instance:
 	build_env="$$(bash scripts/lib/rust-build-store.sh build-env rust-attnd$(if $(RUST_TARGET), --target $(RUST_TARGET)))" && \
-	cd rust && ATTND_BUILT_FOR_INSTANCE="$(INSTANCE)" \
-		ATTN_VERSION='$(VERSION)' ATTN_CHANNEL='$(CHANNEL)' ATTN_BUILD_TIME='$(BUILD_TIME)' \
-		ATTN_SOURCE_FINGERPRINT='$(SOURCE_FINGERPRINT)+attnd-rust' ATTN_GIT_COMMIT='$(GIT_COMMIT)' \
-		ATTN_RELEASE_SOURCE='$(RELEASE_SOURCE)' ATTN_REPOSITORY_PATH='$(REPOSITORY_PATH)' \
-		ATTN_PTY_HOST_SNAPSHOT_FORMAT='$(SNAPSHOT_FORMAT)' \
+	cd rust && ATTND_BUILT_FOR_INSTANCE="$(INSTANCE)" ATTN_PTY_HOST_SNAPSHOT_FORMAT='$(SNAPSHOT_FORMAT)' \
 		env -u RUSTUP_TOOLCHAIN $$build_env cargo build --locked --release -p attnd$(if $(RUST_TARGET), --target $(RUST_TARGET))
+	$(STAMP_ATTND) "$(RUST_ATTND_BUILT)" "$(RUST_ATTND_BUILT)"
 
 ensure-codesign-identity:
 	@identity="$(MACOS_CODESIGN_IDENTITY)"; \
