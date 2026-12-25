@@ -80,7 +80,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::net::UnixListener;
 
-use crate::agents::Agents;
+use crate::agents::{Agents, ChatAgents};
 use crate::asks::Asks;
 use crate::conversations::Conversations;
 use crate::crew::Crew;
@@ -140,6 +140,7 @@ pub struct Daemon {
     pub phones: Phones,
     pub crew: Crew,
     pub modules: Modules,
+    pub chats: ChatAgents,
     pub monitors: Monitors,
     pub plugins: Plugins,
     pub repositories: Repositories,
@@ -586,6 +587,7 @@ impl Daemon {
             conversations: Conversations::default(),
             phones: Phones::default(),
             crew: Crew::default(),
+            chats: ChatAgents::new(life.clone(), clock::process()),
             repositories: Repositories::default(),
             delegation: Delegation::default(),
             login_env: login_env::LoginEnv::new(life.clone(), run_logf),

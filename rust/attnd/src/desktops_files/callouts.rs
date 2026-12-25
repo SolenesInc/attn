@@ -21,6 +21,7 @@ use serde::Serialize;
 
 use super::ANSWERS_A_REQUEST;
 use super::tile_subjects::session_display_name;
+use crate::agents::NoPeek;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
 use crate::sessions::{NotOneSession, several_named};
@@ -121,8 +122,12 @@ impl Daemon {
     ) -> Result<CalloutStep, HandlerError> {
         let profile = &session.profile_id;
         if let Some(named) = anchor.strip_prefix("agent:") {
-            let target = match self.agent_peek_target(profile, named).await {
-                Err(NotOneSession::SeveralNamed(sessions)) => {
+            let asker = Caller {
+                profile: profile.clone(),
+                ..Caller::default()
+            };
+            let target = match self.agent_peek_target(&asker, named).await {
+                Err(NoPeek::NotOne(NotOneSession::SeveralNamed(sessions))) => {
                     let several = several_named(named, &sessions);
                     return Err(refuse(CODE_AMBIGUOUS_SESSION, several).into());
                 }

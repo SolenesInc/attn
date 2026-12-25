@@ -348,7 +348,8 @@ impl Daemon {
                 after_turn: asked.after_turn,
                 ..ChatSendMessage::new()
             };
-            let sent = self.send_to_chat(&conn.phone.profile_id, sent).await;
+            let ctx = CancelCtx::background();
+            let sent = self.send_to_chat(&ctx, &conn.phone.profile_id, &sent).await;
             return sent.map_err(|err| err.to_string());
         }
         let delivery = Delivery::composed(&asked.request_id, &asked.text);

@@ -724,7 +724,6 @@ impl Daemon {
     }
 
     /// The pictures pasted into a chat that go with a message, as its harness takes them.
-    #[expect(dead_code, reason = "no message is sent to a chat yet")]
     pub async fn chat_pictures(
         &self,
         profile: &str,

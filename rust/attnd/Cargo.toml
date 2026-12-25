@@ -16,6 +16,7 @@ attn = { path = "../../cli/attn" }
 attn-adapters = { path = "../attn-adapters" }
 attn-asks = { path = "../attn-asks" }
 attn-claude-sdk = { path = "../attn-claude-sdk" }
+attn-chats = { path = "../attn-chats" }
 attn-documents = { path = "../attn-documents" }
 attn-foundation = { path = "../attn-foundation" }
 attn-garden = { path = "../attn-garden" }
@@ -28,12 +29,12 @@ attn-modules = { path = "../attn-modules" }
 attn-markdown = { path = "../attn-markdown" }
 attn-network = { path = "../attn-network" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-ptyhost = { path = "../attn-ptyhost" }
 attn-rt = { path = "../attn-rt" }
 attn-schema = { path = "../attn-schema" }
 attn-script = { path = "../attn-script" }
 attn-session-monitor = { path = "../attn-session-monitor" }
 attn-store = { path = "../attn-store" }
-attn-ptyhost = { path = "../attn-ptyhost" }
 attn-terminals = { path = "../attn-terminals" }
 attn-transcript = { path = "../attn-transcript" }
 base64 = "0.23.1"

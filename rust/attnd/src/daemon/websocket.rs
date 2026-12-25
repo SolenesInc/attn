@@ -44,6 +44,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::Daemon;
 use super::answers::serve_answers;
+use crate::agents::ChatWatches;
 use crate::desktops_files::DocumentTile;
 use crate::garden::ClientGarden;
 use crate::modules::artifact_host;
@@ -137,6 +138,7 @@ pub struct WsClient {
     pub identity: Mutex<Identity>,
     pub attached: Mutex<HashMap<String, Arc<Stream>>>,
     pub terminal_order: KeyedOrder<String>,
+    pub chats: ChatWatches,
     pub arrangements: Mutex<Arrangements>,
     pub presence: Mutex<ClientPresence>,
     /// Cancelled once nothing more is read from the client.
@@ -196,6 +198,7 @@ impl WsClient {
             terminal_order: KeyedOrder::default(),
             arrangements: Mutex::default(),
             presence: Mutex::default(),
+            chats: ChatWatches::default(),
             gone: CancellationToken::new(),
             garden: ClientGarden::default(),
             stages: Stages::default(),
@@ -462,6 +465,18 @@ pub fn answer(status: StatusCode, body: impl Into<Bytes>) -> Response<HttpBody> 
     response
 }
 
+/// An answer in JSON that nobody may keep.
+pub fn fresh_json(body: &impl Serialize) -> Response<HttpBody> {
+    let body = match golang::json(body) {
+        Ok(body) => body,
+        Err(err) => return answer(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    };
+    let mut response = unstored(StatusCode::OK, format!("{body}\n"));
+    let json = HeaderValue::from_static("application/json");
+    response.headers_mut().insert(CONTENT_TYPE, json);
+    response
+}
+
 /// Go's http.Error.
 pub fn http_error(status: StatusCode, why: &str) -> Response<HttpBody> {
     let mut refused = answer(status, format!("{why}\n"));
@@ -624,10 +639,7 @@ impl Daemon {
         if let Some(error) = routing_path_error {
             health["routing_path_error"] = json!(error);
         }
-        let mut response = unstored(StatusCode::OK, format!("{health}\n"));
-        let json = HeaderValue::from_static("application/json");
-        response.headers_mut().insert(CONTENT_TYPE, json);
-        response
+        fresh_json(&health)
     }
 
     async fn serve_http(

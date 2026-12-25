@@ -8,7 +8,6 @@ use attn_transcript::prompts::render_text;
 use serde::Deserialize;
 
 use super::automation_states::trigger_words;
-use super::bots::CHAT_LOG_CLOSED;
 use super::routine_cards::{ROUTINE_CHANGE_CARDS, routine_change_cards_of};
 use super::routine_runs::TalkPart;
 use super::routines::spec_of;
@@ -106,10 +105,7 @@ impl Daemon {
         bot: &Bot,
         told: Option<i64>,
     ) -> Result<(Vec<String>, i64), HandlerError> {
-        let chat = self
-            .chat_log()
-            .ok_or(CHAT_LOG_CLOSED)?
-            .chat(&bot.session_id);
+        let chat = self.open_chat_log().await?.chat(&bot.session_id);
         let cards = placed_changes(&chat, ROUTINE_CHANGE_CARDS).await?;
         let newest = cards.last().map_or(0, |card| card.seq);
         let Some(told) = told else {

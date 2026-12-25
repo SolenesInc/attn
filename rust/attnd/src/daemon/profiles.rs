@@ -175,14 +175,22 @@ impl Daemon {
     }
 
     async fn remove_chat_logs_of_profile(&self, profile: &str) {
-        let Some(log) = self.chat_log() else {
-            return;
-        };
         let sessions = match self.store.profile_session_ids(profile).await {
             Ok(sessions) => sessions,
             Err(err) => {
                 return self.logf(&format!(
                     "delete profile {profile}: list sessions for chatlog cleanup: {err}"
+                ));
+            }
+        };
+        if sessions.is_empty() {
+            return;
+        }
+        let log = match self.open_chat_log().await {
+            Ok(log) => log,
+            Err(err) => {
+                return self.logf(&format!(
+                    "delete profile {profile}: open chatlog for cleanup: {err}"
                 ));
             }
         };

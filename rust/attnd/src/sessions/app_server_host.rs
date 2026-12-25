@@ -575,7 +575,7 @@ impl HostSessions for AdapterHost {
         Box::pin(async move {
             let d = self.d();
             match d.bot_running(id).await {
-                Some(_) => d.check_agent_key().await,
+                Some(_) => Ok(d.agent_key().await.map(drop)?),
                 None => Ok(()),
             }
         })

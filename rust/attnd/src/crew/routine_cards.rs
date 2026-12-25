@@ -3,15 +3,15 @@ use std::sync::Arc;
 use attn_documents::bot::{self, Bot, Maker};
 use attn_foundation::command::HandlerError;
 use attn_harness::chatlog::{CARD_ENTRY, Data, Kind, NEWEST, Outcome};
-use attn_protocol::ChatPlaceMessage;
 use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
-use attn_rt::gojson;
+use attn_protocol::{ChatPlaceMessage, ChatPlaceResult};
+use attn_rt::{CancelCtx, gojson};
 use attn_session_monitor::{Cause, Change, Origin, STATE_SOURCE_LINK};
 use attn_store::{AutomationDefinition, AutomationRun};
 use serde_json::{Map, Value, json};
 
 use super::automations_definitions::AutomationChange;
-use super::bots::{BOT_CHANGE_SCREEN, BOT_RUN_SCREEN, BOTS_MODULE, CHAT_LOG_CLOSED};
+use super::bots::{BOT_CHANGE_SCREEN, BOT_RUN_SCREEN, BOTS_MODULE};
 use super::failed;
 use super::routines::{home_zone, spec_of};
 use crate::daemon::Daemon;
@@ -71,7 +71,7 @@ impl Daemon {
     }
 
     pub(super) async fn place_routine_change(
-        &self,
+        self: &Arc<Self>,
         before: Option<&AutomationDefinition>,
         after: &AutomationDefinition,
         made: &AutomationChange,
@@ -106,11 +106,11 @@ impl Daemon {
     }
 
     pub(super) async fn place_bot_card(
-        &self,
+        self: &Arc<Self>,
         bot: &Bot,
         card: BotCard,
     ) -> Result<(), HandlerError> {
-        self.place_chat_card(ChatPlaceMessage {
+        let card = ChatPlaceMessage {
             session_id: bot.session_id.clone(),
             key: Some(card.key).filter(|key| !key.is_empty()),
             module: BOTS_MODULE.into(),
@@ -118,8 +118,10 @@ impl Daemon {
             subject: Some(card.subject),
             text: card.text,
             ..ChatPlaceMessage::new()
-        })
-        .await
+        };
+        let ctx = CancelCtx::background();
+        self.call::<_, ChatPlaceResult>(&ctx, card).await?;
+        Ok(())
     }
 
     /// Tells the bot's chat that a run of its routine could not start.
@@ -250,7 +252,7 @@ impl Daemon {
     }
 
     async fn waits_since_unstarted_run(&self, session: &str) -> Result<bool, HandlerError> {
-        let chat = self.chat_log().ok_or(CHAT_LOG_CLOSED)?.chat(session);
+        let chat = self.open_chat_log().await?.chat(session);
         let cards = format!("{CARD_ENTRY}{UNSTARTED_RUN_CARDS}");
         let cards = chat.entries_with_prefix(&cards).await?.entries;
         for entry in cards.iter().rev() {
