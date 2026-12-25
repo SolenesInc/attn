@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Holding the home no longer preempts a running worktree sweep",
+  "at": "2026-12-25T01:35:29.237Z",
+  "detail": "## Trigger\nDaemon::hold_home runs Step::SettleJobQueueRole while a worktree_sweep job is inside sweep_pass (home_held() is checked only at entry).\n\n## Why it matters\n`settle_role` calls runner.stop(), which waits for active jobs without cancelling them, and nothing holds maintenance.protect_from_automatic_cleanup. The sweep keeps removing worktrees after the hold began and stalls hold_home until it finishes (up to 30 minutes). Go holds that guard (internal/daemon/home_lifecycle.go:329-334).\n\n## What a fix needs\nHold `d.repositories.maintenance.protect_from_automatic_cleanup(d.life.ctx())` across `d.jobs.settle_role().await`.\n"
+}
