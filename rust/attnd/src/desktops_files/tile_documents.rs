@@ -28,7 +28,7 @@ use tokio::sync::Notify;
 
 use super::files::{path_under, resolves_under};
 use super::fs::of_shown_profile;
-use crate::daemon::{Daemon, Features, Step, normalize_external_root};
+use crate::daemon::{Daemon, Features, Step, canonicalize_for_comparison, normalize_external_root};
 
 const TILE_DOCUMENT_POLL_TIMER: &str = "tile-document-poll";
 // Go's own numbers.
@@ -477,9 +477,10 @@ impl Daemon {
             self.release_code_navigation(&path);
             return Ok(answer);
         }
-        let mut bundle = self.resolve_review(&ctx, &path, &answer.content).await?;
+        let resolving = self.resolve_review_for(&ctx, &msg.profile_id, &path, &answer.content);
+        let mut bundle = resolving.await?;
         if answer.version > 0 {
-            self.need_code_navigation(&path, &mut bundle).await;
+            self.need_code_navigation(&ctx, &path, &mut bundle).await;
         }
         answer.review = Some(bundle);
         Ok(answer)
@@ -533,6 +534,15 @@ impl Daemon {
             let folder = self.module_folder(profile, &module);
             return super::files::open_inside(folder, path).await;
         }
+        if let Some((folder, inside)) = self.own_folder_in_data(profile, path).await {
+            return super::files::open_inside(folder, inside).await;
+        }
+        self.open_path_here(profile, path).await
+    }
+
+    /// The home of a crew member or the checkout of an automation that the path leads into, when it is the profile's own,
+    /// and the rest of the path.
+    async fn own_folder_in_data(&self, profile: &str, path: &str) -> Option<(String, String)> {
         let root = self.data_root.to_string_lossy();
         if let Some(in_homes) = path_under(&filepath::join(&[&root, HOMES_DIR_NAME]), path) {
             let (id, in_home) = in_homes.split_once('/').unwrap_or((&in_homes, ""));
@@ -540,20 +550,47 @@ impl Daemon {
                 && member.profile_id == profile
                 && member.in_data_dir()
             {
-                return super::files::open_inside(member.home_dir(&root), in_home.into()).await;
+                return Some((member.home_dir(&root), in_home.into()));
             }
         }
         let checkouts = filepath::join(&[&root, "automation", "worktrees"]);
-        if let Some(in_checkouts) = path_under(&checkouts, path) {
-            let (session, in_checkout) =
-                in_checkouts.split_once('/').unwrap_or((&in_checkouts, ""));
-            let owner = self.store.session_profile_id(session).await;
-            if owner.is_ok_and(|owner| owner == profile) {
-                let folder = filepath::join(&[&checkouts, session]);
-                return super::files::open_inside(folder, in_checkout.into()).await;
-            }
+        let in_checkouts = path_under(&checkouts, path)?;
+        let (session, in_checkout) = in_checkouts.split_once('/').unwrap_or((&in_checkouts, ""));
+        let owner = self.store.session_profile_id(session).await;
+        let is_own = owner.is_ok_and(|owner| owner == profile);
+        is_own.then(|| (filepath::join(&[&checkouts, session]), in_checkout.into()))
+    }
+
+    /// Refuses paths in another profile's Notebook, and those in attn's data folder that are not in the profile's own.
+    pub(super) async fn allowed_review_paths(
+        &self,
+        profile: &str,
+        paths: Vec<String>,
+    ) -> Result<(), String> {
+        let mut own = vec![self.module_folder(profile, "")];
+        own.extend(self.notebook_root(profile).await);
+        for path in &paths {
+            let folder = self.own_folder_in_data(profile, path).await;
+            own.extend(folder.map(|(folder, _)| folder));
         }
-        self.open_path_here(profile, path).await
+        let others = self.notebooks_of_others(profile).await;
+        outside(move |fs| {
+            for path in paths {
+                others.refuse(fs, &path)?;
+                let is_own = |folder: &String| {
+                    canonicalize_for_comparison(fs, folder)
+                        == canonicalize_for_comparison(fs, &path)
+                        || resolves_under(fs, folder, &path)
+                };
+                if let Err(outside) = normalize_external_root(fs, &path)
+                    && !own.iter().any(is_own)
+                {
+                    return Err(format!("{path} {outside}"));
+                }
+            }
+            Ok(())
+        })
+        .await
     }
 
     pub(super) async fn read_markdown_for(

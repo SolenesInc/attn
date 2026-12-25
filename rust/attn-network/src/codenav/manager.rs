@@ -219,6 +219,7 @@ impl Manager {
     /// Starts a server for each language of the files, and keeps them while the document needs them.
     pub async fn need(
         self: &Arc<Self>,
+        ctx: &CancelCtx,
         document: &str,
         repository: &str,
         paths: &[String],
@@ -233,7 +234,7 @@ impl Manager {
             if needed.iter().any(|needed| needed.key == key) {
                 continue;
             }
-            self.ensure(&key, def, document, false).await;
+            let _ = ctx.wait(self.ensure(&key, def, document, false)).await;
             let file = file.clone();
             needed.push(Needed { key, file });
         }
@@ -501,11 +502,13 @@ impl Manager {
         answer.language = language.into();
         answer.program.clone_from(&def.command[0]);
         let key = workspace(language, def, repository, path).await;
-        let entry = self.ensure(&key, def, document, true).await;
         let asked = async {
+            let starting = self.ensure(&key, def, document, true);
+            let entry = ctx.wait(starting).await.map_err(AskError::Ended)?;
             let server = await_server(ctx, &entry).await?;
             server.await_ready(ctx).await?;
-            server.bring_up_to_date(ctx, &*self.cfg.host, path).await?;
+            let telling = server.bring_up_to_date(ctx, &*self.cfg.host, path);
+            ctx.wait(telling).await.map_err(AskError::Ended)??;
             let mut params = Server::position(path, line, character);
             match question {
                 Question::Definition => {

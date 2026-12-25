@@ -194,6 +194,11 @@ impl CancelCtx {
 
     /// The first cause, for good. A deadline that passed before the parent ended wins, whenever it is first read. At the
     /// same instant the parent wins, as it does in Go for a context made under a parent that has ended.
+    /// Whether both are one context, so that they end together.
+    pub fn is(&self, other: &CancelCtx) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     pub fn err(&self) -> Option<CtxError> {
         self.ended().map(|ended| ended.cause.clone())
     }

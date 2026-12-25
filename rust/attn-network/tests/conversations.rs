@@ -420,7 +420,12 @@ async fn a_question_can_end_while_the_server_it_waits_for_goes_on_starting() {
     let paths = [world.at("repo/a.go")];
     let needed = world
         .manager
-        .need("review", &world.at("repo"), &paths)
+        .need(
+            &CancelCtx::background(),
+            "review",
+            &world.at("repo"),
+            &paths,
+        )
         .await;
     let status = world.manager.state(&needed[0].key);
     assert_eq!(status.state, State::Starting);
@@ -458,7 +463,12 @@ async fn a_prepare_that_fails_says_what_it_wrote_and_a_stop_ends_one_that_runs()
     let paths = [world.at("repo/a.go")];
     world
         .manager
-        .need("review", &world.at("repo"), &paths)
+        .need(
+            &CancelCtx::background(),
+            "review",
+            &world.at("repo"),
+            &paths,
+        )
         .await;
     let (up, is_up) = tokio::sync::oneshot::channel();
     let hearing = tokio::task::spawn_blocking(move || {
@@ -510,8 +520,29 @@ async fn a_stop_waits_for_nothing_that_git_does_for_a_starting_server() {
     let paths = [world.at("repo/a.go")];
     world
         .manager
-        .need("review", &world.at("repo"), &paths)
+        .need(
+            &CancelCtx::background(),
+            "review",
+            &world.at("repo"),
+            &paths,
+        )
         .await;
+    world.manager.stop().await;
+}
+
+#[tokio::test]
+async fn a_server_that_asks_much_before_it_reads_the_answers_is_still_answered() {
+    let asks = r#"for (1..20) {
+        my $asked = '{"jsonrpc":"2.0","id":"' . ("x" x 10_000) . $_ . '","method":"window/workDoneProgress/create"}';
+        print "Content-Length: ", length($asked), "\r\n\r\n", $asked;
+    }"#;
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/language_server.sh");
+    let served = format!(
+        "perl -e '{}'; exec /bin/sh '{script}' ../log ../answers",
+        asks.replace('\'', "'\\''")
+    );
+    let world = World::served_by(&served, "");
+    world.answers().await;
     world.manager.stop().await;
 }
 

@@ -11,6 +11,7 @@ use attn_protocol::{
 };
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
+use attn_rt::keyed::KeyedLocks;
 use attn_rt::receive::{Beside, From, Recovery, Rules};
 use attn_rt::{BoxFuture, CancelCtx};
 use parking_lot::Mutex;
@@ -54,7 +55,9 @@ type Heard = Vec<(Arc<WsClient>, Vec<String>)>;
 #[derive(Default)]
 pub struct FsWatches {
     refs: Mutex<HashMap<WatchKey, HashMap<u64, Asked>>>,
-    /// Held while a watch opens, so that two callers do not open it twice, and never while one closes.
+    /// Held while a watch of the folder opens, so that two callers do not open it twice and no write goes unnoticed as ours.
+    opening: KeyedLocks<String>,
+    /// Never held while a watch opens or closes.
     watchers: tokio::sync::Mutex<HashMap<WatchKey, Arc<Watcher>>>,
 }
 
@@ -367,21 +370,42 @@ impl Daemon {
             return Ok(());
         }
         let watches = &self.desktops_files.watches;
-        let superseded: Vec<Arc<Watcher>> = {
+        let opening = watches.opening.lock(key.root.clone()).await;
+        let whole = WatchKey::of_root(&key.root);
+        let is_watched = {
+            let watchers = watches.watchers.lock().await;
+            let mut open = [key, &whole]
+                .into_iter()
+                .filter_map(|key| watchers.get(key));
+            open.any(|watcher| !watcher.ended())
+        };
+        if is_watched || (key.is_file() && !watches.is_asked(key)) {
+            return Ok(());
+        }
+        let watcher = Arc::new(self.open_fs_watch(key).await?);
+        let mut superseded: Vec<Arc<Watcher>> = {
             let mut watchers = watches.watchers.lock().await;
-            let is_watched =
-                watchers.contains_key(key) || watchers.contains_key(&WatchKey::of_root(&key.root));
-            if is_watched || (key.is_file() && !watches.is_asked(key)) {
-                return Ok(());
-            }
-            let watcher = Arc::new(self.open_fs_watch(key).await?);
-            let covered =
-                |other: &WatchKey| !key.is_file() && other.root == key.root && other.is_file();
-            let superseded = watchers.extract_if(|other, _| covered(other));
+            let covered = |other: &WatchKey, watcher: &Watcher| {
+                other.root == key.root && (watcher.ended() || (!key.is_file() && other.is_file()))
+            };
+            let superseded = watchers.extract_if(|other, watcher| covered(other, watcher));
             let superseded = superseded.map(|(_, watcher)| watcher).collect();
-            watchers.insert(key.clone(), watcher);
+            watchers.insert(key.clone(), watcher.clone());
             superseded
         };
+        let is_used = watches.is_asked(key)
+            || (!key.is_file() && self.notebook_roots().await.contains(&key.root));
+        if !is_used {
+            let mut watchers = watches.watchers.lock().await;
+            let ours = watchers
+                .get(key)
+                .is_some_and(|open| Arc::ptr_eq(open, &watcher));
+            if ours {
+                watchers.remove(key);
+            }
+            superseded.push(watcher);
+        }
+        drop(opening);
         for watcher in superseded {
             watcher.close().await;
         }
@@ -395,7 +419,9 @@ impl Daemon {
         write: impl FnOnce(&Fs) -> (T, Vec<SelfWrite>) + Send + 'static,
     ) -> T {
         let mut held: Vec<(String, Arc<Watcher>)> = {
-            let watchers = self.desktops_files.watches.watchers.lock().await;
+            let watches = &self.desktops_files.watches;
+            let _opening = watches.opening.lock(root.to_owned()).await;
+            let watchers = watches.watchers.lock().await;
             let of_root = watchers.iter().filter(|(key, _)| key.root == root);
             of_root
                 .map(|(key, watcher)| (key.path.clone(), watcher.clone()))
@@ -434,7 +460,7 @@ impl Daemon {
             };
             let files = refs.keys().filter(|key| key.is_file() && is_used(key));
             let uncovered: Vec<WatchKey> = files
-                .filter(|key| !watchers.contains_key(*key))
+                .filter(|key| watchers.get(*key).is_none_or(|open| open.ended()))
                 .cloned()
                 .collect();
             let stale = watchers.extract_if(|key, _| !is_used(key));

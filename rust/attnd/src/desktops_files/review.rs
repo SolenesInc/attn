@@ -11,8 +11,8 @@ use attn_foundation::command::{
 use attn_git::git::Client;
 use attn_protocol::{
     ReviewAnswerResult, ReviewBundle, ReviewCheckResult, ReviewEditMessage,
-    ReviewEditResultMessage, ReviewFileMessage, ReviewFileResultMessage, ReviewSearchMessage,
-    ReviewSearchResultMessage, ReviewSentMessage,
+    ReviewEditResultMessage, ReviewFileMessage, ReviewFileResultMessage, ReviewProblem,
+    ReviewSearchMessage, ReviewSearchResultMessage, ReviewSentMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::files::outside;
@@ -95,6 +95,47 @@ impl Daemon {
         .await
     }
 
+    /// The review as the profile sees it. One whose repository it may not read shows only why.
+    pub(super) async fn resolve_review_for(
+        &self,
+        ctx: &CancelCtx,
+        profile: &str,
+        document: &str,
+        content: &str,
+    ) -> Result<ReviewBundle, String> {
+        match self.allowed_repository(profile, content).await {
+            Ok(()) => self.resolve_review(ctx, document, content).await,
+            Err(refusal) => Ok(ReviewBundle {
+                problems: vec![ReviewProblem {
+                    line: 1,
+                    message: refusal,
+                }],
+                ..ReviewBundle::default()
+            }),
+        }
+    }
+
+    /// Refuses a review whose repository or whose stops lie where the profile may not read.
+    async fn allowed_repository(&self, profile: &str, content: &str) -> Result<(), String> {
+        let named = review::repository(content).into_iter();
+        let named = named.chain(review::stop_files(content));
+        self.allowed_review_paths(profile, named.collect()).await
+    }
+
+    /// Refuses a file of the review's repository that leads out of it, to where the profile may not read.
+    async fn allowed_review_file(
+        &self,
+        profile: &str,
+        content: &str,
+        path: &str,
+    ) -> Result<(), String> {
+        let Some(root) = review::repository(content) else {
+            return Ok(());
+        };
+        let named = vec![filepath::join(&[&root, path])];
+        self.allowed_review_paths(profile, named).await
+    }
+
     async fn run_review_start(
         self: Arc<Self>,
         ctx: CancelCtx,
@@ -131,16 +172,26 @@ impl Daemon {
         let (document, found) = self.caller_path(&ctx, &caller, asked).await?;
         let document = filepath::clean(&document);
         let failed = |err: String| HandlerError::from(format!("review check: {err}"));
-        let content = if caller.session.is_empty() {
-            read_markdown_file(&document).await
-        } else {
-            let profile = self.session_notebook_profile(&caller.session).await;
-            let profile = profile.map_err(failed)?;
-            self.read_markdown_for(&profile, &document).await
+        let profile = match caller.session.is_empty() {
+            true => String::new(),
+            false => {
+                let profile = self.session_notebook_profile(&caller.session).await;
+                profile.map_err(failed)?
+            }
+        };
+        let content = match profile.is_empty() {
+            true => read_markdown_file(&document).await,
+            false => self.read_markdown_for(&profile, &document).await,
         };
         let content = explain(&found, content.map_err(failed))?;
         let content = golang::tolerant_text(&content);
-        let bundle = self.resolve_review(&ctx, &document, &content).await;
+        let bundle = match profile.is_empty() {
+            true => self.resolve_review(&ctx, &document, &content).await,
+            false => {
+                let resolving = self.resolve_review_for(&ctx, &profile, &document, &content);
+                resolving.await
+            }
+        };
         Then::answer(&ReviewCheckResult {
             problems: bundle.map_err(failed)?.problems,
         })
@@ -159,6 +210,7 @@ impl Daemon {
                 "{document} is not a review document: its frontmatter has no `attn: review`"
             ));
         }
+        self.allowed_repository(profile, &content).await?;
         Ok(content)
     }
 
@@ -176,6 +228,8 @@ impl Daemon {
         {
             return Ok(review::outside_file(&path).await?);
         }
+        self.allowed_review_file(&msg.profile_id, &content, &msg.path)
+            .await?;
         let file = self.in_review(&ctx, |ctx, client| async move {
             review::file(&ctx, &client, &content, &msg.path).await
         });
@@ -202,6 +256,8 @@ impl Daemon {
     ) -> Result<ReviewEditResultMessage, PartError> {
         let reading = self.review_document_here(&msg.profile_id, &msg.document);
         let content = reading.await?;
+        self.allowed_review_file(&msg.profile_id, &content, &msg.path)
+            .await?;
         let d = self.clone();
         let edited =
             outside(move |fs| review::edit(fs, &content, &msg, |root| d.fs_store(root))).await;

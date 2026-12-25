@@ -91,6 +91,7 @@ pub struct Identity {
     pub profile_id: String,
     profile_ctx: CancelCtx,
     profile_cancel: Option<CancelGuard>,
+    left: bool,
 }
 
 #[derive(Default)]
@@ -218,6 +219,7 @@ impl WsClient {
             profile_id: profile.into(),
             profile_ctx: within.clone(),
             profile_cancel: None,
+            left: false,
         };
         WsClient::new(None, String::new(), identity)
     }
@@ -262,8 +264,13 @@ impl WsClient {
             .unwrap_or((CloseCode::Normal, String::new()))
     }
 
+    /// A profile that the client is moved to after this has ended already.
     pub fn cancel_profile_context(&self) {
-        let cancel = self.identity.lock().profile_cancel.take();
+        let cancel = {
+            let mut identity = self.identity.lock();
+            identity.left = true;
+            identity.profile_cancel.take()
+        };
         drop(cancel);
     }
 
@@ -284,7 +291,10 @@ impl WsClient {
             }
             let (ctx, cancel) = within.with_cancel();
             identity.profile_ctx = ctx;
-            identity.profile_cancel.replace(cancel)
+            match identity.left {
+                true => Some(cancel),
+                false => identity.profile_cancel.replace(cancel),
+            }
         };
         drop(ended);
         true
@@ -709,6 +719,7 @@ impl Daemon {
             profile_id: String::new(),
             profile_ctx,
             profile_cancel: Some(profile_cancel),
+            left: false,
         };
         let (client, outbox) = WsClient::new(raw, web_origin, identity);
         self.hub.track(&client);

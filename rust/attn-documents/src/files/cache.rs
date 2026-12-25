@@ -261,8 +261,16 @@ impl Cache {
         self.change(move |held, fs| held.belong_to(fs, &home)).await
     }
 
+    /// Whether the path is in the cache, also when nothing is there yet.
     pub fn holds(&self, fs: &Fs, path: &str) -> bool {
-        is_inside(fs, &filepath::dir(path), &self.held.folder).unwrap_or(false)
+        let folders = std::iter::successors(Some(filepath::dir(path)), |folder| {
+            let up = filepath::dir(folder);
+            (up != *folder).then_some(up)
+        });
+        let there = folders
+            .into_iter()
+            .find(|folder| fs.metadata(folder).is_ok());
+        there.is_some_and(|folder| is_inside(fs, &folder, &self.held.folder).unwrap_or(false))
     }
 
     /// Whether the folder is the one that a file brought for the profile is in.
