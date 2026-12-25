@@ -161,10 +161,11 @@ type PriorClaim struct {
 	Status          string             `json:"status"`
 	LastExecutionID protocol.SessionID `json:"last_execution_id,omitempty"`
 	StateChangedAt  string             `json:"state_changed_at,omitempty"`
+	Authorization   *Authorization     `json:"authorization,omitempty"`
 }
 
 func PriorClaimOf(seed Seed) *PriorClaim {
-	return &PriorClaim{Tender: seed.Tender, Status: seed.Status, LastExecutionID: seed.LastExecutionID, StateChangedAt: seed.StateChangedAt}
+	return &PriorClaim{Tender: seed.Tender, Status: seed.Status, LastExecutionID: seed.LastExecutionID, StateChangedAt: seed.StateChangedAt, Authorization: seed.Authorization}
 }
 
 func (p PriorClaim) Restore(seed Seed) Seed {

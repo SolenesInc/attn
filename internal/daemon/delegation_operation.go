@@ -491,7 +491,11 @@ func (d *Daemon) reportDelegationFailure(id string, failure error) {
 		d.logf("delegate operation %s failed; nobody is told: %v", id, err)
 		return
 	}
-	if err := d.restoreClaimOfDroppedDelegate(record.Operation.SessionID); err != nil {
+	replacedWords := ""
+	if request.Assignment.Kind == protocol.DelegateAssignmentKindSeed {
+		replacedWords = strings.TrimSpace(protocol.Deref(request.Authorization))
+	}
+	if err := d.restoreClaimOfDroppedDelegate(record.Operation.SessionID, replacedWords); err != nil {
 		d.logf("delegate operation %s failed; %v", id, err)
 	}
 	if seedID := strings.TrimSpace(protocol.Deref(record.Operation.SeedID)); seedID != "" {

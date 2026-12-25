@@ -207,10 +207,13 @@ func TestAHandoverWhoseSuccessorCannotStartLeavesTheSeedWithItsPredecessor(t *te
 	awaitTerminalOffered(app, "plug")
 	predecessor := seedResumeDelegate(t, w, fakeagent.Codex, "api")
 	w.Launched(string(predecessor.SessionID))
+	if _, err := cli.SeedAuthorization(predecessor.SeedID, "Ask me before landing.", false); err != nil {
+		t.Fatal(err)
+	}
 
 	allow := w.RefusePlugLaunches("plug could not start: the model provider is unreachable")
 	request := seedHandoverRequest("", predecessor.Directory, predecessor.SeedID, "Continue from the failing test.")
-	request.Agent = protocol.Ptr(string(fakeagent.Plug))
+	request.Agent, request.Authorization = protocol.Ptr(string(fakeagent.Plug)), protocol.Ptr("You may land on main.")
 	accepted, err := cli.StartDelegation(request)
 	if err != nil {
 		t.Fatal(err)
@@ -219,6 +222,9 @@ func TestAHandoverWhoseSuccessorCannotStartLeavesTheSeedWithItsPredecessor(t *te
 		t.Fatalf("handing over to a plug that cannot start = %+v, %v; want the launch failure", result, err)
 	}
 	seedHandoverHeldBy(t, cli, predecessor.SeedID, string(predecessor.SessionID), 1)
+	if words := lifeShow(t, cli, predecessor.SeedID).Seed.Authorization; words == nil || words.Text != "Ask me before landing." {
+		t.Errorf("after the failed handover the seed's authorization is %+v, want the words it had before", words)
+	}
 	assertOneFailureNote(t, lifeShow(t, cli, predecessor.SeedID), predecessor.SeedID, "provider is unreachable", "attn delegate --seed "+predecessor.SeedID+" --handover")
 	for _, session := range w.App().Initial.Sessions {
 		if session.ID == accepted.SessionID {

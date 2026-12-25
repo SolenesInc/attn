@@ -174,7 +174,7 @@ func delegationWatches(seedID string, delegate who.Party, dispatcher who.Actor) 
 	return watches
 }
 
-func (d *Daemon) restoreClaimOfDroppedDelegate(sessionID protocol.SessionID) error {
+func (d *Daemon) restoreClaimOfDroppedDelegate(sessionID protocol.SessionID, replacedWords string) error {
 	if sessionID == "" || d.store.Get(sessionID) != nil {
 		return nil
 	}
@@ -211,6 +211,9 @@ func (d *Daemon) restoreClaimOfDroppedDelegate(sessionID protocol.SessionID) err
 		return nil
 	}
 	restored := prior.Restore(seed)
+	if replacedWords != "" && seed.Authorization.Words() == replacedWords {
+		restored.Authorization = prior.Authorization
+	}
 	dispatched := dispatch
 	dispatched.Crown, dispatched.PriorClaim = "", nil
 	if err := write(seedSchema, seed.ID, restored, seedDoc.Rev); err != nil {

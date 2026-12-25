@@ -198,6 +198,8 @@ from_json! {
         pub last_execution_id: SessionID,
         #[serde(skip_serializing_if = "is_default")]
         pub state_changed_at: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub authorization: Option<Authorization>,
     }
 }
 to_json!(
@@ -283,6 +285,7 @@ impl PriorClaim {
             status: seed.status.clone(),
             last_execution_id: seed.last_execution_id.clone(),
             state_changed_at: seed.state_changed_at.clone(),
+            authorization: seed.authorization.clone(),
         }
     }
 
