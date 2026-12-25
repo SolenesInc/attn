@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Memoized markdown and seed tabs in an ask panel keep another ask's id and lose link clicks",
+  "at": "2026-12-25T20:22:43.384Z",
+  "detail": "Trigger: open the same markdown file in ask A and ask B, switch back to A and click a link in it; or open the same seed beside ask A and then beside ask B and click a link in its body or log.\n\nWhy it matters: memo(\"asks.panel.reading\") in asks/panel.rs and the memos in garden/sheet.rs (log_body, plan; garden/tile.rs:85 uses one prefix for every Go::Panel) bake From::Ask(ask) into the link handlers without the ask in the memo key or version. The click runs for the first ask: the tab opens out of sight, a mention is dropped, or nothing happens if that ask closed.\n\nFix: put the ask in the memo version in asks/panel.rs and put self.go.from() (or the ask) in the memo versions in garden/sheet.rs.\n\nAlso see garden/sheet.rs:324 and :452. Reproduced with a wire test by the reviewer's verifier at 11d43e37d; still on origin/main 351e296028.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/asks/panel.rs",
+    "line": 1643
+  },
+  "culprit": "ee2d7dde7f1f470183242e0c03d13acdc8f38d50"
+}
