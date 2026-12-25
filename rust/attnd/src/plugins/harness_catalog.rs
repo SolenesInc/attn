@@ -150,7 +150,7 @@ impl Daemon {
         catalog
     }
 
-    async fn harness_catalog_message(self: &Arc<Self>) -> HarnessCatalogMessage {
+    pub async fn harness_catalog_message(self: &Arc<Self>) -> HarnessCatalogMessage {
         HarnessCatalogMessage {
             harnesses: self.harness_catalog().await,
             ..HarnessCatalogMessage::new()

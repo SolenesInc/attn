@@ -29,7 +29,16 @@ pub fn register(f: &mut Features) {
             Box::pin(d.require_session_in_profile(profile, &m.session_id))
         }),
         Recovery::Served,
-        Rules::default(),
+        Rules {
+            refuses: Some(|d, client, m: &SessionMessagesGetMessage, refusal| {
+                let refused = SessionMessagesGetResultMessage {
+                    error: Some(refusal.reason().into()),
+                    ..unread_messages(&m.request_id, &m.session_id)
+                };
+                d.send_to_client(client, &refused);
+            }),
+            ..Rules::default()
+        },
     );
 }
 
@@ -66,6 +75,15 @@ impl WindowReport {
     }
 }
 
+fn unread_messages(request: &str, session: &str) -> SessionMessagesGetResultMessage {
+    SessionMessagesGetResultMessage {
+        request_id: request.into(),
+        session_id: session.trim().into(),
+        status: UNAVAILABLE.into(),
+        ..SessionMessagesGetResultMessage::default()
+    }
+}
+
 impl Daemon {
     async fn get_session_messages(self: Arc<Self>, from: From<Self>, m: SessionMessagesGetMessage) {
         let id = m.session_id.trim();
@@ -85,12 +103,7 @@ impl Daemon {
         from: From<Self>,
         m: SessionMessagesGetMessage,
     ) {
-        let mut result = SessionMessagesGetResultMessage {
-            request_id: m.request_id,
-            session_id: m.session_id.trim().into(),
-            status: UNAVAILABLE.into(),
-            ..SessionMessagesGetResultMessage::default()
-        };
+        let mut result = unread_messages(&m.request_id, &m.session_id);
         if let Err(err) = self
             .read_session_messages(&from.client.selected_profile(), &mut result)
             .await
