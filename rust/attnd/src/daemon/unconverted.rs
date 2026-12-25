@@ -14,12 +14,8 @@ pub const UNCONVERTED: Unconverted = Unconverted {
             "no such client is let in",
         ),
         (
-            "the home paths and agents' own state for a client that changes its profile",
-            "the app keeps showing those of the profile it left",
-        ),
-        (
-            "the points at which a test makes a delegation crash",
-            "delegations are not converted, nor the tests that name the points",
+            "the agents' own state for a client that changes its profile",
+            "the app keeps showing that of the profile it left",
         ),
         (
             "what a feature that is not converted does when its on-off setting changes",
