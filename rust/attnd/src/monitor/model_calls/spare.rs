@@ -1,7 +1,7 @@
 //! A harness that waits, started, for the next paired sender's question.
 
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use attn_harness::harness::{Kind, OneShotFailure, OneShotRequest, OneShotResult, Spare};
 use attn_harness::headless;
@@ -23,7 +23,7 @@ pub(crate) struct SpareSlot(Mutex<Slot>);
 #[derive(Default)]
 struct Slot {
     ready: Option<ReadySpare>,
-    last_use: Option<SystemTime>,
+    last_use: Option<Duration>,
     expiry: Option<FuncTimer>,
 }
 
@@ -48,7 +48,7 @@ impl Daemon {
     pub(crate) async fn model_call_spare_used(self: &Arc<Self>) {
         let mut slot = self.monitors.spare.0.lock().await;
         let default = self.model_call_default_harness();
-        slot.last_use = Some(self.clock.now());
+        slot.last_use = Some(self.clock.monotonic());
         let d = self.clone();
         let life = &self.life;
         slot.expiry = Some(
@@ -121,11 +121,11 @@ impl Daemon {
     }
 
     /// Why no harness is started ahead, or None to start one.
-    async fn spare_refused(&self, harness: &str, last_use: Option<SystemTime>) -> Option<String> {
+    async fn spare_refused(&self, harness: &str, last_use: Option<Duration>) -> Option<String> {
         if !headless::enabled() {
             return Some("headless tasks are off".into());
         }
-        let idle = last_use.map(|at| self.clock.now().duration_since(at).unwrap_or_default());
+        let idle = last_use.map(|at| self.clock.monotonic().saturating_sub(at));
         if idle.is_none_or(|idle| idle >= IN_USE_FOR) {
             return Some("no presence and no model call in 4 hours".into());
         }

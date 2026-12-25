@@ -65,10 +65,11 @@ impl Daemon {
                 || job.kind == KIND
                     && (session == job.unique_key || monitor.title_key() == job.unique_key)
         };
-        let monitors = self.monitors.index.each().into_iter();
-        let about = monitors.filter(|(_, monitor)| about(monitor));
+        let registry = self.monitors.index.registry.get().into_iter();
+        let monitors = registry.flat_map(|registry| registry.monitors());
+        let about = monitors.filter(|monitor| about(monitor));
         about
-            .map(|(_, monitor)| monitor.title_target().0.profile_id)
+            .map(|monitor| monitor.title_target().0.profile_id)
             .find(|profile| !profile.is_empty())
     }
 }
