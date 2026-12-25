@@ -117,7 +117,7 @@ const RUNS_ITS_ARGUMENTS: &[&str] = &[
     "builtin", "command", "doas", "env", "eval", "exec", "nice", "nohup", "ssh", "sudo", "time",
     "timeout", "watch", "xargs",
 ];
-const RUNS_CODE_GIVEN_WITH_AN_OPTION: &[&str] = &[
+const RUNS_CODE_GIVEN_TO_IT: &[&str] = &[
     "bash",
     "bun",
     "dash",
@@ -132,9 +132,7 @@ const RUNS_CODE_GIVEN_WITH_AN_OPTION: &[&str] = &[
     "php",
     "pwsh",
     "python",
-    "python2",
-    "python3",
-    "Rscript",
+    "rscript",
     "ruby",
     "sh",
     "zsh",
@@ -259,20 +257,69 @@ fn saved_words(words: &[String]) -> usize {
 }
 
 fn runs_its_arguments(words: &[String]) -> bool {
-    let program = Path::new(&words[0])
-        .file_name()
+    let file = Path::new(&words[0]).file_name();
+    let program = file
         .and_then(|name| name.to_str())
-        .unwrap_or("");
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let program = without_version(&program);
     RUNS_ITS_ARGUMENTS.contains(&program)
-        || (RUNS_CODE_GIVEN_WITH_AN_OPTION.contains(&program)
-            && words[1..].iter().any(|word| gives_code(word)))
+        || (RUNS_CODE_GIVEN_TO_IT.contains(&program)
+            && words[1..].iter().any(|word| gives_code(program, word)))
 }
 
-fn gives_code(word: &str) -> bool {
-    match word.strip_prefix("--") {
-        Some(long) => matches!(long.split('=').next(), Some("command" | "eval" | "print")),
-        None => word.starts_with('-') && word.contains(['c', 'e', 'E', 'p', 'r']),
+fn without_version(program: &str) -> &str {
+    let name = program.split(|c: char| c.is_ascii_digit()).next();
+    name.unwrap_or(program).trim_end_matches('-')
+}
+
+fn gives_code(program: &str, word: &str) -> bool {
+    let is_data_url = |part: &str| part.to_ascii_lowercase().starts_with("data:");
+    if word.split('=').any(is_data_url) {
+        return true;
     }
+    if program == "pwsh" {
+        return gives_code_to_pwsh(word);
+    }
+    if let Some(long) = word.strip_prefix("--") {
+        let long = long.split('=').next().unwrap_or("");
+        return matches!(long, "command" | "eval" | "print")
+            || match program {
+                "fish" => shortens(long, "command") || shortens(long, "init-command"),
+                "php" => long == "run" || long.starts_with("process-"),
+                _ => false,
+            };
+    }
+    if word.starts_with(['-', '+']) {
+        return word.contains(['c', 'e', 'E', 'p', 'r'])
+            || match program {
+                "fish" => word.contains('C'),
+                "perl" => word.contains('M'),
+                "php" => word.contains(['B', 'R']),
+                _ => false,
+            };
+    }
+    matches!(
+        (program, word),
+        ("bun", "exec") | ("deno", "eval") | ("python", "timeit")
+    )
+}
+
+/// PowerShell reads its options in any case, shortened, and after any dash or a slash.
+fn gives_code_to_pwsh(word: &str) -> bool {
+    let Some(option) = word.strip_prefix(['-', '–', '—', '―', '/']) else {
+        return false;
+    };
+    let option = option.trim_start_matches('-').to_ascii_lowercase();
+    let option = option.split(':').next().unwrap_or("");
+    ["command", "commandwithargs", "encodedcommand"]
+        .iter()
+        .any(|name| shortens(option, name))
+        || matches!(option, "cwa" | "ec")
+}
+
+fn shortens(option: &str, name: &str) -> bool {
+    !option.is_empty() && name.starts_with(option)
 }
 
 fn quote(word: &str) -> String {

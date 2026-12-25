@@ -81,8 +81,9 @@ func TestARuleAllowsACallOnlyWhenItCoversEveryCommandAndOtherwiseTheCardAsks(t *
 }
 
 func TestAWildcardRuleNeverAllowsAProgramRunningCodeItWasGiven(t *testing.T) {
-	rules := []Rule{{Tool: Shell, Pattern: "bash *"}, {Tool: Shell, Pattern: "node *"}, {Tool: Shell, Pattern: "true"}, {Tool: Shell, Pattern: "sudo ls"}}
-	for _, command := range []string{"bash ./install.sh", "node server.js", "true && bash x", "sudo ls"} {
+	rules := []Rule{{Tool: Shell, Pattern: "bash *"}, {Tool: Shell, Pattern: "node *"}, {Tool: Shell, Pattern: "true"}, {Tool: Shell, Pattern: "sudo ls"},
+		{Tool: Shell, Pattern: "deno eval *"}, {Tool: Shell, Pattern: "pwsh *"}, {Tool: Shell, Pattern: "python3.12 *"}}
+	for _, command := range []string{"bash ./install.sh", "node server.js", "true && bash x", "sudo ls", "pwsh a.ps1", "python3.12 a.py"} {
 		if got := judge(t, shell(command), rules...); got.Rule == nil {
 			t.Errorf("%q: got %s, want it allowed", command, choices(got))
 		}
@@ -90,6 +91,7 @@ func TestAWildcardRuleNeverAllowsAProgramRunningCodeItWasGiven(t *testing.T) {
 	for _, command := range []string{
 		"bash -ec 'rm x'", "bash -c 'rm -rf x' extra", "node -e 'x()'", "node -p 'x()'", "node --eval=x",
 		"true && bash -c 'rm -rf x' extra", "sudo ls -la",
+		"deno eval 'x()'", "pwsh -Command 'rm x'", "pwsh -C 'rm x'", "python3.12 -c 'x()'",
 	} {
 		if got := judge(t, shell(command), rules...); got.Rule != nil {
 			t.Errorf("%q: allowed by %+v, want a card", command, *got.Rule)
@@ -192,33 +194,60 @@ func TestChoicesRunFromTheExactCommandToItsFirstWord(t *testing.T) {
 
 func TestAProgramThatRunsItsArgumentsGetsOnlyTheExactPattern(t *testing.T) {
 	for command, exact := range map[string]string{
-		"bash -c ls x":         "bash -c ls x",
-		"sh -c ls x":           "sh -c ls x",
-		"zsh -lc ls x":         "zsh -lc ls x",
-		"/bin/bash -c ls x":    "/bin/bash -c ls x",
-		"env FOO=1 ls":         "env FOO=1 ls",
-		"sudo rm -rf build":    "sudo rm -rf build",
-		"/usr/bin/sudo ls":     "/usr/bin/sudo ls",
-		"xargs rm":             "xargs rm",
-		"eval ls":              "eval ls",
-		"exec ls":              "exec ls",
-		"nohup ls":             "nohup ls",
-		"timeout 5 ls":         "timeout 5 ls",
-		"nice ls":              "nice ls",
-		"watch ls":             "watch ls",
-		"ssh host ls":          "ssh host ls",
-		"python -c 'print(1)'": "python -c 'print(1)'",
-		"python3 -c pass":      "python3 -c pass",
-		"node -e 'go()'":       "node -e 'go()'",
-		"perl -ne 'print'":     "perl -ne print",
-		"ruby -e 'p 1'":        "ruby -e 'p 1'",
-		"perl -E x":            "perl -E x",
-		"python -cprint":       "python -cprint",
-		"bash --command ls":    "bash --command ls",
-		"node --eval=x":        "node --eval=x",
-		"node -p x":            "node -p x",
-		"php -r x":             "php -r x",
-		"Rscript -e x":         "Rscript -e x",
+		"bash -c ls x":               "bash -c ls x",
+		"sh -c ls x":                 "sh -c ls x",
+		"zsh -lc ls x":               "zsh -lc ls x",
+		"/bin/bash -c ls x":          "/bin/bash -c ls x",
+		"env FOO=1 ls":               "env FOO=1 ls",
+		"sudo rm -rf build":          "sudo rm -rf build",
+		"/usr/bin/sudo ls":           "/usr/bin/sudo ls",
+		"xargs rm":                   "xargs rm",
+		"eval ls":                    "eval ls",
+		"exec ls":                    "exec ls",
+		"nohup ls":                   "nohup ls",
+		"timeout 5 ls":               "timeout 5 ls",
+		"nice ls":                    "nice ls",
+		"watch ls":                   "watch ls",
+		"ssh host ls":                "ssh host ls",
+		"python -c 'print(1)'":       "python -c 'print(1)'",
+		"python3 -c pass":            "python3 -c pass",
+		"node -e 'go()'":             "node -e 'go()'",
+		"perl -ne 'print'":           "perl -ne print",
+		"ruby -e 'p 1'":              "ruby -e 'p 1'",
+		"perl -E x":                  "perl -E x",
+		"python -cprint":             "python -cprint",
+		"bash --command ls":          "bash --command ls",
+		"node --eval=x":              "node --eval=x",
+		"node -p x":                  "node -p x",
+		"php -r x":                   "php -r x",
+		"Rscript -e x":               "Rscript -e x",
+		"php --run x":                "php --run x",
+		"php -R x":                   "php -R x",
+		"php --process-code x":       "php --process-code x",
+		"bash +c ls":                 "bash +c ls",
+		"fish -C ls x.fish":          "fish -C ls x.fish",
+		"fish --comm ls":             "fish --comm ls",
+		"fish --init ls":             "fish --init ls",
+		"perl '-MA;x' f":             "perl '-MA;x' f",
+		"deno eval x":                "deno eval x",
+		"deno --quiet eval x":        "deno --quiet eval x",
+		"bun exec ls":                "bun exec ls",
+		"bun run data:,x":            "bun run data:,x",
+		"node --import data:,x a.js": "node --import data:,x a.js",
+		"node --import=DATA:,x a.js": "node --import=DATA:,x a.js",
+		"python -m timeit x":         "python -m timeit x",
+		"python3.12 -c x":            "python3.12 -c x",
+		"python3.13t -c x":           "python3.13t -c x",
+		"/opt/bin/ruby3.3 -e x":      "/opt/bin/ruby3.3 -e x",
+		"bash-5.2 -c ls x":           "bash-5.2 -c ls x",
+		"lua5.4 -e x":                "lua5.4 -e x",
+		"Python3 -c x":               "Python3 -c x",
+		"pwsh -Command ls":           "pwsh -Command ls",
+		"pwsh -NoLogo -C ls":         "pwsh -NoLogo -C ls",
+		"pwsh --comm ls":             "pwsh --comm ls",
+		"pwsh /command ls":           "pwsh /command ls",
+		"pwsh -CWA ls x":             "pwsh -CWA ls x",
+		"pwsh -enc bHM=":             "pwsh -enc bHM=",
 	} {
 		got := judge(t, shell(command))
 		if want := fmt.Sprintf("%q", [][]string{{exact}}); choices(got) != want || got.Pick != 0 {
@@ -230,9 +259,14 @@ func TestAProgramThatRunsItsArgumentsGetsOnlyTheExactPattern(t *testing.T) {
 		t.Errorf("ls && sudo ls: got %s pick %d, want %s pick 1", choices(got), got.Pick, want)
 	}
 	for command, pick := range map[string]string{
-		"python script.py":  "python script.py *",
-		"node server.js":    "node *",
-		"bash ./install.sh": "bash *",
+		"python script.py":   "python script.py *",
+		"node server.js":     "node *",
+		"bash ./install.sh":  "bash *",
+		"python3.12 a.py":    "python3.12 *",
+		"deno run a.ts":      "deno run *",
+		"bun run build":      "bun run build *",
+		"pwsh -File a.ps1":   "pwsh *",
+		"pwsh /opt/ci/a.ps1": "pwsh *",
 	} {
 		got := judge(t, shell(command))
 		if fmt.Sprint(patterns(got)[got.Pick]) != fmt.Sprint([]string{pick}) {
