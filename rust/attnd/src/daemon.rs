@@ -1,5 +1,6 @@
 pub mod answers;
 pub mod app_requests;
+mod awaited;
 mod backup;
 mod bus;
 mod bus_pin_alarm;
@@ -41,7 +42,7 @@ mod ws_bus;
 mod ws_hello;
 mod ws_settings;
 
-pub use features::{End, Features, FirstPart, Runs, Unconverted};
+pub use features::{COMMANDS_INSTEAD, End, Features, FirstPart, Runs, Unconverted};
 pub use home_name::home_display_name;
 pub use machine_names::refuse_machine_name;
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
@@ -91,7 +92,7 @@ use crate::pausepoints;
 use crate::phones::Phones;
 use crate::plugins::Plugins;
 use crate::repositories::Repositories;
-use crate::sessions::Sessions;
+use crate::sessions::{HostParts, Sessions, spawn_routing_env};
 use crate::terminals::Terminals;
 use attn_machine::daemonctl::{HarnessListeners, StartupSignal};
 use attn_network::enrollment::{Status, ensure_daemon_id};
@@ -521,6 +522,8 @@ impl Daemon {
         log.info("using PTY backend: shared");
         let life = Lifetime::new();
         let ws_port = files::run(config::ws_port).await;
+        let root = data_root.to_string_lossy().into_owned();
+        let routing_env = files::run(move |fs| spawn_routing_env(fs, &root)).await;
         let mut features = features::all();
         let d = Arc::new_cyclic(|d| Daemon {
             desktops_files: DesktopsFiles::new(
@@ -560,8 +563,17 @@ impl Daemon {
             debug_logging: log.debug_enabled(),
             hub: websocket::WsHub::default(),
             terminals: Default::default(),
-            sessions: Default::default(),
-            monitors: Monitors::new(d.clone(), life.clone(), clock::process(), log.clone()),
+            sessions: Sessions::new(HostParts {
+                daemon: d.clone(),
+                life: life.clone(),
+                clock: clock::process(),
+                log: log.clone(),
+                data_dir: config::data_dir(),
+                socket: config::socket_path(),
+                routing_env,
+                registered: Arc::default(),
+            }),
+            monitors: Monitors::default(),
             asks: Asks::default(),
             conversations: Conversations::default(),
             phones: Phones::default(),

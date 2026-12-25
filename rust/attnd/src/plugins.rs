@@ -26,7 +26,9 @@ use attn_store::Store;
 
 use crate::daemon::{Daemon, Features, Step};
 use declarative::Declared;
+pub use harness_catalog::harness_record;
 use harness_models::ModelCatalogs;
+pub use host::DaemonPlugins;
 use jsonrpc_peer::CallError;
 use registry::Registry;
 use rpc::Connection;

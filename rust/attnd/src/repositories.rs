@@ -1,5 +1,6 @@
 //! Git, worktrees, checkouts and pull requests.
 
+mod awaited;
 pub mod branch;
 pub mod checkout_coordinator;
 pub mod checkout_machine;

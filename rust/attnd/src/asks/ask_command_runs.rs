@@ -172,7 +172,7 @@ impl Daemon {
         let runs = self.store.ask_command_runs(id).await?;
         let runs = runs.iter().filter(|run| run.command == index);
         if let Some(last) = runs.max_by_key(|run| run.run)
-            && self.session_live(self.life.ctx(), &last.session_id).await
+            && self.session_live(&last.session_id).await
         {
             open.open_shell = last.session_id.clone();
             return Ok(Some(open));
@@ -252,9 +252,7 @@ impl Daemon {
         let (d, session) = (self.clone(), session.to_string());
         let (stored, is_stored) = oneshot::channel();
         self.life.go("run an ask's command block", async move {
-            let terminal = d
-                .primary_terminal(&session)
-                .unwrap_or_else(|| session.clone());
+            let terminal = d.primary_terminal(&session).await;
             let command = &open.command;
             let machine = d.machine_names_by_host().await.remove(&command.host);
             let run = attn_store::AskCommandRun {

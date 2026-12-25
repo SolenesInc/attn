@@ -1,9 +1,17 @@
-use attn_harness::harness::ConversationRef;
-use attn_protocol::{ConversationReadinessResult, Session, SessionLedgerEntry, VentTranscript};
+use std::collections::HashMap;
+use std::future::ready;
+
+use attn_harness::Error;
+use attn_harness::harness::{
+    AssistantWindow, Availability, Choice, ConversationRef, FileConversations, Resumable,
+};
+use attn_protocol::{Session, TranscriptActivityResult, VentTranscript};
+use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
+use attn_transcript::transcript::{EventPage, PageOptions};
+use futures_util::future::BoxFuture as HarnessFuture;
 
 use crate::daemon::Daemon;
-use crate::garden::NoAnswer;
 use crate::sessions::NotOneSession;
 
 impl Daemon {
@@ -68,21 +76,108 @@ impl Daemon {
     pub async fn can_compact(&self, session: &str) -> bool {
         self.compact_refusal(session).await.is_ok()
     }
+}
 
-    /// Asks an outpost whether a conversation of a session is still in its harness's storage.
-    pub async fn placed_conversation_readiness(
-        &self,
-        host: &str,
-        _conversation: &ConversationRef,
-        _entry: &SessionLedgerEntry,
-    ) -> std::result::Result<ConversationReadinessResult, NoAnswer> {
-        Err(unreachable_now(host))
+const NOT_READ: &str = "reading conversations is not converted";
+
+/// The conversations that harnesses keep in transcript files. None is read yet.
+struct UnreadFiles;
+
+pub fn files() -> &'static dyn FileConversations {
+    &UnreadFiles
+}
+
+fn not_read<'a, T: Send + 'a>() -> HarnessFuture<'a, Result<T, Error>> {
+    Box::pin(ready(Err(NOT_READ.into())))
+}
+
+fn unread() -> Availability {
+    Availability {
+        check_failed: true,
+        reason: "this daemon does not read conversation files yet".into(),
+        ..Availability::default()
     }
 }
 
-fn unreachable_now(host: &str) -> NoAnswer {
-    NoAnswer {
-        text: format!("{host} is unreachable; this needs it now"),
-        answered: false,
+impl FileConversations for UnreadFiles {
+    fn page<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        _: &'a ConversationRef,
+        _: PageOptions<'a>,
+    ) -> HarnessFuture<'a, Result<EventPage, Error>> {
+        not_read()
     }
+
+    fn last_reply<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        _: &'a ConversationRef,
+        _: usize,
+    ) -> HarnessFuture<'a, Result<String, Error>> {
+        not_read()
+    }
+
+    fn window<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        _: &'a ConversationRef,
+    ) -> HarnessFuture<'a, (AssistantWindow, bool)> {
+        Box::pin(ready((AssistantWindow::default(), false)))
+    }
+
+    fn activity<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        _: &'a ConversationRef,
+        _: &'a str,
+        _: &'a str,
+    ) -> HarnessFuture<'a, Result<TranscriptActivityResult, Error>> {
+        not_read()
+    }
+
+    fn path<'a>(&'a self, _: &'a ConversationRef) -> HarnessFuture<'a, String> {
+        Box::pin(ready(String::new()))
+    }
+
+    fn check<'a>(
+        &'a self,
+        asked: &'a [ConversationRef],
+        _: Resumable,
+    ) -> HarnessFuture<'a, HashMap<ConversationRef, Availability>> {
+        let unread = asked.iter().map(|asked| (asked.clone(), unread()));
+        Box::pin(ready(unread.collect()))
+    }
+
+    fn ready<'a>(&'a self, _: &'a ConversationRef, _: Resumable) -> HarnessFuture<'a, bool> {
+        Box::pin(ready(false))
+    }
+}
+
+impl Daemon {
+    /// Starts the agent that a chat switched to. No chat runs yet.
+    pub async fn chat_left(&self, _session: &str, _to: Choice) {}
+
+    /// The chats whose log holds the conversation. No chat is open yet.
+    pub async fn chats_holding(&self, _conversation: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+#[expect(dead_code, reason = "no compaction is kept yet")]
+pub struct PluginCompactTarget {
+    pub plugin: String,
+    pub run: String,
+    pub conversation: String,
+}
+
+/// Agents that compact and close, and reports to the home. None does yet.
+impl Daemon {
+    pub async fn forget_compaction(&self, _: &str) {}
+
+    pub fn bind_compaction(&self, _: &str, _: &str, _: &PluginCompactTarget) -> bool {
+        false
+    }
+
+    pub fn unbind_compaction(&self, _: &str, _: &str, _: &PluginCompactTarget) {}
 }

@@ -1,6 +1,6 @@
 mod agent_close;
 mod agent_peek;
-mod awaited;
+pub mod awaited;
 mod commands_session;
 mod commands_session_tree;
 pub mod conversation_keep;

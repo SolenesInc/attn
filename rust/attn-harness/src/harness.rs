@@ -53,6 +53,7 @@ pub use runs::*;
 pub use terminal::*;
 pub use transcript::*;
 
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::sync::Arc;
@@ -78,8 +79,9 @@ use crate::{Error, RawJson};
 pub type ID = String;
 
 /// A session's kind: what draws it, the harness in a terminal or attn as a chat.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
+    #[default]
     Terminal,
     Chat,
 }
@@ -504,9 +506,11 @@ pub trait ConversationStore: Send + Sync {
 }
 
 /// A conversation's recent assistant messages.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
 pub struct AssistantWindow {
     pub status: SessionMessageWindowStatus,
+    #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
     pub messages: Vec<AssistantMessage>,
     pub report: AssistantWindowReport,
     pub detail: String,

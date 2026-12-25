@@ -1,15 +1,14 @@
-use attn_foundation::protocol::SESSION_KIND_CHAT;
-use attn_harness::harness::chat_of_anchor;
+use attn_harness::harness::{Kind, chat_of_anchor};
 
 use crate::daemon::Daemon;
 
 impl Daemon {
+    /// The session that a terminal, a caller or a chat's anchor stands for. Empty when there is none.
     pub async fn session_in_terminal(&self, terminal: &str) -> String {
         self.terminal_identity(terminal).await.0
     }
 
-    /// The session that speaks from a terminal, and its profile. A chat and a conversation on a harness's server have no
-    /// terminal of their own, but a name that stands in for one.
+    /// The session and its profile.
     pub async fn terminal_identity(&self, terminal: &str) -> (String, String) {
         if let Some(caller) = self.resolve_caller(terminal).await {
             let profile = match caller.profile.is_empty() {
@@ -20,12 +19,12 @@ impl Daemon {
         }
         let terminal = terminal.trim();
         let session = match chat_of_anchor(terminal) {
-            Some(chat) => {
-                let named = self.store.session(&chat).await;
-                match named.is_some_and(|session| session.kind == SESSION_KIND_CHAT) {
-                    true => chat,
-                    false => String::new(),
+            Some(session) => {
+                let row = self.store.session(&session).await;
+                if row.is_none_or(|row| row.kind != Kind::Chat.as_str()) {
+                    return Default::default();
                 }
+                session
             }
             None => self.terminals.showing(terminal).unwrap_or_default(),
         };

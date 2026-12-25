@@ -1,6 +1,9 @@
+use serde::{Deserialize, Serialize};
+
 use super::{Event, EventKind};
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
 pub struct AssistantMessage {
     pub key: String,
     pub content: String,
@@ -20,7 +23,8 @@ pub const ANNOTATABLE_WINDOW_LIMITS: AssistantWindowLimits = AssistantWindowLimi
     max_total_chars: 256 * 1024,
 };
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
 pub struct AssistantWindowReport {
     pub dropped_oversize: usize,
     pub largest_dropped: usize,

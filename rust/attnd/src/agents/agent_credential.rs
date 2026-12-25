@@ -191,28 +191,32 @@ impl Daemon {
         self.agents.key().get_or_try_init(load).await
     }
 
-    /// How the agent in a terminal calls attn's tools. None while attn has no key.
-    #[expect(dead_code, reason = "sessions are not launched yet")]
-    pub async fn agent_tools(&self, terminal: &str) -> Option<AgentTools> {
+    /// How an agent in a harness's server calls attn's tools. None while attn has no key.
+    pub async fn tools_of_server(&self, subject: &str) -> Option<AgentTools> {
+        self.agent_tools_for(SERVER, subject).await
+    }
+
+    pub async fn tools_of_terminal(&self, terminal: &str) -> Option<AgentTools> {
         self.agent_tools_for(TERMINAL, terminal.trim()).await
+    }
+
+    pub async fn tools_of_chat(&self, session: &str) -> Option<AgentTools> {
+        self.agent_tools_for(CHAT, session).await
     }
 
     async fn agent_tools_for(&self, kind: &str, name: &str) -> Option<AgentTools> {
         let key = self.agent_key().await.ok()?;
-        Some(AgentTools {
-            url: format!("http://127.0.0.1:{}/mcp", self.ws_port),
-            credential: key.sign(Subject { kind, name }),
-            ..AgentTools::default()
-        })
+        let url = format!("http://127.0.0.1:{}/mcp", self.ws_port);
+        Some(self.described_tools(url, key.sign(Subject { kind, name })))
     }
 
     pub async fn agent_tools_served(&self) -> bool {
         self.agent_key().await.is_ok()
     }
 
-    pub async fn carries_agent_tools(&self, agent: &str, kind: &str) -> bool {
-        let kind = Kind::read(kind).unwrap_or(Kind::Terminal);
-        self.agent_tools_served().await && self.harness_takes_agent_tools(agent, kind)
+    /// Whether an agent of the harness is given attn's tools, so that texts to it name commands as calls.
+    pub async fn carries_agent_tools(&self, agent: &str, kind: Kind) -> bool {
+        self.agent_tools_served().await && self.facts_or_none(agent, kind).agent_tools
     }
 
     /// Whether the agent of a session calls attn's commands as tools.
@@ -234,8 +238,11 @@ impl Daemon {
         let Ok(member) = self.crew_member(&key.to_string()).await else {
             return false;
         };
-        self.carries_agent_tools(&member.harness(), member.session_kind())
-            .await
+        self.carries_agent_tools(
+            &member.harness(),
+            Kind::read(member.session_kind()).unwrap_or_default(),
+        )
+        .await
     }
 
     pub async fn tool_caller(self: &Arc<Self>, token: &str) -> Result<ToolCaller> {

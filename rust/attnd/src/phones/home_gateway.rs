@@ -839,12 +839,13 @@ impl Daemon {
             let since = parse_rfc3339(&session.state_since).filter(|_| waits.contains(&state));
             let title = self.phone_session_title(&mut session);
             let id = &session.id[..];
+            let terminal = self.primary_terminal(id).await;
             let mut out = HomeGatewaySession {
                 id: id.into(),
                 title,
                 agent: session.agent.clone(),
                 state: state.into(),
-                terminal_id: self.primary_terminal(id).filter(|_| launch.is_none()),
+                terminal_id: some_text(&terminal).filter(|_| launch.is_none()),
                 waiting_since: since.map(Into::into),
                 chief: (chief.as_deref() == Some(id)).then_some(true),
                 delegation_role: roles.remove(id).map(role_of),

@@ -3,7 +3,7 @@
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    app: &["retry_launch", "session_reopen"],
+    app: &["session_reopen"],
     socket: &["session_reopen"],
     catalog: &["session reopen"],
     ..Unconverted::NOTHING

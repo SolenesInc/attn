@@ -788,7 +788,6 @@ impl Daemon {
     }
 
     /// The folder that a session which ran before starts in again. Puts its worktree back when it is gone.
-    #[expect(dead_code, reason = "no launch of an agent is converted")]
     pub async fn admit_recorded_start(
         self: &Arc<Self>,
         ctx: &CancelCtx,

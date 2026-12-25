@@ -3,6 +3,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use crate::headless::Task;
 use attn_foundation::command;
 use attn_foundation::launchcontract::ApprovalRoute;
 use attn_foundation::machinename::Machine;
@@ -133,7 +134,7 @@ pub trait Host: Send + Sync {
 
     fn headless<'a>(
         &'a self,
-        task: &'a str,
+        task: Task,
         id: &'a str,
         session: &'a str,
     ) -> BoxFuture<'a, Result<Arc<dyn OneShot>, Error>>;

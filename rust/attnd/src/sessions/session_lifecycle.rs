@@ -6,8 +6,10 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
+use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_protocol::Session;
 use attn_rt::{CancelCtx, CancelGuard, KeyedGuard, KeyedLocks, pausepoint};
+use attn_session_monitor::{Cause, Change};
 use parking_lot::Mutex;
 use tokio_util::sync::CancellationToken;
 
@@ -636,11 +638,13 @@ impl Daemon {
             return self.mark_session_closed(id);
         }
         self.mark_session_recoverable(id).await;
-        {
-            let _monitor = self.monitors.lock_state(id.to_string()).await;
-            self.recover_runtime(id, "recoverable", false).await;
+        let marked = self.store.mark_session_recoverable(id, self.clock.wall());
+        if let Err(err) = marked.await {
+            self.logf(&format!("session lifecycle: mark recoverable {id}: {err}"));
         }
-        if let Some(monitor) = self.monitors.of(id) {
+        if let Some(monitor) = self.session_monitor(id) {
+            let lost = Change::new(STATE_RECOVERABLE, Cause::RuntimeLost);
+            monitor.apply_state(lost).await;
             monitor.record_process_exit().await;
         }
     }
@@ -650,7 +654,7 @@ impl Daemon {
     }
 
     /// None when the session was one that had not started: then it is gone.
-    pub async fn acquire_session_close_lock(&self, id: &str) -> Option<SessionLease> {
+    pub async fn acquire_session_close_lock(self: &Arc<Self>, id: &str) -> Option<SessionLease> {
         let lifecycles = self.sessions.lifecycles();
         let _waiting = lifecycles.wait_to_close(id);
         loop {
@@ -660,7 +664,7 @@ impl Daemon {
                 continue;
             }
             if self.is_session_launching(id).await && self.has_stored_launch(id).await {
-                self.drop_launch_session(id).await;
+                Box::pin(self.drop_launch_session(id)).await;
                 return None;
             }
             return Some(lease);

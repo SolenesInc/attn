@@ -193,11 +193,10 @@ impl Daemon {
         let teardown = self.prepare_session_teardown(session).await;
         let teardown = teardown.map_err(|err| {
             let what = format!("prepare {}'s session to close", member.name);
-            super::failed(&what, err.into())
+            super::failed(&what, err)
         })?;
-        self.commit_or_cancel_teardown(&teardown, closed, None)
-            .await?;
-        self.terminate_session_async(teardown).await;
+        let teardown = self.commit_session_close(teardown, closed, None).await?;
+        self.terminate_session_async(teardown, libc::SIGTERM).await;
         self.logf(&format!(
             "crew: {} is between sessions — session {session} ended and no successor started",
             member.name

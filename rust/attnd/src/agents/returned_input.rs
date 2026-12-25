@@ -85,7 +85,6 @@ impl ReturnedInputs {
 }
 
 impl Daemon {
-    #[expect(dead_code, reason = "no chat gives input back yet")]
     pub fn return_input(self: &Arc<Self>, session: &str, id: &str, text: &str, turn: TurnUse) {
         let input = Delivery::returned_user_input(id, text, turn == TurnUse::Steer);
         self.agents.returned.add(session, input);

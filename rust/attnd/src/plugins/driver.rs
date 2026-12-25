@@ -2,13 +2,13 @@ use std::sync::Arc;
 
 use attn_harness::RawJson;
 use attn_harness::harness::{
-    Compaction, CompactionResult, Move, Prompt, Receipt, Reporter, ToolUse, Turn, TurnEvent,
+    Compaction, CompactionResult, Events, Kind, Move, Prompt, Receipt, Reporter, SessionFacts,
+    ToolUse, Turn, TurnEvent,
 };
 use attn_protocol::Session;
 use attn_rt::golang::{filepath, quote};
 use attn_rt::{CancelCtx, gojson};
 use attn_session_monitor::Monitor;
-use attn_terminals::ptybackend::ExitInfo;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -19,6 +19,7 @@ use super::runtime::variables;
 use super::skill_dirs;
 use crate::daemon::facts::PLUGIN_DRIVER_REGISTERED;
 use crate::daemon::{Daemon, STOPPING};
+use crate::sessions::LaunchOutcome;
 
 /// A run that a plugin's agent is in, for the plugin to take up again. Go names the terminal a session.
 #[derive(Clone, Debug, Serialize)]
@@ -229,7 +230,7 @@ impl Daemon {
         for run in self.store.agent_driver_runs(plugin).await {
             let is_json = gojson::parse::<serde::de::IgnoredAny>(run.metadata.as_bytes()).is_ok();
             runs.push(ActiveRun {
-                session_id: self.primary_terminal(&run.session_id).unwrap_or_default(),
+                session_id: self.primary_terminal(&run.session_id).await,
                 run_id: run.run_id,
                 metadata: RawJson::new(if is_json { run.metadata } else { String::new() }),
                 seq: run.seq,
@@ -321,7 +322,7 @@ impl Daemon {
             "plugin driver registered plugin={name} agent={agent}"
         ));
         self.resolve_plugin_driver_routes(name, &agent).await;
-        self.push_monitor_policies().await;
+        self.clone().push_monitor_policies().await;
         self.publish_fact(PLUGIN_DRIVER_REGISTERED, name).await;
         if let Some(home) = self.role.context() {
             let d = self.clone();
@@ -373,7 +374,9 @@ impl Daemon {
     }
 
     async fn resolve_plugin_driver_routes(self: &Arc<Self>, plugin: &str, agent: &str) {
-        let Some(route) = self.run_route(agent, plugin) else {
+        let mut facts = SessionFacts::new("", agent, Kind::Terminal);
+        facts.run_owner = plugin.into();
+        let Some(route) = self.run_route(&facts) else {
             return;
         };
         for run in self.store.agent_driver_runs(plugin).await {
@@ -382,7 +385,7 @@ impl Daemon {
             if session.is_none_or(|session| session.agent != agent) {
                 continue;
             }
-            if let Some(monitor) = self.monitors.of(id) {
+            if let Some(monitor) = self.session_monitor(id) {
                 monitor.resolve_route(plugin, &run.run_id, &route).await;
             }
             self.kick_session_inbox_addresses(id.clone());
@@ -438,14 +441,14 @@ impl Daemon {
         let session = self
             .authorize_plugin_session_report(plugin, &id, &run.run_id)
             .await?;
-        if let Some(monitor) = self.monitors.of(&id) {
+        if let Some(monitor) = self.session_monitor(&id) {
             monitor.record_run_answer(&text);
         }
         let (d, plugin, answers) = (self.clone(), plugin.clone(), message.id.clone());
         let (_, held) = self.clock.hold_under(&CancelCtx::background());
         self.life.go("classifyPluginStop", async move {
             let _held = held;
-            let verdict = d.classify_plugin_stop(&session, &text).await;
+            let verdict = d.classify_plugin_stop(Some(&session), &text).await;
             let verdict = verdict.unwrap_or_else(|_| "unknown".into());
             plugin
                 .send(&Message::result(&answers, &Verdict { verdict }))
@@ -494,9 +497,7 @@ impl Daemon {
             reason,
             ..Compaction::default()
         };
-        if let Some(events) = self.harness_events() {
-            events.compaction(&session, compaction).await;
-        }
+        self.harness_events().compaction(&session, compaction).await;
         Ok(Answer::done())
     }
 
@@ -514,12 +515,8 @@ impl Daemon {
             pull_requests: vec![url],
             ..ToolUse::default()
         };
-        if let Some(events) = self.harness_events() {
-            events
-                .tool(&session, used)
-                .await
-                .map_err(|err| err.to_string())?;
-        }
+        let used = self.harness_events().tool(&session, used).await;
+        used.map_err(|err| err.to_string())?;
         Ok(Answer::done())
     }
 
@@ -547,7 +544,7 @@ impl Daemon {
         run: &str,
         report: &Report,
     ) -> bool {
-        let Some(monitor) = self.monitors.of(session) else {
+        let Some(monitor) = self.session_monitor(session) else {
             return false;
         };
         let (d, id, replayed) = (Arc::downgrade(self), session.to_string(), report.clone());
@@ -559,11 +556,11 @@ impl Daemon {
         let mut watch = None;
         let queued = monitor.queue_during_launch(&plugin.name, run, replay, || {
             if matches!(report, Report::State(_)) {
-                watch = self.claim_launch_watch(session);
+                watch = self.sessions.launch_watches().claim(session);
             }
         });
         if let Some(watch) = watch {
-            watch.settle_started();
+            watch.settle(LaunchOutcome::Started(self.clock.wall()));
         }
         queued
     }
@@ -576,13 +573,6 @@ impl Daemon {
         }
     }
 
-    fn note_plugin_driver_report(&self, session: &str) {
-        let monitor = self.monitors.of(session);
-        if monitor.is_some_and(|monitor| monitor.note_driver_report()) {
-            self.logf(&format!("plugin driver silence cleared: session={session}"));
-        }
-    }
-
     /// Gives a receipt when the answer has to wait until the daemon has moved the session to another conversation.
     async fn apply_plugin_report(
         self: &Arc<Self>,
@@ -590,7 +580,7 @@ impl Daemon {
         report: Report,
     ) -> Option<Receipt> {
         self.note_plugin_driver_report(session);
-        let monitor: Option<Arc<Monitor>> = self.monitors.of(session);
+        let monitor: Option<Arc<Monitor>> = self.session_monitor(session);
         let events = self.harness_events();
         let from = Reporter::Session(session.into());
         match report {
@@ -618,7 +608,7 @@ impl Daemon {
                     conversation,
                     ..Move::default()
                 };
-                return events?.moved(&from, to).await;
+                return events.moved(&from, to).await;
             }
             Report::TranscriptPath(TranscriptPath { run_id, path }) => {
                 let noted = match monitor {
@@ -639,9 +629,9 @@ impl Daemon {
                     restated: report.only_if_unknown,
                     ..TurnEvent::default()
                 };
-                events?.turn(&from, self.clock.wall(), event).await;
+                events.turn(&from, self.clock.wall(), event).await;
             }
-            Report::Title(title) => events?.named(session, &title).await,
+            Report::Title(title) => events.named(session, &title).await,
             Report::Prompt(text) => {
                 let prompt = Prompt {
                     text,
@@ -649,36 +639,9 @@ impl Daemon {
                     titles: true,
                     ..Prompt::default()
                 };
-                events?.prompt(&from, self.clock.wall(), prompt).await;
+                events.prompt(&from, self.clock.wall(), prompt).await;
             }
         }
         None
-    }
-
-    #[expect(dead_code, reason = "no launch of an agent is converted")]
-    /// Keeps the end of a terminal until the launch that started it is done.
-    pub async fn queue_exit_during_plugin_launch(
-        self: &Arc<Self>,
-        session: &str,
-        info: &ExitInfo,
-    ) -> bool {
-        let Some(monitor) = self.monitors.of(session) else {
-            return false;
-        };
-        let mut watch = None;
-        let queued = monitor.queue_exit_during_launch(info.clone(), || {
-            let run = &info.lifecycle_id;
-            self.logf(&format!(
-                "deferring plugin PTY exit until launch completes: session={session} run={run}"
-            ));
-            watch = self.claim_launch_watch(session);
-        });
-        if queued {
-            let exit = self.hold_exit(session, info).await;
-            if let Some(watch) = watch {
-                watch.settle_exit(exit);
-            }
-        }
-        queued
     }
 }

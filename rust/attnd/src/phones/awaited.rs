@@ -26,6 +26,8 @@ impl Daemon {
         self.phones.conns.draft_changed(profile, session);
     }
 
+    pub async fn phone_hold_changed(&self) {}
+
     /// The sender that the token was given to.
     pub async fn require_paired_sender(&self, token: &str) -> Result<PairedSender, HandlerError> {
         let token = token.trim();

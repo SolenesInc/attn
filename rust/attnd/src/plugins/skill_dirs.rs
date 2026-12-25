@@ -76,7 +76,7 @@ impl Daemon {
         harnesses: Vec<String>,
     ) -> impl FnOnce(&str) -> SkillsDirs + Send + use<> {
         let env = variables(&self.plugin_command_env(&[]).await);
-        let known = self.harnesses();
+        let known = self.harnesses().all();
         let of = |id: String| known.iter().find(|harness| harness.id == id);
         let named: Vec<SkillDirs> = harnesses
             .into_iter()

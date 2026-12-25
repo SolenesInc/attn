@@ -3,7 +3,7 @@ use attn_protocol::{AutomationProvenance, PullRequestProvenance};
 use attn_store::AutomationProvenanceRecord;
 
 /// What started a run, with what the definition says now, and why a part of it is missing.
-pub(super) fn automation_provenance(
+pub fn automation_provenance(
     record: &AutomationProvenanceRecord,
 ) -> (AutomationProvenance, DefinitionSpec, Result<(), String>) {
     let mut provenance = AutomationProvenance {

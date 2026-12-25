@@ -344,10 +344,6 @@ impl Features {
     }
 
     /// The words of the notification for a job of this kind that failed for good.
-    #[expect(
-        dead_code,
-        reason = "the jobs whose failures have words of their own are not converted"
-    )]
     pub fn job_failure<F>(
         &mut self,
         kind: &'static str,

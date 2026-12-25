@@ -18,6 +18,7 @@ use attn_rt::BoxFuture;
 use attn_rt::files::Fs;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::{PathError, equal_fold};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::pty::{self, Observation, TerminalTheme};
 
@@ -26,18 +27,29 @@ pub use shared_host_artifacts::SharedArtifactRejection;
 pub use stream::Stream;
 pub use worker::WorkerBackend;
 
-#[derive(Clone, Debug, Default)]
+/// Go writes null for a list that has nothing.
+fn list<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<String>, D::Error> {
+    Ok(Option::deserialize(from)?.unwrap_or_default())
+}
+
+/// The home sends it to the terminal's machine as JSON, which adds the theme and the environments.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct SpawnOptions {
     pub host_name: String,
+    #[serde(rename = "ID")]
     pub id: String,
+    #[serde(rename = "CWD")]
     pub cwd: String,
     pub agent: String,
     pub label: String,
     pub cols: u16,
     pub rows: u16,
+    #[serde(rename = "ResumeSessionID")]
     pub resume_session_id: String,
     pub resume_picker: bool,
     pub yolo_mode: bool,
+    #[serde(skip)]
     pub theme: TerminalTheme,
     pub executable: String,
     pub launch_executable: String,
@@ -46,12 +58,18 @@ pub struct SpawnOptions {
     pub codex_remote: String,
     pub agent_login_shell: bool,
     pub title_signals: String,
+    #[serde(deserialize_with = "list")]
     pub agent_argv: Vec<String>,
     pub shell: String,
+    #[serde(deserialize_with = "list")]
     pub agent_env: Vec<String>,
+    #[serde(rename = "ExternalCWD")]
     pub external_cwd: String,
+    #[serde(skip)]
     pub daemon_env: Vec<String>,
+    #[serde(rename = "LifecycleID")]
     pub lifecycle_id: String,
+    #[serde(skip)]
     pub login_shell_env: Vec<String>,
     pub auto_approve: bool,
     pub approval_route: String,

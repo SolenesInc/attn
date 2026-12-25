@@ -4,11 +4,11 @@ use std::time::{Duration, Instant};
 
 use attn_protocol::{
     AttachSessionMessage, DetachSessionMessage, KillSessionMessage, PtyInputMessage,
-    PtyResizeMessage, SetTerminalThemeMessage, TerminalFocusMessage,
+    PtyResizeMessage, SetTerminalThemeMessage, TerminalFocusMessage, TerminalKillMessage,
     TerminalPointerActivityMessage,
 };
 use attn_rt::receive::{
-    From, Holds, Recovery, Refusal, Rules, Way, everyone, in_order, within_profile,
+    From, Holds, PartError, Recovery, Refusal, Rules, Way, everyone, in_order, within_profile,
 };
 use attn_rt::{CancelCtx, pausepoint};
 use attn_terminals::pty::{AttachBlock, KittyPlacement, TerminalTheme};
@@ -20,8 +20,9 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::pty_size_owner::{ClientId, PtySize};
+use super::terminal_end::{no_such_terminal, signal_name};
 use crate::daemon::websocket::{Outbound, WsClient};
-use crate::daemon::{Daemon, Features, facts};
+use crate::daemon::{Daemon, Features, Nothing, facts};
 use crate::pausepoints;
 
 const BINARY_FRAME_TYPE_PTY_OUTPUT: u8 = 1;
@@ -244,19 +245,24 @@ impl Daemon {
         });
     }
 
-    async fn stop_terminals(&self, session: &str, terminals: &[String], signal: i32) {
-        let mut failed = None;
+    async fn stop_terminals(self: &Arc<Self>, session: &str, terminals: &[String], signal: i32) {
+        let mut failed: Option<PartError> = None;
         for terminal in terminals {
-            self.terminals.note_stop(terminal);
+            let kill = TerminalKillMessage {
+                terminal_id: terminal.clone(),
+                signal: signal_name(signal).into(),
+                stop: Some(true),
+                ..TerminalKillMessage::default()
+            };
             let ctx = CancelCtx::background();
-            if let Err(err) = self.backend.kill(&ctx, terminal, signal).await {
-                self.terminals.take_stop(terminal);
-                if !err.is(Kind::SessionNotFound) {
-                    failed.get_or_insert(err);
-                }
+            let killed: Result<Nothing, _> = self.call(&ctx, kill).await;
+            if let Err(err) = killed
+                && failed.as_ref().is_none_or(no_such_terminal)
+            {
+                failed = Some(err);
             }
         }
-        if let Some(err) = failed {
+        if let Some(err) = failed.filter(|err| !no_such_terminal(err)) {
             self.logf(&format!("kill_session failed for {session}: {err}"));
         }
     }
@@ -308,7 +314,7 @@ impl Daemon {
         let mut revived = false;
         let not_found = |err: &Error| err.is(Kind::SessionNotFound);
         if attached.as_ref().is_err_and(not_found) && policy == "revive" && ctx.err().is_none() {
-            match self.revive_session_for_attach(terminal, &m).await {
+            match self.revive_session_for_attach(&m).await {
                 Ok(()) => {
                     attached = self.backend.attach(ctx, terminal, &subscriber, opts).await;
                     revived = attached.is_ok();

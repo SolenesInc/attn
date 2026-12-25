@@ -7,6 +7,7 @@ use std::time::Instant;
 use attn_asks::reading;
 use attn_foundation::command::{self, CODE_USAGE, Caller, GuideArgs, Refusal, SkillArgs, Then};
 use attn_foundation::{buildinfo, setting};
+use attn_harness::harness::AgentTools;
 use attn_harness::harness::launch_carries_map;
 use attn_modules::catalog::{
     self, Catalog, Effect, Receipt, SearchArg, SearchDoc, SearchIndex, receipt_of,
@@ -78,6 +79,7 @@ struct ScriptToolDefinition {
 #[serde(default)]
 struct ToolCatalog {
     name: String,
+    description: String,
     /// By the settings that are on, of those in `instruction_settings`.
     instructions: HashMap<String, String>,
     instruction_settings: Vec<String>,
@@ -533,6 +535,17 @@ impl Daemon {
                 d.upgrade().map(|d| d.not_served(tool)).unwrap_or_default()
             })
         })
+    }
+
+    /// What a harness shows of attn's tools, for an agent that calls them with the credential.
+    pub fn described_tools(&self, url: String, credential: String) -> AgentTools {
+        AgentTools {
+            url,
+            credential,
+            name: DEFINITIONS.name.clone(),
+            description: DEFINITIONS.description.clone(),
+            instructions: self.agent_instructions(),
+        }
     }
 
     pub fn agent_instructions(&self) -> String {

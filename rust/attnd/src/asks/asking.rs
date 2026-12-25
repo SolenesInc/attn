@@ -88,7 +88,7 @@ pub(super) fn session_not_live(session: &str) -> HandlerError {
 }
 
 impl Daemon {
-    pub(super) async fn launched_with_asks(&self, session: &str) -> bool {
+    pub async fn launched_with_asks(&self, session: &str) -> bool {
         match self.store.launch_intent(session).await {
             Some(intent) => intent.asks,
             None => self.is_on(&ASKS_ENABLED),

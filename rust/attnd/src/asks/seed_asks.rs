@@ -116,26 +116,29 @@ impl Daemon {
     }
 
     pub async fn has_unanswered_asks(&self, session: &str) -> bool {
-        self.holds_unanswered_ask(session)
-            .await
-            .unwrap_or_else(|err| {
-                self.logf(&format!("asks: reading open asks of {session}: {err}"));
-                true
-            })
+        let held = self.open_unanswered_asks_held_by(session).await;
+        held.map(|held| !held.is_empty()).unwrap_or_else(|err| {
+            self.logf(&format!("asks: reading open asks of {session}: {err}"));
+            true
+        })
     }
 
-    async fn holds_unanswered_ask(&self, session: &str) -> Result<bool, StoreError> {
+    pub async fn open_unanswered_asks_held_by(
+        &self,
+        session: &str,
+    ) -> Result<Vec<Ask>, StoreError> {
+        let mut unanswered = Vec::new();
         if session.is_empty() {
-            return Ok(false);
+            return Ok(unanswered);
         }
         let asks = self.store.open_asks().await?;
         let held = self.asks_held_by(session).await;
         for asked in asks {
             if awaits_answer(&asked).await && self.is_held(&held, &asked.to).await {
-                return Ok(true);
+                unanswered.push(asked);
             }
         }
-        Ok(false)
+        Ok(unanswered)
     }
 
     /// The asks that need the session to stay open.

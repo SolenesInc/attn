@@ -2,11 +2,15 @@ use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
 use attn_foundation::setting;
+use attn_harness::Error;
 use attn_harness::chatlog::Log;
-use attn_protocol::{ChatModelMessage, ChatPlaceMessage};
+use attn_harness::harness::Compaction;
+use attn_harness::harness::Kind;
+use attn_protocol::{ChatModelMessage, ChatPlaceMessage, SpawnSessionMessage};
 use attn_rt::CancelCtx;
+use attn_rt::golang::text::to_lower;
 
-use crate::daemon::Daemon;
+use crate::daemon::{COMMANDS_INSTEAD, Daemon};
 
 pub type SkillsDirsOf = Box<dyn FnOnce(&str) -> Vec<String> + Send>;
 
@@ -23,9 +27,14 @@ impl Daemon {
     /// Refreshes the workflow skill for the agents of this machine, once the user has installed it. None can be launched yet.
     pub async fn ensure_enabled_workflow_skills(&self) {}
 
-    /// The installed harnesses that take a delegation. None is looked up yet.
+    /// The installed harnesses that take a delegation.
     pub async fn available_delegation_harnesses(&self) -> Vec<String> {
-        Vec::new()
+        let listed = self.delegation_harnesses().await.into_iter();
+        let available = listed.filter(|harness| {
+            let mut adapters = harness.terminal.iter().chain(&harness.chat);
+            adapters.any(|adapter| adapter.available())
+        });
+        available.map(|harness| harness.id).collect()
     }
 
     /// The log of the chats. None is open yet.
@@ -47,10 +56,40 @@ impl Daemon {
 
     /// Follows the setting that the home sent. No home sends one yet.
     pub async fn follow_attn_stack_setting(&self) {}
+}
 
-    /// The harness of a new chat: the chosen one, or the first that is installed. None is looked up yet.
+impl Daemon {
+    /// Gives a new chat that names no harness the one, the model and the effort that the user chose for new chats.
+    pub async fn take_new_chat_default(&self, msg: &mut SpawnSessionMessage) {
+        if !msg.agent.trim().is_empty() || msg.kind.as_deref() != Some(Kind::Chat.as_str()) {
+            return;
+        }
+        msg.agent = self.new_chat_harness().await;
+        let fields = [
+            (&mut msg.model, &setting::NEW_CHAT_MODEL),
+            (&mut msg.effort, &setting::NEW_CHAT_EFFORT),
+        ];
+        for (field, key) in fields {
+            if field.as_deref().unwrap_or_default().trim().is_empty() {
+                let chosen = self.setting(key).trim().to_string();
+                if !chosen.is_empty() {
+                    *field = Some(chosen);
+                }
+            }
+        }
+    }
+
     pub async fn new_chat_harness(&self) -> String {
-        self.setting(&setting::NEW_CHAT_HARNESS).trim().into()
+        let chosen = to_lower(self.setting(&setting::NEW_CHAT_HARNESS).trim());
+        if !chosen.is_empty() {
+            return chosen;
+        }
+        for harness in self.harnesses().all() {
+            if self.offered(&harness.id, Kind::Chat).await {
+                return harness.id;
+            }
+        }
+        String::new()
     }
 }
 
@@ -67,4 +106,14 @@ impl Daemon {
 
     /// The user wrote in the chat of a session. No chat runs yet.
     pub async fn user_acted_in_chat(&self, _session: &str) {}
+}
+
+/// What attn's own agents add to a harness. None of it is converted.
+impl Daemon {
+    /// Refuses when attn has no key to run its own agent with.
+    pub async fn check_agent_key(&self) -> Result<(), Error> {
+        Err(format!("attn's own agent is not converted: {COMMANDS_INSTEAD}").into())
+    }
+
+    pub async fn compaction_reported(&self, _: &str, _: Compaction) {}
 }

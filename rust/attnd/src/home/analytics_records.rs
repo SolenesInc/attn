@@ -29,7 +29,7 @@ impl Daemon {
         }
     }
 
-    pub(super) async fn append_analytics_at(
+    pub async fn append_analytics_at(
         &self,
         stream: &str,
         name: &str,

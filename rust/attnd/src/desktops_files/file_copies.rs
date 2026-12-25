@@ -276,7 +276,6 @@ impl Daemon {
     }
 
     /// Tells the home which files a message of a chat links, so that it keeps copies of them.
-    #[expect(dead_code, reason = "no agent's messages are heard yet")]
     pub async fn report_linked_files(self: &Arc<Self>, session: &str, message: &str) {
         let message = message.to_owned();
         let targets = files::run(move |_| link_targets(&message)).await;

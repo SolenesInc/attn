@@ -21,6 +21,7 @@ mod ws_session_message;
 pub use agent_msg::reads_inbox_doorbells;
 pub use agent_script::refuse_unless_it_reads;
 pub use agent_tools::{AgentTool, check_arguments, tool_catalog};
+pub use inbox_delivery::PLACED;
 pub use inbox_from::ASK_COMMAND_SOURCE;
 
 use std::sync::Weak;

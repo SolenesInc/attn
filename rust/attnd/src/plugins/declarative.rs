@@ -231,7 +231,6 @@ impl Daemon {
         self.plugins.declared().0.read().skills.clone()
     }
 
-    #[expect(dead_code, reason = "no agent that reads them is converted")]
     pub fn enabled_plugin_mcp_servers(&self) -> Vec<McpServer> {
         self.plugins.declared().0.read().mcp_servers.clone()
     }

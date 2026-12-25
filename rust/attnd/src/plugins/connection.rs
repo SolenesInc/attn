@@ -166,9 +166,9 @@ impl Daemon {
                 .supervisor()
                 .note_disconnected(name, plugin.generation)
                 .await;
-            self.push_monitor_policies().await;
+            self.clone().push_monitor_policies().await;
             for run in self.store.agent_driver_runs(name).await {
-                if let Some(monitor) = self.monitors.of(&run.session_id) {
+                if let Some(monitor) = self.session_monitor(&run.session_id) {
                     monitor.resolve_soon();
                 }
             }

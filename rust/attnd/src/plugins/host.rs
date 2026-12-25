@@ -9,10 +9,6 @@ use serde_json::Value;
 use crate::daemon::{Daemon, STOPPING};
 
 /// The connected plugins, for the adapters of the agents they register.
-#[expect(
-    dead_code,
-    reason = "the registry of harnesses reaches plugins through it, and is not converted"
-)]
 pub struct DaemonPlugins(pub Weak<Daemon>);
 
 impl PluginHost for DaemonPlugins {

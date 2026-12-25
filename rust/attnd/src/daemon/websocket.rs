@@ -52,6 +52,7 @@ use super::answers::serve_answers;
 use crate::desktops_files::DocumentTile;
 use crate::garden::ClientGarden;
 use crate::modules::artifact_host;
+use crate::monitor::presence::ClientPresence;
 use crate::pausepoints;
 use crate::repositories::github_polling::off_reason;
 use attn_machine::daemonctl;
@@ -141,6 +142,7 @@ pub struct WsClient {
     pub attached: Mutex<HashMap<String, Arc<Stream>>>,
     pub terminal_order: KeyedOrder<String>,
     pub arrangements: Mutex<Arrangements>,
+    pub presence: Mutex<ClientPresence>,
     /// Cancelled once nothing more is read from the client.
     pub gone: CancellationToken,
     pub garden: ClientGarden,
@@ -197,6 +199,7 @@ impl WsClient {
             attached: Mutex::default(),
             terminal_order: KeyedOrder::default(),
             arrangements: Mutex::default(),
+            presence: Mutex::default(),
             gone: CancellationToken::new(),
             garden: ClientGarden::default(),
             stages: Stages::default(),
@@ -244,6 +247,10 @@ impl WsClient {
         } else {
             DEFAULT_WEB_SOCKET_READ_BYTES
         }
+    }
+
+    pub fn presence(&self) -> ClientPresence {
+        *self.presence.lock()
     }
 
     pub fn close_send_channel_with_status(&self, code: CloseCode, reason: &str) -> bool {

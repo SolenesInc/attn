@@ -152,7 +152,7 @@ impl Daemon {
         };
         let session: SessionID = executed.trim().into();
         if let Some(running) = self.store.session(&session).await
-            && self.session_has_live_worker(&session).await
+            && self.session_live(&session).await
         {
             return Ok(Admitted::Running(Box::new(running)));
         }

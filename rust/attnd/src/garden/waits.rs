@@ -146,7 +146,7 @@ impl Daemon {
             return Some(reason);
         }
         let stays = closing != Some(session);
-        if stays && (parties.is_open(session) || self.session_has_live_worker(session).await) {
+        if stays && (parties.is_open(session) || self.session_live(session).await) {
             return None;
         }
         if !self.tender_resume_on(&seed.profile_id).await {

@@ -1,6 +1,8 @@
 //! The names of the facts that the daemon publishes.
 
 pub const SESSION_REGISTERED: &str = "session.registered";
+pub const SESSION_CONVERSATION_CHANGED: &str = "session.conversation.changed";
+pub const SESSION_COST_CHANGED: &str = "session.cost.changed";
 pub const SESSION_CLOSED: &str = "session.closed";
 pub const SESSION_REREGISTERED: &str = "session.reregistered";
 pub const SESSION_UNREGISTERED: &str = "session.unregistered";
@@ -10,7 +12,14 @@ pub const SESSION_RENAMED: &str = "session.renamed";
 pub const SESSION_TITLE_CHANGED: &str = "session.title.changed";
 pub const SESSION_TERMINAL_BUILD_CHANGED: &str = "session.terminal_build.changed";
 pub const SESSION_STATE_CHANGED: &str = "session.state.changed";
+pub const SESSION_CAP_CHANGED: &str = "session.cap.changed";
+pub const SESSION_MODEL_REQUEST_STARTED: &str = "session.model_request.started";
+pub const SESSION_ACTIVITY_CHANGED: &str = "session.activity.changed";
+pub const SESSION_BRANCH_CHANGED: &str = "session.branch.changed";
+pub const SESSION_RECONCILED: &str = "session.reconciled";
+pub const WORKTREE_SESSIONS_REMOVED: &str = "worktree.sessions.removed";
 pub const SESSION_LIVE_CHANGED: &str = "session.live.changed";
+pub const SESSION_ASSISTANT_WINDOW_CHANGED: &str = "session.assistant_window.changed";
 pub const SESSION_PTY_EXITED: &str = "session.pty.exited";
 pub const SESSION_RESPAWNED: &str = "session.respawned";
 pub const SESSION_PTY_RESIZED: &str = "session.pty.resized";
@@ -42,8 +51,6 @@ pub const TASK_CHANGED: &str = "task.changed";
 pub const SETTING_CHANGED: &str = "setting.changed";
 pub const DELEGATION_PREFERENCES_CHANGED: &str = "delegation.preferences.changed";
 pub const VENT_CHANGED: &str = "vent.changed";
-pub const SESSION_COST_CHANGED: &str = "session.cost.changed";
-pub const WORKTREE_SESSIONS_REMOVED: &str = "worktree.sessions.removed";
 pub const ARTIFACT_CHANGED: &str = "artifact.changed";
 pub const PLUGIN_INSTALLED: &str = "plugin.installed";
 pub const PLUGIN_UNINSTALLED: &str = "plugin.uninstalled";

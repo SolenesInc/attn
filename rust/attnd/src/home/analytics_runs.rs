@@ -72,7 +72,7 @@ fn millis_between(from: Option<SystemTime>, to: Option<SystemTime>) -> i64 {
 }
 
 impl Daemon {
-    pub async fn run_ended(self: &std::sync::Arc<Self>, session: &str, run: Run) {
+    pub async fn record_run_ended(self: &std::sync::Arc<Self>, session: &str, run: Run) {
         let captured = self.analytics_captured_since(run.started_at);
         let noticed = run.notice.is_some();
         if !noticed && !captured {
@@ -146,7 +146,6 @@ impl Daemon {
         }
     }
 
-    #[expect(dead_code, reason = "no harness that reports its calls is converted")]
     pub async fn model_called(&self, session: &str, at: SystemTime, call: ModelCall) {
         if !self.analytics_captured_since(at.checked_sub(call.took)) {
             return;

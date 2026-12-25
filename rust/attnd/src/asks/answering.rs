@@ -228,15 +228,7 @@ impl Daemon {
         let Some(holder) = holder.filter(|holder| holder.state != STATE_PENDING_APPROVAL) else {
             return;
         };
-        if self.has_unanswered_asks(&holder.id).await {
-            return;
-        }
-        if let Err(err) = self
-            .monitor_command(&holder.id, "hand_back", None, "")
-            .await
-        {
-            self.logf(&format!("hand back turn: {err}"));
-        }
+        self.hand_back_turn(&holder.id).await;
     }
 
     /// Whether this very submission of the answer is saved, so that sending it again changes nothing.

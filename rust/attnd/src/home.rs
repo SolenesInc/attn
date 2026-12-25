@@ -22,9 +22,9 @@ mod ws_tasks;
 
 pub use analytics::AppIdentity;
 pub use awaited::settle_home_move_at_start;
-pub use notifications::NOTIFICATIONS_UPDATED;
+pub use notifications::{NOTIFICATIONS_UPDATED, task_failure};
 pub use vents::VENTS_UPDATED;
-pub use ws_tasks::JobOwners;
+pub use ws_tasks::{JobOwners, job_subject};
 
 use crate::daemon::Features;
 

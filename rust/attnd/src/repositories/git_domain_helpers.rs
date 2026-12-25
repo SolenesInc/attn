@@ -2,10 +2,20 @@ use attn_git::Result;
 use attn_git::git::{BranchInfo, Operation};
 use attn_rt::CancelCtx;
 
-use super::git_executor::GitTask;
+use super::git_executor::{GitTask, GitTaskKind};
 use crate::daemon::Daemon;
 
 impl Daemon {
+    pub async fn branch_at_launch(&self, ctx: &CancelCtx, dir: &str) -> Result<BranchInfo> {
+        let task = GitTask::interactive(GitTaskKind::SessionIdentity);
+        let mut read = self.read_branch_info(ctx, task, dir).await?;
+        if !read.repository.is_empty() {
+            let git = &self.repositories.git;
+            read.origin = git.repository_origin(task, &read.repository).await;
+        }
+        Ok(read)
+    }
+
     pub async fn read_branch_info(
         &self,
         ctx: &CancelCtx,

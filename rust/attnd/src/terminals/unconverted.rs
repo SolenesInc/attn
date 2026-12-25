@@ -5,20 +5,14 @@ use crate::daemon::{Step, Unconverted};
 pub const UNCONVERTED: Unconverted = Unconverted {
     app: &["get_kitty_image", "get_screen_snapshot", "support_snapshot"],
     machine: &[
-        "chat_start",
         "codex_machine",
         "get_kitty_image",
         "get_screen_snapshot",
         "pty_resize",
-        "terminal_exited",
-        "terminal_kill",
         "terminal_launch",
         "terminal_pointer_activity",
         "terminal_read_text",
-        "terminal_remove",
         "terminal_restart",
-        "terminal_shell",
-        "terminal_start",
         "terminal_theme",
         "terminal_wait_block",
         "terminal_write",
@@ -50,7 +44,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
             "replacing a running terminal host with a newer build",
             "terminals stay on the host that started them until they end",
         ),
-        ("program titles", "a session is named for its folder"),
     ],
     ..Unconverted::NOTHING
 };

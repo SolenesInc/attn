@@ -18,7 +18,7 @@ use serde_json::Value;
 use super::{Daemon, Features};
 use crate::desktops_files::FolderOnDisk;
 use crate::documents::expand_notebook_root;
-use crate::monitor::awaited::{AUTO_SETTLE_ARM_SECONDS, AUTO_SETTLE_COUNTDOWN_SECONDS};
+use crate::monitor::calls::{AUTO_SETTLE_ARM_SECONDS, AUTO_SETTLE_COUNTDOWN_SECONDS};
 use crate::sessions::why_no_executable;
 
 const DESTINATION_NEW_WORKTREE: &str = "new_worktree";

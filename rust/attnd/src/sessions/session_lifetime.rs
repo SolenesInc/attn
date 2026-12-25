@@ -1,17 +1,140 @@
-use attn_adapters::builtinfacts;
-use attn_harness::harness::{Kind, Lifetime};
+use std::sync::Arc;
+
+use attn_foundation::command::{HandlerError, Refusal};
+use attn_harness::Error;
+use attn_harness::harness::{ConversationRef, Kind, Lifetime, Recovery, chat_anchor};
+use attn_protocol::Session;
+use attn_store::session_label_is_placeholder;
 
 use crate::daemon::Daemon;
+
+fn session_of_kind(session: &Session) -> String {
+    let Session { id, agent, .. } = session;
+    match session.kind == Kind::Chat.as_str() {
+        true => format!("chat {id} on {agent}"),
+        false => format!("terminal session {id} of {agent}"),
+    }
+}
+
+pub fn is_chat(session: &Session) -> bool {
+    session.kind == Kind::Chat.as_str()
+}
 
 impl Daemon {
     pub async fn lifetime(&self, id: &str) -> Lifetime {
         let (agent, kind, lifetime) = self.store.session_lifetime(id).await;
-        let facts = Kind::read(&kind).and_then(|kind| builtinfacts::adapter(&agent, kind));
-        let served = facts.is_some_and(|facts| facts.server_terminal.is_some());
-        if lifetime == Lifetime::InServer && !served && kind != Kind::Chat.as_str() {
-            return Lifetime::InTerminal;
+        if lifetime != Lifetime::InServer || kind == Kind::Chat.as_str() {
+            return lifetime;
         }
-        lifetime
+        let kind = Kind::read(&kind).unwrap_or(Kind::Terminal);
+        let facts = self.harnesses().adapter_of(&agent, kind).facts();
+        match facts.server_terminal {
+            Some(_) => lifetime,
+            None => Lifetime::InTerminal,
+        }
+    }
+
+    pub async fn server_owns(&self, id: &str) -> bool {
+        let (agent, kind, lifetime) = self.store.session_lifetime(id).await;
+        self.owned_by_server(&agent, &kind, lifetime)
+    }
+
+    pub fn owned_by_server(&self, agent: &str, kind: &str, lifetime: Lifetime) -> bool {
+        if lifetime != Lifetime::InServer {
+            return false;
+        }
+        let kind = Kind::read(kind).unwrap_or(Kind::Terminal);
+        self.harnesses().adapter_of(agent, kind).facts().recovery == Recovery::ByServer
+    }
+
+    pub async fn terminal_carries_launch(&self, id: &str) -> bool {
+        self.lifetime(id).await != Lifetime::InServer
+    }
+
+    pub async fn conversation_shows_in_many_terminals(&self, id: &str) -> bool {
+        self.lifetime(id).await == Lifetime::InServer
+    }
+
+    /// What stands for the terminal of a session that its harness's server runs. None for one that runs in a terminal, and
+    /// empty for one that is gone.
+    pub async fn monitor_anchor(&self, id: &str) -> Option<String> {
+        let (agent, kind, lifetime) = self.store.session_lifetime(id).await;
+        if lifetime != Lifetime::InServer {
+            return None;
+        }
+        let read = Kind::read(&kind).unwrap_or(Kind::Terminal);
+        let facts = self.harnesses().adapter_of(&agent, read).facts();
+        let Some(anchor) = facts.server_terminal else {
+            return (kind == Kind::Chat.as_str()).then(|| chat_anchor(id));
+        };
+        let session = self.store.session(id).await;
+        Some(
+            session
+                .map(|row| anchor(&row.profile_id))
+                .unwrap_or_default(),
+        )
+    }
+
+    /// Refuses a conversation that the session may not take over.
+    pub async fn admit_conversation(
+        &self,
+        session: &Session,
+        conversation: &str,
+    ) -> Result<(), Error> {
+        let kind = &session.kind;
+        self.held_in_other_kind(&session.id, kind, conversation)
+            .await?;
+        if !self.server_owns(&session.id).await {
+            return Ok(());
+        }
+        let read = Kind::read(kind).unwrap_or(Kind::Terminal);
+        let adapter = self.harnesses().adapter_of(&session.agent, read);
+        let taken = ConversationRef {
+            harness: session.agent.clone(),
+            session: session.id.clone(),
+            profile: session.profile_id.clone(),
+            host: session.host.clone().unwrap_or_default(),
+            id: conversation.into(),
+            lifetime: Some(Lifetime::InServer),
+            ..ConversationRef::default()
+        };
+        adapter.conversations().admit(&taken).await
+    }
+
+    pub async fn held_in_other_kind(
+        &self,
+        session: &str,
+        kind: &str,
+        conversation: &str,
+    ) -> Result<(), HandlerError> {
+        if conversation.is_empty() {
+            return Ok(());
+        }
+        let mut holders = self.store.open_sessions_holding(conversation).await;
+        holders.extend(self.chats_holding(conversation).await);
+        for holder in holders.iter().filter(|holder| *holder != session) {
+            let row = self.store.session(holder).await;
+            let Some(row) = row.filter(|row| row.kind != kind) else {
+                continue;
+            };
+            let refusal = Refusal {
+                code: "conflict".into(),
+                message: format!(
+                    "conversation {conversation} is open in {}; close it there before opening it in a {kind} session",
+                    session_of_kind(&row)
+                ),
+                ..Refusal::default()
+            };
+            return Err(refusal.into());
+        }
+        Ok(())
+    }
+
+    /// Tells the harness's adapters that nothing of the profile runs with them any more.
+    pub async fn harness_released(&self, agent: &str, profile: &str) {
+        for (_, adapter) in self.harnesses().harness_of(agent).adapters() {
+            adapter.released(profile).await;
+        }
     }
 
     pub async fn server_conversation(&self, id: &str) -> String {
@@ -30,5 +153,15 @@ impl Daemon {
             return false;
         }
         self.store.session(id).await.is_some() && !self.server_conversation(id).await.is_empty()
+    }
+
+    /// Gives the harness the session's name, unless attn made it up.
+    pub async fn mirror_label(self: &Arc<Self>, id: &str) {
+        let Some(row) = self.store.session(id).await else {
+            return;
+        };
+        if !session_label_is_placeholder(&row.label, &row.directory, &row.id) {
+            self.link_renamed(&row.id, &row.label).await;
+        }
     }
 }

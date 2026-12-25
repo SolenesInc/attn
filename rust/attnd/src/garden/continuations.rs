@@ -3,7 +3,7 @@
 use attn_foundation::who::MemberKey;
 use attn_garden::garden::{COLLECTION_DISPATCHES, Execution, Seed, closed};
 use attn_git::checkout::Verdict;
-use attn_harness::harness::{Availability, ConversationRef};
+use attn_harness::harness::{Availability, ConversationRef, Kind};
 use attn_protocol::{KeptConversation, SeedContinuation, SessionLedgerEntry};
 use attn_rt::CancelCtx;
 use attn_rt::files;
@@ -288,7 +288,7 @@ impl Daemon {
     }
 
     async fn check_resume(
-        &self,
+        self: &Arc<Self>,
         conversation: ConversationRef,
         ran: &Ran,
         entry: &SessionLedgerEntry,
@@ -307,12 +307,16 @@ impl Daemon {
         if purpose != Purpose::Resume {
             return resumable;
         }
-        let readiness = self.placed_conversation_readiness(host, &conversation, entry);
+        let kind = Kind::read(&entry.kind).unwrap_or(Kind::Terminal);
+        let (session, agent, profile) = (&entry.id, &conversation.harness, &entry.profile_id);
+        let id = &conversation.id;
+        let readiness =
+            self.placed_conversation_readiness(session, host, agent, kind, profile, id, false);
         match readiness.await {
-            Err(no) => Availability {
-                reason: no.text,
+            Err(err) => Availability {
+                reason: err.to_string(),
                 check_failed: true,
-                outpost_lost: !no.answered,
+                outpost_lost: !self.bridge_answered(&err),
                 ..Availability::default()
             },
             Ok(readiness) if !readiness.known => Availability {
@@ -377,7 +381,7 @@ impl Daemon {
             return Some(found);
         }
         found.outpost = ran.outpost().into();
-        if !purpose.judges_wake() && self.session_has_live_worker(&session).await {
+        if !purpose.judges_wake() && self.session_live(&session).await {
             found.session_live = true;
             found.resume_available = true;
             match directory {

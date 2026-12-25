@@ -16,7 +16,7 @@ fn hash(logo: &Logo) -> Option<String> {
     Some(logo.hash()).filter(|hash| !hash.is_empty())
 }
 
-async fn harness_record(ctx: &CancelCtx, h: &Known) -> Harness {
+pub async fn harness_record(ctx: &CancelCtx, h: &Known) -> Harness {
     let named = h
         .provider
         .as_ref()
@@ -90,7 +90,7 @@ impl Daemon {
 
     pub async fn harness_catalog(self: &Arc<Self>) -> Vec<Harness> {
         let mut catalog = Vec::new();
-        for h in self.harnesses() {
+        for h in self.harnesses().all() {
             catalog.push(harness_record(self.life.ctx(), &h).await);
         }
         catalog.sort_by(|a, b| a.id.cmp(&b.id));
@@ -108,7 +108,7 @@ impl Daemon {
     #[expect(dead_code, reason = "no harness is there yet to show")]
     pub async fn harness_logo(self: Arc<Self>, from: From<Self>, m: HarnessLogoMessage) {
         let hash = m.hash.trim();
-        let harnesses = self.harnesses();
+        let harnesses = self.harnesses().all();
         let logos = harnesses.iter().flat_map(|h| {
             let provider = h.provider.as_ref().map(|provider| &provider.logo);
             std::iter::once(&h.logo).chain(provider)

@@ -32,6 +32,8 @@ use commands::output::errprintln;
 // The rule's numbers, not measured yet: the results file records what they cost.
 const MAX_WORKER_THREADS: usize = 4;
 const MAX_BLOCKING_THREADS: usize = 16;
+// The deepest that a debug build used was 2.2 MB, to close the last tile of a shared Codex session. Memory is taken when used.
+const WORKER_STACK: usize = 16 << 20;
 const THREAD_KEEP_ALIVE: Duration = Duration::from_secs(15);
 
 /// What the process exits with.
@@ -64,6 +66,7 @@ fn run_daemon() -> i32 {
         .worker_threads(cores.min(MAX_WORKER_THREADS))
         .max_blocking_threads(MAX_BLOCKING_THREADS)
         .thread_keep_alive(THREAD_KEEP_ALIVE)
+        .thread_stack_size(WORKER_STACK)
         .enable_all()
         .build();
     let runtime = match runtime {

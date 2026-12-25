@@ -1,0 +1,120 @@
+//! Whether a session runs.
+
+use attn_harness::harness::Kind;
+use attn_protocol::Session;
+
+use super::session_lifecycle::SessionPhase;
+use crate::daemon::Daemon;
+
+const RECOVERABLE: &str = "recoverable";
+
+struct Liveness {
+    /// It launches or closes.
+    changing: bool,
+    state: String,
+    chat: bool,
+    host: String,
+    /// What the session's monitor says, when there is a view of one.
+    seen_live: Option<bool>,
+    /// What was last kept of a session whose monitor has no view.
+    kept_live: bool,
+    has_live_pty: bool,
+}
+
+impl Liveness {
+    fn elsewhere(&self) -> bool {
+        !self.host.is_empty() || self.chat
+    }
+
+    fn live(&self) -> bool {
+        if self.changing || self.state == RECOVERABLE {
+            return false;
+        }
+        if !self.host.is_empty() {
+            return self.seen_live.unwrap_or(self.kept_live);
+        }
+        if self.chat {
+            return self.seen_live.unwrap_or(true);
+        }
+        self.has_live_pty
+    }
+}
+
+impl Daemon {
+    async fn liveness(&self, session: &Session) -> Liveness {
+        let mut facts = Liveness {
+            changing: self.session_teardown_in_flight(&session.id)
+                || self.is_session_launching(&session.id).await,
+            state: session.state.clone(),
+            chat: session.kind == Kind::Chat.as_str(),
+            host: self.session_host(&session.id).await,
+            seen_live: None,
+            kept_live: false,
+            has_live_pty: false,
+        };
+        if facts.changing {
+            return facts;
+        }
+        let mut shown_state = String::new();
+        if let Some(view) = self.committed_session_view(&session.id) {
+            facts.seen_live = Some(view.live);
+            shown_state = view.state.state;
+        } else if let Some(view) = self.session_runtime_view(&session.id).await {
+            facts.kept_live = view.live;
+            shown_state = view.state.state;
+        }
+        if !shown_state.is_empty() {
+            facts.state = shown_state;
+        }
+        if !facts.elsewhere() {
+            let live = self.live_terminals().await;
+            let shown = self.terminals.of(&session.id);
+            facts.has_live_pty = shown.iter().any(|terminal| live.contains(terminal));
+        }
+        facts
+    }
+
+    pub async fn session_live(&self, id: &str) -> bool {
+        match self.store.session(id).await {
+            Some(session) => self.liveness(&session).await.live(),
+            None => false,
+        }
+    }
+
+    pub async fn terminal_live(&self, terminal: &str) -> bool {
+        if let Some(session) = self.terminals.showing(terminal)
+            && !self.session_host(&session).await.is_empty()
+        {
+            return self.session_live(&session).await;
+        }
+        self.live_terminals().await.contains(terminal)
+    }
+
+    /// The session's phase, after a look at whether it runs.
+    pub async fn session_phase(&self, id: &str) -> SessionPhase {
+        let phase = self.session_lifecycle_phase(id).await;
+        if matches!(
+            phase,
+            SessionPhase::Closing | SessionPhase::Launching | SessionPhase::Closed
+        ) {
+            return phase;
+        }
+        let Some(session) = self.store.session(id).await else {
+            return SessionPhase::Closed;
+        };
+        let facts = self.liveness(&session).await;
+        let live = facts.live();
+        let observed = if facts.state == RECOVERABLE || (facts.elsewhere() && !live) {
+            SessionPhase::Recoverable
+        } else if self.hidden(id).await {
+            SessionPhase::Hidden
+        } else if live {
+            SessionPhase::Live
+        } else {
+            SessionPhase::Recoverable
+        };
+        self.sessions
+            .lifecycles()
+            .observe_runtime_phase(id, observed)
+    }
+}

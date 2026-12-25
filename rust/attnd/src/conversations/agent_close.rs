@@ -202,7 +202,7 @@ impl Daemon {
             .note_close_on_tended_seeds(&target, &caller, rule, reason)
             .await;
         let d = self.clone();
-        let finish = async move { d.finish_session_close(teardown).await };
+        let finish = async move { drop(d.finish_session_close(teardown).await) };
         Ok((result, Some(Box::pin(finish))))
     }
 
