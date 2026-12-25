@@ -36,11 +36,11 @@ fn by_attn(reason: &str) -> SessionClose {
 }
 
 impl Daemon {
-    fn holds_no_home(&self) -> bool {
+    pub fn holds_no_home(&self) -> bool {
         self.role.idle_reason().is_some()
     }
 
-    async fn end_held_shell(
+    pub async fn end_held_shell(
         self: &Arc<Self>,
         held: &TerminalBinding,
         reason: &str,

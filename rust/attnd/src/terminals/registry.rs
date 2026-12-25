@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
 
 use attn_protocol::ChatSignInPlace;
@@ -95,6 +96,7 @@ pub struct Terminals {
     pub(super) theme: Mutex<TerminalTheme>,
     pub(super) typed: Mutex<HashMap<String, TypedCommand>>,
     pub(super) traces: Mutex<InputTraces>,
+    pub(super) ask_terminals_unsettled: AtomicBool,
 }
 
 /// Whose terminal has exited, or is about to.
