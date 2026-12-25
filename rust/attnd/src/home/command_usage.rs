@@ -12,13 +12,12 @@ use attn_rt::receive::From;
 use serde_json::json;
 
 use crate::daemon::Daemon;
-use crate::daemon::websocket::WsClient;
 
-fn command_usage_scope(client: &WsClient, request_id: &str, profile: &str) -> Result<(), String> {
+fn command_usage_scope(selected: &str, request_id: &str, profile: &str) -> Result<(), String> {
     if request_id.trim().is_empty() {
         return Err("command usage needs a request_id".into());
     }
-    if profile.is_empty() || profile != client.selected_profile() {
+    if profile.is_empty() || profile != selected {
         return Err(format!(
             "command usage profile {} does not match the selected profile",
             quote(profile)
@@ -33,7 +32,7 @@ impl Daemon {
         from: From<Self>,
         m: GetCommandUsageMessage,
     ) {
-        let read = match command_usage_scope(&from.client, &m.request_id, &m.profile_id) {
+        let read = match command_usage_scope(&from.profile, &m.request_id, &m.profile_id) {
             Ok(()) => {
                 let store = self.store.for_profile(&m.profile_id);
                 store.command_usage().await.map_err(|err| err.to_string())
@@ -65,7 +64,7 @@ impl Daemon {
         from: From<Self>,
         m: RecordCommandUsageMessage,
     ) {
-        let recorded = self.count_command(&from.client, &m).await;
+        let recorded = self.count_command(&from.profile, &m).await;
         if recorded.is_ok() {
             let props = json!({"id": m.command_id});
             self.record_analytics(Stream::APP, "palette_command", "", &props)
@@ -82,10 +81,10 @@ impl Daemon {
 
     async fn count_command(
         &self,
-        client: &WsClient,
+        selected: &str,
         m: &RecordCommandUsageMessage,
     ) -> Result<(), String> {
-        command_usage_scope(client, &m.request_id, &m.profile_id)?;
+        command_usage_scope(selected, &m.request_id, &m.profile_id)?;
         if m.command_id.trim().is_empty() {
             return Err("command usage needs a command_id".into());
         }

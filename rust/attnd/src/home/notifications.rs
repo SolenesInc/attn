@@ -161,7 +161,7 @@ impl Daemon {
     }
 
     async fn notification_list(self: Arc<Self>, from: From<Self>, m: NotificationListMessage) {
-        let store = self.store.for_profile(&from.client.selected_profile());
+        let store = self.store.for_profile(&from.profile);
         let mut answer = NotificationListResultMessage {
             request_id: m.request_id.unwrap_or_default(),
             ..NotificationListResultMessage::new()
@@ -194,9 +194,8 @@ impl Daemon {
         from: From<Self>,
         m: NotificationMarkReadMessage,
     ) {
-        let profile = from.client.selected_profile();
         let named = m.notification_id.unwrap_or_default();
-        let marked = self.mark_notifications_read(&profile, &named).await;
+        let marked = self.mark_notifications_read(&from.profile, &named).await;
         let mut answer = NotificationMarkReadResultMessage {
             request_id: m.request_id.unwrap_or_default(),
             ..NotificationMarkReadResultMessage::new()

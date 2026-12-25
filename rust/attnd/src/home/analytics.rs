@@ -334,8 +334,7 @@ impl Daemon {
             request_id: m.request_id.clone().unwrap_or_default(),
             ..ListAnalyticsRecordsResultMessage::new()
         };
-        let profile = from.client.selected_profile();
-        match self.analytics_records(&m, &profile).await {
+        match self.analytics_records(&m, &from.profile).await {
             Ok(page) => {
                 let rows = page.rows.into_iter().map(|row| AnalyticsOutboxRow {
                     id: row.id,
@@ -412,8 +411,7 @@ impl Daemon {
             request_id: m.request_id,
             ..ClearAnalyticsRecordsResultMessage::new()
         };
-        let profile = from.client.selected_profile();
-        match self.clear_analytics(&profile, &mut result).await {
+        match self.clear_analytics(&from.profile, &mut result).await {
             Ok(()) => result.success = true,
             Err(err) => result.error = Some(err),
         }
@@ -459,8 +457,7 @@ impl Daemon {
     }
 
     async fn model_costs_of_app(self: Arc<Self>, from: From<Self>, m: ModelCostsMessage) {
-        let profile = from.client.selected_profile();
-        let read = self.model_costs(&profile, &m).await;
+        let read = self.model_costs(&from.profile, &m).await;
         self.send_model_costs(
             &from.client,
             m.request_id,

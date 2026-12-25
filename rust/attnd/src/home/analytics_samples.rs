@@ -13,6 +13,7 @@ use attn_machine::diag::{
 use attn_machine::jobs::{Failure, HandlerConfig, Job};
 use attn_protocol::go_values::CLIENT_KIND_NATIVE_APP;
 use attn_protocol::{AppPerformance, AppPerformanceRequestMessage, AppPerformanceResultMessage};
+use attn_rt::docstore::DocError;
 use attn_rt::receive::From;
 use attn_rt::{CancelCtx, files, golang};
 use serde::Serialize;
@@ -156,6 +157,7 @@ impl Daemon {
         let desktops = desktops.map_err(|err| format!("sampling the desktops: {err}"))?;
         let seeds = match self.garden_collection(COLLECTION_SEEDS).await {
             Ok(seeds) => self.store.documents().count(&seeds).await,
+            Err(DocError::Undeclared { .. }) => Ok(0),
             Err(err) => return Err(format!("sampling the garden size: {err}")),
         };
         let seeds = seeds.map_err(|err| format!("sampling the garden size: {err}"))?;
