@@ -1020,6 +1020,10 @@ fn a_failed_read_says_why_and_enter_or_its_button_reads_again() {
             said.contains("attn could not read your repositories: database is locked"),
             "{said}"
         );
+        assert!(
+            said.contains("You can still start in any folder."),
+            "{said}"
+        );
         assert_eq!(rows(&world), [], "no row stands in for the repositories");
         let hints = super::drawn_words(&world, "new-session.hints").unwrap_or_default();
         assert!(hints.contains("try again"), "{hints}");

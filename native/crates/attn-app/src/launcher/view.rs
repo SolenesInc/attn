@@ -77,17 +77,23 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     }
     if let Some(why) = unread(launcher, listed_ref) {
         notices.push(
-            Notice::error(format!("{w}.unread"), routed::unread(why))
-                .action(
-                    Button::new("Try again")
-                        .size(Size::Compact)
-                        .on_press(move |state: &mut State, tx: &mut Tx| {
-                            routed::try_again(state, which, tx)
-                        })
-                        .build(t)
-                        .key(format!("{w}.unread.again")),
-                )
-                .build(t),
+            Notice::error(
+                format!("{w}.unread"),
+                format!(
+                    "{}\nYou can still start in any folder. Type its path, or ~/ to browse.",
+                    routed::unread(why)
+                ),
+            )
+            .action(
+                Button::new("Try again")
+                    .size(Size::Compact)
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
+                        routed::try_again(state, which, tx)
+                    })
+                    .build(t)
+                    .key(format!("{w}.unread.again")),
+            )
+            .build(t),
         );
     }
     if let Some(busy) = &launcher.busy {
@@ -108,7 +114,7 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
             (launcher.choosing.is_none() && super::tips_shown()).then(|| tips(state, launcher, t)),
         )
         .child(header(state, launcher, terminal, listed_ref, t))
-        .child(body)
+        .children(unread(launcher, listed_ref).is_none().then_some(body))
         .children((!notices.is_empty()).then(|| finder::notices(notices)))
         .child(footer)
 }
@@ -647,9 +653,6 @@ fn locations(
         let empty = match browsed {
             None if launcher.routed() && !launcher.repositories().is_empty() => {
                 Some("Nothing matches. Type owner/name to clone, or ~/ to browse.")
-            }
-            None if launcher.unread_repositories().is_some() => {
-                Some("Type any path to start there. ~/ browses folders.")
             }
             None if launcher.routed() => None,
             None => Some("No recent project matches. Type ~/ to browse folders."),
