@@ -6,7 +6,6 @@ use attn_foundation::{buildinfo, config};
 use attn_rt::bus::Logf;
 use attn_rt::files::Fs;
 use attn_rt::{clock, golang};
-use attn_schema::storage_split::HOME_FILE_NAME;
 use attn_schema::{Error, OpenFailure, SchemaUpgrade, machine_db, mirror_db, open_upgraded_store};
 use attn_store::{Opened, Options, Store};
 use serde::Serialize;
@@ -64,7 +63,7 @@ fn open_upgraded(
 
 /// Go's openStore, with the name of the machine that machine.db is of.
 pub(super) fn open_store(fs: &Fs, data_root: &Path, logf: Logf) -> Result<(Store, String), String> {
-    let database = data_root.join(HOME_FILE_NAME);
+    let database = PathBuf::from(config::db_path());
     let marker = data_root.join(MIGRATION_FAILURE_FILE_NAME);
     let (store, home_name, upgrade) = match open_upgraded(fs, &database, logf.clone()) {
         Ok(opened) => opened,

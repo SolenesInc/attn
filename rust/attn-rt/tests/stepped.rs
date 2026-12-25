@@ -2,10 +2,13 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use attn_rt::{CancelCtx, CtxError, Lifetime, clock, golang};
 use tokio::sync::oneshot;
+
+/// A step that the clock took before the process connected, back in time.
+const STARTS_BACK: Duration = Duration::from_secs(10 * 365 * 24 * 60 * 60);
 
 /// The test's side of the step clock's socket. The daemon ends when it closes, so it stays open for the process's life.
 struct Hub(BufReader<UnixStream>);
@@ -14,7 +17,10 @@ impl Hub {
     fn accept(listener: UnixListener) -> Hub {
         let mut hub = Hub(BufReader::new(listener.accept().unwrap().0));
         hub.expect(&format!("ready {} steps", std::process::id()));
-        hub.send("stepped []");
+        let back = STARTS_BACK.as_nanos();
+        hub.send(&format!(
+            r#"stepped [{{"At":"2026-01-02T03:04:05Z","By":-{back}}}]"#
+        ));
         hub
     }
 
@@ -42,6 +48,14 @@ async fn on_a_step_clock_a_limit_shows_its_deadline_and_fired_work_belongs_to_th
     let accepting = std::thread::spawn(move || Hub::accept(listener));
     let clock = clock::process();
     let hub = Box::leak(Box::new(accepting.join().unwrap()));
+    let minute = Duration::from_secs(60);
+    for now in [clock.now(), clock.wall()] {
+        let back = SystemTime::now().duration_since(now).unwrap();
+        assert!(
+            back.abs_diff(STARTS_BACK) < minute,
+            "the clock is {back:?} back"
+        );
+    }
 
     let (limited, limit) =
         clock.with_timeout(&CancelCtx::background(), "limit", Duration::from_secs(5));
@@ -127,7 +141,7 @@ async fn on_a_step_clock_a_limit_shows_its_deadline_and_fired_work_belongs_to_th
         after <= minutes(60) && after > minutes(59),
         "an hour of the clock's wall time ahead is {after:?}"
     );
-    hub.send("advance 1h");
+    hub.send("advance 1h0m0s");
     hub.expect("disarmed t6");
     hub.expect("advanced 1h0m0s");
     at.fired().await;

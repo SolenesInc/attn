@@ -15,6 +15,7 @@ pub enum Step {
     ApplyHeadlessContextWindowCap,
     ApplyHeadlessTasksMode,
     AwaitGitHubCli,
+    BeginLoginEnv,
     BeginRun,
     BindSocket,
     ClaimLeftoverSaves,
@@ -129,7 +130,11 @@ use Step::*;
 use When::*;
 
 /// Runs before the daemon takes the home's role.
-pub const BEFORE_HOME: Order = &[(InitBrout, Always), (ResumeHomeMove, Always)];
+pub const BEFORE_HOME: Order = &[
+    (BeginLoginEnv, Always),
+    (InitBrout, Always),
+    (ResumeHomeMove, Always),
+];
 
 pub const START: Order = &[
     (FenceHome, Always),

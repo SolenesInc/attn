@@ -219,8 +219,14 @@ impl WsHub {
         self.0.lock().connections.insert(client.id, client.clone());
     }
 
-    pub fn add(&self, client: &Arc<WsClient>) {
-        self.0.lock().clients.insert(client.id, client.clone());
+    /// False for a client whose connection has ended.
+    pub fn add(&self, client: &Arc<WsClient>) -> bool {
+        let mut hub = self.0.lock();
+        let connected = hub.connections.contains_key(&client.id);
+        if connected {
+            hub.clients.insert(client.id, client.clone());
+        }
+        connected
     }
 
     fn forget(&self, client: &WsClient) {
@@ -679,8 +685,8 @@ impl Daemon {
                 read = stream.next() => read,
             };
             let data = match read {
-                Some(Ok(Message::Text(text))) => text.to_string(),
-                Some(Ok(Message::Binary(data))) => golang::tolerant_text(&data).into_owned(),
+                Some(Ok(Message::Text(text))) => Bytes::from(text),
+                Some(Ok(Message::Binary(data))) => data,
                 Some(Ok(Message::Pong(payload))) => {
                     ponged.ponged(&payload);
                     continue;
@@ -707,7 +713,7 @@ impl Daemon {
             let handed = tokio::select! {
                 biased;
                 () = client.aborted.cancelled() => false,
-                sent = received.send(data) => sent.is_ok(),
+                sent = received.send(golang::tolerant_text(&data).into_owned()) => sent.is_ok(),
             };
             if !handed {
                 break;

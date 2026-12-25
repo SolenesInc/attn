@@ -23,7 +23,7 @@ mod terminals;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use attn_foundation::{buildinfo, config};
+use attn_foundation::{buildinfo, config, faultpoint};
 use attn_machine::daemonctl;
 use serde_json::json;
 
@@ -41,6 +41,11 @@ fn run() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    if let Err(err) = unsafe { faultpoint::connect() } {
+        signal.fail(&err);
+        eprintln!("{err}");
+        return ExitCode::from(1);
+    }
     let checked =
         attn_rt::files::here(isolation::check).and_then(|()| daemonctl::exit_when_harness_goes());
     if let Err(err) = checked {

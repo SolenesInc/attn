@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use attn_foundation::who::Address;
+use attn_harness::chatlog::Log;
 
 use crate::daemon::Daemon;
 
@@ -19,4 +22,12 @@ impl Daemon {
 
     /// Delivers what waits in the mailbox. No delivery is converted, so it waits for the Go daemon.
     pub fn kick_inbox(&self, _: &Address) {}
+
+    /// Installs attn's skills for the agents of this machine. None can be launched yet.
+    pub async fn ensure_available_agent_skills(&self) {}
+
+    /// The log of the chats. None is open yet.
+    pub fn chat_log(&self) -> Option<Arc<Log>> {
+        None
+    }
 }

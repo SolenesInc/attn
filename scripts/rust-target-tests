@@ -6,10 +6,16 @@
 # its driver, and those of ./internal/bridge have a Rust daemon's side on the
 # other end of a Go one. scripts/rust-target-tests.sh runs them.
 ./cmd/attnd TestACommandWithNoDaemonNamesTheSocketAndInstanceItTried
+./cmd/attnd TestADaemonRunsTasksOnlyWhereNoOtherProcessHoldsTheTaskRunnerLock
+./cmd/attnd TestADaemonStartedWhileAnotherTakesOverFromAGoneOneFindsItRunning
 ./cmd/attnd TestADaemonStoppedWhileItsShellsPrintAndTakeInputFindsThemRunningAgain
+./cmd/attnd TestADaemonThatFindsTheLockFreeArmsNoWaitForIt
+./cmd/attnd TestADaemonWaitsOutTheLockAGoneDaemonLeftWithItsChild
 ./cmd/attnd TestAShellCommandThatEndedWhileTheDaemonWasDownComesBackIdle
 ./cmd/attnd TestATerminalWhoseDaemonFallsBehindAFloodIsToldToResync
 ./cmd/attnd TestAnAppConnectingDuringRestartRecoveryWaitsForTheRecoveredSessions
+./cmd/attnd TestTheCLIWarnsWhenItsProtocolDiffersFromTheRunningDaemons
+./cmd/attnd TestTheDaemonKeepsItsLogBoundedAndWritingAcrossAStart
 ./cmd/attnd TestTheDaemonSocketAcceptsOnceItExistsAndReplacesAStaleOne
 ./cmd/attnd TestWhatTheUserTypesAtAHiddenPromptStaysOutOfEveryLog
 ./internal/bridge TestABridgeCarriesEverythingBothWays
@@ -25,6 +31,8 @@
 ./internal/daemon TestADetachSentWhileItsShellIsRevivedTakesEffectAfterTheAttach
 ./internal/daemon TestADetachedShellSendsNothingAndAttachingAgainShowsWhatItPrintedMeanwhile
 ./internal/daemon TestADocumentCommittedBeforeACrashStillReachesDurableConsumersOnRestart
+./internal/daemon TestAFailureShownBeforeARestartClearsWhenTheNewDaemonsCaptureSucceeds
+./internal/daemon TestAHelloWithoutThisInstancesClientTokenIsRefused
 ./internal/daemon TestALimitedLiveWindowAlwaysMatchesAFreshQuery
 ./internal/daemon TestALiveQueryDeliversItsWindowThenOnlyWhatChangedInIt
 ./internal/daemon TestALiveQueryNeverShowsATornBodyUnderContention
@@ -50,6 +58,7 @@
 ./internal/daemon TestInputBeyondTheQueueLimitIsRefusedNamingTheLimit
 ./internal/daemon TestKittyPlacementsReachOnlyClientsThatAskedForThem
 ./internal/daemon TestNamespacesAndCollectionsAreIsolated
+./internal/daemon TestOnlyATrustedAppMaySendFramesPastTheSocketFrameLimit
 ./internal/daemon TestPeriodicDutiesStayOutOfTheTaskListAndNeverTellTheAppTheyRan
 ./internal/daemon TestReadModifyWriteLoopsLoseNoUpdate
 ./internal/daemon TestRemovingOrRedeclaringACollectionEndsTheLiveQueriesThatNeedIt
@@ -57,6 +66,8 @@
 ./internal/daemon TestResizingASessionWithoutImagesDescribesNoPlacements
 ./internal/daemon TestResumingALiveQuerySendsOnlyWhatChangedWhileAway
 ./internal/daemon TestTheDaemonAnswersOnlyRequestsAddressedToLocalhostOrAnIPAddress
+./internal/daemon TestTheDaemonBacksUpInADataDirectoryWhosePathHoldsURICharacters
+./internal/daemon TestTheDaemonBacksUpOnStartKeepingTheNewestRotationAndPreMigrationSnapshots
 ./internal/daemon TestTheGenericDocumentCommandsCannotChangeTheGarden
 ./internal/ptybackend TestAHostThatRetiresBeforeTheCheckReachesItIsNotARejection
 ./internal/ptybackend TestATerminalGoesOnUnderTheOtherDaemon

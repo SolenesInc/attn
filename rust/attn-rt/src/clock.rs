@@ -40,10 +40,18 @@ pub struct Stepped {
     state: Mutex<State>,
 }
 
+/// How far a step moves the clock, in nanoseconds. A test that starts in the past steps back.
+type Step = i64;
+
+fn stepped(at: SystemTime, by: Step) -> SystemTime {
+    let distance = Duration::from_nanos(by.unsigned_abs());
+    if by < 0 { at - distance } else { at + distance }
+}
+
 struct State {
     started: SystemTime,
     now: SystemTime,
-    steps: Vec<(SystemTime, Duration)>,
+    steps: Vec<(SystemTime, Step)>,
     next_id: u64,
     pending: HashMap<u64, Armed>,
     holds: usize,
@@ -101,9 +109,8 @@ impl Due {
         match self {
             Due::After(after) => after,
             Due::At(at) => {
-                let stepped = state.now.duration_since(state.started).unwrap_or_default();
-                at.duration_since(SystemTime::now() + stepped)
-                    .unwrap_or_default()
+                let wall = state.wall_at(SystemTime::now());
+                at.duration_since(wall).unwrap_or_default()
             }
         }
     }
@@ -130,36 +137,26 @@ impl Clock {
             .map_or_else(SystemTime::now, |clock| clock.state.lock().now)
     }
 
-    pub fn advanced(&self) -> Duration {
-        self.0.as_ref().map_or(Duration::ZERO, |clock| {
-            let state = clock.state.lock();
-            state.now.duration_since(state.started).unwrap_or_default()
-        })
-    }
-
     /// Time since the process first asked, which nobody who sets the machine's clock moves. Go measures so between two `Now`.
     pub fn monotonic(&self) -> Duration {
         static FIRST: OnceLock<Instant> = OnceLock::new();
         match &self.0 {
             None => FIRST.get_or_init(Instant::now).elapsed(),
-            Some(_) => self.advanced(),
+            Some(clock) => {
+                let state = clock.state.lock();
+                state.now.duration_since(state.started).unwrap_or_default()
+            }
         }
     }
 
     pub fn wall(&self) -> SystemTime {
-        SystemTime::now() + self.advanced()
+        self.wall_at(SystemTime::now())
     }
 
     pub fn wall_at(&self, at: SystemTime) -> SystemTime {
-        self.0.as_ref().map_or(at, |clock| {
-            clock
-                .state
-                .lock()
-                .steps
-                .iter()
-                .filter(|(when, _)| *when <= at)
-                .fold(at, |wall, (_, by)| wall + *by)
-        })
+        self.0
+            .as_ref()
+            .map_or(at, |clock| clock.state.lock().wall_at(at))
     }
 
     pub fn receipt(&self, tag: &str) {
@@ -496,6 +493,13 @@ impl Fired {
 }
 
 impl State {
+    fn wall_at(&self, at: SystemTime) -> SystemTime {
+        self.steps
+            .iter()
+            .filter(|(when, _)| *when <= at)
+            .fold(at, |wall, (_, by)| stepped(wall, *by))
+    }
+
     fn new_id(&mut self, name: &str) -> u64 {
         assert!(
             !name.is_empty() && !name.contains(char::is_whitespace),
@@ -610,26 +614,23 @@ impl Stepped {
                 self.run(callbacks, format!("fired {name}"));
             }
             ("advance", text) => {
-                let by = golang::parse_duration(text)
-                    .unwrap_or_else(|| panic!("stepclock invalid command {line:?}"));
+                let by = golang::parse_duration_nanos(text)
+                    .unwrap_or_else(|err| panic!("stepclock invalid command {line:?}: {err}"));
                 let callbacks = {
                     let mut state = self.state.lock();
-                    state.now += by;
+                    state.now = stepped(state.now, by);
                     state.steps.push((SystemTime::now(), by));
                     let now = state.now;
                     state.take_due(|armed| armed.deadline <= now)
                 };
-                self.run(
-                    callbacks,
-                    format!("advanced {}", golang::duration_string(by)),
-                );
+                self.run(callbacks, format!("advanced {text}"));
             }
             _ => panic!("stepclock invalid command {line:?}"),
         }
     }
 }
 
-fn steps_so_far(line: &str) -> Vec<(SystemTime, Duration)> {
+fn steps_so_far(line: &str) -> Vec<(SystemTime, Step)> {
     let steps = line
         .trim()
         .strip_prefix("stepped ")
@@ -644,7 +645,7 @@ fn steps_so_far(line: &str) -> Vec<(SystemTime, Duration)> {
                 .filter_map(|step| {
                     Some((
                         golang::parse_rfc3339(step.get("At")?.as_str()?)?,
-                        Duration::from_nanos(step.get("By")?.as_u64()?),
+                        step.get("By")?.as_i64()?,
                     ))
                 })
                 .collect()
@@ -666,11 +667,12 @@ fn connect(socket: &str) -> Arc<Stepped> {
         .read_line(&mut greeting)
         .unwrap_or_else(|err| panic!("stepclock read the steps so far: {err}"));
     let steps = steps_so_far(&greeting);
-    let started = SystemTime::now();
-    let now = steps.iter().fold(started, |now, (_, by)| now + *by);
+    let started = steps
+        .iter()
+        .fold(SystemTime::now(), |now, (_, by)| stepped(now, *by));
     let state = State {
         started,
-        now,
+        now: started,
         steps,
         next_id: 0,
         pending: HashMap::new(),

@@ -27,4 +27,11 @@ impl Daemon {
         self.terminate_session_async(teardown).await;
         Ok(())
     }
+
+    /// Whether an adapter of the harness does not know yet that its program is installed. None for a harness that this
+    /// daemon does not know, as it knows none yet.
+    #[expect(dead_code, reason = "no launch of an agent is converted")]
+    pub async fn harness_checking(&self, _: &str) -> Option<bool> {
+        None
+    }
 }

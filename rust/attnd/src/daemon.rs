@@ -1,14 +1,20 @@
+mod backup;
 mod bus;
 mod bus_pin_alarm;
 pub mod command_scope;
 mod commands;
+mod daemon_run;
 mod diagnostics;
 mod enrollment;
 pub mod facts;
 mod features;
+mod held_work;
 mod home_role;
 mod job_queue;
 mod legacy_task_import;
+mod login_env;
+#[expect(dead_code, reason = "no command that names a machine is converted")]
+mod machine_names;
 mod machine_path;
 mod migration_failure;
 mod projections;
@@ -16,6 +22,11 @@ mod pty_exit;
 mod recovery;
 mod route;
 mod run_command;
+#[expect(
+    dead_code,
+    reason = "the calls that share their work are not converted"
+)]
+mod shared_call;
 mod steps;
 mod unconverted;
 mod warnings;
@@ -30,9 +41,9 @@ use std::fs::{File, OpenOptions};
 use std::io::{Seek, Write};
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, SystemTime};
 
 use attn_foundation::command::Layer;
 use attn_foundation::logging::Logger;
@@ -88,6 +99,9 @@ pub struct Daemon {
     pub repositories: Repositories,
     pub snapshots: Snapshots,
     recovery: Mutex<recovery::Recovery>,
+    pub login_env: Arc<login_env::LoginEnv>,
+    run: OnceLock<daemon_run::Run>,
+    last_backup_at: Mutex<Option<SystemTime>>,
     transports: Lifetime,
     /// Listens from before the app can connect, so that a command sent meanwhile waits instead of failing.
     unserved_socket: Mutex<Option<UnixListener>>,
@@ -275,6 +289,9 @@ pub fn fields_of(message: &impl Serialize) -> Result<Map<String, Value>, String>
 pub fn register(f: &mut Features) {
     ws_hello::register(f);
     run_command::register(f);
+    login_env::register(f);
+    daemon_run::register(f);
+    backup::register(f);
     ws_bus::register(f);
     bus::register(f);
     bus_pin_alarm::register(f);
@@ -358,7 +375,7 @@ impl Daemon {
         ));
         let logs = log.clone();
         let logf: Logf = Arc::new(move |message| logs.info(&message));
-        let (root, store_logf) = (data_root.clone(), logf.clone());
+        let (root, store_logf, run_logf) = (data_root.clone(), logf.clone(), logf.clone());
         let Opened {
             client_token,
             daemon_instance_id,
@@ -413,6 +430,9 @@ impl Daemon {
             sessions: Default::default(),
             monitors: Monitors::new(d.clone(), life.clone(), clock::process(), log.clone()),
             repositories: Repositories::default(),
+            login_env: login_env::LoginEnv::new(life.clone(), run_logf),
+            run: OnceLock::new(),
+            last_backup_at: Mutex::default(),
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
             transports: Lifetime::new(),
@@ -426,7 +446,7 @@ impl Daemon {
         let home = d.role.context();
         d.run_steps(steps::START, home.as_ref()).await?;
         let (recovering, recovered) = (d.clone(), home.clone());
-        d.life.go("startupRecovery", async move {
+        d.go_held("startupRecovery", |_| async move {
             recovering.startup_recovery(recovered).await
         });
         d.run_steps(steps::AFTER_START, home.as_ref()).await?;

@@ -19,10 +19,7 @@ pub const UNCONVERTED: Unconverted = Unconverted {
     steps: &[
         Step::ApplyHeadlessContextWindowCap,
         Step::ApplyHeadlessTasksMode,
-        Step::BeginRun,
-        Step::FollowLoginEnv,
         Step::RemoveLegacyStateFile,
-        Step::StartPermanentMaintenance,
     ],
     settings: &[
         &setting::AUTO_SETTLE_ARM_SECONDS,
@@ -55,10 +52,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         &setting::WORKTREE_CLEANUP_IDLE_DAYS,
     ],
     parts: &[
-        (
-            "the login shell's environment",
-            "a shell gets the environment of the daemon",
-        ),
         (
             "the app's warnings about terminals that recovery could not reach",
             "only the log tells of them",

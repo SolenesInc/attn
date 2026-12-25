@@ -407,6 +407,7 @@ impl Daemon {
         if let Some(err) = ctx.err() {
             return Err(err.to_string());
         }
+        let login_shell_env = self.launch_env(ctx).await?;
         self.restart_session_monitor(id, terminal, &session.directory)
             .await;
         self.terminals.expect(terminal, id);
@@ -421,6 +422,7 @@ impl Daemon {
             theme: self.terminals.theme(),
             daemon_env: self.run_env(&lifecycle_id).await,
             lifecycle_id,
+            login_shell_env,
             ..SpawnOptions::default()
         };
         if let Err(err) = self.backend.spawn(ctx, options).await {

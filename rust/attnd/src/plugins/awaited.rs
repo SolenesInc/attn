@@ -58,6 +58,26 @@ impl SetupBy {
 }
 
 impl Daemon {
+    /// Starts the plugins that are installed, and returns how many. None can start yet.
+    pub async fn start_discovered_plugins(&self) -> usize {
+        0
+    }
+
+    /// Whether a connected plugin has registered the harness.
+    #[expect(dead_code, reason = "no launch of an agent is converted")]
+    pub fn has_driver(&self, _: &str) -> bool {
+        false
+    }
+
+    /// Ends when the next plugin registers a harness after the call. None does yet.
+    #[expect(dead_code, reason = "no launch of an agent is converted")]
+    pub fn next_driver_registration(&self) -> impl Future<Output = ()> + use<> {
+        std::future::pending()
+    }
+
+    /// Sends the harnesses to the clients. Their installation is not looked up yet, so what the clients have stays true.
+    pub async fn project_harness_catalog(&self) {}
+
     /// The harnesses that Go names for a machine where none is installed.
     pub fn send_harness_catalog(&self, client: &Arc<WsClient>) {
         self.send_outbound(
