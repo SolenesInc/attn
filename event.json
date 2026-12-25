@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A failed delegation at a seed leaves its new authorization on the seed (Rust)",
+  "at": "2026-12-25T15:17:46.122Z",
+  "detail": "Trigger: delegate or hand over an existing seed with --authorization and the spawn fails. The claim is restored but not the earlier authorization, so words granted for the failed start stay for the next tender.\nFixed on main by e5ea0fe71 before this was recorded.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/delegation/delegation_operation.rs",
+    "line": 667
+  },
+  "culprit": "109409eb761e42fbc52ee82c192553784aa3429f"
+}
