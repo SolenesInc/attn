@@ -16,7 +16,7 @@ build() {
   mkdir -p "$work/$out-src/$package"
   printf 'module %s\n\ngo 1.22\n' "$module" >"$work/$out-src/go.mod"
   printf 'package main\n\nfunc main() {}\n' >"$work/$out-src/$package/main.go"
-  (cd "$work/$out-src" && CGO_ENABLED=0 go build -o "$work/$out" "./$package")
+  (cd "$work/$out-src" && CGO_ENABLED=0 go build -buildvcs=false -o "$work/$out" "./$package")
 }
 
 build github.com/victorarias/attn cmd/attnd go-attnd
