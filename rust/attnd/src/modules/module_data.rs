@@ -210,7 +210,7 @@ impl Daemon {
                 profile_id: &profile,
                 modules: loaded,
             };
-            d.send_to_client(&client, &event);
+            d.send_while_on(&client, &profile, &event);
         })
         .await
     }
@@ -229,12 +229,17 @@ impl Daemon {
                 Ok(tree) => {
                     let held = tree.0.iter().map(|(name, value)| holds(name, value));
                     let event = data_changed(&profile, module, held.collect());
-                    d.send_to_client(&client, &event);
+                    d.send_while_on(&client, &profile, &event);
                 }
                 Err(err) => d.logf(&format!("module {module}: reading its data: {err}")),
             }
         })
         .await
+    }
+
+    /// For a machine that is no longer the home.
+    pub(super) async fn forget_all_module_data(&self) {
+        self.modules.data.lock().await.0.clear();
     }
 
     /// Fits the data the home holds to a version that declares other names: a name no longer declared, or no longer at the
@@ -479,10 +484,4 @@ pub fn register(f: &mut Features) {
             ..Rules::default()
         },
     );
-    f.home_reset(|d| {
-        let data = d.modules.data.clone();
-        d.life.go("forgetModuleData", async move {
-            data.lock().await.0.clear();
-        });
-    });
 }

@@ -28,7 +28,7 @@ use attn_protocol::{
 };
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::{self, filepath, quote};
-use attn_rt::{CancelCtx, gojson, process};
+use attn_rt::{CancelCtx, CtxError, gojson, process};
 use attn_store::StoreError;
 use serde::Serialize;
 use serde_json::value::RawValue;
@@ -366,6 +366,7 @@ async fn check_module_scripts(
         child.wait_with_output().await
     };
     let ran = match ctx.wait(run).await {
+        Err(CtxError::Canceled) => return Err(Error::Canceled),
         Err(ended) => return Err(failed(ended.to_string())),
         Ok(Err(err)) => {
             let why = attn_machine::run::start_error(&checker, &err);
@@ -767,7 +768,7 @@ impl Daemon {
             Ok(listed) => {
                 for module in listed.iter().filter(|module| !module.folder.is_empty()) {
                     let key = ModuleKey::new(&profile, &module.name);
-                    self.send_to_client(client, &self.module_folder_event(&key));
+                    self.send_while_on(client, &profile, &self.module_folder_event(&key));
                 }
             }
             Err(err) => failed(err),
@@ -799,16 +800,16 @@ impl Daemon {
                 continue;
             }
             if !is_on {
-                self.send_to_client(&client, &module_removed(&profile, name));
+                self.send_while_on(&client, &profile, &module_removed(&profile, name));
                 continue;
             }
             match self.running_module(&profile, name).await {
                 Ok(source) => {
-                    self.send_to_client(&client, &module_source_event(&profile, &source));
+                    self.send_while_on(&client, &profile, &module_source_event(&profile, &source));
                     self.send_module_data(&client, &profile, &source.manifest)
                         .await;
                     let programs = self.module_programs_event(&profile, &source).await;
-                    self.send_to_client(&client, &programs);
+                    self.send_while_on(&client, &profile, &programs);
                 }
                 Err(err) => self.logf(&format!(
                     "module {name}: reading the version that runs: {err}"
@@ -860,18 +861,18 @@ impl Daemon {
         }
         for name in removed {
             if self.running_module(&profile, name).await.is_err() {
-                self.send_to_client(client, &module_removed(&profile, name));
+                self.send_while_on(client, &profile, &module_removed(&profile, name));
             }
         }
         for name in active {
             let Ok(source) = self.running_module(&profile, name).await else {
                 continue;
             };
-            self.send_to_client(client, &module_source_event(&profile, &source));
+            self.send_while_on(client, &profile, &module_source_event(&profile, &source));
             self.send_module_data(client, &profile, &source.manifest)
                 .await;
             let programs = self.module_programs_event(&profile, &source).await;
-            self.send_to_client(client, &programs);
+            self.send_while_on(client, &profile, &programs);
         }
     }
 
@@ -893,7 +894,7 @@ impl Daemon {
             }
             for name in names {
                 if self.running_module(&profile, name).await.is_err() {
-                    self.send_to_client(&client, &module_removed(&profile, name));
+                    self.send_while_on(&client, &profile, &module_removed(&profile, name));
                 }
             }
         }
@@ -901,9 +902,19 @@ impl Daemon {
 
     pub fn to_profile_clients(&self, profile: &str, message: &impl Serialize) {
         for client in self.hub.clients() {
-            if client.selected_profile() == profile {
-                self.send_to_client(&client, message);
-            }
+            self.send_while_on(&client, profile, message);
+        }
+    }
+
+    /// Sends what belongs to the profile, unless the client has turned to another since it was read.
+    pub(super) fn send_while_on(
+        &self,
+        client: &Arc<WsClient>,
+        profile: &str,
+        message: &impl Serialize,
+    ) {
+        if client.selected_profile() == profile {
+            self.send_to_client(client, message);
         }
     }
 

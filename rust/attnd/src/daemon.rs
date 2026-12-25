@@ -56,6 +56,7 @@ pub use ws_settings::setting_shapes_crew_launch;
 
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, Write};
+use std::net::SocketAddr;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -127,6 +128,8 @@ pub struct Daemon {
     pub client_token: String,
     pub daemon_instance_id: String,
     pub ws_port: String,
+    /// Where it serves HTTP, once it does. The port of the settings can be 0, for any that is free.
+    pub http_address: OnceLock<SocketAddr>,
     pub harness_listeners: HarnessListeners,
     pub debug_logging: bool,
     pub hub: websocket::WsHub,
@@ -414,6 +417,9 @@ pub fn register(f: &mut Features) {
     });
     f.step(Step::ServeHttp, |d, _| async move {
         let http = websocket::bind(&d.ws_port, &d.harness_listeners.websocket).await?;
+        if let Ok(address) = http.local_addr() {
+            let _ = d.http_address.set(address);
+        }
         websocket::serve(&d, http);
         Ok(())
     });
@@ -559,6 +565,7 @@ impl Daemon {
             client_token,
             daemon_instance_id,
             ws_port,
+            http_address: OnceLock::new(),
             harness_listeners,
             debug_logging: log.debug_enabled(),
             hub: websocket::WsHub::default(),

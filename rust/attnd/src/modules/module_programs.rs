@@ -30,7 +30,7 @@ use attn_rt::files::{self, Fs};
 use attn_rt::gojson::{self, Raw};
 use attn_rt::golang::text::os_error;
 use attn_rt::golang::{self, duration_string, filepath, rfc3339_local};
-use attn_rt::receive::{Beside, From, Recovery, Rules, everyone};
+use attn_rt::receive::{Beside, From, Recovery, Rules, own_view};
 use attn_rt::{BoxFuture, CancelCtx, Clock, pausepoint, process};
 use attn_store::{NotificationRecord, NotificationSeverity};
 use parking_lot::Mutex;
@@ -1442,7 +1442,7 @@ impl Daemon {
         msg: ModuleProgramSetMessage,
     ) {
         let person = command::Caller {
-            profile: from.client.selected_profile(),
+            profile: from.profile,
             ..command::Caller::default()
         };
         let result = match msg.running {
@@ -1503,7 +1503,7 @@ pub fn register(f: &mut Features) {
     f.commands.app(
         Daemon::handle_module_program_set,
         Beside,
-        everyone("it changes a program of the profile that the client shows"),
+        own_view(),
         Recovery::Served,
         Rules::default(),
     );
@@ -1513,6 +1513,9 @@ pub fn register(f: &mut Features) {
     });
     f.step(Step::StopModules, |d, _| async move {
         d.stop_modules().await;
+        if !d.enrollment_status().is_home() {
+            d.forget_all_module_data().await;
+        }
         Ok(())
     });
 }
