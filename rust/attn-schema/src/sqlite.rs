@@ -66,15 +66,19 @@ pub(crate) fn make_dir(fs: &Fs, dir: &Path) -> Result<()> {
         .map_err(|err| Error::new(err.to_string()))
 }
 
-/// Go's shortHostname: the hostname up to its first dot.
-pub fn short_hostname() -> String {
+pub fn hostname() -> String {
     let mut name = [0u8; 256];
     let named = unsafe { libc::gethostname(name.as_mut_ptr().cast(), name.len()) } == 0;
-    let name = std::ffi::CStr::from_bytes_until_nul(&name)
+    std::ffi::CStr::from_bytes_until_nul(&name)
         .ok()
         .filter(|_| named)
         .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// Go's shortHostname: the hostname up to its first dot.
+pub fn short_hostname() -> String {
+    let name = hostname();
     name.split('.').next().unwrap_or_default().to_string()
 }
 

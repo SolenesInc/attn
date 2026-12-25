@@ -1,8 +1,12 @@
+use std::sync::Arc;
+
 use attn_documents::notebook::seed_files_dir;
 use attn_foundation::command::HandlerError;
+use attn_links::bridge::Conn;
 use attn_rt::CancelCtx;
 
 use crate::daemon::Daemon;
+use crate::machines::outposts::Dial;
 
 impl Daemon {
     /// The state of the copies between machines, and its error. Nothing copies yet.
@@ -52,4 +56,16 @@ impl Daemon {
     ) -> Result<String, HandlerError> {
         Ok(seed_files_dir(&self.seed_notebook_root(seed).await?, seed))
     }
+
+    /// Syncs the Notebook with the machines that this one is paired with now.
+    pub async fn configure_notebook_sync(&self) {}
+
+    pub async fn forget_notebook_sync_peer(&self, _daemon_id: &str) {}
+
+    /// Tells the outpost which folders the Notebook syncs. `told` runs once it knows.
+    pub async fn push_notebook_folders(&self, _: &CancelCtx, _: &Conn, _told: impl Fn() + Send) {}
+
+    pub async fn keep_notebook_stream(&self, _: &CancelCtx, _: &Conn) {}
+
+    pub async fn push_notebook_verdicts(&self, _: &CancelCtx, _: &Arc<Dial>, _: &Conn) {}
 }

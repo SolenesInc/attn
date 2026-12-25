@@ -19,6 +19,10 @@ impl Machine {
         self.known
     }
 
+    pub fn is_here(&self) -> bool {
+        self.here
+    }
+
     /// The id of an outpost, or nothing for this machine.
     pub fn outpost(&self) -> &str {
         if self.here { "" } else { &self.id }

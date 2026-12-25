@@ -361,7 +361,6 @@ async fn is_missing(path: &str) -> bool {
 }
 
 impl Daemon {
-    #[expect(dead_code, reason = "no outpost is reached yet")]
     pub async fn rekey_live_docs_host(&self, old: &str, new: &str) {
         for doc in self.open_documents.live.rehost_collabs(old, new) {
             let (old, new) = (old.to_owned(), new.to_owned());

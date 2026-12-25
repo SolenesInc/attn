@@ -29,6 +29,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/livedoc"
+	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/prreadiness"
 	"github.com/victorarias/attn/internal/sessionmonitor"
@@ -2133,3 +2134,38 @@ func (d *Daemon) UnpackConversation(agent, id string, packed []byte) (bytes int6
 	}
 	return kept.Bytes, d.restoreConversationArchive(path, agent, id, time.Now())
 }
+
+// NewWithSessionsOfProfiles is a daemon that holds only a store, with one session for each profile named, and the
+// profile's id by its session.
+func NewWithSessionsOfProfiles(t testing.TB, names map[protocol.SessionID]string) (*Daemon, map[protocol.SessionID]string) {
+	t.Helper()
+	d := &Daemon{store: store.New()}
+	profiles := map[protocol.SessionID]string{}
+	for id, name := range names {
+		profile, _, err := d.store.CreateProfile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.store.AddChecked(&protocol.Session{ID: id, ProfileID: profile.ID, Agent: protocol.SessionAgent("claude")}, ""); err != nil {
+			t.Fatal(err)
+		}
+		profiles[id] = profile.ID
+	}
+	return d, profiles
+}
+
+func ArrangeProcesses(table machinevitals.ProcessTable, roots map[int]*protocol.MachineProcessOwner, msg protocol.MachineProcessesMessage) protocol.MachineProcesses {
+	return arrangeProcesses(table, roots, msg)
+}
+
+func (d *Daemon) IsForeignProcessOwner(owner *protocol.MachineProcessOwner, profileID string) bool {
+	return d.isForeignProcessOwner(owner, profileID)
+}
+
+func (d *Daemon) RedactForeignProcessOwners(processes protocol.MachineProcesses, profileID string, msg protocol.MachineProcessesMessage) protocol.MachineProcesses {
+	return d.redactForeignProcessOwners(processes, profileID, msg)
+}
+
+func MachineLinkCommands() map[string]bool { return machineLinkCommands }
+
+func MachineLinkRefusal(cmd string, msg any) error { return machineLinkRefusal(cmd, msg) }

@@ -596,7 +596,6 @@ impl Daemon {
     }
 
     /// Rings for the seeds whose waiting tenders ran on an outpost that is back.
-    #[expect(dead_code, reason = "no bridge to an outpost is converted")]
     pub async fn kick_waiting_tenders_on(&self, host: &str) {
         let addresses = match self.store.unread_inbox_addresses().await {
             Ok(addresses) => addresses,

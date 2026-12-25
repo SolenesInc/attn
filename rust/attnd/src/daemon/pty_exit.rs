@@ -159,13 +159,14 @@ impl Daemon {
         };
         let session_id = owner.session;
         if !owner.bound {
-            self.terminals.take_stop(&info.id);
+            let stopped = self.terminals.take_stop(&info.id);
             self.terminals.forget_title(&info.id);
             self.remove_retrying(&info.id, &info.lifecycle_id).await;
             if self.store.session(&session_id).await.is_some() {
                 return;
             }
-            return self.announce_run_exit(&session_id, info).await;
+            self.announce_run_exit(&session_id, stopped, info).await;
+            return;
         }
         let ends = self.terminals.lock_end(session_id.clone()).await;
         if self.exit_of_superseded_runtime(info) {
@@ -215,8 +216,8 @@ impl Daemon {
         drop(ends);
         pausepoint::at(pausepoints::PTY_EXIT_RUNTIME_REMOVED).await;
         self.release_exited_crew_binding(&session_id).await;
-        self.announce_run_exit(&session_id, info).await;
-        if info.exit_code == 0 && info.signal.is_empty() && !stopped {
+        let command_terminal = self.announce_run_exit(&session_id, stopped, info).await;
+        if !command_terminal && info.exit_code == 0 && info.signal.is_empty() && !stopped {
             let d = self.clone();
             self.life.go("closeNormallyExitedSession", async move {
                 d.close_normally_exited_session(&session_id).await
@@ -241,11 +242,15 @@ impl Daemon {
                 "session {session_id} lost its runtime and could not come back: {err}"
             ));
             self.release_exited_crew_binding(session_id).await;
-            self.announce_run_exit(session_id, info).await;
+            self.announce_run_exit(session_id, false, info).await;
         }
     }
 
-    async fn announce_run_exit(&self, session_id: &str, info: &ExitInfo) {
+    /// Whether the session was a terminal that an outpost waits for.
+    async fn announce_run_exit(&self, session_id: &str, stopped: bool, info: &ExitInfo) -> bool {
+        let command_terminal = self
+            .finish_command_terminal(session_id, stopped, info)
+            .await;
         let exited =
             json!({"terminal": info.id, "exit_code": info.exit_code, "signal": info.signal});
         let facts = vec![
@@ -254,6 +259,7 @@ impl Daemon {
         ];
         self.publish_facts(facts).await;
         pausepoint::at(pausepoints::SESSION_EXIT_OBSERVED).await;
+        command_terminal
     }
 
     async fn exit_of(&self, session_id: &str, info: &ExitInfo) -> SessionExitWrite {

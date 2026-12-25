@@ -13,6 +13,7 @@ use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
 use crate::pausepoints;
 use attn_terminals::ptybackend::{Error, Kind};
+use tokio_util::sync::CancellationToken;
 
 pub fn register(f: &mut Features) {
     f.commands.app(
@@ -258,6 +259,11 @@ impl Daemon {
     }
 
     pub async fn terminate_session_async(self: &Arc<Self>, teardown: SessionTeardown) {
+        self.start_teardown(teardown).await;
+    }
+
+    /// Ends the terminals of a closed session. The token fires once they have ended.
+    pub async fn start_teardown(self: &Arc<Self>, teardown: SessionTeardown) -> CancellationToken {
         let SessionTeardown {
             id,
             terminals,
@@ -267,11 +273,15 @@ impl Daemon {
         drop(lease);
         let closing = match closing {
             Ok(BeginClosing::Begun(closing)) => closing,
-            Ok(BeginClosing::Already(_)) => return,
+            Ok(BeginClosing::Already(done)) => return done,
             Err(err) => {
-                return self.logf(&format!("session teardown begin closing {id}: {err}"));
+                self.logf(&format!("session teardown begin closing {id}: {err}"));
+                let nothing_to_end = CancellationToken::new();
+                nothing_to_end.cancel();
+                return nothing_to_end;
             }
         };
+        let done = closing.done();
         let d = self.clone();
         let terminate = async move {
             pausepoint::at(pausepoints::SESSION_TEARDOWN_KILLING).await;
@@ -295,6 +305,7 @@ impl Daemon {
         {
             refused.await;
         }
+        done
     }
 
     pub async fn terminate_session_runtime_checked(

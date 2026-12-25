@@ -51,6 +51,10 @@ impl Daemon {
         }
     }
 
+    pub fn kick_ask_terminal_settling(&self) {}
+
+    pub fn kick_move_check_terminal_settling(&self) {}
+
     /// The terminal that stands for the session: a live one when it has several.
     pub fn primary_terminal(&self, session: &str) -> Option<String> {
         let shown = self.terminals.of(session);

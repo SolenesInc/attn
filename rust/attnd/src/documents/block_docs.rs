@@ -345,7 +345,6 @@ impl BlockDocs {
     }
 
     /// Names the machine anew in the documents that are open from it.
-    #[expect(dead_code, reason = "no outpost is reached yet")]
     pub fn rekey_host(&self, old: &str, new: &str) {
         let mut registry = self.0.lock();
         let Registry { by_key, by_id } = &mut *registry;
