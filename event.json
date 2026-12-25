@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Cancelling a code-nav query drops document notifications the server state already counts as sent (Rust)",
+  "at": "2026-12-25T15:36:51.152Z",
+  "detail": "Trigger: a code-nav query is cancelled or times out (attn nav check timeout or Ctrl-C, client disconnect) while bring_up_to_date awaits a didOpen, didChange or didClose whose make() already ran and whose message waits in the 1-slot awaited channel. Cancelling drops the receiver, and Outbox::write_to (rust/attn-network/src/codenav/conn.rs:250-252) then skips any message whose written channel is closed (manager.rs:510-511, server.rs:459-508).\n\nWhy it matters: told.opened already holds the new hash, version or removal, so it is never sent again and the language server stays out of step until the file changes or the server restarts.\n\nFix: skip a closed written channel only for cancellable requests (Conn::call), never for notifications.\n"
+}
