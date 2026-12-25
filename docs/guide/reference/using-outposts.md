@@ -8,7 +8,8 @@ on the Mac where you use the app, until you move the home to an outpost, as
 outposts.
 
 Agents and shells on an outpost appear in terminal tiles beside your
-local terminals. The tile header shows the outpost's name under the title.
+local terminals. The tile header shows the outpost's name under the title, and
+hides it on a narrow tile unless the outpost is unreachable.
 Input, screen updates and terminal commands pass through your home. Agents
 run on the outpost. The agents' state, turns, cost and PR links reach the Mac.
 Markdown and editor tiles show a file from the machine that holds it. [Machine health](machines.md) shows how loaded each machine is.
@@ -409,9 +410,10 @@ The app shows routing once the home has an outpost:
   the agent on screen, as `attn session routing` does. ✓ marks the agent's
   own routing, and **Clear** removes it, so the agent follows the chain above
   it or the global choice.
-- An agent's header reads `delegates → <routing>` unless its delegations
-  stay `here`. Its delegation chain says whether the routing was set on that
-  agent, inherited from one above it, or is the global choice.
+- An agent's header reads `delegates → <routing>` when its routing is anything
+  but `here` or the machine the agent runs on, and the tile has room. Its
+  delegation chain names the routing and says whether it was set on that agent,
+  inherited from one above it, or is the global choice.
 - **Settings → Machines** puts a machine in groups. Press G on its row, or
   **Change** beside **Groups** in its details, type the groups separated by
   commas and press Return; an empty list clears them. A group's name can't
