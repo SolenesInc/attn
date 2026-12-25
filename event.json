@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: An SVG larger than 4096 px is re-read and repainted forever",
+  "at": "2026-12-25T04:05:01.426Z",
+  "detail": "## Trigger\nA notebook document, module tile or surface tile shows an SVG with a side over 4096 px (Rune's MAX_SVG_SIDE) drawn wide enough to ask for more pixels, for example an 800x5000 SVG at any width over 328 pt, or a 5000x800 SVG over 2048 pt.\n\n## Why it matters\nsized_across (native/crates/attn-tile/src/pictures.rs:77-79) loads SVGs ignoring width, capped to [655, 4096], while intrinsic_size() is [800, 5000], so holds_less (attn-app/src/markdown/images.rs:653-667) is permanently true. Every follow() poll (images.rs:576-588) asks the daemon for the file again, gets the same image, bumps the revision and repaints. Reproduced on the wire: 13 file_open calls and downloads and 28-29 paints in 40 frames, and the world never settles. Before febf690c5 it compared against size() and came to rest.\n\n## What a fix needs\nDo not re-request a picture that a re-read cannot sharpen (drawings loaded by load_with_limits, or respect the 4096 cap), with a test that an 800x5000 SVG settles after one file_open.\n"
+}
