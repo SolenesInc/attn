@@ -299,6 +299,23 @@ impl WorkerBackend {
         self.input_session(ctx, &session, data).await
     }
 
+    /// Input that a view of the terminal made in answer to a program's query.
+    pub async fn view_reply(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        id: &str,
+        data: &[u8],
+    ) -> Result<(), Error> {
+        let session = self.session(id).await?;
+        let params = InputParams {
+            data: BASE64_STANDARD.encode(data),
+            view_reply: true,
+            ..InputParams::default()
+        };
+        let sent = self.call_persistent(ctx, &session, ptyworker::METHOD_INPUT, &params);
+        sent.await.map(drop)
+    }
+
     pub(super) async fn input_session(
         &self,
         ctx: &CancelCtx,
@@ -307,7 +324,7 @@ impl WorkerBackend {
     ) -> Result<(), Error> {
         let params = InputParams {
             data: BASE64_STANDARD.encode(data),
-            place_within_ms: 0,
+            ..InputParams::default()
         };
         let sent = self.call_persistent(ctx, session, ptyworker::METHOD_INPUT, &params);
         let sent = sent.await.map(drop);
@@ -333,6 +350,7 @@ impl WorkerBackend {
         let params = InputParams {
             data: BASE64_STANDARD.encode(data),
             place_within_ms: limit.as_millis() as i64,
+            ..InputParams::default()
         };
         let placed = self.call(&ctx, &session, ptyworker::METHOD_INPUT, &params);
         placed.await.map(drop)
