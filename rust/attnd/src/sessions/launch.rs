@@ -442,9 +442,9 @@ impl Daemon {
             login_shell_env,
             ..SpawnOptions::default()
         };
-        if let Err(err) = self.backend.spawn(ctx, options).await {
+        if let Err(err) = self.spawn_terminal(ctx, options).await {
             self.terminals.unexpect(terminal);
-            return Err(err.to_string());
+            return Err(err);
         }
         self.terminals.note_started(terminal);
         pausepoint::at(pausepoints::LAUNCH_TERMINAL_STARTED).await;

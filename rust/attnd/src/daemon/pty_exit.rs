@@ -71,9 +71,15 @@ impl Hooks for TerminalHooks {
 
     fn on_shared_artifact_rejected(
         &self,
-        _: SharedArtifactRejection,
+        rejection: SharedArtifactRejection,
     ) -> BoxFuture<Result<(), String>> {
-        Box::pin(async { Err("this daemon shows no notifications yet".into()) })
+        let daemon = self.0.upgrade();
+        Box::pin(async move {
+            match daemon {
+                Some(d) => d.handle_shared_artifact_rejected(rejection).await,
+                None => Ok(()),
+            }
+        })
     }
 }
 

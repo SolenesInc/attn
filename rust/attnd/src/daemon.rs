@@ -30,6 +30,7 @@ mod profile_action;
 mod profiles;
 pub mod projections;
 mod pty_exit;
+mod pty_settings;
 mod recovery;
 mod route;
 mod run_command;

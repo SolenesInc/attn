@@ -506,3 +506,4 @@
 ./internal/daemon TestAClientWhoseSocketStopsAcceptingWritesIsDropped
 ./internal/daemon TestAClientThatSendsReadsAndStopsReadingTheAnswersIsDropped
 ./cmd/attnd TestASecretGoesToTheKeychainWhenTheHomeFindsOneAndToTheDatabaseWhenItFindsNone
+./cmd/attnd TestAHostThatFailsItsCheckIsReportedAndNewTerminalsSayHowToGetAWorkingOne
