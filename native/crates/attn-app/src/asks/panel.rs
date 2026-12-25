@@ -13,7 +13,7 @@ use attn_ui::blocks::{
 };
 use attn_ui::system::{Button, IconSize, Look, Size, icon_button};
 use attn_ui::{Tokens, glyph};
-use rune::{El, ScrollSpec, Tx, col, memo};
+use rune::{El, ScrollSpec, Tx, col};
 use rune_kit::ScrollBar;
 
 use crate::State;
@@ -1728,8 +1728,9 @@ fn markdown(
     );
     let pictures = state.pictures.of(host);
     let version = (revision, kept.clone(), state.pictures.revision, *t);
-    let reading = memo("asks.panel.reading", version, || {
-        crate::markdown::reader(text, document, pictures, kept, None, style, t)
+    let key = "asks.panel.reading".to_owned();
+    let reading = crate::markdown::memo_reading(key, &document, version, |document| {
+        crate::markdown::reader(text, document.clone(), pictures, kept, None, style, t)
     });
     col()
         .key("asks.panel.gutter")

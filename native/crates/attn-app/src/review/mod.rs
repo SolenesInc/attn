@@ -668,12 +668,11 @@ pub(crate) fn body(
                         colors.is_some(),
                         rows.len(),
                         marked,
-                        document.ids.clone(),
                         asking.clone(),
                         pictured,
                         *t,
                     );
-                    memo(key.clone(), version, || {
+                    crate::markdown::memo_reading(key.clone(), document, version, |document| {
                         if blocks::is_document(&s.path) {
                             let file = crate::markdown::Document {
                                 path: in_repository(bundle, &s.path),

@@ -20,6 +20,7 @@ use crate::markdown::{images, links};
 const MSG_COPY_INDEX: usize = usize::MAX;
 const CALL_COPY_INDEX: usize = usize::MAX - 1;
 
+#[derive(Hash)]
 pub(super) struct DocContext {
     pub(super) doc_path: String,
     pub(super) doc_host: Option<String>,
@@ -141,6 +142,7 @@ pub(super) fn build(
         (made.clone(), failed.clone()),
         (width_key, copied),
         (ids.clone(), drawn_pictures),
+        doc,
         *t,
     );
     let draw = || {

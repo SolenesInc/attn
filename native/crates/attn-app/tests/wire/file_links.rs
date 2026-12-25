@@ -454,6 +454,30 @@ fn a_link_in_a_document_beside_an_ask_opens_as_another_tab_of_that_ask() {
 }
 
 #[test]
+fn a_link_in_a_document_open_beside_two_asks_opens_beside_the_ask_on_screen() {
+    let asked = |id: &str| {
+        let words = vec![super::asks::prose("[notes.md](/far/notes.md)")];
+        let mut asked = super::asks::ask(id, "api", id, 5, words);
+        asked.base_dir = "/far".into();
+        asked
+    };
+    let state = super::queue::one_desktop(vec![super::asks::api_working()]);
+    let mut world = super::asks::start_on(state, vec![asked("a-1"), asked("a-2")], &[]);
+    world.daemon.on("tile_document_read", |asked| {
+        json!({"event": "tile_document_read_result", "request_id": asked["request_id"], "success": true, "content": "Read [the rest](more/rest.md).\n"})
+    });
+    super::asks::open_sheet(&mut world);
+    for ask in ["a-1", "a-2"] {
+        super::asks::click(&mut world, &format!("asks.row.{ask}"));
+        follow(&mut world, Shown::Ask, "notes.md", 0);
+    }
+    super::asks::click(&mut world, "asks.row.a-1");
+    follow(&mut world, Shown::Ask, "the rest", 0);
+    assert!(super::asks::has(&world, "asks.panel.tab.1"));
+    assert_eq!(super::asks::name(&world, "asks.panel.tab.1"), "rest.md");
+}
+
+#[test]
 fn a_file_that_arrives_late_is_a_tab_of_the_ask_it_was_pressed_in_and_of_no_ask_once_that_closed() {
     let asks = || {
         let words = vec![super::asks::prose(

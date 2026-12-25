@@ -496,21 +496,6 @@ struct RowMarks<'a> {
     doc: Option<&'a (std::rc::Rc<crate::markdown::links::Document>, bool)>,
 }
 
-type DocIdentity<'a> = (&'a str, Option<&'a str>, Option<&'a str>, bool);
-
-fn doc_identity(
-    doc: Option<&(std::rc::Rc<crate::markdown::links::Document>, bool)>,
-) -> Option<DocIdentity<'_>> {
-    doc.map(|(d, pinned)| {
-        (
-            d.path.as_str(),
-            d.host.as_deref(),
-            d.notebook_root.as_deref(),
-            *pinned,
-        )
-    })
-}
-
 pub(super) fn wide_block_width(editor: &Editor) -> f32 {
     editor.wide_width()
 }
@@ -1618,7 +1603,7 @@ fn markdown_block(
             copied,
             table.then_some(&marks.readings.ids),
             table.then_some(pictures.revision),
-            table.then(|| doc_identity(marks.doc)),
+            table.then_some(marks.doc),
             *t,
         ),
         || {
@@ -1796,7 +1781,7 @@ fn details_block(
             copied,
             &marks.readings.ids,
             pictures.revision,
-            doc_identity(marks.doc),
+            marks.doc,
             *t,
         ),
         || {

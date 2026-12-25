@@ -669,11 +669,7 @@ impl<'a> Prose<'a> {
         let copied = self.readings.copied_in(&view);
         let version = (
             source,
-            &self.document.path,
-            &self.document.away,
-            (&self.document.placed, &self.document.from),
             self.mentions_hash,
-            self.ids,
             self.measure.map(f32::to_bits),
             self.pictures_revision,
             width,
@@ -681,8 +677,9 @@ impl<'a> Prose<'a> {
             *self.t,
             extra,
         );
-        let read = rune::memo(format!("{place}.reading"), version, || {
-            let document = self.document();
+        let key = format!("{place}.reading");
+        let read = markdown::memo_reading(key, &self.document, version, |document| {
+            let document = document.clone();
             let bars = format!("{place}.");
             let (t, at) = (*self.t, self.at.clone());
             let read = Markdown::new(source)

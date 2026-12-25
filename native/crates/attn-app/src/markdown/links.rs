@@ -117,7 +117,7 @@ fn verdict(target: Option<&Target>, away: Option<&str>) -> Verdict {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Hash)]
 pub(crate) struct Document {
     pub(crate) path: String,
     pub(crate) session: Option<String>,

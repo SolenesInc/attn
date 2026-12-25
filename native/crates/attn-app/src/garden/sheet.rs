@@ -320,28 +320,29 @@ impl Sheet<'_> {
         let kept = self.readings.kept(&view);
         let t = *self.t;
         let body = line_breaks(body);
-        let away = self.home_away();
-        memo(
+        let document = crate::markdown::Document {
+            path: String::new(),
+            session: None,
+            host: None,
+            away: self.home_away(),
+            view,
+            opens_seed: None,
+            seed: None,
+            part: None,
+            ids: kept.ids.clone(),
+            ask: None,
+            placed: Vec::new(),
+            notebook_root: None,
+            from: self.go.from(),
+        };
+        crate::markdown::memo_reading(
             self.key(&format!("log.{id}.body")),
-            (body.clone(), view.clone(), kept.clone(), away.clone(), t),
-            move || {
+            &document,
+            (body.clone(), kept.clone(), t),
+            |document| {
                 crate::markdown::reader(
                     &body,
-                    crate::markdown::Document {
-                        path: String::new(),
-                        session: None,
-                        host: None,
-                        away: away.clone(),
-                        view,
-                        opens_seed: None,
-                        seed: None,
-                        part: None,
-                        ids: kept.ids.clone(),
-                        ask: None,
-                        placed: Vec::new(),
-                        notebook_root: None,
-                        from: self.go.from(),
-                    },
+                    document.clone(),
                     std::rc::Rc::default(),
                     kept,
                     None,
@@ -389,28 +390,27 @@ impl Sheet<'_> {
         let pictured = self.pictures.revision;
         let finding = crate::markdown::find::finding(self.readings, &view);
         let found = crate::markdown::find::highlights(finding, &body, &view);
-        let away = self.home_away();
+        let document = crate::markdown::Document {
+            path: String::new(),
+            session: None,
+            host: None,
+            away: self.home_away(),
+            view: view.clone(),
+            opens_seed: None,
+            seed: Some(here.id.clone()),
+            part: None,
+            ids: kept.ids.clone(),
+            ask: None,
+            placed: Vec::new(),
+            notebook_root: None,
+            from: self.go.from(),
+        };
         let read = {
-            let (body, view, kept, seed) =
-                (body.clone(), view.clone(), kept.clone(), here.id.clone());
-            move |marking| {
+            let (body, kept) = (body.clone(), kept.clone());
+            move |document: &crate::markdown::Document, marking| {
                 crate::markdown::reader(
                     &body,
-                    crate::markdown::Document {
-                        path: String::new(),
-                        session: None,
-                        host: None,
-                        away: away.clone(),
-                        view,
-                        opens_seed: None,
-                        seed: Some(seed.clone()),
-                        part: None,
-                        ids: kept.ids.clone(),
-                        ask: None,
-                        placed: Vec::new(),
-                        notebook_root: None,
-                        from: self.go.from(),
-                    },
+                    document.clone(),
                     pictures.clone(),
                     kept,
                     marking,
@@ -442,24 +442,21 @@ impl Sheet<'_> {
             let (reading, over) = crate::markdown::seed_reader(
                 (drafts, self.readings),
                 tile,
-                (&here.id, found),
-                (&body, &self.view, &kept, pictured, t),
+                (&document, &here.id, found),
+                (&body, &kept, pictured, t),
                 read,
                 &t,
             );
             return Block::part(plan(reading).children(over)).wide();
         }
-        Block::part(memo(
+        Block::part(crate::markdown::memo_reading(
             plan_key(&self.prefix, &here.id),
-            (
-                body.clone(),
-                self.view.clone(),
-                kept.clone(),
-                pictured,
-                t,
-                found.clone(),
-            ),
-            move || plan(read(Some(crate::markdown::Marking::washes(found)))),
+            &document,
+            (body.clone(), kept.clone(), pictured, t, found.clone()),
+            move |document| {
+                let washes = crate::markdown::Marking::washes(found);
+                plan(read(document, Some(washes)))
+            },
         ))
         .wide()
     }

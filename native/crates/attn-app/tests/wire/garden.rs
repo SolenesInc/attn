@@ -433,7 +433,7 @@ pub(super) fn document_reply(request: &Request, seed: Option<Seed>) -> Value {
 }
 
 /// A read's answer: `seed` with one log entry, `note`.
-fn logged(request: &Request, seed: Seed, note: &str) -> Value {
+pub(super) fn logged(request: &Request, seed: Seed, note: &str) -> Value {
     message(SeedDocumentGetResultMessage {
         request_id: request["request_id"].as_str().unwrap().into(),
         success: true,

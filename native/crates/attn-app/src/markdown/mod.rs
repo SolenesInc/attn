@@ -113,9 +113,6 @@ pub(crate) fn body(
     let version = (
         *revision,
         title,
-        session,
-        away.clone(),
-        notebook_root.clone(),
         pictures.revision,
         (marks.clone(), kept.clone()),
         *t,
@@ -162,7 +159,7 @@ pub(crate) fn body(
             tile: tile.to_owned(),
         }),
     };
-    let read_source = |source: &str, part: Option<usize>, marking: Marking| {
+    let read_source = |document: &Document, source: &str, part: Option<usize>, marking: Marking| {
         let pictures = pictures.of(host);
         reader(
             source,
@@ -183,7 +180,12 @@ pub(crate) fn body(
                 by: Some((tile.to_owned(), uri.clone())),
                 highlights: within(&marks, &part),
             };
-            read_source(&content.content[part.clone()], Some(part.start), marking)
+            read_source(
+                &document,
+                &content.content[part.clone()],
+                Some(part.start),
+                marking,
+            )
         };
         let card = crate::review::card_key(tile);
         let seen = format!("tile.{tile}.document");
@@ -195,7 +197,7 @@ pub(crate) fn body(
             (&document, &pictures.of(host), pictures.revision),
             (&read_part, {
                 let mut h = std::hash::DefaultHasher::new();
-                std::hash::Hash::hash(&(session, &version.3, version.4, &kept, &marks), &mut h);
+                std::hash::Hash::hash(&(&document, &kept, &marks), &mut h);
                 std::hash::Hasher::finish(&h)
             }),
             marking,
@@ -205,8 +207,9 @@ pub(crate) fn body(
         );
     }
     let root = annotating::root_key(tile);
-    let reading = memo(root.clone(), version, || {
+    let reading = memo_reading(root.clone(), &document, version, |document| {
         read_source(
+            document,
             &content.content,
             None,
             Marking {
@@ -241,32 +244,27 @@ pub(crate) fn still(
         f32::INFINITY
     };
     let (padding, text_width) = card_fit(Some(width as u32), widest);
-    let version = (
-        *revision,
-        width.to_bits(),
-        pictures.revision,
-        ids.clone(),
-        *t,
-    );
-    let reading = memo(format!("{view}.reading"), version, || {
+    let version = (*revision, width.to_bits(), pictures.revision, *t);
+    let document = links::Document {
+        path: message.path.clone(),
+        session: None,
+        host: None,
+        away: None,
+        view: view.clone(),
+        opens_seed: None,
+        seed: None,
+        part: None,
+        ids: ids.clone(),
+        ask: None,
+        placed: Vec::new(),
+        notebook_root: None,
+        from: From::Desktop,
+    };
+    let reading = memo_reading(format!("{view}.reading"), &document, version, |document| {
         let host = message.host.as_deref().filter(|h| !h.is_empty());
         reader(
             &message.content,
-            links::Document {
-                path: message.path.clone(),
-                session: None,
-                host: None,
-                away: None,
-                view: view.clone(),
-                opens_seed: None,
-                seed: None,
-                part: None,
-                ids: ids.clone(),
-                ask: None,
-                placed: Vec::new(),
-                notebook_root: None,
-                from: From::Desktop,
-            },
+            document.clone(),
             pictures.of(host),
             annotating::Kept::default(),
             None,
@@ -311,26 +309,39 @@ fn within(
         .collect()
 }
 
+/// Keeps what `read` draws of `document` until `version` or anything in the document changes. The
+/// links drawn hold the document, and with it the place they open from.
+pub(crate) fn memo_reading(
+    key: String,
+    document: &Document,
+    version: impl std::hash::Hash,
+    read: impl FnOnce(&Document) -> El,
+) -> El {
+    memo(key, (document, version), || read(document))
+}
+
 pub(crate) fn seed_reader(
     (drafts, readings): (&Drafts, &Readings),
     tile: &str,
-    (seed, found): (&str, Highlights),
+    (document, seed, found): (&Document, &str, Highlights),
     version: impl std::hash::Hash,
-    read: impl FnOnce(Option<Marking>) -> El,
+    read: impl FnOnce(&Document, Option<Marking>) -> El,
     t: &Tokens,
 ) -> (El, Vec<El>) {
     let uri = drafts::Source::Seed(seed.to_owned()).uri();
     let mut highlights =
         annotating::highlights(drafts.get(&uri), readings.tiles.get(tile), tile, t);
     highlights.extend(found);
-    let reading = memo(
+    let reading = memo_reading(
         annotating::root_key(tile),
+        document,
         (version, highlights.clone()),
-        || {
-            read(Some(Marking {
+        |document| {
+            let marking = Marking {
                 by: Some((tile.to_owned(), uri)),
                 highlights,
-            }))
+            };
+            read(document, Some(marking))
         },
     );
     let (root, seen) = (

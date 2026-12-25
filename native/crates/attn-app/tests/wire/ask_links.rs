@@ -1,4 +1,4 @@
-use attn_protocol::{ModuleDataChange, ModuleDataChangedEvent, SettingsUpdatedMessage};
+use attn_protocol::{ModuleDataChange, ModuleDataChangedEvent, Seed, SettingsUpdatedMessage};
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
 
@@ -190,6 +190,46 @@ fn move_to_desktop_makes_a_tile_of_any_tab_and_the_ask_keeps_its_half_written_an
         assert!(!has(&world, "asks.panel"), "{link}");
         assert_eq!(field_text(&world, ANSWER), "half a ", "{link}");
     }
+}
+
+#[test]
+fn a_link_in_a_seed_open_beside_two_asks_opens_beside_the_ask_on_screen() {
+    let words = format!("[the seed]({SEED})");
+    let mut state = initial_state(attn_testkit::tree::pane("a"), &[]);
+    let asked = |id: &str| ask(id, "s-a", id, 5, vec![prose(&words)]);
+    state.asks = Some(vec![asked("a-1"), asked("a-2")]);
+    state.seeds = Some(vec![super::garden::seed(
+        "s-cache1",
+        "Cache store migration",
+    )]);
+    let daemon = daemon_of(state);
+    daemon.on("seed_document_get", |request| {
+        let seed = Seed {
+            body: "Read [the plan](file:///far/plan.md).".into(),
+            ..super::garden::seed("s-cache1", "Cache store migration")
+        };
+        super::garden::logged(request, seed, "[the log](file:///far/log.md)")
+    });
+    daemon.on("tile_document_read", |asked| {
+        json!({"event": "tile_document_read_result", "request_id": asked["request_id"], "success": true, "content": "words\n", "hash": "h-1"})
+    });
+    let (mut world, _engine) = start_on(daemon);
+    open_sheet(&mut world);
+    for row in ["asks.row.a-1", "asks.row.a-2"] {
+        click(&mut world, row);
+        press(&mut world, SEED);
+    }
+
+    click(&mut world, "asks.row.a-1");
+    press(&mut world, "file:///far/plan.md");
+    assert!(has(&world, "asks.panel.tab.1"));
+    assert_eq!(name(&world, "asks.panel.tab.1"), "plan.md");
+
+    click(&mut world, "asks.panel.tab.0");
+    click(&mut world, "asks.row.a-2");
+    press(&mut world, "file:///far/log.md");
+    assert!(has(&world, "asks.panel.tab.1"));
+    assert_eq!(name(&world, "asks.panel.tab.1"), "log.md");
 }
 
 #[test]
