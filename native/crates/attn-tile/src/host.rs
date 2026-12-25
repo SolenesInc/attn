@@ -8,7 +8,7 @@ use std::time::Duration;
 use attn_ui::blocks::{Notice, Reader};
 use attn_ui::system::{Button, Look};
 use rune::{El, Tx, Waker, col};
-use rune_luau::{Data, LogLevel, Row, Script, ScriptOptions, Sources, mlua};
+use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
 use crate::asks::{AsksAt, AsksOf};
 use crate::cards::{CardShown, PartAt, Parts, PartsOf};
@@ -1861,9 +1861,8 @@ fn surface<S: 'static, K>(
                 }
             }
             let rows = doors.rows.borrow_mut().take().unwrap_or_default();
-            let of_root = |row: &&Row| Some(&row.key) == root.as_ref();
-            doors.gives_way.ends =
-                (rows.iter().rfind(of_root)).map_or(vec![id.clone()], |row| row.parts.clone());
+            let ends = root.as_deref().and_then(|root| doors.ends(&rows, root));
+            doors.gives_way.ends = ends.unwrap_or_else(|| vec![id.clone()]);
             doors.gives_way.rows = rows;
             doors.root = root;
         }

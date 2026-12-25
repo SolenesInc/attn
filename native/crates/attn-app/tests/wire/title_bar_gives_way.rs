@@ -349,6 +349,41 @@ return {
 }
 "#;
 
+/// A row of commands with `bar.scopes` shortcut scopes around it.
+const COMMANDS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local read = require("@attn/store").of("attn").read
+local inner, outer = 0, 0
+return {
+	render = function()
+		local scopes = tonumber(read.value("settings", "bar.scopes")) or 0
+		local step = attn.giveWay({ holds = {}, at = { 15, { at = 40, hides = { "mid.extra" } }, 45 } })
+		local parts = {
+			ui.text("step " .. step, { key = "mid.step", wrap = false }),
+			ui.box({ key = "mid.wide", w = if step >= 45 then 20 elseif step >= 15 then 300 else 600, h = 10, shrink = false }),
+		}
+		if step < 40 then
+			table.insert(parts, ui.box({ key = "mid.extra", w = 60, h = 10, shrink = false }))
+		end
+		table.insert(parts, ui.text("inner " .. inner .. " outer " .. outer, { key = "mid.heard", wrap = false }))
+		table.insert(parts, ui.button({ key = "mid.last", label = "Last command", onPress = function() end }))
+		local drawn = ui.row({ key = "mid", grow = 1, gap = 4, align = "center" }, parts)
+		if scopes >= 1 then
+			drawn = ui.keys({ key = "mid.inner", keys = { { "j", "next" } }, onKey = function()
+				inner += 1
+			end }, { drawn })
+		end
+		if scopes >= 2 then
+			drawn = ui.keys({ key = "mid.outer", keys = { { "j", "next" }, { "k", "previous" } }, onKey = function()
+				outer += 1
+			end }, { drawn })
+		end
+		return drawn
+	end,
+}
+"#;
+
 const LIST: &str = r#"
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
@@ -411,7 +446,11 @@ fn listed() -> World {
 }
 
 fn listed_with(start: &str) -> World {
-    let mut world = started(crowded(), Some(listing(start)), At::Home);
+    drawn(listing(start))
+}
+
+fn drawn(bar: ModuleSourceEvent) -> World {
+    let mut world = started(crowded(), Some(bar), At::Home);
     world.settle_until("the module's screens draw in the title bar", |world| {
         rect(world, "mid.step").is_some() && rect(world, "start.step").is_some()
     });
@@ -506,6 +545,48 @@ fn the_parts_of_every_screen_and_attns_give_way_in_one_order_and_come_back_in_re
     assert!(taken.len() >= 6, "each in its turn: {taken:?}");
     given_back.reverse();
     assert_eq!(given_back, taken, "the last one taken comes back first");
+}
+
+#[test]
+fn a_row_in_shortcut_scopes_gives_way_as_the_bare_row_does_and_its_keys_run_once() {
+    let widths: Vec<usize> = (ENDS_FIT..=WIDE).step_by(40).collect();
+    let mut bare = Vec::new();
+    for (scopes, heard) in [
+        ("0", "inner 0 outer 0"),
+        ("1", "inner 1 outer 0"),
+        ("2", "inner 1 outer 1"),
+    ] {
+        let mut bar = listing(START);
+        bar.files.insert("mid.luau".into(), COMMANDS.into());
+        let mut world = drawn(bar);
+        set(&mut world, &[("bar.scopes", scopes)]);
+        let mut forms = Vec::new();
+        for width in widths.iter().rev().chain(&widths) {
+            resize(&mut world, *width);
+            assert!(
+                world.runtime_rests_for(std::time::Duration::from_secs(1)),
+                "{scopes} scopes at {width}"
+            );
+            let last = rect(&world, "mid.last").expect("the last command is drawn");
+            forms.push((*width, step_of(&world, "mid"), last.map(f32::round)));
+        }
+        if scopes == "0" {
+            let steps: BTreeSet<u32> = forms.iter().map(|(_, step, _)| *step).collect();
+            assert!(steps.len() >= 5, "the bar gives way in turn: {steps:?}");
+            bare = forms;
+        } else {
+            assert_eq!(forms, bare, "{scopes} scopes");
+        }
+
+        resize(&mut world, 1000);
+        world.gesture(|app| app.click(Target::key("mid.last")));
+        world.gesture(|app| app.press("j"));
+        world.gesture(|app| app.press("k"));
+        world.settle();
+        let says = world.screen().find(Target::key("mid.heard"));
+        let says = says.and_then(|node| node.name.or(node.value));
+        assert_eq!(says.as_deref(), Some(heard), "{scopes} scopes");
+    }
 }
 
 #[test]
