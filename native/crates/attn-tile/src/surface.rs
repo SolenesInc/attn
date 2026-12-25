@@ -18,7 +18,7 @@ use rune::{El, GrowthSpec, ScrollSpec, Tx, col};
 use rune_luau::{Data, HostNode};
 
 use crate::doors::{Call, Done, SharedDoors};
-use crate::fields::{Field, FieldsOf};
+use crate::fields::{Field, FieldsOf, Submitted};
 use crate::kinds::{
     self, ChoiceParts, Edit, FieldParts, Hook, Jump, KeyAction, Node, On, Pick, Props, StepVerdict,
     StepsParts,
@@ -240,6 +240,7 @@ impl Tree {
 enum Held {
     Nothing,
     Checked(bool),
+    Picked(Vec<String>),
     Moved {
         dragged: String,
         before: Option<String>,
@@ -248,7 +249,7 @@ enum Held {
 
 #[derive(Clone, Debug, PartialEq)]
 enum Run {
-    Busy(Held),
+    Busy(u64, Held),
     Refused(String),
 }
 
@@ -266,6 +267,7 @@ type KeyHandler = Rc<dyn Fn(&Rc<Screen>, &rune::KeyEvent) -> bool>;
 pub(crate) struct Surfaces {
     trees: HashMap<Path, Tree>,
     runs: HashMap<(Path, String), Run>,
+    started: u64,
     typed: HashMap<(Path, String), u64>,
     choices: HashMap<(Path, String), Vec<String>>,
     checks: HashMap<(Path, String), bool>,
@@ -380,7 +382,7 @@ impl Surfaces {
 
     fn held_ids(run: Option<&Run>, tree: Option<&Tree>) -> Vec<String> {
         match run {
-            Some(Run::Busy(Held::Moved { dragged, .. })) => {
+            Some(Run::Busy(_, Held::Moved { dragged, .. })) => {
                 let parent = tree.and_then(|t| t.parent(dragged)).unwrap_or(ROOT);
                 vec![dragged.clone(), parent.to_owned()]
             }
@@ -402,12 +404,44 @@ impl Surfaces {
         self.touch(surface, &ids);
     }
 
+    /// Marks the node busy with what the person did, and names the run that `finish` ends.
+    fn start(&mut self, surface: &Path, id: &str, held: Held) -> u64 {
+        self.started += 1;
+        self.set_run(surface, id, Some(Run::Busy(self.started, held)));
+        self.started
+    }
+
+    /// Ends `run`, and says whether the node still waited for it: a node taken away, or another
+    /// that took its id, does not.
+    fn finish(&mut self, surface: &Path, id: &str, run: u64, refused: Option<String>) -> bool {
+        let key = (surface.clone(), id.to_owned());
+        let held = match self.runs.get(&key) {
+            Some(Run::Busy(busy, held)) if *busy == run => held.clone(),
+            _ => return false,
+        };
+        if let (None, Held::Picked(picked)) = (&refused, held) {
+            self.choices.insert(key, picked);
+        }
+        self.set_run(surface, id, refused.map(Run::Refused));
+        true
+    }
+
+    /// What the choice `id` shows: the pick its action runs for, else the person's last pick that
+    /// stands, else the program's `value`.
+    fn picked(&self, surface: &Path, id: &str, value: Option<&str>) -> Vec<String> {
+        let key = (surface.clone(), id.to_owned());
+        match (self.runs.get(&key), self.choices.get(&key)) {
+            (Some(Run::Busy(_, Held::Picked(picked))), _) | (_, Some(picked)) => picked.clone(),
+            _ => value.map(str::to_owned).into_iter().collect(),
+        }
+    }
+
     /// Whether the node `target` takes a drop of `dragged`: not onto itself or a node under it,
     /// and not while another drop of it waits for its outcome.
     fn takes_drop(&self, surface: &Path, target: &str, dragged: &str) -> bool {
         let moving = self.runs.iter().any(|((at, _), run)| {
             at == surface
-                && matches!(run, Run::Busy(Held::Moved { dragged: held, .. }) if held == dragged)
+                && matches!(run, Run::Busy(_, Held::Moved { dragged: held, .. }) if held == dragged)
         });
         !moving && (self.trees.get(surface)).is_some_and(|tree| !tree.holds(dragged, target))
     }
@@ -415,7 +449,7 @@ impl Surfaces {
     fn busy(&self, surface: &Path, id: &str) -> bool {
         matches!(
             self.runs.get(&(surface.clone(), id.to_owned())),
-            Some(Run::Busy(_))
+            Some(Run::Busy(..))
         )
     }
 
@@ -550,7 +584,7 @@ impl<S: 'static> Walk<'_, S> {
             return ids;
         }
         for ((surface, target), run) in &self.surfaces.runs {
-            let Run::Busy(Held::Moved { dragged, before }) = run else {
+            let Run::Busy(_, Held::Moved { dragged, before }) = run else {
                 continue;
             };
             if *surface != self.place.surface {
@@ -578,7 +612,7 @@ impl<S: 'static> Walk<'_, S> {
             _ => None,
         };
         let run = self.run(id);
-        if let Some(Run::Busy(Held::Checked(checked))) = run {
+        if let Some(Run::Busy(_, Held::Checked(checked))) = run {
             props
                 .get_or_insert_default()
                 .insert("checked".to_owned(), Data::Bool(*checked));
@@ -693,7 +727,7 @@ impl<S: 'static> Walk<'_, S> {
                 children,
                 t: self.place.t,
                 on: &on,
-                busy: matches!(run, Some(Run::Busy(_))),
+                busy: matches!(run, Some(Run::Busy(..))),
                 said: match run {
                     Some(Run::Refused(reason)) => Some(reason.clone()),
                     _ => None,
@@ -959,13 +993,9 @@ impl<S: 'static> Walk<'_, S> {
         initial: Option<String>,
         change_action: Option<String>,
     ) -> (ChoiceParts<S>, KeyHandler) {
-        let key = (self.place.surface.clone(), id.to_owned());
         let picked = self
             .surfaces
-            .choices
-            .get(&key)
-            .cloned()
-            .unwrap_or_else(|| initial.clone().into_iter().collect());
+            .picked(&self.place.surface, id, initial.as_deref());
         let doors = self.place.doors.clone();
         let surface = self.place.surface.clone();
         let from = self.place.from.clone();
@@ -975,26 +1005,17 @@ impl<S: 'static> Walk<'_, S> {
             let surface = surface.clone();
             let id = id.clone();
             move |screen: &Rc<Screen>, opt: String| {
-                let next = {
-                    let mut surfaces = screen.surfaces_mut();
-                    let entry = surfaces
-                        .choices
-                        .entry((surface.clone(), id.clone()))
-                        .or_insert_with(|| initial.clone().into_iter().collect());
-                    if multiple {
-                        if let Some(pos) = entry.iter().position(|v| v == &opt) {
-                            entry.remove(pos);
-                        } else {
-                            entry.push(opt.clone());
-                        }
-                    } else {
-                        *entry = vec![opt.clone()];
-                    }
-                    let cloned = entry.clone();
-                    surfaces.touch(&surface, &[&id]);
-                    cloned
+                let mut next = if multiple {
+                    screen.surfaces().picked(&surface, &id, initial.as_deref())
+                } else {
+                    Vec::new()
                 };
-                screen.surface_moved();
+                match next.iter().position(|picked| *picked == opt) {
+                    Some(at) => {
+                        next.remove(at);
+                    }
+                    None => next.push(opt.clone()),
+                }
                 if let Some(action) = &change_action {
                     let payload = if multiple {
                         vec![(
@@ -1008,7 +1029,14 @@ impl<S: 'static> Walk<'_, S> {
                         screen, &doors, &surface, &from, &tile, &id, action, "change", false, None,
                         payload,
                     );
+                    return;
                 }
+                {
+                    let mut surfaces = screen.surfaces_mut();
+                    surfaces.choices.insert((surface.clone(), id.clone()), next);
+                    surfaces.touch(&surface, &[&id]);
+                }
+                screen.surface_moved();
             }
         });
         let on_pick: Pick<S> = {
@@ -1489,23 +1517,33 @@ fn dispatch_action(
     {
         return;
     }
-    let submitted = (event == "submit" && !clears)
+    let submitted = (event == "submit")
         .then(|| {
-            doors
-                .borrow()
-                .fields
-                .get(&format!("{from}/{id}"))
-                .map(|field| field.typed)
+            let doors = doors.borrow();
+            let field = doors.fields.get(&format!("{from}/{id}"))?;
+            Some(Submitted {
+                name: tile.to_owned(),
+                key: format!("{from}/{id}"),
+                typed: field.typed,
+                clears,
+            })
         })
-        .flatten()
-        .filter(|&typed| typed > 0);
+        .flatten();
     let held = match event {
         "change" => fields
             .iter()
-            .find(|(name, _)| *name == "checked")
-            .map_or(Held::Nothing, |(_, checked)| {
-                Held::Checked(matches!(checked, Data::Bool(true)))
-            }),
+            .find_map(|(name, value)| match (*name, value) {
+                ("checked", checked) => Some(Held::Checked(matches!(checked, Data::Bool(true)))),
+                ("value", Data::String(picked)) => Some(Held::Picked(vec![picked.clone()])),
+                ("values", Data::List(picked)) => Some(Held::Picked(
+                    (picked.iter())
+                        .filter_map(Data::as_str)
+                        .map(str::to_owned)
+                        .collect(),
+                )),
+                _ => None,
+            })
+            .unwrap_or(Held::Nothing),
         "drop" => Held::Moved {
             dragged: dragged.unwrap_or_default(),
             before: field_text(&fields, "before"),
@@ -1523,40 +1561,28 @@ fn dispatch_action(
             .into_iter()
             .map(|(name, value)| (name.to_owned(), value)),
     );
-    screen
-        .surfaces_mut()
-        .set_run(surface, id, Some(Run::Busy(held)));
+    let run = screen.surfaces_mut().start(surface, id, held);
     screen.surface_moved();
-    let (screen, doors_done, surface, id, tile, from) = (
+    let (screen, doors_done, surface, id) = (
         Rc::downgrade(screen),
         doors.clone(),
         surface.clone(),
         id.to_owned(),
-        tile.to_owned(),
-        from.to_owned(),
     );
     let done = Done::Surface(Box::new(move |outcome: &str, reason: Option<String>| {
         let Some(screen) = screen.upgrade() else {
             return;
         };
-        let run =
-            (outcome != "ok").then(|| Run::Refused(reason.unwrap_or_else(|| outcome.to_owned())));
-        screen.surfaces_mut().set_run(&surface, &id, run);
-        if outcome == "ok" {
-            if clears {
-                doors_done
-                    .borrow_mut()
-                    .cleared
-                    .push((tile, format!("{from}/{id}")));
-            } else if let Some(typed) = submitted {
-                doors_done
-                    .borrow_mut()
-                    .settled
-                    .push((tile, format!("{from}/{id}"), typed));
-            }
+        let refused = (outcome != "ok").then(|| reason.unwrap_or_else(|| outcome.to_owned()));
+        if !(screen.surfaces_mut()).finish(&surface, &id, run, refused) {
+            return;
         }
-        if let Some(keyed) = keyed.filter(|_| outcome == "ok") {
-            doors_done.borrow_mut().focus = Some((keyed, true));
+        if outcome == "ok" {
+            let mut doors = doors_done.borrow_mut();
+            doors.settled.extend(submitted);
+            if let Some(keyed) = keyed {
+                doors.focus = Some((keyed, true));
+            }
         }
         screen.surface_moved();
     }));
@@ -1635,17 +1661,8 @@ fn collect_values(
                 "choice" => {
                     let multiple =
                         props.is_some_and(|p| matches!(p.get("multiple"), Some(Data::Bool(true))));
-                    let picked = surfaces
-                        .choices
-                        .get(&(surface.clone(), id.clone()))
-                        .cloned()
-                        .unwrap_or_else(|| {
-                            props
-                                .and_then(|p| p.get("value"))
-                                .and_then(Data::as_str)
-                                .map(|s| vec![s.to_owned()])
-                                .unwrap_or_default()
-                        });
+                    let value = props.and_then(|p| p.get("value")).and_then(Data::as_str);
+                    let picked = surfaces.picked(surface, &id, value);
                     if multiple {
                         out.insert(
                             id.clone(),
