@@ -33,3 +33,7 @@ opt-level = 2
 
 [profile.dev.package.rquickjs-sys]
 opt-level = 2
+
+# 2026-12-25: an update hashes attnd, 643 MB in debug. With sha2 at 0, an update of a home and its outpost passed a test's minute, which Go does in 5 s.
+[profile.dev.package.sha2]
+opt-level = 3
