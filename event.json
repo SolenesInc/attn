@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: pty_input to a slow outpost holds up every command from the app window (Rust)",
+  "at": "2026-12-25T17:26:09.346Z",
+  "detail": "Trigger: an app window that owns a terminal's size types into a session on a slow or stalled outpost. Daemon::pty_input is registered with Way::Holds (ws_pty.rs:86), write_pty_input now awaits the routed call to the outpost (ws_pty.rs:608-614), but line 596 still calls in_order, which awaits it on the window's message pump.\n\nWhy it matters: one keystroke to a stalled outpost blocks typing in local terminals, profile switches and detaches until the outpost answers. Go runs this off the pump.\n\nFixed on origin/rust-daemon-train by dd679a4a76 and 312588d3a6.\n"
+}
