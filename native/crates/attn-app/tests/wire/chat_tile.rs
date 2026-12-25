@@ -3,6 +3,7 @@ use std::time::Duration;
 use attn_protocol::{
     ChatRowsResultMessage, Desktop, DesktopPane, InitialStateMessage, LaunchStep, Profile,
     ProfileArrangementChangedMessage, Session, SessionLaunch, SessionStateChangedMessage,
+    TileRequestMessage,
 };
 use attn_testkit::tree::{pane, row as split};
 use attn_testkit::{Answer, Daemon, Target, World, built_in_harnesses, key_event, message};
@@ -3386,4 +3387,35 @@ fn assistant_markdown_tables_break_out_full_width_and_expanded_calls_clean_mcp_a
     assert!(says(&world, "test result: ok. 12 passed"));
     assert!(says(&world, "fn parse() -> bool { true }"));
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn an_agents_picture_of_a_chat_leaves_it_where_the_person_scrolled_it_back_to() {
+    let mut world = start(Daemon::scripted());
+    let rows: Vec<Value> = (0..60)
+        .map(|entry| {
+            json!({"_tag": "assistant", "id": format!("a{entry}"), "entry": entry,
+                   "text": format!("Message {entry} of a long chat.")})
+        })
+        .collect();
+    emit(&mut world, 1, true, timeline(json!(rows), idle()));
+    let [x, y, _, height] = world.rect(VIEW);
+    world.gesture(|app| {
+        app.runtime
+            .wheel((x + 16.0) as f32, (y + height / 2.0) as f32, 400.0)
+    });
+    world.settle();
+    let message = row("a45");
+    let before = world.rect(&message);
+
+    world.agent_asks(TileRequestMessage {
+        action: "shot".into(),
+        request_id: "picture".into(),
+        desktop_id: DESKTOP.into(),
+        tile_id: "c".into(),
+        ..TileRequestMessage::new()
+    });
+    world.present();
+    assert_eq!(world.daemon.sent_of("tile_result")[0]["success"], true);
+    assert_eq!(world.rect(&message), before);
 }

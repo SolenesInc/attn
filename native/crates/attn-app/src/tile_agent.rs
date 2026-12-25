@@ -381,7 +381,7 @@ fn pressable_key(target: Target, tile: &str) -> Option<String> {
 }
 
 fn shoot(requests: &mut Requests, id: String, target: Target, place: &TileKey, tx: &mut Tx) {
-    tx.settle();
+    tx.settle_keep_scroll();
     let key = picture_key(target, &place.tile);
     if target.kind == TargetKind::Drawn && !target.unseen {
         return tx.read_layout(key, move |state: &mut State, rect, tx: &mut Tx| {
