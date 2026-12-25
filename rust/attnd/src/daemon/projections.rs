@@ -16,6 +16,7 @@ use super::facts::{
 use super::websocket::{Arrangements, Outbound, Stages, WsClient};
 use super::{Daemon, Features};
 use crate::asks::{ASKS_UPDATED, DRAFTS_UPDATED};
+use crate::crew::BOTS_UPDATED;
 use crate::crew::members::CREW_UPDATED_EVENT;
 use crate::desktops_files::DocumentTile;
 use crate::home::{NOTIFICATIONS_UPDATED, VENTS_UPDATED};
@@ -162,6 +163,7 @@ impl Daemon {
             DRAFTS_UPDATED,
             VENTS_UPDATED,
             PHONES_UPDATED,
+            BOTS_UPDATED,
             NOTIFICATIONS_UPDATED,
         ] {
             send(event).await;
