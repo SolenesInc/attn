@@ -77,17 +77,27 @@ pub struct AutomaticProtection<'sweep> {
 /// Either protection: what a function that removes a worktree asks for.
 pub trait CleanupProtection: Send + Sync {
     fn ctx(&self) -> &CancelCtx;
+    /// Nobody asked for the removal.
+    fn automatic(&self) -> bool;
 }
 
 impl CleanupProtection for ForegroundProtection {
     fn ctx(&self) -> &CancelCtx {
         &self.ctx
     }
+
+    fn automatic(&self) -> bool {
+        false
+    }
 }
 
 impl CleanupProtection for AutomaticProtection<'_> {
     fn ctx(&self) -> &CancelCtx {
         &self.ctx
+    }
+
+    fn automatic(&self) -> bool {
+        true
     }
 }
 

@@ -16,6 +16,8 @@ use crate::store::Store;
 pub const WORKTREE_ORIGIN_ATTN: &str = "attn";
 pub const WORKTREE_ORIGIN_GIT: &str = "git";
 
+/// Nothing is decided.
+pub const WORKTREE_SWEEP_UNKNOWN: &str = "";
 pub const WORKTREE_SWEEP_SCHEDULED: &str = "scheduled";
 pub const WORKTREE_SWEEP_PINNED: &str = "pinned";
 pub const WORKTREE_SWEEP_KEPT_DIRTY: &str = "kept_dirty";

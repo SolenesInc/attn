@@ -616,6 +616,7 @@ dependencies = [
  "attn-store",
  "attn-terminals",
  "base64 0.23.1",
+ "bstr",
  "bytes",
  "futures-util",
  "http-body-util",

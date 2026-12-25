@@ -1,9 +1,10 @@
-use attn_git::git::{IgnoredEntries, Rebuildable, WorktreeState};
+use attn_git::git::{Rebuildable, Vouched, WorktreeState, sort_ignored};
 use attn_git::{Error, Result, disk};
 use attn_rt::bus::Event;
 use attn_rt::golang::filepath::rel;
 use attn_rt::{CancelCtx, files};
 use attn_store::Worktree;
+use bstr::BString;
 
 use super::checkout_coordinator::{
     CheckoutKey, CheckoutLease, checkout_mutation, path_at_or_below,
@@ -73,11 +74,16 @@ impl Daemon {
         ctx: &CancelCtx,
         lane: GitLane,
         wt: &Worktree,
-        ignored: &IgnoredEntries,
+        ignored: Vec<BString>,
+        vouched: Vec<Vouched>,
         rebuildable: &Rebuildable,
     ) -> Result<Option<String>> {
-        if !ignored.kept.is_empty() {
-            let kept = kept_ignored_summary(&ignored.kept);
+        let (path, declared) = (wt.path.clone(), rebuildable.clone());
+        let sorted =
+            files::outside(move |fs| sort_ignored(fs, &path, &ignored, &vouched, &declared));
+        let kept = sorted.await.kept;
+        if !kept.is_empty() {
+            let kept = kept_ignored_summary(&kept);
             return Ok(Some(format!(
                 "ignored {kept} may hold files no build or plugin recreates"
             )));

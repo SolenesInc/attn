@@ -11,7 +11,7 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 // Work this recent stays on disk even when its volume runs low on space. Receipt (s-gapd6w, 2026-12-16): over 311 returns to
 // 147 worktrees in Claude Code transcripts from 2026-11-04 to 2026-12-16, p95 of the idle time before a return was 3.4 days;
 // 5.8% of returns came after more than 3 days and none after more than 14.
-const RECENT_USE_FLOOR: Duration = DAY.saturating_mul(3);
+pub const RECENT_USE_FLOOR: Duration = DAY.saturating_mul(3);
 
 // The free space that bringing a removed worktree back needs above DISK_FREE. Receipt (s-gapd6w, 2026-12-16): an attn
 // checkout is 77 MB, its pnpm install 32 MB and a cold cargo build of cli/ 585 MB; DISK_FREE's receipt counts 1.7 GB for a
@@ -180,6 +180,28 @@ pub async fn plan_worktree_removals(
         }
     }
     decisions
+}
+
+/// Go's idleDays of now.Sub(since).
+pub fn idle_days(now: SystemTime, since: SystemTime) -> String {
+    days(idle_since(now, since))
+}
+
+/// Whether the worktree goes when nothing in it keeps it.
+pub fn may_go(
+    candidate: &RemovalCandidate,
+    free: &HashMap<String, u64>,
+    now: SystemTime,
+    idle_window: Duration,
+) -> bool {
+    let Some(last_use) = candidate.last_use.filter(|_| candidate.holds.is_empty()) else {
+        return false;
+    };
+    let idle = idle_since(now, last_use);
+    let low = free
+        .get(&candidate.volume)
+        .is_some_and(|free| *free < LOW_SPACE);
+    at_least(idle, idle_window) || (at_least(idle, RECENT_USE_FLOOR) && low)
 }
 
 fn days((past, idle): (bool, Duration)) -> String {

@@ -6,6 +6,8 @@ use attn_rt::CancelCtx;
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
 
+pub const PRUNE_KIND: &str = "native_build_cache_prune";
+
 /// The cache that every checkout shares.
 const WORKSPACE: &str = "native";
 

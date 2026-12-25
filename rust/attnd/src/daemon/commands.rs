@@ -304,7 +304,7 @@ impl Client for WsClient {
 }
 
 impl Daemon {
-    async fn session_profile_owner(&self, id: &str) -> String {
+    pub async fn session_profile_owner(&self, id: &str) -> String {
         let id = id.trim();
         if id.is_empty() {
             return String::new();
