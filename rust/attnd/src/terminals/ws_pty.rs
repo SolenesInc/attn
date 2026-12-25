@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::pty_size_owner::{ClientId, PtySize};
+use super::support_snapshot::error_class;
 use super::terminal_end::{no_such_terminal, signal_name};
 use crate::daemon::websocket::{Outbound, WsClient};
 use crate::daemon::{Daemon, Features, Nothing, facts};
@@ -597,7 +598,7 @@ impl Daemon {
 
     async fn write_pty_input(self: &Arc<Self>, client: &Arc<WsClient>, m: &PtyInputMessage) {
         let (terminal, data, source) = (m.id.as_str(), m.data.as_str(), trimmed(&m.source));
-        let received = Instant::now();
+        let (received, received_at) = (Instant::now(), self.clock.wall());
         if self.debug_logging {
             self.logf(&format!(
                 "pty_input: id={terminal} bytes={} source={source}",
@@ -614,6 +615,8 @@ impl Daemon {
         let failed = written.as_ref().err().map(ToString::to_string);
         pausepoint::done(pausepoints::REMOTE_INPUT_ANSWERED, failed.as_deref()).await;
         let elapsed = received.elapsed();
+        let failed = written.as_ref().err().map(|err| error_class(err.as_ref()));
+        self.trace_input(m, received_at, elapsed, failed).await;
         if let Err(err) = &written {
             let missing = no_such_terminal(err);
             let refuses = !unanswered(err) && (!missing || self.on_outpost(terminal).await);

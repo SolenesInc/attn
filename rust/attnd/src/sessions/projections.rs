@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_foundation::protocol::AGENT_SHELL;
-use attn_foundation::{buildinfo, setting};
+use attn_foundation::setting;
 use attn_protocol::Session;
 use attn_rt::bus::Event;
 use attn_rt::golang::parse_rfc3339;
@@ -318,9 +318,8 @@ impl Daemon {
 
     async fn decorate_session_with_terminal_build(&self, session: &mut Session) {
         let terminal = self.primary_terminal(&session.id).await;
-        let format = self.backend.session_terminal_build(&terminal);
-        let stale = format.is_some_and(|format| format != buildinfo::get().snapshot_format);
-        session.terminal_build_stale = (stale && !self.is_recovering()).then_some(true);
+        let stale = self.terminals_ready() && self.runs_on_another_build(&terminal);
+        session.terminal_build_stale = stale.then_some(true);
     }
 
     /// The sessions whose conversation other live sessions are in too, with those others.

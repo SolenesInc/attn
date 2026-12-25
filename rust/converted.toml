@@ -65,6 +65,8 @@ packages = [
   "internal/daemon/routine_changes.go",
   "internal/daemon/routine_runs.go",
   "internal/daemon/routines.go",
+  "internal/daemon/support_snapshot.go",
+  "internal/daemon/terminal_build.go",
   "internal/daemon/terminal_commands.go",
   "internal/daemon/terminal_move.go",
   "internal/daemon/ws_automations.go",

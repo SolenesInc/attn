@@ -127,6 +127,7 @@ pub struct Daemon {
     pub backend: Arc<WorkerBackend>,
     pub client_token: String,
     pub daemon_instance_id: String,
+    pub started_at: SystemTime,
     pub ws_port: String,
     /// Where it serves HTTP, once it does. The port of the settings can be 0, for any that is free.
     pub http_address: OnceLock<SocketAddr>,
@@ -566,6 +567,7 @@ impl Daemon {
             backend,
             client_token,
             daemon_instance_id,
+            started_at: clock::process().wall(),
             ws_port,
             http_address: OnceLock::new(),
             harness_listeners,

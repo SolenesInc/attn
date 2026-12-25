@@ -7,7 +7,7 @@ use super::{Daemon, Features};
 
 pub fn register(f: &mut Features) {
     f.first_screen(|d, _| async move {
-        let warnings = d.warnings.lock().clone();
+        let warnings = d.warnings();
         Ok(match warnings.is_empty() {
             true => Map::new(),
             false => Map::from_iter([("warnings".into(), json!(warnings))]),
@@ -16,6 +16,10 @@ pub fn register(f: &mut Features) {
 }
 
 impl Daemon {
+    pub fn warnings(&self) -> Vec<DaemonWarning> {
+        self.warnings.lock().clone()
+    }
+
     pub fn clear_warnings(&self) {
         self.warnings.lock().clear();
     }

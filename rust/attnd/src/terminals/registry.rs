@@ -8,6 +8,7 @@ use attn_terminals::pty::TerminalTheme;
 use parking_lot::Mutex;
 
 use super::pty_size_owner::{ClientId, PtySize, TerminalSizes};
+use super::support_snapshot::InputTraces;
 use super::terminal_commands::TypedCommand;
 
 /// Go's own number, unmeasured there too.
@@ -93,6 +94,7 @@ pub struct Terminals {
     pub(super) sizes: TerminalSizes,
     pub(super) theme: Mutex<TerminalTheme>,
     pub(super) typed: Mutex<HashMap<String, TypedCommand>>,
+    pub(super) traces: Mutex<InputTraces>,
 }
 
 /// Whose terminal has exited, or is about to.

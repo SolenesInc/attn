@@ -62,7 +62,9 @@ impl Hooks for TerminalHooks {
     fn on_terminal_build(&self, id: String) -> BoxFuture<()> {
         self.with(|d| {
             Box::pin(async move {
-                if let Some(session) = d.terminals.showing(&id) {
+                if let Some(session) = d.terminals.showing(&id)
+                    && d.terminals_ready()
+                {
                     d.publish_fact(SESSION_TERMINAL_BUILD_CHANGED, &session)
                         .await;
                 }

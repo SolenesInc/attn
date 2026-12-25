@@ -3,18 +3,11 @@
 use crate::daemon::{Step, Unconverted};
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    app: &["support_snapshot"],
     bridge_channels: &["attach"],
-    steps: &[Step::SettleAskTerminals, Step::UpgradeStaleTerminals],
-    parts: &[
-        (
-            "ending the shell that an ask held, once the ask is closed",
-            "the shell runs on in no place until its program ends",
-        ),
-        (
-            "replacing a running terminal host with a newer build",
-            "terminals stay on the host that started them until they end",
-        ),
-    ],
+    steps: &[Step::SettleAskTerminals],
+    parts: &[(
+        "ending the shell that an ask held, once the ask is closed",
+        "the shell runs on in no place until its program ends",
+    )],
     ..Unconverted::NOTHING
 };

@@ -5,6 +5,8 @@ mod kitty;
 mod live_terminals;
 mod pty_size_owner;
 mod registry;
+mod support_snapshot;
+mod terminal_build;
 mod terminal_commands;
 mod terminal_end;
 mod terminal_identity;
@@ -30,6 +32,8 @@ pub fn register(f: &mut Features) {
     bindings::register(f);
     commands_terminal::register(f);
     kitty::register(f);
+    support_snapshot::register(f);
+    terminal_build::register(f);
     terminal_commands::register(f);
     terminal_machine::register(f);
     terminal_restart::register(f);
