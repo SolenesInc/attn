@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "66b1703d13427974ce3c6473f865cdd49cdcb165",
+  "head": "ebd1fb02f1473d3072b000e5a9b8dbeee76805c1",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 742.968,
+    "ranOn": "6ca52c2a60e1c3ea655b3c39f4dd210b5b9ae6de"
+  },
+  "acknowledgedFlake": {
+    "test": "TestAModuleFolderReplacedAtOnceIsTakenByItsNextCommandAndWatched",
+    "owner": "s-3xarmx"
+  },
+  "noMediaReason": "No screen, focus or key changes; the note shows the edit order in a diagram",
+  "recordings": []
+}
