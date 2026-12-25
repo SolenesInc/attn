@@ -45,6 +45,7 @@ use super::home_update::{
 use crate::daemon::facts::{NOTIFICATION_CREATED, NOTIFICATION_READ, UPDATE_CHANGED};
 use crate::daemon::websocket::Outbound;
 use crate::daemon::{Daemon, Features, Step};
+use crate::isolation;
 use crate::pausepoints;
 
 const PREPARING: &str = "preparing";
@@ -252,6 +253,16 @@ pub struct Updates {
     pub(super) bridged: tokio::sync::Notify,
 }
 
+/// Every build that an update makes holds the Go attnd, and installs itself.
+fn refuse_build_for_one_instance() -> Result<(), String> {
+    match isolation::BUILT_FOR {
+        Some(instance) => Err(format!(
+            "this attn runs the Rust attnd, which an update would replace with the Go one; run `make rust-app && make install-staged INSTANCE={instance}` in its checkout"
+        )),
+        None => Ok(()),
+    }
+}
+
 impl Daemon {
     async fn require_update_request_in_profile(
         &self,
@@ -310,6 +321,7 @@ impl Daemon {
     }
 
     async fn update_plan(&self) -> Result<Plan, String> {
+        refuse_build_for_one_instance()?;
         let root = self.data_root.to_string_lossy().into_owned();
         let named = root.clone();
         let origin = files::run(move |fs| config::instance_origin_worktree(fs, &named)).await;
@@ -564,6 +576,7 @@ impl Daemon {
     }
 
     async fn staged_plan(&self, staged: String) -> Result<Plan, String> {
+        refuse_build_for_one_instance()?;
         let install = self.own_install();
         let plan = files::run(move |fs| Plan::of_staged(fs, &install, &staged)).await?;
         let staged = read_staged_build(self.life.ctx(), &plan.staged_daemon()).await?;

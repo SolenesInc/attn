@@ -5,10 +5,18 @@
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 /// What the daemon says on its readiness pipe. It is stopped once it has spoken.
 fn start(home: &Path, env: &[(&str, String)]) -> String {
+    start_then(home, env, || ()).0
+}
+
+fn start_then<T>(
+    home: &Path,
+    env: &[(&str, String)],
+    while_running: impl FnOnce() -> T,
+) -> (String, T) {
     let mut daemon = Command::new("/bin/sh")
         .args(["-c", "exec \"$ATTND\" daemon 3>&1 >/dev/null 2>&1"])
         .env_clear()
@@ -23,9 +31,10 @@ fn start(home: &Path, env: &[(&str, String)]) -> String {
     BufReader::new(daemon.stdout.take().unwrap())
         .read_line(&mut said)
         .unwrap();
+    let seen = while_running();
     let _ = daemon.kill();
     daemon.wait().unwrap();
-    said
+    (said, seen)
 }
 
 fn files_in(home: &Path) -> Vec<String> {
@@ -115,14 +124,31 @@ fn only_a_build_for_an_instance_starts_as_it() {
         .unwrap()
         .port();
     std::fs::write(own.join("ws-port"), port.to_string()).unwrap();
-    let said = start(
-        home.path(),
-        &[
-            ("ATTN_INSTANCE", "rust".into()),
-            ("ATTN_TEST_KEYCHAIN", "none".into()),
-        ],
-    );
-    if option_env!("ATTND_BUILT_FOR_INSTANCE") == Some("rust") {
+    let env = [
+        ("ATTN_INSTANCE", "rust".into()),
+        ("ATTN_TEST_KEYCHAIN", "none".into()),
+    ];
+    let built_for_it = option_env!("ATTND_BUILT_FOR_INSTANCE") == Some("rust");
+    let staged = home.path().display().to_string();
+    let updates = [
+        vec!["update", "start", "--staged", &staged],
+        vec!["update", "request"],
+    ];
+    let (said, answers) = start_then(home.path(), &env, || {
+        let asked = updates.iter().filter(|_| built_for_it);
+        asked
+            .map(|update| attnd(home.path(), &env, update))
+            .collect::<Vec<_>>()
+    });
+    for answer in answers {
+        let why = String::from_utf8_lossy(&answer.stderr);
+        assert!(
+            !answer.status.success() && why.contains("make rust-app"),
+            "{:?} {why:?}",
+            answer.status
+        );
+    }
+    if built_for_it {
         assert!(!said.starts_with("error:"), "{said:?}");
         assert!(own.join("home.db").exists(), "{:?}", files_in(&own));
     } else {
@@ -134,6 +160,16 @@ fn only_a_build_for_an_instance_starts_as_it() {
         std::fs::read_to_string(production.join("home.db")).unwrap(),
         "production"
     );
+}
+
+fn attnd(home: &Path, env: &[(&str, String)], args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_attnd"))
+        .args(args)
+        .env_clear()
+        .env("HOME", home)
+        .envs(env.iter().map(|(name, value)| (name, value)))
+        .output()
+        .unwrap()
 }
 
 #[test]

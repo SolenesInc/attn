@@ -4,14 +4,18 @@ What `src/commands` and `src/client.rs` do not have of the Go, or do in another 
 
 ## Until the Rust attnd is released
 
-It refuses what would touch the user's own attn, and exits as for any other error:
+No build is for the default instance. A build with `ATTND_BUILT_FOR_INSTANCE=<name>`, which `make rust-app` makes for the instance `rust`, takes that instance's data, port, app, ssh connections and keychain entry as its own. A build without the variable has no instance of its own.
 
-- A data folder, database or socket below `~/.attn` or `~/.attn-*` of the account, also through a link and with another HOME. `prompts`, `version`, `instance` and the starts by attn itself open no instance, or check the one that they are given.
-- `daemon ensure`, `plugin`, `preflight`, `_bridge` and `_reverse-bridge` without `ATTN_WS_PORT`.
-- An update and an install over an attn that is installed in the account's home, `/Applications`, `/usr/local/bin` or `/opt/homebrew/bin`.
+Every build refuses the following, and exits as for any other error:
+
+- A data folder, database or socket below `~/.attn` or `~/.attn-*` of the account, also through a link and with another HOME. The one exception is `~/.attn-<name>` in a build for `<name>`. `prompts`, `version`, `instance` and the starts by attn itself open no instance, or check the one that they are given.
+- `daemon ensure`, `plugin`, `preflight`, `_bridge` and `_reverse-bridge` without `ATTN_WS_PORT`, except as the build's own instance.
+- An update or an install over an attn that is installed in the account's home, `/Applications`, `/usr/local/bin` or `/opt/homebrew/bin`. A build for an instance refuses every update, because the build that an update makes holds the Go `attnd`.
 - `instance clean` and `daemon stop --terminals` on a data folder that was copied while its terminals ran. Go ends the terminals of the original.
-- `instance clean` without `ATTN_HARNESS_DATA_DIR` and `ATTN_HARNESS_CONTROL_ROOT`, and on a Mac for a named instance without `ATTN_TEST_KEYCHAIN`. The ssh connections and the keychain are outside HOME. On a Mac it also refuses the app in the account's home and in `/Applications`.
+- For an instance that is not the build's own, `instance clean` without `ATTN_HARNESS_DATA_DIR` and `ATTN_HARNESS_CONTROL_ROOT`, and on a Mac for a named instance without `ATTN_TEST_KEYCHAIN`. The ssh connections and the keychain are outside HOME. On a Mac it also refuses the app in the account's home and in `/Applications`.
 - A path that cannot be resolved, such as a loop of links.
+
+A build for an instance also adds no outpost. It asks for outpost binaries of its own fingerprint, which names the Rust `attnd`, and no source builds those.
 
 ## Left out
 
