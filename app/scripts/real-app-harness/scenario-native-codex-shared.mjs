@@ -28,6 +28,7 @@ runner.registerFailureEvidence('native_screenshot', () => driver.screenshot(path
 runner.registerFailureEvidence('native_tree', async () => runner.writeJson('failure-tree.json', await driver.tree()));
 
 const CONVERSATION = /Conversation (mock-[0-9a-f-]{36})/g;
+const PROMPT_DRAWN_LAST = '›';
 const APPROVAL = 'Allow the command to run?';
 const sessions = [];
 const session = (id) => observer.getSession(id);
@@ -65,7 +66,7 @@ async function focusTerminalOf(id) {
 
 async function lastConversation(runtime, shown, { switchedFrom } = {}) {
   await observer.waitFor(() => observer.terminalOf(shown) === runtime, `${shown} in the terminal`, 30_000);
-  const drawn = switchedFrom ? `Switched from ${switchedFrom}` : 'Conversation mock-';
+  const drawn = switchedFrom ? `Switched from ${switchedFrom}` : PROMPT_DRAWN_LAST;
   const value = await driver.state(`terminal:${runtime}`, { includes: drawn, timeoutMs: 30_000 });
   const text = typeof value === 'string' ? value : JSON.stringify(value);
   return [...text.matchAll(CONVERSATION)].at(-1)?.[1];
