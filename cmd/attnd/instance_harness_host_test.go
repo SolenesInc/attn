@@ -13,6 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/ptyhost"
+	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -22,11 +23,7 @@ func TestInstanceCleanStopsHarnessHostsAndTheirAgents(t *testing.T) {
 	if fake == "" {
 		t.Fatal("ATTN_FAKEAGENT_BIN is unset: run this test through scripts/test-go.sh")
 	}
-	root, err := os.MkdirTemp("/tmp", "harness-clean-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(root)
+	root := ptyhosttest.Root(t, "harness-clean-")
 	r := instanceResolved{Label: "test", DataDir: filepath.Join(root, "data"), AppPath: filepath.Join(root, "absent-app"), AppLocalData: filepath.Join(root, "app-data"), AppLock: filepath.Join(root, "app.lock")}
 	agentBin := filepath.Join(root, "fake-acp-agent")
 	if err := os.Symlink(fake, agentBin); err != nil {

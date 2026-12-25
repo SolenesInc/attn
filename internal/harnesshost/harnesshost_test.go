@@ -17,6 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/ptyhost"
+	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 )
 
 type world struct {
@@ -33,10 +34,7 @@ func newWorld(t *testing.T) *world {
 	if host == "" || fake == "" {
 		t.Fatal("ATTN_TEST_PTY_HOST or ATTN_FAKEAGENT_BIN is unset: run this test through scripts/test-go.sh")
 	}
-	root, err := os.MkdirTemp("", "hh")
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := ptyhosttest.Root(t, "hh")
 	bin := filepath.Join(root, "bin")
 	if err := os.MkdirAll(bin, 0o700); err != nil {
 		t.Fatal(err)
@@ -57,7 +55,6 @@ func newWorld(t *testing.T) *world {
 				t.Errorf("harness host %s (pid %d) %s: %v", r.ID, r.PID, r.Outcome, r.Err)
 			}
 		}
-		_ = os.RemoveAll(root)
 	})
 	return w
 }

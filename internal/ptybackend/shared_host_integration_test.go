@@ -18,6 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/ptyhost"
+	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 )
 
 func TestSharedHost_ReplacedSubscriberCannotDetachReplacement(t *testing.T) {
@@ -26,11 +27,7 @@ func TestSharedHost_ReplacedSubscriberCannotDetachReplacement(t *testing.T) {
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to an attn-pty-host binary")
 	}
-	root, err := os.MkdirTemp("/tmp", "attn-rust-host-reattach-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(root)
+	root := ptyhosttest.Root(t, "attn-rust-host-reattach-")
 	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-host-reattach", BinaryPath: binary,
 	})
@@ -75,11 +72,7 @@ func TestSharedHost_ShellCloseHandlesIgnoredHangup(t *testing.T) {
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to an attn-pty-host binary")
 	}
-	root, err := os.MkdirTemp("/tmp", "pty-hangup-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(root)
+	root := ptyhosttest.Root(t, "pty-hangup-")
 	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-hangup", BinaryPath: binary})
 	if err != nil {
 		t.Fatal(err)
@@ -119,11 +112,7 @@ func TestSharedHost_CrashEvictsEverySessionAndRestartsCleanly(t *testing.T) {
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to an attn-pty-host binary")
 	}
-	root, err := os.MkdirTemp("/tmp", "attn-rust-host-crash-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(root)
+	root := ptyhosttest.Root(t, "attn-rust-host-crash-")
 	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-host-crash", BinaryPath: binary,
 	})
@@ -220,11 +209,7 @@ func TestSharedHost_FailedExecLeavesOtherSessionsHealthy(t *testing.T) {
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to an attn-pty-host binary")
 	}
-	root, err := os.MkdirTemp("/tmp", "attn-rust-host-exec-failure-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(root)
+	root := ptyhosttest.Root(t, "attn-rust-host-exec-failure-")
 	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-host-exec-failure", BinaryPath: binary,
 	})
@@ -280,7 +265,6 @@ func TestSharedHost_FailedExecLeavesOtherSessionsHealthy(t *testing.T) {
 func TestSharedHost_ADamagedPictureLeavesEveryTerminalRunning(t *testing.T) {
 	t.Parallel()
 	binary, root := sharedHostTestRoot(t, "attn-host-picture-")
-	stopHostsAtCleanup(t, root)
 	backend, err := NewSharedHost(WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-host-picture", BinaryPath: binary})
 	if err != nil {
 		t.Fatal(err)
@@ -322,11 +306,7 @@ func TestSharedHost_BlockedTerminationDoesNotBlockAnotherSession(t *testing.T) {
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to an attn-pty-host binary")
 	}
-	root, err := os.MkdirTemp("/tmp", "attn-rust-host-fairness-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(root)
+	root := ptyhosttest.Root(t, "attn-rust-host-fairness-")
 	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-host-fairness", BinaryPath: binary,
 	})
@@ -410,11 +390,7 @@ func TestSharedHost_TerminalQueriesUseTheHostModel(t *testing.T) {
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to an attn-pty-host binary")
 	}
-	root, err := os.MkdirTemp("/tmp", "attn-rust-host-query-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(root)
+	root := ptyhosttest.Root(t, "attn-rust-host-query-")
 	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-host-query", BinaryPath: binary,
 	})
@@ -457,11 +433,7 @@ func TestSharedHost_AttachCarriesCommandBlocks(t *testing.T) {
 	if binary == "" {
 		t.Skip("set ATTN_TEST_PTY_HOST to an attn-pty-host binary")
 	}
-	root, err := os.MkdirTemp("/tmp", "attn-rust-host-blocks-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(root)
+	root := ptyhosttest.Root(t, "attn-rust-host-blocks-")
 	backend, err := newTestBackend(t, WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-host-blocks", BinaryPath: binary,
 	})

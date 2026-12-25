@@ -18,6 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/ptybackend"
 	"github.com/victorarias/attn/internal/ptyhost"
+	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 	"github.com/victorarias/attn/internal/ptyworker"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -25,11 +26,7 @@ import (
 func TestInstanceCleanStopsSharedHostGenerationsAndChildren(t *testing.T) {
 	t.Parallel()
 	binary := testworld.SharedHostBinary(t)
-	root, err := os.MkdirTemp("/tmp", "pty-clean-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(root)
+	root := ptyhosttest.Root(t, "pty-clean-")
 	r := instanceResolved{Label: "test", DataDir: filepath.Join(root, "data"), AppPath: filepath.Join(root, "absent-app"), AppLocalData: filepath.Join(root, "app-data"), AppLock: filepath.Join(root, "app.lock")}
 	if err := os.MkdirAll(r.AppLocalData, 0o700); err != nil {
 		t.Fatal(err)
@@ -168,11 +165,7 @@ func startSharedHostGeneration(t *testing.T, r instanceResolved, daemonID string
 
 func hostTestInstance(t *testing.T) instanceResolved {
 	t.Helper()
-	root, err := os.MkdirTemp("/tmp", "pty-clean-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(root) })
+	root := ptyhosttest.Root(t, "pty-clean-")
 	r := instanceResolved{Label: "test", DataDir: filepath.Join(root, "data"), AppPath: filepath.Join(root, "app"), AppLocalData: filepath.Join(root, "app-data"), AppLock: filepath.Join(root, "app.lock")}
 	for _, dir := range []string{r.AppPath, r.AppLocalData} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {

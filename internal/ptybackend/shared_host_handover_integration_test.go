@@ -184,11 +184,7 @@ type handoverWorld struct {
 
 func newHandoverWorld(t *testing.T) *handoverWorld {
 	t.Helper()
-	root, err := os.MkdirTemp("/tmp", "attn-handover-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	root := ptyhosttest.Root(t, "attn-handover-")
 	previous := buildinfo.SnapshotFormat
 	t.Cleanup(func() { buildinfo.SnapshotFormat = previous })
 	return &handoverWorld{root: root, starts: newTestBackend}

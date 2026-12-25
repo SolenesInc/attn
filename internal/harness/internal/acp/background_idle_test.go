@@ -20,6 +20,7 @@ import (
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyhost"
+	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -125,11 +126,7 @@ func TestACPBackgroundCallsClearIdleLatchOnCompletion(t *testing.T) {
 	if bin == "" {
 		t.Fatal("ATTN_TEST_PTY_HOST is unset: run this test through scripts/test-go.sh")
 	}
-	dir, err := os.MkdirTemp("/tmp", "acp-bg")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := ptyhosttest.Root(t, "acp-bg")
 	gate1 := filepath.Join(dir, "gate1")
 	gate2 := filepath.Join(dir, "gate2")
 	for _, g := range []string{gate1, gate2} {
@@ -343,11 +340,7 @@ func TestACPZeroOffsetHostGoneDoesNotWedgeSubsequentTurn(t *testing.T) {
 		{name: "before-agent-cleanup", pausePoint: pausepoint.ChatBatchCommitted},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir, err := os.MkdirTemp("/tmp", "acp-gone")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.RemoveAll(dir) })
+			dir := ptyhosttest.Root(t, "acp-gone")
 
 			script := filepath.Join(dir, "fake-recover-acp.sh")
 			body := `#!/bin/sh
@@ -532,11 +525,7 @@ func TestACPBackgroundCallsSurviveRestartThroughLoad(t *testing.T) {
 	if bin == "" {
 		t.Fatal("ATTN_TEST_PTY_HOST is unset: run this test through scripts/test-go.sh")
 	}
-	dir, err := os.MkdirTemp("/tmp", "acp-bg-restart")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := ptyhosttest.Root(t, "acp-bg-restart")
 	gateMid := filepath.Join(dir, "gate-mid")
 	gateDone := filepath.Join(dir, "gate-done")
 	for _, g := range []string{gateMid, gateDone} {

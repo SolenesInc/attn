@@ -27,6 +27,7 @@ import (
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/procwait"
 	"github.com/victorarias/attn/internal/ptyhost"
+	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 )
 
 const clientEnv = "ATTN_ACP_TEST_CLIENT"
@@ -198,10 +199,7 @@ func newWorld(t *testing.T) *world {
 	if bin == "" || fake == "" {
 		t.Fatal("ATTN_TEST_PTY_HOST or ATTN_FAKEAGENT_BIN is unset: run this test through scripts/test-go.sh")
 	}
-	root, err := os.MkdirTemp("", "acp")
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := ptyhosttest.Root(t, "acp")
 	w := &world{t: t, root: root, recv: filepath.Join(root, "received")}
 	w.setup = clientSetup{
 		ChatLog:  filepath.Join(root, "chatlog.db"),
@@ -223,13 +221,12 @@ func newWorld(t *testing.T) *world {
 				t.Errorf("harness host %s (pid %d) %s: %v", r.ID, r.PID, r.Outcome, r.Err)
 			}
 		}
-		_ = os.RemoveAll(root)
 	})
 	agentBin := filepath.Join(root, "fake-acp-agent")
 	if err := os.Symlink(fake, agentBin); err != nil {
 		t.Fatal(err)
 	}
-	w.host, _, err = hosts.Start(context.Background(), harnesshost.Agent{
+	host, _, err := hosts.Start(context.Background(), harnesshost.Agent{
 		ID:   w.setup.Agent,
 		Argv: []string{agentBin, "--journal", recording, "--received", w.recv},
 		Cwd:  root,
@@ -237,6 +234,7 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.host = host
 	w.setup.Incarnation = w.host.Incarnation()
 	w.journal = harnesshost.JournalPath(w.host.AgentDir(w.setup.Agent))
 	return w

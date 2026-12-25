@@ -12,16 +12,12 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/ptyhost"
+	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 )
 
 func sharedArtifactTestRoot(t *testing.T) string {
 	t.Helper()
-	root, err := os.MkdirTemp("/tmp", "attn-artifacts-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	return root
+	return ptyhosttest.Root(t, "attn-artifacts-")
 }
 
 func writeScript(t *testing.T, path, body string) {

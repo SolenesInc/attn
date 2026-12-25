@@ -25,6 +25,7 @@ import (
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyhost"
+	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 	"github.com/victorarias/attn/internal/sdkparity"
 	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/setting"
@@ -305,10 +306,7 @@ func newWorld(t *testing.T, s stand, instructions string) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.MkdirTemp("/tmp", "streamjson")
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := ptyhosttest.Root(t, "streamjson")
 	w := at(t, root, instructions)
 	for _, dir := range []string{filepath.Dir(w.claude), filepath.Dir(w.attn), w.work, w.tap, filepath.Join(root, "home")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -349,7 +347,6 @@ func newWorld(t *testing.T, s stand, instructions string) *world {
 		if t.Failed() {
 			t.Logf("what the chat harness logged:\n%s", w.logs)
 		}
-		_ = os.RemoveAll(root)
 	})
 	return w
 }

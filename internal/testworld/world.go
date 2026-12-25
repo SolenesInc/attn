@@ -22,6 +22,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 	"github.com/victorarias/attn/internal/unixsock"
 )
 
@@ -63,12 +64,7 @@ func PrepareInDataDirNamed(t testing.TB, name, wrapper string, harnesses ...fake
 
 func worldDir(t testing.TB) string {
 	t.Helper()
-	created, err := os.MkdirTemp("/tmp", "attn-w-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(created) })
-	dir, err := filepath.EvalSymlinks(created)
+	dir, err := filepath.EvalSymlinks(ptyhosttest.Root(t, "attn-w-"))
 	if err != nil {
 		t.Fatal(err)
 	}

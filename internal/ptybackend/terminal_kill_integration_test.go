@@ -25,7 +25,6 @@ func TestTerminalKillReachesEveryProcessGroup(t *testing.T) {
 	for _, program := range []string{"regrouped bash", "disowned job"} {
 		t.Run(program, func(t *testing.T) {
 			root := newWorkerBackendTestRoot(t)
-			stopHostsAtCleanup(t, root)
 			backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-kill", BinaryPath: binary})
 			if err != nil {
 				t.Fatal(err)

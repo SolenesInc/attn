@@ -23,7 +23,6 @@ func TestTerminalRemovalStopsJobsAfterTheLeaderExits(t *testing.T) {
 		t.Skip("set ATTN_TEST_PTY_HOST to verify exited leader cleanup")
 	}
 	root := newWorkerBackendTestRoot(t)
-	stopHostsAtCleanup(t, root)
 	backend, err := newTestBackend(t, WorkerBackendConfig{DataRoot: root, DaemonInstanceID: "d-exited", BinaryPath: binary})
 	if err != nil {
 		t.Fatal(err)

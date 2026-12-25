@@ -11,21 +11,13 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/ptyhost"
+	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 	"github.com/victorarias/attn/internal/ptyworker"
 )
 
 func newWorkerBackendTestRoot(t *testing.T) string {
 	t.Helper()
-	base := "/tmp"
-	if _, err := os.Stat(base); err != nil {
-		base = ""
-	}
-	root, err := os.MkdirTemp(base, "attnwb-")
-	if err != nil {
-		t.Fatalf("MkdirTemp() error: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	return root
+	return ptyhosttest.Root(t, "attnwb-")
 }
 
 const testDaemon = "d-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"

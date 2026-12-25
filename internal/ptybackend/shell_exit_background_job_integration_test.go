@@ -28,7 +28,6 @@ func TestShellExitIsReportedWhileBackgroundJobHoldsTheTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stopHostsAtCleanup(t, root)
 	defer backend.Shutdown(context.Background())
 
 	jobHeld := filepath.Join(root, "job-held")

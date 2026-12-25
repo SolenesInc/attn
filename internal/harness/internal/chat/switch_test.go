@@ -19,6 +19,7 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/ptyhost"
+	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 	"github.com/victorarias/attn/internal/stepclock"
 )
 
@@ -48,11 +49,7 @@ func TestAnAgentThatAnotherHarnessLeftRunningEndsWhenTheCallThatTakesItsChatHasR
 		{name: "as attn stops, which leaves the agent and its journal", attnStopsToo: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir, err := os.MkdirTemp("/tmp", "left")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.RemoveAll(dir) })
+			dir := ptyhosttest.Root(t, "left")
 			log, err := chatlog.Open(filepath.Join(dir, "chatlog.db"))
 			if err != nil {
 				t.Fatal(err)

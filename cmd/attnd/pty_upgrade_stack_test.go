@@ -74,11 +74,7 @@ func TestSessionsSurviveDaemonRestartsAndSharedHostGenerations(t *testing.T) {
 	if hostBinary == "" {
 		t.Skip("ATTN_TEST_PTY_HOST is unset: run it through scripts/test-go.sh")
 	}
-	root, err := os.MkdirTemp("/tmp", "attn-upgrade-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	root := ptyhosttest.Root(t, "attn-upgrade-")
 	newBinary := testworld.AttnBinary(t)
 	fixture := writeUpgradeAgentFixture(t, root)
 	var workers = make(map[int]bool)

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
 )
 
 type hostResourceSample struct {
@@ -33,11 +34,7 @@ func TestSharedHostResourceExperiment(t *testing.T) {
 	if probe == "" || binary == "" {
 		t.Skip("set ATTN_RESOURCE_PROBE and ATTN_TEST_PTY_HOST")
 	}
-	root, err := os.MkdirTemp("/tmp", "pty-perf-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(root)
+	root := ptyhosttest.Root(t, "pty-perf-")
 	listener, err := net.Listen("unix", filepath.Join(root, "ack.sock"))
 	if err != nil {
 		t.Fatal(err)
