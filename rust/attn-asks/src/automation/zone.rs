@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use attn_rt::files::Fs;
 use attn_rt::golang::text::os_error;
-use attn_rt::golang::{Civil, civil_utc};
+use attn_rt::golang::{self, Civil, civil_utc};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
@@ -21,6 +21,25 @@ const SOURCES: [&str; 4] = [
 ];
 
 impl Zone {
+    pub fn utc() -> Zone {
+        Zone {
+            name: "UTC".into(),
+            rules: TimeZone::UTC,
+        }
+    }
+
+    /// Go's time.RFC3339 of the instant in this zone.
+    pub fn rfc3339(&self, instant: SystemTime) -> String {
+        let past_utc = self.offset(unix(instant));
+        let written = golang::rfc3339(at(unix(instant) + past_utc));
+        if past_utc == 0 {
+            return written;
+        }
+        let (sign, minutes) = (if past_utc < 0 { '-' } else { '+' }, past_utc.abs() / 60);
+        let wall = written.trim_end_matches('Z');
+        format!("{wall}{sign}{:02}:{:02}", minutes / 60, minutes % 60)
+    }
+
     /// Go's time.LoadLocation with its error texts.
     pub fn load(fs: &Fs, name: &str) -> Result<Zone, String> {
         let zone = |rules| Zone {
@@ -29,10 +48,7 @@ impl Zone {
         };
         match name {
             "" | "UTC" => {
-                return Ok(Zone {
-                    name: "UTC".into(),
-                    rules: TimeZone::UTC,
-                });
+                return Ok(Zone::utc());
             }
             "Local" => return Ok(zone(TimeZone::system())),
             _ if name.starts_with(['/', '\\']) || name.contains("..") => {

@@ -6,6 +6,7 @@ pub const SESSION_REREGISTERED: &str = "session.reregistered";
 pub const SESSION_UNREGISTERED: &str = "session.unregistered";
 pub const SESSION_TERMINATED: &str = "session.terminated";
 pub const SESSION_LAUNCH_CHANGED: &str = "session.launch.changed";
+pub const SESSION_RENAMED: &str = "session.renamed";
 pub const SESSION_TITLE_CHANGED: &str = "session.title.changed";
 pub const SESSION_TERMINAL_BUILD_CHANGED: &str = "session.terminal_build.changed";
 pub const SESSION_STATE_CHANGED: &str = "session.state.changed";

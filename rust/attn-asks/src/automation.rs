@@ -30,6 +30,7 @@ pub use machine_time_zone::machine_time_zone;
 pub use schedule::{
     CompiledSchedule, ScheduleError, ScheduledInput, compile_schedule, scheduled_occurrence_key,
 };
+pub use zone::Zone;
 
 pub const API_VERSION: &str = "attn.dev/automations/v1alpha1";
 

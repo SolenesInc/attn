@@ -26,6 +26,7 @@ pub fn register(f: &mut Features) {
     rules.on(
         [
             SESSION_LAUNCH_CHANGED,
+            SESSION_RENAMED,
             SESSION_TITLE_CHANGED,
             SESSION_TERMINAL_BUILD_CHANGED,
             SESSION_STATE_CHANGED,
