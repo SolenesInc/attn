@@ -305,9 +305,9 @@ impl Daemon {
         let Some(m) = self.scoped_for_app(&from, m, false).await else {
             return;
         };
-        let caller = m.source_session_id.as_deref().unwrap_or_default().trim();
+        let host = self.origin_host(&from.ctx);
         let moved = self
-            .move_check(self.life.ctx(), &m, caller, Some(Actor::USER))
+            .move_check(self.life.ctx(), &m, &host, Some(Actor::USER))
             .await;
         let (moved, error) = outcome(moved);
         let (seed, check_id) = moved.map(|moved| (moved.seed, moved.check_id)).unzip();
@@ -577,8 +577,8 @@ impl Daemon {
         let (ctx, connected) = self.life.ctx().with_cancel();
         let checking = async {
             let by = self.scoped_for_socket(&caller, &mut m).await?;
-            let source = m.source_session_id.as_deref().unwrap_or_default().trim();
-            let moved = self.move_check(&ctx, &m, source, by).await;
+            let host = self.origin_host(&caller.ctx);
+            let moved = self.move_check(&ctx, &m, &host, by).await;
             moved.map_err(failure("check"))
         };
         let checked: Answer<SeedCheckResult> =

@@ -427,18 +427,20 @@ impl Daemon {
 
     pub async fn show_for(
         self: &Arc<Self>,
+        ctx: &CancelCtx,
         caller: &Caller,
         seed: &str,
         since: Option<i64>,
     ) -> Result<SeedShowResult> {
         let scope = self.command_archived_seed(caller, seed).await?;
-        self.seed_show(&scope.seed, since, &scope.session, &caller.session)
+        let host = self.origin_host(ctx);
+        self.seed_show(&scope.seed, since, &scope.session, &host)
             .await
     }
 
     pub async fn seed_show_command(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         caller: Caller,
         args: SeedShowArgs,
     ) -> Answer {
@@ -451,7 +453,7 @@ impl Daemon {
             return Err(refuse(CODE_SINCE_AND_BLOCKS, text).into());
         }
         let since = bookmark(args.since)?;
-        let mut shown = self.show_for(&caller, &args.seed, since).await?;
+        let mut shown = self.show_for(&ctx, &caller, &args.seed, since).await?;
         let id = shown.seed.id.clone();
         let of_seed = |part: &str| format!("{id}  {}\n\n{part}\n", shown.seed.title);
         if args.blocks {
@@ -733,7 +735,8 @@ impl Daemon {
             ..SeedCheckMessage::default()
         };
         let by = self.session_or_owner(&caller.session).await;
-        let moving = self.move_check(&ctx, &msg, &caller.session, by);
+        let host = self.origin_host(&ctx);
+        let moving = self.move_check(&ctx, &msg, &host, by);
         Then::answer(&moving.await.map_err(failure("check"))?)
     }
 

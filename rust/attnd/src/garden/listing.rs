@@ -153,9 +153,9 @@ impl Daemon {
         id: &str,
         since: Option<i64>,
         session: &str,
-        caller: &str,
+        host: &str,
     ) -> Result<SeedShowResult> {
-        let shown = self.show_seed(id, since, session.trim(), caller).await;
+        let shown = self.show_seed(id, since, session.trim(), host).await;
         shown.map_err(failure("show"))
     }
 
@@ -164,7 +164,7 @@ impl Daemon {
         id: &str,
         since: Option<i64>,
         session: &str,
-        caller: &str,
+        host: &str,
     ) -> Result<SeedShowResult> {
         let mark = self.garden_bookmark().await?;
         let (seed, stamp) = self.read_seed(id).await?;
@@ -184,7 +184,7 @@ impl Daemon {
         let files = self.seed_files(&seed.id).await;
         let files = files.map_err(|err| Error::Other(format!("read seed files: {err}")))?;
         mark_evidence_changed_since_report(wire.checks.as_deref_mut(), &files);
-        let files_dir = self.seed_files_dir_of_caller(caller, &seed.id).await?;
+        let files_dir = self.seed_files_dir_of_caller(host, &seed.id).await?;
         let (handoff, handoff_newer) = self.handoff_and_newer(&seed.id).await;
         let (board, closed_children) = self.seed_board(&read, &seed.id).await;
         Ok(SeedShowResult {

@@ -84,29 +84,31 @@ impl Daemon {
     ) -> Result<Caller, HandlerError> {
         let requested = m.profile_id.as_deref().unwrap_or_default().trim();
         let named = m.session_id.as_deref().unwrap_or_default().trim();
-        if !from.session.is_empty() && from.profile.is_empty() {
-            return Err(unknown_session(&m.command, &from.session));
-        }
+        let own = match from.session.as_str() {
+            "" => from.profile.clone(),
+            asking => self
+                .known_session_profile(asking)
+                .await
+                .ok_or_else(|| unknown_session(&m.command, asking))?,
+        };
         let (session, profile) = if !named.is_empty() {
-            self.framed_session(&m.command, named, &from.profile)
-                .await?
+            self.framed_session(&m.command, named, &own).await?
         } else if !from.session.is_empty() {
-            (from.session.clone(), from.profile.clone())
+            (from.session.clone(), own)
         } else {
             let profile = match requested {
                 "" => String::new(),
                 asked if self.enrollment_status().is_outpost() => asked.into(),
                 asked => self.requested_profile(asked).await?.id,
             };
-            let own = &from.profile;
-            if !own.is_empty() && !profile.is_empty() && profile != *own {
-                let (own, asked) = (quote(own), quote(&profile));
+            if !own.is_empty() && !profile.is_empty() && profile != own {
+                let (own, asked) = (quote(&own), quote(&profile));
                 let message =
                     format!("caller belongs to profile {own}; --profile names profile {asked}");
                 return Err(refuse(REFUSAL_INVALID_INPUT, message).into());
             }
             let profile = match profile.is_empty() {
-                true => own.clone(),
+                true => own,
                 false => profile,
             };
             let terminal = m.caller_id.as_deref().unwrap_or_default().trim().into();
@@ -124,6 +126,13 @@ impl Daemon {
             profile,
             ..Caller::default()
         })
+    }
+
+    async fn known_session_profile(&self, id: &str) -> Option<String> {
+        match self.store.session_profile_id(id).await {
+            Ok(profile) => Some(profile),
+            Err(_) => Some(self.store.session_ledger_entry(id).await?.profile_id),
+        }
     }
 
     async fn framed_session(
