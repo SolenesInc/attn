@@ -72,6 +72,38 @@ async fn a_context_that_ends_stops_git() {
 }
 
 #[tokio::test]
+async fn a_process_that_holds_the_pipes_of_a_git_that_ended_does_not_hold_the_call() {
+    let held = Held::new();
+    let ctx = CancelCtx::background();
+    let args = ["-c", "alias.held=!echo done; cat pipe &", "held"];
+    let call = Client.output(&ctx, Operation::Metadata, held.dir(), &args);
+    let started = async {
+        let pipe = held.started().await;
+        tokio::time::pause();
+        pipe
+    };
+    let (answer, _pipe) = tokio::join!(call, started);
+    assert_eq!(answer.unwrap(), b"done\n");
+}
+
+#[tokio::test]
+async fn a_process_that_holds_the_pipes_of_a_git_that_was_stopped_does_not_hold_the_call() {
+    let held = Held::new();
+    let (ctx, stop) = CancelCtx::background().with_cancel();
+    let args = ["-c", "alias.held=!cat pipe", "held"];
+    let call = Client.output(&ctx, Operation::Metadata, held.dir(), &args);
+    let started = async {
+        let pipe = held.started().await;
+        tokio::time::pause();
+        stop.cancel();
+        pipe
+    };
+    let (answer, _pipe) = tokio::join!(call, started);
+    let error = answer.unwrap_err().error;
+    assert_eq!(error.cause(), &Cause::Ended(CtxError::Canceled));
+}
+
+#[tokio::test]
 async fn a_call_that_is_dropped_stops_git() {
     let held = Held::new();
     let ctx = CancelCtx::background();

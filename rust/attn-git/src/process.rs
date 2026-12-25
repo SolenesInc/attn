@@ -1,5 +1,5 @@
-//! Go's os/exec, as the converted packages use it: no process group, and no limit on the pipes after the exit. A context
-//! that ends kills the process itself, and the call returns once every holder of its pipes has let go.
+//! Go's os/exec, as the converted packages use it: no process group. A context that ends kills the process itself, and the
+//! call returns once every holder of its pipes has let go, or [PIPES_HELD_LIMIT] after the process ended.
 
 use std::ffi::{CString, OsStr, OsString};
 use std::os::fd::OwnedFd;
@@ -17,7 +17,7 @@ use bstr::BString;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::unix::pipe;
 use tokio::process::ChildStdout;
-use tokio::time::Instant;
+use tokio::sync::Notify;
 
 use crate::error::{Cause, Error, ExitError};
 
@@ -48,8 +48,13 @@ pub struct Process<'a> {
     pub answer: Answer<'a>,
 }
 
-/// A process with no limit still needs one for its start. A year is past every start that ends.
+/// The context ends a start that takes too long. A year is past every start that ends.
 const NO_LIMIT: Duration = Duration::from_secs(365 * 24 * 60 * 60);
+
+/// How long the pipes may stay open once the process has ended. After 265 calls of git that ended by themselves they closed
+/// within 0.72 ms. After 120 kills of clone, fetch and worktree add, what git had started closed them within 4.7 s, on a
+/// machine with a load of 46.
+const PIPES_HELD_LIMIT: Duration = Duration::from_secs(30);
 
 /// Go's prefixSuffixSaver in os/exec: how much of each end of the error output it keeps.
 const STDERR_KEPT: usize = 32 << 10;
@@ -109,8 +114,11 @@ async fn run_into(
     } else {
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
     }
-    let limit = ctx.deadline().map_or(NO_LIMIT, |at| at - Instant::now());
-    let mut child = match attn_rt::process::spawn(limit, command).await {
+    let started = tokio::select! {
+        started = attn_rt::process::spawn(NO_LIMIT, command) => started,
+        ended = ctx.done() => return Err(Error::ended(ended)),
+    };
+    let mut child = match started {
         Ok(child) => child,
         Err(err) => return Err(not_started(process.dir, resolved, err).await),
     };
@@ -145,49 +153,55 @@ async fn run_into(
             }
         }
     };
-    let errors = async {
-        let mut printed = Vec::new();
-        all(stderr, &mut printed).await.map(|()| printed)
+    let mut printed = Vec::new();
+    let read = Notify::new();
+    let talk = async {
+        let talked = tokio::join!(feed, answer, all(stderr, &mut printed));
+        read.notify_one();
+        talked
     };
-    let talk = async { tokio::join!(feed, answer, errors) };
-    tokio::pin!(talk);
     /// False for a process that has ended already, whose answer counts.
     fn kill(child: &mut tokio::process::Child) -> bool {
         matches!(child.try_wait(), Ok(None)) && child.start_kill().is_ok()
     }
-    let mut killed = false;
-    let (fed, answered, errors) = tokio::select! {
-        biased;
-        talked = &mut talk => talked,
-        _ = ctx.done() => {
-            killed = kill(&mut child);
-            talk.await
-        }
-    };
-    let status = tokio::select! {
-        biased;
-        status = child.wait() => status,
-        _ = ctx.done(), if !killed => {
-            killed = kill(&mut child);
+    let ending = async {
+        let ended = async {
+            if reads {
+                read.notified().await;
+            }
             child.wait().await
+        };
+        let ended = tokio::select! {
+            biased;
+            status = ended => Some(status),
+            _ = ctx.done() => None,
+        };
+        match ended {
+            Some(status) => (status, false),
+            None => {
+                let killed = kill(&mut child);
+                (child.wait().await, killed)
+            }
         }
     };
+    let ((status, killed), talked) =
+        attn_rt::process::drained(PIPES_HELD_LIMIT, ending, talk).await;
     let status = status.map_err(|err| Error::new(os_error(&err)))?;
+    let (fed, answered, errors) = talked.unwrap_or((Ok(()), Ok(false), Ok(())));
     if matches!(answered, Ok(true)) {
         return Ok(());
     }
     if !status.success() {
-        let stderr = errors.unwrap_or_default();
         return Err(exit_error(
             status,
-            if reads { stderr } else { cut_middle(stderr) },
+            if reads { printed } else { cut_middle(printed) },
         ));
     }
     if let (true, Some(err)) = (killed, ctx.err()) {
         return Err(Error::ended(err));
     }
     fed.and(answered.map(|_| ()))
-        .and(errors.map(|_| ()))
+        .and(errors)
         .map_err(|err| Error::new(os_error(&err)))
 }
 
