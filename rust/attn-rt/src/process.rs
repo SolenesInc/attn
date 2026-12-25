@@ -352,6 +352,15 @@ fn take_numbers_below(others: RawFd) -> std::io::Result<Vec<OwnedFd>> {
     }
 }
 
+fn named_from_any_process(dir: PathBuf) -> PathBuf {
+    match dir.strip_prefix("/proc/self") {
+        Ok(rest) => Path::new("/proc")
+            .join(std::process::id().to_string())
+            .join(rest),
+        Err(_) => dir,
+    }
+}
+
 fn start<C, T>(
     command: &mut C,
     how: Start,
@@ -362,7 +371,7 @@ fn start<C, T>(
     if !how.launched {
         wait_for_the_disk(inner(command));
     } else if let Some(dir) = inner(command).get_current_dir() {
-        let dir = std::path::absolute(dir)?;
+        let dir = named_from_any_process(std::path::absolute(dir)?);
         inner(command).current_dir("/").env(LAUNCH_DIR, dir);
     }
     let alone = STARTING.lock();

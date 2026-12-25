@@ -2612,3 +2612,4 @@
 ./cmd/attnd TestOpeningTheOriginalOfAnOutpostCodexForkShowsItOnTheOutpostBesideTheFork
 ./cmd/attnd TestAnOutpostSessionKnowsItselfWhileTheHomeIsDown
 ./cmd/attnd TestAnOutpostOnTheReleaseKeepsItsTerminalsWhenTheHomeAddsAndUpdatesIt
+./cmd/attnd TestEveryStepOfAnOutpostsReviewActsOnTheOutpostAndNotTheHome
