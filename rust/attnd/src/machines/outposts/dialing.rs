@@ -581,10 +581,7 @@ impl Daemon {
         session.start(&format!("notebookVerdicts:{id}"), |ctx| async move {
             d.push_notebook_verdicts(&ctx, &dial, &conn).await
         });
-        let (d, host, conn) = (self.clone(), id.to_string(), session.conn().clone());
-        session.start(&format!("forgetFiles:{id}"), |ctx| async move {
-            d.forget_files_on(&ctx, &host, &conn).await
-        });
+        self.start_forgetting_files_on(id, session);
         let (d, host) = (self.clone(), id.to_string());
         session.start(&format!("keepMissingAskFiles:{id}"), |ctx| async move {
             d.keep_missing_ask_files(&ctx, &host).await

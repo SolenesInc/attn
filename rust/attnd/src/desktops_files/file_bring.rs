@@ -22,6 +22,7 @@ use tokio::io::AsyncWriteExt;
 use super::files::{FileAnswer, FilePut, FileRequest, accepted_by, next_answer, write_answer};
 use super::fs::of_shown_profile;
 use crate::daemon::{Daemon, End, Features, Step};
+use crate::machines::bridge_session::BridgeSession;
 use crate::pausepoints;
 
 const FORGET_FILES_CALL: &str = "file-forget";
@@ -346,7 +347,7 @@ impl Daemon {
         write_answer(stream, &answer).await
     }
 
-    pub async fn forget_files_of_deleted_profiles(&self) {
+    pub async fn forget_files_of_deleted_profiles(self: &Arc<Self>) {
         let forgotten = match self.deleted_profiles().await {
             Ok(deleted) => self.file_cache().forget(deleted).await,
             Err(err) => Err(err),
@@ -354,10 +355,22 @@ impl Daemon {
         if let Err(err) = forgotten {
             self.logf(&format!("file cache: forgetting deleted profiles: {err}"));
         }
+        for (id, dial) in self.machines.outposts.dials() {
+            if let Some(session) = dial.view().session {
+                self.start_forgetting_files_on(&id, &session);
+            }
+        }
     }
 
     /// Tells an outpost that has just connected, or that is connected as a profile goes.
-    pub async fn forget_files_on(&self, ctx: &CancelCtx, host: &str, conn: &Conn) {
+    pub fn start_forgetting_files_on(self: &Arc<Self>, host: &str, session: &Arc<BridgeSession>) {
+        let (d, conn, id) = (self.clone(), session.conn().clone(), host.to_owned());
+        session.start(&format!("forgetFiles:{host}"), |ctx| async move {
+            d.forget_files_on(&ctx, &id, &conn).await;
+        });
+    }
+
+    async fn forget_files_on(&self, ctx: &CancelCtx, host: &str, conn: &Conn) {
         let forgotten = match self.deleted_profiles().await {
             Ok(deleted) if deleted.is_empty() => return,
             Ok(deleted) => {
