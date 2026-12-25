@@ -5,6 +5,7 @@ use attn_protocol::{
     AgentCloseResult, Command, ConversationReadinessResult, Session, SessionLedgerEntry,
 };
 use attn_rt::{BoxFuture, CancelCtx};
+use attn_rt::golang::quote;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -14,7 +15,8 @@ use crate::daemon::Daemon;
 use crate::sessions::NotOneSession;
 
 impl Daemon {
-    /// The open session that the words name for a caller of the profile. Go looks among the crew too, which is not read yet.
+    /// The open session that the words name for a caller of the profile. A member who is in no session is not found, where
+    /// Go tells a caller that asks to peek that the member sleeps.
     pub async fn agent_peek_target(
         &self,
         profile: &str,
@@ -26,6 +28,17 @@ impl Daemon {
         }
         if let Some(session) = self.store.session(named).await {
             return Ok(session);
+        }
+        let member = self.crew_member_in(profile, named).await.map_err(|err| {
+            self.logf(&format!(
+                "agent peek crew resolution: target={} err={err}",
+                quote(named)
+            ));
+            NotOneSession::NotFound
+        })?;
+        if let Some(member) = member {
+            let session = self.store.session(&member.binding_session).await;
+            return session.ok_or(NotOneSession::NotFound);
         }
         let found = match self.resolve_live_session(named, "").await {
             Err(NotOneSession::NotFound) => self.live_session_named(named, profile).await,
