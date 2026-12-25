@@ -15,7 +15,7 @@ Every build refuses the following, and exits as for any other error:
 - For an instance that is not the build's own, `instance clean` without `ATTN_HARNESS_DATA_DIR` and `ATTN_HARNESS_CONTROL_ROOT`, and on a Mac for a named instance without `ATTN_TEST_KEYCHAIN`. The ssh connections and the keychain are outside HOME. On a Mac it also refuses the app in the account's home and in `/Applications`.
 - A path that cannot be resolved, such as a loop of links.
 
-A build for an instance also adds no outpost. It asks for outpost binaries of its own fingerprint, which names the Rust `attnd`, and no source builds those.
+No source builds the outpost binaries of such a build later: its fingerprint names the Rust `attnd`. `make rust-app` builds them with the app, for each platform in `RUST_OUTPOSTS`, into that instance's cache.
 
 ## Left out
 

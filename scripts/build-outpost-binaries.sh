@@ -10,6 +10,8 @@ make build, once for each fleet platform other than this machine's, while the
 app builds. The binaries stay in dist/outpost/linux_<arch>.
 
 Environment:
+  ATTND_BIN             the Rust attnd of INSTANCE (make rust-app), in place of
+                        ./attnd: builds the Rust attnd for the outpost too
   INSTANCE               the instance whose cache receives the build
   INSTANCE_SELECT_UNSET  the env -u flags that drop inherited routing, as the
                          Makefile passes them for a named instance"
@@ -23,8 +25,9 @@ esac
 readonly platform="$1"
 [[ $# -eq 1 ]] || { echo "$usage" >&2; exit 2; }
 
-readonly attnd="$PWD/attnd"
-[[ -x "$attnd" ]] || { echo "no ./attnd in $PWD; run make build first" >&2; exit 1; }
+readonly rust_attnd="${ATTND_BIN:-}"
+readonly attnd="${rust_attnd:-$PWD/attnd}"
+[[ -x "$attnd" ]] || { echo "no $attnd; run make build first" >&2; exit 1; }
 put=("$attnd")
 if [[ -n "${INSTANCE:-}" ]]; then
   # shellcheck disable=SC2206 # the unset flags are a word list by construction
@@ -38,11 +41,26 @@ build="$(jq -c '{version, source_fingerprint: .sourceFingerprint, protocol_versi
 out="dist/outpost/linux_$arch"
 rm -rf "$out"
 mkdir -p "$out"
-make "build-linux-$arch" OUTPUT="$out/attn" \
-  VERSION="$(field version)" SOURCE_FINGERPRINT="$(field sourceFingerprint)" \
-  GIT_COMMIT="$(field gitCommit)" BUILD_TIME="$(field buildTime)" CHANNEL="$(field channel)"
+if [[ -z "$rust_attnd" ]]; then
+  make "build-linux-$arch" OUTPUT="$out/attn" \
+    VERSION="$(field version)" SOURCE_FINGERPRINT="$(field sourceFingerprint)" \
+    GIT_COMMIT="$(field gitCommit)" BUILD_TIME="$(field buildTime)" CHANNEL="$(field channel)"
+  bash scripts/check-attnd-is-go.sh "$out/attnd"
+else
+  built_for="$("$attnd" _built-for)"
+  [[ -n "$built_for" && "$built_for" == "${INSTANCE:-}" ]] ||
+    { echo "$attnd is built for '$built_for', so it takes no outpost programs for instance '${INSTANCE:-}'" >&2; exit 1; }
+  triple=x86_64-unknown-linux-gnu
+  [[ "$arch" == amd64 ]] || triple=aarch64-unknown-linux-gnu
+  bash scripts/rust-cli.sh build --out "$out/attn" --target "$triple"
+  make "build-pty-host-linux-$arch"
+  fingerprint="$(field sourceFingerprint)"
+  make rust-attnd-for-instance INSTANCE="$INSTANCE" RUST_TARGET="$triple" \
+    VERSION="$(field version)" SOURCE_FINGERPRINT="${fingerprint%+attnd-rust}" \
+    GIT_COMMIT="$(field gitCommit)" BUILD_TIME="$(field buildTime)" CHANNEL="$(field channel)"
+  cp "rust/target/$triple/release/attnd" "$out/attnd"
+fi
 cp "dist/pty-host/linux_$arch/attn-pty-host" "$out/attn-pty-host"
-bash scripts/check-attnd-is-go.sh "$out/attnd"
 
 for name in attn attnd attn-pty-host; do
   binary="$out/$name"

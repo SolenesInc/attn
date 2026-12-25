@@ -651,19 +651,26 @@ build-app: ensure-codesign-identity build build-pty-host
 	@$(BUILD_APP_INSTANCE)
 
 # The app of a named instance with the Rust daemon, to try beside the attn in use.
-# Install it with `make install-staged INSTANCE=rust`.
+# Install it with `make install-staged INSTANCE=rust`. No source builds its outpost programs later, so they are built
+# with it, for each platform in RUST_OUTPOSTS.
+RUST_OUTPOSTS ?= linux/amd64
 rust-app: INSTANCE := rust
 rust-app: override APP_ATTND = $(CURDIR)/rust/target/release/attnd
 rust-app: ensure-codesign-identity build build-pty-host rust-attnd-for-instance
 	@$(BUILD_APP_INSTANCE)
+	@for platform in $(RUST_OUTPOSTS); do \
+		INSTANCE="$(INSTANCE)" INSTANCE_SELECT_UNSET="$(INSTANCE_SELECT_UNSET)" ATTND_BIN="$(APP_ATTND)" \
+			bash ./scripts/build-outpost-binaries.sh "$$platform" || exit 1; \
+	done
 
 rust-attnd-for-instance:
+	link="$(if $(RUST_TARGET),$$(bash scripts/lib/rust-build-store.sh link-env rust-attnd --target $(RUST_TARGET)))" && \
 	cd rust && ATTND_BUILT_FOR_INSTANCE="$(INSTANCE)" \
 		ATTN_VERSION='$(VERSION)' ATTN_CHANNEL='$(CHANNEL)' ATTN_BUILD_TIME='$(BUILD_TIME)' \
 		ATTN_SOURCE_FINGERPRINT='$(SOURCE_FINGERPRINT)+attnd-rust' ATTN_GIT_COMMIT='$(GIT_COMMIT)' \
 		ATTN_RELEASE_SOURCE='$(RELEASE_SOURCE)' ATTN_REPOSITORY_PATH='$(REPOSITORY_PATH)' \
 		ATTN_PTY_HOST_SNAPSHOT_FORMAT='$(SNAPSHOT_FORMAT)' \
-		env -u RUSTUP_TOOLCHAIN cargo build --locked --release -p attnd
+		env -u RUSTUP_TOOLCHAIN $$link cargo build --locked --release -p attnd$(if $(RUST_TARGET), --target $(RUST_TARGET))
 
 ensure-codesign-identity:
 	@identity="$(MACOS_CODESIGN_IDENTITY)"; \

@@ -132,10 +132,15 @@ const MACHINE_INSTALL_FOLDERS: [&str; 3] = ["/Applications", "/usr/local/bin", "
 /// Refuses what belongs to an installed attn in the account's own home, wherever HOME points: a program or an app, what is
 /// in one, and a folder that one is in.
 pub fn refuse_installed_programs(fs: &Fs, paths: &[String]) -> Result<(), String> {
-    refuse_installed_below(fs, &resolved_account_home(fs)?, paths)
+    refuse_installed_below(fs, &resolved_account_home(fs)?, paths, BUILT_FOR)
 }
 
-fn refuse_installed_below(fs: &Fs, home: &str, paths: &[String]) -> Result<(), String> {
+fn refuse_installed_below(
+    fs: &Fs,
+    home: &str,
+    paths: &[String],
+    own: Option<&str>,
+) -> Result<(), String> {
     let resolved = |path: &str| resolved_folder(fs, path);
     let mut folders = Vec::new();
     for folder in INSTALL_FOLDERS {
@@ -144,11 +149,21 @@ fn refuse_installed_below(fs: &Fs, home: &str, paths: &[String]) -> Result<(), S
     for folder in MACHINE_INSTALL_FOLDERS {
         folders.push(resolved(folder)?);
     }
+    let own_outpost = match own {
+        Some(own) => Some(format!(
+            "{}/attn-outpost-instances/{own}",
+            resolved(&filepath::join(&[home, ".local/share"]))?
+        )),
+        None => None,
+    };
     for path in paths.iter().filter(|path| !path.is_empty()) {
         // A rename replaces a link itself, and a write follows it.
         let entry = filepath::join(&[&resolved(&filepath::dir(path))?, filepath::base(path)]);
         let target = resolved(path)?;
-        let is_installed = |path: &str| folders.iter().any(|at| concerns_install(fs, at, path));
+        let is_installed = |path: &str| {
+            !is_own_outpost_program(fs, own_outpost.as_deref(), path)
+                && folders.iter().any(|at| concerns_install(fs, at, path))
+        };
         if is_installed(&entry) || is_installed(&target) {
             return Err(format!(
                 "refusing to run: {path} is where attn is installed for {home}, and this program is not released"
@@ -156,6 +171,14 @@ fn refuse_installed_below(fs: &Fs, home: &str, paths: &[String]) -> Result<(), S
         }
     }
     Ok(())
+}
+
+/// Whether `path` is, or is in, the folder of the outpost programs of the instance this build is for. A folder that is a
+/// link leads elsewhere, so it is no folder of that instance.
+fn is_own_outpost_program(fs: &Fs, own_outpost: Option<&str>, path: &str) -> bool {
+    own_outpost.is_some_and(|own| {
+        !fs.symlink_metadata(own).is_ok_and(|at| at.is_symlink()) && is_in(fs, path, own)
+    })
 }
 
 /// Whether `path` is, is in, or holds an attn that is installed in `folder`.
@@ -402,13 +425,50 @@ mod tests {
                 ("home/projects/attn", false),
                 ("scratch/.local/bin/attn", false),
             ] {
-                let answer = refuse_installed_below(fs, &home, &[format!("{root}/{path}")]);
+                let answer = refuse_installed_below(fs, &home, &[format!("{root}/{path}")], None);
                 assert_eq!(answer.is_err(), refused, "{path}: {answer:?}");
             }
             for path in ["/Applications/attn.app", "/usr/local/bin/attn"] {
-                let answer = refuse_installed_below(fs, &home, &[path.to_string()]);
+                let answer = refuse_installed_below(fs, &home, &[path.to_string()], None);
                 assert!(answer.is_err(), "{path}");
             }
+        });
+    }
+
+    #[test]
+    #[allow(clippy::disallowed_methods)]
+    fn a_build_for_one_instance_installs_its_own_outpost_programs() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let root = root.to_str().unwrap();
+        let home = format!("{root}/home");
+        let outposts = format!("{home}/.local/share/attn-outpost-instances");
+        files::here(|fs| {
+            fs.create_dir_all(format!("{outposts}/rust"), 0o755)
+                .unwrap();
+            fs.create_dir_all(format!("{home}/.local/bin"), 0o755)
+                .unwrap();
+            fs.symlink(format!("{home}/.local/bin"), format!("{outposts}/dev"))
+                .unwrap();
+            let refused =
+                |path: String, own| refuse_installed_below(fs, &home, &[path], Some(own)).is_err();
+            for (path, is_refused) in [
+                ("rust", false),
+                ("rust/attn", false),
+                ("rust/.attnd-install-0", false),
+                ("rust/../x/attn", true),
+                ("rusty/attn", true),
+                ("dev/attn", true),
+            ] {
+                assert_eq!(
+                    refused(format!("{outposts}/{path}"), "rust"),
+                    is_refused,
+                    "{path}"
+                );
+            }
+            assert!(refused(outposts.clone(), "rust"));
+            assert!(refused(format!("{outposts}/dev/attn"), "dev"));
+            assert!(refused(format!("{home}/.local/bin/attn"), "rust"));
         });
     }
 }

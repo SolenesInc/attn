@@ -8,6 +8,7 @@ readonly usage="usage: rust-build-store.sh provide <recipe> [--target TRIPLE]
        rust-build-store.sh key <recipe> [--target TRIPLE]
        rust-build-store.sh entry <recipe> [--target TRIPLE]
        rust-build-store.sh ensure-toolchain <recipe>
+       rust-build-store.sh link-env <recipe> --target TRIPLE
 recipes: attn attn-pty-host attn-app attn-module-check attnd-linked rust-attnd"
 readonly idle_minutes=$((7 * 24 * 60))
 readonly repo="$vt_repo_dir"
@@ -401,6 +402,12 @@ if [[ -n "$target" ]]; then
 fi
 
 case "$command" in
+  link-env)
+    [[ -n "$link_target" ]] || die "link-env needs --target"
+    load_recipe "$name"
+    set_link_vars
+    printf '%s\n' "${link_vars[@]}"
+    ;;
   provide-variants)
     [[ -z "$target" ]] || die "provide-variants builds for the host only"
     provide_variants "$name"
