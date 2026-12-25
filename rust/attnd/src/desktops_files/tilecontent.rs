@@ -378,7 +378,7 @@ impl Daemon {
         requested: &str,
         selected: &str,
     ) -> Result<OpenedTile, HandlerError> {
-        let seed = self.read_seed(named).await?;
+        let (seed, _) = self.read_seed(named).await?;
         let profile = self
             .resolve_garden_profile(caller, requested, selected)
             .await?;

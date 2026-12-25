@@ -192,8 +192,8 @@ impl Daemon {
         if !self.on(&TILE_CALLS_ENABLED) {
             return Err(TILE_CALLS_ENABLED.refusal().into());
         }
-        self.resolve_garden_profile(&caller.session, &caller.profile, "")
-            .await
+        let resolved = self.resolve_garden_profile(&caller.session, &caller.profile, "");
+        Ok(resolved.await?)
     }
 
     pub async fn placed_tiles(&self, profile: &str) -> Result<Vec<PlacedTile>, StoreError> {

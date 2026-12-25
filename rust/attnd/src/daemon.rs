@@ -44,7 +44,7 @@ mod ws_bus;
 mod ws_hello;
 mod ws_settings;
 
-pub use features::{End, Features, Runs, Unconverted};
+pub use features::{End, Features, FirstPart, Runs, Unconverted};
 pub use machine_names::refuse_machine_name;
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
 pub use route::BRIDGE_CALL;
@@ -132,6 +132,7 @@ pub struct Daemon {
     pub delegation: Delegation,
     pub desktops_files: DesktopsFiles,
     pub agents: Agents,
+    pub garden: crate::garden::Garden,
     pub snapshots: Snapshots,
     recovery: Mutex<recovery::Recovery>,
     pub login_env: Arc<login_env::LoginEnv>,
@@ -546,6 +547,7 @@ impl Daemon {
             run: OnceLock::new(),
             last_backup_at: Mutex::default(),
             agents: Agents::default(),
+            garden: Default::default(),
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
             transports: Lifetime::new(),

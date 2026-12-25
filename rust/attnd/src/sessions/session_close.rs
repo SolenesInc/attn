@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use attn_foundation::who::{Actor, Party};
-use attn_protocol::{KillSessionMessage, UnregisterMessage};
+use attn_protocol::{KillSessionMessage, Session, UnregisterMessage};
 use attn_rt::receive::{From, Holds, Recovery, Refusal, Rules, within_profile};
 use attn_rt::{CancelCtx, pausepoint};
 use attn_store::{AgentDriverReportCursor, SessionClose, default_session_label};
@@ -156,6 +156,9 @@ impl Daemon {
         id: &str,
         lease: SessionLease,
     ) -> Result<SessionTeardown, String> {
+        if let Some(session) = self.store.session(id).await {
+            self.keep_execution(&session, "session removal").await;
+        }
         let terminals = self.terminals.of(id);
         let terminal = terminals.first().map_or("", String::as_str);
         let no_run = AgentDriverReportCursor::default();
@@ -169,6 +172,16 @@ impl Daemon {
             terminals,
             lease,
         })
+    }
+
+    /// Saves for the garden where the session worked, before that is gone.
+    async fn keep_execution(&self, session: &Session, before: &str) {
+        if let Err(err) = self.capture_session_snapshot(session).await {
+            self.logf(&format!(
+                "garden: preserving execution {} before {before}: {err}",
+                session.id
+            ));
+        }
     }
 
     async fn commit_session_close(
@@ -188,6 +201,7 @@ impl Daemon {
             closed.fallback_label = default_session_label(&session.directory, id);
         }
         let placed_in = self.profile_placed_in(id).await;
+        self.keep_execution(&session, "closing it").await;
         let session = self.session_for_broadcast(session).await;
         let closing = self
             .store
@@ -203,6 +217,7 @@ impl Daemon {
                 self.terminals.forget_title(terminal);
             }
             self.queue_conversation_keep_for(&session.profile_id).await;
+            self.invalidate_garden_seed_parties("session close").await;
             if let Some(entry) = self.store.session_ledger_entry(id).await {
                 self.publish_fact_with(SESSION_CLOSED, id, &entry).await;
             }

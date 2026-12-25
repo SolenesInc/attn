@@ -319,7 +319,7 @@ impl Daemon {
         }))
     }
 
-    async fn open_seed_file(&self, profile: &str, seed: &str, filename: &str) -> Opened {
+    async fn open_seed_file(self: &Arc<Self>, profile: &str, seed: &str, filename: &str) -> Opened {
         let own = self.require_seed_in_profile(seed, profile, true).await;
         own.map_err(other)?;
         let name = seed_file_name(filename)?.to_owned();

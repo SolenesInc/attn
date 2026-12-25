@@ -461,7 +461,6 @@ impl Daemon {
         registry.by_id.get_mut(id).map(|open| self.held(open))
     }
 
-    #[expect(dead_code, reason = "the garden is not converted")]
     pub fn has_open_seed_block_doc(&self, profile_id: &str, seed_id: &str) -> bool {
         let key = (profile_id.to_owned(), format!("attn://seed/{seed_id}"));
         self.open_documents
@@ -712,7 +711,7 @@ impl Daemon {
             }
         }
         for seed_id in left_seeds {
-            self.close_seed_body_coalesce(&seed_id).await;
+            self.garden.inline_edits.close(&seed_id);
         }
     }
 
@@ -744,8 +743,8 @@ impl Daemon {
         }
         if !seed_id.is_empty() {
             let seed = self.read_seed(&seed_id).await.ok();
-            let seed = seed.filter(|seed| seed.profile_id == profile_id);
-            let seed = seed.ok_or_else(|| format!("seed {seed_id} not found"))?;
+            let seed = seed.filter(|(seed, _)| seed.profile_id == profile_id);
+            let (seed, _) = seed.ok_or_else(|| format!("seed {seed_id} not found"))?;
             return Ok(DocBacking::Seed {
                 profile_id: profile_id.to_owned(),
                 seed_id: seed.id,
@@ -833,7 +832,7 @@ impl Daemon {
             return;
         }
         if let DocBacking::Seed { seed_id, .. } = doc.backing() {
-            self.close_seed_body_coalesce(&seed_id).await;
+            self.garden.inline_edits.close(&seed_id);
         }
     }
 
@@ -1124,7 +1123,6 @@ impl Daemon {
 
     /// Brings the open body of a seed to what the garden committed: by the ops when they were made on what is open, else by
     /// reading it again. An empty hash says that nobody knows what they were made on.
-    #[expect(dead_code, reason = "the garden is not converted")]
     pub async fn sync_open_seed_block_doc(
         self: &Arc<Self>,
         profile_id: &str,

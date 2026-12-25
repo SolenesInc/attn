@@ -108,6 +108,16 @@ impl Terminals {
             .cloned()
     }
 
+    /// The sessions that one of these terminals shows.
+    pub fn showing_any(&self, live: &HashSet<String>) -> HashSet<String> {
+        let registry = self.mu.lock();
+        let bound = registry.by_id.iter();
+        let bound = bound.map(|(id, shown)| (id, &shown.binding.session_id));
+        let shows = bound.chain(registry.expected.iter());
+        let shows = shows.filter(|(id, _)| live.contains(*id));
+        shows.map(|(_, session)| session.clone()).collect()
+    }
+
     pub fn expect(&self, terminal: &str, session: &str) {
         let mut registry = self.mu.lock();
         if !registry.by_id.contains_key(terminal) {

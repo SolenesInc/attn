@@ -1,43 +1,85 @@
-mod awaited;
+mod app;
+mod authorization;
+mod bed_commands;
+mod beds;
+mod body;
+mod check_moves;
+mod checks;
+mod chief;
+mod commands;
+mod continuations;
+mod dispatches;
+mod edit_commands;
+mod error;
+mod evidence;
+mod executions;
+mod file_transfers;
+mod harvest_when;
+mod links;
+mod listing;
+pub mod log;
+mod notes;
+mod paging;
+mod parties;
+mod patch_ops;
+mod places;
+mod planting;
+mod push;
+mod read;
+mod resume;
+mod roles;
+mod scope;
+mod search;
+mod seed_files;
+mod seeds;
+mod serving;
+mod standing;
+mod strict;
+mod transitions;
 mod unconverted;
+mod wait_moves;
+mod waits;
+mod watching;
+mod who;
 
-pub use awaited::{GARDEN_SEEDS_CHANGED, NAMESPACE, SeedBodyEdit, seed_file_name};
-use serde_json::{Map, json};
+use std::sync::Arc;
 
-use crate::daemon::Features;
+use attn_rt::docstore::DocumentsMemo;
 
-const GARDEN_SEED_BELLS: &str = "garden-seed-bells";
+pub use continuations::NoAnswer;
+pub use error::Error;
+pub use notes::NewNote;
+pub use parties::ViewLiveness;
+pub use push::ClientGarden;
+pub use resume::{ReopenPlan, SeedResumed, WorktreeReturn};
+pub use roles::validate_pending_bells;
+pub use seed_files::seed_file_name;
+pub use serving::register;
+pub use wait_moves::CloseSelf;
 
-pub fn register(f: &mut Features) {
-    f.snapshot_also_without_profile(GARDEN_SEEDS_CHANGED, |_, profile| async move {
-        Ok(Map::from_iter([
-            ("closed_counts".into(), awaited::closed_counts()),
-            ("order".into(), json!(null)),
-            ("profile_id".into(), json!(profile)),
-            ("seeds".into(), json!([])),
-            ("total".into(), json!(0)),
-        ]))
-    });
-    f.first_screen(|_, _| async {
-        Ok(Map::from_iter([
-            ("garden_closed_counts".into(), awaited::closed_counts()),
-            ("seeds_total".into(), json!(0)),
-        ]))
-    });
-    // The consumer keeps its place in the log and refuses what it is handed, so nothing passes it by and the bus status
-    // shows it as stalled.
-    f.consumer(
-        GARDEN_SEED_BELLS,
-        ["garden.seed.*"],
-        |_, _, gap| async move {
-            gap.map_or(Ok(()), |gap| {
-                Err(format!(
-                    "garden seed event history is incomplete: consumer cursor={}, earliest={}, head={}, missed={}",
-                    gap.cursor, gap.earliest, gap.head, gap.missed
-                ))
-            })
-        },
-        |_, _, _| async { Err("the garden is not converted, so this daemon rings no seed bells".into()) },
-    );
-    f.left_out(&unconverted::UNCONVERTED);
+/// The namespace of the garden's documents, and what a caller is told to use instead.
+pub const NAMESPACE: (&str, &str) = (
+    attn_garden::garden::NAMESPACE,
+    "use attn seed commands to read or change work in your profile",
+);
+
+/// What the daemon keeps of its garden between commands.
+#[derive(Default)]
+pub struct Garden {
+    seeds: DocumentsMemo<Arc<seeds::GardenSeeds>>,
+    beds: DocumentsMemo<Arc<seeds::GardenBeds>>,
+    /// Locked over reads and commits of the store, as Go's gardenWatchMu is.
+    roles: tokio::sync::Mutex<i64>,
+    /// Locked over the check that a bed is new or unchanged and the write that follows, as Go's gardenBedsMu is.
+    bed_changes: tokio::sync::Mutex<()>,
+    /// Locked from the check that a plot does not use a check id to the write that uses it, as Go's checkIDsMu is.
+    check_ids: tokio::sync::Mutex<()>,
+    dispatches: DocumentsMemo<Arc<dispatches::Dispatches>>,
+    pub inline_edits: body::InlineEdits,
+    /// The seeds that wait on a pull request of no session, each reported once.
+    untracked_harvests: parking_lot::Mutex<std::collections::HashSet<String>>,
+    /// Held while the files of a seed move, and until the garden knows of it.
+    files: std::sync::Arc<tokio::sync::Mutex<()>>,
+    /// Whether the next send to the clients has to look for seeds that changed.
+    seeds_changed: std::sync::atomic::AtomicBool,
 }

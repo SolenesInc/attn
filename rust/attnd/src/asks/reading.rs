@@ -83,7 +83,7 @@ impl Daemon {
         let stranded = self.why_stranded(&stored, "").await;
         wire.stranded = stranded.map(|_| true);
         let profile = if let Some(seed) = stored.to.as_tender_of() {
-            let seed = self.read_seed(seed).await?;
+            let (seed, _) = self.read_seed(seed).await?;
             wire.seed_id = Some(seed.id);
             wire.seed_title = Some(seed.title);
             wire.seed_slug = some_text(&seed.step_slug);
@@ -124,7 +124,7 @@ impl Daemon {
             return asked.to.clone();
         }
         match self.read_seed(seed).await {
-            Ok(seed) if seed.tender.is_none() => {}
+            Ok((seed, _)) if seed.tender.is_none() => {}
             _ => return asked.to.clone(),
         }
         let asker = self.inbox_address_of(&asked.session_id).await;
@@ -159,7 +159,7 @@ impl Daemon {
             Ok(_) => {}
         }
         let seed = match self.read_seed(id).await {
-            Ok(seed) => seed,
+            Ok((seed, _)) => seed,
             Err(err) => return Some(format!("attn cannot read {id}: {err}")),
         };
         let wait = match self.open_wait_of(&seed).await {

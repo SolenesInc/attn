@@ -931,7 +931,7 @@ impl Daemon {
 
     /// The home's part before a worktree of the machine `target` goes: which seeds were worked on in it.
     pub async fn prepare_worktree_removal_here(
-        &self,
+        self: &Arc<Self>,
         target: &str,
         main_repo: &str,
         path: &str,
@@ -957,7 +957,7 @@ impl Daemon {
     ) {
         self.close_worktree_sessions(target, path).await;
         for seed in seeds {
-            if let Err(err) = self.append_attn_seed_note(seed, note).await {
+            if let Err(err) = self.note_removed_worktree(seed, note).await {
                 self.logf(&format!(
                     "worktree removal: noting {path} on seed {seed}: {err}"
                 ));

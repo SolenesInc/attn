@@ -19,7 +19,7 @@ use attn_protocol::SessionID;
 pub use awaited::NAMESPACE;
 pub use crew_documents::crew_handoff_time;
 pub use crew_paths::{validate_crew_handoffs_dir, validate_crew_letter_path};
-pub use members::undeclared;
+pub use members::{Roster, undeclared};
 use parking_lot::Mutex;
 
 use crate::daemon::{Daemon, Features};

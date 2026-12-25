@@ -71,7 +71,6 @@ pub fn seed_backing_canonical(body: &SeedBody) -> Result<String, String> {
     }
 }
 
-#[expect(dead_code, reason = "the garden is not converted")]
 pub fn seed_backing_hash(body: &SeedBody) -> String {
     seed_backing_canonical(body).map_or_else(
         |_| String::new(),
@@ -265,7 +264,8 @@ impl DocBacking {
                 if !self.seed_is_in_profile(d, seed_id, profile_id).await {
                     return Ok(None);
                 }
-                let body = d.read_seed_body_doc(seed_id).await?;
+                let body = d.read_seed_body_doc(seed_id).await;
+                let body = body.map_err(|err| err.to_string())?;
                 let canonical = seed_backing_canonical(&body)?;
                 Ok(Some(canonical.into_bytes()))
             }
@@ -274,7 +274,7 @@ impl DocBacking {
 
     async fn seed_is_in_profile(&self, d: &Arc<Daemon>, seed_id: &str, profile_id: &str) -> bool {
         let seed = d.read_seed(seed_id).await;
-        seed.is_ok_and(|seed| profile_id.is_empty() || seed.profile_id == profile_id)
+        seed.is_ok_and(|(seed, _)| profile_id.is_empty() || seed.profile_id == profile_id)
     }
 
     /// Writes over the text that has this hash, or over none for an empty one.
@@ -343,15 +343,20 @@ impl DocBacking {
                     return Err(format!("seed {seed_id} not found"));
                 }
                 let next = attndoc::parse_strict(text)?;
-                let commit =
-                    d.commit_seed_inline_doc_edit(seed_id, next, text, base_hash, author.clone());
+                let commit = d.commit_inline_body_edit(
+                    seed_id,
+                    next,
+                    text.into(),
+                    base_hash,
+                    author.as_ref(),
+                );
                 match commit.await {
                     Ok(()) => Ok(DocWrite::Written {
                         hash: notebook::hash(text.as_bytes()),
                         version: 0,
                     }),
-                    Err(garden::SeedBodyEdit::Conflict) => Ok(DocWrite::Conflict),
-                    Err(garden::SeedBodyEdit::Failed(err)) => Err(err),
+                    Err(garden::Error::BodyMoved(_)) => Ok(DocWrite::Conflict),
+                    Err(err) => Err(err.to_string()),
                 }
             }
         }

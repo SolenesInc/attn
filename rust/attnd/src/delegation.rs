@@ -1,3 +1,4 @@
+mod awaited;
 #[expect(dead_code, reason = "the starts that pick a machine are not converted")]
 pub mod delegation_routing;
 mod unconverted;

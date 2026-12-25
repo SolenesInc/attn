@@ -22,6 +22,7 @@ use futures_util::future::{BoxFuture, ready};
 use parking_lot::Mutex;
 
 use crate::daemon::Daemon;
+use crate::garden::ViewLiveness;
 
 const SHELL: &str = "shell";
 const NO_HARNESS: &str = "a shell runs no harness";
@@ -65,6 +66,16 @@ impl Monitors {
 
     pub fn each(&self) -> Vec<Arc<Monitor>> {
         self.known.lock().values().cloned().collect()
+    }
+
+    pub fn live_views(&self) -> HashMap<String, ViewLiveness> {
+        let known = self.known.lock().clone();
+        let views = known.into_iter().map(|(session, monitor)| {
+            let (view, live) = monitor.live_view(&session);
+            let state = view.state.state;
+            (session, ViewLiveness { live, state })
+        });
+        views.collect()
     }
 
     /// Why the session is in the state that the store has. Empty when its monitor has not said.

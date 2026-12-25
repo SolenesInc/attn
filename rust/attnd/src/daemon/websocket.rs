@@ -48,6 +48,7 @@ use tokio_util::sync::CancellationToken;
 use super::Daemon;
 use super::answers::serve_answers;
 use crate::desktops_files::DocumentTile;
+use crate::garden::ClientGarden;
 use crate::pausepoints;
 use attn_machine::daemonctl;
 use attn_terminals::ptybackend::Stream;
@@ -136,6 +137,7 @@ pub struct WsClient {
     pub arrangements: Mutex<Arrangements>,
     /// Cancelled once nothing more is read from the client.
     pub gone: CancellationToken,
+    pub garden: ClientGarden,
 }
 
 impl WsClient {
@@ -616,6 +618,7 @@ impl Daemon {
             terminal_order: KeyedOrder::default(),
             arrangements: Mutex::default(),
             gone: CancellationToken::new(),
+            garden: ClientGarden::default(),
         });
         self.hub.track(&client);
         self.logf("WebSocket connection accepted, awaiting client_hello");

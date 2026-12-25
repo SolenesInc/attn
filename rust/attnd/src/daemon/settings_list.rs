@@ -76,6 +76,7 @@ impl Daemon {
         let session = session.unwrap_or_default();
         let resolved = self.resolve_garden_profile(session, requested, "").await;
         resolved.map_err(|err| {
+            let err = PartError::from(err);
             if requested.trim().is_empty() {
                 return err;
             }

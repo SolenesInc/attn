@@ -67,6 +67,8 @@ impl Daemon {
         self.listeners.lock().extend([projecting, reacting, waking]);
         let started = async {
             self.features.register_consumers(self).await?;
+            let pending = crate::garden::validate_pending_bells(self).await;
+            pending.map_err(|err| err.to_string())?;
             self.bus.start().await.map_err(|err| err.to_string())
         };
         started

@@ -58,6 +58,19 @@ pub fn register(f: &mut Features) {
         d.project_snapshot(TERMINAL_BINDINGS_UPDATED).await;
         d.project_garden_seeds().await;
     });
+    rules.on(
+        [
+            SESSION_REGISTERED,
+            SESSION_REREGISTERED,
+            SESSION_UNREGISTERED,
+        ],
+        |d, event| async move {
+            for delegate in d.delegates_below(&event.subject).await {
+                d.broadcast_session("session_state_changed", &delegate)
+                    .await;
+            }
+        },
+    );
     rules.on([SESSION_PTY_EXITED], |d, event| async move {
         let Some(exit) = d.decode_fact::<Value>(&event) else {
             return;
@@ -101,6 +114,7 @@ impl Daemon {
     pub async fn session_for_broadcast(&self, session: Session) -> Session {
         let launch = self.store.session_launch(&session.id).await;
         let mut shown = [self.decorated_session(session, launch).await];
+        self.show_dispatches(&mut shown).await;
         self.show_pull_requests(&mut shown).await;
         let [shown] = shown;
         shown
@@ -113,6 +127,7 @@ impl Daemon {
             let launch = launches.remove(&session.id);
             shown.push(self.decorated_session(session, launch).await);
         }
+        self.show_dispatches(&mut shown).await;
         self.show_pull_requests(&mut shown).await;
         shown
     }

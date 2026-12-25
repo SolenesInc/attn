@@ -19,6 +19,13 @@ use super::session_close::SessionTeardown;
 use crate::crew::undeclared;
 use crate::daemon::Daemon;
 use crate::daemon::websocket::WsClient;
+use crate::garden::{NoAnswer, ReopenPlan, SeedResumed, WorktreeReturn};
+use crate::repositories::worktree_maintenance::ForegroundProtection;
+use attn_garden::garden::Execution;
+use attn_git::checkout::Admission;
+use attn_harness::sessionstate::STATE_RECOVERABLE;
+use attn_protocol::Session;
+use attn_rt::CancelCtx;
 
 impl Daemon {
     /// Who a harness says a caller is. No harness is converted.
@@ -230,6 +237,92 @@ impl Daemon {
         let live = self.store.live_profile(owner).await;
         live.map(|profile| profile.id)
             .map_err(|err| err.to_string())
+    }
+
+    /// Keeps a session from closing itself while it tends seeds. None can close itself yet.
+    pub async fn refuse_growing_seeds_self_close(
+        &self,
+        _session: &Session,
+        _starting_to_wait: &str,
+    ) -> Result<(), HandlerError> {
+        Ok(())
+    }
+
+    /// Go's admitSessionDirectory. An empty folder is the session's own.
+    pub async fn admit_session_directory(
+        &self,
+        _ctx: &CancelCtx,
+        _session: &str,
+        _folder: &str,
+    ) -> Result<Admission, HandlerError> {
+        Err("sessions cannot be reopened yet".into())
+    }
+
+    /// Go's reopenSessionRuntime. Only agents reopen, and none runs here yet.
+    pub async fn reopen_session_runtime(
+        &self,
+        _protection: &ForegroundProtection,
+        _plan: ReopenPlan,
+    ) -> Result<SeedResumed, HandlerError> {
+        Err("sessions cannot be reopened yet".into())
+    }
+
+    /// Go's sessionHasLiveWorker, for a session of this machine.
+    pub async fn session_has_live_worker(&self, id: &str) -> bool {
+        let Some(session) = self.store.session(id).await else {
+            return false;
+        };
+        let stopping = self.sessions.lifecycles().tearing_down_set().contains(id);
+        if stopping
+            || self.sessions.lifecycles().launching_set().contains(id)
+            || session.state == STATE_RECOVERABLE
+        {
+            return false;
+        }
+        let live = self.backend.terminal_ids().into_iter().collect();
+        self.terminals.showing_any(&live).contains(id)
+    }
+
+    /// Go's mayActOnSession, for closing it.
+    pub async fn may_act_on_session(&self, caller: &str, target: &Session) -> bool {
+        if caller.is_empty() || target.id == *caller {
+            return true;
+        }
+        let profile = &target.profile_id;
+        let known = self.store.session(caller).await;
+        known.is_some_and(|known| known.profile_id == *profile)
+            && (self.chief_of_profile(profile).await.as_deref() == Some(caller)
+                || self.in_delegation_chain(caller, profile, &target.id).await)
+    }
+
+    /// Why the missing worktree of an execution cannot be put back, or None when it can.
+    pub async fn worktree_return_refusal(
+        &self,
+        _execution: &Execution,
+        _conversation: &str,
+    ) -> std::result::Result<Option<String>, NoAnswer> {
+        Err(NoAnswer {
+            text: "worktrees cannot be put back yet".into(),
+            answered: true,
+        })
+    }
+
+    /// Puts a worktree back, and answers with the folder to start in.
+    pub async fn return_to_worktree(
+        &self,
+        _ctx: &CancelCtx,
+        _back: WorktreeReturn,
+    ) -> Result<String, HandlerError> {
+        Err("worktrees cannot be put back yet".into())
+    }
+
+    /// Why the outpost that a session runs on cannot be reached, or None when it can or the session runs here.
+    pub async fn unreachable_session_reason(&self, session: &str) -> Option<String> {
+        let host = self.session_machine(session).await?;
+        if host == self.store.machine_id() || self.outpost_is_connected(&host).await {
+            return None;
+        }
+        Some(self.outpost_unreachable_reason(&host).await)
     }
 }
 

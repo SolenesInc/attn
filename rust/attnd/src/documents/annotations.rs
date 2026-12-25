@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use attn_foundation::who::Actor;
 use attn_protocol::{
     Command as _, MarkdownAnnotation, MarkdownAnnotationsGetMessage,
     MarkdownAnnotationsGetResultMessage, MarkdownAnnotationsSaveMessage,
@@ -19,6 +20,7 @@ use super::annotation_payload::{
 };
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
+use crate::garden::NewNote;
 
 const DELIVERED: &str = "delivered";
 const NOTED: &str = "noted";
@@ -390,7 +392,7 @@ impl Daemon {
                 if !source.path.is_empty() || !source.host.is_empty() {
                     return Err("path and host are not valid for seed source".to_owned());
                 }
-                let seed = self
+                let (seed, _) = self
                     .read_seed(&source.seed_id)
                     .await
                     .map_err(|err| err.to_string())?;
@@ -691,7 +693,11 @@ impl Daemon {
             format_markdown_annotation_payload(source, &machine, &annotations, &orphaned)
         };
         let status = if target_session.is_empty() {
-            let note = self.append_seed_note(&target_seed, &payload, &from.client);
+            let asked = NewNote {
+                body: &payload,
+                ..NewNote::default()
+            };
+            let note = self.append_seed_note(&target_seed, Some(Actor::USER), asked);
             note.await.map_err(|err| {
                 self.logf(&format!(
                     "{CMD}: {} -> seed {target_seed}: note failed: {err}",

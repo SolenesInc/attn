@@ -221,7 +221,10 @@ impl Daemon {
         params: &str,
     ) -> Result<(), StoreError> {
         match kind {
-            TILE_KIND_SEED => self.require_seed_in_profile(params, profile, false).await,
+            TILE_KIND_SEED => {
+                let belongs = self.require_seed_in_profile(params, profile, false).await;
+                belongs.map_err(|err| StoreError::new(err.to_string()))
+            }
             _ => Ok(()),
         }
     }

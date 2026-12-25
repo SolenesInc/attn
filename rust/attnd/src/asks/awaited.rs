@@ -4,7 +4,10 @@ use std::path::PathBuf;
 use attn_asks::ask;
 use attn_documents::notebook;
 use attn_foundation::command::HandlerError;
+use attn_foundation::who::Actor;
+use attn_garden::garden::Seed;
 use attn_garden::profiles::Code;
+use attn_protocol::{SeedClosedAsk, SeedOpenAsk};
 use attn_rt::files;
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::PathError;
@@ -48,4 +51,44 @@ impl Daemon {
             Err(err) => Err(PathError::new("stat", &copy.to_string_lossy(), err).into()),
         }
     }
+
+    /// No ask can be opened on this daemon yet, so none holds a wait.
+    pub async fn refuse_closing_wait_with_held_asks(
+        &self,
+        _session: &str,
+        _seed: &str,
+    ) -> Result<(), HandlerError> {
+        Ok(())
+    }
+
+    /// No ask can be opened on this daemon yet, so none holds a seed.
+    pub async fn refuse_release_with_open_asks(
+        &self,
+        _seed: &str,
+        _then: &str,
+    ) -> Result<(), HandlerError> {
+        Ok(())
+    }
+
+    /// Closes the asks about a seed that closes. None can be open yet.
+    pub async fn close_seed_asks(&self, _seed: &Seed, _by: Option<&Actor>) -> Vec<SeedClosedAsk> {
+        Vec::new()
+    }
+
+    /// The open asks about a seed. None can be open yet.
+    pub async fn seed_open_asks(&self, _seed: &str) -> Vec<SeedOpenAsk> {
+        Vec::new()
+    }
 }
+
+/// Stands behind the refusal to let go of a seed that an open ask is about.
+#[derive(Debug)]
+pub struct OpenAsksError;
+
+impl std::fmt::Display for OpenAsksError {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        to.write_str("the seed has open asks")
+    }
+}
+
+impl std::error::Error for OpenAsksError {}

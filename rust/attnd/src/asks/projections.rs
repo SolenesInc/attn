@@ -13,12 +13,11 @@ use serde_json::{Map, json};
 use super::reading::ShownAsk;
 use crate::daemon::facts::{
     ASK_AMENDED, ASK_CLOSED, ASK_COMMAND_ENDED, ASK_OPENED, QUICK_CAPTURE_READ, SESSION_CLOSED,
-    SESSION_REGISTERED, SESSION_UNREGISTERED,
+    SESSION_REGISTERED, SESSION_REREGISTERED, SESSION_UNREGISTERED,
 };
 use crate::daemon::{Daemon, Features};
 
 pub const ASKS_UPDATED: &str = "asks_updated";
-const SESSION_REREGISTERED: &str = "session.reregistered";
 const SEED_WAIT_VIEW_CHANGED: &str = "seed.wait_view.changed";
 const SETTING_CHANGED: &str = "setting.changed";
 

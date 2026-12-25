@@ -1,9 +1,11 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use attn_foundation::protocol::*;
 use attn_foundation::{crashpoint, setting};
+use attn_garden::garden::COLLECTION_SEEDS;
 use attn_garden::inbox::{self, Item};
 use attn_git::github::{Client, PullRequestSnapshot, ci_status_from_mergeable_state};
 use attn_git::prreadiness::*;
@@ -13,6 +15,7 @@ use attn_machine::jobs::{self, EnqueueOptions, Failure, HandlerConfig, Job};
 use attn_protocol::SessionID;
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
+use attn_rt::docstore::DocError;
 use attn_rt::golang::{duration_string, quote, rfc3339_local, rfc3339_nano};
 use attn_store::{
     Kind, PullRequestWatch, PullRequestWatchReconcile, SessionPullRequestRecord,
@@ -411,7 +414,7 @@ impl Limits {
 
 impl Daemon {
     async fn run_pull_request_refresh(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         forced: &str,
     ) -> Result<String, Failure> {
@@ -426,7 +429,7 @@ impl Daemon {
     /// Asks GitHub about each pull request of a session that is due, or that is the forced one. The answer is how many
     /// were read and how many of them changed.
     pub async fn refresh_session_pull_requests(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         now: SystemTime,
         forced: &str,
@@ -617,7 +620,10 @@ impl Daemon {
     async fn refreshable_pull_requests(
         &self,
     ) -> Result<Vec<SessionPullRequestRecord>, Option<String>> {
-        let seeds = self.seeds_collection().await?;
+        let seeds = match self.garden_collection(COLLECTION_SEEDS).await {
+            Err(DocError::Undeclared { .. }) => return Err(None),
+            seeds => seeds.map_err(|err| Some(err.to_string()))?,
+        };
         let field = "harvest_when_pull_request";
         let found = self
             .store
@@ -694,6 +700,7 @@ impl Daemon {
     async fn sessions_of_watch(&self, watch: &PullRequestWatch) -> Vec<String> {
         let mut sessions = vec![watch.session_id.to_string()];
         let holder = self.inbox_holder(&watch.to).await;
+        let holder = holder.map(|holder| holder.id.to_string());
         sessions.extend(holder.filter(|holder| *holder != sessions[0]));
         sessions
     }
@@ -848,7 +855,7 @@ impl Daemon {
         match watch.to.as_tender_of() {
             Some(seed) => {
                 let seed = self.read_seed(seed).await;
-                seed.map(|seed| seed.profile_id)
+                seed.map(|(seed, _)| seed.profile_id)
                     .map_err(|err| err.to_string())
             }
             None => {

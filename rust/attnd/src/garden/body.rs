@@ -1,0 +1,560 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use attn_documents::attndoc::{Doc, ParseOutcome, parse_tolerant, plan_doc_diff};
+use attn_documents::livedoc::{Author, AuthorKind};
+use attn_foundation::who::Actor;
+use attn_garden::garden::events::{BODY_EDITED, CausePayload};
+use attn_garden::garden::{
+    BodyVersion, COLLECTION_BODY_VERSIONS, COLLECTION_SEED_BODIES, COLLECTION_SEEDS, NAMESPACE,
+    Seed, SeedBody, decode_seed_body, decode_seed_body_doc, decode_seed_body_raw, encode_seed_body,
+    encode_seed_body_canonical, encode_seed_body_doc, join_seed_text, same_seed_body,
+    validate_body, validate_body_edit, validate_body_edit_doc,
+};
+use attn_protocol::go_values::{REFUSAL_CONFLICT, REFUSAL_NOT_FOUND, REFUSAL_WRONG_STATE};
+use attn_protocol::{SeedEditResult, SeedRollbackResult, SessionID};
+use attn_rt::docstore::{DocError, EXPECT_ABSENT, Filter, Query, Sort, TextMatch, Write};
+use attn_rt::pausepoint;
+use attn_store::InlineSeedBody;
+use parking_lot::Mutex;
+
+use super::error::{Error, Result, refuse};
+use super::log::{SeedChange, SeedEvent, actor_text, put};
+use super::read::GardenRead;
+use super::seeds::Stamp;
+use crate::daemon::Daemon;
+use crate::documents::{seed_backing_doc, seed_backing_hash};
+use crate::pausepoints;
+
+const EDIT_ATTEMPTS: usize = 3;
+
+// Go's window for coalescing inline edits into one version (s-vyq4pd D3).
+const INLINE_IDLE_WINDOW: Duration = Duration::from_secs(60);
+
+/// By seed, the version that the edits made in the open document go into, and when the last one was.
+#[derive(Default)]
+pub struct InlineEdits(Mutex<HashMap<String, (i64, SystemTime)>>);
+
+impl InlineEdits {
+    /// The version that an edit made now still belongs to.
+    fn version(&self, seed: &str, now: SystemTime) -> Option<i64> {
+        let (version, last) = *self.0.lock().get(seed)?;
+        let idle = now.duration_since(last).unwrap_or_default();
+        (idle <= INLINE_IDLE_WINDOW).then_some(version)
+    }
+
+    fn record(&self, seed: &str, version: i64, at: SystemTime) {
+        self.0.lock().insert(seed.into(), (version, at));
+    }
+
+    pub fn close(&self, seed: &str) {
+        self.0.lock().remove(seed);
+    }
+}
+
+/// A body that replaces the one whose hash is `base_sha256`.
+#[derive(Debug, Clone, Default)]
+pub struct BodyEdit {
+    pub seed_id: String,
+    pub body: String,
+    pub doc: Option<Doc>,
+    pub base_sha256: String,
+    pub source_session: SessionID,
+    pub note: String,
+}
+
+/// A stored body with the row that it was read from.
+struct StoredBody {
+    body: SeedBody,
+    rev: i64,
+}
+
+/// One step of a body's history, ready to be written.
+struct BodyWrite<'a> {
+    seed: &'a Seed,
+    stamp: Stamp,
+    current: &'a StoredBody,
+    latest: BodyVersion,
+    encoded: &'a str,
+    next: &'a SeedBody,
+    author: Option<&'a Actor>,
+    cause: SessionID,
+    /// What the log says after the sizes.
+    said: &'a str,
+}
+
+fn version_of(seed: &str, version: i64, body: &SeedBody) -> BodyVersion {
+    BodyVersion {
+        seed: seed.into(),
+        version,
+        body: body.text.clone(),
+        doc: body.doc.as_ref().map(|doc| doc.json.clone()),
+    }
+}
+
+fn put_version(version: &BodyVersion, expected: i64) -> Result<Write> {
+    let (id, body) = (version.id(), version.encode()?);
+    Ok(put(COLLECTION_BODY_VERSIONS, &id, body, Some(expected)))
+}
+
+fn changed_under<T>(id: &str) -> Result<T> {
+    Err(Error::BodyMoved(format!(
+        "{id}'s body changed before it could be saved"
+    )))
+}
+
+fn changed_every_time<T>(id: &str) -> Result<T> {
+    Err(Error::BodyMoved(format!(
+        "{id} changed during all {EDIT_ATTEMPTS} attempts to edit it"
+    )))
+}
+
+impl Daemon {
+    pub async fn seed_wire(self: &Arc<Self>, seed: &Seed, stamp: Stamp) -> attn_protocol::Seed {
+        let read = self.read_garden_around(seed).await;
+        self.seed_with_body(&read, seed, stamp).await
+    }
+
+    pub async fn seed_with_body(
+        self: &Arc<Self>,
+        read: &GardenRead,
+        seed: &Seed,
+        stamp: Stamp,
+    ) -> attn_protocol::Seed {
+        let mut wire = [self.seed_without_body(read, seed, stamp).await];
+        self.add_bodies(&mut wire).await;
+        let [wire] = wire;
+        wire
+    }
+
+    pub async fn seeds_with_bodies(
+        self: &Arc<Self>,
+        read: &GardenRead,
+        seeds: &[std::sync::Arc<Seed>],
+    ) -> Vec<attn_protocol::Seed> {
+        let mut wire = self.seeds_without_bodies(read, seeds).await;
+        self.add_bodies(&mut wire).await;
+        wire
+    }
+
+    /// Fills in the bodies. A seed whose body cannot be read keeps an empty one.
+    pub async fn add_bodies(&self, seeds: &mut [attn_protocol::Seed]) {
+        let of = match self.garden_collection(COLLECTION_SEED_BODIES).await {
+            Ok(of) => of,
+            Err(err) => return self.logf(&format!("garden: reading seed bodies: {err}")),
+        };
+        let ids: Vec<String> = seeds.iter().map(|seed| seed.id.clone()).collect();
+        let count = ids.len();
+        let docs = match self.documents.by_id(&of, ids).await {
+            Ok(docs) => docs,
+            Err(err) => {
+                return self.logf(&format!("garden: reading {count} seed bodies: {err}"));
+            }
+        };
+        for seed in seeds {
+            let Some(doc) = docs.get(&seed.id) else {
+                continue;
+            };
+            match decode_seed_body_raw(doc.body.as_bytes()) {
+                Ok((body, raw)) => (seed.body, seed.body_doc_json) = (body, raw),
+                Err(err) => self.logf(&format!(
+                    "garden: seed {} has an unreadable body document: {err}",
+                    seed.id
+                )),
+            }
+        }
+    }
+
+    pub async fn read_seed_body(&self, id: &str) -> Result<String> {
+        let of = self.garden_collection(COLLECTION_SEED_BODIES).await?;
+        match self.documents.get(&of, id).await? {
+            Some(doc) => Ok(decode_seed_body(doc.body.as_bytes())?),
+            None => Ok(String::new()),
+        }
+    }
+
+    pub async fn read_seed_body_doc(&self, id: &str) -> Result<SeedBody> {
+        Ok(self.stored_body(id).await?.body)
+    }
+
+    async fn stored_body(&self, id: &str) -> Result<StoredBody> {
+        let of = self.garden_collection(COLLECTION_SEED_BODIES).await?;
+        Ok(match self.documents.get(&of, id).await? {
+            Some(doc) => StoredBody {
+                body: decode_seed_body_doc(doc.body.as_bytes())?,
+                rev: doc.rev,
+            },
+            None => StoredBody {
+                body: SeedBody::default(),
+                rev: EXPECT_ABSENT,
+            },
+        })
+    }
+
+    pub async fn match_seed_text(&self, words: &[String]) -> Result<Vec<TextMatch>> {
+        let matching = |collection| {
+            let words = words.to_vec();
+            self.documents
+                .match_text(NAMESPACE, collection, words, None)
+        };
+        let titles = matching(COLLECTION_SEEDS).await?;
+        let bodies = matching(COLLECTION_SEED_BODIES).await?;
+        Ok(join_seed_text(titles, bodies, words.len()))
+    }
+
+    /// The newest saved version, which is version 0 when a body was never edited.
+    pub async fn latest_body_version(&self, id: &str) -> Result<BodyVersion> {
+        let query = Query {
+            namespace: NAMESPACE.into(),
+            collection: COLLECTION_BODY_VERSIONS.into(),
+            filters: vec![Filter {
+                field: "seed".into(),
+                op: "eq".into(),
+                value: id.into(),
+            }],
+            sort: Some(Sort {
+                field: "version".into(),
+                desc: true,
+            }),
+            limit: 1,
+            after: String::new(),
+        };
+        let read = self.documents.query(query).await?;
+        match read.documents.first() {
+            Some(doc) => Ok(BodyVersion::decode(doc.body.as_bytes())?),
+            None => Ok(BodyVersion::default()),
+        }
+    }
+
+    pub async fn rollback_seed_body(
+        self: &Arc<Self>,
+        id: &str,
+        asked: Option<i64>,
+        source_session: &str,
+        by: Option<&Actor>,
+    ) -> Result<SeedRollbackResult> {
+        let (seed, _) = self.read_seed(id).await?;
+        let latest = self.latest_body_version(&seed.id).await?;
+        if latest.version == 0 {
+            let text = format!("{} has no body edits to roll back", seed.id);
+            return refuse(REFUSAL_WRONG_STATE, text);
+        }
+        let current = self.read_seed_body_doc(&seed.id).await?;
+        let previous = match same_seed_body(&current, &latest) {
+            true => latest.version - 1,
+            false => latest.version,
+        };
+        let version = asked.unwrap_or(previous);
+        let of = self.garden_collection(COLLECTION_BODY_VERSIONS).await?;
+        let wanted = BodyVersion {
+            seed: seed.id.clone(),
+            version,
+            ..BodyVersion::default()
+        };
+        let Some(doc) = self.documents.get(&of, &wanted.id()).await? else {
+            return refuse(
+                REFUSAL_NOT_FOUND,
+                format!(
+                    "{} has no body v{version}; available versions: v1 through v{}",
+                    seed.id, latest.version
+                ),
+            );
+        };
+        let target = BodyVersion::decode(doc.body.as_bytes())?;
+        pausepoint::at(pausepoints::SEED_ROLLBACK_READ).await;
+        let restored = match target.doc.as_deref().map(parse_tolerant) {
+            Some(ParseOutcome::Parsed { doc, .. }) => Some(doc),
+            _ => None,
+        };
+        let note = format!("rollback to v{version}");
+        let edit = BodyEdit {
+            seed_id: seed.id.clone(),
+            body: target.body.clone(),
+            doc: restored.clone(),
+            base_sha256: current.sha256(),
+            source_session: source_session.into(),
+            note: note.clone(),
+        };
+        let edited = match self.apply_body_edit(&edit, by).await {
+            Err(err @ Error::BodyMoved(_)) => {
+                let again = asked.map(|asked| format!(" {asked}")).unwrap_or_default();
+                return refuse(
+                    REFUSAL_CONFLICT,
+                    format!("{err}; run {{attn seed rollback {}{again}}} again", seed.id),
+                );
+            }
+            edited => edited?,
+        };
+        let restored = restored.unwrap_or_else(|| {
+            seed_backing_doc(&SeedBody {
+                text: target.body,
+                doc: None,
+            })
+        });
+        let ops = plan_doc_diff(&seed_backing_doc(&current), &restored);
+        let made_on = seed_backing_hash(&current);
+        let by = Author {
+            kind: AuthorKind::User,
+            ..Author::default()
+        };
+        self.sync_open_seed_block_doc(
+            &seed.profile_id,
+            &seed.id,
+            &made_on,
+            ops,
+            restored,
+            (by, note),
+        )
+        .await;
+        Ok(SeedRollbackResult {
+            body_version: edited.body_version,
+            dry_run: None,
+            new_bytes: edited.new_bytes,
+            ops_applied: None,
+            preview: None,
+            previous_bytes: edited.previous_bytes,
+            restored_version: version,
+            seed: edited.seed,
+            stamp: edited.stamp,
+        })
+    }
+
+    pub async fn apply_body_edit(
+        self: &Arc<Self>,
+        edit: &BodyEdit,
+        by: Option<&Actor>,
+    ) -> Result<SeedEditResult> {
+        match &edit.doc {
+            Some(doc) => validate_body_edit_doc(doc)?,
+            None => validate_body_edit(&edit.body)?,
+        }
+        let _protection = self.protect_seed_worktrees().await;
+        self.commit_body_edit(edit, by).await
+    }
+
+    async fn commit_body_edit(
+        self: &Arc<Self>,
+        edit: &BodyEdit,
+        by: Option<&Actor>,
+    ) -> Result<SeedEditResult> {
+        let (encoded, next) = match &edit.doc {
+            Some(doc) => encode_seed_body_doc(doc)?,
+            None => {
+                let body = SeedBody {
+                    text: edit.body.clone(),
+                    doc: None,
+                };
+                (encode_seed_body(&edit.body)?, body)
+            }
+        };
+        let note: Vec<&str> = edit.note.split_whitespace().collect();
+        for _ in 0..EDIT_ATTEMPTS {
+            let (seed, stamp) = self.read_seed(&edit.seed_id).await?;
+            let current = self.stored_body(&seed.id).await?;
+            if edit.base_sha256 != current.body.sha256() {
+                return changed_under(&seed.id);
+            }
+            let write = BodyWrite {
+                latest: self.latest_body_version(&seed.id).await?,
+                seed: &seed,
+                stamp,
+                current: &current,
+                encoded: &encoded,
+                next: &next,
+                author: by,
+                cause: edit.source_session.trim().into(),
+                said: &note.join(" "),
+            };
+            let Some((version, stamp)) = self.write_body(write, self.clock.wall()).await? else {
+                continue;
+            };
+            self.garden.inline_edits.close(&seed.id);
+            self.announce_garden_commit().await;
+            return Ok(SeedEditResult {
+                body_version: version,
+                dry_run: None,
+                new_bytes: next.text.len() as i64,
+                ops_applied: None,
+                preview: None,
+                previous_bytes: current.body.text.len() as i64,
+                seed: self.seed_wire(&seed, stamp).await,
+                stamp: Some(next.sha256()),
+            });
+        }
+        changed_every_time(&edit.seed_id)
+    }
+
+    /// Writes a body with its version and its log entry. None when something it was read from changed.
+    async fn write_body(
+        &self,
+        write: BodyWrite<'_>,
+        now: SystemTime,
+    ) -> Result<Option<(i64, Stamp)>> {
+        let (id, before) = (&write.seed.id, &write.current.body);
+        let mut latest = write.latest;
+        let unsaved = !before.text.is_empty() || before.doc.is_some();
+        let mut versions = Vec::with_capacity(2);
+        if latest.version == 0 || (unsaved && !same_seed_body(before, &latest)) {
+            latest = version_of(id, latest.version + 1, before);
+            versions.push(put_version(&latest, EXPECT_ABSENT)?);
+        }
+        let version = version_of(id, latest.version + 1, write.next);
+        versions.push(put_version(&version, EXPECT_ABSENT)?);
+        let mut detail = format!(
+            "body v{}: {} → {} bytes",
+            version.version,
+            before.text.len(),
+            write.next.text.len()
+        );
+        if !write.said.is_empty() {
+            detail = format!("{detail} — {}", write.said);
+        }
+        let payload = CausePayload {
+            caused_by_session_id: write.cause.clone(),
+            caused_by: actor_text(write.author),
+        };
+        let change = SeedChange {
+            author: write.author.cloned(),
+            cause: write.cause,
+            events: vec![SeedEvent {
+                occurrence: BODY_EDITED.occur(id, &payload)?,
+                detail,
+            }],
+            ..SeedChange::default()
+        };
+        let log = change.log()?;
+        let seed = write.seed.encode()?;
+        let mut writes = vec![put(COLLECTION_SEEDS, id, seed, Some(write.stamp.rev))];
+        writes.extend(log.writes);
+        let (body, rev) = (write.encoded.to_string(), write.current.rev);
+        writes.push(put(COLLECTION_SEED_BODIES, id, body, Some(rev)));
+        writes.extend(versions);
+        let commit = self
+            .documents
+            .commit_all_with(writes, log.events, now, |_| Ok(false));
+        let written = match commit.await {
+            Err(DocError::Conflict(_)) => return Ok(None),
+            written => written?.0,
+        };
+        let stamp = Stamp {
+            rev: written[0].rev,
+            updated_at: now,
+            ..write.stamp
+        };
+        Ok(Some((version.version, stamp)))
+    }
+
+    /// Saves what somebody typed in the seed's open document. Edits close together share one version.
+    pub async fn commit_inline_body_edit(
+        &self,
+        id: &str,
+        doc: Doc,
+        canonical: String,
+        expected_backing: &str,
+        by: Option<&Actor>,
+    ) -> Result<()> {
+        let (encoded, next) = encode_seed_body_canonical(doc, canonical)?;
+        validate_body(&next.text)?;
+        for _ in 0..EDIT_ATTEMPTS {
+            let (seed, stamp) = self.read_seed(id).await?;
+            let current = self.stored_body(&seed.id).await?;
+            if !expected_backing.is_empty() && seed_backing_hash(&current.body) != expected_backing
+            {
+                return changed_under(&seed.id);
+            }
+            let latest = self.latest_body_version(&seed.id).await?;
+            let now = self.clock.wall();
+            let edits = &self.garden.inline_edits;
+            let open = edits.version(&seed.id, now);
+            if open.is_some_and(|open| open == latest.version && open > 0) {
+                let version = version_of(&seed.id, latest.version, &next);
+                let of = self.garden_collection(COLLECTION_BODY_VERSIONS).await?;
+                if let Some(saved) = self.documents.get(&of, &version.id()).await? {
+                    let body = Some(current.rev);
+                    let writes = vec![
+                        put(COLLECTION_SEED_BODIES, &seed.id, encoded.clone(), body),
+                        put_version(&version, saved.rev)?,
+                    ];
+                    match self.documents.commit_all(writes, now).await {
+                        Err(DocError::Conflict(_)) => continue,
+                        written => written?,
+                    };
+                    edits.record(&seed.id, latest.version, now);
+                    self.announce_committed().await;
+                    return Ok(());
+                }
+            }
+            let write = BodyWrite {
+                seed: &seed,
+                stamp,
+                current: &current,
+                latest,
+                encoded: &encoded,
+                next: &next,
+                author: by,
+                cause: SessionID::default(),
+                said: "inline edit",
+            };
+            if let Some((version, _)) = self.write_body(write, now).await? {
+                edits.record(&seed.id, version, now);
+                self.announce_garden_commit().await;
+                return Ok(());
+            }
+        }
+        changed_every_time(id)
+    }
+
+    /// Moves the bodies that an older attn wrote into seeds to where they are now kept.
+    pub async fn adopt_inline_seed_bodies(self: &Arc<Self>) -> Result<()> {
+        pausepoint::at(pausepoints::SEED_BODIES_ADOPTING).await;
+        let of = self.garden_collection(COLLECTION_SEEDS).await?;
+        let inline = self.store.read_inline_seed_bodies(&of).await?;
+        for found in &inline {
+            self.adopt_inline_seed_body(found).await.map_err(|err| {
+                format!(
+                    "seed {} holds a body written by an older attn build that could not be moved: {err}",
+                    found.id
+                )
+            })?;
+        }
+        if !inline.is_empty() {
+            self.logf(&format!(
+                "garden: adopted {} seed bodies written by an older attn build",
+                inline.len()
+            ));
+        }
+        Ok(())
+    }
+
+    async fn adopt_inline_seed_body(self: &Arc<Self>, inline: &InlineSeedBody) -> Result<()> {
+        let current = self.read_seed_body_doc(&inline.id).await?;
+        let latest = self.latest_body_version(&inline.id).await?;
+        let differs = inline.body != current.text;
+        if differs && (!current.text.is_empty() || latest.version > 0) {
+            let edit = BodyEdit {
+                seed_id: inline.id.clone(),
+                body: inline.body.clone(),
+                base_sha256: current.sha256(),
+                note: "written by an older attn build, which could not see the previous text; that text stays in the previous body version".into(),
+                ..BodyEdit::default()
+            };
+            self.commit_body_edit(&edit, Some(&Actor::ATTN)).await?;
+            return Ok(());
+        }
+        let (seed, stamp) = self.read_seed(&inline.id).await?;
+        let mut writes = vec![put(
+            COLLECTION_SEEDS,
+            &seed.id,
+            seed.encode()?,
+            Some(stamp.rev),
+        )];
+        if differs {
+            let body = encode_seed_body(&inline.body)?;
+            writes.push(put(COLLECTION_SEED_BODIES, &seed.id, body, None));
+        }
+        self.documents.commit_all(writes, self.clock.wall()).await?;
+        self.announce_committed().await;
+        Ok(())
+    }
+}

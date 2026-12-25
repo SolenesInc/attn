@@ -77,7 +77,12 @@ pub fn query_escape(text: &str) -> String {
 
 /// Go's url.PathEscape: a text as one part of a path.
 pub fn path_escape(text: &str) -> String {
-    escape(text.as_bytes(), Part::Segment)
+    path_escape_bytes(text.as_bytes())
+}
+
+/// `path_escape` of a name that may be no text, as one on the disk.
+pub fn path_escape_bytes(name: &[u8]) -> String {
+    escape(name, Part::Segment)
 }
 
 fn hex(byte: u8) -> Option<u8> {

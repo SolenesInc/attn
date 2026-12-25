@@ -1,9 +1,14 @@
 use std::sync::Arc;
 
-use attn_protocol::{Command, Session};
-use attn_rt::CancelCtx;
+use attn_harness::harness::{Availability, ConversationRef};
+use attn_protocol::{
+    AgentCloseResult, Command, ConversationReadinessResult, Session, SessionLedgerEntry,
+};
+use attn_rt::{BoxFuture, CancelCtx};
 use serde::Serialize;
 use serde_json::Value;
+
+use crate::garden::{CloseSelf, NoAnswer};
 
 use crate::daemon::Daemon;
 use crate::sessions::NotOneSession;
@@ -41,5 +46,44 @@ impl Daemon {
         if let Err(err) = told {
             self.logf(&format!("home report {}: {err}", M::CMD));
         }
+    }
+
+    /// Whether the agent of a session can compact. No agent runs here yet.
+    pub async fn can_compact(&self, _session: &str) -> bool {
+        false
+    }
+
+    /// Closes the session that asks for it. The future ends its process, once the caller has its answer.
+    pub async fn begin_agent_close(
+        &self,
+        _close: CloseSelf,
+    ) -> std::result::Result<(AgentCloseResult, Option<BoxFuture<()>>), String> {
+        Err("sessions cannot be closed yet".into())
+    }
+
+    /// Go's resumableInItsSession.
+    pub async fn resumable_in_its_session(&self, _of: ConversationRef) -> Availability {
+        Availability {
+            reason: "conversations cannot be checked yet".into(),
+            check_failed: true,
+            ..Availability::default()
+        }
+    }
+
+    /// Asks an outpost whether a conversation of a session is still in its harness's storage.
+    pub async fn placed_conversation_readiness(
+        &self,
+        host: &str,
+        _conversation: &ConversationRef,
+        _entry: &SessionLedgerEntry,
+    ) -> std::result::Result<ConversationReadinessResult, NoAnswer> {
+        Err(unreachable_now(host))
+    }
+}
+
+fn unreachable_now(host: &str) -> NoAnswer {
+    NoAnswer {
+        text: format!("{host} is unreachable; this needs it now"),
+        answered: false,
     }
 }

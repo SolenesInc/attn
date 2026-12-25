@@ -1,9 +1,11 @@
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_foundation::setting;
-use attn_foundation::who::{Address, MemberKey};
+use attn_foundation::who::{Address, MemberKey, Party};
+use attn_garden::inbox::{Item, Receipt};
 use attn_harness::chatlog::Log;
 use attn_protocol::Session;
 use attn_rt::golang::text::equal_fold;
@@ -24,22 +26,28 @@ pub struct Recipient {
 }
 
 impl Daemon {
-    /// The mailboxes that a session reads. No session is a crew member yet, so it is only its own.
-    pub async fn inbox_role_addresses(&self, session: &str) -> Vec<Address> {
-        vec![Address::session(session)]
+    /// Go's deliverSavedInbox, for an item that was saved after `before_save`.
+    pub async fn deliver_saved_inbox(
+        &self,
+        to: &Address,
+        item: &str,
+        _before_save: SystemTime,
+    ) -> Receipt {
+        self.kick_inbox(to);
+        Receipt {
+            item_id: item.into(),
+            outstanding: true,
+            detail: "queued: attn cannot ring yet".into(),
+            rang: false,
+        }
     }
 
-    pub async fn inbox_address_of(&self, session: &str) -> Address {
-        Address::session(session)
+    /// Whether the reader of a mailbox has attn as tools. No agent runs here yet, so none has.
+    pub async fn address_carries_agent_tools(&self, _address: &Address) -> bool {
+        false
     }
 
-    /// The session that reads the mailbox now.
-    pub async fn inbox_holder(&self, of: &Address) -> Option<String> {
-        let session = self.store.session(of.as_session()?).await?;
-        Some(session.id.to_string())
-    }
-
-    /// Delivers what waits in the mailbox. No delivery is converted, so it waits for the Go daemon.
+    /// Rings whoever reads the mailbox. Nothing rings yet.
     pub fn kick_inbox(&self, _: &Address) {}
 
     /// Installs attn's skills for the agents of this machine. None can be launched yet.
@@ -53,7 +61,7 @@ impl Daemon {
     /// Whom the mailbox belongs to now. No crew member runs yet.
     pub async fn inbox_recipient(&self, of: &Address) -> Result<Recipient, HandlerError> {
         let seed = match of.as_tender_of() {
-            Some(seed) => Some(self.read_seed(seed).await?),
+            Some(seed) => Some(self.read_seed(seed).await?.0),
             None => None,
         };
         let of = match seed {
@@ -74,6 +82,97 @@ impl Daemon {
     /// Why the closed tender of a seed does not come back for its mail, or the empty string. Nothing resumes one yet.
     pub async fn tender_resume_blocked_by(&self, _: &str, wait: &SeedWait) -> String {
         wait.resume_blocked.clone()
+    }
+
+    /// The addresses that a session reads as itself and as the crew member it runs.
+    pub async fn inbox_role_addresses(&self, session: &str) -> Vec<Address> {
+        let mut addresses = vec![Address::session(session)];
+        let member = self.crew_member_bound_to_session(session).await;
+        let key = member.and_then(|member| member.key);
+        addresses.extend(key.map(|key| Party::member(key).address()));
+        addresses
+    }
+
+    /// The mailbox that a session is written to at: the one of the crew member it is, else its own.
+    pub async fn inbox_address_of(&self, session: &str) -> Address {
+        let member = self.crew_member_bound_to_session(session).await;
+        let key = member.and_then(|member| member.key);
+        key.map_or_else(
+            || Address::session(session),
+            |key| Party::member(key).address(),
+        )
+    }
+
+    /// Every address that a session reads: its own, its crew member's, and those of the seeds that it tends.
+    pub async fn inbox_addresses_of(&self, session: &str) -> Result<Vec<Address>, HandlerError> {
+        let mut addresses = self.inbox_role_addresses(session).await;
+        let member = addresses
+            .iter()
+            .find_map(|address| address.as_member().cloned());
+        for address in self.store.pending_seed_inbox_addresses().await? {
+            let id = address.as_tender_of().unwrap_or_default();
+            let seed = match self.read_seed(id).await {
+                Ok((seed, _)) => seed,
+                Err(err) => {
+                    self.logf(&format!(
+                        "inbox: skip pending seed {id} for session {session}: {err}"
+                    ));
+                    continue;
+                }
+            };
+            let Some(tender) = &seed.tender else {
+                continue;
+            };
+            let reads = tender.as_session() == Some(session)
+                || match (tender.as_member(), &member) {
+                    (Some(key), Some(member)) if key == member => {
+                        self.crew_profile_id(key).await == seed.profile_id
+                    }
+                    _ => false,
+                };
+            if reads {
+                addresses.push(address);
+            }
+        }
+        Ok(addresses)
+    }
+
+    /// The session that reads the mailbox now. Only sessions read one yet.
+    pub async fn inbox_holder(&self, address: &Address) -> Option<Session> {
+        self.store.session(address.as_session()?).await
+    }
+
+    /// Go's tenderResumes.forget.
+    pub fn forget_tender_resume(&self, _seed: &str) {}
+
+    /// Lets the tender of a seed come back again after something blocked it.
+    pub async fn unblock_tender_resume(&self, seed: &str) {
+        match self.store.unblock_seed_wait_resume(seed).await {
+            Ok(true) => {
+                self.publish_wait_view_changed(&Address::tender_of(seed))
+                    .await;
+            }
+            Ok(false) => {}
+            Err(err) => self.logf(&format!(
+                "tender resume: clearing the recorded block on {seed} failed: {err}"
+            )),
+        }
+    }
+
+    /// Why the tender's resume is blocked until the daemon stops, or the empty string.
+    pub fn resume_blocked_until_stop(&self, _seed: &str) -> String {
+        String::new()
+    }
+
+    /// Saves an item for an address and rings whoever reads it.
+    pub async fn send_to_inbox(&self, mut item: Item) -> Result<Receipt, HandlerError> {
+        if item.id.is_empty() {
+            item.id = uuid::Uuid::new_v4().to_string();
+        }
+        let before_save = self.clock.wall();
+        let to = item.to.clone();
+        let id = self.store.put_inbox(item, before_save).await?;
+        Ok(self.deliver_saved_inbox(&to, &id, before_save).await)
     }
 }
 

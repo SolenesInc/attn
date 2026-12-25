@@ -25,7 +25,6 @@ impl Daemon {
         sessions
     }
 
-    #[expect(dead_code, reason = "no agent asks who the Chief is yet")]
     pub async fn chief_of_profile(&self, profile: &str) -> Option<SessionID> {
         match profile {
             "" => None,

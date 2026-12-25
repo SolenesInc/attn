@@ -246,7 +246,7 @@ impl Daemon {
             Err(_) => None,
         };
         let session = known.ok_or_else(|| format!("unknown session {session}"))?;
-        let seed = self.read_seed(seed).await?;
+        let (seed, _) = self.read_seed(seed).await?;
         if seed.profile_id != session.profile_id {
             let id = &seed.id;
             return Err(RefusedError::new(
@@ -394,7 +394,7 @@ impl Daemon {
     }
 
     /// Tells of the pull request's change to every session that has it, and to this one.
-    async fn publish_membership_changed(&self, pr_id: &str, session: &SessionID) {
+    pub async fn publish_membership_changed(&self, pr_id: &str, session: &SessionID) {
         let listed = self.store.session_pull_request_session_ids(pr_id).await;
         let mut sessions = listed.unwrap_or_else(|err| {
             self.logf(&format!(

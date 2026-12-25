@@ -17,7 +17,6 @@ use super::websocket::{Arrangements, Outbound, WsClient};
 use super::{Daemon, Features};
 use crate::asks::{ASKS_UPDATED, DRAFTS_UPDATED};
 use crate::desktops_files::DocumentTile;
-use crate::garden::GARDEN_SEEDS_CHANGED;
 use crate::home::NOTIFICATIONS_UPDATED;
 use crate::pausepoints;
 use crate::sessions::SESSIONS_UPDATED;
@@ -153,13 +152,9 @@ impl Daemon {
             ..SettingsUpdatedMessage::new()
         };
         self.send_to_client(client, &settings);
-        for event in [
-            TERMINAL_BINDINGS_UPDATED,
-            GARDEN_SEEDS_CHANGED,
-            ASKS_UPDATED,
-            DRAFTS_UPDATED,
-            NOTIFICATIONS_UPDATED,
-        ] {
+        send(TERMINAL_BINDINGS_UPDATED).await;
+        self.send_whole_garden(client).await;
+        for event in [ASKS_UPDATED, DRAFTS_UPDATED, NOTIFICATIONS_UPDATED] {
             send(event).await;
         }
         self.send_module_sources(client);

@@ -2,6 +2,7 @@
 
 pub const SESSION_REGISTERED: &str = "session.registered";
 pub const SESSION_CLOSED: &str = "session.closed";
+pub const SESSION_REREGISTERED: &str = "session.reregistered";
 pub const SESSION_UNREGISTERED: &str = "session.unregistered";
 pub const SESSION_TERMINATED: &str = "session.terminated";
 pub const SESSION_LAUNCH_CHANGED: &str = "session.launch.changed";

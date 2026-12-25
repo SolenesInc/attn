@@ -208,10 +208,6 @@ impl Daemon {
     }
 
     /// The Chief of a profile, unless it is retired.
-    #[expect(
-        dead_code,
-        reason = "the garden that sends to a Chief is not converted"
-    )]
     pub async fn chief_party(&self, profile: &str) -> Option<Party> {
         let chief = self.chief_member(profile).await?;
         chief.key.filter(|_| !chief.retired).map(Party::member)

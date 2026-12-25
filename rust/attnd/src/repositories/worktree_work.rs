@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use attn_garden::garden::{Execution, closed};
+use attn_garden::garden::{COLLECTION_DISPATCHES, Execution, closed};
 use attn_git::git::WorktreeState;
 use attn_git::{Error, Result};
 use attn_protocol::{
@@ -242,9 +242,10 @@ impl Daemon {
         let seeds = self.remembered_garden_seeds().await;
         let seeds = seeds.map_err(|err| Error::new(format!("reading seeds: {err}")))?;
         let unread = |err: String| Error::new(format!("reading seed executions: {err}"));
-        let dispatches = self.dispatches_collection().await.map_err(unread)?;
+        let dispatches = self.garden_collection(COLLECTION_DISPATCHES).await;
+        let dispatches = dispatches.map_err(|err| unread(err.to_string()))?;
         let mut found = Vec::new();
-        for seed in seeds {
+        for seed in &seeds.seeds {
             let id = seed.last_execution_id.trim();
             if id.is_empty() || (open_only && closed(&seed.status)) {
                 continue;
@@ -266,7 +267,7 @@ impl Daemon {
             let machine = execution.machine.as_deref();
             if machine.is_none_or(|machine| self.same_machine(machine, target)) {
                 found.push(SeedExecution {
-                    seed: seed.id,
+                    seed: seed.id.clone(),
                     machine_known: machine.is_some(),
                     execution,
                 });

@@ -294,7 +294,6 @@ impl Daemon {
         }
     }
 
-    #[expect(dead_code, reason = "the changes of seeds are not converted")]
     pub async fn queue_conversation_keep_if_reference_moved(&self, before: &Seed, after: &Seed) {
         if conversation_reference(before) == conversation_reference(after) {
             return;
@@ -328,8 +327,15 @@ impl Daemon {
     /// deleted.
     pub async fn conversation_seed_references(&self) -> Result<SeedReferences, String> {
         let mut referenced = SeedReferences::new();
-        for seed in self.remembered_garden_seeds().await? {
-            let session = conversation_reference(&seed);
+        let all = self
+            .remembered_garden_seeds()
+            .await
+            .map_err(|err| err.to_string())?;
+        if let Some(unreadable) = all.first_unreadable() {
+            return Err(unreadable.into());
+        }
+        for seed in &all.seeds {
+            let session = conversation_reference(seed);
             if session.is_empty() {
                 continue;
             }
@@ -347,9 +353,9 @@ impl Daemon {
             let key = ConversationKey::new(&entry.agent, &resume_id);
             let seeds = referenced.entry(key).or_default();
             seeds.push(KeptConversationSeed {
-                id: seed.id,
-                slug: seed.step_slug,
-                title: seed.title,
+                id: seed.id.clone(),
+                slug: seed.step_slug.clone(),
+                title: seed.title.clone(),
             });
         }
         for seeds in referenced.values_mut() {
@@ -841,7 +847,6 @@ impl Daemon {
         files::outside(move |fs| archive.restore(fs, now)).await
     }
 
-    #[expect(dead_code, reason = "the continuation of a seed is not converted")]
     pub async fn kept_conversation_for_session(&self, session: &str) -> Option<WireKept> {
         if !self.session_place(session).await.outpost().is_empty() {
             return None;

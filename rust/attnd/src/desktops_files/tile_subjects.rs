@@ -78,7 +78,7 @@ impl Daemon {
             }
             TILE_KIND_SEED => {
                 let seed = self.read_seed(&tile.params).await;
-                seed.ok().map(|seed| seed.title)
+                seed.ok().map(|(seed, _)| seed.title)
             }
             TILE_KIND_ARTIFACT => {
                 let artifact = store.artifact(artifact_of_link(&tile.params)).await;

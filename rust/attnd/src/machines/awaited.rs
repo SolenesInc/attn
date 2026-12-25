@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use attn_foundation::command::{Caller, Refusal, Then};
+use attn_foundation::command::{Caller, HandlerError, Refusal, Then};
 use attn_links::bridge::Conn;
 use attn_machine::machinevitals::{Sampler, Vitals};
 use attn_network::enrollment::Status;
@@ -180,11 +180,34 @@ impl Daemon {
         }
     }
 
-    /// The name of an outpost. None is paired yet.
-    pub async fn outpost_name(&self, host: &str) -> String {
-        let known = self.known_outpost(host).await;
-        known.map_or_else(|_| host.into(), |machine| machine.name)
+    /// Go's machineByID, for the name of an outpost.
+    pub async fn outpost_named(&self, id: &str) -> std::result::Result<String, String> {
+        let known = self.known_outpost(id).await;
+        known
+            .map(|machine| machine.name)
+            .map_err(|err| err.to_string())
     }
+
+    /// Go's outpostName: its name, or its id when the home does not know it.
+    pub async fn outpost_name(&self, host: &str) -> String {
+        let named = self.outpost_named(host).await;
+        named.unwrap_or_else(|_| host.into())
+    }
+
+    /// Whether the bridge to an outpost is open.
+    pub async fn outpost_is_connected(&self, _host: &str) -> bool {
+        false
+    }
+
+    /// A folder of an outpost, as the outpost writes it.
+    pub async fn remote_folder(&self, machine: &str, _path: &str) -> Result<String, HandlerError> {
+        Err(format!("the outpost {machine} cannot be reached").into())
+    }
+}
+
+/// Go's bridgeAnswered: whether an outpost was reached, and refused. No bridge is ever open yet, so none was.
+pub fn bridge_answered(_: &dyn std::error::Error) -> bool {
+    false
 }
 
 impl Daemon {

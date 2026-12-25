@@ -17,6 +17,12 @@ pub struct Interpreted {
     notified_party: String,
 }
 
+impl Interpreted {
+    pub fn excluded_sessions(&self) -> &[String] {
+        &self.excluded_sessions
+    }
+}
+
 pub fn interpret(name: &str, seed_id: &str, payload: &[u8]) -> Result<Interpreted, String> {
     validate_id(seed_id).map_err(|err| err.to_string())?;
     let Some(event) = CATALOG.iter().find(|event| event.name == name) else {

@@ -7,7 +7,7 @@ use attn_documents::attndoc::{
 use attn_foundation::command::{
     CODE_INVALID_PATCH, CODE_NOT_FOUND, CODE_PASSAGE_NOT_FOUND, CODE_PASSAGE_NOT_UNIQUE,
     CODE_RICH_BLOCK_DELETE_REFUSED, CODE_SECTION_NOT_FOUND, CODE_STALE_STAMP, Caller, DocEditArgs,
-    DocPatchArgs, DocReadArgs,
+    DocPatchArgs, DocReadArgs, HandlerError,
 };
 use attn_protocol::{DocEditResult, DocPatchResult, DocReadResult};
 use attn_rt::CancelCtx;
@@ -127,7 +127,7 @@ impl Daemon {
     ) -> Result<(DocBacking, String), DocError> {
         let session_id = caller.session.trim();
         let resolved = self.resolve_garden_profile(session_id, &caller.profile, "");
-        let profile_id = resolved.await?.id;
+        let profile_id = resolved.await.map_err(HandlerError::from)?.id;
         let mut host = String::new();
         if !session_id.is_empty() {
             let session = self

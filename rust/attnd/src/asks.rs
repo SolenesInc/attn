@@ -2,7 +2,7 @@ mod ask_command_runs;
 mod ask_images;
 mod ask_references;
 mod attachments;
-mod awaited;
+pub mod awaited;
 mod drafts;
 mod projections;
 mod quick_captures;

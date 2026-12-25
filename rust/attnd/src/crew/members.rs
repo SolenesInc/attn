@@ -294,7 +294,11 @@ impl Daemon {
         Ok(chief.or_else(|| crew::resolve(named, &members)).cloned())
     }
 
-    async fn crew_member_named(&self, profile: &str, named: &str) -> Result<Member, RosterError> {
+    pub async fn crew_member_named(
+        &self,
+        profile: &str,
+        named: &str,
+    ) -> Result<Member, RosterError> {
         if let Some(member) = self.crew_member_in(profile, named).await? {
             return Ok(member);
         }
@@ -717,7 +721,6 @@ impl Daemon {
         crew
     }
 
-    #[expect(dead_code, reason = "the garden that names members is not converted")]
     pub async fn crew_member_name(&self, key: &str) -> String {
         let identities = self.store.crew_identities().await;
         let mut identities = identities.unwrap_or_else(|err| {

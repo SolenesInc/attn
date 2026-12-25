@@ -500,6 +500,20 @@ impl SessionLifecycles {
         self.entries.lock().by_id.get(id)?.tearing_down.clone()
     }
 
+    pub fn tearing_down_set(&self) -> HashSet<String> {
+        self.ids_where(|entry| entry.tearing_down.is_some())
+    }
+
+    pub fn launching_set(&self) -> HashSet<String> {
+        self.ids_where(|entry| entry.phase == Launching)
+    }
+
+    fn ids_where(&self, holds: impl Fn(&Entry) -> bool) -> HashSet<String> {
+        let entries = self.entries.lock();
+        let held = entries.by_id.iter().filter(|(_, entry)| holds(entry));
+        held.map(|(id, _)| id.clone()).collect()
+    }
+
     pub async fn wait_for_teardown(&self, id: &str) {
         let done = self.teardown(id);
         if let Some(done) = done {
