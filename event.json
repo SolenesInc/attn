@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A revived session is broadcast with the exit screen of its earlier run",
+  "at": "2026-12-25T09:30:37.741Z",
+  "detail": "rust/attnd/src/sessions/projections.rs:250 — P1 — Broadcast session ignores committed monitor exit view and reads stale terminal_exit from SQLite\n- Trigger: A session exits with an error (writing session_exit_screens) and is later revived. On local revives (especially revived shells, spawn_pipeline.rs:965-968), clear_exit_screen_before (pty_exit.rs:380-395) clears monitor view.exit to None and wakes resolve_soon() before deleting the SQLite row (which emits no bus event). On remote outpost agents, home never calls clear_exit_screen_before (spawn_pipeline.rs:967-971) and monitor/saver.rs:106-109 never deletes session_exit_screens when an outpost view clears view.exit to None.\n- Why it matters: Clients receive stale terminal_exit on a revived running session even after the committed monitor view cleared exit to None. Go avoids this in internal/daemon/exit_screen.go:18-33 (d.sessionExit, called from daemon.go:3352), which checks d.sessionRuntimeView(session) first and returns nil when view.Exit.V is nil, falling back to store.GetSessionExit only when no view exists.\n- What a fix needs: Port Go's d.sessionExit helper and call it at projections.rs:250: check self.session_runtime_view(&session.id) first (converting view.exit to Option<TerminalExit> when a view exists), and fall back to self.store.session_exit(&session.id) only when no runtime view exists.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/sessions/projections.rs",
+    "line": 250
+  },
+  "culprit": "1ba9bda3466cc07d098a7ccfed2e3d4d5033485b"
+}
