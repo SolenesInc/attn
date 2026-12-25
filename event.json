@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The bus retry test can still fire the timer before it is armed",
+  "at": "2026-12-25T11:16:51.108Z",
+  "detail": "- Commit: 973b96e444cef09386a12321b1c0a2edc5330c0b\n  Location: rust/attn-rt/tests/world/mod.rs:59-98, rust/attn-rt/tests/bus.rs:213\n  Severity: P1\n  Title: world::armed checks a monotonic process-wide BTreeSet that a sibling test poisons, leaving the bus retry timer race unguarded in full-suite runs\n  Trigger: Run the full `bus` integration test binary (`cargo test --locked -p attn-rt --test bus`, as CI runs via `cargo test --locked --no-fail-fast --workspace`). `a_consumer_that_refuses_a_gap_keeps_its_place_and_shows_why` (`rust/attn-rt/tests/bus.rs:377-419`) fails consumer `bells` in `pre_drain`, which arms `\"bus-deliver 1s\"` in `Bus::deliver` (`rust/attn-rt/src/bus.rs:682-696`). `hub()` (`rust/attn-rt/tests/world/mod.rs:82-98`) shares one `OnceLock<Hub>` across all tests in the binary, inserts `\"bus-deliver 1s\"` into `BTreeSet<String>`, and ignores `disarmed t<id>` lines (`clock.rs:540,557`). When `a_failing_consumer_shows_why_and_is_handed_the_same_event_again` runs after or concurrently with that test and pauses between `self.logf(...)` and `timer.reset(wait)`, `armed(DELIVERY, \"1s\").await` (`bus.rs:213`) returns immediately because `\"bus-deliver 1s\"` is already in the set, so `fire(DELIVERY)` fires before `saver` arms its retry timer. Reproduced at head in a throwaway worktree with a 300 ms pause before `timer.reset(wait)` for `saver`: single test passes, while both default parallel and `--test-threads=1` runs of `cargo test --locked -p attn-rt --test bus` fail with `waited 20s for the second try`.\n  Why it matters: The entire point of 973b96e44 is to eliminate Mac CI flake 51747663698 in the workspace test run; in the full `bus` test binary that CI runs, `world::armed` is bypassed whenever `a_consumer_that_refuses_a_gap_keeps_its_place_and_shows_why` arms `\"bus-deliver 1s\"` first, leaving the original flake exposed.\n  What a fix needs: Track live timers by id (removing on `disarmed t<id>`) and avoid conflating another test's `\"bus-deliver 1s\"` timer with `saver`'s retry timer — e.g. wait for a new `armed` event after `saver` fails (or serialize / isolate tests that observe or fire the shared `still_clock()`), or arm the retry timer before logging the stall in `Bus::deliver`.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attn-rt/tests/world/mod.rs",
+    "line": 59
+  },
+  "culprit": "973b96e444cef09386a12321b1c0a2edc5330c0b"
+}
