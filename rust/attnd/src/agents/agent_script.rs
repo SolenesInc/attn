@@ -204,12 +204,10 @@ fn refused(name: &str, refusal: &Refusal) -> script::Answer {
 
 /// What a command answers a script: text as it is, a guide in the tools' own words, anything else as JSON.
 pub fn script_answer(then: &Then) -> script::Answer {
-    let (text, json) = match &then.result {
-        Value::String(text) if then.teaching => {
-            (tool_catalog().teaching_tool_text(text), String::new())
-        }
-        Value::String(text) => (text.clone(), String::new()),
-        result => (String::new(), tool_json(result)),
+    let (text, json) = match then.text() {
+        Some(text) if then.teaching => (tool_catalog().teaching_tool_text(&text), String::new()),
+        Some(text) => (text, String::new()),
+        None => (String::new(), tool_json(&then.result)),
     };
     script::Answer {
         text,
@@ -270,7 +268,7 @@ impl ScriptRun {
         if tool.changes() {
             let mut called = ledger_call(name, args.text());
             if !tool.receipt.whole() {
-                let receipt = tool_json(&tool.answer(then.result.clone()));
+                let receipt = tool_json(&tool.answer(&then.result));
                 called += &format!(" -> {}", ledger_value(&receipt, LEDGER_RECEIPT_CHARS));
                 shown.clear();
             }
@@ -430,7 +428,7 @@ impl ScriptRun {
     }
 
     /// The picture that a result names, for an agent whose harness shows it one.
-    async fn picture(&self, tool: &AgentTool, result: &Value) -> Option<Content> {
+    async fn picture(&self, tool: &AgentTool, result: &RawValue) -> Option<Content> {
         let session = &self.call.caller.session;
         if !self.d.session_shows_tool_images(session).await {
             return None;
@@ -442,6 +440,7 @@ impl ScriptRun {
                 return None;
             }
         }
+        let result: Value = serde_json::from_str(result.get()).unwrap_or_default();
         let path = result.get(&tool.def.picture).and_then(Value::as_str);
         let path = path.unwrap_or_default().to_string();
         let read = attn_rt::files::outside(move |fs| {

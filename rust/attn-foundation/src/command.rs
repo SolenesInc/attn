@@ -7,11 +7,10 @@ use std::sync::Arc;
 
 use attn_protocol::go_values::REFUSAL_UNCLASSIFIED;
 use attn_protocol::{CommandRefusal, Response};
-use attn_rt::golang::quote;
+use attn_rt::golang::{self, quote};
 use attn_rt::{BoxFuture, CancelCtx};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::protocol::{cli_text, mentioned_text, refusal_of};
@@ -102,7 +101,7 @@ pub fn as_refusal(err: &(dyn Error + 'static)) -> Refusal {
 /// What a handler answers, and what follows once the caller has it.
 #[derive(Default)]
 pub struct Then {
-    pub result: Value,
+    pub result: Box<RawValue>,
     pub after: Option<BoxFuture<()>>,
     pub shown_once: bool,
     /// The result is a guide, which an agent's tools show in their own words for the commands it names.
@@ -112,17 +111,21 @@ pub struct Then {
 impl Then {
     pub fn teach(guide: impl Into<String>) -> Result<Then, HandlerError> {
         Ok(Then {
-            result: Value::String(guide.into()),
             teaching: true,
-            ..Then::default()
+            ..Then::answer(&guide.into())?
         })
     }
 
     pub fn answer(result: &impl Serialize) -> Result<Then, HandlerError> {
         Ok(Then {
-            result: serde_json::to_value(result)?,
+            result: RawValue::from_string(golang::json_unescaped(result)?)?,
             ..Then::default()
         })
+    }
+
+    /// The result when it is text.
+    pub fn text(&self) -> Option<String> {
+        serde_json::from_str(self.result.get()).ok()
     }
 }
 
@@ -259,17 +262,41 @@ impl Layer {
     }
 }
 
-pub fn response(answer: Result<Value, Refusal>) -> Response {
-    let refusal = match answer {
-        Ok(result) => {
-            return Response {
-                ok: true,
-                command_result: Some(result),
-                ..Response::default()
-            };
+/// The answer to a command that did what it was asked, with its result in the order that the handler wrote it.
+#[derive(Serialize)]
+pub struct Done {
+    command_result: Box<RawValue>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    command_shown_once: bool,
+    ok: bool,
+}
+
+/// The answer to a command, as the socket carries it.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Reply {
+    Done(Done),
+    Refused(Box<Response>),
+}
+
+impl Reply {
+    /// The second is what follows once the caller has the first.
+    pub fn of(ran: Result<Then, Refusal>) -> (Reply, Option<BoxFuture<()>>) {
+        match ran {
+            Ok(then) => {
+                let done = Done {
+                    command_result: then.result,
+                    command_shown_once: then.shown_once,
+                    ok: true,
+                };
+                (Reply::Done(done), then.after)
+            }
+            Err(refusal) => (Reply::Refused(Box::new(refused(refusal))), None),
         }
-        Err(refusal) => refusal,
-    };
+    }
+}
+
+pub fn refused(refusal: Refusal) -> Response {
     let mut reply = Response::default();
     if !refusal.arguments {
         reply.error = Some(cli_text(&refusal.message).into_owned());

@@ -126,7 +126,7 @@ impl Daemon {
         }
         if let Err(err) = self.forward(cmd, frame, conn).await {
             let answer = match cmd {
-                "run_command" => json!(command::response(Err(as_refusal(&*err)))),
+                "run_command" => json!(command::refused(as_refusal(&*err))),
                 _ => json!({"ok": false, "error": err.to_string()}),
             };
             let _ = conn.send(&answer).await;

@@ -1011,7 +1011,7 @@ async fn a_session_is_asked_for_its_instructions_as_in_go() {
         let answer = run_session_instructions(&*host, &ctx, &caller, &args);
         match answer.await {
             Ok(then) => {
-                let answer = then.result.to_string();
+                let answer = then.result.get();
                 let answer = answer.replace(dir.path().to_str().unwrap(), "HOME");
                 let answer: Value = serde_json::from_str(&answer).unwrap();
                 assert_eq!(answer, go["answer"], "{asked}");

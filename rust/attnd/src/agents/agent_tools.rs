@@ -22,6 +22,7 @@ use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, X_CONTE
 use hyper::{Request, Response, StatusCode};
 use parking_lot::Mutex;
 use serde::Deserialize;
+use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
 
@@ -310,8 +311,12 @@ impl AgentTool {
     }
 
     /// The part of a result that the command's receipt keeps.
-    pub fn answer(&self, result: Value) -> Value {
-        self.receipt.of(result)
+    pub fn answer(&self, result: &RawValue) -> Box<RawValue> {
+        if self.receipt.whole() {
+            return result.to_owned();
+        }
+        let whole = serde_json::from_str(result.get()).unwrap_or_default();
+        serde_json::value::to_raw_value(&self.receipt.of(whole)).unwrap_or_default()
     }
 
     /// A refusal of how the command was called, with the rules for calling it.
@@ -705,7 +710,7 @@ impl Daemon {
         call.after.lock().extend(then.after.take());
         let mut answer = script_answer(&then);
         if !answer.json.is_empty() {
-            answer.text = tool_json(&tool.answer(then.result));
+            answer.text = tool_json(&tool.answer(&then.result));
         }
         Answer {
             content: text(answer.text),
