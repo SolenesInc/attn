@@ -35,6 +35,7 @@ type Stack struct {
 	*World
 	DaemonDir           string
 	binary              string
+	switched            bool
 	daemon              *os.Process
 	fileSizeLimitBlocks uint64
 	exited              chan error

@@ -43,6 +43,9 @@ type sshMachine struct {
 type sshLink struct {
 	mu   sync.Mutex
 	gate *sshGate
+	// left is how much passes before the link holds. held is nil for a link that holds nothing.
+	left int
+	held chan struct{}
 }
 type sshGate struct {
 	entered chan struct{}
@@ -71,6 +74,32 @@ func (l *sshLink) hold() (resume func()) {
 	return func() { gate.finish(nil) }
 }
 
+func (l *sshLink) holdAfter(size int) (held <-chan struct{}) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.left, l.held = size, make(chan struct{})
+	return l.held
+}
+
+func (l *sshLink) resume() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.held = nil
+	l.gate.finish(nil)
+}
+
+func (l *sshLink) passed(size int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.held == nil || l.left <= 0 {
+		return
+	}
+	if l.left -= size; l.left <= 0 {
+		l.gate = newSSHGate()
+		close(l.held)
+	}
+}
+
 func (l *sshLink) wait(ctx context.Context) error {
 	l.mu.Lock()
 	gate := l.gate
@@ -94,7 +123,9 @@ func (w sshLinkWriter) Write(p []byte) (int, error) {
 	if err := w.link.wait(w.ctx); err != nil {
 		return 0, err
 	}
-	return w.writer.Write(p)
+	n, err := w.writer.Write(p)
+	w.link.passed(n)
+	return n, err
 }
 func (s *SSH) machine(destination string) *sshMachine {
 	s.t.Helper()
@@ -117,6 +148,14 @@ func (s *SSH) Pause(destination string) func() {
 func (s *SSH) PauseInput(destination string) (resume func()) {
 	s.t.Helper()
 	return s.machine(destination).homeWrites.hold()
+}
+
+// HoldInputAfter lets this much more of what the home writes reach the machine, and then holds the rest as PauseInput
+// does, which held tells. A transfer larger than that is in the middle by then.
+func (s *SSH) HoldInputAfter(destination string, size int) (held <-chan struct{}, resume func()) {
+	s.t.Helper()
+	link := s.machine(destination).homeWrites
+	return link.holdAfter(size), link.resume
 }
 
 func NewSSH(t testing.TB) *SSH {

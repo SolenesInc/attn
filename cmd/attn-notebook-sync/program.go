@@ -212,7 +212,10 @@ func (p *program) report(ctx context.Context, asked <-chan struct{}) {
 				data, _ := event.Data.(map[string]any)
 				folder, _ := data["folder"].(string)
 				paths, _ := data["filenames"].([]string)
-				p.outbox.addConflicts(folder, slices.DeleteFunc(slices.Clone(paths), func(path string) bool { return !attnsync.IsConflict(path) }))
+				conflicts := slices.DeleteFunc(slices.Clone(paths), func(path string) bool { return !attnsync.IsConflict(path) })
+				if len(conflicts) > 0 {
+					p.outbox.addConflicts(folder, conflicts, p.status())
+				}
 			}
 			if due == nil {
 				due = time.After(every)
@@ -314,11 +317,11 @@ func (o *outbox) setStatus(status []folderStatus) { o.change(func() { o.status =
 
 func (o *outbox) missed() { o.change(func() { o.overflowed = true }) }
 
-func (o *outbox) addConflicts(folder string, paths []string) {
-	if len(paths) == 0 {
-		return
-	}
+// addConflicts comes with the status of that moment, so that the daemon never counts a copy and takes its folder for
+// being in sync already.
+func (o *outbox) addConflicts(folder string, paths []string, status []folderStatus) {
 	o.change(func() {
+		o.status = status
 		if o.conflicts == nil {
 			o.conflicts = map[string]map[string]bool{}
 		}
@@ -340,15 +343,15 @@ func (o *outbox) take() []answer {
 		taken = append(taken, answer{Missed: &struct{}{}})
 		o.overflowed = false
 	}
-	for _, folder := range slices.Sorted(maps.Keys(o.conflicts)) {
-		taken = append(taken, answer{Conflicts: &conflictsChanged{Folder: folder, Paths: slices.Sorted(maps.Keys(o.conflicts[folder]))}})
-	}
-	o.conflicts = nil
 	if o.status != nil && (o.sentStatus == nil || !slices.Equal(o.status, o.sentStatus)) {
 		status := o.status
 		taken = append(taken, answer{Status: &status})
 		o.sentStatus = status
 	}
 	o.status = nil
+	for _, folder := range slices.Sorted(maps.Keys(o.conflicts)) {
+		taken = append(taken, answer{Conflicts: &conflictsChanged{Folder: folder, Paths: slices.Sorted(maps.Keys(o.conflicts[folder]))}})
+	}
+	o.conflicts = nil
 	return taken
 }
