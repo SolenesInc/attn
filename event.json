@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Retrying or accepting a stored suggestion with a shifted offset panics and aborts the daemon",
+  "at": "2026-12-25T05:24:21.253Z",
+  "detail": "## Trigger\nGo stored a live document with a suggestion after an outside write put an invalid UTF-8 byte before the passage (json.Marshal expands it to a 3-byte U+FFFD without moving offsets). Rust attnd opens the document and receives live_doc_suggestion retry, or accept on an InsertAfter suggestion.\n\n## Why it matters\nDocument::read (rust/attn-documents/src/livedoc/attribution.rs:155-162,506-517) cleans spans and tombstones but not suggestions. refine.rs:509 and 542 slice self.text() with those offsets, which panics on a non-boundary. attnd's panic hook (rust/attn-rt/src/panics.rs:64-78) aborts the process.\n\n## What a fix needs\nUse .get() at both places and refuse the request, and drop or repair suggestions with invalid offsets in Document::read.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/documents/refine.rs",
+    "line": 509
+  },
+  "culprit": "e233bf496ae6217f32321d05969077a2953c592f"
+}
