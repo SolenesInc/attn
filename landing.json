@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "31f002e883da7fe058fb47b24683263d1761f91d",
+  "head": "54df91978e65ed8e21ce24c9be37c7d1d6137464",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1039.722,
+    "ranOn": "8fc78ca4550347e34e191614a2115dc25a9a94d4"
+  },
+  "acknowledgedFlake": {
+    "test": "cargo attn-app --test wire; cargo attn-tile --test tiles; cargo attn-session-monitor --test replay",
+    "owner": "s-s62fx9; s-fg2rev; s-6ky5rh"
+  },
+  "recordings": [
+    {
+      "sha256": "0f69c65c674ec3d7f917c713360cae17d0f1c0dfd394fba7eee5804ecbcaff06",
+      "ext": "png",
+      "bytes": 107369
+    },
+    {
+      "sha256": "a8a78652923f01349132a962fa008bd72962f233a9d79d40116fbe25cb99b37a",
+      "ext": "png",
+      "bytes": 125931
+    },
+    {
+      "sha256": "b1d8d171fdef9542d8574bf5f4f9222cd763d52dda8f327fe4468d3f3c544d6d",
+      "ext": "png",
+      "bytes": 121211
+    }
+  ]
+}
