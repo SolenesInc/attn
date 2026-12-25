@@ -1,0 +1,160 @@
+//! The images that programs draw in a terminal, for the app.
+
+use std::sync::Arc;
+
+use attn_protocol::{GetKittyImageMessage, KittyImageResultMessage};
+use attn_rt::receive::{From, Recovery, Rules, Way, within_profile};
+use attn_rt::{CancelCtx, pausepoint};
+use attn_terminals::pty::{KittyImage, KittyImageFormat};
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use crate::daemon::websocket::{Outbound, WsClient};
+use crate::daemon::{Daemon, Features};
+use crate::pausepoints;
+
+const BINARY_FRAME_TYPE_KITTY_IMAGE: u8 = 2;
+const FORMAT_NAMES: [&str; 4] = ["rgb", "rgba", "gray_alpha", "gray"];
+
+/// An image as one machine gives it to another, in the names that Go's struct has.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+pub struct KittyImagePart {
+    #[serde(rename = "ID")]
+    id: u32,
+    width: u32,
+    height: u32,
+    format: u8,
+    generation: u64,
+    #[serde(serialize_with = "as_base64", deserialize_with = "from_base64")]
+    data: Vec<u8>,
+}
+
+fn as_base64<S: Serializer>(data: &[u8], to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_str(&BASE64_STANDARD.encode(data))
+}
+
+fn from_base64<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<u8>, D::Error> {
+    let text = Option::<String>::deserialize(from)?.unwrap_or_default();
+    BASE64_STANDARD
+        .decode(text)
+        .map_err(serde::de::Error::custom)
+}
+
+impl std::convert::From<KittyImage> for KittyImagePart {
+    fn from(image: KittyImage) -> KittyImagePart {
+        KittyImagePart {
+            id: image.id,
+            width: image.width,
+            height: image.height,
+            format: match image.format {
+                KittyImageFormat::Rgb => 0,
+                KittyImageFormat::Rgba => 1,
+                KittyImageFormat::GrayAlpha => 2,
+                KittyImageFormat::Gray => 3,
+            },
+            generation: image.generation,
+            data: image.data,
+        }
+    }
+}
+
+pub fn register(f: &mut Features) {
+    f.commands.app(
+        Daemon::get_kitty_image,
+        |_: &Daemon, m: &GetKittyImageMessage| Way::InOrder(m.id.clone()),
+        within_profile(|d: &Daemon, profile, m: &GetKittyImageMessage| {
+            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+        }),
+        Recovery::Served,
+        Rules::default(),
+    );
+}
+
+fn kitty_image_frame(terminal: &str, image: &KittyImagePart) -> Result<Vec<u8>, String> {
+    if terminal.is_empty() || terminal.len() > 255 {
+        return Err(format!(
+            "terminal id length {} out of range [1,255]",
+            terminal.len()
+        ));
+    }
+    if image.data.is_empty() {
+        return Err(format!(
+            "kitty image {} carries no pixels for its {}x{} header",
+            image.id, image.width, image.height
+        ));
+    }
+    let mut frame = Vec::with_capacity(23 + terminal.len() + image.data.len());
+    frame.extend([BINARY_FRAME_TYPE_KITTY_IMAGE, terminal.len() as u8]);
+    frame.extend(terminal.as_bytes());
+    frame.extend(image.id.to_be_bytes());
+    frame.extend(image.generation.to_be_bytes());
+    frame.extend(image.width.to_be_bytes());
+    frame.extend(image.height.to_be_bytes());
+    frame.push(image.format);
+    frame.extend(&image.data);
+    Ok(frame)
+}
+
+impl Daemon {
+    async fn get_kitty_image(self: Arc<Self>, from: From<Self>, m: GetKittyImageMessage) {
+        pausepoint::at(pausepoints::KITTY_IMAGE_REQUESTED).await;
+        let (terminal, asked) = (m.id.clone(), m.image_id);
+        let shown = match self.call(&CancelCtx::background(), m).await {
+            Ok(image) => self.show_kitty_image(&from.client, &terminal, image).await,
+            Err(err) => Err(err.to_string()),
+        };
+        if let Err(why) = shown {
+            let failure = KittyImageResultMessage {
+                event: "kitty_image_result".into(),
+                id: terminal,
+                image_id: asked,
+                error: Some(format!("kitty image {asked}: {why}")),
+                ..KittyImageResultMessage::default()
+            };
+            self.send_to_client(&from.client, &failure);
+        }
+    }
+
+    async fn show_kitty_image(
+        &self,
+        client: &Arc<WsClient>,
+        terminal: &str,
+        image: KittyImagePart,
+    ) -> Result<(), String> {
+        let Some(format) = FORMAT_NAMES.get(usize::from(image.format)) else {
+            return Err(format!("unknown pixel format {}", image.format));
+        };
+        let binary = client.has_capability("binary_pty_output");
+        self.logf(&format!(
+            "kitty image: id={terminal} image={} generation={} {}x{} format={} bytes={} binary={binary}",
+            image.id, image.generation, image.width, image.height, image.format, image.data.len()
+        ));
+        if binary {
+            let frame = kitty_image_frame(terminal, &image)?;
+            let bytes = frame.len();
+            if !self.send_stream(client, Outbound::Binary(frame)).await {
+                self.logf(&format!(
+                    "kitty image send failed: id={terminal} image={} bytes={bytes}",
+                    image.id
+                ));
+            }
+            return Ok(());
+        }
+        let result = KittyImageResultMessage {
+            event: "kitty_image_result".into(),
+            id: terminal.into(),
+            image_id: image.id.into(),
+            success: true,
+            generation: Some(image.generation as i64),
+            width: Some(image.width.into()),
+            height: Some(image.height.into()),
+            format: Some((*format).into()),
+            data_b64: Some(BASE64_STANDARD.encode(&image.data)),
+            ..KittyImageResultMessage::default()
+        };
+        self.send_to_client(client, &result);
+        Ok(())
+    }
+}

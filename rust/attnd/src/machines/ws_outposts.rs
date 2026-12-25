@@ -238,7 +238,7 @@ impl Daemon {
         stopped
     }
 
-    async fn outposts_message(&self) -> OutpostsUpdatedMessage {
+    pub async fn outposts_message(&self) -> OutpostsUpdatedMessage {
         let own = match self.store.self_machine().await {
             Ok(own) => own,
             Err(err) => {

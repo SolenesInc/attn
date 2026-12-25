@@ -3,18 +3,8 @@
 use crate::daemon::{Step, Unconverted};
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    app: &["get_kitty_image", "get_screen_snapshot", "support_snapshot"],
-    machine: &[
-        "codex_machine",
-        "get_kitty_image",
-        "get_screen_snapshot",
-        "pty_resize",
-        "terminal_pointer_activity",
-        "terminal_read_text",
-        "terminal_theme",
-        "terminal_wait_block",
-        "terminal_write",
-    ],
+    app: &["support_snapshot"],
+    machine: &["codex_machine"],
     catalog: &[
         "terminal close",
         "terminal ls",

@@ -2,10 +2,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use attn_links::bridge;
 use attn_protocol::{
-    AttachSessionMessage, DetachSessionMessage, KillSessionMessage, PtyInputMessage,
-    PtyResizeMessage, SetTerminalThemeMessage, TerminalFocusMessage, TerminalKillMessage,
-    TerminalPointerActivityMessage,
+    AttachSessionMessage, DetachSessionMessage, GetScreenSnapshotMessage,
+    GetScreenSnapshotResultMessage, KillSessionMessage, PtyInputMessage, PtyResizeMessage,
+    SetTerminalThemeMessage, TerminalFocusMessage, TerminalKillMessage,
+    TerminalPointerActivityMessage, TerminalThemeMessage,
 };
 use attn_rt::receive::{
     From, Holds, PartError, Recovery, Refusal, Rules, Way, everyone, in_order, within_profile,
@@ -57,6 +59,15 @@ pub fn register(f: &mut Features) {
             Box::pin(d.require_terminal_in_profile(profile, &m.id))
         }),
         Recovery::Refused,
+        Rules::default(),
+    );
+    f.commands.app(
+        Daemon::get_screen_snapshot,
+        |_: &Daemon, m: &GetScreenSnapshotMessage| Way::InOrder(m.id.clone()),
+        within_profile(|d: &Daemon, profile, m: &GetScreenSnapshotMessage| {
+            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+        }),
+        Recovery::Served,
         Rules::default(),
     );
     f.commands.app(
@@ -212,6 +223,18 @@ fn encode_pty_output(client: &WsClient, terminal: &str, seq: u32, data: Vec<u8>)
 impl Daemon {
     pub async fn detach(self: Arc<Self>, from: From<Self>, m: DetachSessionMessage) {
         self.detach_session(&from.client, &m.id).await;
+    }
+
+    async fn get_screen_snapshot(self: Arc<Self>, from: From<Self>, m: GetScreenSnapshotMessage) {
+        let terminal = m.id.clone();
+        let seen = self.call(&CancelCtx::background(), m).await;
+        let result = seen.unwrap_or_else(|err: PartError| GetScreenSnapshotResultMessage {
+            event: "get_screen_snapshot_result".into(),
+            id: terminal,
+            error: Some(err.to_string()),
+            ..GetScreenSnapshotResultMessage::default()
+        });
+        self.send_to_client(&from.client, &result);
     }
 
     pub async fn terminal_focus(self: Arc<Self>, from: From<Self>, m: TerminalFocusMessage) {
@@ -622,7 +645,7 @@ impl Daemon {
         let apply = async move {
             d.terminals
                 .sizes
-                .apply_if_owner(owner, &id, |size| d.resize_terminal(&id, size))
+                .apply_if_owner(owner, &id, |size| d.send_pty_size(owner, &id, size))
                 .await
         };
         if let Some(client) = self.hub.client(owner) {
@@ -634,13 +657,43 @@ impl Daemon {
         }
     }
 
-    async fn resize_terminal(&self, terminal: &str, size: PtySize) {
-        let PtySize {
-            cols,
-            rows,
-            mut xpixel,
-            mut ypixel,
-        } = size;
+    async fn send_pty_size(self: &Arc<Self>, owner: ClientId, terminal: &str, size: PtySize) {
+        let resize = PtyResizeMessage {
+            id: terminal.into(),
+            cols: size.cols.into(),
+            rows: size.rows.into(),
+            xpixel: Some(size.xpixel),
+            ypixel: Some(size.ypixel),
+            ..PtyResizeMessage::new()
+        };
+        let resized: Result<Nothing, _> = self.call(self.life.ctx(), resize).await;
+        let Err(err) = resized else { return };
+        if no_such_terminal(&err) {
+            return;
+        }
+        self.logf(&format!("pty_resize failed for {terminal}: {err}"));
+        let unanswered = err
+            .downcast_ref::<bridge::Error>()
+            .is_some_and(|err| matches!(err.kind(), bridge::Kind::Unanswered));
+        let session = self.terminals.owner(terminal).unwrap_or_default();
+        if unanswered || self.session_host(&session).await.is_empty() {
+            return;
+        }
+        if let Some(client) = self.hub.client(owner) {
+            self.send_to_client(&client, &json!({"event": "command_error", "cmd": "pty_resize", "error": err.to_string(), "terminal_id": terminal}));
+        } else if let Some(phone) = self.phones.conns.with_id(owner) {
+            self.phone_terminal_error(&phone, terminal, &err.to_string())
+                .await;
+        }
+    }
+
+    pub async fn resize_terminal(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: PtyResizeMessage,
+    ) -> Result<Nothing, PartError> {
+        let (terminal, cols, rows) = (&*m.id, m.cols, m.rows);
+        let (mut xpixel, mut ypixel) = (m.xpixel.unwrap_or(0), m.ypixel.unwrap_or(0));
         let valid = 0..=MAX_PTY_PIXEL_VALUE;
         if !valid.contains(&xpixel) || !valid.contains(&ypixel) {
             self.logf(&format!("pty_resize: id={terminal} ignoring pixel geometry xpixel={xpixel} ypixel={ypixel} (expected 0..{MAX_PTY_PIXEL_VALUE})"));
@@ -652,32 +705,26 @@ impl Daemon {
         self.logf(&format!(
             "pty_resize: id={terminal} cols={cols} rows={rows} xpixel={xpixel} ypixel={ypixel}"
         ));
-        match self
+        let size = ResizeParams {
+            cols: cols as u16,
+            rows: rows as u16,
+            xpixel: xpixel as u16,
+            ypixel: ypixel as u16,
+        };
+        if !self
             .backend
-            .resize(
-                self.life.ctx(),
-                terminal,
-                ResizeParams {
-                    cols,
-                    rows,
-                    xpixel: xpixel as u16,
-                    ypixel: ypixel as u16,
-                },
-            )
-            .await
+            .resize(&ctx, terminal, size)
+            .await?
+            .stream_ordered
         {
-            Ok(result) if !result.stream_ordered => {
-                let mut geometry = json!({"cols": cols, "rows": rows});
-                if xpixel > 0 {
-                    (geometry["xpixel"], geometry["ypixel"]) = (json!(xpixel), json!(ypixel));
-                }
-                self.publish_fact_with(facts::SESSION_PTY_RESIZED, terminal, &geometry)
-                    .await
+            let mut geometry = json!({"cols": cols, "rows": rows});
+            if xpixel > 0 {
+                (geometry["xpixel"], geometry["ypixel"]) = (json!(xpixel), json!(ypixel));
             }
-            Ok(_) => {}
-            Err(err) if err.is(Kind::SessionNotFound) => {}
-            Err(err) => self.logf(&format!("pty_resize failed for {terminal}: {err}")),
+            self.publish_fact_with(facts::SESSION_PTY_RESIZED, terminal, &geometry)
+                .await;
         }
+        Ok(Nothing {})
     }
 
     pub async fn set_terminal_theme(self: Arc<Self>, _: From<Self>, m: SetTerminalThemeMessage) {
@@ -706,15 +753,29 @@ impl Daemon {
         {
             self.logf(&format!("set_terminal_theme: invalid color field(s) blanked, got fg={:?} bg={:?} cursor={:?} palette_len={}", m.foreground, m.background, m.cursor, m.ansi_palette.len()));
         }
-        *self.terminals.theme.lock() = theme.clone();
-        for terminal in self.backend.terminal_ids() {
-            if let Err(err) = self
-                .backend
-                .set_theme(&CancelCtx::background(), &terminal, &theme)
-                .await
-            {
-                self.logf(&format!("set_terminal_theme failed for {terminal}: {err}"));
+        let message = TerminalThemeMessage {
+            foreground: theme.foreground,
+            background: theme.background,
+            cursor: theme.cursor,
+            ansi_palette: theme.ansi_palette.to_vec(),
+            ..TerminalThemeMessage::new()
+        };
+        let themed: Result<Nothing, _> = self.call(&CancelCtx::background(), message.clone()).await;
+        if let Err(err) = themed {
+            self.logf(&format!("set_terminal_theme: {err}"));
+        }
+        for outpost in self.outposts_message().await.outposts {
+            if outpost.reach != "reachable" {
+                continue;
             }
+            let (d, mut message) = (self.clone(), message.clone());
+            message.host = outpost.id;
+            self.life.go("outpostTheme", async move {
+                let themed: Result<Nothing, _> = d.call(d.life.ctx(), message).await;
+                if let Err(err) = themed {
+                    d.logf(&format!("outpost theme: {err}"));
+                }
+            });
         }
     }
 }
