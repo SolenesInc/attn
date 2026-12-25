@@ -14,11 +14,11 @@ use attn_harness::harness::{
 };
 use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_protocol::{
-    AgentCatalogMessage, AgentCatalogResult, ConversationReadinessMessage,
-    ConversationReadinessResult, LaunchCommittedMessage, Session,
+    AgentCatalogMessage, AgentCatalogResult, AgentCatalogResultMessage,
+    ConversationReadinessMessage, ConversationReadinessResult, LaunchCommittedMessage, Session,
 };
 use attn_rt::golang::quote;
-use attn_rt::receive::PartError;
+use attn_rt::receive::{Beside, From, PartError, Recovery as WhileRecovering, Rules, own_view};
 use attn_rt::{CancelCtx, pausepoint};
 use attn_schema::sqlite::hostname;
 use attn_session_monitor::{self as monitor, ConversationProposal, Evidence, Monitor};
@@ -34,6 +34,13 @@ use crate::plugins::harness_models::ModelScope;
 use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
 pub fn register(f: &mut Features) {
+    f.commands.app(
+        Daemon::agent_catalog_app,
+        Beside,
+        own_view(),
+        WhileRecovering::Served,
+        Rules::default(),
+    );
     f.commands.machine(true, Daemon::read_agent_catalog);
     f.commands.machine(false, Daemon::commit_agent_launch);
     f.commands
@@ -529,6 +536,25 @@ impl Daemon {
             result.models = Some(catalog.models).filter(|models| !models.is_empty());
         }
         Ok(result)
+    }
+
+    async fn agent_catalog_app(self: Arc<Self>, from: From<Self>, mut m: AgentCatalogMessage) {
+        let profile = from.client.selected_profile();
+        let own = !profile.is_empty() && !m.machine_models.unwrap_or_default();
+        m.profile_id = own.then_some(profile);
+        let mut result = AgentCatalogResultMessage {
+            request_id: m.request_id.clone(),
+            host: m.host.clone(),
+            ..AgentCatalogResultMessage::new()
+        };
+        match self.call(&CancelCtx::background(), m).await {
+            Ok(catalog) => {
+                result.catalog = Some(catalog);
+                result.success = true;
+            }
+            Err(err) => result.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &result);
     }
 
     /// Asks the session's machine whether it can start the agent. One that it does not list may still go on with a
