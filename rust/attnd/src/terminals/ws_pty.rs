@@ -215,7 +215,7 @@ impl Daemon {
     }
 
     pub async fn note_terminal_focus(&self, terminal: &str) {
-        if let Some(session) = self.terminals.showing(terminal)
+        if let Some(session) = self.terminals.owner(terminal)
             && let Err(err) = self
                 .store
                 .record_session_focus(&session, self.clock.wall())
