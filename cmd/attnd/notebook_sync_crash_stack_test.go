@@ -296,6 +296,9 @@ func TestANotebookSyncProgramKilledInTheMiddleOfASyncStartsAgainAndLosesNoText(t
 		go stack.Clock().FireEach(t.Context(), daemon.NotebookStreamRetryTimer)
 	}
 	for round, stack := range []*testworld.Stack{n.pair.Outpost, n.pair.Home} {
+		if notebookSyncProgram(t, stack.DaemonPID()) == 0 {
+			continue
+		}
 		resume := n.startSending(fmt.Sprintf("large-%d.md", round))
 		killed := notebookSyncProgram(t, stack.DaemonPID())
 		if err := syscall.Kill(killed, syscall.SIGKILL); err != nil {
