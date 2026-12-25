@@ -11636,6 +11636,9 @@ type MachineProcessGroup struct {
 	// CpuCores corresponds to the JSON schema field "cpu_cores".
 	CpuCores float64 `json:"cpu_cores"`
 
+	// EndedCpuCores corresponds to the JSON schema field "ended_cpu_cores".
+	EndedCpuCores *float64 `json:"ended_cpu_cores,omitempty,omitzero"`
+
 	// Memory corresponds to the JSON schema field "memory".
 	Memory int `json:"memory"`
 

@@ -12,7 +12,7 @@ setting (off by default): while off, the app hides all machine health UI and
 ## Sub-features
 
 - `machine-ls`: read every machine's capacity, vitals, health, reason, agents, and reach on demand.
-- `machine-ps`: list one machine's processes grouped by owner (session, terminal, attn, or outside) with filtering, sorting, limits, and group totals.
+- `machine-ps`: list one machine's processes grouped by owner (session, terminal, attn, or outside) with filtering, sorting, limits, and group totals that include the CPU of processes that ended since the last reading.
 - `machines-tile`: a pop-out-capable tile listing each machine's health and CPU/memory meters, expanding the chosen machine's reason, CPU sparkline, disk, agents, reach, and system info.
 - `process-table`: filterable, CPU/Memory-sortable process list grouped by owner under the chosen machine, with expandable process/agent details, jump-to-agent, and TERM/KILL stop actions.
 - `machines-button`: fixed-width title bar button showing per-machine health bars with a hover/focus card of unhealthy machines that opens the Machines tile on click.

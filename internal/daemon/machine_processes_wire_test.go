@@ -44,6 +44,28 @@ func TestAMachineListsAShellsProcessUnderItsSessionAndSignalsAProcessOnlyByItsPi
 
 	session := w.Spawn(app, shell, w.Path("shop"))
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	listProcesses(app, "", 100000)
+	app.TypeLine(session, "sh -c 'i=0; while [ $i -lt 300000 ]; do i=$((i+1)); done'; echo burned-$((1+1))")
+	app.AwaitScreen(session, "burned-2")
+	w.clock.Advance(time.Second)
+	afterBuild := sessionGroup(listProcesses(app, "", 100000), session)
+	if ended := protocol.Deref(afterBuild.EndedCpuCores); ended <= 0 || afterBuild.CpuCores < ended {
+		t.Errorf("the session's group after a command that ended counts %.2f cores, %.2f of them ended; want the ended command's CPU in both", afterBuild.CpuCores, ended)
+	}
+
+	app.TypeLine(session, "sh -c 'i=0; while [ $i -lt 300000 ]; do i=$((i+1)); done; echo counted-$((1+1)); read end'; echo closed-$((1+1))")
+	app.AwaitScreen(session, "counted-2")
+	w.clock.Advance(time.Second)
+	counted := sessionGroup(listProcesses(app, "", 100000), session).CpuCores
+	app.TypeLine(session, "")
+	app.AwaitScreen(session, "closed-2")
+	w.clock.Advance(time.Second)
+	afterEnd := sessionGroup(listProcesses(app, "", 100000), session)
+	if ended := protocol.Deref(afterEnd.EndedCpuCores); ended > counted/4 {
+		t.Errorf("a command that used %.2f cores by one reading and nothing until it ended counts %.2f cores as ended in the next; want no CPU counted twice", counted, ended)
+	}
+
 	app.TypeLine(session, "sh -c 'echo started-$((1+1))-$$; exec sleep 31337'")
 	app.AwaitScreen(session, "started-2-")
 	pid := startedPID(t, app.Screen(session))
@@ -136,6 +158,15 @@ func listedRows(listed protocol.MachineProcessesResultMessage) int {
 		}
 	}
 	return rows
+}
+
+func sessionGroup(listed protocol.MachineProcessesResultMessage, session string) protocol.MachineProcessGroup {
+	for _, group := range protocol.Deref(listed.Processes).Groups {
+		if group.Owner != nil && protocol.Deref(group.Owner.ID) == session {
+			return group
+		}
+	}
+	return protocol.MachineProcessGroup{}
 }
 
 func groupOf(listed protocol.MachineProcessesResultMessage, pid int) (protocol.MachineProcessGroup, protocol.MachineProcess, bool) {

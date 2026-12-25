@@ -49,6 +49,14 @@ static int attn_task_all(int pid, struct proc_taskallinfo *info) {
 	return proc_pidinfo(pid, PROC_PIDTASKALLINFO, 0, info, sizeof(*info)) == sizeof(*info) ? 0 : -1;
 }
 
+static uint64_t attn_ended_ticks(int pid) {
+	struct rusage_info_v1 usage;
+	if (proc_pid_rusage(pid, RUSAGE_INFO_V1, (rusage_info_t *)&usage) != 0) {
+		return 0;
+	}
+	return usage.ri_child_user_time + usage.ri_child_system_time;
+}
+
 static int attn_args_max(void) {
 	int mib[2] = {CTL_KERN, KERN_ARGMAX};
 	int max = 0;
@@ -120,6 +128,7 @@ func readProcesses(users userNames) ([]sample, error) {
 		}
 		ticks := uint64(all.ptinfo.pti_total_user) + uint64(all.ptinfo.pti_total_system)
 		s.cpu = time.Duration(ticks * uint64(numer) / uint64(denom))
+		s.ended = time.Duration(uint64(C.attn_ended_ticks(pid)) * uint64(numer) / uint64(denom))
 		s.Memory = uint64(all.ptinfo.pti_resident_size)
 		if name := C.GoString(&all.pbsd.pbi_name[0]); name != "" {
 			s.Name, s.Command = name, name

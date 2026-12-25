@@ -19,6 +19,7 @@ type Process struct {
 	Command     string
 	User        string
 	CPUCores    float64
+	EndedCores  float64
 	Memory      uint64
 	Unreadable  bool
 }
@@ -37,17 +38,27 @@ type processKey struct {
 
 type sample struct {
 	Process
-	cpu time.Duration
+	cpu   time.Duration
+	ended time.Duration
+}
+
+type processTimes struct {
+	parent     int
+	cpu, ended time.Duration
 }
 
 type cpuPass struct {
-	at  time.Time
-	cpu map[processKey]time.Duration
+	at    time.Time
+	spent map[processKey]processTimes
 }
+
+type busyCores struct{ own, ended float64 }
 
 // Processes reads the process table. Between requests it keeps each process's CPU time from the pass that began
 // the current window, and the busy cores the last window measured; it starts no goroutine and no timer of its own,
-// so it samples only inside Read. Counters older than stalestCounters are measured again, as Sampler does.
+// so it samples only inside Read. EndedCores is what a process's children used in the window and ended with: the
+// system adds a child's CPU time to its parent when the parent waits for it. Without it, 22 cores of builds showed 15
+// in 10 s windows, and 21 with it (s-6gfarz, oma, 2026-12-25). Counters older than stalestCounters are measured again, as Sampler does.
 // Receipt (s-zgpzmf, 2026-12-05): one request costs its daemon 8 ms of CPU on oma (589 /proc entries) and 18 ms on
 // the MacBook Air (736 processes), so a request every 2 s uses under 1% of a core.
 type Processes struct {
@@ -55,7 +66,7 @@ type Processes struct {
 	users  userNames
 	mu     sync.Mutex
 	base   cpuPass
-	busy   map[processKey]float64
+	busy   map[processKey]busyCores
 	window time.Duration
 }
 
@@ -90,7 +101,8 @@ func (p *Processes) Read(ctx context.Context) (ProcessTable, error) {
 	}
 	table := ProcessTable{Processes: make([]Process, len(samples)), Window: p.window}
 	for i, s := range samples {
-		s.CPUCores = p.busy[s.key()]
+		busy := p.busy[s.key()]
+		s.CPUCores, s.EndedCores = busy.own, busy.ended
 		table.Processes[i] = s.Process
 	}
 	return table, nil
@@ -101,22 +113,52 @@ func (p *Processes) pass() ([]sample, cpuPass, error) {
 	if err != nil {
 		return nil, cpuPass{}, err
 	}
-	pass := cpuPass{at: p.clock.Now(), cpu: make(map[processKey]time.Duration, len(samples))}
+	pass := cpuPass{at: p.clock.Now(), spent: make(map[processKey]processTimes, len(samples))}
 	for _, s := range samples {
-		pass.cpu[s.key()] = s.cpu
+		pass.spent[s.key()] = processTimes{parent: s.Parent, cpu: s.cpu, ended: s.ended}
 	}
 	return samples, pass, nil
 }
 
 func (p *Processes) close(pass cpuPass) {
 	window := pass.at.Sub(p.base.at)
-	busy := make(map[processKey]float64, len(pass.cpu))
+	busy := make(map[processKey]busyCores, len(pass.spent))
 	if window > 0 {
-		for key, cpu := range pass.cpu {
-			busy[key] = max(float64(cpu-p.base.cpu[key]), 0) / float64(window)
+		before := p.base.spentByEnded(pass)
+		for key, now := range pass.spent {
+			base := p.base.spent[key]
+			busy[key] = busyCores{
+				own:   max(float64(now.cpu-base.cpu), 0) / float64(window),
+				ended: max(float64(now.ended-base.ended-before[key]), 0) / float64(window),
+			}
 		}
 	}
 	p.base, p.busy, p.window = pass, busy, window
+}
+
+// spentByEnded totals what the processes that ended since had already used, by their nearest ancestor that still runs.
+func (p cpuPass) spentByEnded(now cpuPass) map[processKey]time.Duration {
+	running := make(map[int]processKey, len(p.spent))
+	for key := range p.spent {
+		running[key.pid] = key
+	}
+	spent := map[processKey]time.Duration{}
+	for key, ended := range p.spent {
+		if _, runs := now.spent[key]; runs {
+			continue
+		}
+		up, known := running[ended.parent]
+		for range len(p.spent) {
+			if _, runs := now.spent[up]; !known || runs {
+				break
+			}
+			up, known = running[p.spent[up].parent]
+		}
+		if known {
+			spent[up] += ended.cpu + ended.ended
+		}
+	}
+	return spent
 }
 
 func (s sample) key() processKey {

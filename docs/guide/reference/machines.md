@@ -122,6 +122,7 @@ $ attn machine ps oma --limit 3
 OWNER / COMMAND                                         PID       CPU   MEMORY   USER
 fix-wire (session)                                                6.1   239 MB   14 processes
   /usr/libexec/gcc/x86_64-linux-gnu/13/cc1 -quiet …     2371383   1.0   39 MB    victor
+  (ended since the last reading)                                  3.2
 attn                                                              0.0   60 MB    2 processes
   /home/victor/.local/bin/attnd daemon                  72141     0.0   53 MB    victor
 not started by attn                                               0.2   3.0 GB   1 process
@@ -135,7 +136,11 @@ terminal that no session shows, attn itself (its daemon and its terminal
 host), or **not started by attn**. A build an
 agent runs shows under that agent. Each group's line counts every process of
 it that the filter keeps and totals the CPU and memory of those the machine
-could read. The rows under it are the ones among the `--limit` (20 by
+could read. A build is mostly processes that start and end between two
+readings, such as compiler runs. Their CPU counts in the total of the group
+that started them, and `(ended since the last reading)` shows how much of the
+total it is. A filter that keeps only some of a group's processes leaves it
+out. The rows under it are the ones among the `--limit` (20 by
 default) that use the most CPU, or memory with `--sort memory`.
 
 `--filter` keeps a process whose name, command line or owner's name holds the
@@ -189,3 +194,6 @@ nothing waiting.
   kernel about each process on macOS, which costs the machine's daemon about
   8 ms of CPU on a Linux machine with 600 processes and 18 ms on a Mac with
   740.
+- The CPU of a process that ended counts once the process that started it has
+  waited for it. A process whose parent ended first counts under **not started
+  by attn**, or is missed.

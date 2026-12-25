@@ -4946,7 +4946,8 @@ model MachineProcessOwner {
 // the limit.
 model MachineProcessGroup {
   owner?: MachineProcessOwner; // Absent: not started by attn
-  cpu_cores: float64;
+  cpu_cores: float64; // Of its processes, with ended_cpu_cores
+  ended_cpu_cores?: float64; // Of processes that ended within the window; absent when none did, or the filter left the owner out
   memory: safeint;
   count: int32;
   processes: MachineProcess[];

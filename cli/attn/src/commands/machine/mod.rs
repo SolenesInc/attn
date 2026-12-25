@@ -92,6 +92,15 @@ fn processes(result: &MachineProcesses) -> String {
                 process.user.clone(),
             ]);
         }
+        if let Some(cores) = group.ended_cpu_cores {
+            rows.push([
+                "  (ended since the last reading)".to_string(),
+                String::new(),
+                format!("{cores:.1}"),
+                String::new(),
+                String::new(),
+            ]);
+        }
     }
     let shown: usize = result
         .groups

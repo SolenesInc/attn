@@ -113,15 +113,19 @@ func arrangeProcesses(table machinevitals.ProcessTable, roots map[int]*protocol.
 		if msg.Sort == protocol.MachineProcessSortMemory {
 			return float64(p.Memory)
 		}
-		return p.CPUCores
+		return p.CPUCores + p.EndedCores
 	}
 	filter := strings.ToLower(strings.TrimSpace(protocol.Deref(msg.Filter)))
 	groups := map[*protocol.MachineProcessOwner]*processGroup{}
 	var kept []machinevitals.Process
 	for _, p := range table.Processes {
 		owner := ownerOf(p.PID)
-		if filter != "" && !strings.Contains(strings.ToLower(p.Name), filter) && !strings.Contains(strings.ToLower(p.Command), filter) && (owner == nil || !strings.Contains(strings.ToLower(owner.Name), filter)) {
+		wholeOwner := filter == "" || owner != nil && strings.Contains(strings.ToLower(owner.Name), filter)
+		if !wholeOwner && !strings.Contains(strings.ToLower(p.Name), filter) && !strings.Contains(strings.ToLower(p.Command), filter) {
 			continue
+		}
+		if !wholeOwner {
+			p.EndedCores = 0
 		}
 		kept = append(kept, p)
 		g := groups[owner]
@@ -135,6 +139,7 @@ func arrangeProcesses(table machinevitals.ProcessTable, roots map[int]*protocol.
 			g.group.Memory += int(p.Memory)
 			g.rank += rank(p)
 		}
+		addEnded(&g.group, p.EndedCores)
 	}
 	slices.SortFunc(kept, func(a, b machinevitals.Process) int {
 		return cmp.Or(cmp.Compare(rank(b), rank(a)), cmp.Compare(a.PID, b.PID))
@@ -163,6 +168,13 @@ func arrangeProcesses(table machinevitals.ProcessTable, roots map[int]*protocol.
 		out.Groups[i] = g.group
 	}
 	return out
+}
+
+func addEnded(group *protocol.MachineProcessGroup, cores float64) {
+	if cores > 0 {
+		group.CpuCores += cores
+		group.EndedCpuCores = protocol.Ptr(protocol.Deref(group.EndedCpuCores) + cores)
+	}
 }
 
 func processOwners(processes []machinevitals.Process, roots map[int]*protocol.MachineProcessOwner) func(int) *protocol.MachineProcessOwner {
@@ -297,6 +309,15 @@ func firstGroupPID(g protocol.MachineProcessGroup) int {
 	return g.Processes[0].Pid
 }
 
+func mergeProcessGroup(into *protocol.MachineProcessGroup, from protocol.MachineProcessGroup) {
+	ended := protocol.Deref(from.EndedCpuCores)
+	into.Processes = append(into.Processes, from.Processes...)
+	into.Count += from.Count
+	into.Memory += from.Memory
+	into.CpuCores += from.CpuCores - ended
+	addEnded(into, ended)
+}
+
 func (d *Daemon) redactForeignProcessOwners(processes protocol.MachineProcesses, profileID string, msg protocol.MachineProcessesMessage) protocol.MachineProcesses {
 	if profileID == "" || len(processes.Groups) == 0 {
 		return processes
@@ -310,10 +331,7 @@ func (d *Daemon) redactForeignProcessOwners(processes protocol.MachineProcesses,
 	for _, g := range processes.Groups {
 		if d.isForeignProcessOwner(g.Owner, profileID) {
 			if attnIdx >= 0 {
-				groups[attnIdx].Processes = append(groups[attnIdx].Processes, g.Processes...)
-				groups[attnIdx].Count += g.Count
-				groups[attnIdx].Memory += g.Memory
-				groups[attnIdx].CpuCores += g.CpuCores
+				mergeProcessGroup(&groups[attnIdx], g)
 			} else {
 				attnIdx = len(groups)
 				g.Owner = attnOwner
@@ -323,10 +341,7 @@ func (d *Daemon) redactForeignProcessOwners(processes protocol.MachineProcesses,
 		}
 		if g.Owner != nil && g.Owner.Kind == protocol.MachineProcessOwnerKindAttn {
 			if attnIdx >= 0 {
-				groups[attnIdx].Processes = append(groups[attnIdx].Processes, g.Processes...)
-				groups[attnIdx].Count += g.Count
-				groups[attnIdx].Memory += g.Memory
-				groups[attnIdx].CpuCores += g.CpuCores
+				mergeProcessGroup(&groups[attnIdx], g)
 				continue
 			}
 			attnIdx = len(groups)
@@ -385,6 +400,12 @@ func (d *Daemon) filterRedactedProcesses(processes protocol.MachineProcesses, pr
 				dst.rank += wireProcessRank(p, msg.Sort)
 			}
 			kept = append(kept, keptProcess{process: p, group: dst})
+		}
+		if ended := protocol.Deref(g.EndedCpuCores); ownerMatches && dst != nil {
+			addEnded(&dst.group, ended)
+			if msg.Sort != protocol.MachineProcessSortMemory {
+				dst.rank += ended
+			}
 		}
 	}
 	slices.SortFunc(kept, func(a, b keptProcess) int {

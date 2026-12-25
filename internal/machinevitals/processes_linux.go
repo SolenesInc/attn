@@ -19,12 +19,13 @@ const userHZ = 100
 const pfKthread = 0x00200000
 
 type procStat struct {
-	name      string
-	parent    int
-	flags     uint64
-	cpuTicks  uint64
-	startTick uint64
-	rssPages  uint64
+	name       string
+	parent     int
+	flags      uint64
+	cpuTicks   uint64
+	endedTicks uint64
+	startTick  uint64
+	rssPages   uint64
 }
 
 func readProcesses(users userNames) ([]sample, error) {
@@ -71,7 +72,8 @@ func readProcesses(users userNames) ([]sample, error) {
 				User:    users.of(owner.Uid),
 				Memory:  stat.rssPages * page,
 			},
-			cpu: time.Duration(stat.cpuTicks) * time.Second / userHZ,
+			cpu:   time.Duration(stat.cpuTicks) * time.Second / userHZ,
+			ended: time.Duration(stat.endedTicks) * time.Second / userHZ,
 		})
 	}
 	return out, nil
@@ -159,11 +161,12 @@ func (b *procBuffer) stat(pid int) (procStat, error) {
 		return n
 	}
 	return procStat{
-		name:      string(data[open+1 : end]),
-		parent:    int(number(1)),
-		flags:     number(6),
-		cpuTicks:  number(11) + number(12),
-		startTick: number(19),
-		rssPages:  number(21),
+		name:       string(data[open+1 : end]),
+		parent:     int(number(1)),
+		flags:      number(6),
+		cpuTicks:   number(11) + number(12),
+		endedTicks: number(13) + number(14),
+		startTick:  number(19),
+		rssPages:   number(21),
 	}, nil
 }
