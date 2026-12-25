@@ -337,6 +337,23 @@ impl Daemon {
             .await
     }
 
+    /// Installs the attn-workflow skill and keeps that the user wants it.
+    pub async fn install_workflow_skill(
+        &self,
+        message: &str,
+        render: bool,
+    ) -> Result<Then, HandlerError> {
+        let live = self.store.delegation_preferences().await?;
+        let mut next = live.clone();
+        next.workflow_skill_enabled = true;
+        let note = cli_note(message);
+        let (installed, saved) = self
+            .commit_delegation_preferences(&live, next, note, true)
+            .await;
+        let saved = saved.map_err(conflict_refusal)?;
+        Then::answer(&change_result(saved, installed, render))
+    }
+
     async fn edit_delegation_roles(
         &self,
         message: &str,

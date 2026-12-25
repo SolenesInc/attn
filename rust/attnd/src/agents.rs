@@ -77,6 +77,7 @@ pub fn register(f: &mut Features) {
     agent_skills::register(f);
     agent_tools::register(f);
     approval_rules::register(f);
+    attn_stack::register(f);
     chat_accounts::register(f);
     chat_agents::register(f);
     chat_place::register(f);

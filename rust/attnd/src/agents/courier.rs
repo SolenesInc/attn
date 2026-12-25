@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use attn_harness::harness::{ChatAdapter, Kind, NoChat, RowsQuery};
+use attn_links::bridge::{COURIER_CHANNEL, Conn, CourierRequest, NewChannel};
 use attn_machine::courier::{Channel, Screen, deflate};
 use attn_protocol::ChatRowsMessage;
 use attn_rt::CancelCtx;
@@ -13,11 +14,20 @@ use base64::engine::general_purpose::STANDARD;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::daemon::{Daemon, Features};
+use crate::daemon::{Daemon, End, Features};
 
 pub fn register(f: &mut Features) {
     f.commands.machine(true, Daemon::read_chat_rows);
+    f.bridge_channel(
+        End::Outpost,
+        COURIER_CHANNEL,
+        |d, conn, incoming| async move {
+            d.serve_courier_of_home(&conn, incoming);
+        },
+    );
 }
+
+const STOPPING: &str = "the daemon is stopping; retry once it is back";
 
 /// A page of a chat's rows, deflated.
 #[derive(Default, Serialize, Deserialize)]
@@ -76,6 +86,30 @@ impl Daemon {
         couriers
             .carry(&format!("{session}/{id}"), resume, screen, open)
             .await
+    }
+
+    fn serve_courier_of_home(self: Arc<Self>, conn: &Conn, incoming: NewChannel) {
+        let (d, bridge) = (self.clone(), conn.clone());
+        self.serve_home_channel(
+            "bridgeCourier",
+            conn,
+            incoming,
+            |ctx, incoming| async move {
+                let daemon = &d;
+                let carry = |asked: CourierRequest, screen| async move {
+                    tokio::select! {
+                        () = daemon.recovery_settled() => {}
+                        _ = daemon.life.ctx().done() => return Err(STOPPING.into()),
+                    }
+                    daemon
+                        .carry_courier(&asked.session, &asked.courier, asked.resume, screen)
+                        .await
+                };
+                if let Err(err) = bridge.serve_courier(&ctx, incoming, carry).await {
+                    d.logf(&format!("outpost courier: {err}"));
+                }
+            },
+        );
     }
 
     async fn read_chat_rows(

@@ -1117,7 +1117,7 @@ impl Daemon {
     }
 
     /// Serves a channel of the home on this outpost.
-    fn serve_home_channel<F: Future<Output = ()> + Send + 'static>(
+    pub fn serve_home_channel<F: Future<Output = ()> + Send + 'static>(
         &self,
         name: &str,
         conn: &Conn,
