@@ -52,7 +52,8 @@ pub fn load_across(
     width: f32,
     scale: f32,
 ) -> Image {
-    sized_across(cache, bytes, width, scale, ImageLimits::default())
+    let every_frame = ImageLimits::default().with_stream_animations_over(u64::MAX);
+    sized_across(cache, bytes, width, scale, every_frame)
 }
 
 /// [`load_across`], with an animation held as its first frame alone.

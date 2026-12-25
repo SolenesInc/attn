@@ -48,8 +48,15 @@ pub(crate) const CHAT_PICTURE_WIDTH: f32 = 280.0;
 
 enum Load {
     Asked(Option<Image>),
-    Decoding(Image, Option<Image>),
-    Ready(Image),
+    Decoding {
+        image: Image,
+        previous: Option<Image>,
+        across: f32,
+    },
+    Ready {
+        image: Image,
+        across: f32,
+    },
     Kept(Image),
     Failed,
 }
@@ -57,10 +64,13 @@ enum Load {
 impl Load {
     fn shown(&self) -> Option<&Image> {
         match self {
-            Load::Ready(image)
+            Load::Ready { image, .. }
             | Load::Kept(image)
             | Load::Asked(Some(image))
-            | Load::Decoding(_, Some(image)) => Some(image),
+            | Load::Decoding {
+                previous: Some(image),
+                ..
+            } => Some(image),
             _ => None,
         }
     }
@@ -211,7 +221,10 @@ impl Pictures {
 
     fn any_loading(&self, ours: impl Fn(&Source) -> bool) -> bool {
         self.loads.iter().any(|(source, load)| {
-            matches!(load, Load::Asked(None) | Load::Decoding(_, None)) && ours(source)
+            matches!(
+                load,
+                Load::Asked(None) | Load::Decoding { previous: None, .. }
+            ) && ours(source)
         })
     }
 
@@ -219,7 +232,7 @@ impl Pictures {
         self.loads
             .values()
             .chain(self.whole())
-            .any(|l| matches!(l, Load::Decoding(..)))
+            .any(|l| matches!(l, Load::Decoding { .. }))
             || self.files.reading()
     }
 
@@ -578,7 +591,10 @@ pub(crate) fn follow(
         .loads
         .iter()
         .filter(|(source, load)| match load {
-            Load::Ready(image) => holds_less(image, widest(state, source, &widths, zoom)),
+            Load::Ready { image, across } => {
+                let width = widest(state, source, &widths, zoom);
+                width > *across && holds_less(image, width)
+            }
             _ => false,
         })
         .map(|(source, _)| source.clone())
@@ -596,11 +612,18 @@ pub(crate) fn follow(
     let mut changed = false;
     let loads = (pictures.loads.iter_mut()).map(|(source, load)| (Some(source), load));
     for (source, load) in loads.chain(whole.map(|load| (None, load))) {
-        if let Load::Decoding(image, previous) = load
+        if let Load::Decoding {
+            image,
+            previous,
+            across,
+        } = load
             && image.is_ready()
         {
             *load = match image.error() {
-                None => Load::Ready(image.clone()),
+                None => Load::Ready {
+                    image: image.clone(),
+                    across: *across,
+                },
                 Some(_) => Load::failed(previous.take()),
             };
             changed = true;
@@ -770,8 +793,13 @@ pub(crate) fn hold_chat(state: &mut State, session: &str, id: &str, png: std::sy
     let Some(cache) = &state.pictures.cache else {
         return;
     };
-    let image = load_across_still(cache, png, CHAT_PICTURE_WIDTH * zoom, crate::PICTURE_SCALE);
-    (state.pictures.loads).insert(of_chat(session, id), Load::Decoding(image, None));
+    let across = CHAT_PICTURE_WIDTH * zoom;
+    let load = Load::Decoding {
+        image: load_across_still(cache, png, across, crate::PICTURE_SCALE),
+        previous: None,
+        across,
+    };
+    (state.pictures.loads).insert(of_chat(session, id), load);
 }
 
 pub(crate) fn forget_chat(state: &mut State, session: &str, id: &str) {
@@ -799,15 +827,16 @@ fn arrived(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
     let zoom = crate::settings::text_scale(&state.facts.settings);
     let width = widest(state, &source, &crate::notebook::image_widths(state), zoom);
     let load = match (bytes, &state.pictures.cache) {
-        (Some(bytes), Some(cache)) => Load::Decoding(
-            match source.reader {
+        (Some(bytes), Some(cache)) => Load::Decoding {
+            image: match source.reader {
                 Reader::Ask(_) | Reader::Module { .. } | Reader::Chat(_) => {
                     load_across_still(cache, bytes, width, crate::PICTURE_SCALE)
                 }
                 _ => load_across(cache, bytes, width, crate::PICTURE_SCALE),
             },
             previous,
-        ),
+            across: width,
+        },
         _ => Load::failed(previous),
     };
     if matches!(load, Load::Failed) {
@@ -855,7 +884,12 @@ impl Pictures {
             path: path.to_owned(),
         };
         self.modules.moved(&source);
-        self.loads.insert(source, Load::Decoding(image, None));
+        let load = Load::Decoding {
+            image,
+            previous: None,
+            across: side,
+        };
+        self.loads.insert(source, load);
     }
 
     /// The pictures the screens of `module` in `profile` draw, for `ui.image`: the same map
@@ -977,8 +1011,8 @@ pub(crate) fn automation_state(state: &State) -> serde_json::Value {
                 "drawn": modules.drawn.contains_key(source),
                 "state": match load {
                     Load::Asked(_) => "asked",
-                    Load::Decoding(..) => "decoding",
-                    Load::Ready(_) | Load::Kept(_) => "ready",
+                    Load::Decoding { .. } => "decoding",
+                    Load::Ready { .. } | Load::Kept(_) => "ready",
                     Load::Failed => "failed",
                 },
                 "bytes": load.shown().map_or(0, Image::decoded_bytes),
@@ -1052,7 +1086,11 @@ fn opened(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
         return;
     }
     *load = match (bytes, &pictures.cache) {
-        (Some(bytes), Some(cache)) => Load::Decoding(cache.load(bytes), None),
+        (Some(bytes), Some(cache)) => Load::Decoding {
+            image: cache.load(bytes),
+            previous: None,
+            across: f32::INFINITY,
+        },
         _ => Load::Failed,
     };
 }
@@ -1126,7 +1164,7 @@ fn preview(state: &State, reduced_motion: bool, t: &attn_ui::Tokens) -> Option<E
     let preview = match state.pictures.shown.as_ref()? {
         Shown::Image { image, alt, whole } => {
             let image = match whole.as_deref() {
-                Some((_, Load::Ready(whole))) => whole,
+                Some((_, Load::Ready { image: whole, .. })) => whole,
                 _ => image,
             };
             let natural = natural_size(image)?;

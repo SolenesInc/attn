@@ -219,6 +219,20 @@ fn a_module_screens_src_that_is_no_picture_shows_its_alt_and_is_never_downloaded
     assert_eq!(world.daemon.downloads(), 2, "only the pictures are read");
 }
 
+#[test]
+fn a_drawing_taller_than_the_app_draws_one_is_asked_of_the_home_once() {
+    let tall = br##"<svg xmlns="http://www.w3.org/2000/svg" width="800" height="5000"><rect width="800" height="5000" fill="#ff0000"/></svg>"##;
+    let files = BTreeMap::from([("photos/tall.svg".to_owned(), tall.to_vec())]);
+    let pages = r#"{
+		{ { key = "tall", src = "photos/tall.svg", w = 800, h = 5000, alt = "Tall drawing" } },
+	}"#;
+    let mut world = showing(pages, files);
+    world.pixels_when("album.tall", red);
+    world.settle();
+    assert_eq!(read(&world).len(), 1);
+    assert!(world.runtime_is_at_rest());
+}
+
 fn sidebar_screen(screen: &str) -> SettingsUpdatedMessage {
     SettingsUpdatedMessage {
         settings: Some(

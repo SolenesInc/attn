@@ -493,6 +493,33 @@ fn a_picture_wider_than_its_tile_fills_the_column_the_tile_grows_to() {
     rest(&mut world);
 }
 
+/// Waits until `shown` holds of what the document's picture `name` draws.
+fn picture_when(world: &mut World, name: &str, shown: impl Fn(&rune::Pixels) -> bool) {
+    world.settle();
+    let key = (world.screen().find(Target::role("image").name(name)))
+        .and_then(|picture| picture.key)
+        .expect("the document shows a picture");
+    world.pixels_when(&key, shown);
+}
+
+fn mostly(pixels: &rune::Pixels, channel: usize) -> bool {
+    let (width, height) = pixels.size();
+    let rgba = pixels.rgba();
+    let middle = ((height / 2 * width + width / 2) * 4) as usize;
+    rgba[middle + channel] > 200
+}
+
+#[test]
+fn an_animated_picture_plays_in_its_document() {
+    let mut world = start();
+    let clip = super::asks::clip(&[[255, 0, 0], [0, 0, 255]], 40, 30);
+    world.daemon.on_file_open(move |_| Ok(clip.clone()));
+    world.daemon.emit(content("![clip](clip.gif)"));
+    picture_when(&mut world, "clip", |drawn| mostly(drawn, 0));
+    world.advance(std::time::Duration::from_millis(150));
+    picture_when(&mut world, "clip", |drawn| mostly(drawn, 2));
+}
+
 /// An 8×2 green PNG.
 const GREEN: &str = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAACCAIAAADq9gq6AAAAEElEQVR4nGNg+M+AHeGSAACOsQ/xb1SVcwAAAABJRU5ErkJggg==";
 

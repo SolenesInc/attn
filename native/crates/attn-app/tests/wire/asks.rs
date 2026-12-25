@@ -1748,7 +1748,7 @@ fn an_image_in_a_subject_prompt_or_choice_reads_as_its_alt_text_and_only_the_con
 }
 
 /// A `width` x `height` clip of `colors.len()` frames of 100 ms each, base64.
-fn clip(colors: &[[u8; 3]], width: u16, height: u16) -> Vec<u8> {
+pub(super) fn clip(colors: &[[u8; 3]], width: u16, height: u16) -> Vec<u8> {
     let mut bytes = Vec::new();
     {
         let palette: Vec<u8> = colors.iter().flatten().copied().collect();
