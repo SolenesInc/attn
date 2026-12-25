@@ -304,6 +304,11 @@ fn regex(pattern: &str) -> Regex {
 static NOTICE: LazyLock<Regex> = LazyLock::new(|| regex(r"\b(model|mode)/[0-9a-f]{16}\b"));
 static DISCOVERY: LazyLock<Regex> =
     LazyLock::new(|| regex(r"attn-(model-discovery|acp-probe)-[0-9A-Za-z]+"));
+/// The name of this machine can be a part of a word that an agent wrote: "oma" stands in "domain".
+static MACHINE: LazyLock<Regex> = LazyLock::new(|| {
+    let name = regex::escape(&attn_chats::chat::machine_name());
+    regex(&format!(r"\b{name}\b"))
+});
 static HOST: LazyLock<Regex> = LazyLock::new(|| regex(r"\b[0-9a-f]{16}/<agent"));
 static AGENT: LazyLock<Regex> = LazyLock::new(|| regex(r"\bchat-[0-9a-f]{8}\b"));
 static OFFSET: LazyLock<Regex> = LazyLock::new(|| {
@@ -1111,7 +1116,7 @@ impl Stage {
         text = UNREAD.replace_all(&text, "<unread>").into_owned();
         text = FLOW.replace_all(&text, "$1<flow>").into_owned();
         text = PORT.replace_all(&text, "127.0.0.1:<port>").into_owned();
-        text = text.replace(&attn_chats::chat::machine_name(), "<machine>");
+        text = MACHINE.replace_all(&text, "<machine>").into_owned();
         text = TOOK.replace_all(&text, "$1<took>").into_owned();
         text = MILLIS
             .replace_all(&text, |found: &regex::Captures<'_>| self.time(&found[0]))
