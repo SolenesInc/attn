@@ -91,6 +91,9 @@ load_recipe() {
     rust-attnd)
       workspace=rust binary=attnd profile=release
       cargo_args=(--release -p attnd)
+      if [[ "${ATTN_RUST_ATTND_PROFILE:-}" == debug ]]; then
+        profile=debug cargo_args=(-p attnd)
+      fi
       roots=(rust/Cargo.toml rust/Cargo.lock rust/clippy.toml cli/Cargo.toml cli/attn cli/protocol internal/store internal/colors/schemes
         internal/attnskill/retired_attn_skill_blobs.txt internal/chatlog/migrations internal/prompts docs/guide internal/catalog/content
         internal/modules/{attn.d.luau,builtin,guide.md,luau.md,programs.md,surface.md} internal/surface/{guide.md,reference.md}
