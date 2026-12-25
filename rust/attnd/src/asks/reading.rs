@@ -15,7 +15,6 @@ use crate::daemon::Daemon;
 
 /// A stored ask with what the clients get of it. The profile is empty when the ask is nobody's any more.
 pub struct ShownAsk {
-    #[expect(dead_code, reason = "no ask is answered here yet")]
     pub stored: Ask,
     pub wire: attn_protocol::Ask,
     pub profile: String,

@@ -16,8 +16,6 @@ use attn_network::mcpserver::{Annotations, Answer, Content, Schema, Server, Tool
 use attn_rt::golang::{self, duration_string};
 use attn_rt::{BoxFuture, CancelCtx};
 use attn_script::RESULT_TEXT;
-use bytes::Bytes;
-use http_body_util::Full;
 use hyper::body::Incoming;
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, X_CONTENT_TYPE_OPTIONS};
 use hyper::{Request, Response, StatusCode};
@@ -29,7 +27,7 @@ use tokio::sync::oneshot;
 use super::agent_credential::{CalledFrom, ToolCaller};
 use super::agent_script::{cut_end, ledger_value, script_answer};
 use crate::daemon::answers::runs_after;
-use crate::daemon::websocket::answer;
+use crate::daemon::websocket::{HttpBody, answer};
 use crate::daemon::{Daemon, Features};
 
 pub const DO_TOOL: &str = "attn_do";
@@ -401,7 +399,7 @@ fn bearer(headers: &HeaderMap) -> Option<String> {
     (scheme.eq_ignore_ascii_case("Bearer") && !token.is_empty()).then(|| token.into())
 }
 
-fn unauthorized(why: &str) -> Response<Full<Bytes>> {
+fn unauthorized(why: &str) -> Response<HttpBody> {
     let mut response = answer(StatusCode::UNAUTHORIZED, format!("{why}\n"));
     let headers = response.headers_mut();
     let plain = HeaderValue::from_static("text/plain; charset=utf-8");
@@ -412,10 +410,7 @@ fn unauthorized(why: &str) -> Response<Full<Bytes>> {
 
 impl Daemon {
     /// The call goes on to its end when the agent hangs up, with its context cancelled, so what a command changed is still logged and followed up.
-    async fn serve_agent_tools(
-        self: Arc<Self>,
-        request: Request<Incoming>,
-    ) -> Response<Full<Bytes>> {
+    async fn serve_agent_tools(self: Arc<Self>, request: Request<Incoming>) -> Response<HttpBody> {
         let (ctx, _connected) = self.life.ctx().with_cancel();
         let (served, waiting) = oneshot::channel();
         let d = self.clone();
@@ -434,7 +429,7 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: CancelCtx,
         request: Request<Incoming>,
-    ) -> Response<Full<Bytes>> {
+    ) -> Response<HttpBody> {
         let (method, path) = (request.method().clone(), request.uri().path().to_string());
         let caller = match bearer(request.headers()) {
             None => Err("no bearer token".to_string()),
@@ -482,7 +477,9 @@ impl Daemon {
                 duration_string(took)
             ));
         }
-        let response = served.response.map(|body| Full::new(body.into()));
+        let response = served
+            .response
+            .map(|body| answer(StatusCode::OK, body).into_body());
         if after.is_empty() {
             return response;
         }

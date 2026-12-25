@@ -293,8 +293,12 @@ async fn copy_into(ctx: &CancelCtx, path: String, file: &dyn File) -> Result<(),
         })
         .await?;
     }
-    let synced = files::run(move |_| staged.sync_all().map_err(|err| failed("sync", &path, err)));
-    Ok(synced.await?)
+    let kept = files::run(move |_| {
+        let synced = staged.sync_all().map_err(|err| failed("sync", &path, err));
+        let closed = files::close(staged).map_err(|err| failed("close", &path, err));
+        synced.and(closed)
+    });
+    Ok(kept.await?)
 }
 
 struct HeldFile {
@@ -396,12 +400,14 @@ impl Held {
         let (mut opened, staged) =
             staged.map_err(|err| PathError::new("open", &staging, err).to_string())?;
         let name = staged.to_string_lossy();
-        let done = match opened.write_all(written.as_bytes()) {
-            Err(err) => Err(PathError::new("write", &name, err).to_string()),
-            Ok(()) => fs
-                .rename(&staged, row)
-                .map_err(|err| format!("rename {name} {row}: {}", os_error(&err))),
-        };
+        let failed = |call: &'static str, err| PathError::new(call, &name, err).to_string();
+        let put = opened.write_all(written.as_bytes());
+        let put = put.map_err(|err| failed("write", err));
+        let closed = files::close(opened).map_err(|err| failed("close", err));
+        let done = put.and(closed).and_then(|()| {
+            let renamed = fs.rename(&staged, row);
+            renamed.map_err(|err| format!("rename {name} {row}: {}", os_error(&err)))
+        });
         if done.is_err() {
             let _ = fs.remove_file(&staged);
         }

@@ -117,7 +117,6 @@ impl HomeRole {
 
 impl Daemon {
     /// Runs the work while this daemon is the active home, whose context it gets. False when it is not.
-    #[expect(dead_code, reason = "no work of the home alone is converted")]
     pub fn spawn_at_home<F: Future<Output = ()> + Send + 'static>(
         &self,
         name: &str,

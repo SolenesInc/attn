@@ -1,3 +1,4 @@
+use attn_foundation::filetypes;
 use attn_garden::layouttree::*;
 use attn_garden::profiles::Code;
 use attn_rt::gojson;
@@ -14,6 +15,16 @@ pub struct TileKindRules {
     pub kind: &'static str,
     pub may_drop_params: bool,
     pub has_tabs: bool,
+    /// The file types that it shows, in lists.
+    opens: &'static [&'static [&'static str]],
+    /// Whether it opens a file only when the user chose it for that type.
+    pub opens_when_chosen: bool,
+}
+
+impl TileKindRules {
+    pub fn opens(&self, file_type: &str) -> bool {
+        self.opens.iter().any(|types| types.contains(&file_type))
+    }
 }
 
 const fn plain(kind: &'static str) -> TileKindRules {
@@ -21,19 +32,26 @@ const fn plain(kind: &'static str) -> TileKindRules {
         kind,
         may_drop_params: false,
         has_tabs: false,
+        opens: &[],
+        opens_when_chosen: false,
     }
 }
 
-const TILE_KINDS: &[TileKindRules] = &[
-    plain(TILE_KIND_MARKDOWN),
+pub const TILE_KINDS: &[TileKindRules] = &[
     TileKindRules {
-        kind: TILE_KIND_BROWSER,
+        opens: &[filetypes::MARKDOWN],
+        ..plain(TILE_KIND_MARKDOWN)
+    },
+    TileKindRules {
         may_drop_params: true,
         has_tabs: true,
+        ..plain(TILE_KIND_BROWSER)
     },
     plain(TILE_KIND_SEED),
     TileKindRules {
         may_drop_params: true,
+        opens: &[filetypes::MARKDOWN, filetypes::TEXT],
+        opens_when_chosen: true,
         ..plain(TILE_KIND_NOTEBOOK)
     },
     plain(TILE_KIND_MACHINES),

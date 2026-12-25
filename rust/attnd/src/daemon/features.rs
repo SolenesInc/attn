@@ -12,8 +12,6 @@ use attn_rt::bus::{Event, Filter, Gap, Rules};
 use attn_rt::receive::{Commands, Route};
 use attn_rt::{BoxFuture, CancelCtx};
 use attn_store::NotificationRecord;
-use bytes::Bytes;
-use http_body_util::Full;
 use hyper::body::Incoming;
 use hyper::{Request, Response};
 use serde::de::DeserializeOwned;
@@ -21,7 +19,7 @@ use serde_json::{Map, Value};
 
 use super::Daemon;
 use super::steps::Step;
-use super::websocket::WsClient;
+use super::websocket::{HttpBody, WsClient};
 use crate::phones::PhoneConn;
 
 /// What a client is told in place of a command that is not converted.
@@ -78,7 +76,7 @@ type OnPhone =
     Box<dyn Fn(Arc<Daemon>, Arc<PhoneConn>, &[u8]) -> BoxFuture<Result<(), String>> + Send + Sync>;
 type OnChannel = Arc<dyn Fn(Arc<Daemon>, Conn, NewChannel) -> BoxFuture<()> + Send + Sync>;
 type OnHttp =
-    Box<dyn Fn(Arc<Daemon>, Request<Incoming>) -> BoxFuture<Response<Full<Bytes>>> + Send + Sync>;
+    Box<dyn Fn(Arc<Daemon>, Request<Incoming>) -> BoxFuture<Response<HttpBody>> + Send + Sync>;
 type CheckSetting =
     Box<dyn Fn(Arc<Daemon>, String, String) -> BoxFuture<Result<(), String>> + Send + Sync>;
 type OnSetting = Box<dyn Fn(Arc<Daemon>, SettingChange) -> BoxFuture<()> + Send + Sync>;
@@ -90,7 +88,6 @@ type OnEvent =
 
 /// The end of a bridge that serves a channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[expect(dead_code, reason = "no bridge channel is converted")]
 pub enum End {
     Home,
     Outpost,
@@ -420,7 +417,6 @@ impl Features {
     }
 
     /// What the machine at the other end of a bridge opens here. The next channel waits until this returns.
-    #[expect(dead_code, reason = "the bridges are not converted")]
     pub fn bridge_channel<F: Future<Output = ()> + Send + 'static>(
         &mut self,
         end: End,
@@ -432,7 +428,7 @@ impl Features {
     }
 
     /// An HTTP path, or everything under one that ends with a slash.
-    pub fn http<F: Future<Output = Response<Full<Bytes>>> + Send + 'static>(
+    pub fn http<F: Future<Output = Response<HttpBody>> + Send + 'static>(
         &mut self,
         path: &'static str,
         run: impl Fn(Arc<Daemon>, Request<Incoming>) -> F + Send + Sync + 'static,
@@ -530,7 +526,7 @@ impl Features {
         &self,
         d: &Arc<Daemon>,
         request: Request<Incoming>,
-    ) -> Option<Response<Full<Bytes>>> {
+    ) -> Option<Response<HttpBody>> {
         let asked = request.uri().path();
         let (_, run) = self
             .http

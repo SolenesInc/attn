@@ -73,6 +73,9 @@ impl Daemon {
         if raw.trim().is_empty() {
             return self.notebook_root(profile_id).await;
         }
+        if self.file_cache().brought_for(profile_id, raw) {
+            return Ok(filepath::clean(raw));
+        }
         let raw = raw.to_owned();
         let resolved = files::outside(move |fs| normalize_external_root(fs, &raw)).await;
         resolved.map_err(|err| format!("fs root {err}"))
@@ -224,6 +227,16 @@ impl Daemon {
     ) -> Result<FsWriteResult, String> {
         let store = self.fs_store_for_save(from, &msg).await?;
         let root = store.root().to_owned();
+        let (cache, named) = (
+            self.file_cache().clone(),
+            filepath::join(&[&root, &msg.path]),
+        );
+        if files::outside(move |fs| cache.holds(fs, &named)).await {
+            return Err(format!(
+                "{} is a copy that attn brought from another machine; change it there",
+                filepath::base(&msg.path)
+            ));
+        }
         let changed = fsdoc::clean_path(&msg.path).unwrap_or_else(|_| msg.path.clone());
         let base_hash = msg.base_hash.unwrap_or_default();
         let content: Arc<str> = msg.content.into();

@@ -47,6 +47,20 @@ fn unplanted<T>(id: &str) -> Result<T, RefusedError> {
     ))
 }
 
+/// The name of a file directly in a seed's folder.
+pub fn seed_file_name(name: &str) -> Result<&str, String> {
+    if name.is_empty() {
+        return Err("a seed file name is required".into());
+    }
+    if name.starts_with('.') || name.contains(['/', '\\']) {
+        return Err(format!(
+            "{} is not the name of a visible file directly in the seed's folder",
+            quote(name)
+        ));
+    }
+    Ok(name)
+}
+
 pub enum SeedBodyEdit {
     /// The body is not the one that the edit was made on.
     #[expect(dead_code, reason = "no seed is stored yet")]
@@ -56,6 +70,11 @@ pub enum SeedBodyEdit {
 
 impl Daemon {
     pub async fn read_seed(&self, id: &str) -> Result<Seed, RefusedError> {
+        unplanted(id.trim())
+    }
+
+    /// The folder of the seed's files.
+    pub async fn seed_folder(&self, id: &str) -> Result<String, RefusedError> {
         unplanted(id.trim())
     }
 

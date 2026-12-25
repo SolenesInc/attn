@@ -33,6 +33,8 @@ pub enum Error {
     CutShort,
     NoFile(NoFile),
     Ended(CtxError),
+    /// The machine that has the file does not answer, or is an outpost no more.
+    Unreachable(String),
     Other(String),
 }
 
@@ -45,7 +47,7 @@ impl fmt::Display for Error {
             ),
             Error::NoFile(none) => none.fmt(f),
             Error::Ended(err) => err.fmt(f),
-            Error::Other(err) => f.write_str(err),
+            Error::Unreachable(err) | Error::Other(err) => f.write_str(err),
         }
     }
 }

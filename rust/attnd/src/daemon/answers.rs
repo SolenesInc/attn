@@ -7,14 +7,14 @@ use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 
 use attn_rt::{BoxFuture, Lifetime};
-use bytes::Bytes;
-use http_body_util::Full;
 use hyper::body::Incoming;
 use hyper::{Request, Response};
 use hyper_util::rt::TokioIo;
 use parking_lot::Mutex;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::OwnedMutexGuard;
+
+use super::websocket::HttpBody;
 
 /// Work that starts when this is dropped, unless the daemon has ended.
 struct Follow {
@@ -42,9 +42,9 @@ struct RunsAfter(Arc<Mutex<Option<Follow>>>);
 /// connection waits for it.
 pub fn runs_after(
     life: &Lifetime,
-    mut response: Response<Full<Bytes>>,
+    mut response: Response<HttpBody>,
     work: BoxFuture<()>,
-) -> Response<Full<Bytes>> {
+) -> Response<HttpBody> {
     let follow = Follow {
         life: life.clone(),
         work: Some(work),
@@ -60,7 +60,7 @@ pub async fn serve_answers<C, A, F>(conn: C, answer: A)
 where
     C: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     A: Fn(Request<Incoming>) -> F,
-    F: Future<Output = Response<Full<Bytes>>>,
+    F: Future<Output = Response<HttpBody>>,
 {
     let follows = Arc::new(Mutex::new(None));
     let conn = Answering {
@@ -140,9 +140,11 @@ impl<C: AsyncWrite + Unpin> AsyncWrite for Answering<C> {
 #[cfg(test)]
 mod tests {
     use futures_util::FutureExt;
+    use hyper::StatusCode;
     use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
     use tokio::sync::Notify;
 
+    use super::super::websocket::answer;
     use super::*;
 
     const WIRE_BYTES: usize = 64;
@@ -164,7 +166,7 @@ mod tests {
             let answers = serve_answers(server, move |_| {
                 let (life, starts, finishes) = (serving.clone(), starts.clone(), finishes.clone());
                 async move {
-                    let answer = Response::new(Full::new(Bytes::from(vec![b'x'; 10 * WIRE_BYTES])));
+                    let answer = answer(StatusCode::OK, vec![b'x'; 10 * WIRE_BYTES]);
                     let work = async move {
                         starts.notify_one();
                         finishes.notified().await;
@@ -237,7 +239,7 @@ mod tests {
         let work = async move { starts.notify_one() };
         drop(runs_after(
             &Lifetime::new(),
-            Response::default(),
+            answer(StatusCode::OK, ""),
             Box::pin(work),
         ));
         started.notified().await;

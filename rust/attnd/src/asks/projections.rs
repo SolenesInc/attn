@@ -95,7 +95,7 @@ impl Daemon {
     }
 
     /// Every ask that is shown. One that does not read is left out, and the log says so.
-    async fn shown_asks(&self) -> Vec<ShownAsk> {
+    pub async fn shown_asks(&self) -> Vec<ShownAsk> {
         let stored = self.store.asks().await.unwrap_or_else(|err| {
             self.logf(&format!("asks: reading asks: {err}"));
             Vec::new()

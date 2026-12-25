@@ -44,7 +44,7 @@ mod ws_bus;
 mod ws_hello;
 mod ws_settings;
 
-pub use features::{Features, Runs, Unconverted};
+pub use features::{End, Features, Runs, Unconverted};
 pub use machine_names::refuse_machine_name;
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
 pub use settings_registry::{canonicalize_for_comparison, in_data_folder, normalize_external_root};
@@ -486,6 +486,7 @@ impl Daemon {
         let backend = WorkerBackend::new_shared_host(hosts)
             .await
             .map_err(|err| format!("terminal host: {err}"))?;
+        let desktops_files = DesktopsFiles::new(&data_root, clock::process(), store.clone());
         let life = Lifetime::new();
         let ws_port = files::run(config::ws_port).await;
         let mut features = features::all();
@@ -524,8 +525,8 @@ impl Daemon {
             login_env: login_env::LoginEnv::new(life.clone(), run_logf),
             run: OnceLock::new(),
             last_backup_at: Mutex::default(),
-            desktops_files: Default::default(),
             agents: Agents::default(),
+            desktops_files,
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
             transports: Lifetime::new(),

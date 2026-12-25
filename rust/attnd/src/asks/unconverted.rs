@@ -9,8 +9,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "ask_follow_up",
         "ask_get",
         "ask_seed_mentions",
-        "file_bring",
-        "file_open",
     ],
     socket: &["ask_amend", "ask_open"],
     machine: &["ask_command_check"],

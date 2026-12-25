@@ -6,12 +6,14 @@ use attn_links::bridge::Conn;
 use attn_machine::machinevitals::{Sampler, Vitals};
 use attn_protocol::{MachineAgents, MachineReading};
 use attn_rt::CancelCtx;
+use attn_rt::golang::quote;
 use attn_rt::golang::text::to_lower;
 use attn_rt::receive::PartError;
 use attn_rt::socket;
 use attn_store::Machine as MachineRow;
 
 use crate::daemon::Daemon;
+use crate::daemon::websocket::WsClient;
 use crate::pausepoints::MACHINE_ANSWERED;
 
 pub const HERE: &str = "here";
@@ -50,7 +52,14 @@ impl Daemon {
 
     /// The bridge from this home to an outpost. None is ever open yet.
     pub async fn outpost_conn(&self, host: &str) -> Result<Conn, PartError> {
-        Err(format!("{host} is unreachable; this needs it now").into())
+        let name = self.known_outpost(host).await?.name;
+        Err(format!("{name} is unreachable; this needs it now").into())
+    }
+
+    async fn known_outpost(&self, host: &str) -> Result<MachineRow, PartError> {
+        let mut paired = self.store.list_outposts().await?.into_iter();
+        let known = paired.find(|machine| machine.id == host);
+        known.ok_or_else(|| format!("outpost {} does not exist", quote(host)).into())
     }
 
     /// The id of the machine that asked for a part over its bridge, or "" for this one. None is ever open yet.
@@ -91,6 +100,11 @@ impl Daemon {
     ) -> Result<Vitals, String> {
         let sampler = Sampler::new(self.clock.clone());
         sampler.read(ctx, folders, true).await
+    }
+
+    /// The outpost whose app the client is, empty for this machine's. No outpost relays its app here yet.
+    pub fn relayed_from(&self, _: &WsClient) -> String {
+        String::new()
     }
 
     /// This machine first, then the outposts by name, each with the agents on it. No bridge is ever open yet, so no
@@ -143,7 +157,8 @@ impl Daemon {
 
     /// The name of an outpost. None is paired yet.
     pub async fn outpost_name(&self, host: &str) -> String {
-        host.into()
+        let known = self.known_outpost(host).await;
+        known.map_or_else(|_| host.into(), |machine| machine.name)
     }
 }
 

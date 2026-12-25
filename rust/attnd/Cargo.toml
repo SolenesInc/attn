@@ -43,7 +43,7 @@ futures-util = "0.3.34"
 getrandom = "0.4.4"
 hmac = "0.13.0"
 http-body-util = "0.1.5"
-hyper = { version = "1.13.0", features = ["http1", "server"] }
+hyper = { version = "1.13.0", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 libc = "0.2.191"
 parking_lot = "0.12.5"

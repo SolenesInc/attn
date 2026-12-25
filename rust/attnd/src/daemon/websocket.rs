@@ -16,11 +16,12 @@ use attn_store::ArrangementCursor;
 use bytes::Bytes;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
-use http_body_util::Full;
+use http_body_util::combinators::UnsyncBoxBody;
+use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::header::{
     CACHE_CONTROL, CONNECTION, CONTENT_TYPE, EXPIRES, HOST, HeaderValue, ORIGIN, PRAGMA,
-    SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, UPGRADE,
+    SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, UPGRADE, X_CONTENT_TYPE_OPTIONS,
 };
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
@@ -326,10 +327,26 @@ fn origin_allowed(origin: Option<&str>, host: &str) -> bool {
         || matches!(normalize_ws_host(named).as_str(), "localhost" | "127.0.0.1")
 }
 
-pub fn answer(status: StatusCode, body: impl Into<Bytes>) -> Response<Full<Bytes>> {
-    let mut response = Response::new(Full::new(body.into()));
+/// A body that fails ends the connection, so the client sees that the answer was cut short.
+pub type HttpBody = UnsyncBoxBody<Bytes, Box<dyn std::error::Error + Send + Sync>>;
+
+pub fn answer(status: StatusCode, body: impl Into<Bytes>) -> Response<HttpBody> {
+    let body = Full::new(body.into()).map_err(|never| match never {});
+    let mut response = Response::new(body.boxed_unsync());
     *response.status_mut() = status;
     response
+}
+
+/// Go's http.Error.
+pub fn http_error(status: StatusCode, why: &str) -> Response<HttpBody> {
+    let mut refused = answer(status, format!("{why}\n"));
+    let headers = refused.headers_mut();
+    headers.insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("text/plain; charset=utf-8"),
+    );
+    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    refused
 }
 
 /// Binds the address, or takes the listener for it that a test harness hands over in the file descriptor `inherited` names.
@@ -428,7 +445,7 @@ impl Daemon {
         });
     }
 
-    async fn health(&self) -> Response<Full<Bytes>> {
+    async fn health(&self) -> Response<HttpBody> {
         let sessions = self.store.sessions("").await.len();
         let paths = files::run(|fs| {
             [config::data_dir(), config::socket_path()]
@@ -468,7 +485,7 @@ impl Daemon {
         mut request: Request<Incoming>,
         peer: SocketAddr,
         raw: &Arc<Option<OwnedFd>>,
-    ) -> Response<Full<Bytes>> {
+    ) -> Response<HttpBody> {
         let header = |request: &Request<Incoming>, name| {
             request
                 .headers()

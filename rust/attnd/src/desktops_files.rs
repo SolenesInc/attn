@@ -25,6 +25,10 @@ pub mod caller_paths;
 mod desktop_tiles;
 mod desktops;
 mod empty_desktops;
+mod file_bring;
+mod file_copies;
+mod file_openers;
+mod files;
 mod fs;
 mod fs_index;
 mod fs_watch;
@@ -37,19 +41,37 @@ mod tilecontent;
 mod unconverted;
 mod ws_picker;
 
+use std::path::Path;
+
+use attn_documents::files::Cache;
 use attn_garden::profiles::{self, Code};
-use attn_store::StoreError;
+use attn_rt::Clock;
+use attn_store::{Store, StoreError};
 
 use crate::daemon::Features;
 pub use notebooks_of_others::FolderOnDisk;
 
-#[derive(Default)]
 pub struct DesktopsFiles {
     /// Held while tiles are looked up and changed, so that two callers do not open the same one.
     opening_tiles: tokio::sync::Mutex<()>,
     empty_desktops: empty_desktops::EmptyDesktopRemoval,
     stores: fs::FsStores,
     watches: fs_watch::FsWatches,
+    tickets: files::FileTickets,
+    cache: Cache,
+}
+
+impl DesktopsFiles {
+    pub fn new(data_root: &Path, clock: Clock, store: Store) -> DesktopsFiles {
+        DesktopsFiles {
+            opening_tiles: Default::default(),
+            empty_desktops: Default::default(),
+            stores: Default::default(),
+            watches: Default::default(),
+            tickets: Default::default(),
+            cache: file_bring::new_file_cache(data_root, clock, store),
+        }
+    }
 }
 
 fn refused(code: Code, reason: impl Into<String>) -> StoreError {
@@ -83,6 +105,10 @@ pub fn register(f: &mut Features) {
     desktop_tiles::register(f);
     caller_paths::register(f);
     empty_desktops::register(f);
+    file_bring::register(f);
+    file_copies::register(f);
+    file_openers::register(f);
+    files::register(f);
     fs::register(f);
     fs_index::register(f);
     fs_watch::register(f);

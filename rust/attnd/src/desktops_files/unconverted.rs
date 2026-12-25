@@ -70,25 +70,26 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "tile wait",
     ],
     gateway: &["file_chunk", "file_close", "file_open"],
-    bridge_channels: &["file", "file-forget", "file-ticket"],
-    http: &["/file/"],
     steps: &[
-        Step::KeepMissingAskFiles,
         Step::ReapStrandedLanguageServers,
         Step::RunDesktopTileContent,
         Step::RunTileDocumentWatcher,
-        Step::StartFileCache,
         Step::TileDocumentsHere,
     ],
     settings: &[
         &setting::CODE_NAV_DEFINITION,
         &setting::CODE_NAV_IDLE_STOP,
         &setting::CODE_NAV_SETUP_OFFER,
-        &setting::FILE_OPENERS,
     ],
-    parts: &[(
-        "reading a relative path or evidence on the outpost that the caller runs on",
-        "no outpost is connected, so every caller runs on this machine",
-    )],
+    parts: &[
+        (
+            "reading a relative path or evidence on the outpost that the caller runs on",
+            "no outpost is connected, so every caller runs on this machine",
+        ),
+        (
+            "telling the outposts to forget the files of a deleted profile",
+            "no outpost is connected, and each prunes its own cache",
+        ),
+    ],
     ..Unconverted::NOTHING
 };

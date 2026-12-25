@@ -7,10 +7,11 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::setting::{MODULES_ENABLED, SURFACES_ENABLED, Setting, parse_bool};
 use attn_garden::layouttree::TileLeaf;
 use attn_garden::profiles::{self, Code, Desktop};
-use attn_modules::modules::valid_name;
+use attn_modules::modules::{Source, valid_name};
 use attn_protocol::LeafMoved;
 use attn_rt::files;
 use attn_rt::gojson;
+use attn_rt::golang::filepath::join;
 use attn_rt::golang::text::os_error;
 use attn_rt::golang::{self, quote};
 use attn_store::StoreError;
@@ -199,6 +200,32 @@ impl Daemon {
     pub fn module_files_folder(&self, profile: &str, name: &str) -> PathBuf {
         let modules = self.data_root.join("modules");
         modules.join(profile).join(".files").join(name)
+    }
+
+    /// The profile whose modules a caller works with.
+    pub async fn modules_profile(&self, profile: &str) -> Result<String, HandlerError> {
+        if !parse_bool(&self.setting(&MODULES_ENABLED)) {
+            return Err(MODULES_ENABLED.refusal().into());
+        }
+        let profile = self.resolve_garden_profile("", profile, "").await?;
+        Ok(profile.id)
+    }
+
+    /// The folder that a person edits the module in. Without a name it is the folder of all of the profile's modules.
+    pub fn module_folder(&self, profile: &str, name: &str) -> String {
+        let modules = self.data_root.join("modules");
+        join(&[&modules.to_string_lossy(), profile, name])
+    }
+
+    /// The version of the module that the profile runs. None is loaded yet.
+    pub async fn running_module(&self, profile: &str, name: &str) -> Result<Source, HandlerError> {
+        self.require_running_module(profile, name).await?;
+        Ok(Source::default())
+    }
+
+    /// The versions of all modules that the profile runs. None is loaded yet.
+    pub async fn running_modules(&self, _profile: &str) -> Result<Vec<Source>, HandlerError> {
+        Ok(Vec::new())
     }
 
     /// Refuses a module that the profile does not run. None is loaded yet.

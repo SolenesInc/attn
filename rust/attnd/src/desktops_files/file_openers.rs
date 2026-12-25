@@ -1,0 +1,160 @@
+//! Which tile opens a file of each type: the one that the user chose, or the first that says it does.
+
+use std::collections::BTreeMap;
+
+use attn_foundation::{filetypes, setting};
+use attn_rt::golang::{self, quote};
+use serde::Serialize;
+
+use super::tile_kinds::{TILE_KINDS, rules_of_tile_kind};
+use crate::daemon::{Daemon, Features};
+use crate::modules::parse_module_screen;
+
+const SYSTEM_OPENER: &str = "system";
+
+#[derive(Default, Serialize)]
+struct FileOpeners {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    opener: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    default: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    chosen: String,
+    options: Vec<String>,
+}
+
+pub fn register(f: &mut Features) {
+    f.setting_check(&setting::FILE_OPENERS, |_, _, value| async move {
+        validate_file_openers(&value)
+    });
+}
+
+fn openers_of(file_type: &str, screens: &[String], chosen: &str) -> FileOpeners {
+    let mut of = FileOpeners {
+        chosen: chosen.into(),
+        options: screens.to_vec(),
+        ..FileOpeners::default()
+    };
+    for rules in TILE_KINDS {
+        if !rules.opens(file_type) {
+            continue;
+        }
+        if rules.opens_when_chosen {
+            of.options.push(rules.kind.into());
+        } else {
+            of.default = rules.kind.into();
+        }
+    }
+    if filetypes::opens_in_system_app(file_type) {
+        of.options.push(SYSTEM_OPENER.into());
+    }
+    if let (true, Some(first)) = (of.default.is_empty(), screens.first()) {
+        of.default.clone_from(first);
+        of.opener.clone_from(first);
+    }
+    if of.options.iter().any(|option| option == chosen) {
+        of.opener = match chosen {
+            SYSTEM_OPENER => String::new(),
+            chosen => chosen.into(),
+        };
+    }
+    of
+}
+
+fn parse_file_openers(value: &str) -> Result<BTreeMap<String, String>, String> {
+    if value.trim().is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let chosen: Result<Option<BTreeMap<String, String>>, _> = serde_json::from_str(value);
+    let chosen = chosen.map_err(|err| {
+        format!(
+            "{} is JSON from file type to opener, such as {{\"csv\": \"tables/grid\"}}: {err}",
+            setting::FILE_OPENERS.key
+        )
+    })?;
+    Ok(chosen.unwrap_or_default())
+}
+
+fn validate_file_openers(value: &str) -> Result<(), String> {
+    for (file_type, opener) in parse_file_openers(value)? {
+        if file_type.is_empty() || filetypes::of(&format!("file.{file_type}")) != file_type {
+            return Err(format!(
+                "a file type is a lower-case extension without its dot, such as csv, not {}",
+                quote(&file_type)
+            ));
+        }
+        if opener == SYSTEM_OPENER {
+            if !filetypes::opens_in_system_app(&file_type) {
+                return Err(format!(
+                    "attn does not hand .{file_type} files to the system's app from a link"
+                ));
+            }
+        } else if let Some(rules) = rules_of_tile_kind(&opener) {
+            if !rules.opens(&file_type) {
+                return Err(format!("a {opener} tile does not open .{file_type} files"));
+            }
+        } else if parse_module_screen(&opener).is_err() {
+            return Err(format!(
+                "{} does not open files: name {SYSTEM_OPENER}, a tile kind or a module's screen as <module>/<screen>",
+                quote(&opener)
+            ));
+        }
+    }
+    Ok(())
+}
+
+impl Daemon {
+    async fn file_openers_of(&self, profile: &str) -> BTreeMap<String, FileOpeners> {
+        if profile.is_empty() || !setting::parse_bool(&self.setting(&setting::TILE_CALLS_ENABLED)) {
+            return BTreeMap::new();
+        }
+        let declared = self.module_screens_by_file_type(profile).await;
+        let key = &setting::FILE_OPENERS.key;
+        let chosen = self.store.profile_setting(profile, key).await;
+        let chosen = parse_file_openers(&chosen).unwrap_or_else(|err| {
+            self.logf(&format!("file openers of profile {profile}: {err}"));
+            BTreeMap::new()
+        });
+        let types = declared.keys().chain(chosen.keys());
+        let openers = types.map(|file_type| {
+            let screens = declared.get(file_type).map_or(&[][..], Vec::as_slice);
+            let choice = chosen.get(file_type).map_or("", String::as_str);
+            (file_type.clone(), openers_of(file_type, screens, choice))
+        });
+        openers.collect()
+    }
+
+    async fn module_screens_by_file_type(&self, profile: &str) -> BTreeMap<String, Vec<String>> {
+        if !setting::parse_bool(&self.setting(&setting::MODULES_ENABLED)) {
+            return BTreeMap::new();
+        }
+        let sources = self.running_modules(profile).await.unwrap_or_else(|err| {
+            self.logf(&format!("modules of profile {profile}: {err}"));
+            Vec::new()
+        });
+        let shows_surfaces = setting::parse_bool(&self.setting(&setting::SURFACES_ENABLED));
+        let mut by_type: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for source in &sources {
+            for screen in &source.manifest.screens {
+                if !screen.surface.is_empty() && !shows_surfaces {
+                    continue;
+                }
+                for file_type in &screen.opens {
+                    let screens = by_type.entry(file_type.clone()).or_default();
+                    screens.push(format!("{}/{}", source.name, screen.name));
+                }
+            }
+        }
+        by_type.values_mut().for_each(|screens| screens.sort());
+        by_type
+    }
+
+    /// The file types that a module opens or that the user chose an opener for, as JSON. Empty without any.
+    pub async fn file_openers_setting(&self, profile: &str) -> String {
+        let openers = self.file_openers_of(profile).await;
+        if openers.is_empty() {
+            return String::new();
+        }
+        golang::json(&openers).unwrap_or_default()
+    }
+}
