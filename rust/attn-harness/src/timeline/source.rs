@@ -114,6 +114,7 @@ struct View {
     window_run: RunStart,
     desired: Desired,
     applied: Applied,
+    applied_agent_runs: bool,
     shows_at_open: String,
     background: Vec<BackgroundTask>,
     commands_harness: String,
@@ -136,6 +137,7 @@ impl View {
             newest: newest.entries.last().map_or(0, |entry| entry.seq),
             desired: newest.desired,
             applied: newest.applied,
+            applied_agent_runs: newest.applied_agent_runs,
             background: newest.background,
             ..View::default()
         };
@@ -290,6 +292,7 @@ impl View {
         self.position = read.position;
         self.desired = read.desired;
         self.applied = read.applied;
+        self.applied_agent_runs = read.applied_agent_runs;
         self.background = read.background;
         if self.left(&self.commands_harness) {
             self.apply_commands(&SlashCommands::default());
@@ -358,7 +361,7 @@ impl View {
     /// as all.
     fn shows(&self) -> Option<String> {
         let shows = or(&self.desired.shows, &self.shows_at_open);
-        let shows = match !shows.is_empty() && !self.applied.agent.is_empty() {
+        let shows = match !shows.is_empty() && self.applied_agent_runs {
             true => or(&self.applied.shows, setting::BOT_CHAT_SHOWS_ALL),
             false => shows,
         };

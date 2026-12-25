@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -369,11 +370,12 @@ type Line struct {
 }
 
 type Read struct {
-	Position   int64
-	Entries    []Entry
-	Desired    Desired
-	Applied    Applied
-	Background []BackgroundTask
+	Position         int64
+	Entries          []Entry
+	Desired          Desired
+	Applied          Applied
+	AppliedAgentRuns bool
+	Background       []BackgroundTask
 }
 
 var ErrConflict = errors.New("chatlog: batch contradicts the log")
@@ -1123,6 +1125,11 @@ func (c *Chat) Hold(ctx context.Context, h harness.ID) (left Mark, held bool, er
 	return left, held, err
 }
 
+func (h Head) appliedAgentRuns() bool {
+	_, agent, _ := strings.Cut(h.Journal.Host, "/")
+	return agent != "" && agent == h.Applied.Agent && h.JournalEnded != h.Journal.Host
+}
+
 func (h Head) TakenFrom(id harness.ID) bool {
 	if h.LeavingFor != nil {
 		return h.Harness != id && h.LeavingFor.Harness != id
@@ -1379,7 +1386,7 @@ func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read
 		return Read{}, err
 	}
 	defer rows.Close()
-	read := Read{Position: head.Position, Desired: head.Desired, Applied: head.Applied, Background: head.Background}
+	read := Read{Position: head.Position, Desired: head.Desired, Applied: head.Applied, AppliedAgentRuns: head.appliedAgentRuns(), Background: head.Background}
 	for rows.Next() {
 		var e Entry
 		var kind string

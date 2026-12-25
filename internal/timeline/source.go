@@ -70,27 +70,28 @@ func (s *source) pull(ctx context.Context) ([]byte, bool, error) {
 }
 
 type view struct {
-	conversation    string
-	harnesses       Harnesses
-	position        int64
-	window          []chatlog.Entry
-	before          int64
-	newest          int64
-	tokens          map[int64]int64
-	context         int64
-	contextAt       int64
-	compactedAt     int64
-	size            int64
-	compactsAt      int64
-	compacting      *compacting
-	run             runStart
-	windowRun       runStart
-	desired         chatlog.Desired
-	applied         chatlog.Applied
-	showsAtOpen     string
-	background      []chatlog.BackgroundTask
-	commandsHarness string
-	wireCommands    []protocol.ChatSlashCommand
+	conversation     string
+	harnesses        Harnesses
+	position         int64
+	window           []chatlog.Entry
+	before           int64
+	newest           int64
+	tokens           map[int64]int64
+	context          int64
+	contextAt        int64
+	compactedAt      int64
+	size             int64
+	compactsAt       int64
+	compacting       *compacting
+	run              runStart
+	windowRun        runStart
+	desired          chatlog.Desired
+	applied          chatlog.Applied
+	appliedAgentRuns bool
+	showsAtOpen      string
+	background       []chatlog.BackgroundTask
+	commandsHarness  string
+	wireCommands     []protocol.ChatSlashCommand
 }
 
 type compacting struct {
@@ -106,7 +107,7 @@ func (v *view) open(ctx context.Context, chat *chatlog.Chat) error {
 		return err
 	}
 	v.position = newest.Position
-	v.desired, v.applied, v.background = newest.Desired, newest.Applied, newest.Background
+	v.desired, v.applied, v.appliedAgentRuns, v.background = newest.Desired, newest.Applied, newest.AppliedAgentRuns, newest.Background
 	if v.harnesses.Shows != nil {
 		v.showsAtOpen = v.harnesses.Shows()
 	}
@@ -276,7 +277,7 @@ func (v *view) find(seq int64) (int, bool) {
 
 func (v *view) apply(read chatlog.Read) {
 	v.position = read.Position
-	v.desired, v.applied, v.background = read.Desired, read.Applied, read.Background
+	v.desired, v.applied, v.appliedAgentRuns, v.background = read.Desired, read.Applied, read.AppliedAgentRuns, read.Background
 	v.syncCommandsHarness()
 	for _, e := range read.Entries {
 		if e.Seq <= v.newest {
@@ -376,7 +377,7 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 // agent ran as all.
 func (v *view) shows() *protocol.ChatShows {
 	shows := cmp.Or(v.desired.Shows, v.showsAtOpen)
-	if shows != "" && v.applied.Agent != "" {
+	if shows != "" && v.appliedAgentRuns {
 		shows = cmp.Or(v.applied.Shows, setting.BotChatShowsAll)
 	}
 	if shows == "" {

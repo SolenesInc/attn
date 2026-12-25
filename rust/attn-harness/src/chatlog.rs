@@ -280,6 +280,15 @@ pub struct Head {
 }
 
 impl Head {
+    fn applied_agent_runs(&self) -> bool {
+        let agent = self
+            .journal
+            .host
+            .split_once('/')
+            .map_or("", |(_, agent)| agent);
+        !agent.is_empty() && agent == self.applied.agent && self.journal_ended != self.journal.host
+    }
+
     pub fn taken_from(&self, id: &str) -> bool {
         match &self.leaving_for {
             Some(pick) => self.harness != id && pick.harness != id,
@@ -428,6 +437,7 @@ pub struct Read {
     pub entries: Vec<Entry>,
     pub desired: Desired,
     pub applied: Applied,
+    pub applied_agent_runs: bool,
     pub background: Vec<BackgroundTask>,
 }
 
@@ -825,6 +835,7 @@ impl Chat {
             Ok(Read {
                 position: head.position,
                 entries,
+                applied_agent_runs: head.applied_agent_runs(),
                 desired: head.desired,
                 applied: head.applied,
                 background: head.background,

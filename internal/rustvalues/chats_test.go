@@ -811,6 +811,12 @@ func madeUpChat(seed uint64, bots bool) string {
 		if one(5) {
 			b.Journal, b.JournalEnded, b.Session = &markAsked{of("h1", "h2"), int64(r.IntN(4))}, of("", "gone"), of("", "s1")
 			b.State, b.StoppedAt = protocol.Ptr(of("", "rev 1", "rev 2")), protocol.Ptr(int64(r.IntN(3)))
+			if bots {
+				b.Journal.Host += "/agent-1"
+				if b.JournalEnded != "" {
+					b.JournalEnded = b.Journal.Host
+				}
+			}
 		}
 		if one(6) {
 			b.Desired = &chatlog.Desired{Harness: of("", "claude", "codex"), Model: of("", "opus"), PermissionMode: protocol.ChatPermissionMode(of("", "auto")), Shows: shows()}
