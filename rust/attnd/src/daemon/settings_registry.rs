@@ -12,7 +12,6 @@ use attn_rt::files::{self, Fs};
 use attn_rt::golang::text::{os_error, to_lower};
 use attn_rt::golang::url::Url;
 use attn_rt::golang::{filepath, quote};
-use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_json::Value;
 
@@ -342,13 +341,11 @@ fn check_module_keys(value: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Favorite {
-    #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
-    url: String,
-    #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
-    name: String,
+attn_rt::gojson::from_json! {
+    struct Favorite {
+        url: String,
+        name: String,
+    }
 }
 
 fn check_browser_favorites(value: &str) -> Result<(), String> {

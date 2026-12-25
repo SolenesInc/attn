@@ -186,9 +186,42 @@ fn try_pid_lock(fs: &Fs, path: &Path, file: &File) -> PidLock {
     }
 }
 
+/// The home's unit starts a daemon beside one that a person started, and it takes over when that one goes.
+async fn await_running_daemon_exit(
+    path: &Path,
+    file: File,
+    log: &Logger,
+) -> Result<File, StartError> {
+    let at = path.to_path_buf();
+    let pid = files::run(move |fs| named_pid(fs, &at)).await;
+    eprintln!("attn daemon: waiting for the running daemon (pid {pid}) to exit");
+    log.info(&format!(
+        "home unit: waiting for the running daemon (pid {pid}) to exit"
+    ));
+    let locked = files::run(move |_| {
+        loop {
+            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } == 0 {
+                return Ok(file);
+            }
+            let err = std::io::Error::last_os_error();
+            if err.kind() != std::io::ErrorKind::Interrupted {
+                return Err(err);
+            }
+        }
+    });
+    locked
+        .await
+        .map_err(|err| format!("acquire PID lock: {err}").into())
+}
+
 /// A daemon that is gone may have left the lock with its child for a moment. Until then a new holder may not have named
 /// itself yet, so only a named process that lives counts as a running daemon.
-async fn lock_pid_file(path: &Path, mut file: File) -> Result<File, StartError> {
+async fn lock_pid_file(
+    path: &Path,
+    mut file: File,
+    by_home_unit: bool,
+    log: &Logger,
+) -> Result<File, StartError> {
     let mut release = None;
     let mut left_by = None;
     loop {
@@ -201,6 +234,9 @@ async fn lock_pid_file(path: &Path, mut file: File) -> Result<File, StartError> 
         file = tried;
         let gone = match lock {
             PidLock::Taken => return Ok(file),
+            PidLock::Running(_) | PidLock::LeftBy(_) if by_home_unit => {
+                return await_running_daemon_exit(path, file, log).await;
+            }
             PidLock::Running(pid) if left_by.is_none() || pid != UNNAMED_PID => {
                 return Err(StartError::AlreadyRunning(format!(" (pid {pid})")));
             }
@@ -224,7 +260,7 @@ async fn lock_pid_file(path: &Path, mut file: File) -> Result<File, StartError> 
     }
 }
 
-async fn acquire_pid_lock() -> Result<(File, PathBuf), StartError> {
+async fn acquire_pid_lock(by_home_unit: bool, log: &Logger) -> Result<(File, PathBuf), StartError> {
     let path = PathBuf::from(config::pid_path());
     let at = path.clone();
     let file = files::run(move |fs| {
@@ -239,7 +275,7 @@ async fn acquire_pid_lock() -> Result<(File, PathBuf), StartError> {
     })
     .await
     .map_err(|err| format!("acquire PID lock: open PID file: {err}"))?;
-    let mut file = lock_pid_file(&path, file).await?;
+    let mut file = lock_pid_file(&path, file, by_home_unit, log).await?;
     pausepoint::at(pausepoints::PID_LOCK_TAKEN).await;
     let file = files::run(move |_| {
         file.set_len(0)?;
@@ -300,6 +336,10 @@ pub fn fields_of(message: &impl Serialize) -> Result<Map<String, Value>, String>
 }
 
 pub fn register(f: &mut Features) {
+    f.step(Step::RemoveLegacyStateFile, |d, _| async move {
+        d.remove_legacy_state_file().await;
+        Ok(())
+    });
     ws_hello::register(f);
     run_command::register(f);
     settings_registry::register(f);
@@ -358,10 +398,14 @@ impl Daemon {
         }
     }
 
-    pub async fn start(signal: &mut StartupSignal) -> Result<Arc<Daemon>, StartError> {
+    /// `by_home_unit` when the systemd unit of the home started this process.
+    pub async fn start(
+        signal: &mut StartupSignal,
+        by_home_unit: bool,
+    ) -> Result<Arc<Daemon>, StartError> {
         let root = PathBuf::from(config::data_dir());
         let log = files::run(move |fs| open_log(fs, &root)).await?;
-        let started = Daemon::start_logging_to(log.clone()).await;
+        let started = Daemon::start_logging_to(log.clone(), by_home_unit).await;
         match &started {
             Ok(d) => {
                 d.started.store(true, Ordering::Release);
@@ -381,9 +425,12 @@ impl Daemon {
         started
     }
 
-    async fn start_logging_to(log: Arc<Logger>) -> Result<Arc<Daemon>, StartError> {
+    async fn start_logging_to(
+        log: Arc<Logger>,
+        by_home_unit: bool,
+    ) -> Result<Arc<Daemon>, StartError> {
         let data_root = PathBuf::from(config::data_dir());
-        let (pid_file, pid_path) = acquire_pid_lock().await?;
+        let (pid_file, pid_path) = acquire_pid_lock(by_home_unit, &log).await?;
         log.info(&format!(
             "Acquired PID lock (PID {}, file {})",
             std::process::id(),
@@ -470,6 +517,21 @@ impl Daemon {
         });
         d.run_steps(steps::AFTER_START, home.as_ref()).await?;
         Ok(d)
+    }
+
+    async fn remove_legacy_state_file(&self) {
+        let path = PathBuf::from(config::state_path());
+        let at = path.clone();
+        let found = files::run(move |fs| {
+            let found = fs.metadata(&at).is_ok();
+            if found {
+                let _ = fs.remove_file(&at);
+            }
+            found
+        });
+        if found.await {
+            self.logf(&format!("Removed legacy state file: {}", path.display()));
+        }
     }
 
     async fn bind_socket(self: Arc<Self>) -> Result<(), String> {

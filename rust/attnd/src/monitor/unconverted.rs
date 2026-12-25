@@ -5,6 +5,7 @@ use attn_foundation::setting;
 use crate::daemon::{Step, Unconverted};
 
 pub const UNCONVERTED: Unconverted = Unconverted {
+    app: &["set_client_presence"],
     socket: &[
         "background_task_started",
         "files_edited",

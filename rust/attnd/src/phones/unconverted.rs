@@ -1,7 +1,5 @@
 //! What the Go daemon does here and this one does not yet. Converting it removes its line.
 
-use attn_foundation::setting;
-
 use crate::daemon::{Step, Unconverted};
 
 pub const UNCONVERTED: Unconverted = Unconverted {
@@ -75,6 +73,5 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "terminal_resize",
     ],
     steps: &[Step::ConfigurePhoneAccess],
-    settings: &[&setting::PHONE_PUSH_ASKS_ALWAYS, &setting::PHONE_PUSH_ROLES],
     ..Unconverted::NOTHING
 };

@@ -41,6 +41,7 @@ fn run() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    let by_home_unit = daemonctl::take_home_unit_start();
     if let Err(err) = unsafe { faultpoint::connect() } {
         signal.fail(&err);
         eprintln!("{err}");
@@ -69,7 +70,7 @@ fn run() -> ExitCode {
         }
     };
     let code = runtime.block_on(async {
-        let d = match daemon::Daemon::start(&mut signal).await {
+        let d = match daemon::Daemon::start(&mut signal, by_home_unit).await {
             Ok(d) => d,
             Err(err) => {
                 match err {

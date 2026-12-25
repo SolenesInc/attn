@@ -22,6 +22,8 @@ pub trait Host: Sized + Send + Sync + 'static {
     fn life(&self) -> &Lifetime;
     fn logf(&self, line: &str);
     fn recovering(&self) -> bool;
+    /// Whether this daemon serves its whole machine, as an outpost does, so that no command is held to a profile.
+    fn serves_whole_machine(&self) -> bool;
     fn command_error(&self, client: &Arc<Self::Client>, cmd: &str, error: &str);
     fn hang_up_unannounced(&self, client: &Arc<Self::Client>, reason: &str);
     fn socket_caller<'a>(&'a self, frame: &'a [u8]) -> Borrowed<'a, SocketCaller>;
@@ -173,6 +175,9 @@ impl<D: ?Sized, M> Scope<D, M> {
 
 type Refuses<D, M> = fn(&D, &Arc<<D as Host>::Client>, &M, &Refusal);
 
+type RefusesAfterReading<D, M> =
+    for<'a> fn(&'a D, &'a Arc<<D as Host>::Client>, &'a M, &'a Refusal) -> Borrowed<'a, ()>;
+
 struct App<D: Host, M> {
     handler: Box<dyn Fn(Arc<D>, From<D>, M) -> BoxFuture<()> + Send + Sync>,
     way: Box<dyn Chooses<D, M>>,
@@ -194,6 +199,8 @@ pub struct Rules<D: Host, M> {
     pub unlogged: bool,
     pub announces: bool,
     pub refuses: Option<Refuses<D, M>>,
+    /// As `refuses`, for an answer that has to be read first.
+    pub refuses_after_reading: Option<RefusesAfterReading<D, M>>,
 }
 
 impl<D: Host, M> Default for Rules<D, M> {
@@ -202,6 +209,7 @@ impl<D: Host, M> Default for Rules<D, M> {
             unlogged: false,
             announces: false,
             refuses: None,
+            refuses_after_reading: None,
         }
     }
 }
@@ -232,7 +240,10 @@ fn refuses_unannounced<D: Host>(d: &Arc<D>, client: &Arc<D::Client>, cmd: &str) 
 }
 
 impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> App<D, M> {
-    fn refuse(&self, d: &D, client: &Arc<D::Client>, message: &M, refusal: &Refusal) {
+    async fn refuse(&self, d: &D, client: &Arc<D::Client>, message: &M, refusal: &Refusal) {
+        if let Some(refuses) = self.rules.refuses_after_reading {
+            return refuses(d, client, message, refusal).await;
+        }
         match self.rules.refuses {
             Some(refuses) => refuses(d, client, message, refusal),
             None => d.command_error(client, M::CMD, refusal.reason()),
@@ -251,10 +262,12 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> App<D, M> {
             return refuses_unannounced(d, client, M::CMD);
         }
         if self.recovery == Recovery::Refused && d.recovering() {
-            return self.refuse(d, client, &message, &Refusal::Recovering);
+            return self.refuse(d, client, &message, &Refusal::Recovering).await;
         }
         let Arrival { profile, ctx } = client.arrival();
-        if let Some(check) = &self.scope.check {
+        if let Some(check) = &self.scope.check
+            && !d.serves_whole_machine()
+        {
             let checked = if profile.is_empty() {
                 Err(Denied {
                     reason: format!(
@@ -266,7 +279,9 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> App<D, M> {
                 check(d, &profile, &message).await
             };
             if let Err(denied) = checked {
-                return self.refuse(d, client, &message, &Refusal::Denied(denied));
+                return self
+                    .refuse(d, client, &message, &Refusal::Denied(denied))
+                    .await;
             }
         }
         let way = self.way.way(d, &message);
@@ -419,7 +434,9 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> Socket<D, M
             Ok(message) => message,
             Err(error) => return refuse_frame(&mut conn, &error).await,
         };
-        if let Some(check) = &self.scope.check {
+        if let Some(check) = &self.scope.check
+            && !d.serves_whole_machine()
+        {
             let named = match self.scope.caller {
                 Some(field) if caller.profile.is_empty() => {
                     d.session_profile(field(&message).unwrap_or_default().trim())

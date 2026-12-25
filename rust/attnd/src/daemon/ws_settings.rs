@@ -6,11 +6,13 @@ use std::sync::Arc;
 use attn_foundation::setting::{self, Kind, Scope, Setting};
 use attn_harness::headless;
 use attn_protocol::{
-    GetSettingsMessage, ReadSecretMessage, SecretValue, SetSettingMessage, SettingEntry,
+    Command, GetSettingsMessage, ReadSecretMessage, SecretValue, SetSettingMessage, SettingEntry,
     SettingsListResult, SettingsReadResultMessage, SettingsUpdatedMessage,
 };
 use attn_rt::bus::Event;
-use attn_rt::receive::{Denied, From, Holds, PartError, Recovery, Rules, Way, within_profile};
+use attn_rt::receive::{
+    Denied, From, Holds, PartError, Recovery, Refusal, Rules, Way, within_profile,
+};
 use attn_rt::{CancelCtx, golang, pausepoint};
 
 use super::facts::{BACKUP_WRITTEN, OUTPOST_CHANGED, SETTING_CHANGED};
@@ -18,6 +20,7 @@ use super::features::SettingChange;
 use super::settings_registry::{
     lookup_setting, narrowest_tile_cols, sidebar_width, writable_setting,
 };
+use super::websocket::WsClient;
 use super::{Daemon, Features, Step};
 use crate::monitor::awaited::{
     DEFAULT_AUTO_SETTLE_ARM_SECONDS, DEFAULT_AUTO_SETTLE_COUNTDOWN_SECONDS, auto_settle_seconds,
@@ -37,7 +40,18 @@ pub fn register(f: &mut Features) {
             Box::pin(d.require_settings_caller(selected, profile, session))
         }),
         Recovery::Refused,
-        Rules::default(),
+        Rules {
+            refuses_after_reading: Some(|d, client, asked, refusal| {
+                Box::pin(d.refuse_settings(
+                    client,
+                    GetSettingsMessage::CMD,
+                    &asked.request_id,
+                    None,
+                    refusal,
+                ))
+            }),
+            ..Rules::default()
+        },
     );
     f.commands.app(
         Daemon::set_setting_from_app,
@@ -47,7 +61,18 @@ pub fn register(f: &mut Features) {
             Box::pin(d.require_settings_caller(selected, profile, session))
         }),
         Recovery::Refused,
-        Rules::default(),
+        Rules {
+            refuses_after_reading: Some(|d, client, asked, refusal| {
+                Box::pin(d.refuse_settings(
+                    client,
+                    SetSettingMessage::CMD,
+                    &asked.request_id,
+                    Some(&asked.key),
+                    refusal,
+                ))
+            }),
+            ..Rules::default()
+        },
     );
     f.commands.machine(false, Daemon::apply_setting);
     f.commands.machine(true, Daemon::read_settings);
@@ -90,6 +115,31 @@ impl Daemon {
             .await?;
         self.require_session_in_profile(selected, session.unwrap_or_default())
             .await
+    }
+
+    /// The app gets the settings with the refusal, to show again what it had before.
+    async fn refuse_settings(
+        &self,
+        client: &Arc<WsClient>,
+        cmd: &str,
+        request_id: &Option<String>,
+        changed_key: Option<&str>,
+        refusal: &Refusal,
+    ) {
+        let Refusal::Denied(denied) = refusal else {
+            return self.send_command_error(client, cmd, refusal.reason());
+        };
+        let selected = client.selected_profile();
+        let answer = SettingsUpdatedMessage {
+            request_id: request_id.clone(),
+            changed_key: changed_key.map(String::from),
+            success: Some(false),
+            error: Some(denied.reason.clone()),
+            settings: Some(self.settings_snapshot(&selected).await),
+            profile_id: Some(selected),
+            ..SettingsUpdatedMessage::new()
+        };
+        self.send_to_client(client, &answer);
     }
 
     async fn get_settings(self: Arc<Self>, from: From<Daemon>, asked: GetSettingsMessage) {

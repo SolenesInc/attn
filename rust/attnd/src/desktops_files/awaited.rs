@@ -43,7 +43,7 @@ impl Daemon {
         self.on(&setting::OPEN_SENT_FILES_ENABLED)
     }
 
-    /// What opens each type of file in the profile. No module declares a screen for one yet.
+    /// What opens each type of file in the profile, as chosen and as modules declare. Neither is read yet.
     pub async fn file_openers_setting(&self, _: &str) -> String {
         String::new()
     }

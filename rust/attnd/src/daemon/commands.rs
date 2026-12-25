@@ -28,6 +28,10 @@ impl Host for Daemon {
         self.is_recovering()
     }
 
+    fn serves_whole_machine(&self) -> bool {
+        self.enrollment_status().is_outpost()
+    }
+
     fn command_error(&self, client: &Arc<WsClient>, cmd: &str, error: &str) {
         self.send_command_error(client, cmd, error);
     }

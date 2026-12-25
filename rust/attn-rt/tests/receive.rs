@@ -58,6 +58,10 @@ impl Host for Daemon {
 
     fn logf(&self, _: &str) {}
 
+    fn serves_whole_machine(&self) -> bool {
+        false
+    }
+
     fn recovering(&self) -> bool {
         self.recovering
     }

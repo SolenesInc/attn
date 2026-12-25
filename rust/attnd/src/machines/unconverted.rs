@@ -23,6 +23,7 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "machine_vitals",
         "retry_home",
     ],
+    http: &["/ws/machine"],
     catalog: &["machine ls", "machine ps"],
     bridge_channels: &["attn-app", "call", "copy", "forward", "input", "recover"],
     steps: &[
