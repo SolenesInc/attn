@@ -1,7 +1,7 @@
 mod agent_credential;
 mod agent_inbox;
 mod agent_msg;
-mod agent_script;
+pub mod agent_script;
 mod agent_tools;
 mod agent_turn;
 mod awaited;

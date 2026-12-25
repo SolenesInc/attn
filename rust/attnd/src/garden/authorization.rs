@@ -110,7 +110,6 @@ impl Daemon {
     }
 
     /// Saves words that the tender hears another way, such as in its first prompt.
-    #[expect(dead_code, reason = "delegations are not converted")]
     pub async fn save_seed_authorization(
         &self,
         seed: &str,
@@ -262,6 +261,14 @@ impl Daemon {
         current.text.clone()
     }
 
+    /// The empty string when nobody the garden knows set it.
+    pub async fn authorization_setter_name(&self, setter: Option<&Actor>) -> String {
+        match setter.is_some_and(|setter| setter.party().is_some()) {
+            true => self.parties_now().await.actor(setter).name,
+            false => String::new(),
+        }
+    }
+
     async fn update_text(
         &self,
         seed: &Seed,
@@ -270,10 +277,7 @@ impl Daemon {
         text: &str,
         setter: Option<&Actor>,
     ) -> String {
-        let set_by = match setter.is_some_and(|setter| setter.party().is_some()) {
-            true => self.parties_now().await.actor(setter).name,
-            false => String::new(),
-        };
+        let set_by = self.authorization_setter_name(setter).await;
         let tools = self.address_carries_agent_tools(tender).await.to_string();
         let mut values = vec![
             ("seed_id", &seed.id[..]),

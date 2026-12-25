@@ -50,6 +50,7 @@ pub use beds::PlantedFrom;
 pub use continuations::{NoAnswer, Purpose};
 pub use dispatches::active_crown;
 pub use error::{Error, Result, refuse};
+pub use executions::merge as merge_execution;
 pub use listing::ListAsked;
 pub use log::LogEntry;
 pub use notes::NewNote;

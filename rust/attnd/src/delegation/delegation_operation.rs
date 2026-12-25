@@ -1,0 +1,964 @@
+use std::collections::HashSet;
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
+
+use attn_foundation::command::HandlerError;
+use attn_foundation::delegationprefs::Resolved;
+use attn_foundation::who::{Actor, Address};
+use attn_garden::garden::{COLLECTION_SEEDS, closed};
+use attn_garden::inbox::{Item, NOTICE};
+use attn_git::git::parse_identity;
+use attn_protocol::{
+    DelegateCheckout, DelegateMessage, DelegateResult, DelegateStatusMessage, DelegationOperation,
+    DelegationOperationMessage, DelegationRoute, RepositoryPlacement, SessionID,
+};
+use attn_rt::golang::{self, filepath, quote};
+use attn_rt::receive::{Denied, From};
+use attn_rt::{BoxFuture, CancelCtx, clock, gojson};
+use attn_store::{
+    DelegationChanges, DelegationHandoverSnapshot, DelegationOperationRecord, Kind, StoreError,
+};
+use attn_transcript::prompts::render_text;
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::delegate::LaunchFailure;
+use super::delegate_request::{
+    DelegationLaunch, LEGACY_REQUEST, NEW, NEW_WORKTREE, REUSE, Reserved, SEED, said,
+    unavailable_base, validate_shape,
+};
+use crate::daemon::Daemon;
+use crate::garden::NewNote;
+use crate::repositories::checkout_machine::checkout_commit;
+use crate::repositories::repository_resolve::FoundRepository;
+use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
+
+const ACCEPTED: &str = "accepted";
+const PREPARING: &str = "preparing";
+const COMPLETED: &str = "completed";
+pub const FAILED: &str = "failed";
+
+const REQUEST_CONFLICT: &str = "delegation request id already has different inputs";
+const RECORD_RETRY_TIMER: &str = "delegation-record-retry";
+const FIRST_RECORD_RETRY: Duration = Duration::from_millis(100); // Go's own numbers, not measured there either.
+const LONGEST_RECORD_RETRY: Duration = Duration::from_secs(5);
+
+/// The operations that run now, and who waits for a change of one.
+#[derive(Default)]
+pub struct Operations {
+    running: Arc<Mutex<HashSet<String>>>,
+    pub changes: DelegationChanges,
+}
+
+/// One run of an operation. No other starts until it is dropped.
+struct Run {
+    id: String,
+    running: Arc<Mutex<HashSet<String>>>,
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        self.running.lock().remove(&self.id);
+    }
+}
+
+impl Operations {
+    fn begin(&self, id: &str) -> Option<Run> {
+        let begun = self.running.lock().insert(id.into());
+        begun.then(|| Run {
+            id: id.into(),
+            running: self.running.clone(),
+        })
+    }
+}
+
+/// Where a request goes, settled when it is accepted.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Target {
+    #[serde(rename = "resolved_host", deserialize_with = "golang::zero_if_null")]
+    pub host: String,
+    #[serde(rename = "resolved_cwd", deserialize_with = "golang::zero_if_null")]
+    pub cwd: String,
+    #[serde(
+        rename = "resolved_repository",
+        skip_serializing_if = "String::is_empty",
+        deserialize_with = "golang::zero_if_null"
+    )]
+    pub repository: String,
+    #[serde(
+        skip_serializing_if = "std::ops::Not::not",
+        deserialize_with = "golang::zero_if_null"
+    )]
+    pub pinned: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub route: Option<DelegationRoute>,
+    #[serde(rename = "resolved_by", deserialize_with = "golang::none_if_empty")]
+    pub by: Option<Actor>,
+}
+
+#[derive(Serialize)]
+struct Accepted<'a> {
+    #[serde(flatten)]
+    request: &'a DelegateMessage,
+    #[serde(flatten)]
+    target: &'a Target,
+}
+
+/// Why a wait for an operation ended without it.
+#[derive(Debug)]
+pub enum WaitEnded {
+    CallerGone,
+    Refused(HandlerError),
+}
+
+impl<E: Into<HandlerError>> std::convert::From<E> for WaitEnded {
+    fn from(err: E) -> WaitEnded {
+        WaitEnded::Refused(err.into())
+    }
+}
+
+/// What an operation comes to. Empty fields leave what is stored.
+#[derive(Default)]
+struct Ending<'a> {
+    state: &'a str,
+    progress: &'a str,
+    profile_id: &'a str,
+    worktree_path: &'a str,
+    result: Option<DelegateResult>,
+    error: Option<&'a str>,
+}
+
+pub fn settled(operation: &DelegationOperation) -> bool {
+    operation.state != ACCEPTED && operation.state != PREPARING
+}
+
+fn starts_at_home(cwd: &str) -> bool {
+    let cwd = cwd.trim();
+    cwd == "~" || cwd.starts_with("~/")
+}
+
+fn absolute(cwd: &str) -> bool {
+    filepath::is_abs(cwd) || starts_at_home(cwd)
+}
+
+/// The folder a request names, under the caller's own when both are on one machine.
+pub fn cwd_from(msg: &DelegateMessage, same_machine: bool) -> String {
+    let base = msg.cwd_base.as_deref().unwrap_or_default();
+    match base.is_empty() || !same_machine || absolute(&msg.cwd) {
+        true => msg.cwd.clone(),
+        false => format!("{base}/{}", msg.cwd),
+    }
+}
+
+/// Two requests are the same when what this leaves of them is.
+fn normalize(msg: &mut DelegateMessage) {
+    let source = msg.source_session_id.as_deref().unwrap_or_default();
+    if source.trim().is_empty() {
+        msg.source_session_id = None;
+    }
+    if absolute(&msg.cwd) || msg.repo.is_some() {
+        msg.cwd_base = None;
+    }
+}
+
+fn placement_line(placement: &RepositoryPlacement, machine: &str) -> String {
+    let RepositoryPlacement {
+        identity,
+        path,
+        rule,
+        ..
+    } = placement;
+    let mut line = format!("repository {identity}: {path} on {machine}, {rule}");
+    if let Some(pinned) = &placement.pinned_to {
+        line += &format!(". It is pinned to {pinned}");
+    }
+    if !placement.others.is_empty() {
+        let others = placement.others.join(", ");
+        line += &format!(". Others: {others}. Pass --cwd <path> to use another");
+    }
+    line
+}
+
+impl Daemon {
+    fn delegation_changes(&self) -> &DelegationChanges {
+        &self.delegation.operations.changes
+    }
+
+    /// Accepts a request, or finds the operation that it already is, and starts the work.
+    pub async fn start_delegation(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        mut msg: DelegateMessage,
+        by: Option<Actor>,
+    ) -> Result<DelegationOperation, HandlerError> {
+        msg.request_id = match msg.request_id.trim() {
+            "" => uuid::Uuid::new_v4().to_string(),
+            given => given.into(),
+        };
+        let request_id = msg.request_id.clone();
+        if request_id.starts_with("op-") {
+            return Err("request_id uses reserved operation prefix op-".into());
+        }
+        msg.cmd = <DelegateMessage as attn_protocol::Command>::CMD.into();
+        validate_shape(&msg)?;
+        if msg.repo.is_some() {
+            self.require_repository_resolver()?;
+        }
+        normalize(&mut msg);
+        let source: SessionID = msg.source_session_id.clone().unwrap_or_default();
+        let source = SessionID::from(source.trim());
+        let named = msg.profile_id.as_deref().unwrap_or_default();
+        let profile = self.resolve_garden_profile(&source, named, "").await?;
+        msg.profile_id = Some(profile.id.clone());
+        let seed_ref = msg.assignment.seed_id.clone().unwrap_or_default();
+        if !seed_ref.is_empty() {
+            let seed = self.resolve_seed_ref(&seed_ref, &profile.id).await?;
+            self.require_seed_in_profile(&seed, &profile.id, false)
+                .await?;
+            msg.assignment.seed_id = Some(seed);
+        }
+        let encoded = golang::json(&msg);
+        let encoded = encoded.map_err(|err| format!("encode delegation request: {err}"))?;
+
+        let ps = self.store.for_profile(&profile.id);
+        match ps.delegation_operation(&request_id).await {
+            Ok(Some(existing)) => {
+                let mut saved: DelegateMessage = gojson::parse(existing.request_json.as_bytes())?;
+                normalize(&mut saved);
+                if golang::json(&saved)? != encoded {
+                    return Err(REQUEST_CONFLICT.into());
+                }
+                if !settled(&existing.operation) {
+                    self.go_delegation_operation(&existing.operation.operation_id);
+                }
+                return Ok(existing.operation);
+            }
+            Ok(None) => {}
+            Err(err) if err.is(Kind::NoRows) => {}
+            Err(err) => return Err(err.into()),
+        }
+        let desktop = said(&msg.desktop);
+        if !desktop.is_empty() {
+            let asking = ps.session(&source).await;
+            if asking.is_some() || source.is_empty() {
+                self.delegation_destination(asking.as_ref(), desktop, &profile.id)
+                    .await?;
+            }
+        }
+        let place = self.place_delegation(ctx, &msg).await?;
+        let resolved = self
+            .resolve_delegation_preferences(ctx, &msg, &place.host)
+            .await?;
+        let resolved_json = resolved.as_ref().map(golang::json).transpose()?;
+        let chief = match self.is_chief_of_staff_session(&source).await {
+            true => source.clone(),
+            false => SessionID::default(),
+        };
+        let (mut seed_id, mut parent, mut handover) = Default::default();
+        if msg.assignment.kind == SEED {
+            seed_id = said(&msg.assignment.seed_id).to_string();
+            if msg.assignment.handover.is_some() {
+                handover = self.seed_to_hand_over(&seed_id).await?;
+            }
+        }
+        if msg.assignment.kind == NEW && !source.is_empty() {
+            parent = self.dispatch_crown(&source).await.unwrap_or_default();
+        }
+        let mut target = Target {
+            host: place.host.clone(),
+            by,
+            pinned: place.pinned,
+            route: place.route.clone(),
+            repository: place.repository.clone(),
+            ..Target::default()
+        };
+        let mut base_commit = String::new();
+        if target.repository.is_empty() {
+            let caller = self.machine_for(&self.origin_host(ctx));
+            let cwd = cwd_from(&msg, caller.id() == target.host);
+            let checkout = msg.checkout.as_ref();
+            let inspection = self.require_checkout(&target.host, &cwd, checkout).await?;
+            target.cwd = inspection.cwd.clone();
+            if let Some(checkout) = checkout.filter(|checkout| checkout.kind == NEW_WORKTREE) {
+                if inspection.main_repo.is_empty() {
+                    let cwd = &inspection.cwd;
+                    return Err(format!("checkout flags are invalid outside Git: {cwd}").into());
+                }
+                let base = said(&checkout.from);
+                base_commit = checkout_commit(&inspection, base).to_string();
+                if base_commit.is_empty() {
+                    return Err(unavailable_base(base).into());
+                }
+            }
+        }
+        let request_json = golang::json(&Accepted {
+            request: &msg,
+            target: &target,
+        })?;
+        let (new_id, new_session) = (
+            format!("op-{}", uuid::Uuid::new_v4()),
+            SessionID::from(uuid::Uuid::new_v4().to_string()),
+        );
+        let claimed = self
+            .store
+            .claim_delegation_operation_with_handover_snapshot(
+                &request_id,
+                &new_id,
+                &new_session,
+                &chief,
+                &seed_id,
+                &request_json,
+                resolved_json.as_deref().unwrap_or_default(),
+                &base_commit,
+                &parent,
+                handover,
+                self.clock.wall(),
+            );
+        let (record, claimed) = claimed.await?;
+        let operation = record.operation;
+        let id = &operation.operation_id;
+        if claimed && !place.cascade.is_empty() {
+            ps.set_delegation_session_routing(id, &operation.session_id, &place.cascade)
+                .await?;
+        }
+        if claimed || !settled(&operation) {
+            self.go_delegation_operation(id);
+        }
+        Ok(operation)
+    }
+
+    async fn seed_to_hand_over(
+        &self,
+        id: &str,
+    ) -> Result<DelegationHandoverSnapshot, HandlerError> {
+        let (seed, stamp) = self.read_seed(id).await?;
+        if closed(&seed.status) {
+            let status = &seed.status;
+            return Err(format!("seed {id} is {status}; replant it before delegating").into());
+        }
+        Ok(DelegationHandoverSnapshot {
+            seed_rev: stamp.rev,
+            tender: seed.tender,
+        })
+    }
+
+    /// Works on an operation until it is settled, or until this machine stops being the home.
+    fn go_delegation_operation(self: &Arc<Self>, id: &str) {
+        let Some(home) = self.role.context() else {
+            return;
+        };
+        let (ctx, held) = self.clock.hold_under(&home);
+        let (d, id) = (self.clone(), id.to_string());
+        self.life.go("runDelegationOperation", async move {
+            let _held = held;
+            d.run_delegation_operation(&ctx, &id).await;
+        });
+    }
+
+    async fn run_delegation_operation(self: &Arc<Self>, home: &CancelCtx, id: &str) {
+        let Some(_run) = self.delegation.operations.begin(id) else {
+            return;
+        };
+        if home.wait(self.recovery_settled()).await.is_err() || home.err().is_some() {
+            return;
+        }
+        let record = match self.store.delegation_operation(id).await {
+            Ok(record) => record,
+            Err(err) => return self.logf(&format!("delegate operation {id} disappeared: {err}")),
+        };
+        if [COMPLETED, FAILED].contains(&&*record.operation.state) {
+            return;
+        }
+        let ready = match gojson::parse::<Target>(record.request_json.as_bytes()) {
+            Ok(target) => self.wait_for_delegation_host(home, id, &target.host).await,
+            Err(err) => Err(err.into()),
+        };
+        if home.err().is_some() || self.life.ended() {
+            return;
+        }
+        if let Err(err) = ready {
+            return self
+                .fail_delegation(home, id, &LaunchFailure::Failed(err))
+                .await;
+        }
+        let maintenance = &self.repositories.maintenance;
+        let protection = maintenance.protect_from_automatic_cleanup(home).await;
+        let ctx = protection.ctx().clone();
+        match self.carry_out_delegation(&protection, &record).await {
+            Ok(done) => self.settle_delegation(&ctx, id, done.ending()).await,
+            Err(LaunchFailure::Interrupted) => {}
+            Err(failure) => self.fail_delegation(&ctx, id, &failure).await,
+        }
+    }
+
+    async fn wait_for_delegation_host(
+        &self,
+        home: &CancelCtx,
+        id: &str,
+        host: &str,
+    ) -> Result<(), HandlerError> {
+        if self.machine_for(host).outpost().is_empty() {
+            return Ok(());
+        }
+        let mut name = host.to_string();
+        let mut reported = false;
+        let mut changes = self.machines.outposts.changes();
+        loop {
+            let rows = self.store.list_outposts().await?;
+            let Some(row) = rows.into_iter().find(|row| row.id == host) else {
+                return Err(format!("delegation outpost {} was removed", quote(&name)).into());
+            };
+            name = row.name;
+            if self.outpost_conn(host).await.is_ok() {
+                return Ok(());
+            }
+            if !reported {
+                let waiting = format!("waiting for outpost {} to reconnect", quote(&name));
+                self.note_delegation_progress(id, &waiting, "", "").await?;
+                reported = true;
+            }
+            let _let_go = clock::let_go(home);
+            let _ = home.wait(changes.changed()).await?;
+        }
+    }
+
+    pub async fn note_delegation_progress(
+        &self,
+        id: &str,
+        progress: &str,
+        profile_id: &str,
+        worktree_path: &str,
+    ) -> Result<(), StoreError> {
+        let progress = Ending {
+            state: PREPARING,
+            progress,
+            profile_id,
+            worktree_path,
+            ..Ending::default()
+        };
+        self.write_delegation(id, &progress).await
+    }
+
+    async fn write_delegation(&self, id: &str, to: &Ending<'_>) -> Result<(), StoreError> {
+        self.store
+            .update_delegation_operation(
+                id,
+                to.state,
+                to.progress,
+                to.profile_id,
+                "",
+                to.worktree_path,
+                to.result.clone(),
+                to.error,
+                self.clock.wall(),
+                self.delegation_changes(),
+            )
+            .await
+    }
+
+    async fn carry_out_delegation(
+        self: &Arc<Self>,
+        protection: &ForegroundProtection,
+        record: &DelegationOperationRecord,
+    ) -> Result<Done, LaunchFailure> {
+        let ctx = protection.ctx();
+        let operation = &record.operation;
+        let id = &*operation.operation_id;
+        let _ = self
+            .note_delegation_progress(id, "validating delegation request", "", "")
+            .await;
+        let undecoded = |err| format!("decode accepted delegation request: {err}");
+        let raw = record.request_json.as_bytes();
+        let shape: Value = gojson::parse(raw).map_err(undecoded)?;
+        if shape["assignment"].is_null() {
+            return self.settle_legacy_delegation(ctx, record).await;
+        }
+        let mut msg: DelegateMessage = gojson::parse(raw).map_err(undecoded)?;
+        let target: Target = gojson::parse(raw)?;
+        msg.host = Some(target.host.clone());
+        if !target.cwd.is_empty() {
+            msg.cwd = target.cwd.clone();
+        }
+        let mut placement = None;
+        if !target.repository.is_empty() {
+            let checkout = msg.checkout.as_ref();
+            let placed = self
+                .place_delegation_repository(id, &target, checkout)
+                .await?;
+            msg.cwd = placed.path.clone();
+            msg.repo = None;
+            placement = Some(placed);
+        }
+        let resolved: Option<Resolved> = match record.resolved_preferences.as_str() {
+            "" => None,
+            stored => gojson::parse(stored.as_bytes())
+                .map_err(|err| format!("decode resolved preferences: {err}"))?,
+        };
+        let by = match target.by.clone() {
+            Some(by) => Some(by),
+            None => {
+                let source = msg.source_session_id.as_deref().unwrap_or_default();
+                self.session_or_owner(source.trim()).await
+            }
+        };
+        let worktree_path = operation.worktree_path.as_deref().unwrap_or_default();
+        let reserved = Reserved {
+            operation_id: id,
+            session_id: &operation.session_id,
+            seed_id: operation.seed_id.as_deref().unwrap_or_default(),
+            parent_seed_id: &record.parent_seed_id,
+            base_commit: &record.base_commit,
+            note_id: &record.handoff_note_id,
+            worktree_path,
+            handover_seed_rev: record.handover_seed_rev,
+            handover_tender: record.handover_tender.as_ref(),
+        };
+        let launch = self.resolve_delegation_launch(msg, reserved, by).await?;
+        self.record_delegation_launch(id, &launch).await?;
+        self.plant_delegated_brief(protection, &launch)
+            .await
+            .map_err(|err| format!("plant the delegation's seed: {err}"))?;
+        attn_foundation::crashpoint::at("delegation-seed-planted").await;
+        self.watch_delegated_seed(&launch)
+            .await
+            .map_err(|err| format!("watch the delegation's seed: {err}"))?;
+        let launched = self.launch_delegate(protection, launch, record, resolved.as_ref());
+        let mut result = launched.await?;
+        result.repository = placement;
+        result.routing = target.route;
+        Ok(Done {
+            progress: "delegation ready",
+            profile_id: result.profile_id.clone().unwrap_or_default(),
+            worktree_path: String::new(),
+            result,
+        })
+    }
+
+    async fn record_delegation_launch(
+        &self,
+        id: &str,
+        launch: &DelegationLaunch,
+    ) -> Result<(), String> {
+        let worktree = launch.worktree.as_ref();
+        let branch = match (worktree, &launch.request.checkout) {
+            (Some(worktree), _) => worktree.branch.trim(),
+            (None, Some(checkout)) => checkout.branch.trim(),
+            (None, None) => "",
+        };
+        let note = launch
+            .handover
+            .as_ref()
+            .map(|handover| said(&handover.note_id));
+        let recorded = self.store.record_delegation_resolution(
+            id,
+            launch.seed_id.trim(),
+            &launch.inspection.cwd,
+            branch,
+            worktree.map_or("", |worktree| said(&worktree.starting_from)),
+            note.unwrap_or_default(),
+            self.clock.wall(),
+            self.delegation_changes(),
+        );
+        let recorded = recorded.await;
+        recorded.map_err(|err| format!("record resolved delegation: {err}"))
+    }
+
+    /// A request from before assignments were explicit counts as done when its agent still runs, and fails otherwise.
+    async fn settle_legacy_delegation(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        record: &DelegationOperationRecord,
+    ) -> Result<Done, LaunchFailure> {
+        let existing = self.store.session(&record.operation.session_id).await;
+        if let Some(existing) = existing
+            && self
+                .delegated_runtime_survives(ctx, &existing.id)
+                .await
+                .map_err(|err| format!("check the delegated session's runtime: {err}"))?
+        {
+            let created = record.worktree_owned;
+            let mut result = self.completed_delegation_result(&existing, created).await;
+            if let Some(seed) = self.dispatch_crown(&existing.id).await {
+                result.seed_id = seed;
+            }
+            let path = record.operation.worktree_path.clone();
+            return Ok(Done {
+                progress: "reconciled legacy delegated session",
+                profile_id: existing.profile_id,
+                worktree_path: path.unwrap_or_default(),
+                result,
+            });
+        }
+        Err(format!(
+            "{LEGACY_REQUEST}; no live successor can prove the old implicit launch intent. Submit a new request with the known seed, cwd, and checkout"
+        )
+        .into())
+    }
+
+    async fn place_delegation_repository(
+        self: &Arc<Self>,
+        id: &str,
+        target: &Target,
+        checkout: Option<&DelegateCheckout>,
+    ) -> Result<RepositoryPlacement, HandlerError> {
+        let found = FoundRepository {
+            identity: parse_identity(&target.repository)?,
+            scans: Default::default(),
+        };
+        let reuse = checkout.filter(|checkout| checkout.kind == REUSE);
+        let reuse = reuse.map_or("", |checkout| checkout.branch.trim());
+        let (d, operation) = (self.clone(), id.to_string());
+        let report = move |progress: String| -> BoxFuture<()> {
+            let (d, id) = (d.clone(), operation.clone());
+            Box::pin(async move {
+                let noted = d.note_delegation_progress(&id, &progress, "", "").await;
+                if let Err(err) = noted {
+                    d.logf(&format!("delegate operation {id} progress: {err}"));
+                }
+            })
+        };
+        let ctx = self.life.ctx();
+        let placed = self.place_repository(ctx, found, &target.host, reuse, &report);
+        let mut placement = placed.await?;
+        if target.pinned {
+            placement.pinned_to = Some(self.repository_machine_name(&target.host).await);
+        }
+        let machine = self.repository_machine_name(&placement.host).await;
+        report(placement_line(&placement, &machine)).await;
+        Ok(placement)
+    }
+
+    /// Leaves the operation pending when the daemon is stopping, so that the next start goes on with it.
+    async fn fail_delegation(&self, ctx: &CancelCtx, id: &str, failure: &LaunchFailure) {
+        let why = failure.to_string();
+        if self.life.ended() {
+            return self.logf(&format!(
+                "delegate operation {id} stays pending across daemon stop: {why}"
+            ));
+        }
+        self.report_delegation_failure(id, failure, &why).await;
+        let failed = Ending {
+            state: FAILED,
+            progress: "delegation failed",
+            error: Some(&why),
+            ..Ending::default()
+        };
+        self.settle_delegation(ctx, id, failed).await;
+    }
+
+    async fn report_delegation_failure(&self, id: &str, failure: &LaunchFailure, why: &str) {
+        let untold = |err: &dyn std::fmt::Display| {
+            self.logf(&format!(
+                "delegate operation {id} failed; nobody is told: {err}"
+            ))
+        };
+        let record = match self.store.delegation_operation(id).await {
+            Ok(record) => record,
+            Err(err) => return untold(&err),
+        };
+        let request = match gojson::parse::<DelegateMessage>(record.request_json.as_bytes()) {
+            Ok(request) => request,
+            Err(err) => return untold(&err),
+        };
+        let operation = record.operation;
+        let restored = self.restore_claim_of_dropped_delegate(&operation.session_id);
+        if let Err(err) = restored.await {
+            self.logf(&format!("delegate operation {id} failed; {err}"));
+        }
+        let request_id = ("request_id", &*operation.request_id);
+        let failed = ("failure", why);
+        let seed = said(&operation.seed_id);
+        if !seed.is_empty() {
+            if matches!(failure, LaunchFailure::Exited(_)) {
+                return;
+            }
+            let mut redelegate = format!("attn delegate --seed {seed}");
+            if request.assignment.handover.is_some() {
+                redelegate += " --handover";
+            }
+            let values = [request_id, failed, ("redelegate", &redelegate)];
+            let text = render_text("delegation", "failed-note", &values);
+            let note = NewNote {
+                body: &text,
+                attention_requested: true,
+                ..NewNote::default()
+            };
+            match self.append_seed_note(seed, Some(Actor::ATTN), note).await {
+                Ok(_) => return,
+                Err(err) => self.logf(&format!(
+                    "delegate operation {id} failed; noting it on {seed}: {err}"
+                )),
+            }
+        }
+        let source = request.source_session_id.unwrap_or_default();
+        let source = source.trim();
+        if source.is_empty() {
+            return;
+        }
+        let told = self.send_to_inbox(Item {
+            id: format!("delegation-failed/{}", operation.operation_id),
+            to: Address::session(source),
+            kind: NOTICE.into(),
+            source: "delegation".into(),
+            text: render_text("delegation", "failed", &[request_id, failed]),
+            hint: String::new(),
+            key: String::new(),
+            notice: None,
+        });
+        if let Err(err) = told.await {
+            self.logf(&format!(
+                "delegate operation {id} failed; telling {source}: {err}"
+            ));
+        }
+    }
+
+    /// Stores what the operation came to, trying again until it is stored or the daemon stops.
+    async fn settle_delegation(&self, ctx: &CancelCtx, id: &str, ending: Ending<'_>) {
+        let mut delay = FIRST_RECORD_RETRY;
+        while let Err(err) = self.write_delegation(id, &ending).await {
+            self.logf(&format!(
+                "persist terminal delegation operation {id}: {err}"
+            ));
+            {
+                let _let_go = clock::let_go(ctx);
+                let mut retry = self.clock.new_timer(RECORD_RETRY_TIMER, delay);
+                let _ = self.life.ctx().wait(retry.fired()).await;
+            }
+            if self.life.ended() {
+                return;
+            }
+            if delay < LONGEST_RECORD_RETRY {
+                delay *= 2;
+            }
+        }
+    }
+
+    /// Reads the operation again after each change until `until` accepts it.
+    async fn watch_delegation<F>(
+        &self,
+        gone: impl Future<Output = ()>,
+        read: impl Fn() -> F,
+        until: impl Fn(&DelegationOperation) -> bool,
+    ) -> Result<DelegationOperation, WaitEnded>
+    where
+        F: Future<Output = Result<DelegationOperation, HandlerError>>,
+    {
+        tokio::pin!(gone);
+        loop {
+            let changed = self.delegation_changes().changed();
+            let operation = read().await?;
+            if until(&operation) {
+                return Ok(operation);
+            }
+            tokio::select! {
+                biased;
+                () = self.life.done().cancelled() => return Err(crate::daemon::STOPPING.into()),
+                () = changed => {}
+                () = &mut gone => return Err(WaitEnded::CallerGone),
+            }
+        }
+    }
+
+    pub async fn await_delegation_settled(
+        &self,
+        profile: &str,
+        id: &str,
+        gone: impl Future<Output = ()>,
+    ) -> Result<DelegationOperation, WaitEnded> {
+        let read = || self.delegation_operation(profile, id);
+        self.watch_delegation(gone, read, settled).await
+    }
+
+    /// The operation, with what is known now of its agent and its seed.
+    pub async fn delegation_operation(
+        &self,
+        profile: &str,
+        id: &str,
+    ) -> Result<DelegationOperation, HandlerError> {
+        let ps = self.store.for_profile(profile);
+        let missing = || format!("delegation operation not found: {id}");
+        let mut operation = match ps.delegation_operation(id.trim()).await {
+            Ok(Some(record)) => record.operation,
+            Ok(None) => return Err(missing().into()),
+            Err(err) if err.is(Kind::NoRows) => return Err(missing().into()),
+            Err(err) => return Err(err.into()),
+        };
+        let worker = match ps.session(&operation.session_id).await {
+            None => "worker state is unknown",
+            Some(session) => match self.session_live(&session.id).await {
+                true => "worker is running",
+                false => "worker is not running",
+            },
+        };
+        let mut facts = vec![operation.progress, worker.into()];
+        let seed_id = said(&operation.seed_id);
+        if !seed_id.is_empty() {
+            facts.push(match self.read_seed(seed_id).await {
+                Err(_) => format!("seed {seed_id} state is unknown"),
+                Ok((seed, _)) => {
+                    let holder = match &seed.tender {
+                        Some(tender) => self.party_name(tender).await,
+                        None => "nobody".into(),
+                    };
+                    format!("seed {seed_id} is held by {holder}")
+                }
+            });
+        }
+        operation.progress = facts.join("; ");
+        Ok(operation)
+    }
+
+    async fn seed_is_stored(&self, id: &str) -> Result<bool, HandlerError> {
+        let of = self.garden_collection(COLLECTION_SEEDS).await?;
+        Ok(self.documents.get(&of, id).await?.is_some())
+    }
+
+    /// Refuses an operation of another profile. One that is not known passes, and its reader says so.
+    pub async fn require_delegation_operation_in_profile(
+        &self,
+        selected: &str,
+        id: &str,
+    ) -> Result<(), Denied> {
+        let id = id.trim();
+        let Ok(record) = self.store.delegation_operation(id).await else {
+            return Ok(());
+        };
+        let request = gojson::parse::<DelegateMessage>(record.request_json.as_bytes());
+        let named = request.ok().and_then(|request| request.profile_id);
+        let mut owner = named.unwrap_or_default().trim().to_string();
+        if owner.is_empty() {
+            let session = &record.operation.session_id;
+            owner = self.session_profile_owner(session).await;
+        }
+        match owner.is_empty() || owner == selected {
+            true => Ok(()),
+            false => Err(Denied {
+                reason: format!("delegation {id} belongs to another profile"),
+            }),
+        }
+    }
+
+    async fn scoped_delegation_operation(
+        &self,
+        m: &DelegateStatusMessage,
+        selected: &str,
+    ) -> Result<DelegationOperation, HandlerError> {
+        let id = &*m.id;
+        let source = m.source_session_id.as_deref().unwrap_or_default();
+        let requested = m.profile_id.as_deref().unwrap_or_default();
+        let profile = self
+            .resolve_garden_profile(source, requested, selected)
+            .await?;
+        if !selected.is_empty() && profile.id != selected {
+            return Err(self
+                .source_of_another_profile(&profile.name, selected)
+                .await);
+        }
+        let ps = self.store.for_profile(&profile.id);
+        let caller = quote(&profile.name);
+        let Some(record) = ps.delegation_operation(id.trim()).await? else {
+            return Err(format!(
+                "delegation {id} belongs to another profile; caller belongs to profile {caller}"
+            )
+            .into());
+        };
+        let request: DelegateMessage = gojson::parse(record.request_json.as_bytes())?;
+        let owner = request.profile_id.unwrap_or_default();
+        if !owner.is_empty() && owner != profile.id {
+            let owner = quote(&self.store.get_profile(&owner).await?.name);
+            return Err(format!(
+                "delegation {id} belongs to profile {owner}; caller belongs to profile {caller}"
+            )
+            .into());
+        }
+        let seed = record.operation.seed_id.unwrap_or_default();
+        if !seed.is_empty() && self.seed_is_stored(&seed).await? {
+            self.require_seed_in_profile(&seed, &profile.id, false)
+                .await?;
+        }
+        self.delegation_operation(&profile.id, id).await
+    }
+
+    pub async fn source_of_another_profile(&self, source: &str, selected: &str) -> HandlerError {
+        match self.store.get_profile(selected).await {
+            Err(err) => err.into(),
+            Ok(app) => format!(
+                "source session belongs to profile {}; app belongs to profile {}",
+                quote(source),
+                quote(&app.name)
+            )
+            .into(),
+        }
+    }
+
+    pub async fn resume_pending_delegations(self: Arc<Self>) {
+        match self.store.pending_delegation_operations().await {
+            Err(err) => self.logf(&format!("load pending delegation operations: {err}")),
+            Ok(records) => {
+                for record in records {
+                    self.go_delegation_operation(&record.operation.operation_id);
+                }
+            }
+        }
+    }
+
+    /// The operation now, or once it is no longer as the caller last saw it.
+    pub async fn delegation_status(
+        &self,
+        m: &DelegateStatusMessage,
+        selected: &str,
+        gone: impl Future<Output = ()>,
+    ) -> Result<DelegationOperation, WaitEnded> {
+        let seen = said(&m.wait_past);
+        let read = || self.scoped_delegation_operation(m, selected);
+        self.watch_delegation(gone, read, |operation| {
+            seen.is_empty() || operation.updated_at != seen || settled(operation)
+        })
+        .await
+    }
+
+    pub async fn answer_delegate_status(
+        self: Arc<Self>,
+        from: From<Self>,
+        m: DelegateStatusMessage,
+    ) {
+        let gone = async {
+            from.ctx.done().await;
+        };
+        let selected = from.client.selected_profile();
+        let mut reply = DelegationOperationMessage::new();
+        match self.delegation_status(&m, &selected, gone).await {
+            Ok(operation) => {
+                reply.success = true;
+                reply.operation = Some(operation);
+            }
+            Err(WaitEnded::CallerGone) => return,
+            Err(WaitEnded::Refused(err)) => reply.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &reply);
+    }
+}
+
+/// A delegation whose agent is up.
+struct Done {
+    progress: &'static str,
+    profile_id: String,
+    worktree_path: String,
+    result: DelegateResult,
+}
+
+impl Done {
+    fn ending(&self) -> Ending<'_> {
+        Ending {
+            state: COMPLETED,
+            progress: self.progress,
+            profile_id: &self.profile_id,
+            worktree_path: &self.worktree_path,
+            result: Some(self.result.clone()),
+            error: None,
+        }
+    }
+}

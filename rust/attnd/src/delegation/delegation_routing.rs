@@ -1,26 +1,42 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use attn_foundation::command::{HandlerError, refuse};
+use attn_foundation::command::{HandlerError, Refusal, refuse};
 use attn_foundation::machinename::{self, HOME_NAME, NameError};
+use attn_foundation::protocol::AGENT_SHELL;
+use attn_foundation::sessionref;
 use attn_foundation::setting::{self, DELEGATION_ROUTING};
+use attn_git::git::parse_identity;
+use attn_harness::harness::Kind;
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_NOT_FOUND};
 use attn_protocol::{
-    RoutingResultMessage, Session, SessionDelegatesTo, SessionID, SetMachineGroupsMessage,
-    SetSessionRoutingMessage,
+    DelegateMessage, DelegationRoute, RoutingResultMessage, Session, SessionDelegatesTo, SessionID,
+    SetMachineGroupsMessage, SetSessionRoutingMessage,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::{equal_fold, to_lower};
 use attn_rt::receive::{From, Holds, Recovery, Rules, everyone, within_profile};
+use attn_rt::{BoxFuture, CancelCtx};
 use parking_lot::Mutex;
 use serde::Deserialize;
 
+use super::delegate::delegation_harness;
+use super::delegate_request::{EXISTING_BRANCH_WORKTREE, REUSE};
+use super::delegation_operation::cwd_from;
+use super::delegation_preferences::{resolve_role, uses_preferences};
 use crate::daemon::facts::OUTPOST_CHANGED;
 use crate::daemon::{Daemon, Features, refuse_machine_name};
+use crate::repositories::machine_pick::AskOffer;
+use crate::repositories::repository_places::pin_of;
 
 const HERE: &str = "here";
 const AUTO: &str = "auto";
+
+const FROM_CALL: &str = "call";
+const FROM_CHAIN: &str = "chain";
+const FROM_SETTING: &str = "setting";
+const PINNED_THERE: &str = "the repository is pinned there";
 
 /// The machines that share a name of a group.
 #[derive(Clone, Debug, Default)]
@@ -57,8 +73,50 @@ impl Routing {
     }
 }
 
+fn said_by(choice: &RoutingChoice, err: HandlerError) -> HandlerError {
+    match err.downcast::<Refusal>() {
+        Ok(refusal) => Refusal {
+            message: format!("{}: {}", choice.said(), refusal.message),
+            ..*refusal
+        }
+        .into(),
+        Err(err) => format!("{}: {err}", choice.said()).into(),
+    }
+}
+
 fn no_live_session(session: &str) -> HandlerError {
     refuse(REFUSAL_NOT_FOUND, format!("no live session {session}")).into()
+}
+
+/// The routing that a delegation goes by, and who set it.
+struct RoutingChoice {
+    text: String,
+    from: &'static str,
+    set_on: SessionID,
+}
+
+impl RoutingChoice {
+    fn said(&self) -> String {
+        let text = &self.text;
+        match self.from {
+            FROM_CALL => format!("--host {text}"),
+            FROM_CHAIN => format!("routing {text} set on {}", sessionref::short(&self.set_on)),
+            _ => format!("delegation.routing {text}"),
+        }
+    }
+}
+
+/// The machine of a delegation, and the repository to find there. Without a repository it works in the folder it names.
+#[derive(Default)]
+pub struct DelegationPlace {
+    pub host: String,
+    pub repository: String,
+    pub pinned: bool,
+    pub route: Option<DelegationRoute>,
+    /// The routing that the delegate's own delegations go by, or the empty string.
+    pub cascade: String,
+    /// Counts the start on its machine until the operation is stored.
+    pub reservation: Option<StartReservation>,
 }
 
 /// Whether delegation routing gives the name a meaning of its own.
@@ -358,6 +416,239 @@ impl Daemon {
         let text = quote(text);
         let why = format!("no machine or group {text}; machines: {known}; groups: {names}");
         Err(refuse(REFUSAL_NOT_FOUND, why).into())
+    }
+
+    async fn delegation_routing(
+        &self,
+        caller: &str,
+        call: &str,
+    ) -> Result<RoutingChoice, HandlerError> {
+        let call = call.trim();
+        if !call.is_empty() {
+            return Ok(RoutingChoice {
+                text: call.into(),
+                from: FROM_CALL,
+                set_on: SessionID::default(),
+            });
+        }
+        let routings = self.store.session_routings().await?;
+        let dispatches = self.dispatches().await;
+        let caller = SessionID::from(caller);
+        let above = dispatches.chain(&caller);
+        Ok(match chain_routing(&caller, above, &routings) {
+            Some(set) => RoutingChoice {
+                text: set.routing,
+                from: FROM_CHAIN,
+                set_on: set.set_on,
+            },
+            None => RoutingChoice {
+                text: self.setting(&DELEGATION_ROUTING),
+                from: FROM_SETTING,
+                set_on: SessionID::default(),
+            },
+        })
+    }
+
+    pub async fn place_delegation(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        msg: &DelegateMessage,
+    ) -> Result<DelegationPlace, HandlerError> {
+        let source = msg.source_session_id.as_deref().unwrap_or_default().trim();
+        let call = msg.host.as_deref().unwrap_or_default();
+        if !self.routing_on() {
+            let explicit = !call.trim().is_empty();
+            return self
+                .place_on_host(ctx, msg, msg.host.as_deref(), explicit)
+                .await;
+        }
+        let choice = self.delegation_routing(source, call).await?;
+        let routing = self.read_routing(&choice.text).await;
+        let routing = routing.map_err(|err| said_by(&choice, err))?;
+        let (mut place, reason) = self.place_routed(ctx, msg, &choice, &routing).await?;
+        if choice.from == FROM_CALL {
+            place.cascade = routing.text().into();
+        }
+        place.route = Some(DelegationRoute {
+            routing: routing.text().into(),
+            from: choice.from.into(),
+            machine: self.repository_machine_name(&place.host).await,
+            reason,
+        });
+        Ok(place)
+    }
+
+    /// The place that a routing comes to, and why it is that one.
+    async fn place_routed(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        msg: &DelegateMessage,
+        choice: &RoutingChoice,
+        routing: &Routing,
+    ) -> Result<(DelegationPlace, String), HandlerError> {
+        let source = msg.source_session_id.as_deref().unwrap_or_default();
+        let explicit = choice.from == FROM_CALL;
+        let at_once = match routing {
+            Routing::Here if explicit => Some(Some(self.resolve_caller_host(source, None).await?)),
+            Routing::Here => Some(None),
+            Routing::One { host, .. } if explicit => Some(Some(host.clone())),
+            _ => None,
+        };
+        if let Some(host) = at_once {
+            let place = self.place_on_host(ctx, msg, host.as_deref(), explicit);
+            let place = place.await?;
+            let reason = match place.pinned {
+                true => PINNED_THERE.into(),
+                false => choice.said(),
+            };
+            return Ok((place, reason));
+        }
+        let caller = self.resolve_caller_host(source, None).await?;
+        let identity = match self.routed_repository(ctx, msg, &caller).await? {
+            Ok(identity) => identity,
+            Err(why) => {
+                let place = self.place_on_host(ctx, msg, None, false).await?;
+                let said = choice.said();
+                let reason = format!("{said}, but {why}, so it runs on the caller's machine");
+                return Ok((place, reason));
+            }
+        };
+        let id = parse_identity(&identity)?;
+        let pin = pin_of(&self.store.repository_choices().await?, &id);
+        let there = |host: String, pinned| DelegationPlace {
+            host,
+            pinned,
+            repository: identity.clone(),
+            ..DelegationPlace::default()
+        };
+        let pool = match routing {
+            Routing::One { host, .. } => {
+                return Ok(match pin {
+                    Some(pin) => (there(pin, true), PINNED_THERE.into()),
+                    None => (there(host.clone(), false), choice.said()),
+                });
+            }
+            Routing::Group { hosts, .. } => Some(&hosts[..]),
+            Routing::Here | Routing::Auto => None,
+        };
+        let worker = self.offered_worker(msg).await;
+        let d = self.clone();
+        let offers = worker.map(|(agent, kind)| {
+            let by_plugin = self.has_driver(&agent);
+            move |ctx: CancelCtx, host: String| -> BoxFuture<Result<(), String>> {
+                let (d, agent) = (d.clone(), agent.clone());
+                Box::pin(async move {
+                    if by_plugin && d.machine_for(&host).outpost().is_empty() {
+                        return Ok(());
+                    }
+                    let asked = d.require_catalog_agent(&ctx, &host, &agent, kind, "", true);
+                    asked.await.map_err(|err| err.to_string())
+                })
+            }
+        });
+        let offers = offers.as_ref().map(|offers| offers as AskOffer<'_>);
+        let picked = self
+            .route_repository(ctx, &id, offers, pool, &caller)
+            .await
+            .map_err(|err| said_by(choice, err))?;
+        let mut place = there(picked.host.clone(), pin.as_ref() == Some(&picked.host));
+        place.reservation = picked.reservation;
+        if picked.host == caller && msg.repo.is_none() {
+            place.repository.clear();
+        }
+        Ok((place, format!("{}: {}", choice.said(), picked.reason)))
+    }
+
+    async fn place_on_host(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        msg: &DelegateMessage,
+        host: Option<&str>,
+        explicit: bool,
+    ) -> Result<DelegationPlace, HandlerError> {
+        let source = msg.source_session_id.as_deref().unwrap_or_default();
+        let host = self.resolve_caller_host(source, host).await?;
+        let repo = msg.repo.as_deref().unwrap_or_default();
+        if repo.is_empty() {
+            return Ok(DelegationPlace {
+                host,
+                ..DelegationPlace::default()
+            });
+        }
+        let named = self
+            .delegation_repository(ctx, repo, &host, explicit)
+            .await?;
+        Ok(DelegationPlace {
+            host: named.host,
+            repository: named.identity,
+            pinned: named.pinned,
+            ..DelegationPlace::default()
+        })
+    }
+
+    /// The repository that another machine could have too, or why the delegation stays on the caller's.
+    async fn routed_repository(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        msg: &DelegateMessage,
+        caller: &str,
+    ) -> Result<Result<String, String>, HandlerError> {
+        let repo = msg.repo.as_deref().unwrap_or_default();
+        if !repo.is_empty() {
+            let named = self.delegation_repository(ctx, repo, caller, false).await?;
+            return Ok(Ok(named.identity));
+        }
+        let Some(checkout) = &msg.checkout else {
+            return Ok(Err("it names a folder, not a repository".into()));
+        };
+        match checkout.kind.as_str() {
+            REUSE => return Ok(Err("it reuses a checkout".into())),
+            EXISTING_BRANCH_WORKTREE => {
+                let branch = &checkout.branch;
+                let why = format!("its branch {branch} is local to the caller's machine");
+                return Ok(Err(why));
+            }
+            _ => {}
+        }
+        let origin = self.machine_for(&self.origin_host(ctx));
+        let cwd = cwd_from(msg, origin.id() == caller);
+        let inspection = self.require_checkout(caller, &cwd, Some(checkout)).await?;
+        let from = checkout.from.as_deref().unwrap_or_default();
+        if inspection.main_repo.is_empty() {
+            return Ok(Err("it names a folder outside Git".into()));
+        }
+        let Some(identity) = inspection.identity.filter(|identity| !identity.is_empty()) else {
+            let why = "its repository has no origin that names it on another machine";
+            return Ok(Err(why.into()));
+        };
+        let remote = inspection
+            .refs
+            .iter()
+            .any(|resolved| resolved.r#ref == from && resolved.remote.unwrap_or_default());
+        Ok(match remote {
+            true => Ok(identity),
+            false => Err(format!(
+                "--from {from} is not a remote branch, so only the caller's machine has it"
+            )),
+        })
+    }
+
+    /// The harness and the kind that a machine has to offer for the delegation. None when any machine will do.
+    async fn offered_worker(&self, msg: &DelegateMessage) -> Option<(String, Kind)> {
+        let (agent, kind) = if uses_preferences(msg) {
+            let live = self.store.delegation_preferences().await.ok()?;
+            let chosen = resolve_role(&live, msg).ok()?.selection;
+            (chosen.harness, chosen.kind.unwrap_or_default())
+        } else {
+            let id = msg.source_session_id.as_deref().unwrap_or_default();
+            let source = self.store.session(id.trim()).await;
+            let (agent, kind) = (msg.agent.as_deref(), msg.kind.as_deref());
+            delegation_harness(source.as_ref(), agent, kind)
+        };
+        if agent.is_empty() || agent == AGENT_SHELL {
+            return None;
+        }
+        Some((agent, Kind::read(&kind).unwrap_or(Kind::Terminal)))
     }
 
     /// The machines among which a start that names only a repository picks. None for all of them.

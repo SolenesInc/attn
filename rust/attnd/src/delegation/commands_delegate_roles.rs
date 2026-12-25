@@ -536,18 +536,21 @@ struct RoleSelection {
     effort: Option<String>,
 }
 
+/// A model or effort that is written as "default" is left to the harness.
+pub fn harness_default(value: String) -> String {
+    match &value[..] {
+        "default" => String::new(),
+        _ => value,
+    }
+}
+
 impl RoleSelection {
-    /// A model or effort that is written as "default" is left to the harness.
     fn new(
         agent: Option<String>,
         chat: bool,
         model: Option<String>,
         effort: Option<String>,
     ) -> RoleSelection {
-        let harness_default = |value: String| match &value[..] {
-            "default" => String::new(),
-            _ => value,
-        };
         RoleSelection {
             kind: asked_kind(chat, agent.is_some()),
             agent,
@@ -568,7 +571,7 @@ impl RoleSelection {
 }
 
 /// The kind of session that a call asks for. One that names a harness and no chat asks for a terminal.
-fn asked_kind(chat: bool, names_harness: bool) -> Option<&'static str> {
+pub fn asked_kind(chat: bool, names_harness: bool) -> Option<&'static str> {
     match (chat, names_harness) {
         (true, _) => Some(SESSION_KIND_CHAT),
         (false, true) => Some(SESSION_KIND_TERMINAL),
