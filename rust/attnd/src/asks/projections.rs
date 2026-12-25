@@ -20,6 +20,15 @@ use crate::daemon::{Daemon, Features};
 pub const ASKS_UPDATED: &str = "asks_updated";
 const SEED_WAIT_VIEW_CHANGED: &str = "seed.wait_view.changed";
 const SETTING_CHANGED: &str = "setting.changed";
+const MAY_STRAND: [&str; 7] = [
+    SESSION_REGISTERED,
+    SESSION_REREGISTERED,
+    SESSION_CLOSED,
+    SESSION_UNREGISTERED,
+    docstore::CHANGED,
+    SEED_WAIT_VIEW_CHANGED,
+    SETTING_CHANGED,
+];
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -43,22 +52,11 @@ pub fn register(f: &mut Features) {
         [ASK_OPENED, ASK_AMENDED, ASK_CLOSED, ASK_COMMAND_ENDED],
         |d, _| async move { d.project_snapshot(ASKS_UPDATED).await },
     );
-    f.projections.on(
-        [
-            SESSION_REGISTERED,
-            SESSION_REREGISTERED,
-            SESSION_CLOSED,
-            SESSION_UNREGISTERED,
-            docstore::CHANGED,
-            SEED_WAIT_VIEW_CHANGED,
-            SETTING_CHANGED,
-        ],
-        |d, event| async move {
-            if d.may_strand_shown_asks(&event).await {
-                d.project_snapshot(ASKS_UPDATED).await;
-            }
-        },
-    );
+    f.projections.on(MAY_STRAND, |d, event| async move {
+        if d.may_strand_shown_asks(&event).await {
+            d.project_snapshot(ASKS_UPDATED).await;
+        }
+    });
     f.projections
         .on([QUICK_CAPTURE_READ], |d, event| async move {
             d.project_quick_capture_read(&event);
@@ -67,6 +65,9 @@ pub fn register(f: &mut Features) {
 
 impl Daemon {
     pub async fn may_strand_shown_asks(&self, event: &Event) -> bool {
+        if !MAY_STRAND.contains(&&event.name[..]) {
+            return false;
+        }
         let about = match &event.name[..] {
             docstore::CHANGED => {
                 let seeds = format!("{}/{}", garden::NAMESPACE, garden::COLLECTION_SEEDS);
