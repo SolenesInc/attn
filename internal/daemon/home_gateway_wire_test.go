@@ -17,6 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/testworld"
@@ -70,6 +71,15 @@ func connectPhone(t *testing.T, w *world, name, profileID string) *testPhone {
 // back is the phone connecting again after its link ended, welcomed.
 func (p *testPhone) back() *testPhone {
 	p.t.Helper()
+	again := p.dialsAgain()
+	again.welcomed()
+	return again
+}
+
+// dialsAgain is the phone connecting again before it says hello. The home answers it only after it read everything
+// that the Cloud Relay sent it before, the end of the phone's last link included.
+func (p *testPhone) dialsAgain() *testPhone {
+	p.t.Helper()
 	socket, err := p.phone.Dial(p.qr)
 	if err != nil {
 		p.t.Fatal(err)
@@ -77,9 +87,7 @@ func (p *testPhone) back() *testPhone {
 	if err := socket.Resume(p.qr); err != nil {
 		p.t.Fatal(err)
 	}
-	again := listeningPhone(p.t, p.phone, p.qr, socket)
-	again.welcomed()
-	return again
+	return listeningPhone(p.t, p.phone, p.qr, socket)
 }
 
 func listeningPhone(t *testing.T, phone *testworld.Phone, qr testworld.PhoneQR, socket *testworld.PhoneSocket) *testPhone {
@@ -648,6 +656,36 @@ func TestHomeGatewayShowsThePairedProfilesAsksAndAnswersThemAsTheDesktopDoes(t *
 		!strings.Contains(protocol.Deref(re.Answer), "Answer: Postgres") || re.AnsweredAt == nil || re.AnsweredAt.IsZero() {
 		t.Fatalf("the phone shows the follow-up following %+v, want %s with its subject, answer and answer time", re, asked.ID)
 	}
+}
+
+func TestAnAnswerAPhoneSendsRightBeforeItLeavesIsTaken(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "phone_access_enabled", "true")
+	setSetting(t, app, "asks_enabled", "true")
+	seed := plantSeed(t, w, "Add a discount field")
+	asked, err := cli.AskOpen("s1", "", cacheAsk, "", w.Path("docs"))
+	if err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	phone := connectPhone(t, w, "phone", app.SelectedProfile())
+	phone.welcomed()
+
+	noting := w.PauseAt(pausepoint.GardenCommitAnnouncing)
+	phone.send(homegateway.HomeGatewaySeedNoteCommand{Cmd: "seed_note", RequestID: uuid.NewString(), SeedID: seed.ID, Body: "Start with the cart."})
+	noting.Await()
+	phone.send(homegateway.HomeGatewayAskAnswerCommand{
+		Cmd: "ask_answer", RequestID: uuid.NewString(), AskID: asked.ID,
+		Answers: []homegateway.HomeGatewayAskAnswer{{Key: "q1", Picked: []string{"Postgres"}}},
+	})
+	phone.leave()
+	phone.dialsAgain()
+	noting.Release()
+
+	testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool {
+		return len(m.Asks) == 1 && m.Asks[0].Reply != nil && slices.Equal(m.Asks[0].Reply.Answers[0].Picked, []string{"Postgres"})
+	})
 }
 
 func TestHomeGatewayTellsThePhoneAnAskIsTooLargeForAFrame(t *testing.T) {

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -514,10 +515,11 @@ func (d *Daemon) homeGatewaySendPushPrefs(conn *homeGatewayConn) error {
 }
 
 func (d *Daemon) homeGatewayReceive(conn *homeGatewayConn) error {
+	var unsent error
 	for {
 		frame, err := conn.stream.Recv()
 		if err != nil {
-			return err
+			return cmp.Or(unsent, err)
 		}
 		frame, whole, err := conn.join(frame)
 		if err != nil {
@@ -526,31 +528,34 @@ func (d *Daemon) homeGatewayReceive(conn *homeGatewayConn) error {
 		if !whole {
 			continue
 		}
-		var message struct {
-			Cmd       string `json:"cmd"`
-			RequestID string `json:"request_id"`
-		}
-		_ = json.Unmarshal(frame, &message)
-		if message.Cmd == "ping" {
-			select {
-			case conn.pinged <- struct{}{}:
-			default:
-			}
-			continue
-		}
-		if serve, served := homeGatewayCommands[message.Cmd]; served {
-			if err := serve(d, conn, message.Cmd, frame); err != nil {
-				return err
-			}
-			continue
-		}
-		d.logf("Home Gateway: phone %s sent %q, which this home does not serve", conn.phone.PhoneID, message.Cmd)
-		if message.RequestID != "" {
-			if err := homeGatewaySend(conn, homegateway.HomeGatewayUnserved{Event: "unserved", RequestID: message.RequestID, Cmd: message.Cmd}); err != nil {
-				return err
-			}
+		if err := d.homeGatewayServeMessage(conn, frame); err != nil {
+			unsent = cmp.Or(unsent, err)
+			conn.stream.Close()
 		}
 	}
+}
+
+func (d *Daemon) homeGatewayServeMessage(conn *homeGatewayConn, frame []byte) (unsent error) {
+	var message struct {
+		Cmd       string `json:"cmd"`
+		RequestID string `json:"request_id"`
+	}
+	_ = json.Unmarshal(frame, &message)
+	if message.Cmd == "ping" {
+		select {
+		case conn.pinged <- struct{}{}:
+		default:
+		}
+		return nil
+	}
+	if serve, served := homeGatewayCommands[message.Cmd]; served {
+		return serve(d, conn, message.Cmd, frame)
+	}
+	d.logf("Home Gateway: phone %s sent %q, which this home does not serve", conn.phone.PhoneID, message.Cmd)
+	if message.RequestID == "" {
+		return nil
+	}
+	return homeGatewaySend(conn, homegateway.HomeGatewayUnserved{Event: "unserved", RequestID: message.RequestID, Cmd: message.Cmd})
 }
 
 func (d *Daemon) homeGatewayRefuse(conn *homeGatewayConn, message string) error {

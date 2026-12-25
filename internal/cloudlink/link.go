@@ -936,7 +936,12 @@ func (st *stream) Recv() ([]byte, error) {
 	case message := <-st.in:
 		return message, nil
 	case <-st.done:
-		return nil, io.EOF
+		select {
+		case message := <-st.in:
+			return message, nil
+		default:
+			return nil, io.EOF
+		}
 	}
 }
 
