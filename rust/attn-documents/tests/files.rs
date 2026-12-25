@@ -226,6 +226,11 @@ async fn a_cache_belongs_to_one_home_and_forgets_a_profile() {
     assert!(cache.brought_for("p", held_in));
     assert!(!cache.brought_for("q", held_in));
     assert!(here(|fs| cache.holds(fs, &path)));
+    let new = format!("{held_in}/new/deeper/a");
+    assert!(here(|fs| cache.holds(fs, &new)));
+    let elsewhere = tempfile::tempdir().unwrap();
+    let elsewhere = elsewhere.path().join("new/a");
+    assert!(!here(|fs| cache.holds(fs, elsewhere.to_str().unwrap())));
     cache.forget(vec!["q".to_owned()]).await.unwrap();
     assert!(cache.kept(&key).await.unwrap().is_some());
     cache.forget(vec!["p".to_owned()]).await.unwrap();

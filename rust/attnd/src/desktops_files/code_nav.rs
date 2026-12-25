@@ -410,13 +410,20 @@ impl Daemon {
     }
 
     /// Starts the servers that the shown review needs, and says in it how they are.
-    pub(super) async fn need_code_navigation(&self, document: &str, bundle: &mut ReviewBundle) {
+    pub(super) async fn need_code_navigation(
+        &self,
+        ctx: &CancelCtx,
+        document: &str,
+        bundle: &mut ReviewBundle,
+    ) {
         if bundle.repository.is_empty() {
             return;
         }
         let servers = &self.desktops_files.code_nav.servers;
         let files = code_nav_files(bundle);
-        let needed = servers.need(document, &bundle.repository, &files).await;
+        let needed = servers
+            .need(ctx, document, &bundle.repository, &files)
+            .await;
         self.release_unless_shown(document).await;
         let mut languages: BTreeMap<String, (Reverse<u8>, ReviewNavigation)> = BTreeMap::new();
         for need in needed {
@@ -494,7 +501,9 @@ impl Daemon {
             {
                 let files = code_nav_files(&bundle);
                 let servers = &d.desktops_files.code_nav.servers;
-                servers.need("", &bundle.repository, &files).await;
+                servers
+                    .need(d.life.ctx(), "", &bundle.repository, &files)
+                    .await;
             }
         });
     }

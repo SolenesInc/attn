@@ -227,9 +227,10 @@ impl Daemon {
     ) -> Result<FsWriteResult, String> {
         let store = self.fs_store_for_save(from, &msg).await?;
         let root = store.root().to_owned();
+        let changed = fsdoc::clean_path(&msg.path)?;
         let (cache, named) = (
             self.file_cache().clone(),
-            filepath::join(&[&root, &msg.path]),
+            filepath::join(&[&root, &changed]),
         );
         if files::outside(move |fs| cache.holds(fs, &named)).await {
             return Err(format!(
@@ -237,7 +238,6 @@ impl Daemon {
                 filepath::base(&msg.path)
             ));
         }
-        let changed = fsdoc::clean_path(&msg.path).unwrap_or_else(|_| msg.path.clone());
         let base_hash = msg.base_hash.unwrap_or_default();
         let content: Arc<str> = msg.content.into();
         let (path, text, rel) = (msg.path, content.clone(), changed.clone());

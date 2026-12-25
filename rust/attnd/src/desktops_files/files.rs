@@ -1,6 +1,5 @@
 //! The files that attn opens for its clients by address, wherever they are, and the tickets that the app reads them with.
 
-use std::collections::HashMap;
 use std::fmt::Display;
 use std::sync::{Arc, Weak};
 
@@ -43,11 +42,11 @@ const FILE_POLICY: &str = "default-src 'none'; sandbox";
 // The size of the parts that Go's io.Copy reads.
 const PART_BYTES: usize = 32 << 10;
 
-/// The tickets that each client's shown profile was given. They end when it leaves the profile.
+/// The tickets that were given in each profile that a client shows. They end when it leaves the profile.
 #[derive(Default)]
 pub struct FileTickets {
     tickets: Tickets,
-    scopes: Mutex<HashMap<u64, ShownScope>>,
+    scopes: Mutex<Vec<ShownScope>>,
 }
 
 struct ShownScope {
@@ -57,30 +56,26 @@ struct ShownScope {
 
 impl FileTickets {
     /// `shown` ends before `drop_ended` runs, so no scope stays for a client that left.
-    fn issue(&self, client: u64, shown: &CancelCtx, at: Address, file: Arc<dyn File>) -> String {
-        let scope = || ShownScope {
+    fn issue(&self, shown: &CancelCtx, at: Address, file: Arc<dyn File>) -> String {
+        let mut scopes = self.scopes.lock();
+        if let Some(own) = scopes.iter().find(|own| own.shown.is(shown)) {
+            return own.tickets.issue(at, file);
+        }
+        let own = ShownScope {
             shown: shown.clone(),
             tickets: self.tickets.scope(shown.clone()),
         };
-        let mut scopes = self.scopes.lock();
-        if shown.err().is_some() {
-            return scope().tickets.issue(at, file);
+        let ticket = own.tickets.issue(at, file);
+        if shown.err().is_none() {
+            scopes.push(own);
         }
-        let own = scopes.entry(client).or_insert_with(scope);
-        if own.shown.err().is_some() {
-            *own = scope();
-        }
-        own.tickets.issue(at, file)
+        ticket
     }
 
-    fn drop_ended(&self, client: u64) {
-        let mut scopes = self.scopes.lock();
-        if scopes
-            .get(&client)
-            .is_some_and(|own| own.shown.err().is_some())
-        {
-            scopes.remove(&client);
-        }
+    fn drop_ended(&self) {
+        let ended = |own: &mut ShownScope| own.shown.err().is_some();
+        let ended: Vec<ShownScope> = self.scopes.lock().extract_if(.., ended).collect();
+        drop(ended);
     }
 }
 
@@ -103,8 +98,8 @@ pub fn register(f: &mut Features) {
             ..Rules::default()
         },
     );
-    f.client_gone(|d, client| async move { d.desktops_files.tickets.drop_ended(client.id) });
-    f.left_profile(|d, client| async move { d.desktops_files.tickets.drop_ended(client.id) });
+    f.client_gone(|d, _| async move { d.desktops_files.tickets.drop_ended() });
+    f.left_profile(|d, _| async move { d.desktops_files.tickets.drop_ended() });
     f.http(FILE_TICKET_PATH, |d, request| async move {
         d.answer_file_ticket(request).await
     });
@@ -436,7 +431,7 @@ impl Daemon {
         let here = self.path_on(ctx, profile, &asker, &at, &*file).await;
         let ticket = &self.desktops_files.tickets;
         Ok(OpenedFile {
-            ticket: ticket.issue(from.client.id, ctx, at, file),
+            ticket: ticket.issue(ctx, at, file),
             name: info.name,
             media_type: info.media_type,
             bytes: info.bytes as i64,

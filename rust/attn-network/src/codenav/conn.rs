@@ -57,6 +57,8 @@ struct Outgoing {
 /// never leaves half of one in the pipe.
 pub(super) struct Conn {
     out: mpsc::Sender<Outgoing>,
+    /// What is sent without a wait for the pipe, so that reading goes on while the server takes nothing in.
+    unawaited: mpsc::UnboundedSender<String>,
     calls: Mutex<Calls>,
 }
 
@@ -67,7 +69,10 @@ struct Calls {
     closed: Option<String>,
 }
 
-pub(super) struct Outbox(mpsc::Receiver<Outgoing>);
+pub(super) struct Outbox {
+    awaited: mpsc::Receiver<Outgoing>,
+    unawaited: mpsc::UnboundedReceiver<String>,
+}
 
 pub(super) trait Handle {
     fn answer(&self, method: &str, params: &Raw) -> Raw;
@@ -88,9 +93,14 @@ impl Drop for Forget<'_> {
 
 impl Conn {
     pub fn new() -> (Conn, Outbox) {
-        let (out, outbox) = mpsc::channel(1);
-        let calls = Mutex::default();
-        (Conn { out, calls }, Outbox(outbox))
+        let (out, awaited) = mpsc::channel(1);
+        let (sender, unawaited) = mpsc::unbounded_channel();
+        let conn = Conn {
+            out,
+            unawaited: sender,
+            calls: Mutex::default(),
+        };
+        (conn, Outbox { awaited, unawaited })
     }
 
     /// Reads until the stream ends, and answers why it did.
@@ -117,7 +127,7 @@ impl Conn {
                     id: message.id,
                     ..Message::default()
                 };
-                let _ = self.send(|| answer).await;
+                self.send_unawaited(&answer);
             }
         }
     }
@@ -143,6 +153,21 @@ impl Conn {
         let (written, waiting) = oneshot::channel();
         place.send(Outgoing { message, written });
         waiting.await.map_err(|_| gone())?
+    }
+
+    fn send_cancel(&self, id: i64) {
+        self.send_unawaited(&Message {
+            jsonrpc: VERSION.into(),
+            method: "$/cancelRequest".into(),
+            params: Raw::of(&serde_json::json!({ "id": id })),
+            ..Message::default()
+        });
+    }
+
+    fn send_unawaited(&self, message: &Message) {
+        if let Ok(message) = json::write(message) {
+            let _ = self.unawaited.send(message);
+        }
     }
 
     pub async fn notify(&self, method: &str, params: &impl Serialize) -> Result<(), String> {
@@ -192,7 +217,13 @@ impl Conn {
             params: Raw::of(params),
             ..Message::default()
         };
-        self.send(|| asked).await.map_err(CallError::Failed)?;
+        match ctx.wait(self.send(|| asked)).await {
+            Ok(sent) => sent.map_err(CallError::Failed)?,
+            Err(ended) => {
+                self.send_cancel(id);
+                return Err(CallError::Ended(ended));
+            }
+        }
         match ctx.wait(reply).await {
             Ok(Ok(Message {
                 error: Some(error), ..
@@ -200,9 +231,7 @@ impl Conn {
             Ok(Ok(reply)) => Ok(reply.result),
             Ok(Err(_)) => Err(CallError::Failed(self.ended())),
             Err(ended) => {
-                let _ = self
-                    .notify("$/cancelRequest", &serde_json::json!({ "id": id }))
-                    .await;
+                self.send_cancel(id);
                 Err(CallError::Ended(ended))
             }
         }
@@ -212,14 +241,24 @@ impl Conn {
 impl Outbox {
     /// Writes until the pipe refuses a message. The server's exit drops it.
     pub async fn write_to(&mut self, mut to: impl AsyncWrite + Unpin) {
-        while let Some(Outgoing { message, written }) = self.0.recv().await {
+        loop {
+            let (message, written) = tokio::select! {
+                Some(message) = self.unawaited.recv() => (message, None),
+                Some(Outgoing { message, written }) = self.awaited.recv() => (message, Some(written)),
+                else => return,
+            };
+            if written.as_ref().is_some_and(oneshot::Sender::is_closed) {
+                continue;
+            }
             let framed = format!("Content-Length: {}\r\n\r\n{message}", message.len());
             let sent = async {
                 to.write_all(framed.as_bytes()).await?;
                 to.flush().await
             };
             let sent = sent.await.map_err(|err| os_error(&err));
-            let _ = written.send(sent);
+            if let Some(written) = written {
+                let _ = written.send(sent);
+            }
         }
     }
 }
