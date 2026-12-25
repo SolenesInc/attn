@@ -121,9 +121,16 @@ pub struct WsClient {
     pub attached: Mutex<HashMap<String, Arc<Stream>>>,
     pub terminal_order: KeyedOrder<String>,
     pub arrangements: Mutex<Arrangements>,
+    /// Cancelled once nothing more is read from the client.
+    pub gone: CancellationToken,
 }
 
 impl WsClient {
+    /// Whether this is the app itself, which may open what lies outside the Notebook.
+    pub fn is_trusted(&self) -> bool {
+        self.identity.lock().trusted
+    }
+
     pub fn has_capability(&self, name: &str) -> bool {
         self.identity.lock().capabilities.contains(name)
     }
@@ -541,22 +548,20 @@ impl Daemon {
             attached: Mutex::default(),
             terminal_order: KeyedOrder::default(),
             arrangements: Mutex::default(),
+            gone: CancellationToken::new(),
         });
         self.hub.track(&client);
         self.logf("WebSocket connection accepted, awaiting client_hello");
         let (sink, stream) = socket.split();
         let (pings, pinging) = mpsc::channel(1);
         let ponged = AwaitedPong::default();
-        let gone = CancellationToken::new();
+        let gone = &client.gone;
         let (received, receiving) = mpsc::channel(RECEIVE_QUEUE);
         tokio::join!(
-            self.ws_write_pump(&client, sink, outbox, pinging, &gone),
-            self.ws_ping_loop(&client, pings, &ponged, &gone),
+            self.ws_write_pump(&client, sink, outbox, pinging, gone),
+            self.ws_ping_loop(&client, pings, &ponged, gone),
             self.ws_msg_pump(&client, receiving),
-            async {
-                self.ws_read_pump(&client, stream, received, &ponged).await;
-                gone.cancel();
-            },
+            self.ws_read_pump(&client, stream, received, &ponged),
         );
     }
 
@@ -736,6 +741,7 @@ impl Daemon {
                 break;
             }
         }
+        client.gone.cancel();
         client.cancel_profile_context();
         self.recovery
             .lock()

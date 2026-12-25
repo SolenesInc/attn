@@ -1,13 +1,39 @@
 use std::time::Duration;
 
 use attn_foundation::setting;
+use attn_harness::harness::{OneShotFailure, OneShotRequest, OneShotResult};
+use attn_harness::headless::Task;
 use attn_machine::jobs::Job;
+use attn_rt::CancelCtx;
+use attn_session_monitor::{Attempt, Delivery, InputError, Stage};
 use serde::{Deserialize, Serialize};
 
 use crate::daemon::Daemon;
 
 pub const SESSION_ACTIVITY_KIND: &str = "session_activity";
 pub const SESSION_TITLE_KIND: &str = "session_title";
+pub const MODEL_CALLS_RUNNING_TRIPWIRE: usize = 8;
+
+pub struct AdmittedModelCall;
+
+pub struct HeadlessCall;
+
+impl HeadlessCall {
+    /// The answer, and when the call is recorded to have been made.
+    pub async fn run(
+        &self,
+        _: &CancelCtx,
+        _: OneShotRequest,
+    ) -> (Result<OneShotResult, OneShotFailure>, String) {
+        unreachable!("no harness is handed out")
+    }
+}
+
+#[derive(Default)]
+pub struct TierFacts {
+    pub model: String,
+    pub effort: String,
+}
 
 pub const DEFAULT_AUTO_SETTLE_ARM_SECONDS: i64 = 30;
 pub const DEFAULT_AUTO_SETTLE_COUNTDOWN_SECONDS: i64 = 15;
@@ -76,5 +102,43 @@ impl Daemon {
     /// monitored yet, and no job is about a shell.
     pub fn monitor_profile_owner(&self, _: &Job, _: &str) -> Option<String> {
         None
+    }
+
+    pub async fn place_delivery(&self, _: &CancelCtx, session: &str, _: Delivery) -> Attempt {
+        let mut attempt = Attempt::default();
+        attempt.stage = Stage::Failed;
+        attempt.err = Some(InputError::Other(format!(
+            "session {session} takes no input from this daemon yet"
+        )));
+        attempt
+    }
+
+    pub fn admit_model_call(&self) -> Option<AdmittedModelCall> {
+        Some(AdmittedModelCall)
+    }
+
+    pub async fn model_call_harness(
+        &self,
+        _profile: &str,
+        _named: &str,
+        _: Task,
+    ) -> Result<(String, HeadlessCall), String> {
+        Err("this daemon asks no model yet".to_owned())
+    }
+
+    pub fn terminal_tier_facts(&self, _harness: &str, _tier: &str) -> TierFacts {
+        TierFacts::default()
+    }
+
+    pub async fn resolve_tier_model(
+        &self,
+        _: &CancelCtx,
+        _profile: &str,
+        _harness: &str,
+        _tier: &str,
+        _named: &str,
+        shipped: &str,
+    ) -> String {
+        shipped.to_owned()
     }
 }

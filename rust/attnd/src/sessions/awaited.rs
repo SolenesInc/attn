@@ -110,12 +110,6 @@ impl Daemon {
         }
     }
 
-    /// The key that orders a client's commands about the session.
-    pub fn session_order(&self, session: &str) -> String {
-        let primary = self.terminals.of(session).into_iter().next();
-        primary.unwrap_or_else(|| format!("session/{session}"))
-    }
-
     /// Ends the terminals of a session whose folder goes, and closes it for the user. An agent is not drained first, because
     /// none runs here yet.
     pub async fn close_session_of_deleted_worktree(
@@ -143,6 +137,27 @@ impl Daemon {
     #[expect(dead_code, reason = "no launch of an agent is converted")]
     pub async fn harness_checking(&self, _: &str) -> Option<bool> {
         None
+    }
+
+    pub async fn caller_profile(&self, session: &str) -> Result<String, String> {
+        if session.is_empty() {
+            let recent = self.store.most_recently_used_profile().await;
+            return recent
+                .map(|profile| profile.id)
+                .map_err(|err| err.to_string());
+        }
+        let owner = self
+            .store
+            .session_profile_id(session)
+            .await
+            .map_err(|err| format!("resolve the profile of calling session {session}: {err}"))?;
+        let owner = owner.trim();
+        if owner.is_empty() {
+            return Err("missing profile_id: every agent belongs to a profile".to_owned());
+        }
+        let live = self.store.live_profile(owner).await;
+        live.map(|profile| profile.id)
+            .map_err(|err| err.to_string())
     }
 }
 

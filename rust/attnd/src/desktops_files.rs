@@ -31,6 +31,7 @@ use attn_store::StoreError;
 pub use awaited::FolderOnDisk;
 
 use crate::daemon::Features;
+pub use awaited::WatchedFolders;
 
 #[derive(Default)]
 pub struct DesktopsFiles {

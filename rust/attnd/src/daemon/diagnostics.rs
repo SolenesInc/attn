@@ -43,7 +43,7 @@ impl Daemon {
             pty_backend: "shared".into(),
             worker_pids: Some(self.backend.worker_pids()),
             doc_subscriptions: self.documents.live_queries(),
-            live_docs: 0,
+            live_docs: self.open_documents.live_count(),
         }
     }
 }

@@ -5,7 +5,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::{PathError, os_error};
 
@@ -51,7 +51,9 @@ pub fn write(fs: &Fs, path: &str, content: &[u8], mode: u32) -> Result<(), PathE
         .open(&how, path)
         .map_err(|err| PathError::new("open", path, err))?;
     let written = opened.write_all(content);
-    written.map_err(|err| PathError::new("write", path, err))
+    let closed = files::close(opened);
+    written.map_err(|err| PathError::new("write", path, err))?;
+    closed.map_err(|err| PathError::new("close", path, err))
 }
 
 pub enum Mode {

@@ -41,4 +41,22 @@ impl Daemon {
             Err(err) => self.logf(&format!("removing the tile of terminal {terminal}: {err}")),
         }
     }
+
+    /// The terminal that stands for the session: a live one when it has several.
+    pub fn primary_terminal(&self, session: &str) -> Option<String> {
+        let shown = self.terminals.of(session);
+        if shown.len() > 1 {
+            let live = self.backend.terminal_ids();
+            if let Some(id) = shown.iter().find(|id| live.contains(id)) {
+                return Some(id.clone());
+            }
+        }
+        shown.into_iter().next()
+    }
+
+    /// The key under which a client's commands to the session run one after the other.
+    pub fn session_order(&self, session: &str) -> String {
+        self.primary_terminal(session)
+            .unwrap_or_else(|| format!("session/{session}"))
+    }
 }

@@ -1,7 +1,7 @@
 mod awaited;
 mod unconverted;
 
-pub use awaited::{GARDEN_SEEDS_CHANGED, NAMESPACE};
+pub use awaited::{GARDEN_SEEDS_CHANGED, NAMESPACE, SeedBodyEdit};
 use serde_json::{Map, json};
 
 use crate::daemon::Features;

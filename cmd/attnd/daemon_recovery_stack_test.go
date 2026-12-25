@@ -29,6 +29,10 @@ func TestAnAppConnectingDuringRestartRecoveryWaitsForTheRecoveredSessions(t *tes
 	if protocol.Deref(refused.Cmd) != protocol.CmdAttachSession || protocol.Deref(refused.Error) != "daemon_recovering" {
 		t.Fatalf("opening a terminal mid-recovery answered %s %q, want attach_session refused as daemon_recovering", protocol.Deref(refused.Cmd), protocol.Deref(refused.Error))
 	}
+	app.Send(protocol.MarkdownAnnotationsGetMessage{Cmd: protocol.CmdMarkdownAnnotationsGet, RequestID: "draft", DocumentUri: "attn://seed/s-000000"})
+	if refused = testworld.Refused(app); protocol.Deref(refused.Cmd) != protocol.CmdMarkdownAnnotationsGet || protocol.Deref(refused.Error) != "daemon_recovering" {
+		t.Fatalf("reading a draft mid-recovery answered %s %q, want markdown_annotations_get refused as daemon_recovering", protocol.Deref(refused.Cmd), protocol.Deref(refused.Error))
+	}
 	for _, event := range app.Received() {
 		if event.Event == protocol.EventInitialState {
 			t.Fatalf("the app got its initial state before the daemon recovered its sessions")

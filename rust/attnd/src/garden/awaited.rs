@@ -1,18 +1,23 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use attn_documents::attndoc::Doc;
 use attn_foundation::command::{HandlerError, Refusal};
+use attn_foundation::protocol::RefusedError;
 use attn_foundation::setting;
-use attn_foundation::who::Address;
-use attn_garden::garden::Seed;
+use attn_foundation::who::{Actor, Address};
+use attn_garden::garden::{Seed, SeedBody};
 use attn_garden::profiles::Profile;
+use attn_protocol::go_values::REFUSAL_NOT_FOUND;
 use attn_rt::docstore::Collection;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::{equal_fold, to_lower};
+use attn_rt::receive::Denied;
 use attn_store::{SeedWait, StoreError};
 use serde_json::{Value, json};
 
 use crate::daemon::Daemon;
+use crate::daemon::websocket::WsClient;
 
 /// The namespace of the garden's documents, and what a caller is told to use instead.
 pub const NAMESPACE: (&str, &str) = (
@@ -35,7 +40,72 @@ fn invalid_input(message: String) -> HandlerError {
     refusal.into()
 }
 
+fn unplanted<T>(id: &str) -> Result<T, RefusedError> {
+    Err(RefusedError::new(
+        REFUSAL_NOT_FOUND,
+        format!("no seed {id} is planted here; `{{attn seed ls}}` lists the garden"),
+    ))
+}
+
+pub enum SeedBodyEdit {
+    /// The body is not the one that the edit was made on.
+    #[expect(dead_code, reason = "no seed is stored yet")]
+    Conflict,
+    Failed(String),
+}
+
 impl Daemon {
+    pub async fn read_seed(&self, id: &str) -> Result<Seed, RefusedError> {
+        unplanted(id.trim())
+    }
+
+    pub async fn append_seed_note(
+        &self,
+        id: &str,
+        _body: &str,
+        _author: &Arc<WsClient>,
+    ) -> Result<(), RefusedError> {
+        unplanted(id.trim())
+    }
+
+    pub async fn read_seed_body_doc(&self, _id: &str) -> Result<SeedBody, String> {
+        Ok(SeedBody::default())
+    }
+
+    pub async fn commit_seed_inline_doc_edit(
+        &self,
+        id: &str,
+        _next: Doc,
+        _canonical: &str,
+        _expected_hash: &str,
+        _by: Option<Actor>,
+    ) -> Result<(), SeedBodyEdit> {
+        unplanted(id).map_err(|err: RefusedError| SeedBodyEdit::Failed(err.to_string()))
+    }
+
+    #[expect(dead_code, reason = "the attn docs, which are converted next, use it")]
+    pub async fn close_seed_body_coalesce(&self, _id: &str) {}
+
+    /// Records which seeds' files are among these paths of a Notebook folder.
+    pub async fn seed_files_changed(&self, _paths: &[String]) {}
+
+    /// Refuses a seed of another profile. What names no seed is for the handler to refuse.
+    pub async fn require_seed_ref_in_profile(
+        &self,
+        profile: &str,
+        named: Option<&str>,
+        archive: bool,
+    ) -> Result<(), Denied> {
+        let named = named.unwrap_or_default().trim();
+        if self.read_seed(named).await.is_err() {
+            return Ok(());
+        }
+        let own = self.require_seed_in_profile(named, profile, archive).await;
+        own.map_err(|err| Denied {
+            reason: err.to_string(),
+        })
+    }
+
     /// Tells the clients which seeds changed.
     pub async fn project_garden_seeds(self: &Arc<Self>) {
         self.project_snapshot(GARDEN_SEEDS_CHANGED).await;
@@ -141,10 +211,6 @@ impl Daemon {
     /// Err(None) when no garden is declared.
     pub async fn seeds_collection(&self) -> Result<Collection, Option<String>> {
         Err(None)
-    }
-
-    pub async fn read_seed(&self, seed: &str) -> Result<Seed, HandlerError> {
-        Err(format!("no seed {seed} is planted here").into())
     }
 
     /// The seeds of all profiles, as the garden remembers them. What reads them decides on removals, so it must not hear

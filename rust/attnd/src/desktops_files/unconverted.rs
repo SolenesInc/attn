@@ -21,7 +21,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "fs_watch",
         "fs_write",
         "inspect_path",
-        "notebook_backlinks",
         "open_markdown",
         "open_seed",
         "review_edit",
