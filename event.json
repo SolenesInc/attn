@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Rust daemon test job ends before its first test: module checker build reads CI",
+  "at": "2026-12-25T20:14:15.987Z",
+  "fixesBug": "51e34dfaef0229dce9a00c8f1d3b9688564f27b6"
+}
