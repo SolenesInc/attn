@@ -19,6 +19,7 @@ use attn_store::{CrewIdentity, LaunchDesktopSetting, StoreError};
 use serde_json::{Map, Value, json};
 
 use super::crew_paths::require_crew_files;
+use super::filled;
 use super::launch_desktops::wire_launch_setting;
 use crate::daemon::facts::*;
 use crate::daemon::{Daemon, Features, Step};
@@ -654,9 +655,6 @@ impl Daemon {
     }
 
     pub(super) async fn crew_member_wire(&self, member: &Member, revision: i64) -> CrewMember {
-        fn filled(text: &str) -> Option<String> {
-            Some(text.to_string()).filter(|text| !text.is_empty())
-        }
         let data_root = self.data_root_text();
         let (harness, kind) = (member.harness(), member.session_kind());
         let mut wire = CrewMember {

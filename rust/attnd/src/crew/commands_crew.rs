@@ -15,6 +15,7 @@ use attn_rt::bus::Event;
 
 use super::crew_set::{CHANGED_SINCE_READ, changes_launch};
 use super::crew_start::CrewStartRequest;
+use super::filled;
 use super::members::CrewAsker;
 use crate::daemon::facts::CREW_UPDATED;
 use crate::daemon::{Daemon, Features};
@@ -38,10 +39,6 @@ pub(super) fn failed(verb: &'static str) -> impl FnOnce(HandlerError) -> Handler
         true => cause,
         false => super::failed(&format!("crew {verb}"), cause),
     }
-}
-
-fn filled(text: String) -> Option<String> {
-    Some(text).filter(|text| !text.is_empty())
 }
 
 /// The kind of session that a command asks for: none when it names neither a chat nor a harness.
@@ -224,11 +221,11 @@ impl Daemon {
             agent: args.agent,
             model: args.model,
             effort: args.effort,
-            launch_desktop: filled(args.launch_desktop),
-            launch_desktop_name: filled(args.desktop_name),
-            home: filled(home),
+            launch_desktop: filled(&args.launch_desktop),
+            launch_desktop_name: filled(&args.desktop_name),
+            home: filled(&home),
             icon: args.icon,
-            icon_svg: filled(args.icon_svg),
+            icon_svg: filled(&args.icon_svg),
             ..CrewSetMessage::new()
         };
         if asked.launch_desktop_name.is_some() && asked.launch_desktop.is_none() {

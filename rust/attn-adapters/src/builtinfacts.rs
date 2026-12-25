@@ -30,6 +30,10 @@ pub fn adapter(id: &str, kind: Kind) -> Option<AdapterFacts> {
     find(id)?.adapter(kind)
 }
 
+pub fn harness(id: &str) -> Option<Harness> {
+    Some(find(id)?.harness)
+}
+
 pub fn has(id: &str) -> bool {
     find(id).is_some()
 }

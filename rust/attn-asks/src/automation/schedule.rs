@@ -216,6 +216,11 @@ impl CompiledSchedule {
         times.take(most).map(at).collect()
     }
 
+    /// Go's time.RFC3339 in the schedule's time zone.
+    pub fn rfc3339(&self, instant: SystemTime) -> String {
+        self.zone.rfc3339(instant)
+    }
+
     /// In the schedule's time zone, for a person.
     pub fn due_text(&self, instant: SystemTime) -> String {
         due(instant, &self.zone)

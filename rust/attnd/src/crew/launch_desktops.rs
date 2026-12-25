@@ -113,7 +113,7 @@ pub fn wire_launch_setting(item: &attn_store::LaunchDesktopItem) -> LaunchDeskto
     }
 }
 
-fn wire_launch_item(item: attn_store::LaunchDesktopItem) -> LaunchDesktopItem {
+pub(super) fn wire_launch_item(item: attn_store::LaunchDesktopItem) -> LaunchDesktopItem {
     LaunchDesktopItem {
         setting: wire_launch_setting(&item),
         kind: item.kind,

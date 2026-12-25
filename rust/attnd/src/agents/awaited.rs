@@ -8,7 +8,7 @@ use attn_foundation::setting;
 use attn_foundation::who::{Address, MemberKey, Party};
 use attn_garden::inbox::{Item, Receipt};
 use attn_harness::chatlog::Log;
-use attn_protocol::Session;
+use attn_protocol::{ChatPlaceMessage, Session};
 use attn_rt::golang::text::equal_fold;
 use attn_store::SeedWait;
 
@@ -201,6 +201,11 @@ impl Daemon {
         let to = item.to.clone();
         let id = self.store.put_inbox(item, before_save).await?;
         Ok(self.deliver_saved_inbox(&to, &id, before_save).await)
+    }
+
+    /// Puts a card in a chat. No chat runs yet, so there is none to put it in.
+    pub async fn place_chat_card(&self, _card: ChatPlaceMessage) -> Result<(), HandlerError> {
+        Err("no chat runs in this daemon yet".into())
     }
 
     /// The user wrote in the chat of a session. No chat runs yet.

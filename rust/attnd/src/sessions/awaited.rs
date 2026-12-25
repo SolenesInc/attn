@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use attn_adapters::builtinfacts;
+use attn_asks::automation::LaunchSpec;
 use attn_foundation::command::HandlerError;
 use attn_foundation::launchenv::{look_path, merge_environment};
 use attn_foundation::protocol::cli_text;
@@ -9,13 +11,14 @@ use attn_garden::garden::Execution;
 use attn_garden::profiles::{self, Code, Desktop, Placement, Profile};
 use attn_git::checkout::Admission;
 use attn_harness::Error;
-use attn_harness::harness::{Adapter, Kind, ResolvedCaller, environ};
+use attn_harness::harness::{self, Adapter, Kind, Request, ResolvedCaller, environ};
 use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_protocol::{Harness, HarnessModel, Session, SessionID, SpawnSessionMessage};
 use attn_rt::CancelCtx;
+use attn_rt::bus::Event;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::quote;
-use attn_rt::golang::text::os_error;
+use attn_rt::golang::text::{os_error, to_lower};
 use attn_store::{SessionClose, StoreError};
 use attn_terminals::pty::resolve_command_path;
 use serde_json::json;
@@ -23,6 +26,7 @@ use serde_json::json;
 use super::session_close::SessionTeardown;
 use crate::crew::undeclared;
 use crate::daemon::Daemon;
+use crate::daemon::facts::SESSION_STATE_CHANGED;
 use crate::daemon::websocket::WsClient;
 use crate::garden::{NoAnswer, ReopenPlan, SeedResumed, WorktreeReturn};
 use crate::repositories::worktree_maintenance::ForegroundProtection;
@@ -65,6 +69,51 @@ impl Daemon {
         }
         self.store.live_profile(profile).await
     }
+
+    /// The profile that is asked for, or the one that the user used last when none is.
+    pub async fn requested_or_recent_profile(&self, profile: &str) -> Result<Profile, StoreError> {
+        if profile.trim().is_empty() {
+            return self.store.most_recently_used_profile().await;
+        }
+        self.live_launch_profile(profile).await
+    }
+
+    /// Whether the harness of the launch works with nobody there to approve what it does. No plugin brings a harness yet.
+    pub async fn accept_unattended_launch(&self, launch: &LaunchSpec) -> Result<(), HandlerError> {
+        if launch.driver.is_empty() {
+            let choices = self.harness_choices().await;
+            let refusal =
+                format!("a delegation from a shell names its harness: pass --agent, {choices}");
+            return Err(refusal.into());
+        }
+        let harness = available_harness(&launch.driver)?;
+        let Some(facts) = builtinfacts::adapter(&harness.id, Kind::Terminal) else {
+            let id = quote(&harness.id);
+            return Err(format!("agent {id} does not run in a terminal session").into());
+        };
+        let prompted = Request {
+            initial_prompt: true,
+            ..Request::default()
+        };
+        harness.accept(&facts, &prompted)?;
+        let (model, effort) = (&launch.model, &launch.effort);
+        self.validate_harness_model_effort(&launch.driver, Kind::Terminal, model, effort)?;
+        let unattended = Request {
+            auto_approve: true,
+            automation_executable: !launch.executable.is_empty(),
+            advisor: !launch.advisor.is_empty(),
+            ..Request::default()
+        };
+        harness.accept(&facts, &unattended)
+    }
+
+    /// The fact that tells the app to read the session again.
+    pub async fn session_state_changed_event(&self, session: &str) -> Event {
+        Event::new(SESSION_STATE_CHANGED, session)
+    }
+
+    /// Tells whoever links the session by its label that it changed. No projection follows it yet.
+    pub async fn link_renamed(&self, _session: &str, _label: &str) {}
 
     /// The desktop of the profile that a digit, a name or an id means.
     pub async fn resolve_desktop_ref(
@@ -353,6 +402,12 @@ impl Daemon {
     }
 }
 
+fn available_harness(id: &str) -> Result<harness::Harness, String> {
+    let id = to_lower(id);
+    let found = builtinfacts::harness(&id);
+    found.ok_or_else(|| format!("agent {} is not available", quote(id.trim())))
+}
+
 /// Go's words for why the name leads to no program.
 pub fn why_no_executable(fs: &Fs, name: &str) -> String {
     let why = match name.contains('/') {
@@ -427,15 +482,25 @@ impl Daemon {
         Vec::new()
     }
 
-    /// Go's validateHarnessModelEffort: whether the harness takes a model and an effort. No harness gets so far yet.
+    /// Whether the harness takes a model and an effort.
     pub fn validate_harness_model_effort(
         &self,
         agent: &str,
-        _kind: Kind,
-        _model: &str,
-        _effort: &str,
-    ) -> Result<(), String> {
-        Err(format!("agent {} is not available", quote(agent)))
+        kind: Kind,
+        model: &str,
+        effort: &str,
+    ) -> Result<(), HandlerError> {
+        if model.is_empty() && effort.is_empty() {
+            return Ok(());
+        }
+        let harness = available_harness(agent)?;
+        let facts = builtinfacts::adapter(&harness.id, kind).unwrap_or_default();
+        let pinned = Request {
+            model: !model.is_empty(),
+            effort: !effort.is_empty(),
+            ..Request::default()
+        };
+        harness.accept(&facts, &pinned)
     }
 
     /// The model as its harness lists it, read again when `recheck` doubts what was cached. No harness is asked yet.

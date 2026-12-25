@@ -1,7 +1,16 @@
+mod automation_provenance;
+mod automation_states;
+mod automations_actions;
+mod automations_broadcast;
+mod automations_definitions;
+mod automations_deliver;
+mod automations_member;
 mod awaited;
 mod background_launch;
+mod bots;
 mod chief_member;
 mod chief_of_staff;
+mod commands_automation;
 mod commands_crew;
 mod crew_apply;
 mod crew_close;
@@ -18,7 +27,10 @@ mod crew_start;
 mod launch_desktops;
 pub mod members;
 mod onboarding;
+mod routine_cards;
+mod routines;
 mod unconverted;
+mod ws_automations;
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -82,6 +94,41 @@ fn failed(what: &str, cause: HandlerError) -> HandlerError {
     Failed { what, cause }.into()
 }
 
+/// Go's errors.Join: each failure on its line, and what the first one refuses is found behind it.
+fn joined(failures: Vec<HandlerError>) -> Result<(), HandlerError> {
+    let mut failures = failures.into_iter();
+    let Some(first) = failures.next() else {
+        return Ok(());
+    };
+    let others: Vec<String> = failures.map(|failure| failure.to_string()).collect();
+    if others.is_empty() {
+        return Err(first);
+    }
+    Err(Joined { first, others }.into())
+}
+
+#[derive(Debug)]
+struct Joined {
+    first: HandlerError,
+    others: Vec<String>,
+}
+
+impl fmt::Display for Joined {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(to, "{}\n{}", self.first, self.others.join("\n"))
+    }
+}
+
+impl Error for Joined {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&*self.first)
+    }
+}
+
+fn filled(text: &str) -> Option<String> {
+    (!text.is_empty()).then(|| text.into())
+}
+
 /// Why no start of a member can succeed until somebody changes the member.
 #[derive(Debug)]
 pub struct CannotStart(RefusedError);
@@ -117,6 +164,10 @@ pub fn register(f: &mut Features) {
     crew_set::register(f);
     crew_start::register(f);
     launch_desktops::register(f);
+    automation_states::register(f);
+    automations_broadcast::register(f);
+    commands_automation::register(f);
+    ws_automations::register(f);
     onboarding::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

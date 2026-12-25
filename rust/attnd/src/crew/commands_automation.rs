@@ -1,0 +1,269 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use attn_foundation::command::{
+    AutomationApplyArgs, AutomationDeleteArgs, AutomationDisableArgs, AutomationEnableArgs,
+    AutomationListArgs, AutomationRevertArgs, AutomationRunsArgs, AutomationSetArgs,
+    AutomationShowArgs, AutomationValidateArgs, Caller, HandlerError, Refusal, Then, refuse, usage,
+};
+use attn_foundation::protocol::mentioned_text;
+use attn_protocol::go_values::LAUNCH_DESKTOP_KIND_AUTOMATION;
+use attn_protocol::{
+    AutomationDeleteResult, AutomationListResult, AutomationRevertResult, AutomationRunsResult,
+    AutomationShowResult, AutomationValidateResult,
+};
+use attn_rt::CancelCtx;
+use attn_rt::golang::quote;
+
+use super::automations_definitions::{AutomationEdit, AutomationRefusal, LaunchDesktopWrite};
+use super::filled;
+use super::launch_desktops::{LaunchDesktopAsk, wire_launch_item};
+use crate::daemon::{Daemon, Features};
+
+pub fn register(f: &mut Features) {
+    f.catalog("automation apply", Daemon::run_automation_apply);
+    f.catalog("automation validate", Daemon::run_automation_validate);
+    f.catalog("automation list", Daemon::run_automation_list);
+    f.catalog("automation show", Daemon::run_automation_show);
+    f.catalog("automation set", Daemon::run_automation_set);
+    f.catalog("automation enable", Daemon::run_automation_enable);
+    f.catalog("automation disable", Daemon::run_automation_disable);
+    f.catalog("automation runs", Daemon::run_automation_runs);
+    f.catalog("automation delete", Daemon::run_automation_delete);
+    f.catalog("automation revert", Daemon::run_automation_revert);
+}
+
+fn automation_id(id: Option<i64>) -> Result<i64, Refusal> {
+    let positive = id.filter(|&id| id >= 1);
+    positive.ok_or_else(|| usage("{id} must be a positive number, as automation list prints it"))
+}
+
+/// The error without what it refers to, as the app is told it.
+fn told(err: HandlerError) -> HandlerError {
+    err.to_string().into()
+}
+
+fn command_refusal(err: HandlerError) -> HandlerError {
+    match err.downcast_ref::<AutomationRefusal>() {
+        Some(refused) => refuse(refused.code, mentioned_text(&*refused.cause)).into(),
+        None => err,
+    }
+}
+
+impl Daemon {
+    pub(super) async fn automation_scope(&self, caller: &Caller) -> Result<String, HandlerError> {
+        let (session, profile) = (&caller.session, &caller.profile);
+        Ok(self.resolve_garden_profile(session, profile, "").await?.id)
+    }
+
+    async fn run_automation_apply(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AutomationApplyArgs,
+    ) -> Result<Then, HandlerError> {
+        if args.definition.is_empty() {
+            return Err(usage("{definition} is required").into());
+        }
+        if !args.desktop_name.is_empty() && args.launch_desktop.is_empty() {
+            let why = "{desktop_name} needs {launch_desktop} own or an empty slot";
+            return Err(refuse("desktop_name_needs_desktop", why).into());
+        }
+        let scope = self.automation_scope(&caller).await?;
+        let edit = AutomationEdit {
+            yaml: &args.definition,
+            profile: &scope,
+            scope: &scope,
+            launch: Some(LaunchDesktopWrite {
+                reference: filled(&args.launch_desktop),
+                name: filled(&args.desktop_name),
+                setting: None,
+            }),
+            by: caller.session,
+            ..AutomationEdit::default()
+        };
+        let applied = self.automation_apply(self.life.ctx(), edit).await;
+        let definition = applied.map_err(command_refusal)?;
+        Then::answer(&self.automation_summary(&definition, None).await)
+    }
+
+    async fn run_automation_validate(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AutomationValidateArgs,
+    ) -> Result<Then, HandlerError> {
+        if args.definition.is_empty() {
+            return Err(usage("{definition} is required").into());
+        }
+        let scope = self.automation_scope(&caller).await?;
+        let valid = self.automation_validate(&args.definition, &scope).await;
+        valid.map_err(told)?;
+        Then::answer(&AutomationValidateResult { valid: true })
+    }
+
+    async fn run_automation_list(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        _: AutomationListArgs,
+    ) -> Result<Then, HandlerError> {
+        let scope = self.automation_scope(&caller).await?;
+        let definitions = self.automation_summaries(&scope).await.map_err(told)?;
+        Then::answer(&AutomationListResult { definitions })
+    }
+
+    async fn run_automation_show(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AutomationShowArgs,
+    ) -> Result<Then, HandlerError> {
+        let id = automation_id(args.id)?;
+        let scope = self.automation_scope(&caller).await?;
+        let shown = self.automation_shown(&scope, id).await.map_err(told)?;
+        Then::answer(&AutomationShowResult {
+            definition: shown.summary.unwrap_or_default(),
+            spec_yaml: shown.spec_yaml,
+        })
+    }
+
+    async fn run_automation_set(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        caller: Caller,
+        args: AutomationSetArgs,
+    ) -> Result<Then, HandlerError> {
+        if args.launch_desktop.is_empty() && args.path.is_empty() {
+            return Err(usage("pass {launch_desktop}, {path}, or both").into());
+        }
+        let mut paths = BTreeMap::new();
+        for pair in &args.path {
+            let named = pair.split_once('=');
+            let Some((field, path)) =
+                named.filter(|(field, path)| !field.is_empty() && !path.is_empty())
+            else {
+                return Err(usage(
+                    "{path} takes <field>=<path>, such as location.path=/home/me/code/api",
+                )
+                .into());
+            };
+            paths.insert(field, path);
+        }
+        let id = automation_id(args.id)?;
+        let scope = self.automation_scope(&caller).await?;
+        let (store, item) = (self.store.for_profile(&scope), id.to_string());
+        if store
+            .automation_definition_including_deleted(id)
+            .await?
+            .is_none()
+        {
+            return Err(format!("automation {} does not exist", quote(&item)).into());
+        }
+        if !paths.is_empty() {
+            self.set_automation_paths(&ctx, id, &scope, &paths, caller.session)
+                .await?;
+        }
+        let kind = LAUNCH_DESKTOP_KIND_AUTOMATION;
+        if args.launch_desktop.is_empty() {
+            let item = store.launch_desktop_item(kind, &item).await?;
+            return Then::answer(&wire_launch_item(item));
+        }
+        let name = filled(&args.desktop_name);
+        let asked = LaunchDesktopAsk {
+            scope: &scope,
+            kind,
+            id: &item,
+            setting: None,
+            reference: Some(&args.launch_desktop),
+            name: name.as_deref(),
+        };
+        let set = self.launch_desktops(asked).await.map_err(told)?;
+        Then::answer(&set.item)
+    }
+
+    async fn run_automation_enable(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AutomationEnableArgs,
+    ) -> Result<Then, HandlerError> {
+        self.set_automation_from_command(caller, args.id, true)
+            .await
+    }
+
+    async fn run_automation_disable(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AutomationDisableArgs,
+    ) -> Result<Then, HandlerError> {
+        self.set_automation_from_command(caller, args.id, false)
+            .await
+    }
+
+    async fn set_automation_from_command(
+        &self,
+        caller: Caller,
+        id: Option<i64>,
+        enabled: bool,
+    ) -> Result<Then, HandlerError> {
+        let id = automation_id(id)?;
+        let scope = self.automation_scope(&caller).await?;
+        let ctx = self.life.ctx();
+        let set = self.automation_set_enabled(ctx, &scope, id, enabled).await;
+        let definition = set.map_err(told)?;
+        Then::answer(&self.automation_summary(&definition, None).await)
+    }
+
+    async fn run_automation_runs(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AutomationRunsArgs,
+    ) -> Result<Then, HandlerError> {
+        let id = automation_id(args.id)?;
+        let scope = self.automation_scope(&caller).await?;
+        let runs = self.automation_run_summaries(&scope, id).await;
+        let (runs, truncated) = runs.map_err(told)?;
+        Then::answer(&AutomationRunsResult {
+            definition_id: id,
+            runs,
+            truncated: truncated.then_some(true),
+        })
+    }
+
+    async fn run_automation_delete(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AutomationDeleteArgs,
+    ) -> Result<Then, HandlerError> {
+        let id = automation_id(args.id)?;
+        let scope = self.automation_scope(&caller).await?;
+        let deleted = self.automation_delete(self.life.ctx(), &scope, id, caller.session);
+        deleted.await.map_err(told)?;
+        Then::answer(&AutomationDeleteResult { deleted: id })
+    }
+
+    async fn run_automation_revert(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AutomationRevertArgs,
+    ) -> Result<Then, HandlerError> {
+        let id = automation_id(args.id)?;
+        let scope = self.automation_scope(&caller).await?;
+        let reverted = self.automation_revert(self.life.ctx(), &scope, id, caller.session);
+        let definition = reverted.await.map_err(command_refusal)?;
+        let removed = definition.deleted_at.is_some();
+        Then::answer(&AutomationRevertResult {
+            id,
+            removed,
+            definition: match removed {
+                true => None,
+                false => Some(self.automation_summary(&definition, None).await),
+            },
+        })
+    }
+}
