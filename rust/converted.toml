@@ -423,6 +423,8 @@ files = [
   "internal/daemon/home_gateway_card_commands.go",
   "internal/daemon/home_gateway_card_data.go",
   "internal/daemon/home_gateway_cards.go",
+  "internal/daemon/home_gateway_chat.go",
+  "internal/daemon/home_gateway_commands.go",
   "internal/daemon/home_gateway_drafts.go",
   "internal/daemon/home_gateway_files.go",
   "internal/daemon/home_gateway_garden.go",

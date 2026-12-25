@@ -494,7 +494,7 @@ impl Daemon {
     async fn phone_terminal_input(self: &Arc<Self>, conn: &Arc<PhoneConn>, id: &str, data: String) {
         self.claim_pty_size(conn.id, id).await;
         let (d, on, terminal) = (self.clone(), conn.clone(), id.to_string());
-        self.phone_in_terminal_order(conn, id, async move {
+        self.in_terminal_order(conn, id, async move {
             let write = TerminalWriteMessage {
                 terminal_id: terminal.clone(),
                 data,

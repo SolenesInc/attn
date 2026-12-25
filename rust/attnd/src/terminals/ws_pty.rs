@@ -10,8 +10,8 @@ use attn_protocol::{
     TerminalPointerActivityMessage, TerminalThemeMessage, TerminalWriteMessage,
 };
 use attn_rt::receive::{
-    From, Holds, PartError, Recovery, Refusal, Rules, Way, everyone, in_order, in_order_beside,
-    within_profile,
+    Client, From, Holds, PartError, Recovery, Refusal, Rules, Way, everyone, in_order,
+    in_order_beside, within_profile,
 };
 use attn_rt::{CancelCtx, pausepoint};
 use attn_terminals::pty::{AttachBlock, KittyPlacement, TerminalTheme};
@@ -28,7 +28,6 @@ use super::terminal_end::{no_such_terminal, signal_name};
 use crate::daemon::websocket::{Outbound, WsClient};
 use crate::daemon::{Daemon, Features, Nothing, facts};
 use crate::pausepoints;
-use crate::phones::PhoneConn;
 
 const BINARY_FRAME_TYPE_PTY_OUTPUT: u8 = 1;
 pub const MAX_PTY_DIM_VALUE: i64 = 65535;
@@ -596,7 +595,7 @@ impl Daemon {
             d.write_pty_input(&owner, &m).await;
             drop(written);
         };
-        in_order(&client, &terminal, write).await;
+        self.in_terminal_order(&client, &terminal, write).await;
     }
 
     async fn write_pty_input(self: &Arc<Self>, client: &Arc<WsClient>, m: &PtyInputMessage) {
@@ -681,9 +680,9 @@ impl Daemon {
 
     /// Runs the work behind the client's earlier work on the terminal. The client's other commands wait for it only when the
     /// terminal is on this machine, so a slow outpost holds up its own terminals and nothing else.
-    pub async fn in_terminal_order(
+    pub async fn in_terminal_order<C: Client>(
         self: &Arc<Self>,
-        client: &Arc<WsClient>,
+        client: &Arc<C>,
         terminal: &str,
         work: impl Future<Output = ()> + Send + 'static,
     ) {
@@ -691,21 +690,6 @@ impl Daemon {
             in_order_beside(&self.life, client, terminal, work).await;
         } else {
             in_order(client, terminal, work).await;
-        }
-    }
-
-    /// The same for a phone.
-    pub async fn phone_in_terminal_order(
-        self: &Arc<Self>,
-        phone: &PhoneConn,
-        terminal: &str,
-        work: impl Future<Output = ()> + Send + 'static,
-    ) {
-        if self.on_outpost(terminal).await {
-            let life = &self.life;
-            phone.beside_in_terminal_order(life, terminal, work).await;
-        } else {
-            phone.in_terminal_order(terminal, work).await;
         }
     }
 
@@ -720,7 +704,7 @@ impl Daemon {
         if let Some(client) = self.hub.client(owner) {
             self.in_terminal_order(&client, terminal, apply).await;
         } else if let Some(phone) = self.phones.conns.with_id(owner) {
-            self.phone_in_terminal_order(&phone, terminal, apply).await;
+            self.in_terminal_order(&phone, terminal, apply).await;
         } else {
             apply.await;
         }

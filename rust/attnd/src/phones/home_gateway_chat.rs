@@ -1,28 +1,33 @@
 //! What a phone asks of a chat: to answer a call, to stop or go on, its pictures, and the rules that let calls run.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use attn_documents::livedoc::Time;
 use attn_foundation::command::HandlerError;
-use attn_foundation::protocol::MAX_FRAME_ID;
-use attn_harness::harness::NoChat;
 use attn_links::homegateway::*;
 use attn_protocol::{
-    ApprovalRule, ChatApproveMessage, ChatContinueMessage, ChatStopMessage, ChatStopTarget, Command,
+    ApprovalRule, ChatApproveMessage, ChatContinueMessage, ChatRowsMessage, ChatStopMessage,
+    ChatStopTarget, ChatWatchMessage, Command, CourierEndedEvent,
 };
-use attn_rt::files;
 use attn_rt::golang::parse_rfc3339;
+use attn_rt::receive::Client;
+use attn_rt::{BoxFuture, files, pausepoint};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use parking_lot::Mutex;
 use serde::Serialize;
+use tokio::sync::Notify;
 
 use super::home_gateway::PhoneConn;
 use super::home_gateway_asks::image_chunk;
 use super::home_gateway_commands::{
     NOTHING, chat_approve_unread, chat_picture_unread, chat_result_unread, chat_rows_unread,
-    chat_watch_unread,
+    chat_watch_unread, frame_of,
 };
+use crate::agents::{ChatViewer, ChatWatches, ack_courier_of, close_courier_of};
 use crate::daemon::{Daemon, Features, Nothing};
+use crate::pausepoints;
 
 pub fn register(f: &mut Features) {
     f.gateway(
@@ -43,40 +48,34 @@ pub fn register(f: &mut Features) {
             let HomeGatewayChatWatch {
                 courier,
                 session_id,
+                resume,
                 ..
             } = asked;
-            let reason = d.refuse_chat_watch(&conn, &courier, &session_id).await;
-            let ended = HomeGatewayCourierEnded {
+            let watch = ChatWatchMessage {
                 courier,
-                reason,
-                ..HomeGatewayCourierEnded::new()
+                session_id,
+                resume,
+                ..ChatWatchMessage::new()
             };
-            conn.send(&ended).await
+            d.watch_chat_from(&conn, conn.arrival(), watch).await;
+            Ok(())
         },
     );
-    f.gateway(
-        "courier_ack",
-        NOTHING,
-        |_, _, _: HomeGatewayCourierAck| async { Ok(()) },
-    );
-    f.gateway(
-        "courier_close",
-        NOTHING,
-        |_, _, _: HomeGatewayCourierClose| async { Ok(()) },
-    );
-    f.gateway("chat_rows", chat_rows_unread, |d, conn, asked| async move {
-        let HomeGatewayChatRows {
-            request_id,
-            session_id,
-            ..
+    f.gateway("courier_ack", NOTHING, |_, conn, asked| async move {
+        let HomeGatewayCourierAck {
+            courier, applied, ..
         } = asked;
-        let error = d.refuse_chat_rows(&conn, &request_id, &session_id).await;
-        let refused = HomeGatewayChatRowsResult {
-            request_id,
-            error,
-            ..HomeGatewayChatRowsResult::new()
-        };
-        conn.send(&refused).await
+        ack_courier_of(&conn, courier, applied).await;
+        Ok(())
+    });
+    f.gateway("courier_close", NOTHING, |_, conn, asked| async move {
+        let HomeGatewayCourierClose { courier, .. } = asked;
+        close_courier_of(&conn, courier).await;
+        Ok(())
+    });
+    f.gateway("chat_rows", chat_rows_unread, |d, conn, asked| async move {
+        d.home_gateway_chat_rows(&conn, asked);
+        Ok(())
     });
     f.gateway(
         "chat_stop",
@@ -153,6 +152,94 @@ pub fn register(f: &mut Features) {
     );
 }
 
+/// The chat bytes held for a phone that stopped reading, past which its link ends. The phone connects again and resumes.
+/// Unacknowledged courier messages add at most the courier's send-ahead and one message per chat watched. Across the 7
+/// chats in a production log, the largest default page was 143 KB deflated and the largest whole chat 146 KB (2026-12-22).
+const QUEUE_TRIPWIRE: usize = 8 << 20;
+
+#[derive(Default)]
+struct Queued {
+    messages: VecDeque<Vec<u8>>,
+    bytes: usize,
+    behind: bool,
+}
+
+/// The chat messages on their way to a phone. A courier adds to it without waiting for the phone.
+#[derive(Default)]
+pub struct PhoneQueue {
+    queued: Mutex<Queued>,
+    arrived: Notify,
+    /// Told when the phone has stopped reading. Nothing is held for it from then on.
+    pub behind: Notify,
+}
+
+impl PhoneQueue {
+    fn add(&self, message: Vec<u8>) {
+        let mut queued = self.queued.lock();
+        if queued.behind {
+            return;
+        }
+        if queued.bytes > QUEUE_TRIPWIRE {
+            queued.messages = VecDeque::new();
+            queued.behind = true;
+            self.behind.notify_one();
+            pausepoint::at_blocking(pausepoints::HOME_GATEWAY_PHONE_BEHIND);
+            return;
+        }
+        queued.bytes += message.len();
+        queued.messages.push_back(message);
+        self.arrived.notify_one();
+    }
+
+    fn take(&self) -> Option<Vec<u8>> {
+        let mut queued = self.queued.lock();
+        let message = queued.messages.pop_front()?;
+        queued.bytes -= message.len();
+        Some(message)
+    }
+}
+
+impl PhoneConn {
+    /// Sends what is queued until the phone leaves.
+    pub async fn send_queued(&self) {
+        loop {
+            tokio::select! {
+                _ = self.ctx.done() => return,
+                () = self.chat_queue.arrived.notified() => {}
+            }
+            while let Some(message) = self.chat_queue.take() {
+                if self.send_frame(&message).await.is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+impl ChatViewer for PhoneConn {
+    fn chats(&self) -> &ChatWatches {
+        &self.chats
+    }
+
+    fn send_courier_frame(self: &Arc<Self>, _: &Daemon, frame: Vec<u8>) {
+        self.chat_queue.add(frame);
+    }
+
+    fn send_courier_event(self: &Arc<Self>, d: &Daemon, ended: CourierEndedEvent) {
+        let ended = HomeGatewayCourierEnded {
+            courier: ended.courier,
+            reason: ended.reason,
+            outpost: ended.outpost,
+            ..HomeGatewayCourierEnded::new()
+        };
+        d.queue_for_phone(self, &ended);
+    }
+
+    fn chat_opened(self: &Arc<Self>, _: &Arc<Daemon>) -> BoxFuture<()> {
+        Box::pin(async {})
+    }
+}
+
 fn chat_result(
     request_id: String,
     rules: Result<Vec<ApprovalRule>, impl ToString>,
@@ -180,29 +267,45 @@ fn chat_result(
 }
 
 impl Daemon {
-    /// Why no courier carries the chat to the phone. No chat runs yet, so there is always a reason.
-    async fn refuse_chat_watch(&self, conn: &PhoneConn, courier: &str, session: &str) -> String {
-        if courier.len() > MAX_FRAME_ID {
-            return format!("a courier id is at most {MAX_FRAME_ID} bytes");
+    fn queue_for_phone(&self, conn: &PhoneConn, message: &impl Serialize) {
+        match frame_of(message) {
+            Ok(frame) => conn.chat_queue.add(frame),
+            Err(err) => self.logf(&format!("Home Gateway: phone {}: {err}", conn.phone.id)),
         }
-        self.refuse_chat(conn, session).await
     }
 
-    /// Why the phone gets no rows of the chat. No chat runs yet, so there is always a reason.
-    async fn refuse_chat_rows(&self, conn: &PhoneConn, request: &str, session: &str) -> String {
+    fn home_gateway_chat_rows(self: &Arc<Self>, conn: &Arc<PhoneConn>, asked: HomeGatewayChatRows) {
+        let refuse = |d: &Daemon, conn: &PhoneConn, request_id: String, error: String| {
+            let refused = HomeGatewayChatRowsResult {
+                request_id,
+                error,
+                ..HomeGatewayChatRowsResult::new()
+            };
+            d.queue_for_phone(conn, &refused);
+        };
+        let request = asked.request_id;
         if request.is_empty() {
-            return "chat_rows needs a request_id".into();
+            return refuse(self, conn, request, "chat_rows needs a request_id".into());
         }
-        if request.len() > MAX_FRAME_ID {
-            return format!("a chat_rows request id is at most {MAX_FRAME_ID} bytes");
-        }
-        self.refuse_chat(conn, session).await
-    }
-
-    async fn refuse_chat(&self, conn: &PhoneConn, session: &str) -> String {
-        let reached = self.chat_profile_for(&conn.phone.profile_id, session).await;
-        let refused = reached.err().unwrap_or_else(|| NoChat(session.into()));
-        refused.to_string()
+        let rows = ChatRowsMessage {
+            session_id: asked.session_id,
+            request_id: Some(request.clone()),
+            from: asked.from,
+            to: asked.to,
+            limit: asked.limit,
+            work: asked.work,
+            waiting: asked.waiting,
+            ..ChatRowsMessage::new()
+        };
+        let (d, conn) = (self.clone(), conn.clone());
+        self.life.go("chatRows", async move {
+            let profile = &conn.phone.profile_id;
+            match d.framed_chat_rows(&conn.ctx, profile, rows).await {
+                Ok(Some(frame)) => conn.chat_queue.add(frame),
+                Ok(None) => {}
+                Err(err) => refuse(&d, &conn, request, err.to_string()),
+            }
+        });
     }
 
     async fn home_gateway_chat_approve(

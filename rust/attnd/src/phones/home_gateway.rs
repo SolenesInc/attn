@@ -18,7 +18,8 @@ use attn_protocol::{LaunchStep, Session, SessionDelegationRole};
 use attn_rt::bus::Event;
 use attn_rt::golang::{parse_rfc3339, quote, tolerant_json};
 use attn_rt::keyed::KeyedOrder;
-use attn_rt::{CancelCtx, Lifetime, docstore, files};
+use attn_rt::receive::{Arrival, Client};
+use attn_rt::{CancelCtx, docstore, files};
 use attn_store::{PhonePushBell, effective_phone_push_bell};
 use base64::Engine;
 use base64::prelude::{BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD};
@@ -27,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, mpsc, oneshot};
 
 use super::home_gateway_cards::{CardResult, HeldCard, PhoneCards};
+use super::home_gateway_chat::PhoneQueue;
 use super::home_gateway_commands::{
     crew_start_unread, frame_of, read_address, sessions_closed_unread,
 };
@@ -34,6 +36,7 @@ use super::home_gateway_surfaces::SurfaceResult;
 use super::home_gateway_terminal::PhoneTerminals;
 use super::home_gateway_watches::PhoneWatches;
 use super::phone_push_rules::home_gateway_push_rules;
+use crate::agents::ChatWatches;
 use crate::asks::some_text;
 use crate::crew::CrewStartRequest;
 use crate::crew::members::CrewAsker;
@@ -152,7 +155,9 @@ pub struct PhoneConn {
     pub cards: PhoneCards,
     pub card_results: mpsc::UnboundedSender<CardResult>,
     pub terminals: PhoneTerminals,
-    terminal_order: KeyedOrder<String>,
+    order: KeyedOrder<String>,
+    pub chats: ChatWatches,
+    pub chat_queue: PhoneQueue,
 }
 
 /// What the phone was sent last, so that only a change is sent again.
@@ -234,6 +239,23 @@ impl HomeGatewayConns {
     }
 }
 
+impl Client for PhoneConn {
+    fn announced(&self) -> bool {
+        true
+    }
+
+    fn arrival(&self) -> Arrival {
+        Arrival {
+            profile: self.phone.profile_id.clone(),
+            ctx: self.ctx.clone(),
+        }
+    }
+
+    fn order(&self) -> &KeyedOrder<String> {
+        &self.order
+    }
+}
+
 impl PhoneConn {
     fn new(
         ctx: CancelCtx,
@@ -247,7 +269,9 @@ impl PhoneConn {
             files: PhoneFiles::default(),
             id: next_client_id(),
             terminals: PhoneTerminals::default(),
-            terminal_order: KeyedOrder::default(),
+            order: KeyedOrder::default(),
+            chats: ChatWatches::default(),
+            chat_queue: PhoneQueue::default(),
             artifacts: PhoneWatches::default(),
             surfaces: PhoneWatches::default(),
             surface_results,
@@ -300,34 +324,6 @@ impl PhoneConn {
             return None;
         }
         Some(self.send_parts(message).await)
-    }
-
-    /// Runs the work behind earlier work of this phone for the terminal.
-    pub async fn in_terminal_order(
-        &self,
-        terminal: &str,
-        work: impl Future<Output = ()> + Send + 'static,
-    ) {
-        let order = &self.terminal_order;
-        if let Some(work) = order.queue_behind_running(&terminal.to_string(), Box::pin(work)) {
-            work.await;
-        }
-    }
-
-    /// Runs the work behind earlier work of this phone for the terminal, while the phone's other commands go on.
-    pub async fn beside_in_terminal_order(
-        &self,
-        life: &Lifetime,
-        terminal: &str,
-        work: impl Future<Output = ()> + Send + 'static,
-    ) {
-        let order = &self.terminal_order;
-        let Some(runner) = order.queue(&terminal.to_string(), Box::pin(work)) else {
-            return;
-        };
-        if let Err(refused) = life.go_or_hand_back("phoneTerminalOrder", runner.run()) {
-            refused.await;
-        }
     }
 
     async fn send_parts(&self, message: &[u8]) -> Result<(), String> {
@@ -551,6 +547,7 @@ impl Daemon {
             ended = self.serve_phone(&conn, surfaces, cards) => ended,
             ended = closing_at_stop => ended,
         };
+        conn.chats.leave();
         self.detach_phone_terminals(&conn).await;
         self.phones.conns.remove(&conn);
         conn.stream.close().await;
@@ -565,6 +562,11 @@ impl Daemon {
     ) -> Result<(), String> {
         let mut sent = Sent::default();
         self.home_gateway_welcome(conn, &mut sent).await?;
+        let queued = conn.clone();
+        let sending = async move { queued.send_queued().await };
+        if !self.life.go("homeGatewaySendQueued", sending) {
+            return Err(crate::daemon::STOPPING.into());
+        }
         let (tell_ended, mut ended) = oneshot::channel();
         let receiving = {
             let (d, conn) = (self.clone(), conn.clone());
@@ -600,6 +602,7 @@ impl Daemon {
                     self.home_gateway_send_card_changes_then_result(conn, &mut sent, &result).await
                 }
                 () = conn.pinged.notified() => conn.send(&HomeGatewayPong::new()).await,
+                () = conn.chat_queue.behind.notified() => Err("the phone stopped reading".into()),
                 left = &mut ended => {
                     received = true;
                     break left.unwrap_or_else(|_| Err(crate::daemon::STOPPING.into()));
