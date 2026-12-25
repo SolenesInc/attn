@@ -17,6 +17,9 @@ bash scripts/rust-cli.sh build --out "$work/bin/attn"
 # With its debug info attnd is 645 MB, and the update tests held 7.1 GB of its copies in memory (2026-12-25).
 [ "$(uname)" = Darwin ] || strip "$work/bin/attnd"
 export ATTN_E2E_BIN="$work/bin/attn" ATTN_TERMINALS_DRIVER="$PWD/rust/target/debug/examples/backend_driver" ATTN_LINKS_DRIVER="$PWD/rust/target/debug/examples/bridge_driver" ATTN_TEST_HISTORY_DIR="$work/history"
+# test-go.sh provides it only for a batch that names a TestModules test, and never on CI.
+ATTN_MODULE_CHECK_BIN="${ATTN_MODULE_CHECK_BIN:-$(bash scripts/lib/rust-build-store.sh provide attn-module-check)}"
+export ATTN_MODULE_CHECK_BIN
 
 # run_marked MARK ARGS... runs the tests that carry MARK in their third column.
 run_marked() {
