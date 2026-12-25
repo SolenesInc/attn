@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime};
 use attn_foundation::command::HandlerError;
 use attn_foundation::sessionref;
 use attn_foundation::who::{Address, MemberKey, Party};
+use attn_garden::garden::events;
 use attn_garden::inbox::{ATTEMPT_DELAY, MAX_ATTEMPTS, QUICK_CAPTURE, Receipt, due};
 use attn_harness::harness::Voice;
 use attn_protocol::go_values::CREW_KEY_REF_PREFIX;
@@ -51,11 +52,11 @@ pub const PLACED: &str = "placed";
 const DIRECT: &str = "direct";
 
 const SEED_HOLDER_CHANGES: [&str; 5] = [
-    "seed.tended",
-    "seed.parked",
-    "seed.harvested",
-    "seed.withered",
-    "seed.replanted",
+    events::TENDED.definition.name,
+    events::PARKED.definition.name,
+    events::HARVESTED.definition.name,
+    events::WITHERED.definition.name,
+    events::REPLANTED.definition.name,
 ];
 const CREW_CHANGES: [&str; 3] = [CREW_BOUND, CREW_RELEASED, CREW_UPDATED];
 const SESSION_CHANGES: [&str; 5] = [
