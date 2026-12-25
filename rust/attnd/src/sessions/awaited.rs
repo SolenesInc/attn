@@ -52,10 +52,6 @@ impl Daemon {
         self.backend.terminal_ids().iter().any(|id| *id == terminal)
     }
 
-    pub async fn session_in_terminal(&self, terminal: &str) -> String {
-        self.terminals.showing(terminal).unwrap_or_default()
-    }
-
     pub async fn live_launch_profile(&self, profile: &str) -> Result<Profile, StoreError> {
         let profile = profile.trim();
         if profile.is_empty() {

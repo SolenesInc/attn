@@ -521,7 +521,7 @@ impl Daemon {
         m: PullRequestCreatedMessage,
     ) -> Value {
         let session = match &m.terminal_id {
-            Some(terminal) => self.terminals.showing(terminal.trim()).unwrap_or_default(),
+            Some(terminal) => self.session_in_terminal(terminal).await,
             None => m.id.clone(),
         };
         let recorded = async {

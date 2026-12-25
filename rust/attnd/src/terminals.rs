@@ -1,5 +1,6 @@
 mod awaited;
 mod bindings;
+mod identity;
 mod pty_size_owner;
 mod registry;
 mod unconverted;

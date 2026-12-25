@@ -40,11 +40,14 @@ impl Daemon {
         if terminal.is_empty() {
             return Ok(());
         }
-        let session = self
-            .terminals
-            .owner(terminal)
-            .filter(|session| !session.is_empty())
-            .unwrap_or_else(|| terminal.to_string());
+        let session = match self.terminals.owner(terminal) {
+            Some(session) => session,
+            None => self.session_in_terminal(terminal).await,
+        };
+        let session = match session.is_empty() {
+            true => terminal.to_string(),
+            false => session,
+        };
         self.require_session_in_profile(selected, &session).await
     }
 

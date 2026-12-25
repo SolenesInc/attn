@@ -46,11 +46,8 @@ impl Host for Daemon {
     ) -> std::pin::Pin<Box<dyn Future<Output = SocketCaller> + Send + 'a>> {
         Box::pin(async move {
             let fields: CallerFields = serde_json::from_slice(frame).unwrap_or_default();
-            let session = fields
-                .caller_id
-                .and_then(|terminal| self.terminals.showing(terminal.trim()))
-                .unwrap_or_default();
-            let profile = self.session_profile_owner(&session).await;
+            let terminal = fields.caller_id.unwrap_or_default();
+            let (session, profile) = self.terminal_identity(&terminal).await;
             SocketCaller { session, profile }
         })
     }

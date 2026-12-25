@@ -67,7 +67,7 @@ impl Daemon {
             Locator::Machine => host = self.machine_for(&named).outpost().into(),
             Locator::Session | Locator::Terminal => {
                 let session = match locator {
-                    Locator::Terminal => self.terminals.showing(&named).unwrap_or_default(),
+                    Locator::Terminal => self.terminals.owner(&named).unwrap_or_default(),
                     _ => named,
                 };
                 let place = self.session_place(&session).await;
