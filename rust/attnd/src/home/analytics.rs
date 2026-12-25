@@ -45,8 +45,9 @@ const PAGE_LIMIT: i64 = 1000;
 
 pub fn register(f: &mut Features) {
     f.commands.socket_conn(
-        |d: Arc<Daemon>, caller, m: RecordAnalyticsMessage, _conn| async move {
+        |d: Arc<Daemon>, caller, m: RecordAnalyticsMessage, conn| async move {
             d.handle_record_analytics(m, caller.session).await;
+            drop(conn);
         },
         within_profile(|d: &Daemon, profile, m: &RecordAnalyticsMessage| {
             Box::pin(async move {
