@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "draft_save from one profile overwrites or takes over another profile's open ask draft",
+  "at": "2026-12-25T03:31:06.792Z",
+  "detail": "## Trigger\nA client on profile A sends draft_save with owner { kind: \"ask\", id } naming an open seed-addressed ask of profile B.\n\n## Why it matters\nrequire_ask_in_profile (rust/attnd/src/asks/projections.rs:121-135) passes on any read error, and read_ask (reading.rs:86-91) calls garden/awaited.rs:146-148 read_seed, which always errs today, so every open seed-addressed ask passes. save_draft (asks/drafts.rs:124-140) checks only the chat owner kind, and the store (rust/attn-store/src/drafts.rs:104-107,184-188) checks only that the ask is open and upserts on (kind, id) without looking at profile_id. A overwrites B's draft, or takes the slot so B's own draft is hidden from B and shown to A.\n\n## What a fix needs\nIn save_draft, verify for ask owners that the open ask belongs to the profile and fail closed when that cannot be established (as check_attachment_owner does, attachments.rs:366-377), and keep the store from overwriting another profile's draft.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/asks/projections.rs",
+    "line": 121
+  },
+  "culprit": "6583e9ee99fa59de8ad8da635ae79635c2931516"
+}
