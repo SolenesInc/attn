@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Stopping a plugin in the Rust daemon leaves its helper processes running",
+  "at": "2026-12-25T10:11:33.180Z",
+  "detail": "- Trigger: An installed plugin spawns a child helper in its process group (created by runtime.rs:107) and is then stopped, disabled, uninstalled, updated/reloaded, crashes, or times out before hello.\n- Why it matters: ExecProcess::kill (exec.rs:66) calls child.start_kill() (leader PID only) and ExecProcess::wait (exec.rs:55-58) reaps the leader without signaling -pid, after which RegisteredProcess::wait (runtime.rs:73-76) deletes the procreap registry file. Helper processes survive stop/uninstall/crash and can no longer be reaped on daemon restart. This diverges from Go at <head>, where 103a6a125 fixed internal/supervise/exec.go and added TestAHelperThatAPluginStartedEndsWithThePlugin (measured in a throwaway worktree: Go passes both removed and crashed helper cases; rust-attnd fails both with surviving helpers and an empty procreap registry).\n- What a fix needs: Port internal/supervise/exec.go's process-group termination to rust/attn-machine/src/supervise/exec.rs (put the child in its own process group in start_command, signal -pid with SIGKILL while the leader is uncollected on kill() and in wait() after waiting for exit readiness before reaping, avoiding PID/PGID reuse), and add TestAHelperThatAPluginStartedEndsWithThePlugin to scripts/rust-target-tests.\n"
+}
