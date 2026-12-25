@@ -4,7 +4,29 @@ use std::os::fd::FromRawFd;
 
 use attn_rt::golang;
 
-use super::{HARNESS_LIFELINE_FD_ENV, READY_FD_ENV};
+use super::{HARNESS_LIFELINE_FD_ENV, HARNESS_WS_LISTENER_FD_ENV, READY_FD_ENV};
+
+const HARNESS_DIAG_LISTENER_FD_ENV: &str = "ATTN_HARNESS_DIAG_LISTENER_FD";
+
+/// The descriptors of the listeners that a test process hands to this daemon. Empty where it hands none.
+pub struct HarnessListeners {
+    pub websocket: String,
+    pub diagnostics: String,
+}
+
+/// Takes them out of the environment, so that no child looks for a descriptor that it does not have. Call it before the
+/// process has threads.
+pub fn take_harness_listeners() -> HarnessListeners {
+    let take = |name| {
+        let fd = std::env::var(name).unwrap_or_default();
+        unsafe { std::env::remove_var(name) };
+        fd.trim().to_string()
+    };
+    HarnessListeners {
+        websocket: take(HARNESS_WS_LISTENER_FD_ENV),
+        diagnostics: take(HARNESS_DIAG_LISTENER_FD_ENV),
+    }
+}
 
 /// Tells whoever started this daemon how the start went, once.
 #[derive(Default)]

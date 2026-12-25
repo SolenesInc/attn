@@ -39,6 +39,10 @@ pub fn unanswered(method: &str, url: &str, err: &reqwest::Error) -> String {
     format!("{method} {}: {}", quote(url), innermost(err))
 }
 
+/// What the library says of an answer that ends before the length it named.
+const CUT_SHORT: &str = "end of file before message length reached";
+
+/// The cause of a failure, in Go's words.
 pub fn innermost(err: &(dyn Error + 'static)) -> String {
     let mut last = err;
     loop {
@@ -49,8 +53,12 @@ pub fn innermost(err: &(dyn Error + 'static)) -> String {
         }
         match last.source() {
             Some(source) => last = source,
-            None => return last.to_string(),
+            None => break,
         }
+    }
+    match last.to_string() {
+        cut if cut == CUT_SHORT => "unexpected EOF".into(),
+        why => why,
     }
 }
 

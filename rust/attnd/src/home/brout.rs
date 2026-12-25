@@ -521,7 +521,7 @@ impl Daemon {
             Err(err) => {
                 return unavailable(&match err.call_rejected() {
                     Some(refused) => format!("{name} refused brout's API: {}", refused.reason),
-                    None => self.home_unreachable(&name),
+                    None => self.home_unreachable().message,
                 });
             }
         };

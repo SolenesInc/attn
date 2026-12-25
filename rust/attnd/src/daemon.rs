@@ -92,7 +92,7 @@ use crate::phones::Phones;
 use crate::repositories::Repositories;
 use crate::sessions::Sessions;
 use crate::terminals::Terminals;
-use attn_machine::daemonctl::StartupSignal;
+use attn_machine::daemonctl::{HarnessListeners, StartupSignal};
 use attn_network::enrollment::{Status, ensure_daemon_id};
 
 pub const STOPPING: &str = "the daemon is stopping; retry once it is back";
@@ -125,6 +125,7 @@ pub struct Daemon {
     pub client_token: String,
     pub daemon_instance_id: String,
     pub ws_port: String,
+    pub harness_listeners: HarnessListeners,
     pub debug_logging: bool,
     pub hub: websocket::WsHub,
     pub terminals: Terminals,
@@ -409,7 +410,7 @@ pub fn register(f: &mut Features) {
         Ok(())
     });
     f.step(Step::ServeHttp, |d, _| async move {
-        let http = websocket::bind(&d.ws_port).await?;
+        let http = websocket::bind(&d.ws_port, &d.harness_listeners.websocket).await?;
         websocket::serve(&d, http);
         Ok(())
     });
@@ -446,10 +447,11 @@ impl Daemon {
     pub async fn start(
         signal: &mut StartupSignal,
         by_home_unit: bool,
+        harness_listeners: HarnessListeners,
     ) -> Result<Arc<Daemon>, StartError> {
         let root = PathBuf::from(config::data_dir());
         let log = files::run(move |fs| open_log(fs, &root)).await?;
-        let started = Daemon::start_logging_to(log.clone(), by_home_unit).await;
+        let started = Daemon::start_logging_to(log.clone(), by_home_unit, harness_listeners).await;
         match &started {
             Ok(d) => {
                 d.started.store(true, Ordering::Release);
@@ -472,6 +474,7 @@ impl Daemon {
     async fn start_logging_to(
         log: Arc<Logger>,
         by_home_unit: bool,
+        harness_listeners: HarnessListeners,
     ) -> Result<Arc<Daemon>, StartError> {
         let data_root = PathBuf::from(filepath::dir(&config::socket_path()));
         let (pid_file, pid_path) = acquire_pid_lock(by_home_unit, &log).await?;
@@ -550,6 +553,7 @@ impl Daemon {
             client_token,
             daemon_instance_id,
             ws_port,
+            harness_listeners,
             debug_logging: log.debug_enabled(),
             hub: websocket::WsHub::default(),
             terminals: Default::default(),

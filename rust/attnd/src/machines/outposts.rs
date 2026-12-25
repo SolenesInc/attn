@@ -506,10 +506,6 @@ impl Outposts {
         })
     }
 
-    #[expect(
-        dead_code,
-        reason = "staging an update for the outposts is not converted"
-    )]
     pub fn platform(&self, row: &Machine) -> String {
         let shown = self.dial(&row.id).map(|dial| dial.view().platform);
         shown

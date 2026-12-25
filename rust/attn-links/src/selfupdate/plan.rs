@@ -125,7 +125,7 @@ impl Plan {
                 plan.dir = origin;
                 Ok(plan)
             };
-            return files::run(there).await;
+            return files::outside(|fs| there(fs)).await;
         }
         let there = move |fs: &Fs| -> Result<Plan, String> {
             plan.root = install_root(fs, &facts.executable, &facts.instance)?;
@@ -141,7 +141,7 @@ impl Plan {
             })?;
             Ok(plan)
         };
-        let mut plan = files::run(there).await?;
+        let mut plan = files::outside(|fs| there(fs)).await?;
         let repository = &plan.repository;
         let remote = Tool::new("git", ["-C", repository, "remote", "get-url", "origin"]);
         let (printed, ended) = combined(&CancelCtx::background(), &remote).await;

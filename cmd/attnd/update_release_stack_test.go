@@ -121,7 +121,7 @@ func newReleaseBinaryInstall(t *testing.T, vars ...string) *releaseBinaryInstall
 	writeFixtureFile(t, filepath.Join(install.dir, "attnd"), string(oldAttnd), 0o755)
 	writeFixtureFile(t, filepath.Join(install.dir, "someone-elses-tool"), "keep me", 0o755)
 	stack.RunFrom(filepath.Join(install.dir, "attn"))
-	stack.Vars = append(stack.Vars, vars...)
+	stack.Vars = append(append(stack.Vars, scratchHome(t)), vars...)
 	return install
 }
 
@@ -371,7 +371,7 @@ func newReleaseAppInstall(t *testing.T, damage func(bundle string)) *releaseAppI
 	}
 	writeFixtureFile(t, filepath.Join(tools, "codesign"), fakeCodesign, 0o755)
 	stack.RunFrom(filepath.Join(install.bundle, "Contents", "MacOS", "attn"))
-	stack.Vars = append(stack.Vars, "PATH="+tools+":"+os.Getenv("PATH"))
+	stack.Vars = append(stack.Vars, scratchHome(t), "PATH="+tools+":"+os.Getenv("PATH"))
 	install.carrier = &sourceInstall{stack: stack}
 	return install
 }

@@ -25,8 +25,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 const SCENARIO: &str = "ATTN_LINKS_SCENARIO";
-/// What the HTTP library says where Go says "unexpected EOF".
-const CUT: &str = "end of file before message length reached";
 const WORLD: &str = "ATTN_LINKS_WORLD";
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -109,7 +107,7 @@ impl World {
                 .replace(&self.port, "{port}")
                 .replace(PROTOCOL_VERSION, "{protocol}");
         }
-        unnamed(&text.replace(CUT, "unexpected EOF"))
+        unnamed(&text)
     }
 
     fn say(&self, text: impl AsRef<str>) {

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_foundation::command::{self, as_refusal};
 use attn_foundation::setting::Class;
 use attn_links::bridge;
-use attn_protocol::{Command, Locator, PLACEMENTS};
+use attn_protocol::{Command, Locator, PLACEMENTS, UpdateStatusMessage};
 use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
 use attn_rt::socket::Conn;
@@ -112,6 +112,13 @@ impl Daemon {
         let message = serde_json::from_slice(frame).unwrap_or_default();
         if !matches!(placement(cmd, &message), Some((Locator::Home, _))) {
             return false;
+        }
+        if cmd == UpdateStatusMessage::CMD
+            && let Ok(asked) = serde_json::from_value(message)
+            && let Some(answer) = self.update_status_away_from_home(&asked).await
+        {
+            let _ = conn.send(&answer).await;
+            return true;
         }
         if let Err(err) = self.forward(cmd, frame, conn).await {
             let answer = match cmd {

@@ -315,7 +315,7 @@ impl Daemon {
         self.reconnect_outpost_on_home_build(ctx, row).await
     }
 
-    async fn reconnect_outpost_on_home_build(
+    pub async fn reconnect_outpost_on_home_build(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         row: &Machine,
@@ -345,8 +345,8 @@ impl Daemon {
         }
     }
 
-    async fn outpost_binaries(
-        &self,
+    pub async fn outpost_binaries(
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         build: &Build,
         platform: &str,
@@ -379,7 +379,7 @@ impl Daemon {
     }
 
     async fn install_outpost(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         remote: &Client,
         probe: &Probe,

@@ -437,21 +437,16 @@ fn unstored(status: StatusCode, body: impl Into<Bytes>) -> Response<HttpBody> {
     response
 }
 
-/// Binds the address, or takes the listener for it that a test harness hands over in the file descriptor `inherited` names.
+/// Binds the address, or takes the listener for it that a test harness hands over in the file descriptor `inherited`.
 #[allow(clippy::disallowed_types)]
 pub async fn listener(address: &str, inherited: &str) -> Result<TcpListener, String> {
-    let named = std::env::var(inherited).unwrap_or_default();
-    if named.trim().is_empty() {
+    if inherited.is_empty() {
         return TcpListener::bind(address)
             .await
             .map_err(|err| format!("listen tcp {address}: bind: {}", os_error(&err)));
     }
-    let fd: i32 = named
-        .trim()
-        .parse()
-        .ok()
-        .filter(|fd| *fd >= 3)
-        .ok_or_else(|| format!("invalid {inherited} {named:?}"))?;
+    let fd: Option<i32> = inherited.parse().ok().filter(|fd| *fd >= 3);
+    let fd = fd.ok_or_else(|| format!("invalid inherited listener {inherited:?}"))?;
     daemonctl::close_on_exec(fd);
     let listener = unsafe { std::net::TcpListener::from_raw_fd(fd) };
     let failed = |err: std::io::Error| format!("inherited listener: {err}");
@@ -467,9 +462,9 @@ pub async fn listener(address: &str, inherited: &str) -> Result<TcpListener, Str
 
 /// Bound before the socket appears: the app finds a daemon by this port and the CLI by the socket, and a daemon that had
 /// only one of them would split the two.
-pub async fn bind(port: &str) -> Result<TcpListener, String> {
+pub async fn bind(port: &str, inherited: &str) -> Result<TcpListener, String> {
     let address = format!("{}:{port}", config::ws_bind_address());
-    match listener(&address, "ATTN_HARNESS_WS_LISTENER_FD").await {
+    match listener(&address, inherited).await {
         Ok(listener) => Ok(listener),
         Err(err) => Err(bind_error(&address, port, &err).await),
     }
