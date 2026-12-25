@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "f2e618a8d5d51be498e4dcbf239dacf905dc40b5",
+  "head": "9f8a53355518d01e95655bb9c1fdbac4dff0321c",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 440.586,
+    "ranOn": "539b5df81613c95507c5de48ad878b751233c980"
+  },
+  "noMediaReason": "Nothing a person sees changes: the Rust daemon is in no build that ships; the note shows it in a diagram.",
+  "recordings": []
+}
