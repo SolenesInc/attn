@@ -626,10 +626,6 @@ impl Daemon {
         None
     }
 
-    #[expect(
-        dead_code,
-        reason = "the calls of the crew into other features are not converted"
-    )]
     pub async fn crew_session_bound_to(&self, key: &str) -> Result<Option<SessionID>, RosterError> {
         if key.trim().is_empty() {
             return Ok(None);

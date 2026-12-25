@@ -34,7 +34,6 @@ pub enum ResumeCause {
     /// Somebody asked, so the agent also takes the seed.
     Asked(Option<Actor>),
     /// Mail for the tender arrived. The seed is its already.
-    #[expect(dead_code, reason = "the resume of a tender by mail is not converted")]
     Mail,
 }
 

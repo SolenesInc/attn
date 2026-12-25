@@ -23,7 +23,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "compacting_close_begin",
         "compacting_close_check",
         "compacting_close_finish",
-        "inbox_ring_settle",
         "link_rename",
         "model_call_report",
         "monitor_assistant_window",

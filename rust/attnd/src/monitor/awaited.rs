@@ -1,18 +1,20 @@
-use attn_protocol::{MonitorCommandMessage, MonitorCommandResult};
-use attn_rt::golang::rfc3339_nano;
-use attn_rt::receive::PartError;
-use std::sync::Arc;
 use std::time::Duration;
-use std::time::SystemTime;
 
 use attn_foundation::setting;
 use attn_harness::harness::{OneShotFailure, OneShotRequest, OneShotResult};
 use attn_harness::headless::Task;
-use attn_machine::jobs::Job;
-use attn_protocol::{ModelCosts, Session};
-use attn_rt::CancelCtx;
-use attn_session_monitor::{Attempt, Delivery, Evidence, InputError, Stage};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use attn_machine::jobs::Job;
+use attn_protocol::{
+    ModelCosts, MonitorCommandMessage, MonitorCommandResult, Session, SessionPlaceResult,
+};
+use attn_rt::CancelCtx;
+use attn_rt::golang::rfc3339_nano;
+use attn_rt::receive::PartError;
+use attn_session_monitor::{Attempt, Delivery, Evidence, View};
 
 use crate::daemon::Daemon;
 
@@ -107,19 +109,53 @@ impl Daemon {
         Duration::from_secs(seconds.max(PRESENCE_IDLE_MIN_SECONDS))
     }
 
+    /// Has the machine of a session type into it. An error means that nobody knows whether it did.
+    pub async fn place_delivery(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+        delivery: &Delivery,
+    ) -> Result<Attempt, PartError> {
+        let placed: SessionPlaceResult = self.call(ctx, delivery.message(session)).await?;
+        Ok(Attempt::from_result(placed))
+    }
+
+    pub async fn monitor_command(
+        self: &Arc<Self>,
+        session: &str,
+        kind: &str,
+        until: Option<SystemTime>,
+        action: &str,
+    ) -> Result<MonitorCommandResult, PartError> {
+        let asked = MonitorCommandMessage {
+            session_id: session.into(),
+            kind: kind.into(),
+            until: until.map(rfc3339_nano),
+            action: Some(action.to_string()).filter(|action| !action.is_empty()),
+            ..MonitorCommandMessage::default()
+        };
+        self.call(&CancelCtx::background(), asked).await
+    }
+
+    pub async fn session_runtime_view(&self, session: &str) -> Option<View> {
+        Some(self.monitors.of(session)?.snapshot())
+    }
+
+    pub async fn live_state_with_reason(&self, session: &Session) -> (String, String) {
+        match self.session_runtime_view(&session.id).await {
+            Some(view) => (view.state.state, view.state.reason),
+            None => (session.state.clone(), String::new()),
+        }
+    }
+
+    pub async fn quiet_notifications(&self) -> bool {
+        false
+    }
+
     /// The profile of the monitored session that a job is about, when the store no longer has the session. No agent is
     /// monitored yet, and no job is about a shell.
     pub fn monitor_profile_owner(&self, _: &Job, _: &str) -> Option<String> {
         None
-    }
-
-    pub async fn place_delivery(&self, _: &CancelCtx, session: &str, _: Delivery) -> Attempt {
-        let mut attempt = Attempt::default();
-        attempt.stage = Stage::Failed;
-        attempt.err = Some(InputError::Other(format!(
-            "session {session} takes no input from this daemon yet"
-        )));
-        attempt
     }
 
     pub fn admit_model_call(&self) -> Option<AdmittedModelCall> {
@@ -149,23 +185,6 @@ impl Daemon {
         shipped: &str,
     ) -> String {
         shipped.to_owned()
-    }
-
-    pub async fn monitor_command(
-        self: &Arc<Self>,
-        session: &str,
-        kind: &str,
-        until: Option<SystemTime>,
-        action: &str,
-    ) -> Result<MonitorCommandResult, PartError> {
-        let asked = MonitorCommandMessage {
-            session_id: session.into(),
-            kind: kind.into(),
-            until: until.map(rfc3339_nano),
-            action: Some(action.to_string()).filter(|action| !action.is_empty()),
-            ..MonitorCommandMessage::default()
-        };
-        self.call(&CancelCtx::background(), asked).await
     }
 }
 

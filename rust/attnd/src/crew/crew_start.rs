@@ -378,7 +378,9 @@ impl Daemon {
         let decides = charter_written(&self.crew_charter_text(member).await)
             && member.pending_onboarding().is_none()
             && !member.chief;
-        let agent_tools = self.carries_agent_tools(&member.harness(), member.session_kind());
+        let agent_tools = self
+            .carries_agent_tools(&member.harness(), member.session_kind())
+            .await;
         let values = [
             ("start_cause", cause),
             ("charter_decides", flag(decides)),

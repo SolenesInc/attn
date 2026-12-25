@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use attn_foundation::command::{Caller, HandlerError};
-use attn_harness::harness::{Adapter, AgentTools};
+use attn_foundation::who::Address;
+use attn_harness::harness::{Adapter, AgentTools, Kind};
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::text::PathError;
 use hmac::{Hmac, KeyInit, Mac};
@@ -203,6 +204,38 @@ impl Daemon {
             credential: key.sign(Subject { kind, name }),
             ..AgentTools::default()
         })
+    }
+
+    pub async fn agent_tools_served(&self) -> bool {
+        self.agent_key().await.is_ok()
+    }
+
+    pub async fn carries_agent_tools(&self, agent: &str, kind: &str) -> bool {
+        let kind = Kind::read(kind).unwrap_or(Kind::Terminal);
+        self.agent_tools_served().await && self.harness_takes_agent_tools(agent, kind)
+    }
+
+    /// Whether the agent of a session calls attn's commands as tools.
+    pub async fn session_carries_agent_tools(&self, session: &str) -> bool {
+        let intent = self.store.launch_intent(session).await;
+        intent.is_some_and(|intent| intent.agent_tools) && self.agent_tools_served().await
+    }
+
+    pub async fn address_carries_agent_tools(&self, address: &Address) -> bool {
+        let Ok(recipient) = self.inbox_recipient(address).await else {
+            return false;
+        };
+        if let Some(holder) = recipient.holder {
+            return self.session_carries_agent_tools(&holder.id).await;
+        }
+        let Some(key) = recipient.member else {
+            return false;
+        };
+        let Ok(member) = self.crew_member(&key.to_string()).await else {
+            return false;
+        };
+        self.carries_agent_tools(&member.harness(), member.session_kind())
+            .await
     }
 
     pub async fn tool_caller(self: &Arc<Self>, token: &str) -> Result<ToolCaller> {

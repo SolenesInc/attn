@@ -177,7 +177,7 @@ impl Daemon {
                 "{id} waits, but garden.tender_resume=off resumes no closed tender"
             ));
         }
-        let blocked = self.tender_resume_blocked_by(&seed.id, &wait).await;
+        let blocked = self.tender_resume_blocked_by(&seed.id, &wait);
         some_text(&blocked)
             .map(|why| format!("{id} waits, but attn cannot resume its tender: {why}"))
     }

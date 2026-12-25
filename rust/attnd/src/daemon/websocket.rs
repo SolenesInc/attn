@@ -1005,6 +1005,17 @@ impl Daemon {
         }
     }
 
+    /// `publish_to_profile`, for attn's own app alone.
+    pub fn publish_to_app(&self, profile_id: &str, message: &Value) {
+        let text = message.to_string();
+        for client in self.hub.clients() {
+            let trusted = client.identity.lock().trusted;
+            if trusted && client.selected_profile() == profile_id {
+                self.send_outbound(&client, Outbound::Text(text.clone()));
+            }
+        }
+    }
+
     /// Answers a command that carries a request id, and says whether it did.
     pub fn answer_command(
         &self,

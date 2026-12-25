@@ -47,19 +47,19 @@ use std::sync::Arc;
 use attn_rt::docstore::DocumentsMemo;
 
 pub use beds::PlantedFrom;
-pub use continuations::NoAnswer;
+pub use continuations::{NoAnswer, Purpose};
 pub use error::Error;
 pub use log::LogEntry;
 pub use notes::NewNote;
 pub use parties::ViewLiveness;
 pub use planting::NewSeed;
 pub use push::ClientGarden;
-pub use resume::{ReopenPlan, SeedResumed, WorktreeReturn};
+pub use resume::{ReopenPlan, ResumeCause, ResumeError, SeedResumed, WorktreeReturn};
 pub use roles::validate_pending_bells;
 pub use seed_files::seed_file_name;
 pub use serving::register;
 pub use transitions::MoveAsked;
-pub use wait_moves::CloseSelf;
+pub use wait_moves::{CloseSelf, DEADLINE_SOURCE, WAKE_NOW_SOURCE};
 
 /// The namespace of the garden's documents, and what a caller is told to use instead.
 pub const NAMESPACE: (&str, &str) = (
