@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "7eb9563fbdcba36c4dac960185a1a918fc640dd0",
+  "head": "fb9960be76d25835e48bca70e8a886cd2ea2264f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 3524.357,
+    "ranOn": "2e675640ae54d31b6134b63dc20cddcca52915ae"
+  },
+  "acknowledgedFlake": {
+    "test": "cargo attn-chats --test plays",
+    "owner": "s-x372y7"
+  },
+  "fixesBugs": [
+    "c032a10"
+  ],
+  "noMediaReason": "The note shows the change in a diagram; no pixels change",
+  "recordings": []
+}
