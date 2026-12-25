@@ -13,7 +13,8 @@ pub struct PtySize {
     pub ypixel: i64,
 }
 
-type ClientId = u64;
+/// An app's window or a phone.
+pub type ClientId = u64;
 
 #[derive(Default)]
 struct SizeClaims {

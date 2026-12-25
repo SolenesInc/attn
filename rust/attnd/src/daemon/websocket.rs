@@ -337,6 +337,12 @@ impl WsHub {
     }
 }
 
+/// The id of a new client, an app's window or a phone.
+pub fn next_client_id() -> u64 {
+    static CLIENTS: AtomicU64 = AtomicU64::new(1);
+    CLIENTS.fetch_add(1, Ordering::Relaxed)
+}
+
 /// Whether a request of the daemon waits for the frame, whose client may already be hanging up.
 fn is_app_result(data: &str) -> bool {
     peek_cmd(data.as_bytes()).is_ok_and(|cmd| {
@@ -647,7 +653,6 @@ impl Daemon {
         raw: Option<OwnedFd>,
         web_origin: String,
     ) {
-        static CLIENTS: AtomicU64 = AtomicU64::new(1);
         let limits = WebSocketConfig::default()
             .max_message_size(Some(MAX_TRUSTED_APP_WEB_SOCKET_READ_BYTES))
             .max_frame_size(Some(MAX_TRUSTED_APP_WEB_SOCKET_READ_BYTES));
@@ -661,7 +666,7 @@ impl Daemon {
         );
         let (profile_ctx, profile_cancel) = self.life.ctx().with_cancel();
         let client = Arc::new(WsClient {
-            id: CLIENTS.fetch_add(1, Ordering::Relaxed),
+            id: next_client_id(),
             queue,
             close_status: Mutex::default(),
             hang_up: CancellationToken::new(),
@@ -933,7 +938,7 @@ impl Daemon {
                 ));
             }
         }
-        self.release_pty_sizes(client).await;
+        self.release_pty_sizes(client.id).await;
         self.features.tell_client_drained(self, client).await;
         self.logf("WebSocket message pump exited");
     }

@@ -33,12 +33,10 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "module_run",
         "module_write",
         "submit_prompt",
-        "terminal_attach",
-        "terminal_credit",
-        "terminal_detach",
-        "terminal_focus",
-        "terminal_input",
-        "terminal_resize",
     ],
+    parts: &[(
+        "a phone's terminal on an outpost that went away",
+        "no terminal of an outpost can be shown yet: the feature that converts them opens it again once the outpost answers",
+    )],
     ..Unconverted::NOTHING
 };
