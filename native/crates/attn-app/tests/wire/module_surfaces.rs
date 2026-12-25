@@ -4,7 +4,7 @@ use attn_protocol::{
     InitialStateMessage, ModuleCommandRunResult, ModuleDataChange, ModuleDataChangedEvent,
     ModuleScreen, ModuleSourceEvent, RunModuleCommandResultEvent,
 };
-use attn_testkit::{Daemon, Target, World, message};
+use attn_testkit::{Answer, Daemon, Target, World, message};
 use serde_json::json;
 
 use super::bots::{bot, bot_session};
@@ -156,12 +156,11 @@ fn a_surface_screen_draws_nothing_while_surfaces_are_off() {
     );
 }
 
-#[test]
-fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_module_command() {
-    let params = json!({"surface": "sf-demo01", "title": "Release form"}).to_string();
+fn with_a_session_surface_tile(surface: &str) -> World {
+    let params = json!({"surface": surface, "title": "Release form"}).to_string();
     let tile = json!({
         "type": "tile",
-        "tile_id": "tile-surface-sf-demo01",
+        "tile_id": format!("tile-surface-{surface}"),
         "tile_kind": "surface",
         "tile_params": params,
     });
@@ -172,7 +171,7 @@ fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_modul
         shortcut_slot: Some(1),
         order_key: "a".into(),
         tree_json: tile.to_string(),
-        active_pane_id: "tile-surface-sf-demo01".into(),
+        active_pane_id: format!("tile-surface-{surface}"),
         panes: Vec::new(),
         revision: 1,
         ..attn_protocol::Desktop::default()
@@ -184,6 +183,20 @@ fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_modul
 
     let mut world = World::start(Daemon::scripted().state(initial));
     world.open_desktop();
+    world
+}
+
+/// What leads the names of the nodes in the drawing of `surface`, once its field `entry` is drawn.
+fn drawing_of(world: &World, surface: &str) -> Option<String> {
+    (world.screen().all(Target::role("text-input")).into_iter())
+        .filter_map(|field| field.name)
+        .find_map(|name| Some(name.strip_suffix("/entry")?.to_owned()))
+        .filter(|drawing| drawing.ends_with(surface))
+}
+
+#[test]
+fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_module_command() {
+    let mut world = with_a_session_surface_tile("sf-demo01");
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
     world.daemon.emit(ModuleDataChangedEvent {
         module: "_surface".into(),
@@ -234,6 +247,120 @@ fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_modul
         world.daemon.sent_of("run_module_command").is_empty(),
         "a session surface must never run a module command"
     );
+}
+
+/// Sends First from a field that clears, types on while the program answers, and has the program
+/// refuse a pick, then gives what the form around both sends.
+fn answers_late(
+    world: &mut World,
+    drawing: &str,
+    command: &str,
+    ended: impl Fn(&str, Option<&str>) -> serde_json::Value,
+) -> serde_json::Value {
+    world
+        .daemon
+        .answer_in_turn(command, [Answer::Hold, Answer::Hold, Answer::Hold]);
+    let sent = |world: &World, count: usize| world.daemon.sent_of(command).len() == count;
+    let entry = format!("{drawing}/entry");
+    let typed = |world: &World| {
+        world
+            .screen()
+            .find(Target::role("text-input").name(&entry))
+            .and_then(|field| field.value)
+    };
+    world.settle_until("the form draws", |world| typed(world).is_some());
+    world.gesture(|app| app.click(Target::role("text-input").name(&entry)));
+    world.gesture(|app| {
+        app.type_text("First");
+        app.press("enter");
+    });
+    world.settle_until("the program hears First", |world| sent(world, 1));
+    world.gesture(|app| app.type_text(" and second"));
+    let first = world.daemon.sent_of(command).remove(0);
+    world.daemon.reply_to(&first, ended("ok", None));
+    world.settle();
+    assert_eq!(typed(world).as_deref(), Some("First and second"));
+
+    world.gesture(|app| app.click(Target::key(format!("{drawing}/ink.opt.1"))));
+    world.settle_until("the program hears the pick", |world| sent(world, 2));
+    let pick = world.daemon.sent_of(command).remove(1);
+    world
+        .daemon
+        .reply_to(&pick, ended("refused", Some("Ink unavailable")));
+    world.settle_until("the reason shows", |world| shows(world, "Ink unavailable"));
+
+    world.gesture(|app| app.click(Target::role("button").name("Read inputs")));
+    world.settle_until("the program hears the form", |world| sent(world, 3));
+    world.daemon.sent_of(command)[2]["args"]["values"].clone()
+}
+
+fn a_late_form(module: &str, data: &str) -> ModuleDataChangedEvent {
+    let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
+    ModuleDataChangedEvent {
+        module: module.into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: vec![data.into()],
+            value: Some(json!({"nodes": {
+                "f": node("form", "", "a0", json!({"submit": "Read inputs", "actions": {"submit": "agent.open"}})),
+                "entry": node("field", "f", "a0", json!({"clears": true, "actions": {"submit": "agent.open"}})),
+                "ink": node("choice", "f", "a1", json!({"options": ["Teal", "Ochre"], "value": "Teal", "actions": {"change": "agent.open"}})),
+            }})),
+        }],
+        ..ModuleDataChangedEvent::new()
+    }
+}
+
+#[test]
+fn a_late_answer_keeps_newer_typing_and_a_refused_pick_goes_back_in_a_modules_surface() {
+    let mut world = World::start(
+        Daemon::scripted().state(with_the_board_sidebar(queue(one_desktop(Vec::new())), true)),
+    );
+    world.daemon.emit(the_board_module());
+    world.daemon.emit(a_late_form("board", "board"));
+    world.settle_until("the board draws its form", |world| {
+        drawing_of(world, "/board.board").is_some()
+    });
+    let drawing = drawing_of(&world, "/board.board").expect("the form is drawn");
+    let values = answers_late(
+        &mut world,
+        &drawing,
+        "run_module_command",
+        |outcome, reason| {
+            message(RunModuleCommandResultEvent {
+                success: true,
+                result: Some(ModuleCommandRunResult {
+                    command: "agent.open".into(),
+                    module: "board".into(),
+                    outcome: outcome.into(),
+                    reason: reason.map(str::to_owned),
+                    ..ModuleCommandRunResult::default()
+                }),
+                ..RunModuleCommandResultEvent::default()
+            })
+        },
+    );
+    assert_eq!(values, json!({"entry": "First and second", "ink": "Teal"}));
+}
+
+#[test]
+fn a_late_answer_keeps_newer_typing_and_a_refused_pick_goes_back_in_a_sessions_surface() {
+    let mut world = with_a_session_surface_tile("sf-demo01");
+    world.daemon.emit(a_late_form("_surface", "sf-demo01"));
+    let values = answers_late(
+        &mut world,
+        "tile-surface-sf-demo01/_surface.sf-demo01",
+        "surface_action",
+        |outcome, reason| {
+            message(attn_protocol::SurfaceActionResultEvent {
+                success: true,
+                outcome: Some(outcome.into()),
+                reason: reason.map(str::to_owned),
+                ..attn_protocol::SurfaceActionResultEvent::default()
+            })
+        },
+    );
+    assert_eq!(values, json!({"entry": "First and second", "ink": "Teal"}));
 }
 
 #[test]
