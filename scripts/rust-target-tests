@@ -131,6 +131,7 @@
 ./internal/daemon TestALiveQueryNeverShowsATornBodyUnderContention
 ./internal/daemon TestAMemberWithANotebookHomeKeepsItsProfile
 ./internal/daemon TestANamedDesktopIsNeverRemovedUntilItsNameIsCleared
+./internal/daemon TestAMoveTellsClientsWhereTheLeafWentEvenWhenItIsRenamed
 ./internal/daemon TestAPasteAProgramIsNotReadingLeavesOtherPanesResponsiveAndArrivesWhole
 ./internal/daemon TestAPathThatStartsAtTheHomeFolderOpensThere
 ./internal/daemon TestAPollPublishesAPullRequestUpdateOnlyWhenGitHubReportsAChange
@@ -230,6 +231,7 @@
 ./internal/daemon TestReviewAndRevertReachEveryEditorAsEntries
 ./internal/daemon TestSearchFindsLinesWithAGitThatPredatesGrepMaxCount
 ./internal/daemon TestSettingAMemberRefusesADesktopOfAnotherProfile
+./internal/daemon TestShowingAnUnplacedAgentPlacesItOnTheCurrentDesktop
 ./internal/daemon TestSigningOutOfAHostRemovesItsPullRequests
 ./internal/daemon TestTheCharterEditorWritesTheFileOrReturnsTheNewerEdit
 ./internal/daemon TestSettingsSetRefusesTheBroutDocumentAndItsSecrets

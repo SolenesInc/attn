@@ -448,8 +448,7 @@ impl Daemon {
     }
 
     /// Puts the member in the session, and out of any that has ended. Refused while it is in another that is open.
-    #[expect(dead_code, reason = "no member starts yet")]
-    pub(super) async fn claim_crew_binding(
+    pub async fn claim_crew_binding(
         &self,
         key: &str,
         session: &SessionID,
@@ -495,7 +494,6 @@ impl Daemon {
         .into())
     }
 
-    #[expect(dead_code, reason = "the close of an agent is not converted")]
     pub async fn release_crew_binding_if_session(&self, session: &str) {
         if session.trim().is_empty() {
             return;
@@ -730,7 +728,6 @@ impl Daemon {
         known.map_or_else(|| crew::name_from_key(key), |identity| identity.name)
     }
 
-    #[expect(dead_code, reason = "no member starts yet")]
     pub async fn record_member_session(&self, key: &str, session: &SessionID) {
         if let Err(err) = self.store.record_member_session(key, session).await {
             self.logf(&format!(

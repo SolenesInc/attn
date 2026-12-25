@@ -4,8 +4,9 @@ use attn_foundation::setting;
 use attn_harness::harness::{OneShotFailure, OneShotRequest, OneShotResult};
 use attn_harness::headless::Task;
 use attn_machine::jobs::Job;
+use attn_protocol::Session;
 use attn_rt::CancelCtx;
-use attn_session_monitor::{Attempt, Delivery, InputError, Stage};
+use attn_session_monitor::{Attempt, Delivery, Evidence, InputError, Stage};
 use serde::{Deserialize, Serialize};
 
 use crate::daemon::Daemon;
@@ -141,4 +142,9 @@ impl Daemon {
     ) -> String {
         shipped.to_owned()
     }
+}
+
+impl Daemon {
+    /// Watches the agent of a session from what it was registered with. No agent is watched yet.
+    pub async fn start_session_monitor_seeded(&self, _seed: &Session, _fresh: Evidence) {}
 }

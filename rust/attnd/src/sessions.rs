@@ -1,4 +1,5 @@
 mod awaited;
+mod inject_test_session;
 mod launch;
 pub mod projections;
 mod session_close;
@@ -32,6 +33,7 @@ impl Sessions {
 }
 
 pub fn register(f: &mut Features) {
+    inject_test_session::register(f);
     launch::register(f);
     session_close::register(f);
     session_lifecycle::register(f);

@@ -29,7 +29,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "codex_machine",
         "codex_machines",
         "codex_status",
-        "inject_test_session",
         "rename_session",
         "restart_shared_codex",
         "set_session_context_window_cap",
