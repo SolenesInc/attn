@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A silent bot turn pushes an earlier failed routine card to the phone again",
+  "at": "2026-12-25T11:21:23.458Z",
+  "detail": "- Commit: 404bb8256c26efcc9b31bac4e2946d80a6189099\n- Location: internal/daemon/bot_turns.go:176 (internal/daemon/bot_turns.go:175-198, internal/daemon/phone_push.go:833-864)\n- Severity: P1\n- Title: saidEarlier skips speaking cards, so a silent turn under sent re-pushes an earlier failed routine card to the phone\n- Trigger: Under bot_chat_shows = sent, a routine fails and announceFailedRun (internal/daemon/routine_cards.go:98-128) places a speaking card (card/run/<id> or card/run-not-started/<id>) and pushes it to the phone. Within phonePushFreshFor (2m, internal/daemon/phone_push.go:42), the turn is settled (e.g., opening the bot chat on desktop auto-settles it via settleSeenBotChats at internal/daemon/bot_turns.go:263-276, or manual/auto-settle runs), clearing pushedEpisode[sessionID] (internal/daemon/phone_push.go:290-291, 809-810). The user then sends a reply and switches away, and the bot ends Idle while showing nothing (e.g., edits a bot/routine without calling say, or is interrupted before calling say, so Texts.Message returns false for all assistant texts in that run). botLastSaid walks back past the new turn to the earlier failed routine card (said.card != \"\"). waitingNote (internal/daemon/phone_push.go:833) calls d.saidEarlier(ctx, sessionID, said), which immediately returns false at internal/daemon/bot_turns.go:176 because said.card != \"\". phone_push.go:846 picks phonePushWaiting, lines 854-857 accept it because pushedEpisode was cleared, and because now < said.at + 2m (line 864), the daemon sends a second loud phone push with the earlier routine failure card's text.\n- Why it matters: A user who opens a failed routine notification, asks the bot to adjust or disable the routine, and switches away gets buzzed on their phone again with the exact same failure message when the silent turn ends, breaking the change's promise that a turn showing nothing rings no phone with an earlier turn's text.\n- What a fix needs: Stop short-circuiting saidEarlier on said.card != \"\". Track whether a speaking card belonged to a run (inRun: said.Run != \"\" in saidBy at internal/daemon/bot_turns.go:231-232). In saidEarlier, advance past the entry's own run End (chat.First(ctx, said.seq, chatlog.KindEnd)) only when said.card == \"\" || said.inRun; for an idle-placed card (said.card != \"\" && !said.inRun), scan directly after said.seq for a later non-NoReply, non-empty run End. Add a wire regression test in internal/daemon/bot_chat_texts_wire_test.go.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/bot_turns.go",
+    "line": 176
+  },
+  "culprit": "404bb8256c26efcc9b31bac4e2946d80a6189099"
+}
