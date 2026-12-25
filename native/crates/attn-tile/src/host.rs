@@ -1156,8 +1156,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                     follow.changed = true;
                 }
             }
-            for (name, key, typed) in settled {
-                if self.fields.settle(&name, &key, typed) {
+            for submitted in settled {
+                if self.fields.settle(&submitted) {
                     follow.changed = true;
                 }
             }

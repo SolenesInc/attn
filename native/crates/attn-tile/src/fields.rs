@@ -24,6 +24,15 @@ pub(crate) struct Field {
     pub(crate) typed: u64,
 }
 
+/// A surface field's text as it was sent: whose field it is, its `typed` then, and whether the
+/// field empties once the program takes the text.
+pub(crate) struct Submitted {
+    pub(crate) name: String,
+    pub(crate) key: String,
+    pub(crate) typed: u64,
+    pub(crate) clears: bool,
+}
+
 /// Each `ui.field`'s [`Field`], by the name its screen draws under and the field's key: a script
 /// that starts again, from the same source or a new one, finds its fields as the person left them.
 #[derive(Default, Hash)]
@@ -58,15 +67,15 @@ impl Fields {
         }
     }
 
-    pub(crate) fn settle(&mut self, name: &str, key: &str, typed: u64) -> bool {
-        let Some(field) = self.0.get_mut(&(name.to_owned(), key.to_owned())) else {
-            return false;
-        };
-        if field.typed == 0 || field.typed != typed {
-            return false;
+    /// Takes the text the program accepted for the person's own no longer, unless they typed since.
+    pub(crate) fn settle(&mut self, submitted: &Submitted) -> bool {
+        let at = (submitted.name.clone(), submitted.key.clone());
+        match self.0.get_mut(&at) {
+            Some(field) if field.typed != submitted.typed => false,
+            Some(_) if submitted.clears => self.0.remove(&at).is_some(),
+            Some(field) => std::mem::take(&mut field.typed) > 0,
+            None => false,
         }
-        field.typed = 0;
-        true
     }
 
     pub(crate) fn forget_one(&mut self, name: &str, key: &str) -> bool {

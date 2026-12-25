@@ -74,7 +74,7 @@ pub(crate) struct Doors {
     pub(crate) lead: String,
     pub(crate) fence_hits: Vec<String>,
     pub(crate) cleared: Vec<(String, String)>,
-    pub(crate) settled: Vec<(String, String, u64)>,
+    pub(crate) settled: Vec<crate::fields::Submitted>,
     pub(crate) error: Option<Failure>,
     pub(crate) warnings: Vec<String>,
     pub(crate) spent_ms: f64,
