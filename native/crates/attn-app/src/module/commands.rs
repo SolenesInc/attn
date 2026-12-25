@@ -20,6 +20,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::in_profile;
+use crate::files::place::{self, From, Thing};
 use crate::requests::Answer;
 use crate::sidebar::{actions, queue, rename, session_menu, snooze};
 use crate::{Action, State};
@@ -315,7 +316,7 @@ fn execute(
             state.window.follow_next_turn = on.unwrap_or(!state.window.follow_next_turn);
             outcome.ok();
         }
-        Target::Link => match open_link(state, &args, tx) {
+        Target::Link => match open_link(state, press.tile, &args, tx) {
             Ok(()) => outcome.ok(),
             Err(why) => outcome.refused(why),
         },
@@ -564,17 +565,22 @@ pub(crate) fn confirmation(state: &State, t: &Tokens) -> Vec<El> {
 /// Opens what `args.url` names: the seed, agent or bot of an `attn://` address, or an http or
 /// https address in attn's browser tile with `args.where` tile, in the system browser with system,
 /// and without it as a link in a document opens for the keys held.
-fn open_link(state: &mut State, args: &Args, tx: &mut Tx) -> Result<(), String> {
+fn open_link(state: &mut State, tile: &TileKey, args: &Args, tx: &mut Tx) -> Result<(), String> {
     let Some(url) = args.text("url") else {
         return Err(format!(
             "attn.run(\"{LINK_OPEN}\") needs url, an http or https address"
         ));
     };
+    let from = From::screen(state, tile);
     if let Some(mention) = crate::markdown::ids::mention(&url) {
-        crate::markdown::ids::open(state, &url, mention, tx);
+        crate::markdown::ids::open(state, &url, mention, from, tx);
         return Ok(());
     }
     let url = crate::browser::validate_web_url(&url).map_err(|why| format!("{why}: {url}"))?;
+    if from.in_ask() && args.text("where").is_none() && !tx.mods().cmd {
+        place::show(state, Thing::Web(url), from, tx);
+        return Ok(());
+    }
     let in_tile = match args.text("where").as_deref() {
         None => crate::markdown::links::wants_browser_tile(tx),
         Some("tile") => true,
@@ -596,8 +602,8 @@ fn open_file(state: &mut State, tile: &TileKey, args: &Args, tx: &mut Tx) -> Res
             "attn.run(\"{FILE_OPEN}\") needs path, a file's absolute path"
         ));
     };
-    let on_a_desktop = (state.facts.desktops.iter()).any(|d| d.id == tile.desktop);
-    crate::markdown::links::open_path(state, &path, on_a_desktop.then_some(tile), tx);
+    let from = From::screen(state, tile);
+    crate::markdown::links::open_path(state, &path, from, tx);
     Ok(())
 }
 

@@ -13,7 +13,8 @@ use rune::{Color, El, Key, KeyEvent, Tx, col};
 use rune_kit::Placement;
 
 use super::agent_card::{
-    Card, Go, Link, doing, follow, go_button, goes, held, name_of, open_seed, role_ink, select, who,
+    Card, Go, Link, doing, follow, go_button, go_to_seed, goes, held, name_of, role_ink, select,
+    who,
 };
 use super::fit::{Level, Widths};
 use super::header_pop::{self, Pop, What};
@@ -600,7 +601,7 @@ fn agent_row(
                 .aside(said.single_line())
                 .aside(role_slot(None, t))
                 .on_press(move |state: &mut State, tx: &mut Tx| {
-                    open_seed(state, &opens.0, opens.1.as_deref(), tx)
+                    go_to_seed(state, &opens.0, opens.1.as_deref(), tx)
                 })
         }
         Link::Closed(entry, _) => {
@@ -781,7 +782,7 @@ fn pinned_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Enter => {
             match targets.get(at).and_then(|t| t.opens.clone()) {
                 Some(Pick::Agent(id)) => select(state, &id, tx),
-                Some(Pick::Seed(id)) => open_seed(state, &id, beside.as_deref(), tx),
+                Some(Pick::Seed(id)) => go_to_seed(state, &id, beside.as_deref(), tx),
                 Some(Pick::Go(go)) => follow(state, &go, beside.as_deref(), tx),
                 None => {}
             }

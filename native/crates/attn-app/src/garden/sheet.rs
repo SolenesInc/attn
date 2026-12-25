@@ -16,6 +16,7 @@ use rune::{El, KeyEvent, Tx, col, memo, row};
 use super::model::{self, Index, Relation, SessionNames};
 use super::v2;
 use crate::State;
+use crate::files::place::{self, From, Thing};
 
 pub(super) struct Sheet<'a> {
     pub(super) prefix: String,
@@ -40,24 +41,25 @@ pub(super) struct Sheet<'a> {
 pub(super) enum Go {
     Garden,
     Tile { desktop: String, tile: String },
-    Panel,
+    Panel { ask: String },
 }
 
 impl Go {
-    fn tile(&self) -> Option<attn_client::TileKey> {
+    pub(super) fn from(&self) -> From {
         match self {
-            Go::Tile { desktop, tile } => Some(attn_client::TileKey {
+            Go::Garden => From::Desktop,
+            Go::Tile { desktop, tile } => From::Beside(attn_client::TileKey {
                 desktop: desktop.clone(),
                 tile: tile.clone(),
             }),
-            Go::Garden | Go::Panel => None,
+            Go::Panel { ask } => From::Ask(ask.clone()),
         }
     }
 
     pub(super) fn to(&self, state: &mut State, id: &str, tx: &mut Tx) {
         match self {
             Go::Garden => super::drill(state, id, tx),
-            Go::Panel => crate::asks::panel::open_seed(state, id, tx),
+            Go::Panel { .. } => place::show(state, Thing::Seed(id.to_owned()), self.from(), tx),
             Go::Tile { desktop, tile } => {
                 let (desktop_id, tile_id) = (desktop.clone(), tile.clone());
                 let params = id.to_owned();
@@ -338,7 +340,7 @@ impl Sheet<'_> {
                         ask: None,
                         placed: Vec::new(),
                         notebook_root: None,
-                        tile: self.go.tile(),
+                        from: self.go.from(),
                     },
                     std::rc::Rc::default(),
                     kept,
@@ -376,7 +378,7 @@ impl Sheet<'_> {
         };
         let measure = match self.go {
             Go::Garden => super::view::READER_TEXT,
-            Go::Tile { .. } | Go::Panel => attn_ui::blocks::DOCUMENT,
+            Go::Tile { .. } | Go::Panel { .. } => attn_ui::blocks::DOCUMENT,
         };
         let style = attn_ui::system::laid_out(
             attn_ui::system::note_style(t.text_primary, &t),
@@ -407,7 +409,7 @@ impl Sheet<'_> {
                         ask: None,
                         placed: Vec::new(),
                         notebook_root: None,
-                        tile: self.go.tile(),
+                        from: self.go.from(),
                     },
                     pictures.clone(),
                     kept,

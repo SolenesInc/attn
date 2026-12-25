@@ -14,6 +14,7 @@ use super::header_pop::What;
 use super::layout::{Direction, Leaf, LeafKind, Node};
 use crate::State;
 use crate::browser::Step;
+use crate::files::place::From;
 use crate::shell::Holder;
 use crate::sidebar::queue;
 use crate::terminal::{Release, Terminals, accelerator};
@@ -2604,17 +2605,17 @@ fn terminal_slot(
                             }
                         }
                         Release::Click if !d.cancelled() && accelerator(tx.mods()) => {
+                            let from = From::terminal(state, &tile, &reader);
                             if let Some(mark) = state.terminals.mark_at(&pressing, at) {
                                 let place = super::header_pop::Place::Terminal {
                                     runtime: pressing.clone(),
                                     reader: reader.clone(),
                                 };
-                                super::header_pop::open_mark(state, place, mark, tx);
+                                super::header_pop::open_mark(state, place, mark, from, tx);
                                 return;
                             }
-                            let in_app = tx.mods().shift
-                                && !tile.desktop.is_empty()
-                                && crate::browser::hosts_pages();
+                            let beside = tx.mods().shift && !tile.desktop.is_empty();
+                            let in_app = (from.in_ask() || beside) && crate::browser::hosts_pages();
                             let opened =
                                 state
                                     .terminals

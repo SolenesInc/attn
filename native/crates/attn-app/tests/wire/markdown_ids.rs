@@ -320,13 +320,18 @@ fn asking() -> World {
 const ANSWER: &str = "asks.q.q2.text.field";
 
 #[test]
-fn a_live_agent_opened_from_an_ask_shows_and_what_was_typed_and_picked_is_there_when_it_reopens() {
+fn an_agent_pressed_in_an_ask_shows_its_card_and_going_there_keeps_what_was_typed_and_picked() {
     let mut world = asking();
     type_into(&mut world, ANSWER, "half a thou");
     let choice = "asks.q.q1.choice.0";
     world.gesture(|app| app.click(Target::key(choice)));
     let link = links(&world, "asks.ask")[1].1.clone();
     click(&mut world, &link);
+    assert_eq!(
+        said(&world, "name").as_deref(),
+        Some("Fix the retry uploader")
+    );
+    key(&mut world, Key::Enter);
     assert!(!has(&world, "asks.ask"), "the sheet gives way to the agent");
     assert_eq!(sessions_shown(&world), [BUILDER]);
     assert_eq!(world.daemon.sent_of("ask_answer").len(), 0);

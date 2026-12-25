@@ -5,7 +5,10 @@ use percent_encoding::percent_decode_str;
 use rune::{PointerPress, PopupItem, PopupMenu, Tx};
 
 use crate::State;
-use crate::files;
+use crate::files::{
+    self,
+    place::{self, From, Thing},
+};
 use crate::terminal::Subject;
 
 use super::ids::{self, Mention};
@@ -121,14 +124,14 @@ pub(crate) struct Document {
     pub(crate) host: Option<String>,
     pub(crate) away: Option<String>,
     pub(crate) view: String,
-    pub(crate) opens_seed: Option<fn(&mut State, &str, &mut Tx)>,
+    pub(crate) opens_seed: Option<fn(&mut State, &str, &From, &mut Tx)>,
     pub(crate) seed: Option<String>,
     pub(crate) part: Option<usize>,
     pub(crate) ids: ids::Ids,
     pub(crate) ask: Option<String>,
     pub(crate) placed: Vec<Placed>,
     pub(crate) notebook_root: Option<String>,
-    pub(crate) tile: Option<attn_client::TileKey>,
+    pub(crate) from: From,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -303,15 +306,17 @@ pub(crate) fn follow_pressed(state: &mut State, document: &Document, href: &str,
 fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browser, tx: &mut Tx) {
     if let Some(mention) = ids::mention(href) {
         match (mention, document.opens_seed) {
-            (Mention::Subject(Subject::Seed(seed)), Some(open)) => open(state, &seed, tx),
-            (mention, _) => ids::open(state, href, mention, tx),
+            (Mention::Subject(Subject::Seed(seed)), Some(open)) => {
+                open(state, &seed, &document.from, tx)
+            }
+            (mention, _) => ids::open(state, href, mention, document.from.clone(), tx),
         }
         return;
     }
     if let Some(seed) = document.seed(href)
         && let Some(open) = document.opens_seed
     {
-        open(state, &seed, tx);
+        open(state, &seed, &document.from, tx);
         return;
     }
     if let Some(address) = document.file(href) {
@@ -320,7 +325,7 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
             start: start_of(href),
             ask: document.ask.clone(),
             session: document.session.clone(),
-            beside: document.tile.clone(),
+            from: document.from.clone(),
             ..files::Link::to(address)
         };
         return files::open(state, link, tx);
@@ -330,30 +335,17 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
             let id = decoded(&fragment);
             tx.scroll_key_to(format!("{}/{id}", document.view), 0.0);
         }
-        Some(Target::Artifact { id, state: at }) => match &document.tile {
-            Some(tile) if browser == Browser::Usual => crate::artifact::tile::open_beside(
-                state,
-                tile.desktop.clone(),
-                Some(tile.tile.clone()),
-                id,
-                at,
-                tx,
-            ),
-            _ => crate::artifact::open(state, id, at, browser != Browser::Usual, tx),
-        },
-        Some(Target::Surface { id }) => {
-            if crate::asks::is_open(state) {
-                crate::asks::panel::open(state, crate::asks::panel::Reference::Surface { id }, tx);
-            } else {
-                crate::surface::open_beside(state, document.tile.as_ref(), id, tx);
-            }
+        Some(Target::Artifact { id, state: at }) if browser == Browser::Usual => {
+            place::show(state, Thing::Artifact { id, at }, document.from.clone(), tx)
         }
-        Some(Target::External(url))
-            if is_web(&url)
-                && browser == Browser::Usual
-                && crate::asks::panel::shows_web(state) =>
-        {
-            crate::asks::panel::open(state, crate::asks::panel::Reference::Web(url), tx)
+        Some(Target::Artifact { id, state: at }) => {
+            crate::artifact::open_in_browser(state, &id, at.as_deref(), tx)
+        }
+        Some(Target::Surface { id }) => {
+            place::show(state, Thing::Surface(id), document.from.clone(), tx)
+        }
+        Some(Target::External(url)) if is_web(&url) && browser == Browser::Usual => {
+            place::show(state, Thing::Web(url), document.from.clone(), tx)
         }
         Some(Target::External(url)) => open_external(state, &url, browser == Browser::Tile, tx),
         Some(Target::Local(_)) | None => {
@@ -408,32 +400,9 @@ fn copy(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
     }
 }
 
-pub(crate) fn open_markdown(
-    state: &mut State,
-    path: String,
-    host: Option<String>,
-    session: Option<String>,
-    tx: &mut Tx,
-) {
-    if crate::asks::is_open(state) {
-        let reference = crate::asks::panel::Reference::Markdown { host, path };
-        crate::asks::panel::open(state, reference, tx);
-    } else {
-        crate::opener::open_markdown(state, path, host, session, tx);
-    }
-}
-
-pub(crate) fn open_path(
-    state: &mut State,
-    path: &str,
-    beside: Option<&attn_client::TileKey>,
-    tx: &mut Tx,
-) {
-    let link = files::Link {
-        beside: beside.cloned(),
-        ..files::Link::to(files::on_machine(None, normalized(path)))
-    };
-    files::open(state, link, tx);
+pub(crate) fn open_path(state: &mut State, path: &str, from: From, tx: &mut Tx) {
+    let link = files::Link::to(files::on_machine(None, normalized(path)));
+    files::open(state, link.from(from), tx);
 }
 
 pub(crate) fn scheme(href: &str) -> Option<&str> {

@@ -88,7 +88,7 @@ pub struct Readings {
     pub(crate) landing: crate::scroll::Landing,
     widths: HashMap<String, (u32, Shows)>,
     pub(crate) ids: super::ids::Ids,
-    pub(super) opening: Option<String>,
+    pub(super) opening: Option<(String, crate::files::place::From)>,
     pub(crate) openers: crate::file_openers::Openers,
     pub(crate) revision: u64,
 }

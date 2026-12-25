@@ -426,7 +426,7 @@ impl Sheet<'_> {
             let Some(opens) = super::files::opens(piece, document, &self.readings.openers) else {
                 continue;
             };
-            let seed = here.id.clone();
+            let (seed, from) = (here.id.clone(), self.go.from());
             let mut button = quiet(evidence_label(piece));
             if let Some(help) = opens.help() {
                 button = button.help(help);
@@ -434,7 +434,7 @@ impl Sheet<'_> {
             shown = shown.child(
                 button
                     .on_press(move |state: &mut State, tx: &mut Tx| {
-                        super::files::open_evidence(state, &seed, &opens, tx)
+                        super::files::open_evidence(state, &seed, &opens, from.clone(), tx)
                     })
                     .build(self.t)
                     .key(self.key(&format!("check.{check}.evidence.{n}")))

@@ -14,6 +14,7 @@ use rune::{
 use crate::State;
 use crate::desktop::header_pop::{Front, Place};
 use crate::desktop::role_icon;
+use crate::files::place::From;
 use crate::keys::covers;
 use crate::markdown::ids::{self, Mention};
 use crate::sidebar::model::AgentState;
@@ -435,22 +436,30 @@ fn open(state: &mut State, target: &Target, tx: &mut Tx) {
         return;
     };
     match target {
-        Target::Id(subject) => {
-            let at = held.shown.panes.into_iter().find_map(|pane| {
-                let spot = pane.spots.into_iter().find(|s| s.target == *target)?;
-                Some((pane.place, spot.at))
-            });
-            if let Some((place, at)) = at {
-                let mark = Mark {
-                    target: subject.clone(),
-                    at,
-                };
-                crate::desktop::header_pop::pin_mark(state, place, mark, tx);
+        Target::Id(subject) => pin(state, held, target, subject.clone(), tx),
+        Target::Bot(id) => match ids::session_of_bot(state, id) {
+            Some(session) if From::here(state).in_ask() => {
+                pin(state, held, target, Subject::Session(session), tx)
             }
-        }
-        Target::Bot(id) => ids::open_bot(state, id, tx),
+            Some(session) => crate::desktop::agent_card::select(state, &session, tx),
+            None => {}
+        },
         Target::Link { ask, href } => crate::asks::follow_href(state, ask, href, tx),
         Target::Command { ask, n } => crate::asks::panel::open_command(state, ask, *n, tx),
+    }
+}
+
+fn pin(state: &mut State, held: Box<Held>, target: &Target, subject: Subject, tx: &mut Tx) {
+    let at = held.shown.panes.into_iter().find_map(|pane| {
+        let spot = pane.spots.into_iter().find(|s| s.target == *target)?;
+        Some((pane.place, spot.at))
+    });
+    if let Some((place, at)) = at {
+        let mark = Mark {
+            target: subject,
+            at,
+        };
+        crate::desktop::header_pop::pin_mark(state, place, mark, tx);
     }
 }
 

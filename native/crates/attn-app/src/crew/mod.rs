@@ -12,6 +12,7 @@ use attn_protocol::{
 };
 use rune::{FileDialogOptions, TextEdit, Tx};
 
+use crate::files::place::From;
 use crate::requests::Refused;
 use crate::shell::Layer;
 use crate::{Action, State};
@@ -228,7 +229,7 @@ fn go(state: &mut State, nav: Nav, tx: &mut Tx) {
             state.window.crew.place.tab = tab;
             entered(state, tx);
         }
-        Nav::Seed(seed) => open_seed(state, &seed, tx),
+        Nav::Seed(seed) => open_seed(state, &seed, &From::Desktop, tx),
         Nav::Close => close_now(state, tx),
     }
 }
@@ -507,7 +508,7 @@ pub(crate) fn set_icon(state: &mut State, member: &str, icon: NewIcon, tx: &mut 
     );
 }
 
-fn open_seed(state: &mut State, seed: &str, tx: &mut Tx) {
+fn open_seed(state: &mut State, seed: &str, _: &From, tx: &mut Tx) {
     let session = selected(state).and_then(|m| m.binding_session.clone());
     let standalone = session.is_none().then_some(true);
     let place = state.window.crew.place.clone();

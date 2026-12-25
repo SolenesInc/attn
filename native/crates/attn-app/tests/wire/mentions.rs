@@ -233,7 +233,7 @@ fn code_that_is_a_link_in_an_ask_stays_the_one_link_it_was_written_as() {
 }
 
 #[test]
-fn an_ask_marks_what_its_words_and_its_questions_name_and_a_bot_opens_from_it() {
+fn an_ask_marks_what_its_words_and_its_questions_name_and_a_bot_shows_its_card() {
     let asks = vec![ask(
         "a-1",
         ASSISTANT,
@@ -251,7 +251,10 @@ fn an_ask_marks_what_its_words_and_its_questions_name_and_a_bot_opens_from_it() 
     assert_eq!(links(&world, "asks.ask"), twice(known_links()));
     assert_eq!(marks(&world, "asks.ask"), KNOWN_MARKS.repeat(2));
     click(&mut world, "attn://bot/ledger");
-    assert_eq!(sessions_shown(&world), [LEDGER]);
+    assert_eq!(said(&world, "name").as_deref(), Some("Ledger"));
+    world.gesture(|app| app.press("escape"));
+    assert!(world.screen().find(Target::key("asks.ask")).is_some());
+    assert_eq!(sessions_shown(&world), Vec::<String>::new());
 }
 
 fn names_in_code() -> String {

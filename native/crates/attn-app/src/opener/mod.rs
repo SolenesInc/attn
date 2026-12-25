@@ -469,6 +469,7 @@ fn pick(state: &mut State, row: Row, tx: &mut Tx) {
     let session = state.opener.session.clone();
     let link = crate::files::Link {
         session,
+        from: crate::files::place::From::here(state),
         ..crate::files::Link::to(crate::files::on_machine(row.host, row.target))
     };
     crate::files::open(state, link, tx);

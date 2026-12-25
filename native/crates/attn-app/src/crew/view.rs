@@ -19,6 +19,7 @@ use super::seeds::{self, SeedFilter};
 use super::{Nav, Tab, charter, handoffs, launch};
 use crate::State;
 use crate::desktop::role_icon::{Mark, MemberIcon};
+use crate::files::place::From;
 use crate::settings::RouteTarget;
 
 pub(crate) const RENAME: &str = "crew.rename";
@@ -1025,7 +1026,7 @@ fn handoffs_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
                     ask: None,
                     placed: Vec::new(),
                     notebook_root: None,
-                    tile: None,
+                    from: From::Desktop,
                 },
                 std::rc::Rc::default(),
                 state.readings.kept(&view),

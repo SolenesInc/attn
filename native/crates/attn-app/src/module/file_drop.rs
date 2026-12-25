@@ -9,6 +9,7 @@ use rune::{El, Tx};
 
 use super::Screen;
 use crate::State;
+use crate::files::place::From;
 
 /// The tile files are dragged over, when it takes them.
 pub(crate) fn dragged_over(state: &State) -> Option<&TileKey> {
@@ -37,7 +38,7 @@ pub(super) fn taken(state: &State, body: El, key: TileKey, screen: &Screen, t: &
         .on_drop_files(move |state: &mut State, paths: &[PathBuf], tx: &mut Tx| {
             state.modules.dragged_over = None;
             for path in paths.iter().filter_map(|path| path.to_str()) {
-                crate::markdown::links::open_path(state, path, Some(&key), tx);
+                crate::markdown::links::open_path(state, path, From::Beside(key.clone()), tx);
             }
         })
 }

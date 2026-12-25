@@ -15,6 +15,7 @@ use rune_kit::{Markdown, TextLink};
 
 use crate::State;
 use crate::desktop::header_pop::{self, Place};
+use crate::files::place::{self, From, Thing};
 
 use crate::terminal::{Answer, Known, Mark, Subject};
 
@@ -419,19 +420,29 @@ fn mark(target: Subject, line: [f32; 4]) -> Mark {
 
 /// Opens what a press on `href` names. A seed or a closed agent that no text has asked the home
 /// about is asked about first, and opens with the answer.
-pub(crate) fn open(state: &mut State, href: &str, mention: Mention, tx: &mut Tx) {
+pub(crate) fn open(state: &mut State, href: &str, mention: Mention, from: From, tx: &mut Tx) {
     state.readings.opening = None;
+    if from.is_out_of_sight(state) {
+        return;
+    }
     let target = match mention {
-        Mention::Subject(target) if state.terminals.knows(&target) => target,
-        Mention::Subject(target) if state.terminals.awaits(&target) => {
-            state.readings.opening = Some(href.to_owned());
-            return crate::terminal::ask_about_unresolved(state, tx);
+        Mention::Subject(Subject::Seed(id)) if from.in_ask() => {
+            return place::show(state, Thing::Seed(id), from, tx);
         }
-        Mention::Bot(id) if state.facts.bots.iter().any(|bot| bot.id == id) => {
-            return open_bot(state, &id, tx);
-        }
-        _ => return cannot_find(state, href, tx),
+        Mention::Subject(target) => target,
+        Mention::Bot(id) => match session_of_bot(state, &id) {
+            Some(session) if from.in_ask() => Subject::Session(session),
+            Some(session) => return crate::desktop::agent_card::select(state, &session, tx),
+            None => return cannot_find(state, href, tx),
+        },
     };
+    if !state.terminals.knows(&target) {
+        if !state.terminals.awaits(&target) {
+            return cannot_find(state, href, tx);
+        }
+        state.readings.opening = Some((href.to_owned(), from));
+        return crate::terminal::ask_about_unresolved(state, tx);
+    }
     tx.shown_links(href, move |state: &mut State, links, tx| {
         let pressed = links.iter().find(|link| link.hovered);
         let pressed = pressed.or_else(|| links.iter().find(|link| link.focused));
@@ -439,7 +450,7 @@ pub(crate) fn open(state: &mut State, href: &str, mention: Mention, tx: &mut Tx)
             .or(links.first())
             .and_then(|link| link.lines.first());
         let mark = mark(target, line.copied().unwrap_or_default());
-        header_pop::open_mark(state, Place::words(state), mark, tx);
+        header_pop::open_mark(state, Place::words(state), mark, from, tx);
     });
 }
 
@@ -450,20 +461,18 @@ fn cannot_find(state: &mut State, href: &str, tx: &mut Tx) {
 
 pub(crate) fn answered(state: &mut State, told: bool, tx: &mut Tx) {
     follow(state);
-    let Some(href) = state.readings.opening.take() else {
+    let Some((href, from)) = state.readings.opening.take() else {
         return;
     };
     match mention(&href) {
-        Some(mention) if told => open(state, &href, mention, tx),
+        Some(mention) if told => open(state, &href, mention, from, tx),
         _ => cannot_find(state, &href, tx),
     }
 }
 
-pub(crate) fn open_bot(state: &mut State, id: &str, tx: &mut Tx) {
-    let bot = state.facts.bots.iter().find(|bot| bot.id == id);
-    if let Some(session) = bot.map(|bot| bot.session_id.clone()) {
-        crate::desktop::agent_card::select(state, &session, tx);
-    }
+pub(crate) fn session_of_bot(state: &State, id: &str) -> Option<String> {
+    let bot = state.facts.bots.iter().find(|bot| bot.id == id)?;
+    Some(bot.session_id.clone())
 }
 
 pub(crate) fn followed(state: &State) -> bool {

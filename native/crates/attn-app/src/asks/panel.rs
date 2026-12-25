@@ -19,6 +19,7 @@ use rune_kit::ScrollBar;
 use crate::State;
 use crate::artifact::Shown;
 use crate::browser::PageId;
+use crate::files::place::{self, From, Thing};
 use crate::files::player::Recording;
 use crate::markdown::links;
 
@@ -269,10 +270,6 @@ pub(crate) fn shown_seed(state: &State) -> Option<String> {
     }
 }
 
-pub(crate) fn shows_web(state: &State) -> bool {
-    shown_ask(state).is_some() && crate::browser::hosts_pages()
-}
-
 pub(crate) fn has_web(state: &State) -> bool {
     let Some(ask) = shown_ask(state) else {
         return false;
@@ -343,6 +340,16 @@ pub(crate) fn shown_surface(state: &State) -> Option<(TileKey, String)> {
         return None;
     };
     Some((surface_place(&ask, id), id.clone()))
+}
+
+pub(crate) fn ask_of_surface(state: &State, place: &TileKey) -> Option<String> {
+    (state.window.asks.panels.by_ask.iter())
+        .find(|(ask, panel)| {
+            panel.tabs.iter().any(
+                |tab| matches!(tab, Reference::Surface { id } if surface_place(ask, id) == *place),
+            )
+        })
+        .map(|(ask, _)| ask.clone())
 }
 
 pub(crate) fn surface_tabs(state: &State) -> Vec<(TileKey, String)> {
@@ -459,12 +466,18 @@ pub(crate) fn shown_markdown(state: &State) -> Option<(Option<String>, String, S
     }
 }
 
-pub(crate) fn open_artifact(state: &mut State, id: String, at: Option<String>, tx: &mut Tx) {
-    open(state, Reference::Artifact(id.clone()), tx);
-    let Some(ask) = shown_ask(state) else {
+pub(crate) fn open_artifact(
+    state: &mut State,
+    ask: &str,
+    id: String,
+    at: Option<String>,
+    tx: &mut Tx,
+) {
+    if !crate::artifact::on(state, tx) {
         return;
-    };
-    if let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) {
+    }
+    open_in(state, ask, Reference::Artifact(id.clone()), tx);
+    if let Some(panel) = state.window.asks.panels.by_ask.get_mut(ask) {
         let key = id.clone();
         panel
             .artifacts
@@ -494,12 +507,12 @@ pub(crate) fn holds_video(state: &State, ask: &str, recording: &Recording) -> bo
     })
 }
 
-pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
-    let Some(ask) = shown_ask(state) else {
-        return;
-    };
-    let was_keys = holds_keys(state, tx);
-    let panel = state.window.asks.panels.by_ask.entry(ask).or_default();
+pub(crate) fn open_in(state: &mut State, ask: &str, reference: Reference, tx: &mut Tx) {
+    let in_sight = shown_ask(state).as_deref() == Some(ask);
+    let was_keys = in_sight && holds_keys(state, tx);
+    let panel = (state.window.asks.panels.by_ask)
+        .entry(ask.to_owned())
+        .or_default();
     let was_shown = panel.shown().cloned();
     panel.shown = match panel.tabs.iter().position(|tab| *tab == reference) {
         Some(at) => {
@@ -789,8 +802,8 @@ pub(crate) fn move_to_desktop(state: &mut State, tx: &mut Tx) {
     );
 }
 
-pub(crate) fn open_seed(state: &mut State, id: &str, tx: &mut Tx) {
-    open(state, Reference::Seed(id.to_owned()), tx);
+fn open_seed(state: &mut State, id: &str, from: &From, tx: &mut Tx) {
+    place::show(state, Thing::Seed(id.to_owned()), from.clone(), tx);
 }
 
 fn read(state: &mut State, host: Option<String>, path: String, tx: &mut Tx) {
@@ -1117,6 +1130,7 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
             },
         },
         Reference::Seed(id) => sheet.fill(crate::garden::panel_body(
+            ask,
             id,
             &crate::garden::TileReads::of(state),
             t,
@@ -1133,8 +1147,7 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
                 Some(Read::Text { text, revision }) => sheet.fill(markdown(
                     state,
                     &machines,
-                    host.as_deref(),
-                    path,
+                    (ask, host.as_deref(), path),
                     (text, *revision),
                     t,
                 )),
@@ -1359,8 +1372,7 @@ const VIEW: &str = "asks.panel.document";
 fn markdown(
     state: &State,
     machines: &crate::machine::Machines,
-    host: Option<&str>,
-    path: &str,
+    (ask, host, path): (&str, Option<&str>, &str),
     (text, revision): (&str, u64),
     t: &Tokens,
 ) -> El {
@@ -1378,7 +1390,7 @@ fn markdown(
         ask: None,
         placed: Vec::new(),
         notebook_root: None,
-        tile: None,
+        from: From::Ask(ask.to_owned()),
     };
     let (padding, text_width) = crate::markdown::card_fit(kept.width, f32::INFINITY);
     let style = attn_ui::system::laid_out(

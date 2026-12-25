@@ -21,10 +21,10 @@ use super::{Chip, Item, Kind, Lists, Owner, Stop, attach, mentions, questions};
 use crate::State;
 use crate::browser::PageId;
 use crate::desktop::header_pop::{self, Pop, What};
+use crate::files::place::{self, From, Thing};
 use crate::keymap::Press;
 use crate::markdown::{self, ids, images, links};
 use crate::sidebar::queue;
-use crate::terminal::Subject;
 use crate::uploads::{File, TILE};
 
 pub(super) const SNOOZE: &str = "asks.snooze";
@@ -647,7 +647,7 @@ impl<'a> Prose<'a> {
                 follow_pressed_link(state, &pressed, href, tx)
             })
             .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
-                links::menu(&document, href, at, follow_link, tx)
+                links::menu(&document, href, at, links::follow, tx)
             })
         })
     }
@@ -710,7 +710,7 @@ impl<'a> Prose<'a> {
                 .on_link_secondary({
                     let document = document.clone();
                     move |_: &mut State, href: &str, at, tx: &mut Tx| {
-                        links::menu(&document, href, at, follow_link, tx)
+                        links::menu(&document, href, at, links::follow, tx)
                     }
                 })
                 .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
@@ -930,7 +930,7 @@ pub(crate) fn document(state: &State, ask: &Ask) -> links::Document {
         ask: Some(ask.id.clone()),
         placed: placed_files(&machines, ask),
         notebook_root: None,
-        tile: None,
+        from: From::Ask(ask.id.clone()),
     }
 }
 
@@ -939,26 +939,12 @@ pub(crate) fn follow_href(state: &mut State, ask_id: &str, href: &str, tx: &mut 
         return;
     };
     let document = document(state, ask);
-    follow_link(state, &document, href, tx);
-}
-
-fn follow_link(state: &mut State, document: &links::Document, href: &str, tx: &mut Tx) {
-    match ids::subject(href) {
-        Some(Subject::Seed(seed)) if super::is_open(state) => {
-            super::panel::open_seed(state, &seed, tx)
-        }
-        _ => links::follow(state, document, href, tx),
-    }
+    links::follow(state, &document, href, tx);
 }
 
 fn follow_pressed_link(state: &mut State, document: &links::Document, href: &str, tx: &mut Tx) {
     tx.focus(super::SHEET, false);
-    match ids::subject(href) {
-        Some(Subject::Seed(seed)) if super::is_open(state) => {
-            super::panel::open_seed(state, &seed, tx)
-        }
-        _ => links::follow_pressed(state, document, href, tx),
-    }
+    links::follow_pressed(state, document, href, tx);
 }
 
 fn header(state: &State, item: &Item<'_>, t: &Tokens) -> El {
@@ -989,6 +975,7 @@ fn header(state: &State, item: &Item<'_>, t: &Tokens) -> El {
                     .truncate()
             }))
     });
+    let from = From::Ask(ask.id.clone());
     let open_seed = ask.seed_id.clone().map(|id| {
         ask_button(
             OPEN_SEED,
@@ -996,7 +983,9 @@ fn header(state: &State, item: &Item<'_>, t: &Tokens) -> El {
             "Show the seed beside the ask (g)",
             &attn_ui::icon::GARDEN,
             t,
-            move |state: &mut State, tx: &mut Tx| super::panel::open_seed(state, &id, tx),
+            move |state: &mut State, tx: &mut Tx| {
+                place::show(state, Thing::Seed(id.clone()), from.clone(), tx)
+            },
         )
     });
     Inline::loose()
@@ -2581,8 +2570,11 @@ fn sheet_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             None => return false,
         },
         "s" if holder.is_some() => super::toggle_snooze(state, tx),
-        "g" => match ask.as_ref().and_then(|a| a.seed_id.clone()) {
-            Some(seed) => super::panel::open_seed(state, &seed, tx),
+        "g" => match ask
+            .as_ref()
+            .and_then(|a| Some((a.id.clone(), a.seed_id.clone()?)))
+        {
+            Some((ask, seed)) => place::show(state, Thing::Seed(seed), From::Ask(ask), tx),
             None => return false,
         },
         "t" => match &ask {

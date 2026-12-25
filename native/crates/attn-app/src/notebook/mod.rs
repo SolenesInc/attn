@@ -35,6 +35,7 @@ use model::{Doc, Home, Site, Surface, SurfaceId};
 pub(crate) use params::Params;
 
 use crate::State;
+use crate::files::place::{self, From, Thing};
 use crate::opener::NOTEBOOK_ROOT;
 use crate::requests::Refused;
 use crate::shell::Layer;
@@ -1871,22 +1872,25 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
             Some(crate::markdown::links::Target::Artifact {
                 id: artifact,
                 state: at,
-            }) => match tile_desktop(state, &id).filter(|_| !tx.mods().cmd) {
-                Some((desktop, tile)) => {
-                    crate::artifact::tile::open_beside(state, desktop, Some(tile), artifact, at, tx)
-                }
-                None => crate::artifact::open(state, artifact, at, true, tx),
-            },
+            }) if tx.mods().cmd => {
+                crate::artifact::open_in_browser(state, &artifact, at.as_deref(), tx)
+            }
+            Some(crate::markdown::links::Target::Artifact {
+                id: artifact,
+                state: at,
+            }) => {
+                let thing = Thing::Artifact { id: artifact, at };
+                place::show(state, thing, place_of(state, &id), tx)
+            }
             Some(crate::markdown::links::Target::Surface { id: surface }) => {
-                let anchor = tile_key(state, &id);
-                crate::surface::open_beside(state, anchor.as_ref(), surface, tx);
+                place::show(state, Thing::Surface(surface), place_of(state, &id), tx)
             }
             Some(crate::markdown::links::Target::Local(abs)) => {
                 let link = crate::files::Link {
                     line: crate::markdown::links::line_of(href),
                     start: crate::markdown::links::start_of(href),
                     session: agent::of(state, &id).map(|s| s.id.clone()),
-                    beside: tile_key(state, &id),
+                    from: place_of(state, &id),
                     ..crate::files::Link::to(crate::files::on_machine(host, abs))
                 };
                 crate::files::open(state, link, tx);
@@ -1912,7 +1916,7 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
         let link = crate::files::Link {
             line: crate::markdown::links::line_of(href),
             start: crate::markdown::links::start_of(href),
-            beside: tile_key(state, &id),
+            from: place_of(state, &id),
             ..crate::files::Link::to(crate::files::on_machine(host, linked))
         };
         return crate::files::open(state, link, tx);
@@ -1959,9 +1963,10 @@ fn is_a_note(state: &State, path: &str) -> bool {
     )
 }
 
-fn tile_key(state: &State, id: &SurfaceId) -> Option<attn_client::TileKey> {
-    let (desktop, tile) = tile_desktop(state, id)?;
-    Some(attn_client::TileKey { desktop, tile })
+fn place_of(state: &State, id: &SurfaceId) -> From {
+    tile_desktop(state, id).map_or(From::Desktop, |(desktop, tile)| {
+        From::Beside(attn_client::TileKey { desktop, tile })
+    })
 }
 
 fn tile_desktop(state: &State, id: &SurfaceId) -> Option<(String, String)> {
@@ -1980,7 +1985,7 @@ pub(crate) fn follow_document_link(
     tx: &mut Tx,
 ) {
     if let Some(mention) = crate::markdown::ids::mention(href) {
-        crate::markdown::ids::open(state, href, mention, tx);
+        crate::markdown::ids::open(state, href, mention, document.from.clone(), tx);
         return;
     }
     follow_link(state, &document.view, href, tx);
@@ -2015,7 +2020,7 @@ pub(crate) fn document_of_editor(
         ask: None,
         placed: Vec::new(),
         notebook_root: on_notebook.then_some(root),
-        tile: None,
+        from: place_of(state, &id),
     };
     Some((doc, surface.pinned))
 }

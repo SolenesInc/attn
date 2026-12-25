@@ -12,6 +12,7 @@ use super::header_pop;
 use super::role_icon::Mark;
 use crate::State;
 use crate::action::Action;
+use crate::files::place::{self, From, Thing};
 use crate::sidebar::model::{AgentState, display_name, harness_label};
 
 #[derive(Clone, Copy)]
@@ -496,7 +497,7 @@ pub(super) fn follow(state: &mut State, go: &Go, beside: Option<&str>, tx: &mut 
                 crate::ledger::open_session(state, entry, tx);
             }
         }
-        Go::Seed(id) => open_seed(state, id, beside, tx),
+        Go::Seed(id) => go_to_seed(state, id, beside, tx),
         Go::PullRequest(url) => {
             header_pop::close(state);
             super::provenance::open(state, url, tx);
@@ -509,7 +510,16 @@ pub(super) fn follow(state: &mut State, go: &Go, beside: Option<&str>, tx: &mut 
     }
 }
 
-pub(super) fn open_seed(state: &mut State, seed: &str, beside: Option<&str>, tx: &mut Tx) {
+pub(super) fn go_to_seed(state: &mut State, seed: &str, beside: Option<&str>, tx: &mut Tx) {
+    let from = From::here(state);
+    if from.in_ask() {
+        header_pop::close_returning_focus(state, tx);
+        return place::show(state, Thing::Seed(seed.to_owned()), from, tx);
+    }
+    open_seed(state, seed, beside, tx);
+}
+
+pub(crate) fn open_seed(state: &mut State, seed: &str, beside: Option<&str>, tx: &mut Tx) {
     header_pop::close(state);
     crate::shell::uncover_tiles(state, tx);
     match beside {

@@ -7,6 +7,7 @@ use rune::{El, Key, KeyEvent, Tx, el};
 
 use crate::State;
 use crate::action::Action;
+use crate::files::place::{self, From, Thing};
 use crate::shell::Layer;
 use crate::terminal::{Mark, Subject};
 
@@ -355,17 +356,18 @@ fn point(state: &mut State, place: Place, mark: Option<Mark>, tx: &mut Tx) -> bo
     true
 }
 
-pub(crate) fn open_mark(state: &mut State, place: Place, mark: Mark, tx: &mut Tx) {
-    let pop = Pop::of_mark(Marking { place, mark }, true);
-    match &pop.host {
-        Host::Mark(on) => match &on.mark.target {
-            Subject::Seed(id) => super::agent_card::open_seed(state, id, pop.beside(), tx),
-            Subject::Session(id) if state.terminals.closed_session(id).is_none() => {
-                super::agent_card::select(state, id, tx)
-            }
-            Subject::Session(_) => hold(state, pop, 0, tx),
-        },
-        Host::Tile(_) | Host::Row(_) | Host::Screen { .. } => {}
+pub(crate) fn open_mark(state: &mut State, place: Place, mark: Mark, from: From, tx: &mut Tx) {
+    match &mark.target {
+        Subject::Seed(id) if from.in_ask() => place::show(state, Thing::Seed(id.clone()), from, tx),
+        Subject::Seed(id) => {
+            let id = id.clone();
+            let pop = Pop::of_mark(Marking { place, mark }, true);
+            super::agent_card::open_seed(state, &id, pop.beside(), tx)
+        }
+        Subject::Session(id) if !from.in_ask() && state.terminals.closed_session(id).is_none() => {
+            super::agent_card::select(state, id, tx)
+        }
+        Subject::Session(_) => pin_mark(state, place, mark, tx),
     }
 }
 

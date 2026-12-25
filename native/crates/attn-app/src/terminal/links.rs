@@ -7,7 +7,10 @@ use rune::{Mods, Tx};
 
 use super::{Term, Terminals};
 use crate::State;
-use crate::files;
+use crate::files::{
+    self,
+    place::{self, From, Thing},
+};
 use crate::shell::Holder;
 
 /// The underline's opacity over the text's color.
@@ -264,19 +267,13 @@ pub(crate) fn show_opened(
     reader: &str,
     tx: &mut Tx,
 ) {
+    let from = From::terminal(state, tile, reader);
     match opened {
-        Ok(Some(InApp::Artifact { id, state: at })) if !tile.desktop.is_empty() => {
-            crate::artifact::tile::open_beside(
-                state,
-                tile.desktop.clone(),
-                Some(tile.pane.clone()),
-                id,
-                at,
-                tx,
-            )
-        }
         Ok(Some(InApp::Artifact { id, state: at })) => {
-            crate::artifact::open(state, id, at, false, tx)
+            place::show(state, Thing::Artifact { id, at }, from, tx)
+        }
+        Ok(Some(InApp::Page(url))) if from.in_ask() => {
+            place::show(state, Thing::Web(url), from, tx)
         }
         Ok(Some(InApp::Page(url))) => crate::browser::open_beside(
             state,
@@ -297,10 +294,6 @@ pub(crate) fn show_opened(
                     .and_then(|desktop| crate::desktop::session_of_leaf(desktop, &tile.pane))
             });
             let on_a_desktop = !tile.desktop.is_empty();
-            let beside = on_a_desktop.then(|| attn_client::TileKey {
-                desktop: tile.desktop.clone(),
-                tile: tile.pane.clone(),
-            });
             let editor = crate::editor::runs_in_terminal(state).then(|| files::TerminalEditor {
                 cwd,
                 beside: on_a_desktop.then(|| (tile.desktop.clone(), tile.pane.clone())),
@@ -311,7 +304,7 @@ pub(crate) fn show_opened(
                 start: None,
                 ask: None,
                 session,
-                beside,
+                from,
                 editor,
             };
             files::open(state, link, tx)

@@ -1,6 +1,5 @@
 use std::path::Path;
 
-use attn_client::TileKey;
 use attn_protocol::go_values::{
     DOCUMENT_FILE_TYPES, MAX_EDITOR_TILE_FILE_BYTES, SCRIPT_FILE_TYPES, VIDEO_FILE_TYPES,
 };
@@ -9,6 +8,7 @@ use attn_protocol::{
 };
 use rune::Tx;
 
+use super::place::{self, From, Thing};
 use super::player;
 use crate::State;
 use crate::file_openers::{EDITOR, Openers};
@@ -23,7 +23,7 @@ pub(crate) struct Link {
     pub(crate) start: Option<f64>,
     pub(crate) ask: Option<String>,
     pub(crate) session: Option<String>,
-    pub(crate) beside: Option<TileKey>,
+    pub(crate) from: From,
     pub(crate) editor: Option<TerminalEditor>,
 }
 
@@ -40,9 +40,13 @@ impl Link {
             start: None,
             ask: None,
             session: None,
-            beside: None,
+            from: From::Desktop,
             editor: None,
         }
+    }
+
+    pub(crate) fn from(self, from: From) -> Link {
+        Link { from, ..self }
     }
 
     fn shown_by(&self) -> Option<FileOwner> {
@@ -181,9 +185,12 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
         start,
         ask: _,
         session,
-        beside,
+        from,
         editor,
     } = link;
+    if from.is_gone(state) {
+        return;
+    }
     let Some(place) = file.place.clone() else {
         let why = "it is part of a module and has no place on a disk";
         return could_not_open(state, &file.name, why, tx);
@@ -231,7 +238,12 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
     };
     match with {
         With::Reader => {
-            links::open_markdown(state, place.path, place.host, session, tx);
+            let thing = Thing::Markdown {
+                host: place.host,
+                path: place.path,
+                session,
+            };
+            place::show(state, thing, from, tx);
             say(state, from_copy, tx);
         }
         With::Gallery => gallery::open_file(state, place.host, place.path, copied, tx),
@@ -240,7 +252,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
                 host: place.host,
                 path: place.path,
             };
-            player::open(state, recording, start, beside, tx);
+            place::show(state, Thing::Video { recording, start }, from, tx);
             say(state, from_copy, tx);
         }
         With::Tile => {
@@ -251,7 +263,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
                 .map(str::to_owned)
             {
                 Some(opener) => {
-                    crate::file_openers::show(state, &opener, &path, beside.as_ref(), tx);
+                    place::show(state, Thing::ModuleScreen { opener, path }, from, tx);
                     say(state, from_copy, tx);
                     Ok(())
                 }
@@ -260,8 +272,12 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
             bring(state, address, file, at_home, show, tx)
         }
         With::Editor => {
-            crate::shell::uncover_tiles(state, tx);
-            crate::notebook::open_file_tile(state, place.host, text_at, line, tx);
+            let thing = Thing::Text {
+                host: place.host,
+                path: text_at.to_owned(),
+                line,
+            };
+            place::show(state, thing, from, tx);
             say(state, from_copy, tx);
         }
         With::SystemApp => {

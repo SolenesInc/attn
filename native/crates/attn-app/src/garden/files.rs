@@ -13,7 +13,10 @@ use super::spot::Spot;
 use super::view::quiet;
 use crate::State;
 use crate::file_openers::Openers;
-use crate::files::{self, With};
+use crate::files::{
+    self, With,
+    place::{self, From, Thing},
+};
 
 struct Presented {
     kind: String,
@@ -154,7 +157,7 @@ impl Sheet<'_> {
         let mut actions = Inline::tight();
         let with = With::of(&file.filename, &self.readings.openers);
         if with != With::ItsFolder {
-            let (seed, filename) = (id.to_owned(), file.filename.clone());
+            let (seed, filename, from) = (id.to_owned(), file.filename.clone(), self.go.from());
             let label = if with == With::SystemApp {
                 IN_DEFAULT_APP
             } else {
@@ -164,7 +167,7 @@ impl Sheet<'_> {
                 quiet(label)
                     .disabled(shown.busy)
                     .on_press(move |state: &mut State, tx: &mut Tx| {
-                        open_kept(state, &seed, &filename, tx)
+                        open_kept(state, &seed, &filename, from.clone(), tx)
                     })
                     .build(t)
                     .key(spot.key("open"))
@@ -217,7 +220,7 @@ impl Sheet<'_> {
             .w_full()
             .child(said(shown_as.kind.clone(), t));
         let primary = if !shown_as.href.is_empty() {
-            let href = shown_as.href.clone();
+            let (href, from) = (shown_as.href.clone(), self.go.from());
             El::from(
                 Link::new(spot.key("open"), shown_as.primary.clone())
                     .kind(Type::Body)
@@ -226,15 +229,11 @@ impl Sheet<'_> {
             )
             .help(href.clone())
             .on_press(move |state: &mut State, tx: &mut Tx| {
-                if let Err(why) = tx.open_url(&href) {
-                    state
-                        .window
-                        .notify(format!("Could not open {href}: {why}"), tx);
-                }
+                place::show(state, Thing::Web(href.clone()), from.clone(), tx)
             })
             .role("link")
         } else if !shown_as.path.is_empty() && !gone {
-            let path = shown_as.path.clone();
+            let (path, from) = (shown_as.path.clone(), self.go.from());
             El::from(
                 Link::new(spot.key("open"), shown_as.primary.clone())
                     .kind(Type::Body)
@@ -242,7 +241,9 @@ impl Sheet<'_> {
                     .build(t),
             )
             .help(path.clone())
-            .on_press(move |state: &mut State, tx: &mut Tx| open_at_home(state, &path, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| {
+                open_at_home(state, &path, from.clone(), tx)
+            })
         } else {
             words(shown_as.primary.clone(), Type::Body, t.text_primary)
         };
@@ -313,14 +314,14 @@ impl Sheet<'_> {
 
 const IN_DEFAULT_APP: &str = "Open in default app";
 
-fn open_kept(state: &mut State, seed: &str, filename: &str, tx: &mut Tx) {
+fn open_kept(state: &mut State, seed: &str, filename: &str, from: From, tx: &mut Tx) {
     let address = files::of_seed(seed.to_owned(), filename.to_owned());
-    files::open(state, files::Link::to(address), tx);
+    files::open(state, files::Link::to(address).from(from), tx);
 }
 
-fn open_at_home(state: &mut State, path: &str, tx: &mut Tx) {
+fn open_at_home(state: &mut State, path: &str, from: From, tx: &mut Tx) {
     let address = files::on_machine(None, path.to_owned());
-    files::open(state, files::Link::to(address), tx);
+    files::open(state, files::Link::to(address).from(from), tx);
 }
 
 pub(super) enum Opens {
@@ -382,17 +383,11 @@ fn label_of(reference: &SeedLinkedDocument) -> &str {
     .unwrap_or(&reference.kind)
 }
 
-pub(super) fn open_evidence(state: &mut State, seed: &str, opens: &Opens, tx: &mut Tx) {
+pub(super) fn open_evidence(state: &mut State, seed: &str, opens: &Opens, from: From, tx: &mut Tx) {
     match opens {
-        Opens::Kept { filename, .. } => open_kept(state, seed, filename, tx),
-        Opens::Page(url) => {
-            if let Err(why) = tx.open_url(url) {
-                state
-                    .window
-                    .notify(format!("Could not open {url}: {why}"), tx);
-            }
-        }
-        Opens::File(path) => open_at_home(state, path, tx),
+        Opens::Kept { filename, .. } => open_kept(state, seed, filename, from, tx),
+        Opens::Page(url) => place::show(state, Thing::Web(url.clone()), from, tx),
+        Opens::File(path) => open_at_home(state, path, from, tx),
     }
 }
 

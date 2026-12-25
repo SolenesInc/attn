@@ -429,6 +429,87 @@ fn a_picture_in_a_message_of_an_agent_on_an_outpost_draws_from_that_outpost() {
     );
 }
 
+#[test]
+fn a_link_in_a_document_beside_an_ask_opens_as_another_tab_of_that_ask() {
+    let mut world = linking(Shown::Ask, &["notes.md"]);
+    world.daemon.on("tile_document_read", |asked| {
+        let content = match asked["path"].as_str() {
+            Some("/far/notes.md") => "Read [the rest](more/rest.md).\n",
+            _ => "# The rest\n",
+        };
+        json!({"event": "tile_document_read_result", "request_id": asked["request_id"], "success": true, "content": content})
+    });
+    follow(&mut world, Shown::Ask, "notes.md", 0);
+    follow(&mut world, Shown::Ask, "the rest", 0);
+    let tab = |i: usize| {
+        world
+            .screen()
+            .find(Target::key(format!("asks.panel.tab.{i}")))
+    };
+    assert_eq!(tab(1).and_then(|tab| tab.name).as_deref(), Some("rest.md"));
+    assert!(world.screen().find(Target::key("asks.ask")).is_some());
+    let read = world.daemon.sent_of("tile_document_read");
+    assert_eq!(read.last().unwrap()["path"], "/far/more/rest.md");
+    assert!(world.daemon.sent_of("open_markdown").is_empty());
+}
+
+#[test]
+fn a_file_that_arrives_late_is_a_tab_of_the_ask_it_was_pressed_in_and_of_no_ask_once_that_closed() {
+    let asks = || {
+        let words = vec![super::asks::prose(
+            "[plan.md](/far/plan.md) and [notes.md](/far/notes.md)",
+        )];
+        let mut asked = super::asks::ask("a-1", "api", "First", 5, words);
+        asked.base_dir = "/far".into();
+        let other = vec![super::asks::question("q1", "text", "Ready?", &[])];
+        vec![asked, super::asks::ask("a-2", "api", "Second", 4, other)]
+    };
+    let state = super::queue::one_desktop(vec![super::asks::api_working()]);
+    let mut world = super::asks::start_on(state, asks(), &[]);
+    super::asks::reads_documents(&world);
+    world.daemon.on("file_open", |_| Vec::<Value>::new());
+    super::asks::open_sheet(&mut world);
+    let arrives = |world: &mut World, at: usize| {
+        let asked = world.daemon.sent_of("file_open").remove(at);
+        let path = asked["address"]["path"]["path"].as_str().unwrap();
+        let opened = json!({
+            "event": "file_open_result", "success": true,
+            "file": {
+                "ticket": "ticket-0", "name": path.rsplit('/').next(), "media_type": "text/markdown",
+                "version": "1", "bytes": 13, "text": true, "place": {"path": path},
+            },
+        });
+        world.daemon.reply_to(&asked, opened);
+        world.settle();
+    };
+    let has = super::asks::has;
+
+    super::asks::click(&mut world, "asks.row.a-1");
+    follow(&mut world, Shown::Ask, "plan.md", 0);
+    follow(&mut world, Shown::Ask, "notes.md", 0);
+    super::asks::click(&mut world, "asks.row.a-2");
+    super::asks::type_into(&mut world, "asks.q.q1.text.field", "half a thou");
+    arrives(&mut world, 0);
+    assert!(
+        !has(&world, "asks.panel"),
+        "nothing opens beside the other ask"
+    );
+    world.gesture(|app| app.type_text("ght"));
+    let typed = super::asks::field_text(&world, "asks.q.q1.text.field");
+    assert_eq!(typed, "half a thought", "the keyboard stays in the answer");
+
+    super::asks::click(&mut world, "asks.row.a-1");
+    assert_eq!(super::asks::name(&world, "asks.panel.tab.0"), "plan.md");
+    assert!(!has(&world, "asks.panel.tab.1"));
+
+    super::asks::update_asks(&mut world, asks().split_off(1));
+    arrives(&mut world, 1);
+    assert!(has(&world, "asks.sheet"));
+    assert!(!has(&world, "asks.panel"));
+    assert!(world.daemon.sent_of("open_markdown").is_empty());
+    assert_eq!(notice(&world), None);
+}
+
 const COPIED: &str = "2026-01-02T12:00:00Z";
 const COPY_MADE: &str = "copy made ";
 

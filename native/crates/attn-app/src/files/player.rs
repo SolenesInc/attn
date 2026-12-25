@@ -492,6 +492,25 @@ pub(crate) fn loading(state: &State, tile: &TileKey) -> bool {
             .is_none_or(|video| video.stage() == Stage::Loading)
 }
 
+pub(super) fn open_in_ask(
+    state: &mut State,
+    ask: &str,
+    recording: Recording,
+    at: Option<f64>,
+    tx: &mut Tx,
+) {
+    let reference = crate::asks::panel::Reference::Video(recording.clone());
+    crate::asks::panel::open_in(state, ask, reference, tx);
+    let place = Place::Ask {
+        ask: ask.to_owned(),
+        recording,
+    };
+    start(state, place, at, tx);
+    if crate::asks::panel::shown_ask(state).as_deref() == Some(ask) {
+        take_panel_keys(tx);
+    }
+}
+
 pub(super) fn open(
     state: &mut State,
     recording: Recording,
@@ -499,15 +518,6 @@ pub(super) fn open(
     beside: Option<TileKey>,
     tx: &mut Tx,
 ) {
-    if crate::asks::is_open(state) {
-        let reference = crate::asks::panel::Reference::Video(recording.clone());
-        crate::asks::panel::open(state, reference, tx);
-        if let Some(ask) = crate::asks::panel::shown_ask(state) {
-            start(state, Place::Ask { ask, recording }, at, tx);
-            take_panel_keys(tx);
-        }
-        return;
-    }
     if state.window.tile.is_some() {
         let open =
             move |state: &mut State, tx: &mut Tx| open_in_tile(state, recording, at, beside, tx);

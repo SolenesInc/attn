@@ -82,22 +82,6 @@ pub(crate) fn is_page(url: &str) -> bool {
     page(url).is_some()
 }
 
-pub(crate) fn open(
-    state: &mut State,
-    id: String,
-    at: Option<String>,
-    in_browser: bool,
-    tx: &mut Tx,
-) {
-    if !on(state, tx) {
-        return;
-    }
-    if !in_browser && crate::asks::panel::shows_web(state) {
-        return crate::asks::panel::open_artifact(state, id, at, tx);
-    }
-    open_in_browser(state, &id, at.as_deref(), tx);
-}
-
 pub(crate) fn open_in_browser(state: &mut State, id: &str, at: Option<&str>, tx: &mut Tx) {
     if !on(state, tx) {
         return;
@@ -119,7 +103,7 @@ pub(crate) fn open_in_browser(state: &mut State, id: &str, at: Option<&str>, tx:
     }
 }
 
-fn on(state: &mut State, tx: &mut Tx) -> bool {
+pub(crate) fn on(state: &mut State, tx: &mut Tx) -> bool {
     let on = crate::setting::on(&state.facts.settings, SETTING);
     if !on {
         state.window.notify(OFF.to_owned(), tx);

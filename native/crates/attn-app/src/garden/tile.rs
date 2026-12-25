@@ -60,8 +60,11 @@ pub(crate) fn body(
     page(go, id, reads, drafts, t)
 }
 
-pub(crate) fn panel_body(id: &str, reads: &Reads, t: &Tokens) -> El {
-    page(Go::Panel, id, reads, None, t)
+pub(crate) fn panel_body(ask: &str, id: &str, reads: &Reads, t: &Tokens) -> El {
+    let go = Go::Panel {
+        ask: ask.to_owned(),
+    };
+    page(go, id, reads, None, t)
 }
 
 const PANEL_VIEW: &str = "asks.panel.seed.viewport";
@@ -118,7 +121,7 @@ fn page(
     };
     let can_reveal = held.is_some()
         || document.is_some_and(|d| d.seed.profile_id == reads.facts.profiles.selected);
-    let in_panel = matches!(sheet.go, Go::Panel);
+    let in_panel = matches!(sheet.go, Go::Panel { .. });
     let to_garden = can_reveal.then(|| {
         let id = id.to_owned();
         super::view::plain("Reveal in Garden")

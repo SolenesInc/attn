@@ -30,6 +30,7 @@ use rune_kit::ScrollBar;
 use rune_kit::{CodeFrame, ImageFrame, Markdown, MarkdownStyle};
 
 use crate::State;
+use crate::files::place::From;
 
 pub use annotating::Readings;
 pub(crate) use annotating::Shows;
@@ -156,7 +157,7 @@ pub(crate) fn body(
         ask: None,
         placed: Vec::new(),
         notebook_root,
-        tile: Some(attn_client::TileKey {
+        from: From::Beside(attn_client::TileKey {
             desktop: content.desktop_id.clone(),
             tile: tile.to_owned(),
         }),
@@ -264,7 +265,7 @@ pub(crate) fn still(
                 ask: None,
                 placed: Vec::new(),
                 notebook_root: None,
-                tile: None,
+                from: From::Desktop,
             },
             pictures.of(host),
             annotating::Kept::default(),

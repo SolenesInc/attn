@@ -14,6 +14,7 @@ use rune_kit::Markdown;
 use serde_json::Value;
 
 use crate::State;
+use crate::files::place::From;
 use crate::markdown::{images, links};
 
 const MSG_COPY_INDEX: usize = usize::MAX;
@@ -649,7 +650,7 @@ fn document(ctx: &RowCtx<'_>) -> crate::markdown::Document {
         ask: None,
         placed: Vec::new(),
         notebook_root: ctx.notebook_root.map(str::to_owned),
-        tile: None,
+        from: From::Desktop,
     }
 }
 
