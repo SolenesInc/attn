@@ -1,4 +1,4 @@
-mod awaited;
+pub mod awaited;
 mod commands_agent;
 mod unconverted;
 

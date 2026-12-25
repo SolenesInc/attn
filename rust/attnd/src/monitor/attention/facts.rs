@@ -1,0 +1,558 @@
+//! What a session is judged on: its state, what may wake it, whom its result goes to and what its agents do.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use attn_foundation::who::{Actor, Party};
+use attn_garden::garden::{Execution, Seed, closed};
+use attn_harness::Error;
+use attn_harness::attention::{
+    self, Automation, Background, Delegate, Facts, LAST_MESSAGE_MAX_CHARS, Launch, Pr, Recipient,
+    RunStarter, Task, Tool, Wake, WakeKind, age_of,
+};
+use attn_protocol::go_values::{STATE_PENDING_APPROVAL, STATE_WORKING, STATUS_GROWING};
+use attn_protocol::{
+    MonitorLastAssistantMessage, MonitorLastAssistantResult, Session, SessionID, SessionState,
+};
+use attn_rt::{CancelCtx, golang};
+use attn_session_monitor::{BackgroundTask, TurnStamps, View};
+use futures_util::future::BoxFuture;
+
+use super::ledger::{last_heard_from, turn_owed};
+use crate::crew::awaited::Provenance;
+use crate::daemon::Daemon;
+use crate::garden::awaited::GardenRead;
+
+const PATHFINDER: &str = "pathfinder";
+const ORCHESTRATOR: &str = "orchestrator";
+const PROTOTYPER: &str = "prototyper";
+
+struct Garden {
+    read: GardenRead,
+    by_id: HashMap<String, Seed>,
+}
+
+impl Garden {
+    fn seed(&self, id: &str) -> Option<attention::Seed> {
+        let seed = self.by_id.get(id)?;
+        let (checks_done, checks_total) = self.read.check_tally(id);
+        Some(attention::Seed {
+            id: id.into(),
+            slug: seed.step_slug.clone(),
+            title: seed.title.clone(),
+            status: seed.status.to_string(),
+            checks_done,
+            checks_total,
+        })
+    }
+
+    /// When the wait of a seed ends that its tender closed the session for.
+    fn waits_until(&self, id: &str) -> Option<SystemTime> {
+        let wait = self.read.waits.get(id)?;
+        let seed = self.by_id.get(id)?;
+        let waits = wait.open() && seed.status == STATUS_GROWING && wait.tender == seed.tender;
+        waits.then_some(wait.wait.deadline.0)
+    }
+}
+
+fn some_age(from: Option<SystemTime>, now: SystemTime) -> attention::Age {
+    age_of(from.unwrap_or_else(golang::zero_time), now)
+}
+
+fn background_facts(tasks: &[BackgroundTask], now: SystemTime) -> Vec<Task> {
+    let text = |text: &Option<String>| text.clone().unwrap_or_default();
+    let fact = |known: &BackgroundTask| {
+        let task = &known.task;
+        Task {
+            id: text(&task.id),
+            kind: text(&task.kind),
+            description: text(&task.description),
+            command: text(&task.command),
+            agent_type: text(&task.agent_type),
+            name: text(&task.name),
+            server: text(&task.server),
+            tool: text(&task.tool),
+            wakes_agent: text(&task.wakes),
+            age: some_age(known.started_at, now),
+        }
+    };
+    tasks.iter().map(fact).collect()
+}
+
+fn last_chars(text: &str, count: usize) -> &str {
+    let start = text.char_indices().rev().take(count).last();
+    start.map_or("", |(start, _)| &text[start..])
+}
+
+impl Daemon {
+    /// The facts, and why the last message is missing from them.
+    pub(in crate::monitor) async fn attention_facts(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &Session,
+        known: Option<&View>,
+        now: SystemTime,
+    ) -> (Facts, Option<Error>) {
+        let id = &session.id;
+        let none = View::default();
+        let view = known.unwrap_or(&none);
+        let (state, since, reason) = match known {
+            Some(view) => (&view.state.state, view.state.since, &*view.state.reason),
+            None => (
+                &session.state,
+                golang::parse_rfc3339(&session.state_since),
+                session.state_reason.as_deref().unwrap_or_default(),
+            ),
+        };
+        let owed = turn_owed(view) || known.is_none() && session.turn_opened_at.is_some();
+        let (last_message, unread) = match self.last_message(ctx, id).await {
+            Ok(message) => (message, None),
+            Err(err) => (String::new(), Some(err)),
+        };
+        let signals = self.signals_of(&session.agent, &session.kind);
+        let notified = view.notification_run || view.notification_stop;
+        let focused = self.session_focused_at(id).await;
+        let (turn, heard) = (&view.turn, last_heard_from(view));
+        let open_tool = (state == STATE_PENDING_APPROVAL).then(|| Tool {
+            reason: reason.into(),
+            open_for: some_age(since, now),
+        });
+        let mut facts = Facts {
+            state: state.clone(),
+            in_state_for: some_age(since, now),
+            run_started_by: Some(match notified {
+                true => RunStarter::Notification,
+                false => RunStarter::User,
+            }),
+            since_model_request: heard.map(|heard| age_of(heard, now)),
+            turn_owed: owed,
+            report_unread: turn.opened_at.is_some() && turn.opened_at > focused,
+            user_focused_after_stop: state != STATE_WORKING && focused > since,
+            open_tool,
+            background: match signals.reports_background_tasks && view.background_reported {
+                true => Background::Reported(background_facts(&view.background_tasks, now)),
+                false => Background::Unknown,
+            },
+            launch: Launch::ByUser,
+            result_goes_to: Recipient::User,
+            last_message,
+            ..Facts::default()
+        };
+        if let Some(until) = turn
+            .snoozed_until
+            .filter(|_| self.snoozing(turn.snoozed_until))
+        {
+            facts.wakes.push(Wake {
+                due_in: Some(age_of(self.clock.now(), until)),
+                ..Wake::of(WakeKind::Snooze)
+            });
+        }
+        let seeds = self.attention_garden(&session.profile_id).await;
+        if let Some(dispatch) = self.garden_dispatch(id).await {
+            facts.launch = Launch::ByDelegation;
+            let stake = self.garden_dispatch_crown(id).await.unwrap_or_default();
+            facts.result_goes_to = self.result_recipient(id, &stake, &dispatch).await;
+            facts.stake = seeds.seed(&stake);
+        }
+        let tended = self.attention_tended_seeds(session).await;
+        for id in &tended {
+            if facts.stake.as_ref().is_none_or(|stake| stake.id != *id) {
+                facts.tended.extend(seeds.seed(id));
+            }
+            if let Some(deadline) = seeds.waits_until(id) {
+                facts.wakes.push(Wake {
+                    seed: id.clone(),
+                    due_in: Some(age_of(now, deadline)),
+                    ..Wake::of(WakeKind::Wait)
+                });
+            }
+        }
+        let watched = self.seed_wakes(ctx, session, &tended, &seeds, now).await;
+        facts.wakes.extend(watched);
+        facts.wakes.extend(self.ask_wakes(id, now).await);
+        facts.delegates = self.attention_delegates(ctx, id, &seeds, now).await;
+        facts.watched_prs = self.watched_pull_requests(id).await;
+        facts.automation = self.automation_of(id, now).await;
+        (facts, unread)
+    }
+
+    async fn automation_of(&self, session: &str, now: SystemTime) -> Option<Automation> {
+        let failed = |err: &dyn std::fmt::Display| {
+            self.logf(&format!("attention facts: automation of {session}: {err}"));
+        };
+        let store = &self.store;
+        let record = store
+            .latest_automation_provenance_record_for_session(&session.to_string())
+            .await;
+        let record = record.inspect_err(|err| failed(err)).ok()??;
+        let Provenance {
+            superseded,
+            schedule,
+        } = self
+            .automation_provenance(&record)
+            .inspect_err(|err| failed(err))
+            .ok()?;
+        let name = record.definition_name.clone();
+        if superseded {
+            return Some(Automation {
+                name,
+                replaced: true,
+                ..Automation::default()
+            });
+        }
+        let schedule = schedule.filter(|_| record.singleton_session_id == session)?;
+        let id = record.definition_id;
+        let definition = store.automation_definition(id).await;
+        let definition = definition.inspect_err(|err| {
+            self.logf(&format!(
+                "attention facts: automation {id} of {session}: {err}"
+            ));
+        });
+        let next = self.automation_next_run(&definition.ok()??, &schedule, now)?;
+        Some(Automation {
+            name,
+            next_run_in: Some(age_of(now, next)),
+            replaced: false,
+        })
+    }
+
+    async fn last_message(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+    ) -> Result<String, Error> {
+        let asked = MonitorLastAssistantMessage {
+            cmd: "monitor_last_assistant".into(),
+            session_id: session.into(),
+        };
+        let answer: MonitorLastAssistantResult = self.call(ctx, asked).await?;
+        Ok(last_chars(&answer.text, LAST_MESSAGE_MAX_CHARS).into())
+    }
+
+    async fn session_focused_at(&self, session: &str) -> Option<SystemTime> {
+        let times = self
+            .store
+            .session_focus_times()
+            .await
+            .unwrap_or_else(|err| {
+                self.logf(&format!("attention facts: session focus: {err}"));
+                HashMap::new()
+            });
+        golang::parse_rfc3339(times.get(session)?)
+    }
+
+    pub(super) async fn result_recipient(
+        self: &Arc<Self>,
+        session: &str,
+        stake: &str,
+        dispatch: &Execution,
+    ) -> Recipient {
+        let role = self.session_delegation_role(session).await;
+        let builtin = role.and_then(|role| role.builtin);
+        if matches!(
+            builtin.as_deref(),
+            Some(PATHFINDER | ORCHESTRATOR | PROTOTYPER)
+        ) {
+            return Recipient::User;
+        }
+        let Some(dispatcher) = self.dispatcher_awake(dispatch.dispatcher.as_ref()).await else {
+            return Recipient::Nobody;
+        };
+        if stake.is_empty() {
+            return Recipient::Nobody;
+        }
+        let party = self.party_of_session(&dispatcher).await;
+        match self.store.garden_seed_watching(&party, stake).await {
+            Ok(true) => Recipient::Dispatcher,
+            _ => Recipient::Nobody,
+        }
+    }
+
+    pub(super) async fn attention_tended_seeds(&self, session: &Session) -> Vec<String> {
+        let id = &session.id;
+        let seeds = self.presence_seeds(id, &session.profile_id).await;
+        seeds.unwrap_or_else(|err| {
+            self.logf(&format!("attention facts: tended seeds of {id}: {err}"));
+            Vec::new()
+        })
+    }
+
+    async fn attention_garden(&self, profile: &str) -> Garden {
+        let read = self.read_garden(profile).await.unwrap_or_else(|err| {
+            self.logf(&format!("attention facts: garden of {profile}: {err}"));
+            GardenRead::default()
+        });
+        let by_id = read
+            .seeds
+            .iter()
+            .map(|seed| (seed.id.clone(), seed.clone()))
+            .collect();
+        Garden { read, by_id }
+    }
+
+    async fn watched_seeds(&self, session: &str) -> Vec<String> {
+        let party = self.party_of_session(session).await;
+        let watched = self.store.garden_seeds_watched_by(&party).await;
+        watched.unwrap_or_else(|err| {
+            self.logf(&format!(
+                "attention facts: seeds watched by {session}: {err}"
+            ));
+            Vec::new()
+        })
+    }
+
+    async fn seed_wakes(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &Session,
+        tended: &[String],
+        seeds: &Garden,
+        now: SystemTime,
+    ) -> Vec<Wake> {
+        let mut wakes = Vec::new();
+        for id in self.watched_seeds(&session.id).await {
+            let Some(seed) = seeds.by_id.get(&id) else {
+                continue;
+            };
+            if tended.contains(&id) || closed(&seed.status) {
+                continue;
+            }
+            let mut wake = Wake {
+                seed: id,
+                seed_status: seed.status.to_string(),
+                ..Wake::of(WakeKind::WatchedSeed)
+            };
+            if let Some(tender) = &seed.tender {
+                let (tender, live) = self.party_live_session(ctx, tender).await;
+                wake.tender_live = Some(live);
+                if live {
+                    wake.tender_state = self.session_state_of(&tender).await.0;
+                    let mut visited = HashSet::from([session.id.clone()]);
+                    let active = self.makes_progress(ctx, &tender, seeds, now, &mut visited);
+                    wake.tender_active = Some(active.await);
+                }
+            }
+            wakes.push(wake);
+        }
+        wakes
+    }
+
+    async fn party_live_session(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        party: &Party,
+    ) -> (SessionID, bool) {
+        if let Some(session) = party.as_session() {
+            return (session.into(), self.session_live(ctx, session).await);
+        }
+        let live = self.live_session_of(party).await;
+        (live.clone().unwrap_or_default(), live.is_some())
+    }
+
+    async fn session_state_of(self: &Arc<Self>, session: &str) -> (SessionState, TurnStamps) {
+        if let Some(view) = self.session_runtime_view(session).await {
+            return (view.state.state, view.turn);
+        }
+        let record = self.store.session(session).await;
+        let state = record.map(|record| record.state).unwrap_or_default();
+        (state, TurnStamps::default())
+    }
+
+    async fn tended_in_garden(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+        seeds: &Garden,
+    ) -> Vec<String> {
+        let crown = self.garden_dispatch_crown(session).await;
+        let crown = crown.filter(|stake| seeds.by_id.contains_key(stake));
+        let mut tended: Vec<String> = crown.into_iter().collect();
+        let party = self.party_of_session(session).await;
+        for (id, seed) in &seeds.by_id {
+            let Some(tender) = seed
+                .tender
+                .as_ref()
+                .filter(|_| seed.status == STATUS_GROWING)
+            else {
+                continue;
+            };
+            if tended.contains(id) {
+                continue;
+            }
+            if *tender == party
+                || self.party_live_session(ctx, tender).await == (session.to_string(), true)
+            {
+                tended.push(id.clone());
+            }
+        }
+        tended
+    }
+
+    /// Whether the session, or one that it waits for, still does something by itself.
+    fn makes_progress<'a>(
+        self: &'a Arc<Self>,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        seeds: &'a Garden,
+        now: SystemTime,
+        visited: &'a mut HashSet<SessionID>,
+    ) -> BoxFuture<'a, bool> {
+        Box::pin(async move {
+            if session.is_empty() || !visited.insert(session.into()) {
+                return false;
+            }
+            if self.store.session(session).await.is_none() {
+                return false;
+            }
+            let (state, turn) = self.session_state_of(session).await;
+            if attention::session_active(&state) || self.snoozing(turn.snoozed_until) {
+                return true;
+            }
+            let tended = self.tended_in_garden(ctx, session, seeds).await;
+            if tended.iter().any(|id| seeds.waits_until(id).is_some()) {
+                return true;
+            }
+            let prs = self.watched_pull_requests(session).await;
+            if prs.iter().any(|pr| pr.state == "open") {
+                return true;
+            }
+            let automation = self.automation_of(session, now).await;
+            if automation.is_some_and(|automation| automation.next_run_in.is_some()) {
+                return true;
+            }
+            for (delegate, actor) in self.garden_dispatchers_by_session().await {
+                if self.session_of_actor(&actor).await.as_deref() != Some(session)
+                    || !self.session_live(ctx, &delegate).await
+                {
+                    continue;
+                }
+                if self.reports_to_dispatcher(&delegate).await != Some(true) {
+                    continue;
+                }
+                if self
+                    .makes_progress(ctx, &delegate, seeds, now, visited)
+                    .await
+                {
+                    return true;
+                }
+            }
+            for id in self.watched_seeds(session).await {
+                let Some(seed) = seeds.by_id.get(&id) else {
+                    continue;
+                };
+                if tended.contains(&id) || closed(&seed.status) {
+                    continue;
+                }
+                let Some(tender) = &seed.tender else {
+                    continue;
+                };
+                let (tender, live) = self.party_live_session(ctx, tender).await;
+                if live && self.makes_progress(ctx, &tender, seeds, now, visited).await {
+                    return true;
+                }
+            }
+            false
+        })
+    }
+
+    /// None for a delegate without a stake.
+    async fn reports_to_dispatcher(self: &Arc<Self>, delegate: &str) -> Option<bool> {
+        let stake = self.garden_dispatch_crown(delegate).await?;
+        let dispatch = self.garden_dispatch(delegate).await.unwrap_or_default();
+        let recipient = self.result_recipient(delegate, &stake, &dispatch).await;
+        Some(recipient == Recipient::Dispatcher)
+    }
+
+    async fn ask_wakes(&self, session: &str, now: SystemTime) -> Vec<Wake> {
+        let asks = self.open_unanswered_asks_held_by(session).await;
+        let asks = asks.unwrap_or_else(|err| {
+            self.logf(&format!("attention facts: asks of {session}: {err}"));
+            Vec::new()
+        });
+        let wake = |ask: attn_store::Ask| Wake {
+            waited: golang::parse_rfc3339(&ask.created_at).map(|asked| age_of(asked, now)),
+            subject: ask.subject,
+            ..Wake::of(WakeKind::Ask)
+        };
+        asks.into_iter().map(wake).collect()
+    }
+
+    async fn attention_delegates(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+        seeds: &Garden,
+        now: SystemTime,
+    ) -> Vec<Delegate> {
+        let mut delegates = Vec::new();
+        for (delegate, actor) in self.garden_dispatchers_by_session().await {
+            if self.session_of_actor(&actor).await.as_deref() != Some(session) {
+                continue;
+            }
+            let Some(record) = self.store.session(&delegate).await else {
+                continue;
+            };
+            let (state, owes_user_turn) = match self.session_runtime_view(&delegate).await {
+                Some(view) => (view.state.state.clone(), turn_owed(&view)),
+                None => (record.state, record.turn_opened_at.is_some()),
+            };
+            let live = self.session_live(ctx, &delegate).await;
+            let mut visited = HashSet::from([session.to_string()]);
+            let active = live
+                && self
+                    .makes_progress(ctx, &delegate, seeds, now, &mut visited)
+                    .await;
+            let stake = self
+                .garden_dispatch_crown(&delegate)
+                .await
+                .unwrap_or_default();
+            let reports_here = self
+                .reports_to_dispatcher(&delegate)
+                .await
+                .unwrap_or_default();
+            delegates.push(Delegate {
+                session: delegate,
+                stake,
+                live,
+                state,
+                active,
+                owes_user_turn,
+                reports_here,
+            });
+        }
+        delegates.sort_by(|a, b| a.session.cmp(&b.session));
+        delegates
+    }
+
+    async fn watched_pull_requests(&self, session: &str) -> Vec<Pr> {
+        let addresses = self.inbox_role_addresses(session).await;
+        let known = self
+            .session_pull_requests_to(&session.into(), &addresses)
+            .await;
+        let watched = known
+            .into_iter()
+            .filter(|pr| pr.watching.unwrap_or_default());
+        watched
+            .map(|pr| Pr {
+                url: pr.url,
+                state: pr.state,
+                ci: pr.ci_status.unwrap_or_default(),
+                checked_at: pr.status_fetched_at.unwrap_or_default(),
+            })
+            .collect()
+    }
+
+    /// The dispatcher's session, while it runs or waits with its session closed.
+    pub(super) async fn dispatcher_awake(&self, dispatcher: Option<&Actor>) -> Option<SessionID> {
+        let dispatcher = dispatcher?;
+        if let Some(live) = self.session_of_actor(dispatcher).await {
+            return Some(live);
+        }
+        let party = dispatcher.party()?;
+        let session = party.as_session()?;
+        let stake = self.tended_stake_of(session).await?;
+        let waits = self.seed_wait(&stake).await.ok()?.is_some();
+        waits.then(|| session.into())
+    }
+}

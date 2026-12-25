@@ -1,86 +1,74 @@
-mod backup;
+mod awaited;
 mod bus;
 mod bus_pin_alarm;
 pub mod command_scope;
 mod commands;
-mod daemon_run;
 mod diagnostics;
 mod enrollment;
 pub mod facts;
 mod features;
-mod held_work;
 mod home_role;
 mod job_queue;
 mod legacy_task_import;
-mod login_env;
-#[expect(dead_code, reason = "no command that names a machine is converted")]
-mod machine_names;
 mod machine_path;
 mod migration_failure;
-mod profile_action;
 pub mod projections;
 mod pty_exit;
 mod recovery;
 mod route;
 mod run_command;
-#[expect(
-    dead_code,
-    reason = "the calls that share their work are not converted"
-)]
-mod shared_call;
 mod steps;
 mod unconverted;
-mod warnings;
 pub mod websocket;
 mod ws_bus;
 mod ws_hello;
 
-pub use features::{COMMANDS_INSTEAD, Features, Runs, Unconverted};
-pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
+pub use features::{Features, Runs, Unconverted};
+pub use route::Nothing;
 pub use steps::Step;
 
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, Write};
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use attn_foundation::command::Layer;
 use attn_foundation::logging::Logger;
-use attn_foundation::setting::{self, Setting};
 use attn_foundation::{buildinfo, config};
 use attn_rt::bus::{Bus, Logf, Subscription};
 use attn_rt::docstore::DocStore;
 use attn_rt::files::{self, Fs};
 use attn_rt::snapshots::Snapshots;
 use attn_rt::{Clock, Lifetime, clock, golang, pausepoint, socket};
-use attn_store::{Secrets, Store};
+use attn_store::Store;
 use attn_terminals::ptybackend::{WorkerBackend, WorkerBackendConfig};
 use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::net::UnixListener;
 
-use crate::asks::Asks;
-use crate::desktops_files::DesktopsFiles;
 use crate::monitor::Monitors;
 use crate::pausepoints;
 use crate::repositories::Repositories;
-use crate::sessions::{HostParts, Sessions, spawn_routing_env};
+use crate::sessions::Sessions;
 use crate::terminals::Terminals;
 use attn_machine::daemonctl::StartupSignal;
 use attn_network::enrollment::{Status, ensure_daemon_id};
 
-pub const STOPPING: &str = "the daemon is stopping; retry once it is back";
+pub fn not_converted(what: &str) -> Box<dyn std::error::Error + Send + Sync> {
+    format!("{what} is not converted").into()
+}
+
+const STOPPING: &str = "the daemon is stopping; retry once it is back";
 
 pub struct Daemon {
     pub data_root: PathBuf,
     pub clock: Clock,
     pub life: Lifetime,
     pub store: Store,
-    pub secrets: Secrets,
     pub home_name: String,
     pub bus: Arc<Bus>,
     pub documents: Arc<DocStore>,
@@ -90,7 +78,6 @@ pub struct Daemon {
     enrollment: Mutex<Status>,
     pub jobs: job_queue::JobQueue,
     pin_episodes: Mutex<attn_rt::bus::PinEpisodes>,
-    warnings: Mutex<Vec<attn_protocol::DaemonWarning>>,
     listeners: Mutex<Vec<Subscription>>,
     pub backend: Arc<WorkerBackend>,
     pub client_token: String,
@@ -98,17 +85,13 @@ pub struct Daemon {
     pub ws_port: String,
     pub debug_logging: bool,
     pub hub: websocket::WsHub,
+    pub monitor: crate::monitor::Monitor,
     pub terminals: Terminals,
     pub sessions: Sessions,
-    pub asks: Asks,
     pub monitors: Monitors,
     pub repositories: Repositories,
-    pub desktops_files: DesktopsFiles,
     pub snapshots: Snapshots,
     recovery: Mutex<recovery::Recovery>,
-    pub login_env: Arc<login_env::LoginEnv>,
-    run: OnceLock<daemon_run::Run>,
-    last_backup_at: Mutex<Option<SystemTime>>,
     transports: Lifetime,
     /// Listens from before the app can connect, so that a command sent meanwhile waits instead of failing.
     unserved_socket: Mutex<Option<UnixListener>>,
@@ -296,15 +279,11 @@ pub fn fields_of(message: &impl Serialize) -> Result<Map<String, Value>, String>
 pub fn register(f: &mut Features) {
     ws_hello::register(f);
     run_command::register(f);
-    login_env::register(f);
-    daemon_run::register(f);
-    backup::register(f);
     ws_bus::register(f);
     bus::register(f);
     bus_pin_alarm::register(f);
     projections::register(f);
     recovery::register(f);
-    warnings::register(f);
     job_queue::register(f);
     f.step(Step::FenceHome, |d, _| async move {
         d.fence_home();
@@ -330,25 +309,6 @@ pub fn register(f: &mut Features) {
 }
 
 impl Daemon {
-    /// Runs `tick` each time the interval has passed since the one before it ended, until the daemon stops.
-    pub async fn every<F: Future<Output = ()> + Send>(
-        &self,
-        timer: &str,
-        interval: Duration,
-        tick: impl Fn() -> F + Send,
-    ) {
-        let mut timer = self.clock.new_timer(timer, interval);
-        loop {
-            tokio::select! {
-                biased;
-                () = self.life.done().cancelled() => return,
-                _ = timer.fired() => {}
-            }
-            tick().await;
-            timer.reset(interval);
-        }
-    }
-
     pub async fn start(signal: &mut StartupSignal) -> Result<Arc<Daemon>, StartError> {
         let root = PathBuf::from(config::data_dir());
         let log = files::run(move |fs| open_log(fs, &root)).await?;
@@ -382,7 +342,7 @@ impl Daemon {
         ));
         let logs = log.clone();
         let logf: Logf = Arc::new(move |message| logs.info(&message));
-        let (root, store_logf, run_logf) = (data_root.clone(), logf.clone(), logf.clone());
+        let (root, store_logf) = (data_root.clone(), logf.clone());
         let Opened {
             client_token,
             daemon_instance_id,
@@ -408,7 +368,6 @@ impl Daemon {
             .map_err(|err| format!("terminal host: {err}"))?;
         let life = Lifetime::new();
         let ws_port = files::run(config::ws_port).await;
-        let routing_env = files::run(spawn_routing_env).await;
         let mut features = features::all();
         let d = Arc::new_cyclic(|d| Daemon {
             catalog: features
@@ -419,11 +378,9 @@ impl Daemon {
             enrollment: Mutex::new(enrollment),
             jobs: Default::default(),
             pin_episodes: Default::default(),
-            warnings: Default::default(),
             data_root,
             clock: clock::process(),
             life: life.clone(),
-            secrets: Secrets::new(store.clone(), &daemon_instance_id),
             store,
             home_name,
             bus,
@@ -435,24 +392,11 @@ impl Daemon {
             ws_port,
             debug_logging: log.debug_enabled(),
             hub: websocket::WsHub::default(),
+            monitor: Default::default(),
             terminals: Default::default(),
-            sessions: Sessions::new(HostParts {
-                daemon: d.clone(),
-                life: life.clone(),
-                clock: clock::process(),
-                log: log.clone(),
-                data_dir: config::data_dir(),
-                socket: config::socket_path(),
-                routing_env,
-                registered: Arc::default(),
-            }),
+            sessions: Default::default(),
             monitors: Monitors::new(d.clone(), life.clone(), clock::process(), log.clone()),
-            asks: Asks::default(),
             repositories: Repositories::default(),
-            login_env: login_env::LoginEnv::new(life.clone(), run_logf),
-            run: OnceLock::new(),
-            last_backup_at: Mutex::default(),
-            desktops_files: Default::default(),
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
             transports: Lifetime::new(),
@@ -466,7 +410,7 @@ impl Daemon {
         let home = d.role.context();
         d.run_steps(steps::START, home.as_ref()).await?;
         let (recovering, recovered) = (d.clone(), home.clone());
-        d.go_held("startupRecovery", |_| async move {
+        d.life.go("startupRecovery", async move {
             recovering.startup_recovery(recovered).await
         });
         d.run_steps(steps::AFTER_START, home.as_ref()).await?;
@@ -490,15 +434,6 @@ impl Daemon {
         };
         socket::serve(&self, listener, &self.transports, limits);
         Ok(())
-    }
-
-    pub fn setting(&self, setting: &Setting) -> String {
-        let set = self.store.setting(&setting.key);
-        setting.with_default(&set).to_string()
-    }
-
-    pub fn on(&self, setting: &Setting) -> bool {
-        setting::parse_bool(&self.setting(setting))
     }
 
     pub fn logf(&self, message: &str) {

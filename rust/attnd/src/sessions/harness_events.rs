@@ -85,6 +85,19 @@ impl Daemon {
         }
     }
 
+    pub async fn compacting_reported(
+        self: &Arc<Self>,
+        from: &Reporter,
+        active: bool,
+        trigger: &str,
+    ) {
+        let (session, monitor) = self.reporter(from).await;
+        self.harness_reported(&session).await;
+        if let Some(monitor) = monitor {
+            monitor.record_compaction(active, trigger).await;
+        }
+    }
+
     pub async fn turn_reported(
         self: &Arc<Self>,
         from: &Reporter,
@@ -356,14 +369,7 @@ impl Events for HarnessEvents {
         active: bool,
         trigger: &'a str,
     ) -> BoxFuture<'a, ()> {
-        Box::pin(async move {
-            let d = self.d();
-            let (session, monitor) = d.reporter(from).await;
-            d.harness_reported(&session).await;
-            if let Some(monitor) = monitor {
-                monitor.record_compaction(active, trigger).await;
-            }
-        })
+        Box::pin(async move { self.d().compacting_reported(from, active, trigger).await })
     }
 
     fn prompt<'a>(

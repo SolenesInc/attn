@@ -3,11 +3,16 @@
 use std::sync::Arc;
 
 use attn_harness::Error;
-use attn_harness::harness::{Move, Receipt};
+use attn_harness::harness::{Kind, Lifetime, Move, Receipt};
+use attn_rt::golang::quote;
 use attn_rt::pausepoint;
-use attn_session_monitor::{ConversationObservation, ConversationProposal, ConversationReceipt};
+use attn_session_monitor::{
+    Conversation, ConversationObservation, ConversationProposal, ConversationReceipt, Monitor,
+};
+use serde_json::Map;
 
 use crate::daemon::Daemon;
+use crate::daemon::facts::SESSION_CONVERSATION_CHANGED;
 use crate::pausepoints;
 
 type Proposed = (Option<Arc<ConversationReceipt>>, bool);
@@ -89,5 +94,204 @@ impl Daemon {
         monitor
             .propose_conversation(observation, proposal, terminal, &run)
             .await
+    }
+}
+
+/// How a session takes the conversation that its harness is in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ConversationTransition {
+    Move,
+    /// Fails when another session of the profile is in it.
+    Claim,
+    /// Leaves the transcript's path as it is.
+    ResumeID,
+}
+
+fn still_pending(source: Option<&Arc<Monitor>>, proposed: &Conversation) -> bool {
+    let Some(source) = source else { return true };
+    source.pending_conversation().unwrap_or_default() == *proposed
+}
+
+impl Daemon {
+    /// Takes in what an agent's terminal says it is in: the session goes on in it, or the terminal moves on to the
+    /// session that has it or to a new one.
+    pub async fn accept_monitor_conversation(
+        self: &Arc<Self>,
+        source: Option<&Arc<Monitor>>,
+        proposed: &Conversation,
+    ) -> bool {
+        let (terminal, observed) = (&*proposed.terminal, &proposed.observation);
+        let native = &*observed.native_id;
+        let placed = self.terminals.showing(terminal);
+        let current = placed.unwrap_or_default();
+        if !self.conversation_is_session(&current).await {
+            let session = self.session_in_terminal(terminal).await;
+            let _lifecycle = self.lock_session_lifecycles([&*session]).await;
+            return still_pending(source, proposed)
+                && self.observe_or_queue_conversation(&session, observed).await;
+        }
+        let held = self.store.session_conversation(&current).await.native_id;
+        let mut owner = String::new();
+        if held != native {
+            owner = self.store.conversation_owner(&current, native).await;
+            if !held.is_empty() {
+                pausepoint::at(pausepoints::CONVERSATION_OWNER_RESOLVED).await;
+            }
+        }
+        let _lifecycles = self.lock_session_lifecycles([&*current, &*owner]).await;
+        let ends = self.lock_terminal_ends(&current).await;
+        if !still_pending(source, proposed) {
+            return false;
+        }
+        let session = self.store.session(&current).await;
+        let still_shown = self.terminals.showing(terminal).unwrap_or_default() == current;
+        let Some(session) = session.filter(|_| still_shown) else {
+            return self.dropped_from(terminal, &current, native);
+        };
+        if !self.terminal_live(terminal).await {
+            return self.dropped_from(terminal, &current, native);
+        }
+        if let Err(err) = self.admit_conversation(&session, native).await {
+            self.logf(&format!(
+                "agent conversation refused: terminal={terminal}: {err}"
+            ));
+            return false;
+        }
+        if self.run_replaced(&session.id, &proposed.run) {
+            let run = &proposed.run;
+            self.logf(&format!("agent conversation: dropped {native} from terminal {terminal}, reported by run {run} that a reload replaced"));
+            return false;
+        }
+        let moved = ConversationTransition::Move;
+        let held = self.store.session_conversation(&session.id).await.native_id;
+        if held == native {
+            return self
+                .apply_agent_conversation(&session.id, observed, moved)
+                .await;
+        }
+        let now = self.store.conversation_owner(&session.id, native).await;
+        if now != owner {
+            let (owner, now) = (quote(&owner), quote(&now));
+            self.logf(&format!("agent conversation: dropped {native} from terminal {terminal}; its owner changed from {owner} to {now} meanwhile"));
+            return false;
+        }
+        let goes_on = match owner.is_empty() {
+            true => held.is_empty(),
+            false => {
+                self.session_live(&owner).await
+                    && !self.conversation_shows_in_many_terminals(&session.id).await
+            }
+        };
+        if goes_on {
+            return self
+                .apply_agent_conversation(&session.id, observed, moved)
+                .await;
+        }
+        let succeeded = match owner.is_empty() {
+            true => self.opened(&ends, terminal, &session, observed).await,
+            false => {
+                self.shows(&ends, terminal, &session, &owner, observed)
+                    .await
+            }
+        };
+        if let Err(err) = &succeeded {
+            self.logf(&format!("agent conversation: terminal {terminal} could not move on from session {} for {native}; it keeps it: {err}", session.id));
+        }
+        succeeded.is_ok()
+    }
+
+    fn dropped_from(&self, terminal: &str, session: &str, native: &str) -> bool {
+        self.logf(&format!("agent conversation: dropped {native} from terminal {terminal}, which no longer runs session {session}"));
+        false
+    }
+
+    /// Whether each conversation of the terminal's harness is a session of its own.
+    async fn conversation_is_session(&self, id: &str) -> bool {
+        if id.is_empty() {
+            return false;
+        }
+        let Some(session) = self.store.session(id).await else {
+            return true;
+        };
+        let kind = Kind::read(&session.kind).unwrap_or(Kind::Terminal);
+        self.lifetime(id).await == Lifetime::InServer
+            || self
+                .facts_or_none(&session.agent, kind)
+                .conversation_is_session
+    }
+
+    /// The caller holds the session's lease. Go looks for the session under the monitor's lock. Here it is looked for
+    /// again after the queueing, so that a launch that stores the session in between leaves nothing queued.
+    async fn observe_or_queue_conversation(
+        self: &Arc<Self>,
+        session: &str,
+        observed: &ConversationObservation,
+    ) -> bool {
+        let Some(monitor) = self.session_monitor(session) else {
+            return false;
+        };
+        let mut observed = observed.clone();
+        if self.store.session(session).await.is_none() {
+            monitor.queue_conversation_while(|| true, observed);
+            if self.store.session(session).await.is_none() {
+                return true;
+            }
+            match monitor.take_queued_conversation() {
+                Some(queued) => observed = queued,
+                None => return true,
+            }
+        }
+        self.apply_agent_conversation(session, &observed, ConversationTransition::Move)
+            .await
+    }
+
+    pub async fn apply_agent_conversation(
+        self: &Arc<Self>,
+        session: &str,
+        observed: &ConversationObservation,
+        transition: ConversationTransition,
+    ) -> bool {
+        let (native, path) = (&*observed.native_id, &*observed.transcript_path);
+        let store = &self.store;
+        let changed = match transition {
+            ConversationTransition::Move => {
+                store
+                    .transition_session_conversation(session, native, path)
+                    .await
+            }
+            ConversationTransition::Claim => {
+                store
+                    .claim_session_conversation(session, native, path)
+                    .await
+            }
+            ConversationTransition::ResumeID => {
+                store.transition_session_resume_id(session, native).await
+            }
+        };
+        match changed {
+            Ok(true) => {}
+            Ok(false) => return true,
+            Err(err) if err.is(attn_store::Kind::ConversationClaimed) => {
+                self.logf(&format!(
+                    "agent conversation: {native} is bound to another session, session={session}"
+                ));
+                return false;
+            }
+            Err(err) => {
+                self.logf(&format!(
+                    "agent conversation: transition failed session={session} native={native}: {err}"
+                ));
+                return false;
+            }
+        }
+        self.reset_session_activity(session);
+        let mut payload = Map::new();
+        if !path.is_empty() {
+            payload.insert("transcript_path".into(), path.into());
+        }
+        self.publish_fact_with(SESSION_CONVERSATION_CHANGED, session, &payload)
+            .await;
+        self.mirror_label(session).await;
+        true
     }
 }

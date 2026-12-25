@@ -315,7 +315,7 @@ impl Daemon {
                 self.logf(&format!(
                     "recovery stopped terminal {terminal}: no open session shows it"
                 ));
-                self.remove_retrying(&terminal, "").await;
+                drop(self.remove_pty_session(&terminal).await);
             }
         }
     }
@@ -390,7 +390,7 @@ impl Daemon {
                 ..SessionClose::default()
             };
             return match self.begin_session_close(session, closed, None).await {
-                Ok(teardown) => self.finish_session_close(teardown).await,
+                Ok(teardown) => drop(self.finish_session_close(teardown).await),
                 Err(err) => self.logf(&format!("finishing the close of session {session}: {err}")),
             };
         }
@@ -419,7 +419,7 @@ impl Daemon {
             .filter(|terminal| !terminal.is_empty())
             .collect();
         match self
-            .terminate_session_runtime_checked(session, &terminals)
+            .terminate_session_runtime_checked(session, &terminals, libc::SIGTERM)
             .await
         {
             Ok(()) if complete => {

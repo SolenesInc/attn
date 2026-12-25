@@ -1,0 +1,112 @@
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use attn_foundation::setting;
+use attn_harness::harness::Kind;
+use attn_harness::headless;
+use attn_protocol::SessionID;
+use attn_session_monitor::{AutoSettleSettings, Policy};
+use attn_store::session_label_is_placeholder;
+
+use super::title::auto_titles_enabled;
+use crate::daemon::Daemon;
+
+/// What the policies of all sessions are made from, read once for as many as are asked.
+pub(crate) struct PolicySources {
+    chiefs: HashMap<String, SessionID>,
+    crew_bound: HashSet<SessionID>,
+    bots: HashSet<SessionID>,
+    routines: HashSet<SessionID>,
+    auto_settle: AutoSettleSettings,
+    headless: bool,
+    titles: bool,
+    quiet: bool,
+    replays: bool,
+}
+
+pub(crate) fn is_policy_setting(key: &str) -> bool {
+    [
+        &setting::AUTO_SETTLE_ENABLED,
+        &setting::AUTO_SETTLE_ARM_SECONDS,
+        &setting::AUTO_SETTLE_COUNTDOWN_SECONDS,
+        &setting::HEADLESS_TASKS_ENABLED,
+        &setting::QUEUE_QUIET_NOTIFICATIONS,
+        &setting::QUEUE_MODE_ENABLED,
+        &setting::STATE_REPLAY_ENABLED,
+    ]
+    .iter()
+    .any(|setting| setting.key == key)
+}
+
+impl Daemon {
+    pub(crate) async fn monitor_policy_sources(&self) -> PolicySources {
+        let bots = self.store.all_bots().await.unwrap_or_default();
+        let routines = self.store.routine_chats().await.unwrap_or_default();
+        PolicySources {
+            chiefs: self.profile_chiefs().await,
+            crew_bound: self.crew_bound_sessions().await,
+            bots: bots.into_iter().map(|bot| bot.bot.session_id).collect(),
+            routines: routines.into_iter().map(|chat| chat.session).collect(),
+            auto_settle: self.auto_settle_settings(),
+            headless: headless::enabled(),
+            titles: auto_titles_enabled(),
+            quiet: self.quiet_notifications(),
+            replays: self.on(&setting::STATE_REPLAY_ENABLED),
+        }
+    }
+
+    pub(crate) async fn monitor_policy_from(
+        &self,
+        sources: &PolicySources,
+        session: &str,
+    ) -> Policy {
+        let bot = sources.bots.contains(session);
+        let policy = Policy {
+            auto_settle: sources.auto_settle.clone(),
+            headless: sources.headless,
+            quiet_notifications: sources.quiet && !bot,
+            replays_states: sources.replays,
+            crew_bound: sources.crew_bound.contains(session),
+            bot,
+            routine: sources.routines.contains(session),
+            ..Policy::default()
+        };
+        let Some(row) = self.store.session(session).await else {
+            return Policy {
+                signals: self.signals_of("", Kind::Terminal.as_str()),
+                ..policy
+            };
+        };
+        self.monitor.index.note_kind(session, &row.kind);
+        let chief = sources.chiefs.get(&row.profile_id);
+        let titles_allowed = sources.titles
+            && !policy.crew_bound
+            && self
+                .store
+                .session_labels(session)
+                .await
+                .user_label
+                .is_empty()
+            && session_label_is_placeholder(&row.label, &row.directory, session);
+        Policy {
+            signals: self.signals_of(&row.agent, &row.kind),
+            chief_of_staff: !row.profile_id.is_empty()
+                && chief.is_some_and(|chief| chief == session),
+            titles_allowed,
+            ..policy
+        }
+    }
+
+    pub(crate) async fn push_monitor_policies(self: Arc<Self>) {
+        let index = &self.monitor.index;
+        let _policy = index.policy.lock().await;
+        let monitors = index.each();
+        if monitors.is_empty() {
+            return;
+        }
+        let sources = self.monitor_policy_sources().await;
+        for (session, monitor) in monitors {
+            monitor.set_policy(self.monitor_policy_from(&sources, &session).await);
+        }
+    }
+}

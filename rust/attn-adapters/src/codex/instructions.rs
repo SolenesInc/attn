@@ -172,7 +172,7 @@ async fn run_model(
     effort: &str,
     input: String,
 ) -> Result<Option<ModelAnswer>, Refused> {
-    let task = Task::SessionInstructions.as_str();
+    let task = Task::SessionInstructions;
     let call = host.headless(task, CODEX_ID, target).await;
     let call = call.map_err(|_| Refused::ModelUnavailable)?;
     let request = OneShotRequest {

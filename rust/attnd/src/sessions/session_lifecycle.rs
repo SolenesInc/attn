@@ -636,7 +636,7 @@ impl Daemon {
     }
 
     /// None when the session was one that had not started: then it is gone.
-    pub async fn acquire_session_close_lock(&self, id: &str) -> Option<SessionLease> {
+    pub async fn acquire_session_close_lock(self: &Arc<Self>, id: &str) -> Option<SessionLease> {
         let lifecycles = self.sessions.lifecycles();
         let _waiting = lifecycles.wait_to_close(id);
         loop {
@@ -646,7 +646,7 @@ impl Daemon {
                 continue;
             }
             if self.is_session_launching(id).await && self.has_stored_launch(id).await {
-                self.drop_launch_session(id).await;
+                Box::pin(self.drop_launch_session(id)).await;
                 return None;
             }
             return Some(lease);

@@ -1,0 +1,449 @@
+//! The line that says what a session is at, written by a small model while somebody is there to read it.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use attn_foundation::{modeltiers, setting};
+use attn_harness::harness::{Bound, OneShotRequest};
+use attn_harness::headless;
+use attn_machine::jobs::{EnqueueOptions, Failure, Job};
+use attn_protocol::{Session, SessionID, TranscriptActivityMessage, TranscriptActivityResult};
+use attn_rt::{CancelCtx, golang};
+use attn_store::SessionActivity;
+use attn_transcript::activity::{self, Window};
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+
+use super::activity_settings::{ActivityConfig, ActivityIntervals};
+use super::presence::PresenceTier;
+use crate::daemon::Daemon;
+
+pub(crate) const KIND: &str = "session_activity";
+pub(crate) const TIMEOUT: Duration = Duration::from_mins(1);
+pub(crate) const CONCURRENCY: usize = 3;
+pub(crate) const SCAN_KIND: &str = "session_activity_scan";
+pub(crate) const SCAN_INTERVAL: Duration = Duration::from_secs(30);
+pub(crate) const SCAN_TIMEOUT: Duration = Duration::from_secs(30);
+
+const SESSION_ACTIVITY_CHANGED: &str = "session.activity.changed";
+const BUDGET_USD: &str = "0.50";
+const MAX_TURNS: i64 = 2;
+const START_CURSOR: &str = "start";
+
+const RESEEDS: [&str; 4] = [
+    "invalid_cursor",
+    "cursor_mismatch",
+    "cursor_past_end",
+    "delta_too_large",
+];
+
+/// When each session was last looked at and paid for, and what went wrong, since the daemon started.
+#[derive(Default)]
+pub(crate) struct ActivityRuns(Mutex<HashMap<SessionID, Run>>);
+
+#[derive(Clone, Default)]
+pub(crate) struct Run {
+    observed_at: Option<SystemTime>,
+    spent_at: Option<SystemTime>,
+    pub error: String,
+}
+
+impl ActivityRuns {
+    pub fn of(&self, session: &str) -> Run {
+        self.0.lock().get(session).cloned().unwrap_or_default()
+    }
+
+    fn note(&self, session: &str, change: impl FnOnce(&mut Run)) {
+        change(self.0.lock().entry(session.into()).or_default());
+    }
+
+    pub fn forget(&self, session: &str) {
+        self.0.lock().remove(session);
+    }
+
+    fn keep_only(&self, live: &HashSet<SessionID>) {
+        self.0.lock().retain(|session, _| live.contains(session));
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Payload {
+    #[serde(
+        skip_serializing_if = "String::is_empty",
+        deserialize_with = "golang::zero_if_null"
+    )]
+    resume_id: String,
+}
+
+type Handled = Result<String, Failure>;
+
+const NOTHING: fn() -> Handled = || Ok(String::new());
+
+impl Daemon {
+    pub(crate) async fn scan_session_activity(self: Arc<Self>, _: CancelCtx, _: Job) -> Handled {
+        if !self.on(&setting::ACTIVITY_ENABLED) {
+            return NOTHING();
+        }
+        let Some(interval) = self.activity_interval(self.presence_tier()) else {
+            return NOTHING();
+        };
+        let now = self.clock.wall();
+        let (mut live, mut due) = (HashSet::new(), Vec::new());
+        for session in self.store.sessions("").await {
+            let id = &session.id;
+            live.insert(id.clone());
+            if self.session_unreachable(id).await || !self.generates_activity(&session) {
+                continue;
+            }
+            let stored = self.store.session_activity(id).await;
+            let run = self.monitor.activity.of(id);
+            let spent = stored.at.max(run.spent_at);
+            let since = spent.map(|at| now.duration_since(at).unwrap_or_default());
+            if since.is_some_and(|since| since < interval) {
+                continue;
+            }
+            if self
+                .transcript_moved_since(id, stored.at.max(run.observed_at))
+                .await
+            {
+                due.push(session.id);
+            }
+        }
+        self.monitor.activity.keep_only(&live);
+        if due.is_empty() {
+            return NOTHING();
+        }
+        if let Err(err) = self.activity_configured().await {
+            self.logf(&format!(
+                "session_activity: enabled but not runnable: {err}"
+            ));
+            return NOTHING();
+        }
+        for session in due {
+            self.enqueue_session_activity(&session).await;
+        }
+        NOTHING()
+    }
+
+    async fn transcript_moved_since(
+        self: &Arc<Self>,
+        session: &str,
+        since: Option<SystemTime>,
+    ) -> bool {
+        let Some(since) = since else { return true };
+        let ctx = CancelCtx::background();
+        let read = self
+            .transcript_activity(&ctx, session, "modified", "")
+            .await;
+        let read = read.ok().filter(|read| read.available);
+        let modified = read.and_then(|read| golang::parse_rfc3339(&read.modified_at?));
+        modified.is_some_and(|modified| modified > since)
+    }
+
+    pub(crate) async fn enqueue_session_activity(self: &Arc<Self>, session: &str) {
+        let id = session.trim();
+        if id.is_empty()
+            || !self.on(&setting::ACTIVITY_ENABLED)
+            || self.presence_tier() == PresenceTier::Away
+        {
+            return;
+        }
+        let session = self.store.session(id).await;
+        if !session.is_some_and(|session| self.generates_activity(&session)) {
+            return;
+        }
+        let resume_id = self.store.resume_session_id(id).await.trim().to_string();
+        let ctx = CancelCtx::background();
+        let read = self.transcript_activity(&ctx, id, "modified", "").await;
+        if !read.is_ok_and(|read| read.available) {
+            return;
+        }
+        let Some(runner) = self.jobs.runner().filter(|runner| !runner.disabled()) else {
+            return;
+        };
+        let options = EnqueueOptions {
+            unique_key: id.into(),
+            payload: golang::json(&Payload { resume_id }).unwrap_or_default(),
+            ..EnqueueOptions::default()
+        };
+        if let Err(err) = runner.enqueue(KIND, options).await {
+            self.logf(&format!("session_activity: enqueue {id}: {err}"));
+        }
+    }
+
+    fn generates_activity(&self, session: &Session) -> bool {
+        let parent = session.parent_session_id.as_deref().unwrap_or_default();
+        let kind = &*session.kind;
+        parent.trim().is_empty() && self.adapter_facts(&session.agent, kind).activity
+    }
+
+    pub(crate) async fn write_session_activity(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        job: Job,
+    ) -> Handled {
+        if !self.on(&setting::ACTIVITY_ENABLED) || self.presence_tier() == PresenceTier::Away {
+            return NOTHING();
+        }
+        let id = job.unique_key.trim();
+        if id.is_empty() {
+            return Err("session_activity requires a session id".to_string().into());
+        }
+        let Some(session) = self.store.session(id).await else {
+            return NOTHING();
+        };
+        let payload: Payload = job.decode_payload()?;
+        let resume_id = payload.resume_id.trim();
+        let observed = Some(self.clock.wall());
+        let runs = &self.monitor.activity;
+        runs.note(id, |run| run.observed_at = observed);
+
+        let stored = self.store.session_activity(id).await;
+        if stored.cursor.is_empty() {
+            return self.reseed_session_activity(&ctx, id, resume_id).await;
+        }
+        let cursor = Some(&*stored.cursor).filter(|cursor| *cursor != START_CURSOR);
+        let read = self
+            .transcript_activity(&ctx, id, "events", cursor.unwrap_or_default())
+            .await;
+        let failed = |err: &dyn std::fmt::Display| -> Failure {
+            format!("session_activity: read {id}: {err}").into()
+        };
+        let read = read.map_err(|err| failed(&err))?;
+        if !read.available {
+            return NOTHING();
+        }
+        if read
+            .error_kind
+            .as_deref()
+            .is_some_and(|kind| RESEEDS.contains(&kind))
+        {
+            return self.reseed_session_activity(&ctx, id, resume_id).await;
+        }
+        if let Some(err) = &read.error {
+            return Err(failed(err));
+        }
+        let window: Window = serde_json::from_str(read.window.as_deref().unwrap_or_default())
+            .map_err(|err| failed(&err))?;
+        let advance = || self.advance_activity_cursor(id, resume_id, &stored, &window.next_cursor);
+        if window.is_empty() {
+            return advance().await;
+        }
+        let config = self.activity_configured().await?;
+        let task = headless::Task::SessionActivity;
+        let call = match self.headless(task, &config.agent, id).await {
+            Ok(call) => call,
+            Err(err) if err.is::<headless::Refused>() => return advance().await,
+            Err(err) => return Err(err.to_string().into()),
+        };
+        let fallback = self.tier_of(&config.agent, modeltiers::LIGHT).model;
+        let (profile, agent) = (&session.profile_id, &config.agent);
+        let model = self
+            .resolve_tier_model(
+                &ctx,
+                profile,
+                agent,
+                modeltiers::LIGHT,
+                &config.model,
+                &fallback,
+            )
+            .await;
+        let prompt = activity::render(&activity::Input {
+            state: session.state.clone(),
+            state_reason: session.state_reason.clone().unwrap_or_default(),
+            window: window.render(),
+            previous: stored.line.clone(),
+        });
+        let dir = super::headless::scratch_cwd().await;
+        let dir = dir.map_err(|err| format!("session_activity: resolve scratch cwd: {err}"))?;
+        let spent = Some(self.clock.wall());
+        runs.note(id, |run| run.spent_at = spent);
+        let request = OneShotRequest {
+            model: model.clone(),
+            effort: config.effort.clone(),
+            input: prompt.user,
+            system: prompt.system,
+            dir,
+            bound: Bound {
+                max_turns: MAX_TURNS,
+                max_cost_usd: BUDGET_USD.into(),
+            },
+            ..OneShotRequest::default()
+        };
+        let result = match call.run(&ctx, request).await {
+            Ok(result) => result,
+            Err(failure) => {
+                runs.note(id, |run| run.error = failure.to_string());
+                let said = &failure.result;
+                let cause = format!(
+                    "session_activity: run agent: {failure} ({})",
+                    said.diagnostics
+                );
+                return Err(Failure::from(cause).with_diagnostic(&said.failure_output));
+            }
+        };
+        let Some(line) = activity::sanitize(&result.text) else {
+            let said = &result.diagnostics;
+            self.logf(&format!(
+                "session_activity: session={id} produced no usable line ({said})"
+            ));
+            runs.note(id, |run| {
+                run.error = "the agent answered with nothing usable".into()
+            });
+            return advance().await;
+        };
+        runs.note(id, |run| run.error.clear());
+        let note = window.report.to_string();
+        if !note.is_empty() {
+            self.logf(&format!(
+                "session_activity: session={id} window truncated: {note}"
+            ));
+        }
+        if !self.on(&setting::ACTIVITY_ENABLED) {
+            return NOTHING();
+        }
+        let (at, next) = (Some(self.clock.wall()), &window.next_cursor);
+        let store = &self.store;
+        if store
+            .update_session_activity_for_conversation(id, resume_id, &line, at, next)
+            .await
+        {
+            self.publish_fact(SESSION_ACTIVITY_CHANGED, id).await;
+            let line = golang::quote(&line);
+            self.logf(&format!(
+                "session_activity: session={id} agent={agent} model={model} line={line}"
+            ));
+        }
+        NOTHING()
+    }
+
+    async fn reseed_session_activity(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+        resume_id: &str,
+    ) -> Handled {
+        let read = self.transcript_activity(ctx, session, "head", "").await;
+        let read =
+            read.map_err(|err| format!("session_activity: seed cursor for {session}: {err}"))?;
+        if read.available {
+            let (store, head) = (&self.store, read.head.unwrap_or_default());
+            store
+                .set_session_activity_cursor_for_conversation(session, resume_id, &head)
+                .await;
+        }
+        NOTHING()
+    }
+
+    async fn transcript_activity(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+        kind: &str,
+        cursor: &str,
+    ) -> Result<TranscriptActivityResult, attn_harness::Error> {
+        let asked = TranscriptActivityMessage {
+            cmd: "transcript_activity".into(),
+            session_id: session.into(),
+            kind: kind.into(),
+            cursor: Some(cursor.into()),
+        };
+        self.call(ctx, asked).await
+    }
+
+    async fn advance_activity_cursor(
+        &self,
+        session: &str,
+        resume_id: &str,
+        stored: &SessionActivity,
+        next: &str,
+    ) -> Handled {
+        if !next.is_empty() && next != stored.cursor {
+            let store = &self.store;
+            store
+                .set_session_activity_cursor_for_conversation(session, resume_id, next)
+                .await;
+        }
+        NOTHING()
+    }
+
+    pub(crate) async fn clear_all_session_activity(self: &Arc<Self>) {
+        let mut facts = Vec::new();
+        for session in self.store.sessions("").await {
+            let stored = self.store.session_activity(&session.id).await;
+            if stored.line.is_empty() && stored.cursor.is_empty() {
+                continue;
+            }
+            self.store
+                .update_session_activity(&session.id, "", None, "")
+                .await;
+            if !stored.line.is_empty() {
+                facts.push(attn_rt::bus::Event::new(
+                    SESSION_ACTIVITY_CHANGED,
+                    &session.id,
+                ));
+            }
+        }
+        self.publish_facts(facts).await;
+    }
+
+    pub(super) async fn activity_configured(&self) -> Result<ActivityConfig, String> {
+        self.parse_activity_config(&self.setting(&setting::ACTIVITY_CONFIG))
+            .await
+    }
+
+    async fn parse_activity_config(&self, raw: &str) -> Result<ActivityConfig, String> {
+        let mut config = ActivityConfig::read(raw)?;
+        let answering = self.model_call_harnesses().await;
+        let choose = answering.join(" or ");
+        let agent = &config.agent;
+        if agent.is_empty() {
+            return Err(format!(
+                "session activity has no agent selected: choose {choose}"
+            ));
+        }
+        if !self.knows_harness(agent) {
+            return Err(format!("session activity agent is not installed: {agent}"));
+        }
+        if !answering.contains(agent) {
+            return Err(format!(
+                "session activity agent {agent} does not answer model calls: choose {choose}"
+            ));
+        }
+        if config.effort.is_empty() {
+            config.effort = self.tier_of(agent, modeltiers::LIGHT).effort;
+        }
+        Ok(config)
+    }
+
+    pub(crate) async fn validate_activity_config(
+        self: &Arc<Self>,
+        raw: &str,
+    ) -> Result<(), String> {
+        if raw.trim().is_empty() {
+            return Ok(());
+        }
+        let ActivityConfig { agent, model, .. } = self.parse_activity_config(raw).await?;
+        let executable = self.machine_agent_executable(&agent).await;
+        executable.map_err(|err| {
+            format!("session activity executable for {agent} was not found: {err}")
+        })?;
+        let refused = self
+            .one_shot_model_refused(self.life.ctx(), "", &agent, &model)
+            .await;
+        refused.map_err(|err| format!("session activity model {err}"))
+    }
+
+    fn activity_interval(&self, tier: PresenceTier) -> Option<Duration> {
+        let intervals = ActivityIntervals::read(&self.setting(&setting::ACTIVITY_INTERVALS));
+        let intervals = intervals.unwrap_or_else(|err| {
+            self.logf(&format!(
+                "activity: intervals setting is invalid ({err}); using defaults"
+            ));
+            ActivityIntervals::default()
+        });
+        intervals.at(tier)
+    }
+}

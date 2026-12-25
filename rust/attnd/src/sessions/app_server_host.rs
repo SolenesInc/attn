@@ -21,6 +21,8 @@ use attn_harness::harness::{
     SessionLaunchInfo, ShellRun, ShellTile, SnapshotChanged, SocketCommand, StoredConversation,
     TerminalID, TerminalInfo, TerminalSpec, TerminalView, Turn, caller_env_keys, environ,
 };
+use attn_harness::harness::{OneShotFailure, OneShotRequest, OneShotResult};
+use attn_harness::headless::Task;
 use attn_harness::sessionstate::{Claim, Source};
 use attn_harness::{Error, RawJson};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions};
@@ -44,6 +46,7 @@ use super::adapter_terminals::AdapterTerminal;
 use super::harness_events::HarnessEvents;
 use crate::daemon::Daemon;
 use crate::daemon::facts::{NOTIFICATION_CREATED, NOTIFICATION_READ};
+use crate::monitor::HeadlessCall;
 
 /// What the adapters registered while they were built. The daemon serves each under a name of its own.
 #[derive(Default)]
@@ -337,11 +340,14 @@ impl Host for AdapterHost {
 
     fn headless<'a>(
         &'a self,
-        task: &'a str,
+        task: Task,
         id: &'a str,
         session: &'a str,
     ) -> BoxFuture<'a, Result<Arc<dyn OneShot>, Error>> {
-        Box::pin(async move { self.d().headless(task, id, session).await })
+        Box::pin(async move {
+            let call = self.d().headless(task, id, session).await?;
+            Ok(Arc::new(CountedOneShot(call)) as Arc<dyn OneShot>)
+        })
     }
 
     fn register_cron(
@@ -988,4 +994,17 @@ pub fn in_caller_profile(message: serde_json::Value, profile: &str) -> RawJson {
         message[field] = profile.into();
     }
     RawJson::new(message.to_string())
+}
+
+/// A harness's one-shot call that attn counts as its own.
+struct CountedOneShot(HeadlessCall);
+
+impl OneShot for CountedOneShot {
+    fn run<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        req: OneShotRequest,
+    ) -> BoxFuture<'a, Result<OneShotResult, OneShotFailure>> {
+        Box::pin(self.0.run(ctx, req))
+    }
 }

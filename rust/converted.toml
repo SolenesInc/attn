@@ -1,10 +1,4 @@
-# The Go that rust/ is converted from. Every listed file is converted as it stands at this one commit.
-# `go run ./scripts/rust-catchup` shows what main has changed in it since. The catch-up moves the commit
-# forward after porting that. Whoever converts a package adds it here in the landing that converts it.
-commit = "b611a850564bbfa4e8a20c15b83d827280a046c3"
 
-# Converted whole.
-packages = [
   "docs/guide",
   "internal/acp",
   "internal/activity",
@@ -36,7 +30,24 @@ packages = [
   "internal/courier",
   "internal/crashpoint",
   "internal/crew",
+  "internal/daemon/activity_config.go",
+  "internal/daemon/attention_actions.go",
+  "internal/daemon/attention_decider.go",
+  "internal/daemon/attention_facts.go",
+  "internal/daemon/attention_finished.go",
+  "internal/daemon/attention_log.go",
+  "internal/daemon/cancel_countdown.go",
+  "internal/daemon/client_presence.go",
+  "internal/daemon/headless.go",
   "internal/daemon/internal/checkout",
+  "internal/daemon/model_call_spare.go",
+  "internal/daemon/monitor_apply.go",
+  "internal/daemon/monitor_catchup.go",
+  "internal/daemon/monitor_conversation.go",
+  "internal/daemon/monitor_home_calls.go",
+  "internal/daemon/monitor_reactions.go",
+  "internal/daemon/monitors.go",
+  "internal/daemon/session_title.go",
   "internal/daemonctl",
   "internal/delegationprefs",
   "internal/desktopentry",
@@ -124,6 +135,12 @@ packages = [
   "internal/transcript",
   "internal/unixsock",
   "internal/who",
+# Converted whole.
+# The Go that rust/ is converted from. Every listed file is converted as it stands at this one commit.
+# `go run ./scripts/rust-catchup` shows what main has changed in it since. The catch-up moves the commit
+# forward after porting that. Whoever converts a package adds it here in the landing that converts it.
+commit = "b611a850564bbfa4e8a20c15b83d827280a046c3"
+packages = [
 ]
 
 # Converted in part. The unconverted.rs of each feature in rust/attnd/src, or the crate's own list in its lib.rs or LEFT_OUT.md, names what is left out.
@@ -146,8 +163,6 @@ files = [
   "internal/bridge/server.go",
   "internal/bridge/transport.go",
   "internal/bridge/transport_linked.go",
-  "internal/daemon/attachments.go",
-  "internal/daemon/backup.go",
   "internal/daemon/branch.go",
   "internal/daemon/bus.go",
   "internal/daemon/bus_pin_alarm.go",
@@ -161,28 +176,19 @@ files = [
   "internal/daemon/commands_agent.go",
   "internal/daemon/commands_pr.go",
   "internal/daemon/daemon.go",
-  "internal/daemon/daemon_run.go",
   "internal/daemon/desktop_tile_content.go",
-  "internal/daemon/desktop_tiles.go",
   "internal/daemon/documents.go",
-  "internal/daemon/drafts.go",
-  "internal/daemon/empty_desktops.go",
   "internal/daemon/enrollment.go",
   "internal/daemon/exit_screen.go",
   "internal/daemon/git_domain_helpers.go",
   "internal/daemon/git_executor.go",
   "internal/daemon/git_operation.go",
   "internal/daemon/github_polling.go",
-  "internal/daemon/held_work.go",
-  "internal/daemon/home_desktop.go",
   "internal/daemon/home_lifecycle.go",
   "internal/daemon/job_queue.go",
   "internal/daemon/launch.go",
   "internal/daemon/launch_worktree.go",
-  "internal/daemon/legacy_task_import.go",
   "internal/daemon/lifetime.go",
-  "internal/daemon/login_env.go",
-  "internal/daemon/machine_names.go",
   "internal/daemon/machine_path.go",
   "internal/daemon/machine_pick.go",
   "internal/daemon/migration_failure.go",
@@ -193,7 +199,6 @@ files = [
   "internal/daemon/profiles.go",
   "internal/daemon/pty_settings.go",
   "internal/daemon/pty_size_owner.go",
-  "internal/daemon/quick_captures.go",
   "internal/daemon/reload.go",
   "internal/daemon/repository_machine.go",
   "internal/daemon/repository_places.go",
@@ -205,14 +210,12 @@ files = [
   "internal/daemon/session_pull_request_refresh.go",
   "internal/daemon/session_pull_requests.go",
   "internal/daemon/session_resolve.go",
-  "internal/daemon/shared_call.go",
   "internal/daemon/spawn_pipeline.go",
   "internal/daemon/spawn_routing.go",
   "internal/daemon/terminal_end.go",
   "internal/daemon/terminal_machine.go",
   "internal/daemon/terminal_stream.go",
   "internal/daemon/terminals.go",
-  "internal/daemon/tile_kinds.go",
   "internal/daemon/websocket.go",
   "internal/daemon/worktree.go",
   "internal/daemon/worktree_machine.go",

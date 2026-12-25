@@ -21,9 +21,9 @@ use attn_session_monitor::{
 use futures_util::future::{BoxFuture, ready};
 use parking_lot::Mutex;
 
+use super::SHELL;
 use crate::daemon::Daemon;
 
-const SHELL: &str = "shell";
 const NO_HARNESS: &str = "a shell runs no harness";
 
 pub struct Monitors {
@@ -111,7 +111,7 @@ impl Monitors {
 
 impl Daemon {
     /// None for a session that is closed, and for one whose agent the Go daemon started.
-    pub async fn session_monitor(&self, session: &str, terminal: &str) -> Option<Arc<Monitor>> {
+    pub async fn shell_monitor(&self, session: &str, terminal: &str) -> Option<Arc<Monitor>> {
         let monitors = &self.monitors;
         let _starting = monitors.starting.lock().await;
         if let Some(monitor) = monitors.of(session) {
@@ -305,7 +305,7 @@ impl Host for MonitorHost {
     }
 }
 
-struct NoHarness;
+pub struct NoHarness;
 
 impl Adapter for NoHarness {
     fn facts(&self) -> AdapterFacts {

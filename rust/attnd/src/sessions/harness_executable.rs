@@ -1,5 +1,6 @@
 //! Where the program of a harness is on this machine.
 
+use std::fmt;
 use std::io::ErrorKind;
 
 use attn_foundation::launchenv::{look_path, lookup, merge_environment};
@@ -16,6 +17,12 @@ use crate::daemon::Daemon;
 pub struct NoExecutable {
     pub name: String,
     pub reason: String,
+}
+
+impl fmt::Display for NoExecutable {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        to.write_str(&self.reason)
+    }
 }
 
 pub fn executable_setting(id: &str, kind: Kind) -> Setting {

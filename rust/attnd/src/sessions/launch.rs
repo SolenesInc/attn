@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use super::launch_request::{LaunchPolicy, LaunchRequest};
 use attn_foundation::config;
 use attn_garden::layouttree::{DIRECTION_HORIZONTAL, DIRECTION_VERTICAL};
 use attn_garden::profiles::{PANE_KIND_AGENT, PANE_STATUS_READY};
@@ -57,47 +58,6 @@ fn run_env(fs: &Fs, lifecycle: &str) -> Vec<String> {
     let mut env = spawn_routing_env(fs);
     env.push(format!("ATTN_RUNTIME_LIFECYCLE={lifecycle}"));
     env
-}
-
-/// What Go keeps of a start in the launch's row, to start it again from.
-#[derive(Serialize, Deserialize)]
-struct LaunchRequest {
-    spawn: SpawnSessionMessage,
-    policy: LaunchPolicy,
-    #[serde(default, skip_serializing)]
-    worktree: Option<MadeWorktree>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct LaunchPolicy {
-    #[serde(default)]
-    user_started: bool,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct MadeWorktree {
-    path: String,
-    shared: bool,
-}
-
-pub fn wire_launch(stored: SessionLaunch) -> attn_protocol::SessionLaunch {
-    let mut launch = attn_protocol::SessionLaunch {
-        steps: stored.steps,
-        ..Default::default()
-    };
-    if let Ok(LaunchRequest {
-        spawn, worktree, ..
-    }) = serde_json::from_str(&stored.request)
-    {
-        let here = spawn.host.as_deref().unwrap_or_default().is_empty();
-        let made = worktree.filter(|made| here && !made.path.is_empty() && !made.shared);
-        launch.cwd = Some(spawn.cwd);
-        launch.worktree = spawn.worktree;
-        launch.repository = spawn.repository;
-        launch.made_worktree = made.map(|made| made.path);
-    }
-    launch
 }
 
 struct Placed {
@@ -227,8 +187,11 @@ impl Daemon {
                     profile_id,
                     ..m.clone()
                 },
-                policy: LaunchPolicy { user_started: true },
-                worktree: None,
+                policy: LaunchPolicy {
+                    user_started: true,
+                    ..LaunchPolicy::default()
+                },
+                ..LaunchRequest::default()
             },
             place,
             cols,
@@ -487,9 +450,14 @@ impl Daemon {
     }
 
     /// A shell that runs while no session holds it would run for ever.
-    async fn stop_uncommitted_terminal(&self, id: &str, terminal: &str, why: String) -> String {
+    async fn stop_uncommitted_terminal(
+        self: &Arc<Self>,
+        id: &str,
+        terminal: &str,
+        why: String,
+    ) -> String {
         let stopped = self
-            .terminate_session_runtime_checked(id, &[terminal.to_string()])
+            .terminate_session_runtime_checked(id, &[terminal.to_string()], libc::SIGTERM)
             .await;
         self.terminals.unexpect(terminal);
         match stopped {

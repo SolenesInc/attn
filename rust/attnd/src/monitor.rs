@@ -1,10 +1,100 @@
+//! The session monitor's place in the daemon: what each session does, who is asked about it, and what that costs.
+
+#![allow(dead_code)]
+
+pub(crate) mod activity;
+mod activity_settings;
+mod attention;
 pub mod awaited;
+mod brout;
+mod calls;
+mod catch_up;
+mod conversation;
+mod headless;
+mod home;
+mod host;
+mod index;
+mod leaves;
+pub(crate) mod model_calls;
+mod policy;
+pub(crate) mod presence;
+mod reactions;
+mod saver;
 mod session_monitor;
+mod starts;
+pub(crate) mod title;
+mod trace;
 mod unconverted;
 
-pub use session_monitor::Monitors;
+pub use session_monitor::{Monitors, NoHarness};
 
-use crate::daemon::{Features, Step};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::time::SystemTime;
+
+use attn_rt::{gojson, golang};
+use attn_session_monitor::View;
+use parking_lot::Mutex;
+use serde::Serializer;
+
+use crate::daemon::{Daemon, Features, Step};
+
+const SHELL: &str = "shell";
+
+#[derive(Default)]
+pub struct Monitor {
+    index: Arc<index::Index>,
+    terminals_dirty: AtomicBool,
+    attention: attention::Ledger,
+    activity: activity::ActivityRuns,
+    running: model_calls::Running,
+    spare: model_calls::SpareSlot,
+    departed_present_until: Mutex<Option<SystemTime>>,
+}
+
+fn parse_time(text: &str) -> Result<Option<SystemTime>, String> {
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let parsed = golang::parse_rfc3339(text);
+    parsed
+        .map(Some)
+        .ok_or_else(|| format!("{} is no time", golang::quote(text)))
+}
+
+fn write_usd<S: Serializer>(usd: &Option<f64>, to: S) -> Result<S::Ok, S::Error> {
+    gojson::write_float(&usd.unwrap_or_default(), to)
+}
+
+impl Monitor {
+    fn copied(&self, session: &str) -> bool {
+        self.index.copied(session)
+    }
+
+    async fn of(&self, session: &str) -> Option<Arc<attn_session_monitor::Monitor>> {
+        self.index.monitor(session)
+    }
+}
+
+impl Daemon {
+    pub(crate) async fn session_runtime_view(self: &Arc<Self>, session: &str) -> Option<View> {
+        match self.committed_session_view(session) {
+            Some(view) => Some(view),
+            None => self.stored_monitor_view(session).await,
+        }
+    }
+
+    pub(crate) async fn runtime_view(self: &Arc<Self>, session: &str) -> View {
+        self.session_runtime_view(session).await.unwrap_or_default()
+    }
+
+    pub(crate) async fn classifier_harness(&self, agent: &str) -> String {
+        match self.answers_one_shot(agent) {
+            true => agent.into(),
+            false => "claude".into(),
+        }
+    }
+}
 
 pub fn register(f: &mut Features) {
     f.step(Step::ResolveDueMonitors, |d, _| async move {

@@ -1,44 +1,35 @@
-use std::sync::Arc;
+use std::collections::HashSet;
 
+use attn_protocol::SessionID;
 use attn_rt::CancelCtx;
-use attn_terminals::ptybackend::Kind;
 
 use crate::daemon::Daemon;
 
+/// Which terminals live and what they show.
 impl Daemon {
-    /// Whether the session has a running terminal that is not among the closing ones. The caller holds `lock_end` of the
-    /// session. Go also counts the terminals that run on an outpost; this daemon has no outpost.
-    pub fn others_run(&self, session: &str, closing: &[String]) -> bool {
-        let live = self.backend.terminal_ids();
-        let mut shown = self.terminals.of(session).into_iter();
-        shown.any(|id| live.contains(&id) && !closing.contains(&id))
-    }
-
-    /// Ends the terminal, unless it is the last one of the session that runs, which the answer then says.
-    pub async fn close_terminal(self: &Arc<Self>, session: &str, terminal: &str) -> bool {
-        let _lifecycle = self.sessions.lifecycles().lock(session).await;
-        let _ends = self.terminals.lock_end(session.into()).await;
-        if !self.others_run(session, &[terminal.to_string()]) {
-            return true;
-        }
-        let ctx = CancelCtx::background();
-        match self.backend.kill(&ctx, terminal, libc::SIGTERM).await {
-            Err(err) if !err.is(Kind::SessionNotFound) => {
-                self.logf(&format!("stopping terminal {terminal}: {err}"));
-            }
-            _ => {}
-        }
-        self.drop_terminal(terminal).await;
+    pub async fn session_live(&self, _: &CancelCtx, _: &str) -> bool {
         false
     }
 
-    pub async fn drop_terminal(self: &Arc<Self>, terminal: &str) {
-        self.terminals.forget_title(terminal);
-        self.remove_retrying(terminal, "").await;
-        match self.store.remove_terminal_tile(terminal).await {
-            Ok(Some(desktop)) => self.publish_arrangement_changed(&desktop.profile_id).await,
-            Ok(None) => {}
-            Err(err) => self.logf(&format!("removing the tile of terminal {terminal}: {err}")),
+    pub async fn primary_terminal(&self, session: &str) -> String {
+        let mut terminals = self.terminals.of(session);
+        if terminals.len() > 1 {
+            let live = self.backend.terminal_ids();
+            terminals.sort_by_key(|terminal| !live.contains(terminal));
         }
+        terminals.into_iter().next().unwrap_or_default()
+    }
+
+    pub async fn live_sessions(&self) -> HashSet<SessionID> {
+        let live = self.backend.terminal_ids().into_iter();
+        live.filter_map(|terminal| self.terminals.showing(&terminal))
+            .collect()
+    }
+
+    pub async fn report_terminal_title(&self, _: &str) {}
+
+    pub async fn session_in_terminal(&self, terminal: &str) -> SessionID {
+        let shown = self.terminals.showing(terminal.trim());
+        shown.unwrap_or_default()
     }
 }

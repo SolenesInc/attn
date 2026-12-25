@@ -80,7 +80,7 @@ impl Hooks for TerminalHooks {
 impl Daemon {
     pub async fn handle_pty_state(&self, terminal: &str, observation: &Observation) {
         if let Some(session) = self.terminals.showing(terminal)
-            && let Some(monitor) = self.session_monitor(&session, terminal).await
+            && let Some(monitor) = self.shell_monitor(&session, terminal).await
         {
             monitor.record_pty(observation).await;
         }
@@ -288,7 +288,7 @@ impl Daemon {
             ..SessionClose::default()
         };
         match self.begin_session_close(session_id, closed, None).await {
-            Ok(teardown) => self.finish_session_close(teardown).await,
+            Ok(teardown) => self.terminate_session_async(teardown).await,
             Err(err) => self.logf(&format!(
                 "closing normally exited session {session_id}: {err}"
             )),

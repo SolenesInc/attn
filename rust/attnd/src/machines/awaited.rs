@@ -1,6 +1,7 @@
+use std::sync::Arc;
+
+use attn_harness::Error;
 use attn_links::bridge::Conn;
-use attn_machine::machinevitals::{Sampler, Vitals};
-use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
 use attn_rt::socket;
 
@@ -26,25 +27,56 @@ impl Daemon {
     pub async fn forward(&self, _: &str, _: &[u8], _: &mut socket::Conn) -> Result<(), PartError> {
         self.home_conn().await.map(|_| ())
     }
+}
 
-    pub async fn machine_vitals(
-        &self,
-        ctx: &CancelCtx,
-        folders: &[String],
-    ) -> Result<Vitals, String> {
-        let sampler = Sampler::new(self.clock.clone());
-        sampler.read(ctx, folders, true).await
+pub struct BridgeSession;
+
+impl BridgeSession {
+    pub fn active(&self) -> bool {
+        false
     }
 
-    /// The name of an outpost. None is paired yet.
-    pub async fn outpost_name(&self, host: &str) -> String {
-        host.into()
+    pub fn recovered(&self) -> bool {
+        false
     }
 }
 
+/// Which machine a call came from.
+pub struct Origin {
+    pub host: String,
+    pub name: String,
+}
+
+/// What other machines run and answer. None is connected yet.
 impl Daemon {
-    /// Whether the session is a copy of the home's while no bridge to the home is up. No session is copied yet.
-    pub fn away_from_home(&self, _session: &str) -> bool {
+    pub async fn session_unreachable(&self, _: &str) -> bool {
         false
+    }
+
+    pub async fn outpost_session_for(&self, host: &str) -> Result<Arc<BridgeSession>, Error> {
+        Err(format!("machine {host} is not connected").into())
+    }
+
+    pub fn outpost_unreachable(&self, _: &Error) -> bool {
+        false
+    }
+
+    pub fn bridge_answered(&self, _: &Error) -> bool {
+        true
+    }
+
+    pub async fn copied_session(&self, session: &str) -> bool {
+        let host = self.store.session_host(session).await;
+        host.is_some_and(|(_, copied)| copied)
+            || !self
+                .store
+                .session_runtime_records(session)
+                .await
+                .home_id
+                .is_empty()
+    }
+
+    pub async fn machine_id_of(&self, host: &str) -> String {
+        host.into()
     }
 }

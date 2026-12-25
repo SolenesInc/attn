@@ -276,7 +276,7 @@ impl Daemon {
         }
     }
 
-    pub async fn terminal_event(&self, terminal: &str, event: &TerminalEvent) {
+    pub async fn terminal_event(&self, terminal: &str, event: TerminalEvent) {
         for (_, _, adapter) in self.harnesses().adapters() {
             adapter.terminal(terminal, event.clone()).await;
         }

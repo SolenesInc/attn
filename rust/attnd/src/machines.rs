@@ -1,4 +1,4 @@
-mod awaited;
+pub mod awaited;
 mod unconverted;
 
 use crate::daemon::Features;

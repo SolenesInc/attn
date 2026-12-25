@@ -1,15 +1,15 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use attn_foundation::command::{HandlerError, Refusal};
-use attn_foundation::setting;
-use attn_foundation::who::Address;
-use attn_garden::garden::Seed;
+use attn_foundation::who::Actor;
+use attn_garden::garden::{Execution, Seed};
 use attn_garden::profiles::Profile;
-use attn_rt::docstore::Collection;
+use attn_harness::Error;
+use attn_protocol::SessionID;
 use attn_rt::golang::quote;
-use attn_rt::golang::text::{equal_fold, to_lower};
-use attn_store::{SeedWait, StoreError};
+use attn_rt::golang::text::equal_fold;
+use attn_store::SeedWait;
 use serde_json::{Value, json};
 
 use crate::daemon::Daemon;
@@ -44,14 +44,9 @@ impl Daemon {
     /// The live profile with this name or id.
     pub async fn requested_profile(&self, asked: &str) -> Result<Profile, HandlerError> {
         let live = self.store.list_profiles(false).await?;
-        let asked = asked.trim();
-        let found = match (asked, &live[..]) {
-            ("", [only]) => Some(only),
-            ("", _) => None,
-            _ => live
-                .iter()
-                .find(|profile| profile.id == asked || equal_fold(&profile.name, asked)),
-        };
+        let found = live
+            .iter()
+            .find(|profile| profile.id == asked || equal_fold(&profile.name, asked));
         if let Some(profile) = found {
             return Ok(profile.clone());
         }
@@ -63,43 +58,6 @@ impl Daemon {
         Err(invalid_input(format!(
             "choose --profile <name|id>; available profiles: {choices}"
         )))
-    }
-
-    /// The profile of the calling session, else the one that the client selected, else the one that is asked for.
-    pub async fn resolve_garden_profile(
-        &self,
-        session: &str,
-        requested: &str,
-        selected: &str,
-    ) -> Result<Profile, HandlerError> {
-        let session = session.trim();
-        if session.is_empty() {
-            return match selected {
-                "" => self.requested_profile(requested).await,
-                selected => Ok(self.store.live_profile(selected).await?),
-            };
-        }
-        let own = self.store.session_profile_id(session).await;
-        let own = own.map_err(|err| {
-            err.context(format!("resolve the profile of calling session {session}"))
-        })?;
-        let caller = self.store.live_profile(&own).await?;
-        if !requested.trim().is_empty() {
-            self.require_own_profile(&caller.id, requested).await?;
-        }
-        Ok(caller)
-    }
-
-    /// The wait of a seed that has not ended. No garden is here, so no seed waits.
-    pub async fn open_wait_of(&self, _: &Seed) -> Result<Option<SeedWait>, HandlerError> {
-        Ok(None)
-    }
-
-    /// Whether a closed tender comes back for an answer.
-    pub async fn tender_resume_on(&self, profile: &str) -> bool {
-        let key = &setting::GARDEN_TENDER_RESUME.key;
-        let value = self.store.profile_setting(profile, key).await;
-        to_lower(value.trim()) != "off"
     }
 
     /// Refuses a named profile that is not the session's own.
@@ -118,82 +76,49 @@ impl Daemon {
         )))
     }
 
-    /// Who dispatched each delegate that still runs. No garden is declared, so no dispatch is known.
-    pub async fn live_delegate_dispatchers(&self) -> HashMap<String, String> {
-        HashMap::new()
-    }
-
-    /// Refuses a seed of another profile. No garden is declared, so there is no seed to refuse for its profile.
-    pub async fn require_seed_in_profile(
-        &self,
-        seed: &str,
-        _profile: &str,
-        _archive: bool,
-    ) -> Result<(), StoreError> {
-        let read = self.read_seed(seed).await;
-        read.map(|_| ())
-            .map_err(|err| StoreError::new(err.to_string()))
-    }
-
     /// Harvests the seeds whose conditions came true.
     pub async fn settle_harvest_conditions(&self) {}
+}
 
-    /// Err(None) when no garden is declared.
-    pub async fn seeds_collection(&self) -> Result<Collection, Option<String>> {
-        Err(None)
-    }
+#[derive(Default)]
+pub struct GardenRead {
+    pub seeds: Vec<Seed>,
+    pub waits: HashMap<String, SeedWait>,
+}
 
-    pub async fn read_seed(&self, seed: &str) -> Result<Seed, HandlerError> {
-        Err(format!("no seed {seed} is planted here").into())
-    }
-
-    /// The seeds of all profiles, as the garden remembers them. What reads them decides on removals, so it must not hear
-    /// that there are none.
-    pub async fn remembered_garden_seeds(&self) -> Result<Vec<Seed>, String> {
-        Err("no garden is declared".into())
-    }
-
-    pub async fn dispatches_collection(&self) -> Result<Collection, String> {
-        Err("no garden is declared".into())
-    }
-
-    /// Records where the sessions in the folder worked, before it goes.
-    pub async fn capture_garden_executions_in_directory(&self, _target: &str, _path: &str) {}
-
-    /// Whether an open seed can continue from the branch.
-    pub async fn garden_keeps_branch(&self, _target: &str, _repo: &str, _branch: &str) -> bool {
-        true
-    }
-
-    pub async fn append_attn_seed_note(&self, _seed: &str, _note: &str) -> Result<(), String> {
-        Err("no garden is declared".into())
-    }
-
-    pub async fn publish_wait_view_changed(&self, of: &Address) {
-        if let Some(seed) = of.as_tender_of() {
-            self.publish_fact("seed.wait_view.changed", seed).await;
-        }
+impl GardenRead {
+    pub fn check_tally(&self, _: &str) -> (usize, usize) {
+        (0, 0)
     }
 }
 
+/// Seeds and who works on them. None is planted here yet.
 impl Daemon {
-    /// The names of a profile's beds, as an agent reads them when it starts. None is read yet.
-    pub async fn bed_names(&self, _profile: &str) -> Vec<String> {
-        Vec::new()
+    pub async fn garden_dispatch(&self, _: &str) -> Option<Execution> {
+        None
     }
 
-    /// The profile that a command about the garden is for.
-    pub async fn resolve_garden_profile(
-        &self,
-        caller: &str,
-        requested: &str,
-    ) -> Result<Profile, HandlerError> {
-        match requested.trim() {
-            "" => {
-                self.requested_profile(&self.session_profile_owner(caller).await)
-                    .await
-            }
-            requested => self.requested_profile(requested).await,
-        }
+    pub async fn garden_dispatch_crown(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    pub async fn garden_dispatchers_by_session(&self) -> BTreeMap<SessionID, Actor> {
+        BTreeMap::new()
+    }
+
+    pub async fn read_garden(&self, _: &str) -> Result<GardenRead, Error> {
+        Ok(GardenRead::default())
+    }
+
+    pub async fn presence_seeds(&self, _: &str, _: &str) -> Result<Vec<String>, Error> {
+        Ok(Vec::new())
+    }
+
+    pub async fn seed_wait(&self, _: &Seed) -> Result<Option<SeedWait>, Error> {
+        Ok(None)
+    }
+
+    pub async fn session_of_actor(&self, _: &Actor) -> Option<SessionID> {
+        None
     }
 }
