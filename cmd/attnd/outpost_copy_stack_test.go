@@ -285,6 +285,29 @@ func TestARemoteShellExitReachesItsHomeAfterTheOutpostStopsListening(t *testing.
 	}
 }
 
+func TestARemoteShellReloadedAfterItsExitShowsAsRunningAgain(t *testing.T) {
+	t.Parallel()
+	remote, home := testworld.NewStack(t), testworld.NewStack(t)
+	pair := testworld.PrepareOutpostPair(t, home, remote)
+	pair.Start()
+	app := pair.App
+
+	id := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
+	mark := len(app.Log())
+	app.TypeLine(id, "exit 7")
+	testworld.AwaitSessionSince(app, mark, id, func(s protocol.Session) bool { return s.TerminalExit != nil && s.TerminalExit.Code == 7 })
+
+	reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(id), Cols: 100, Rows: 30}, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == id })
+	if !reloaded.Success {
+		t.Fatalf("reload: %s", protocol.Deref(reloaded.Error))
+	}
+	app.TypeLine(id, "echo again-$((1+1)); cat")
+	app.AwaitScreen(id, "again-2")
+	testworld.AwaitSessionSince(home.App(), 0, id, func(s protocol.Session) bool {
+		return s.TerminalExit == nil && s.State == protocol.SessionStateWorking
+	})
+}
+
 func TestARemoteShellThatOutlivesItsCloseEndsOnlyOnItsOutpost(t *testing.T) {
 	t.Parallel()
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)

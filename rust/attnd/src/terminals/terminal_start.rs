@@ -165,6 +165,7 @@ impl Daemon {
     ) -> Result<(), Error> {
         options.cwd = dir.path().into();
         options.login_shell_env = self.launch_env(ctx).await?;
+        let started_at = self.clock.wall();
         let bound_before = !terminal.is_empty() && self.terminals.showing(terminal).is_some();
         let copied = match start.copy.filter(|copy| !copy.is_empty()) {
             Some(copy) => {
@@ -204,6 +205,9 @@ impl Daemon {
                 ));
             }
             self.kick_monitor_terminals();
+        }
+        if launched.is_ok() && copied {
+            self.clear_exit_screen_before(&session.id, started_at).await;
         }
         launched
     }
