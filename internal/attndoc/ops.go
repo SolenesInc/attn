@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"unicode/utf8"
 )
@@ -34,33 +35,35 @@ var (
 )
 
 type Op struct {
-	Op             OpKind          `json:"op"`
-	BlockID        string          `json:"block_id,omitempty"`
-	ParentID       string          `json:"parent_id,omitempty"`
-	Index          int             `json:"index,omitempty"`
-	FromParentID   string          `json:"from_parent_id,omitempty"`
-	FromIndex      *int            `json:"from_index,omitempty"`
-	Block          *Block          `json:"block,omitempty"`
-	Key            string          `json:"key,omitempty"`
-	Value          json.RawMessage `json:"value,omitempty"`
-	At             int             `json:"at,omitempty"`
-	Del            int             `json:"del,omitempty"`
-	Ins            string          `json:"ins,omitempty"`
-	Start          int             `json:"start,omitempty"`
-	End            int             `json:"end,omitempty"`
-	Mark           *Mark           `json:"mark,omitempty"`
-	Mode           string          `json:"mode,omitempty"`
-	NewID          string          `json:"new_id,omitempty"`
-	NewType        string          `json:"new_type,omitempty"`
-	TargetID       string          `json:"target_id,omitempty"`
-	SourceID       string          `json:"source_id,omitempty"`
-	TargetType     string          `json:"target_type,omitempty"`
-	TargetLen      int             `json:"target_len,omitempty"`
-	TargetMarkTags []string        `json:"target_mark_tags,omitempty"`
-	TargetKidsLen  int             `json:"target_kids_len,omitempty"`
-	Source         *Block          `json:"source,omitempty"`
-	DeletedIDs     []string        `json:"deleted_ids,omitempty"`
-	OldText        *string         `json:"old_text,omitempty"`
+	Op             OpKind            `json:"op"`
+	BlockID        string            `json:"block_id,omitempty"`
+	ParentID       string            `json:"parent_id,omitempty"`
+	Index          int               `json:"index,omitempty"`
+	FromParentID   string            `json:"from_parent_id,omitempty"`
+	FromIndex      *int              `json:"from_index,omitempty"`
+	Block          *Block            `json:"block,omitempty"`
+	Key            string            `json:"key,omitempty"`
+	Value          json.RawMessage   `json:"value,omitempty"`
+	At             int               `json:"at,omitempty"`
+	Del            int               `json:"del,omitempty"`
+	Ins            string            `json:"ins,omitempty"`
+	Start          int               `json:"start,omitempty"`
+	End            int               `json:"end,omitempty"`
+	Mark           *Mark             `json:"mark,omitempty"`
+	Mode           string            `json:"mode,omitempty"`
+	NewID          string            `json:"new_id,omitempty"`
+	NewType        string            `json:"new_type,omitempty"`
+	TargetID       string            `json:"target_id,omitempty"`
+	SourceID       string            `json:"source_id,omitempty"`
+	TargetType     string            `json:"target_type,omitempty"`
+	TargetLen      int               `json:"target_len,omitempty"`
+	TargetMarkTags []string          `json:"target_mark_tags,omitempty"`
+	TargetKidsLen  int               `json:"target_kids_len,omitempty"`
+	Source         *Block            `json:"source,omitempty"`
+	DeletedIDs     []string          `json:"deleted_ids,omitempty"`
+	OldText        *string           `json:"old_text,omitempty"`
+	OldTexts       map[string]string `json:"old_texts,omitempty"`
+	SplitOff       []string          `json:"-"`
 }
 
 func ApplyOps(doc Doc, ops []Op) (Doc, []Op, error) {
@@ -260,6 +263,7 @@ func applyOpInPlace(doc *Doc, op Op) (Doc, Op, error) {
 			}
 		}
 		oldText := RunsPlainText(blkPtr.C)
+		oldTexts := rewrittenKidTexts(blkPtr.Kids, cp.Kids)
 		replacement := CloneBlock(cp)
 		*blkPtr = cp
 		rec := op
@@ -267,6 +271,7 @@ func applyOpInPlace(doc *Doc, op Op) (Doc, Op, error) {
 		rec.Block = &replacement
 		rec.DeletedIDs = removedDescendants
 		rec.OldText = &oldText
+		rec.OldTexts = oldTexts
 		return *doc, rec, nil
 
 	case OpSplice:
@@ -469,11 +474,17 @@ func transformOpPair(a, b Op, aFirst bool) ([]Op, []Op) {
 		evacuate := Op{Op: OpMove, BlockID: b.BlockID, ParentID: evacParent, Index: evacIdx}
 		return []Op{evacuate, a}, nil
 	}
+	if a.Op == OpJoin && removesOneSideOfJoin(b, a) {
+		return nil, removalAfterJoin(b, a)
+	}
+	if b.Op == OpJoin && removesOneSideOfJoin(a, b) {
+		return removalAfterJoin(a, b), nil
+	}
 	if b.Op == OpDelete && opTargetsAnyBlock(a, b.BlockID, b.DeletedIDs) {
-		return nil, []Op{b}
+		return nil, []Op{deleteAfterDropping(b, a)}
 	}
 	if a.Op == OpDelete && opTargetsAnyBlock(b, a.BlockID, a.DeletedIDs) {
-		return []Op{a}, nil
+		return []Op{deleteAfterDropping(a, b)}, nil
 	}
 
 	if a.Op == OpReplace && b.Op == OpReplace && a.BlockID == b.BlockID {
@@ -494,6 +505,16 @@ func transformOpPair(a, b Op, aFirst bool) ([]Op, []Op) {
 	if a.Op == OpReplace && b.BlockID == a.BlockID && isInlineBlockOp(b.Op) {
 		bAfter, aAfter := transformInlineVsReplace(b, a, !aFirst)
 		return aAfter, bAfter
+	}
+	if b.Op == OpReplace {
+		if aAfter, bAfter, inside := transformOpInsideReplace(a, b, aFirst); inside {
+			return aAfter, []Op{bAfter}
+		}
+	}
+	if a.Op == OpReplace {
+		if bAfter, aAfter, inside := transformOpInsideReplace(b, a, !aFirst); inside {
+			return []Op{aAfter}, bAfter
+		}
 	}
 
 	if a.Op == OpSplice && b.Op == OpSplice {
@@ -655,8 +676,135 @@ func dropInlineAgainstReplace(inlineOp, repl Op) ([]Op, []Op) {
 	return nil, []Op{repl}
 }
 
+func rewrittenKidTexts(before, after []Block) map[string]string {
+	old := blockTexts(before)
+	var out map[string]string
+	for id, text := range blockTexts(after) {
+		if was, kept := old[id]; kept && was != text {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[id] = was
+		}
+	}
+	return out
+}
+
+func blockTexts(blocks []Block) map[string]string {
+	texts := map[string]string{}
+	var walk func([]Block)
+	walk = func(list []Block) {
+		for _, b := range list {
+			texts[b.ID] = RunsPlainText(b.C)
+			walk(b.Kids)
+		}
+	}
+	walk(blocks)
+	return texts
+}
+
+func oldKidText(repl Op, kid Block) string {
+	if old, rewritten := repl.OldTexts[kid.ID]; rewritten {
+		return old
+	}
+	return RunsPlainText(kid.C)
+}
+
+func withOldKidText(repl Op, id, old string) Op {
+	repl.OldTexts = maps.Clone(repl.OldTexts)
+	if repl.OldTexts == nil {
+		repl.OldTexts = map[string]string{}
+	}
+	repl.OldTexts[id] = old
+	return repl
+}
+
+func transformOpInsideReplace(c, repl Op, cFirst bool) ([]Op, Op, bool) {
+	if repl.Block == nil {
+		return nil, repl, false
+	}
+	keeps := func(id string) bool { return id != "" && findBlockPtr(repl.Block.Kids, id) != nil }
+	holds := func(parentID string) bool { return parentID == repl.BlockID || keeps(parentID) }
+	switch c.Op {
+	case OpSplice, OpFormat, OpSplit:
+		if !keeps(c.BlockID) {
+			return nil, repl, false
+		}
+		cAfter, replAfter := transformInlineInsideReplace(c, repl, cFirst)
+		return cAfter, replAfter, true
+	case OpSetAttr, OpDelete, OpReplace:
+		if !keeps(c.BlockID) {
+			return nil, repl, false
+		}
+	case OpInsert:
+		if !holds(c.ParentID) {
+			return nil, repl, false
+		}
+	case OpMove:
+		if !keeps(c.BlockID) || !holds(c.ParentID) {
+			return nil, repl, false
+		}
+	case OpJoin:
+		if !keeps(c.TargetID) || c.Source == nil || c.SourceID == repl.BlockID {
+			return nil, repl, false
+		}
+	}
+	root := CloneBlock(*repl.Block)
+	root.ID = repl.BlockID
+	blocks := []Block{root}
+	if c.Op == OpJoin && !keeps(c.SourceID) {
+		blocks = append(blocks, *c.Source)
+	}
+	after, committed, err := ApplyOps(Doc{V: SchemaVersion, Blocks: blocks}, []Op{c})
+	if err != nil {
+		return nil, repl, false
+	}
+	next := repl
+	next.Block = &after.Blocks[0]
+	switch c.Op {
+	case OpJoin:
+		if !keeps(c.SourceID) {
+			committed[0].ParentID, committed[0].Index = c.ParentID, c.Index
+		}
+		target, source := findBlockPtr(blocks, c.TargetID), findBlockPtr(blocks, c.SourceID)
+		next = withOldKidText(next, c.TargetID, oldKidText(repl, *target)+oldKidText(repl, *source))
+	case OpReplace:
+		for id, text := range blockTexts([]Block{*committed[0].Block}) {
+			next = withOldKidText(next, id, text)
+		}
+	}
+	return committed, next, true
+}
+
+func transformInlineInsideReplace(c, repl Op, cFirst bool) ([]Op, Op) {
+	root := CloneBlock(*repl.Block)
+	next := repl
+	next.Block = &root
+	parentID, _, siblings, index, _ := findBlockSlot(&root.Kids, repl.BlockID, root.T, c.BlockID)
+	kid := (*siblings)[index]
+	old := oldKidText(repl, kid)
+	cAfter, kidAfter := transformInlineVsReplace(c, Op{
+		Op:         OpReplace,
+		BlockID:    kid.ID,
+		ParentID:   parentID,
+		Block:      &kid,
+		DeletedIDs: repl.DeletedIDs,
+		OldText:    &old,
+	}, cFirst)
+	for _, r := range kidAfter {
+		if r.BlockID == kid.ID {
+			(*siblings)[index] = *r.Block
+			next.DeletedIDs = r.DeletedIDs
+		} else {
+			*siblings = slices.Insert(*siblings, index+1, *r.Block)
+		}
+		next = withOldKidText(next, r.BlockID, *r.OldText)
+	}
+	return cAfter, next
+}
+
 func transformInlineVsReplace(inlineOp, repl Op, inlineFirst bool) ([]Op, []Op) {
-	if repl.OldText == nil || repl.Block == nil || !supportsInlineTextBlockType(repl.Block.T) {
+	if repl.OldText == nil || repl.Block == nil {
 		return dropInlineAgainstReplace(inlineOp, repl)
 	}
 	oldText := *repl.OldText
@@ -682,6 +830,13 @@ func transformInlineVsReplace(inlineOp, repl Op, inlineFirst bool) ([]Op, []Op) 
 	newText := RunsPlainText(repl.Block.C)
 	diffOps := diffReplaceTextSplices(repl.BlockID, oldText, newText)
 	rebasedInline, _ := transformOpSeq([]Op{inlineOp}, diffOps, inlineFirst)
+	if !supportsInlineTextBlockType(repl.Block.T) {
+		rebasedInline = nil
+		if inlineOp.Op == OpSplit {
+			inlineOp.At = len(newText)
+			rebasedInline = []Op{inlineOp}
+		}
+	}
 
 	switch inlineOp.Op {
 	case OpSplice:
@@ -751,7 +906,7 @@ func transformInlineVsReplace(inlineOp, repl Op, inlineFirst bool) ([]Op, []Op) 
 			Block:   &rightBlock,
 			OldText: &oldRight,
 		}
-		return rebasedInline, []Op{leftRepl, rightRepl}
+		return rebasedInline, []Op{rightRepl, leftRepl}
 	}
 	return nil, []Op{repl}
 }
@@ -972,6 +1127,9 @@ func transformReplaceVsJoinTarget(c, j Op) ([]Op, []Op) {
 		c.OldText = &oldText
 	}
 	if !joinHolds(c.Block.T, *j.Source) {
+		if holdsNothing(*j.Source) {
+			return []Op{c}, []Op{{Op: OpDelete, BlockID: j.SourceID, ParentID: j.ParentID, Index: j.Index, DeletedIDs: []string{j.SourceID}}}
+		}
 		c.DeletedIDs = append(slices.Clone(c.DeletedIDs), collectOrderedBlockIDs(j.Source.Kids)...)
 		return []Op{c, insertJoinSource(j, *j.Source)}, nil
 	}
@@ -988,11 +1146,7 @@ func transformReplaceVsJoinSource(c, j Op) ([]Op, []Op) {
 	source := CloneBlock(*c.Block)
 	source.ID = j.SourceID
 	if !joinHolds(j.TargetType, source) {
-		out := diffReplaceTextSplices(j.TargetID, RunsPlainText(j.Source.C), "")
-		for i := range out {
-			out[i].At += j.TargetLen
-		}
-		return append(append(out, deleteJoinedKids(j)...), insertJoinSource(j, source)), nil
+		return append(append(spliceJoinedText(j, ""), deleteJoinedKids(j)...), insertJoinSource(j, source)), nil
 	}
 	out := rewriteJoinedRuns(j, source.C)
 	if !blocksSliceEqualCanonical(j.Source.Kids, source.Kids) {
@@ -1004,6 +1158,75 @@ func transformReplaceVsJoinSource(c, j Op) ([]Op, []Op) {
 	}
 	j.Source = &source
 	return out, []Op{j}
+}
+
+func holdsNothing(b Block) bool {
+	return supportsInlineTextBlockType(b.T) && RunsPlainText(b.C) == "" && len(b.Kids) == 0
+}
+
+func removes(op Op, id string) bool {
+	switch op.Op {
+	case OpDelete:
+		return idInDeleted(id, op.BlockID, op.DeletedIDs) || slices.Contains(op.SplitOff, id)
+	case OpReplace:
+		return slices.Contains(op.DeletedIDs, id)
+	default:
+		return false
+	}
+}
+
+func removesOneSideOfJoin(removal, j Op) bool {
+	target, source := removes(removal, j.TargetID), removes(removal, j.SourceID)
+	return source != target && (source || removal.Op == OpDelete)
+}
+
+func deleteAfterDropping(d, dropped Op) Op {
+	if dropped.Op == OpSplit {
+		d.SplitOff = append(slices.Clone(d.SplitOff), dropped.NewID)
+	}
+	return d
+}
+
+func removalAfterJoin(removal, j Op) []Op {
+	if j.Source == nil {
+		return []Op{removal}
+	}
+	if !removes(removal, j.SourceID) {
+		return append(separateJoinSource(j), removal)
+	}
+	out := append(spliceJoinedText(j, ""), deleteJoinedKids(j)...)
+	if removal.Op == OpDelete && removal.BlockID == j.SourceID {
+		return out
+	}
+	return append(out, removal)
+}
+
+func separateJoinSource(j Op) []Op {
+	if !fillSameSlots(j.TargetType, j.Source.T) {
+		return append(append(spliceJoinedText(j, ""), deleteJoinedKids(j)...), insertJoinSource(j, *j.Source))
+	}
+	out := []Op{{Op: OpSplit, BlockID: j.TargetID, At: j.TargetLen, NewID: j.SourceID, NewType: j.Source.T}}
+	for i, kid := range j.Source.Kids {
+		out = append(out, Op{Op: OpMove, BlockID: kid.ID, ParentID: j.SourceID, Index: i})
+	}
+	if len(j.Source.Attrs) > 0 || len(j.Source.Extra) > 0 {
+		source, text := CloneBlock(*j.Source), RunsPlainText(j.Source.C)
+		out = append(out, Op{Op: OpReplace, BlockID: j.SourceID, Block: &source, OldText: &text})
+	}
+	return append(out, Op{Op: OpMove, BlockID: j.SourceID, ParentID: j.ParentID, Index: j.Index})
+}
+
+func fillSameSlots(a, b string) bool {
+	onlyInTables := func(t string) bool { return t == BlockTableRow || t == BlockTableCell || t == BlockColumn }
+	return a == b || (!onlyInTables(a) && !onlyInTables(b))
+}
+
+func spliceJoinedText(j Op, newText string) []Op {
+	out := diffReplaceTextSplices(j.TargetID, RunsPlainText(j.Source.C), newText)
+	for i := range out {
+		out[i].At += j.TargetLen
+	}
+	return out
 }
 
 func insertJoinSource(j Op, source Block) Op {
@@ -1030,10 +1253,7 @@ func rewriteJoinedRuns(j Op, runs []Run) []Op {
 		return nil
 	}
 	newText := RunsPlainText(runs)
-	out := diffReplaceTextSplices(j.TargetID, RunsPlainText(j.Source.C), newText)
-	for i := range out {
-		out[i].At += j.TargetLen
-	}
+	out := spliceJoinedText(j, newText)
 	if newText == "" {
 		return out
 	}
