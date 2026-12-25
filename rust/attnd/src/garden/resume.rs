@@ -17,9 +17,10 @@ use super::continuations::{Continuation, Directory, Purpose};
 use super::error::{Error, Result, refuse};
 use super::transitions::MoveAsked;
 use super::waits::Scrutiny;
-use crate::conversations::{NoReturn, WorktreeReturn};
+use crate::conversations::{NoReturn, ReopenPlan, WorktreeReturn};
 use crate::daemon::Daemon;
 use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
+use crate::sessions::LaunchPlacement;
 
 const RESULT: &str = "seed_resume_result";
 
@@ -67,16 +68,6 @@ impl ResumeError {
             | ResumeError::Failed(err) => err,
         }
     }
-}
-
-/// A session to open again, in a folder that was admitted for it.
-#[expect(dead_code, reason = "sessions cannot be reopened yet")]
-pub struct ReopenPlan {
-    pub session: SessionID,
-    pub start: Admission,
-    pub label: String,
-    pub profile: String,
-    pub starts_launching: bool,
 }
 
 /// An agent that may come back now.
@@ -228,6 +219,8 @@ impl Daemon {
             label: seed.title.clone(),
             profile,
             starts_launching: matches!(cause, ResumeCause::Mail),
+            item: LaunchPlacement::default(),
+            beside: None,
         };
         let reopened = self.reopen_session_runtime(protection, plan).await?;
         self.logf(&format!(
@@ -235,8 +228,9 @@ impl Daemon {
             quote(&seed.id)
         ));
         Ok(SeedResumed {
+            session: reopened.session,
+            profile: reopened.profile,
             already_running: false,
-            ..reopened
         })
     }
 

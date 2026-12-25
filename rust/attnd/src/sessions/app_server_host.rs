@@ -96,7 +96,7 @@ impl AdapterHost {
         })
     }
 
-    fn d(&self) -> Arc<Daemon> {
+    pub fn d(&self) -> Arc<Daemon> {
         let daemon = self.of.daemon.upgrade();
         daemon.expect("an adapter runs while its daemon does")
     }
@@ -174,7 +174,7 @@ impl Host for AdapterHost {
     }
 
     fn files(&self) -> &dyn FileConversations {
-        crate::conversations::awaited::files()
+        self
     }
 
     fn terminals(&self) -> &dyn HostTerminals {

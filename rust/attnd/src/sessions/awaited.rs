@@ -10,8 +10,6 @@ use attn_store::StoreError;
 
 use super::harness_events::refused;
 use crate::daemon::{COMMANDS_INSTEAD, Daemon};
-use crate::garden::{ReopenPlan, SeedResumed};
-use crate::repositories::worktree_maintenance::ForegroundProtection;
 
 impl Daemon {
     /// The version of its harness that a session's conversation ran on last, or "".
@@ -121,15 +119,6 @@ impl Daemon {
         let live = self.store.live_profile(owner).await;
         live.map(|profile| profile.id)
             .map_err(|err| err.to_string())
-    }
-
-    /// Go's reopenSessionRuntime. Only agents reopen, and none runs here yet.
-    pub async fn reopen_session_runtime(
-        &self,
-        _protection: &ForegroundProtection,
-        _plan: ReopenPlan,
-    ) -> Result<SeedResumed, HandlerError> {
-        Err("sessions cannot be reopened yet".into())
     }
 
     /// Whether the caller may close the session.

@@ -58,7 +58,7 @@ pub use parties::{ViewLiveness, wait_of};
 pub use planting::NewSeed;
 pub use push::{ClientGarden, is_beds_fact, is_seeds_fact};
 pub use read::GardenRead;
-pub use resume::{ReopenPlan, ResumeCause, ResumeError, SeedResumed};
+pub use resume::{ResumeCause, ResumeError, SeedResumed};
 pub use roles::validate_pending_bells;
 pub use seed_files::seed_file_name;
 pub use serving::register;

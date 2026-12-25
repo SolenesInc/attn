@@ -738,7 +738,6 @@ impl Daemon {
 
     /// Whether a resume could pick the conversation up, from the harness's own files, which `resumable` looks at, or from
     /// attn's copy.
-    #[expect(dead_code, reason = "the harnesses are not started")]
     pub async fn stored_conversation(
         &self,
         agent: &str,
@@ -807,17 +806,13 @@ impl Daemon {
             id: resume_id.into(),
             ..ConversationRef::default()
         };
-        let Ok(adapter) = self.adapter(agent, Kind::Terminal) else {
-            return false;
-        };
-        let conversations = adapter.conversations();
+        let conversations = self.conversations_of(&conversation).await;
         let prepared = conversations.prepare(self.life.ctx(), &conversation).await;
         prepared.unwrap_or_default()
     }
 
     /// As `conversation_ready`, for a harness whose conversations are files. `resumable` looks at them after attn's copy is
     /// back.
-    #[expect(dead_code, reason = "the harnesses are not started")]
     pub async fn conversation_ready_in(
         &self,
         agent: &str,

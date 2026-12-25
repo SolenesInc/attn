@@ -146,7 +146,7 @@ impl Daemon {
                     self.place_returned(session);
                 }
                 if may_close_compacting(&previous, &view) {
-                    self.kick_compacting_close(session).await;
+                    self.kick_compacting_close(session);
                 }
             }
             return (true, None);

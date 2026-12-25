@@ -51,7 +51,6 @@ impl Daemon {
         }
     }
 
-    #[expect(dead_code, reason = "reopening a session is not converted")]
     pub async fn resolve_supervisor_close(&self, session: &str) {
         let id = notification_id(session);
         let resolved = self

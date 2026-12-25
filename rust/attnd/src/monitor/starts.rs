@@ -326,7 +326,7 @@ impl Daemon {
     }
 
     pub(crate) async fn forget_monitor(&self, session: &str) {
-        self.forget_compaction(session).await;
+        self.conversations.compactions.forget(session);
         let index = &self.monitors.index;
         let monitor = index.monitor(session);
         if let Some(monitor) = &monitor {

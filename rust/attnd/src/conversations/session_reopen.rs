@@ -1,3 +1,5 @@
+mod runtime;
+
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,6 +31,8 @@ use crate::repositories::git_executor::{GitTask, GitTaskKind};
 use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use crate::repositories::worktree_saved::SavedReturn;
 use crate::repositories::worktree_surface::normalized;
+
+pub use self::runtime::{ReopenPlan, register};
 
 pub const REOPEN: &str = "reopen";
 pub const RECREATE_WORKTREE_AND_REOPEN: &str = "recreate_worktree_and_reopen";

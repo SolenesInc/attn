@@ -17,6 +17,7 @@ use super::registry::{DriverRegistration, normalize_agent, valid_capabilities};
 use super::rpc::Connection;
 use super::runtime::variables;
 use super::skill_dirs;
+use crate::conversations::PluginCompactTarget;
 use crate::daemon::facts::PLUGIN_DRIVER_REGISTERED;
 use crate::daemon::{Daemon, STOPPING};
 use crate::sessions::LaunchOutcome;
@@ -389,7 +390,7 @@ impl Daemon {
                 monitor.resolve_route(plugin, &run.run_id, &route).await;
             }
             self.kick_session_inbox_addresses(id.clone());
-            self.kick_compacting_close(id).await;
+            self.kick_compacting_close(id);
         }
     }
 
@@ -473,8 +474,16 @@ impl Daemon {
             .await?;
         let conversation = self.store.session_conversation(&session).await.native_id;
         let input = &report.input_id;
+        let asked = PluginCompactTarget {
+            plugin: plugin.name.clone(),
+            run: run.run_id.clone(),
+            conversation: conversation.clone(),
+        };
         if conversation != report.conversation_id
-            || !self.compaction_matches(&session, input, &plugin.name, &run.run_id, &conversation)
+            || !self
+                .conversations
+                .compactions
+                .plugin_matches(&session, input, &asked)
         {
             return Err(
                 "compaction report does not match the pending run, input and conversation".into(),

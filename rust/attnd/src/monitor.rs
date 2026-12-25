@@ -24,7 +24,6 @@ mod saver;
 mod starts;
 pub(crate) mod title;
 mod trace;
-mod unconverted;
 
 pub(crate) use calls::apply_committed_view;
 pub(crate) use headless::HeadlessCall;
@@ -149,5 +148,4 @@ pub fn register(f: &mut Features) {
     presence::register(f);
     title::register(f);
     trace::register(f);
-    f.left_out(&unconverted::UNCONVERTED);
 }

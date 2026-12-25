@@ -20,9 +20,9 @@ use attn_transcript::prompts::render_text;
 
 use super::automations_deliver::{TriedAgain, context_of};
 use super::automations_seed::review_names;
+use crate::conversations::ReopenPlan;
 use crate::daemon::Daemon;
 use crate::delegation::{exit_error, screen_tail};
-use crate::garden::ReopenPlan;
 use crate::sessions::{LaunchOutcome, LaunchPlacement, LaunchWatch, SpawnPolicy};
 
 const LAUNCH_CONFIRMED: &str = "automation-launch-confirmed";
@@ -241,6 +241,8 @@ impl Daemon {
             label: session_label(request),
             profile: request.ids.profile_id.clone(),
             starts_launching: false,
+            item: placement(request),
+            beside: None,
         };
         self.reopen_session_runtime(&protection, plan).await?;
         self.announce_automation_launch(request).await;

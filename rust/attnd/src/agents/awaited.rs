@@ -5,8 +5,7 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::setting;
 use attn_harness::Error;
 use attn_harness::chatlog::Log;
-use attn_harness::harness::Kind;
-use attn_harness::harness::{Choice, Compaction, NoChat};
+use attn_harness::harness::{Choice, Kind, NoChat};
 use attn_protocol::{
     ChatApproveMessage, ChatModelMessage, ChatPlaceMessage, ChatSendMessage, SessionID,
     SpawnSessionMessage,
@@ -162,6 +161,4 @@ impl Daemon {
     pub async fn check_agent_key(&self) -> Result<(), Error> {
         Err(format!("attn's own agent is not converted: {COMMANDS_INSTEAD}").into())
     }
-
-    pub async fn compaction_reported(&self, _: &str, _: Compaction) {}
 }

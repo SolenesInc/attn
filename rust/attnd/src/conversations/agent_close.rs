@@ -159,7 +159,7 @@ impl Daemon {
                     "--compact compacts the conversation of the session that closes itself, so it only goes with --self",
                 ));
             }
-            let can = self.compact_refusal(&target.id).await;
+            let can = self.conversation(&target.id).await.can_compact().await;
             can.map_err(|why| refused("compact_unavailable", why))?;
         }
         if itself {
