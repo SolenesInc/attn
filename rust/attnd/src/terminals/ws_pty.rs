@@ -121,6 +121,9 @@ pub fn register(f: &mut Features) {
     );
     f.client_gone(|d, client| async move { d.detach_all_sessions(&client).await });
     f.left_profile(|d, client| async move {
+        if d.enrollment_status().is_outpost() {
+            return;
+        }
         let terminals: Vec<String> = client.attached.lock().keys().cloned().collect();
         for terminal in terminals {
             d.detach_session(&client, &terminal).await;
