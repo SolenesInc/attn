@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TerminalViews sorted trimmed RFC3339Nano text, reordering rows",
+  "at": "2026-12-25T11:10:10.286Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51751288542",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "f578e1d41c7b6e92f6ea9ef1e2009a2475ad3834"
+}
