@@ -99,12 +99,10 @@ pub enum End {
 
 /// A setting that has a new value.
 #[derive(Clone, Debug)]
-#[expect(dead_code, reason = "no reaction to a setting is converted")]
+#[expect(dead_code, reason = "no reaction that reads the value is converted")]
 pub struct SettingChange {
     pub key: String,
     pub value: String,
-    /// Whether the fact of it is already committed with the value.
-    pub committed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,7 +160,7 @@ pub struct Features {
     failures: HashMap<&'static str, RenderFailure>,
     consumers: Vec<Consumer>,
     setting_checks: HashMap<&'static str, CheckSetting>,
-    setting_changes: Vec<(&'static [&'static Setting], OnSetting)>,
+    setting_changes: Vec<(Vec<&'static Setting>, OnSetting)>,
     pub gateway: HashMap<&'static str, OnPhone>,
     pub bridge_channels: HashMap<(End, &'static str), OnChannel>,
     http: Vec<(&'static str, OnHttp)>,
@@ -370,11 +368,11 @@ impl Features {
     /// Runs after one of the settings got a new value.
     pub fn setting_changed<F: Future<Output = ()> + Send + 'static>(
         &mut self,
-        settings: &'static [&'static Setting],
+        settings: impl IntoIterator<Item = &'static Setting>,
         run: impl Fn(Arc<Daemon>, SettingChange) -> F + Send + Sync + 'static,
     ) {
         self.setting_changes.push((
-            settings,
+            settings.into_iter().collect(),
             Box::new(move |d, change| Box::pin(run(d, change))),
         ));
     }
@@ -594,7 +592,6 @@ impl Features {
         fields
     }
 
-    #[expect(dead_code, reason = "the settings are not converted")]
     pub async fn check_setting(
         &self,
         d: &Arc<Daemon>,
@@ -610,7 +607,6 @@ impl Features {
         }
     }
 
-    #[expect(dead_code, reason = "the settings are not converted")]
     pub async fn tell_setting_changed(
         &self,
         d: &Arc<Daemon>,

@@ -1,9 +1,15 @@
 use std::sync::Arc;
 
+use attn_foundation::launchenv::{look_path, merge_environment};
 use attn_foundation::protocol::cli_text;
 use attn_foundation::who::Actor;
 use attn_garden::profiles::Placement;
+use attn_harness::harness::{Kind, environ};
+use attn_rt::files::{self, Fs};
+use attn_rt::golang::quote;
+use attn_rt::golang::text::os_error;
 use attn_store::{SessionClose, StoreError, StoredBot};
+use attn_terminals::pty::resolve_command_path;
 
 use super::session_close::SessionTeardown;
 use crate::daemon::Daemon;
@@ -113,4 +119,56 @@ impl Daemon {
     pub async fn harness_checking(&self, _: &str) -> Option<bool> {
         None
     }
+}
+
+/// Go's words for why the name leads to no program.
+pub fn why_no_executable(fs: &Fs, name: &str) -> String {
+    let why = match name.contains('/') {
+        false => "executable file not found in $PATH".into(),
+        true => match fs.metadata(name) {
+            Err(err) => format!("stat {name}: {}", os_error(&err)),
+            Ok(info) if info.is_dir() => "is a directory".into(),
+            Ok(_) => "permission denied".into(),
+        },
+    };
+    format!("exec: {}: {why}", quote(name))
+}
+
+const HARNESSES: [&str; 6] = ["agy", "attnx", "claude", "codex", "opencode", "pi"];
+
+impl Daemon {
+    /// The program of that name for the terminals of this machine, or why there is none.
+    pub async fn machine_executable(&self, name: &str) -> Result<String, String> {
+        let env = merge_environment(&environ(), &self.latest_login_env().await);
+        let name = name.trim().to_string();
+        files::outside(move |fs| {
+            let found = match name.contains('/') {
+                true => look_path(fs, &name),
+                false => resolve_command_path(fs, &name, &env),
+            };
+            found.ok_or_else(|| why_no_executable(fs, &name))
+        })
+        .await
+    }
+
+    /// Whether attn runs the harness itself. No plugin brings another yet.
+    pub fn knows_harness(&self, id: &str) -> bool {
+        HARNESSES.contains(&id)
+    }
+
+    /// Whether the session's agent runs in a terminal or in a chat.
+    pub async fn kind_of(&self, session: &str) -> Kind {
+        let kind = match self.store.session(session).await {
+            Some(session) => Some(session.kind),
+            None => {
+                let entry = self.store.session_ledger_entry(session).await;
+                entry.map(|entry| entry.kind)
+            }
+        };
+        kind.and_then(|kind| Kind::read(&kind))
+            .unwrap_or(Kind::Terminal)
+    }
+
+    /// Tells the harnesses that a setting has a new value. None is started yet.
+    pub async fn tell_adapters_setting_changed(&self, _: &str) {}
 }

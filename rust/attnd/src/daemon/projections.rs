@@ -255,9 +255,7 @@ impl Daemon {
 
     async fn send_first_screen(self: &Arc<Self>, client: &Arc<WsClient>) {
         let selected = client.selected_profile();
-        let mut settings: Value =
-            serde_json::from_str(include_str!("static/settings.json")).unwrap_or_default();
-        settings["notebook.root.effective"] = json!(self.data_root.join("notebook"));
+        let settings = self.settings_snapshot(&selected).await;
         let mut state = self.features.first_screen_fields(self, &selected).await;
         for (field, value) in [
             ("event", json!("initial_state")),
@@ -269,7 +267,7 @@ impl Daemon {
             ("home_build", json!(self.home_build())),
             ("home_name", json!(self.home_name)),
             ("daemon_instance_id", json!(self.daemon_instance_id)),
-            ("settings", settings.clone()),
+            ("settings", json!(settings)),
         ] {
             state.insert(field.into(), value);
         }

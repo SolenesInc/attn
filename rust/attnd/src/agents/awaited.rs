@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::AGENT_SHELL;
+use attn_foundation::setting;
 use attn_foundation::who::{Address, MemberKey};
 use attn_harness::chatlog::Log;
 use attn_protocol::Session;
@@ -73,5 +74,24 @@ impl Daemon {
     /// Why the closed tender of a seed does not come back for its mail, or the empty string. Nothing resumes one yet.
     pub async fn tender_resume_blocked_by(&self, _: &str, wait: &SeedWait) -> String {
         wait.resume_blocked.clone()
+    }
+}
+
+impl Daemon {
+    /// Puts the skills of the Attn Stack where the agents of this machine find them, or takes them away. The answer is what
+    /// the user has to know. Neither is done yet.
+    pub async fn sync_attn_stack(&self, _: bool) -> Result<Option<String>, String> {
+        Err(format!(
+            "{} is not converted: this daemon does not change it",
+            setting::ATTN_STACK_ENABLED
+        ))
+    }
+
+    /// Follows the setting that the home sent. No home sends one yet.
+    pub async fn follow_attn_stack_setting(&self) {}
+
+    /// The harness of a new chat: the chosen one, or the first that is installed. None is looked up yet.
+    pub async fn new_chat_harness(&self) -> String {
+        self.setting(&setting::NEW_CHAT_HARNESS).trim().into()
     }
 }

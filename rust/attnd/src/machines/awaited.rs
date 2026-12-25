@@ -46,3 +46,15 @@ impl Daemon {
         host.into()
     }
 }
+
+impl Daemon {
+    /// The state of this outpost's connection to its home, the home's name, and the last error. None connects yet.
+    pub fn outpost_settings(&self) -> (String, String, String) {
+        let status = self.enrollment_status();
+        let home = match status.is_outpost() {
+            true => status.copied_from(),
+            false => "",
+        };
+        ("off".into(), home.into(), String::new())
+    }
+}

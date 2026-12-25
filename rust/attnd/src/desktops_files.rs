@@ -28,6 +28,7 @@ mod unconverted;
 
 use attn_garden::profiles::{self, Code};
 use attn_store::StoreError;
+pub use awaited::FolderOnDisk;
 
 use crate::daemon::Features;
 

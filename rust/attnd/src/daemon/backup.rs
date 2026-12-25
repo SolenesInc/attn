@@ -97,7 +97,6 @@ impl Daemon {
     }
 
     /// When the home's database was last copied since the daemon started.
-    #[expect(dead_code, reason = "the settings that show it are not converted")]
     pub fn last_backup_at(&self) -> Option<SystemTime> {
         *self.last_backup_at.lock()
     }

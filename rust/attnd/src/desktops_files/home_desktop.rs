@@ -25,7 +25,7 @@ pub fn register(f: &mut Features) {
         d.home_desktops_listing_changed().await;
         Ok(())
     });
-    f.setting_changed(&LISTING_SETTINGS, |d, _| async move {
+    f.setting_changed(LISTING_SETTINGS, |d, _| async move {
         d.home_desktops_listing_changed().await;
     });
     profile_action!(

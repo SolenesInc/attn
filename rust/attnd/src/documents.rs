@@ -1,5 +1,8 @@
+mod awaited;
 mod store_commands;
 mod unconverted;
+
+pub use awaited::expand_notebook_root;
 
 use crate::daemon::Features;
 

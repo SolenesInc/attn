@@ -36,7 +36,6 @@ pub const SETTLE_KIND: &str = "session_pull_request_settle";
 /// Go's own number.
 const REFRESH_TIMEOUT: Duration = Duration::from_mins(2);
 const REFRESH_EVERY: Duration = HEAT_HOT_INTERVAL;
-const OWN_COMMENTS_SETTING: &str = "pull_requests.own_comments";
 const HINT: &str = "pull request update";
 const MERGE_PERSISTED: &str = "pull-request-merge-persisted";
 
@@ -882,10 +881,12 @@ impl Daemon {
             ));
             String::new()
         });
-        let chosen = self
-            .store
-            .profile_setting(&profile, OWN_COMMENTS_SETTING)
-            .await;
+        self.pull_request_own_comments(&profile).await
+    }
+
+    pub async fn pull_request_own_comments(&self, profile: &str) -> OwnComments {
+        let key = &setting::PULL_REQUEST_OWN_COMMENTS.key;
+        let chosen = self.store.profile_setting(profile, key).await;
         parse_own_comments(&chosen).unwrap_or_default()
     }
 

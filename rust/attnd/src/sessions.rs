@@ -11,6 +11,7 @@ mod ws_session;
 
 use std::sync::Arc;
 
+pub use awaited::why_no_executable;
 pub use launch::wire_launch;
 pub use session_lifecycle::BeginClosing;
 use session_lifecycle::SessionLifecycles;

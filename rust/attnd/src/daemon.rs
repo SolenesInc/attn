@@ -3,7 +3,9 @@ mod bus;
 mod bus_pin_alarm;
 pub mod command_scope;
 mod commands;
+mod commands_settings;
 mod daemon_run;
+mod desktop_audio_settings;
 mod diagnostics;
 mod enrollment;
 pub mod facts;
@@ -16,6 +18,7 @@ mod login_env;
 #[expect(dead_code, reason = "no command that names a machine is converted")]
 mod machine_names;
 mod machine_path;
+mod machine_setting_keys;
 mod migration_failure;
 mod profile_action;
 pub mod projections;
@@ -23,6 +26,8 @@ mod pty_exit;
 mod recovery;
 mod route;
 mod run_command;
+mod settings_list;
+mod settings_registry;
 #[expect(
     dead_code,
     reason = "the calls that share their work are not converted"
@@ -34,9 +39,11 @@ mod warnings;
 pub mod websocket;
 mod ws_bus;
 mod ws_hello;
+mod ws_settings;
 
 pub use features::{Features, Runs, Unconverted};
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
+pub use settings_registry::canonicalize_for_comparison;
 pub use steps::Step;
 
 use std::fs::{File, OpenOptions};
@@ -49,14 +56,13 @@ use std::time::{Duration, SystemTime};
 
 use attn_foundation::command::Layer;
 use attn_foundation::logging::Logger;
-use attn_foundation::setting::Setting;
 use attn_foundation::{buildinfo, config};
 use attn_rt::bus::{Bus, Logf, Subscription};
 use attn_rt::docstore::DocStore;
 use attn_rt::files::{self, Fs};
 use attn_rt::snapshots::Snapshots;
 use attn_rt::{Clock, Lifetime, clock, golang, pausepoint, socket};
-use attn_store::Store;
+use attn_store::{Secrets, Store};
 use attn_terminals::ptybackend::{WorkerBackend, WorkerBackendConfig};
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -80,6 +86,7 @@ pub struct Daemon {
     pub clock: Clock,
     pub life: Lifetime,
     pub store: Store,
+    secrets: Secrets,
     pub home_name: String,
     pub bus: Arc<Bus>,
     pub documents: Arc<DocStore>,
@@ -295,6 +302,9 @@ pub fn fields_of(message: &impl Serialize) -> Result<Map<String, Value>, String>
 pub fn register(f: &mut Features) {
     ws_hello::register(f);
     run_command::register(f);
+    settings_registry::register(f);
+    ws_settings::register(f);
+    commands_settings::register(f);
     login_env::register(f);
     daemon_run::register(f);
     backup::register(f);
@@ -421,6 +431,7 @@ impl Daemon {
             data_root,
             clock: clock::process(),
             life: life.clone(),
+            secrets: Secrets::new(store.clone(), &daemon_instance_id),
             store,
             home_name,
             bus,
@@ -478,11 +489,6 @@ impl Daemon {
         };
         socket::serve(&self, listener, &self.transports, limits);
         Ok(())
-    }
-
-    pub fn setting(&self, setting: &Setting) -> String {
-        let set = self.store.setting(&setting.key);
-        setting.with_default(&set).to_string()
     }
 
     pub fn logf(&self, message: &str) {

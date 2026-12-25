@@ -54,3 +54,25 @@ impl Daemon {
         })
     }
 }
+
+/// Which agents a phone hears of, and whether every ask tells it.
+pub struct PhonePushRules {
+    roles: String,
+    pub asks_always: bool,
+}
+
+impl PhonePushRules {
+    pub fn roles_value(&self) -> String {
+        self.roles.clone()
+    }
+}
+
+impl Daemon {
+    /// The profile's rules. No phone is told anything yet and nothing changes them, so they are the ones attn begins with.
+    pub async fn phone_push_rules(&self, _: &str) -> PhonePushRules {
+        PhonePushRules {
+            roles: "all".into(),
+            asks_always: true,
+        }
+    }
+}

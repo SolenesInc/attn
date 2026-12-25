@@ -180,7 +180,6 @@ impl LoginEnv {
     }
 
     /// What the shell said last, also when it failed. Waits only for the first.
-    #[expect(dead_code, reason = "the login shell of a terminal is not converted")]
     pub async fn latest(self: &Arc<Self>, ctx: &CancelCtx) -> Vec<String> {
         self.begin();
         let capture = {
@@ -212,7 +211,6 @@ impl Daemon {
         }
     }
 
-    #[expect(dead_code, reason = "no launch of an agent is converted")]
     pub async fn latest_login_env(&self) -> Vec<String> {
         self.login_env.latest(self.life.ctx()).await
     }
