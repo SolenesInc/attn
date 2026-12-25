@@ -437,13 +437,13 @@ fn shown_module(shown: &ModuleShowResult) -> String {
 
 fn where_kept(data: &ModuleData) -> String {
     let at_home = match data.r#in.as_deref() {
-        Some("window") => return "kept in the window until it closes or switches profile".into(),
-        Some("machine") => return "saved on the machine that shows it".into(),
-        _ if data.saved => "saved at the home",
-        _ => "in memory at the home until it restarts",
+        Some("window") => return "window".into(),
+        Some("machine") => return "machine, saved".into(),
+        _ if data.saved => "home, saved",
+        _ => "home, in memory",
     };
     if data.allow.is_empty() {
-        return format!("{at_home}, only its programs write it");
+        return format!("{at_home}, allow none");
     }
     format!("{at_home}, allow {}", data.allow.join(", "))
 }
