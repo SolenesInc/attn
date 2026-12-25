@@ -13,11 +13,12 @@ use attn_terminals::ptybackend::{self, Kind};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tokio::sync::oneshot;
 
 use super::Daemon;
 use super::settings_registry::writable_setting;
 use crate::machines::forward::home_forward_refusal;
-use crate::pausepoints::HOME_FORWARD_FAILED;
+use crate::pausepoints::{BRIDGE_SEND_QUEUED, HOME_FORWARD_FAILED};
 
 /// The name of the bridge channel that carries a call.
 pub const BRIDGE_CALL: &str = "call";
@@ -147,6 +148,43 @@ impl Daemon {
                 parts.run_part(self, ctx.clone(), message).await
             }
         }
+    }
+
+    /// Sends a command to the machine that runs it, behind what was sent there before. It returns once the command is on its
+    /// way, and `answered` hears what came of it. A command of this machine has run by then.
+    pub async fn send<M, F>(
+        self: &Arc<Self>,
+        message: M,
+        answered: impl FnOnce(Result<(), PartError>) -> F + Send + 'static,
+    ) where
+        M: Command + Serialize + Send + 'static,
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let bridge = match serde_json::to_value(&message) {
+            Ok(fields) => self.bridge(M::CMD, &fields).await,
+            Err(err) => Err(err.into()),
+        };
+        let conn = match bridge {
+            Ok(Some(conn)) => conn,
+            Ok(None) => {
+                let parts = &self.features.commands;
+                let ran = parts.run_part(self, self.life.ctx().clone(), message).await;
+                return answered(ran.map(|Nothing {}| ())).await;
+            }
+            Err(err) => return answered(Err(err)).await,
+        };
+        let (tell, told) = oneshot::channel();
+        let hears = move |answer| {
+            let _ = tell.send(answer);
+        };
+        conn.send(&message, Box::new(hears));
+        self.life.go("terminalSend", async move {
+            let answer = told
+                .await
+                .unwrap_or_else(|_| Err(bridge::Error::unanswered()));
+            answered(answer.map_err(Into::into)).await;
+        });
+        pausepoint::at(BRIDGE_SEND_QUEUED).await;
     }
 
     /// `call` for the message of another machine, whose type only the part that runs it knows.

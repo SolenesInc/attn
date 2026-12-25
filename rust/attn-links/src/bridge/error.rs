@@ -83,7 +83,7 @@ impl Error {
         Error::of(Kind::Timeout, "i/o timeout")
     }
 
-    pub(super) fn unanswered() -> Error {
+    pub fn unanswered() -> Error {
         Error::of(Kind::Unanswered, "the bridge ended before the answer")
     }
 

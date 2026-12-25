@@ -19,9 +19,9 @@ use tokio::sync::mpsc;
 
 use super::home_gateway::PhoneConn;
 use super::home_gateway_commands::{frame_of, submit_prompt_unread, terminal_command_unread};
-use crate::daemon::{Daemon, Features, Nothing};
+use crate::daemon::{Daemon, Features};
 use crate::pausepoints;
-use crate::terminals::{MAX_PTY_DIM_VALUE, PtySize, TerminalStream};
+use crate::terminals::{MAX_PTY_DIM_VALUE, PtySize, TerminalStream, Unanswered};
 
 /// Batches output so a streaming terminal sends about 60 frames a second, inside the Cloud Relay's measured 4,000
 /// messages a second for a whole home (plan F2).
@@ -513,19 +513,23 @@ impl Daemon {
     async fn phone_terminal_input(self: &Arc<Self>, conn: &Arc<PhoneConn>, id: &str, data: String) {
         self.claim_pty_size(conn.id, id).await;
         let (d, on, terminal) = (self.clone(), conn.clone(), id.to_string());
-        self.in_terminal_order(conn, id, async move {
+        let write = |unanswered: Unanswered| async move {
             let write = TerminalWriteMessage {
                 terminal_id: terminal.clone(),
                 data,
                 ..TerminalWriteMessage::new()
             };
-            let written: Result<Nothing, _> = d.call(d.life.ctx(), write).await;
-            if let Err(err) = written {
-                let why = format!("the terminal refused input: {err}");
-                d.phone_terminal_error(&on, &terminal, &why).await;
-            }
-        })
-        .await;
+            let heard = d.clone();
+            d.send(write, move |written| async move {
+                drop(unanswered);
+                if let Err(err) = written {
+                    let why = format!("the terminal refused input: {err}");
+                    heard.phone_terminal_error(&on, &terminal, &why).await;
+                }
+            })
+            .await;
+        };
+        self.send_in_terminal_order(conn, id, write).await;
     }
 
     async fn run_phone_terminal(

@@ -135,9 +135,9 @@ impl Daemon {
         Some(session.conn().clone())
     }
 
-    /// The outpost that sent a socket command through its bridge.
+    /// The name of the outpost that sent a socket command through its bridge.
     pub fn asking_outpost(&self, from: &SocketCaller) -> Option<String> {
-        Some(self.origin_of(&from.ctx)?.host.clone())
+        Some(self.origin_of(&from.ctx)?.name.clone())
     }
 
     /// What this home and the outposts that it dials run on, this machine's own first.
