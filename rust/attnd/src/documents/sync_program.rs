@@ -13,7 +13,12 @@ use sha2::{Digest, Sha256};
 
 /// Empty in a build that was made without the program.
 static PACKED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/attn-notebook-sync.zst"));
-const SHA256: &str = env!("ATTN_NOTEBOOK_SYNC_SHA256");
+/// `scripts/check-attnd-carries-sync.sh` looks for these words in the program before anything packs it.
+const CARRIED: &str = concat!(
+    "attn-notebook-sync sha256:",
+    env!("ATTN_NOTEBOOK_SYNC_SHA256")
+);
+const SHA256: &str = CARRIED.split_at("attn-notebook-sync sha256:".len()).1;
 const NAME: &str = "attn-notebook-sync";
 const FOLDER: &str = "sync-program";
 

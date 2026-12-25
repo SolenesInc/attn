@@ -17,7 +17,6 @@ pub use clean::{refuse_copy, running_terminal_runtimes, stop_terminals};
 use super::analytics::{UNKNOWN_COMMAND, UNKNOWN_FLAG, exit, record_usage_error, set_command_path};
 use super::output::{write_stderr, write_stdout};
 use super::{disk, errprint, errprintln, outprint, outprintln};
-use crate::isolation;
 
 const HELP: &str = r#"attn instance — inspect and resolve attn instances
 
@@ -132,26 +131,6 @@ impl Instance {
             app_name,
         }
     }
-
-    /// Whether this program was built for this instance, so that what the instance keeps outside its data folder is its own.
-    fn is_own_build(&self) -> bool {
-        isolation::is_built_for(&self.name)
-    }
-
-    fn refuse_real_data(&self) -> Result<(), String> {
-        disk(|fs| isolation::refuse_real_folders(fs, std::slice::from_ref(&self.data_dir)))
-    }
-
-    /// For a command that stops, removes or registers the app as well.
-    fn refuse_real(&self) -> Result<(), String> {
-        self.refuse_real_data()?;
-        if self.is_own_build() {
-            return Ok(());
-        }
-        let mut places = vec![self.app_path.clone(), self.app_local_data.clone()];
-        places.extend(self.desktop_entry.clone());
-        disk(|fs| isolation::refuse_app_folders(fs, &places))
-    }
 }
 
 fn exists(path: &str) -> bool {
@@ -219,9 +198,7 @@ fn claim_port(args: &[String]) {
     let Some(name) = instance_from_flag("claim-port", args) else {
         return;
     };
-    let claimed = Instance::named(&name)
-        .refuse_real_data()
-        .and_then(|()| disk(|fs| config::claim_ws_port_for_instance(fs, &name)));
+    let claimed = disk(|fs| config::claim_ws_port_for_instance(fs, &name));
     match claimed {
         Ok(port) => outprintln!("{port}"),
         Err(err) => fatal(&err),

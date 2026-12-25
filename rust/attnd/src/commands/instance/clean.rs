@@ -34,9 +34,6 @@ pub fn run(args: &[String]) {
     }
     let cleaned = plan(args).and_then(|plan| {
         let instance = Instance::named(&plan.name);
-        instance.refuse_real()?;
-        app::refuse_users_app(&instance)?;
-        refuse_shared_places(&instance)?;
         refuse_copy(&instance.data_dir)?;
         clean(&instance, plan.keep_app)
     });
@@ -75,38 +72,12 @@ fn plan(args: &[String]) -> Result<Plan, String> {
     Ok(Plan { name, keep_app })
 }
 
-/// Refuses while a clean would reach what the user's own instance of this name keeps outside every HOME.
-fn refuse_shared_places(instance: &Instance) -> Result<(), String> {
-    if instance.is_own_build() {
-        return Ok(());
-    }
-    let label = &instance.label;
-    let user = format!("/tmp/attn-{}", unsafe { libc::getuid() });
-    let root = outpostssh::control_root();
-    let resolved = |path: &str| {
-        disk(|fs| config::canonical_runtime_path(fs, path)).map_err(|err| err.to_string())
-    };
-    if resolved(&root)? == resolved(&user)? {
-        return Err(format!(
-            "refusing to run: this would end the ssh connections of the user's own instance {label} in {root}, unless ATTN_HARNESS_DATA_DIR and ATTN_HARNESS_CONTROL_ROOT name other folders, and this program is not released"
-        ));
-    }
-    let shares_keychain = config::env(config::TEST_KEYCHAIN_ENV).is_empty();
-    if cfg!(target_os = "macos") && !instance.name.is_empty() && shares_keychain {
-        return Err(format!(
-            "refusing to run: {} is not set, so this would remove the browser key of the user's own instance {label} from the keychain, and this program is not released",
-            config::TEST_KEYCHAIN_ENV
-        ));
-    }
-    Ok(())
-}
-
 /// Refuses a folder that was copied from one whose daemon or terminals still run: its records name the processes of the
 /// original.
 pub fn refuse_copy(data_dir: &str) -> Result<(), String> {
     let refused = |pid: i32| {
         Err(format!(
-            "refusing to run: {data_dir} is a copy, and this would end process {pid} of the folder it was copied from, and this program is not released"
+            "refusing to run: {data_dir} is a copy, and this would end process {pid} of the folder it was copied from"
         ))
     };
     let (daemon, workers) = disk(|fs| {

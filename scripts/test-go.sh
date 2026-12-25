@@ -113,6 +113,14 @@ start_test_binary_build() {
   fi
 }
 
+# With its debug info attnd is 645 MB, and the update tests held 7.1 GB of its copies in memory (2026-12-25).
+provide_attnd() {
+  local built
+  built="$(ATTN_RUST_ATTND_PROFILE="${ATTN_RUST_ATTND_PROFILE:-debug}" bash "$root/scripts/lib/rust-build-store.sh" provide rust-attnd)" || return 1
+  cp "$built" "$test_root/attnd"
+  [ "$(uname)" = Darwin ] || strip "$test_root/attnd"
+}
+
 start_attn_binaries_build() {
   case "${ATTN_E2E_BIN:-}" in "$e2e_store"/*) return 0 ;; esac
   if [ -n "${ATTN_E2E_BIN:-}" ]; then
@@ -122,7 +130,7 @@ start_attn_binaries_build() {
     fi
     return 0
   fi
-  "$go_bin" -C "$root" build -buildvcs=false ${race_flag[@]+"${race_flag[@]}"} -ldflags "-w -X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat=$snapshot_format" -o "$test_root/attnd" ./cmd/attnd &
+  provide_attnd &
   test_binary_builds+=("$!")
   bash "$root/scripts/rust-cli.sh" build --out "$test_root/attn" &
   test_binary_builds+=("$!")
@@ -231,7 +239,7 @@ start_module_checker_provide() {
 }
 
 provide_test_binaries() {
-  local arg build_pid compile_ahead=() test_binary_builds=() race_flag=() build_log
+  local arg build_pid compile_ahead=() test_binary_builds=() build_log
   while [ "$1" != -- ]; do
     compile_ahead+=("$1")
     shift
@@ -240,7 +248,6 @@ provide_test_binaries() {
   for arg in "$@"; do
     case "$arg" in
       -short | -short=true) return 0 ;;
-      -race | -race=true) race_flag=(-race) ;;
     esac
   done
   bash "$root/scripts/lib/rust-build-store.sh" ensure-toolchain attn

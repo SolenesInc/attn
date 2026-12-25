@@ -43,22 +43,11 @@ use serde::Serialize;
 use analytics::{exit, leave_invocation_unrecorded, set_command_path};
 use output::{errprint, errprintln, outprint, outprintln, try_write_stdout};
 
-use crate::isolation;
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum InstanceChecks {
     InstanceAndRouting,
     InstanceOnly,
     Nothing,
-}
-
-/// Whether a command may run where a real attn instance keeps its data. This program is not released, so what reads or
-/// writes an instance refuses there.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum RealFolder {
-    Refused,
-    /// It opens nothing of an instance, or checks the instance that it is given by itself.
-    Allowed,
 }
 
 struct Command {
@@ -68,7 +57,6 @@ struct Command {
     banner: bool,
     checks: InstanceChecks,
     unrecorded: bool,
-    real_folder: RealFolder,
 }
 
 const fn command(names: &'static [&'static str], run: fn(&[String])) -> Command {
@@ -79,7 +67,6 @@ const fn command(names: &'static [&'static str], run: fn(&[String])) -> Command 
         banner: false,
         checks: InstanceChecks::InstanceAndRouting,
         unrecorded: false,
-        real_folder: RealFolder::Refused,
     }
 }
 
@@ -103,11 +90,6 @@ impl Command {
         self.unrecorded = true;
         self
     }
-
-    const fn in_real_folders(mut self) -> Command {
-        self.real_folder = RealFolder::Allowed;
-        self
-    }
 }
 
 const COMMANDS: &[Command] = &[
@@ -126,33 +108,21 @@ const COMMANDS: &[Command] = &[
     command(&["vision-check"], vision_check::run).help(|| outprintln!("{}", vision_check::USAGE)),
     command(&["daemon"], daemon::run)
         .banner()
-        .checks(InstanceChecks::Nothing)
-        .in_real_folders(),
-    command(&["instance"], instance::run)
-        .checks(InstanceChecks::InstanceOnly)
-        .in_real_folders(),
-    command(&["prompts"], prompts::run).in_real_folders(),
-    command(&["version"], version::run)
-        .checks(InstanceChecks::Nothing)
-        .in_real_folders(),
-    command(&["--version"], version::bare)
-        .checks(InstanceChecks::Nothing)
-        .in_real_folders(),
-    command(&["profile", "profile-env"], |_| {})
-        .checks(InstanceChecks::Nothing)
-        .in_real_folders(),
+        .checks(InstanceChecks::Nothing),
+    command(&["instance"], instance::run).checks(InstanceChecks::InstanceOnly),
+    command(&["prompts"], prompts::run),
+    command(&["version"], version::run).checks(InstanceChecks::Nothing),
+    command(&["--version"], version::bare).checks(InstanceChecks::Nothing),
+    command(&["profile", "profile-env"], |_| {}).checks(InstanceChecks::Nothing),
     command(&["--check-schema"], db::check_schema)
         .checks(InstanceChecks::Nothing)
-        .unrecorded()
-        .in_real_folders(),
+        .unrecorded(),
     command(&["--protocol-version"], version::protocol_version)
         .checks(InstanceChecks::Nothing)
-        .unrecorded()
-        .in_real_folders(),
+        .unrecorded(),
     command(&["--build-info-json"], version::build_info_json)
         .checks(InstanceChecks::Nothing)
-        .unrecorded()
-        .in_real_folders(),
+        .unrecorded(),
     command(&["_outpost-install"], outpost_install::install),
     command(&["_outpost-switch"], outpost_install::switch),
     command(&["_outpost-cache-put"], outpost_install::cache_put),
@@ -161,23 +131,16 @@ const COMMANDS: &[Command] = &[
         .unrecorded(),
     command(&["_bridge"], bridge::run).unrecorded(),
     command(&["_reverse-bridge"], bridge::run_reverse).unrecorded(),
-    command(&["_built-for"], version::built_for)
-        .checks(InstanceChecks::Nothing)
-        .unrecorded()
-        .in_real_folders(),
-    command(&["_probe-tui"], probe_tui::run).in_real_folders(),
+    command(&["_probe-tui"], probe_tui::run),
     command(&["_run-command"], run_command::run)
         .checks(InstanceChecks::Nothing)
-        .unrecorded()
-        .in_real_folders(),
+        .unrecorded(),
     command(&["_surface-plain"], surface_plain::run)
         .checks(InstanceChecks::Nothing)
-        .unrecorded()
-        .in_real_folders(),
+        .unrecorded(),
     command(&[attn_script::COMMAND], run_script::run)
         .checks(InstanceChecks::Nothing)
-        .unrecorded()
-        .in_real_folders(),
+        .unrecorded(),
 ];
 
 /// Runs the command that `args`, the words after the program's name, ask for.
@@ -220,9 +183,6 @@ fn dispatch(args: &[String]) {
         errprintln!("{}", renamed_profile_command(args));
         exit(2);
     }
-    if command.real_folder == RealFolder::Refused {
-        refuse_real_folder();
-    }
     if command.banner {
         print_instance_banner();
     }
@@ -230,7 +190,6 @@ fn dispatch(args: &[String]) {
 }
 
 fn open_app(args: &[String]) {
-    refuse_real_folder();
     print_instance_banner();
     deeplink::open_app(args);
 }
@@ -248,13 +207,6 @@ fn check_instance(checks: InstanceChecks) {
         _ => Ok(()),
     };
     if let Err(err) = config::validate_instance().and_then(routing) {
-        errprintln!("{err}");
-        exit(1);
-    }
-}
-
-fn refuse_real_folder() {
-    if let Err(err) = isolation::check_command() {
         errprintln!("{err}");
         exit(1);
     }

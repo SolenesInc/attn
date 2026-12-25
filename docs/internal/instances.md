@@ -11,16 +11,12 @@ eval "$(attn instance-env --unset)"
 ```
 
 - `attn` (Rust CLI) and `attnd` (the daemon) install side by side; never copy one
-  without the other (`make build` writes both, with the Go `attnd`).
+  without the other (`make build` writes both).
 - Run full macOS `make install INSTANCE=<name>` outside the sandbox so signing
   uses `security find-identity` instead of ad-hoc signing (preserving macOS
   privacy grants). For staged update installs (`WITHOUT=<outpost>`), see
   `attn update start --help` and
   [Using outposts](../guide/reference/using-outposts.md).
-- `make rust-app && make install-staged INSTANCE=rust` installs or renews the
-  `rust` instance's app with the Rust daemon. That app takes no update. What its
-  `attnd` refuses is in
-  [LEFT_OUT.md](../../rust/attnd/LEFT_OUT.md#until-the-rust-attnd-is-released).
 - Named instances disable real GitHub polling by default (`ATTN_GITHUB_POLLING=on`
   enables it) and enable UI automation automatically (`ATTN_AUTOMATION=1` enables
   it on production).

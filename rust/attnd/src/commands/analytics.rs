@@ -8,7 +8,6 @@ use serde_json::Value;
 
 use super::errprint;
 use crate::client::{Client, last_refusal};
-use crate::isolation;
 
 pub const UNKNOWN_COMMAND: &str = "unknown_command";
 pub const UNKNOWN_FLAG: &str = "unknown_flag";
@@ -67,7 +66,7 @@ fn record_invocation(code: i32) {
         let invocation = INVOCATION.lock().unwrap();
         (invocation.unrecorded, invocation.usage_error)
     };
-    if unrecorded || isolation::check_command().is_err() {
+    if unrecorded {
         return;
     }
     let mut props = BTreeMap::from([

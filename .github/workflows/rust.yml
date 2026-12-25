@@ -90,17 +90,6 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           scripts/enginecompare-made-up.sh
 
-      - name: A build of attnd for one instance never reaches production
-        run: bash scripts/rust-app-guard.sh
-
-      - name: No package takes the Rust attnd
-        run: |
-          attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd)"
-          if scripts/check-attnd-is-go.sh "$attnd"; then
-            echo "check-attnd-is-go.sh let the Rust attnd through" >&2
-            exit 1
-          fi
-
       - name: Upload test receipts
         if: always()
         uses: ./.github/actions/upload-test-receipts
