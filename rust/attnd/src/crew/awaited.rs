@@ -7,6 +7,7 @@ use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
 use attn_store::RoutineChat;
 
+use super::automation_provenance::automation_provenance;
 use crate::daemon::Daemon;
 
 /// The namespace of the crew's documents, and what a caller is told to use instead.
@@ -16,6 +17,35 @@ pub const NAMESPACE: (&str, &str) = (
 );
 
 impl Daemon {
+    /// Whether the run that started the session belongs in the queue of the automations.
+    pub async fn session_in_automations_queue(&self, session: &str) -> bool {
+        let id = &session.to_string();
+        let latest = self
+            .store
+            .latest_automation_provenance_record_for_session(id);
+        let record = latest.await.unwrap_or_else(|err| {
+            self.logf(&format!(
+                "load automation provenance for session {session}: {err}"
+            ));
+            None
+        });
+        let Some(record) = record else {
+            return false;
+        };
+        let (_, spec, read) = automation_provenance(&record);
+        if let Err(err) = read {
+            self.logf(&format!(
+                "automation provenance for session {session}: {err}"
+            ));
+        }
+        spec.runs_in_automations_queue()
+    }
+
+    /// Whether the user looks at the bot's chat now. No chat runs yet, so nobody does.
+    pub fn bot_chat_seen(&self, _session: &str) -> bool {
+        false
+    }
+
     pub async fn routine_chat_of_session(&self, session: &str) -> Option<RoutineChat> {
         let chat = self
             .store

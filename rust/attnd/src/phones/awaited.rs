@@ -26,7 +26,12 @@ impl Daemon {
         self.phones.conns.draft_changed(profile, session);
     }
 
-    pub async fn phone_hold_changed(&self) {}
+    /// Looks again at whether the pushes held while the user is at a computer are due.
+    pub fn phone_hold_changed(&self) {
+        if let Some(pushes) = self.phone_pushes() {
+            pushes.hold_changed();
+        }
+    }
 
     /// The sender that the token was given to.
     pub async fn require_paired_sender(&self, token: &str) -> Result<PairedSender, HandlerError> {

@@ -5,6 +5,7 @@ use attn_rt::golang::quote;
 use attn_rt::golang::text::to_lower;
 use attn_store::ProfileSettingChange;
 
+use super::phone_push_fit::ASK;
 use crate::daemon::facts::SETTING_CHANGED;
 use crate::daemon::{Daemon, Features};
 
@@ -89,6 +90,11 @@ impl PhonePushRules {
             Some(roles) => roles.join(","),
         }
     }
+
+    fn allows(&self, role: &str, kind: &str) -> bool {
+        let chosen = self.roles.as_ref();
+        chosen.is_none_or(|roles| roles.contains(&role)) || kind == ASK && self.asks_always
+    }
 }
 
 /// None for every role.
@@ -151,6 +157,34 @@ impl Daemon {
             true
         });
         PhonePushRules { roles, asks_always }
+    }
+
+    pub async fn phone_push_rules_allow(&self, profile: &str, session: &str, kind: &str) -> bool {
+        let rules = self.phone_push_rules(profile).await;
+        rules.roles.is_none() || rules.allows(self.phone_push_role_of(session).await, kind)
+    }
+
+    async fn phone_push_role_of(&self, session: &str) -> &'static str {
+        const OTHER: &str = "other";
+        if session.is_empty() {
+            return OTHER;
+        }
+        if self.crew_member_for_session(session).await.is_some()
+            || self.is_chief_of_staff_session(session).await
+        {
+            return "crew";
+        }
+        let role = self
+            .store
+            .session_delegation_role(&session.to_string())
+            .await;
+        let role = role.unwrap_or_else(|err| {
+            self.logf(&format!("session delegation roles: {err}"));
+            None
+        });
+        let builtin = role.and_then(|role| role.builtin).unwrap_or_default();
+        let known = PHONE_PUSH_ROLES.into_iter().find(|role| *role == builtin);
+        known.unwrap_or(OTHER)
     }
 
     pub async fn set_phone_push_rules(

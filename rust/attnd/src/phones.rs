@@ -15,6 +15,9 @@ mod module_facts;
 mod pairing;
 #[expect(dead_code, reason = "the chats of a phone call it")]
 mod phone_picture;
+mod phone_push;
+mod phone_push_fit;
+mod phone_push_note;
 mod phone_push_rules;
 mod unconverted;
 mod whatsnew;
@@ -40,6 +43,7 @@ pub fn register(f: &mut Features) {
     home_gateway_surfaces::register(f);
     home_gateway_terminal::register(f);
     pairing::register(f);
+    phone_push::register(f);
     phone_push_rules::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

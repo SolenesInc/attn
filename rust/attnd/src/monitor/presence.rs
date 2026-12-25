@@ -72,7 +72,7 @@ pub(super) fn register(f: &mut Features) {
     );
     f.setting_changed(
         [&setting::ACTIVITY_PRESENCE_IDLE_SECONDS],
-        |d, _| async move { d.phone_hold_changed().await },
+        |d, _| async move { d.phone_hold_changed() },
     );
     f.client_gone(|d, client| async move { d.presence_departed(client.presence()) });
 }
@@ -110,7 +110,7 @@ impl Daemon {
         if self.present_until().is_some_and(|until| now < until) {
             self.model_call_spare_used().await;
         }
-        self.phone_hold_changed().await;
+        self.phone_hold_changed();
         self.settle_seen_bot_chats().await;
     }
 
