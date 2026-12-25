@@ -3,10 +3,16 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_foundation::who::Actor;
-use attn_protocol::LaunchStep;
-use attn_rt::{CancelCtx, pausepoint};
+use attn_harness::harness::{Kind, Signals};
+use attn_harness::sessionstate::STATE_RECOVERABLE;
+use attn_protocol::go_values::{
+    STATE_IDLE, STATE_LAUNCHING, STATE_PENDING_APPROVAL, STATE_SCHEDULED, STATE_WAITING_INPUT,
+};
+use attn_protocol::{LaunchStep, Session};
+use attn_rt::{CancelCtx, golang, pausepoint};
+use attn_session_monitor::{Cause, Change, Evidence, RESOLVER_OWNED_STATES, pty_evidence};
 use attn_store::{SessionClose, SessionLaunch};
-use attn_terminals::ptybackend::Error;
+use attn_terminals::ptybackend::{Error, SessionInfo};
 
 use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 
@@ -14,7 +20,7 @@ use super::steps::{self, Step};
 use super::websocket::WsClient;
 use super::{Daemon, Features};
 use crate::pausepoints;
-use crate::sessions::BeginClosing;
+use crate::sessions::{BeginClosing, LiveTerminal};
 
 // Go's own numbers, unmeasured there too.
 const RECOVERY_TIMEOUT: Duration = Duration::from_secs(10);
@@ -257,7 +263,7 @@ impl Daemon {
 
     /// False when a later pass has to look again.
     async fn recover_missing_session(
-        &self,
+        self: &Arc<Self>,
         previous: &PreviousRun,
         id: &str,
         running: Result<bool, Error>,
@@ -302,8 +308,8 @@ impl Daemon {
                 self.logf(&format!(
                     "recovery: session {id} has no running terminal; it is recoverable"
                 ));
-                let _monitor = self.monitors.lock_state(id.to_string()).await;
-                self.recover_runtime(id, "recoverable", false).await;
+                let recoverable = Change::new(STATE_RECOVERABLE, Cause::StartupRecovery);
+                self.apply_state(id, recoverable).await;
             }
         }
         true
@@ -320,22 +326,8 @@ impl Daemon {
         }
     }
 
-    /// The caller holds the session's lock in `monitors`.
-    pub async fn recover_runtime(&self, session: &str, state: &str, live: bool) {
-        match self.save_session_runtime(session, state, live, None).await {
-            Ok(true) => {
-                if state == "recoverable" {
-                    self.mark_session_recoverable(session).await;
-                }
-                self.announce_committed().await
-            }
-            Ok(false) => {}
-            Err(err) => self.logf(&format!("worker reconciliation: session {session}: {err}")),
-        }
-    }
-
     async fn recover_live_terminal(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         previous: &PreviousRun,
         session: &str,
@@ -349,31 +341,24 @@ impl Daemon {
                 ));
             }
         };
-        self.terminals.set_title(terminal, info.title);
+        self.terminals.set_title(terminal, info.title.clone());
         if info.running && previous.sessions.contains(session) {
-            self.recover_live_session(session).await;
-            if let Some(monitor) = self.monitors.of(session) {
-                monitor.refresh().await;
-            }
-        }
-        if let Some(seen) = info.last_signal {
-            self.handle_pty_state(terminal, &seen).await;
+            let terminal = terminal.into();
+            let info = Some(info);
+            self.recover_live_session(session, LiveTerminal { terminal, info })
+                .await;
         }
     }
 
-    async fn recover_live_session(&self, id: &str) {
+    async fn recover_live_session(self: &Arc<Self>, id: &str, live: LiveTerminal) {
         let _lease = self.lock_session_lifecycle(id).await;
         if self.session_teardown_in_flight(id) || self.sessions.lifecycles().launch_active(id) {
             return;
         }
-        let _monitor = self.monitors.lock_state(id.to_string()).await;
         let Some(session) = self.store.session(id).await else {
             return;
         };
-        let live = self.store.session_runtime_records(id).await.live;
-        if !live && self.store.session_exit(id).await.is_none() {
-            self.recover_runtime(id, &session.state, true).await;
-        }
+        self.resume_monitor(&session, live).await;
         let launch = self.store.session_launch(id).await;
         if launch.and_then(unfinished_step).is_some() {
             self.end_launch(id).await;
@@ -439,4 +424,14 @@ fn unfinished_step(launch: SessionLaunch) -> Option<(usize, LaunchStep)> {
     let done = launch.steps.iter().take_while(|step| step.state == "done");
     let cut = done.count().min(launch.steps.len().checked_sub(1)?);
     launch.steps.into_iter().enumerate().nth(cut)
+}
+
+fn state_from_recovered(info: &SessionInfo, signals: &Signals) -> Option<&'static str> {
+    match info.state.as_str() {
+        _ if !info.running => Some(STATE_IDLE),
+        _ if signals.forgets_recovered_claim => None,
+        STATE_WAITING_INPUT => Some(STATE_WAITING_INPUT),
+        STATE_PENDING_APPROVAL => Some(STATE_PENDING_APPROVAL),
+        _ => None,
+    }
 }

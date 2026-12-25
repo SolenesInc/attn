@@ -37,8 +37,12 @@ pub(super) struct Traced {
 
 impl From<Observation> for Traced {
     fn from(observed: Observation) -> Traced {
-        let time =
-            |at: Option<SystemTime>| golang::rfc3339_nano(at.unwrap_or_else(golang::zero_time));
+        let time = |at: Option<SystemTime>| {
+            at.map_or_else(
+                || golang::rfc3339_nano(golang::zero_time()),
+                golang::rfc3339_nano_local,
+            )
+        };
         Traced {
             outcome: observed.outcome.as_str().into(),
             observed_at: time(observed.observed_at),

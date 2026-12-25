@@ -355,7 +355,7 @@ impl Applying<'_> {
 
 impl Daemon {
     pub(crate) fn session_monitor(&self, session: &str) -> Option<Arc<Monitor>> {
-        self.monitor.index.monitor(session)
+        self.monitors.index.monitor(session)
     }
 
     pub(super) fn release_monitor_holds(&self, holds: Vec<HoldToken>) -> bool {

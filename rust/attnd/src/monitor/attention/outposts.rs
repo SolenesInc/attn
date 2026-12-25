@@ -61,12 +61,12 @@ impl Daemon {
         if home.err().is_some() {
             return;
         }
-        self.monitor.attention.kept.lock().started_at = Some(self.clock.wall());
+        self.monitors.attention.kept.lock().started_at = Some(self.clock.wall());
         if !self.load_attention_log(&home).await {
             return;
         }
         {
-            let mut kept = self.monitor.attention.kept.lock();
+            let mut kept = self.monitors.attention.kept.lock();
             if home.err().is_some() {
                 return;
             }
@@ -122,7 +122,7 @@ impl Daemon {
             return;
         }
         let first = {
-            let mut kept = self.monitor.attention.kept.lock();
+            let mut kept = self.monitors.attention.kept.lock();
             let loaded = kept.loaded;
             loaded.then(|| kept.outposts.begin(host, link)).flatten()
         };
@@ -150,7 +150,7 @@ impl Daemon {
             if over() {
                 return;
             }
-            let mut kept = self.monitor.attention.kept.lock();
+            let mut kept = self.monitors.attention.kept.lock();
             kept.outposts.note_started(host, link);
         }
         for (session, checkpoint) in self.take_deferred(host).await {
@@ -165,6 +165,6 @@ impl Daemon {
     pub(crate) async fn read_last_fact(self: &Arc<Self>) {
         let log = EventLog::new(self.store.database(), Box::new(trim_garden_receipts));
         let last = log.newest_at().await.unwrap_or_default();
-        self.monitor.attention.kept.lock().last_fact_at = last;
+        self.monitors.attention.kept.lock().last_fact_at = last;
     }
 }

@@ -20,14 +20,12 @@ mod policy;
 pub(crate) mod presence;
 mod reactions;
 mod saver;
-mod session_monitor;
 mod starts;
 pub(crate) mod title;
 mod trace;
 mod unconverted;
 
 pub(crate) use headless::HeadlessCall;
-pub use session_monitor::{Monitors, NoHarness};
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -43,7 +41,7 @@ use crate::daemon::{Daemon, Features, Step};
 const SHELL: &str = "shell";
 
 #[derive(Default)]
-pub struct Monitor {
+pub struct Monitors {
     index: Arc<index::Index>,
     terminals_dirty: AtomicBool,
     attention: attention::Ledger,
@@ -59,7 +57,7 @@ fn parse_time(text: &str) -> Result<Option<SystemTime>, String> {
     }
     let parsed = golang::parse_rfc3339(text);
     parsed
-        .map(Some)
+        .map(|at| Some(at).filter(|at| *at != golang::zero_time()))
         .ok_or_else(|| format!("{} is no time", golang::quote(text)))
 }
 
@@ -67,25 +65,26 @@ fn write_usd<S: Serializer>(usd: &Option<f64>, to: S) -> Result<S::Ok, S::Error>
     gojson::write_float(&usd.unwrap_or_default(), to)
 }
 
-impl Monitor {
-    fn copied(&self, session: &str) -> bool {
-        self.index.copied(session)
+impl Monitors {
+    pub fn each(&self) -> Vec<Arc<attn_session_monitor::Monitor>> {
+        let monitors = self.index.each().into_iter();
+        monitors.map(|(_, monitor)| monitor).collect()
     }
 
-    async fn of(&self, session: &str) -> Option<Arc<attn_session_monitor::Monitor>> {
-        self.index.monitor(session)
+    fn copied(&self, session: &str) -> bool {
+        self.index.copied(session)
     }
 }
 
 impl Daemon {
     /// Whether a reload replaced the run in the session.
     pub fn run_replaced(&self, session: &str, run: &str) -> bool {
-        self.monitor.index.run_replaced(session, run)
+        self.monitors.index.run_replaced(session, run)
     }
 
     /// The conversation that the activity line was written from is another now.
     pub fn reset_session_activity(&self, session: &str) {
-        self.monitor.activity.forget(session);
+        self.monitors.activity.forget(session);
     }
 
     pub(crate) async fn session_runtime_view(&self, session: &str) -> Option<View> {
@@ -108,12 +107,18 @@ impl Daemon {
 }
 
 pub fn register(f: &mut Features) {
+    f.step(Step::StartSessionMonitors, |d, _| async move {
+        for session in d.store.sessions("").await {
+            d.start_session_monitor(&session.id).await;
+        }
+        Ok(())
+    });
     f.step(Step::ResolveDueMonitors, |d, _| async move {
-        d.monitors.registry().resolve_due(d.clock.wall()).await;
+        d.monitor_registry().resolve_due(d.clock.wall()).await;
         Ok(())
     });
     f.step(Step::RunSessionResolver, |d, _| async move {
-        let monitors = d.monitors.registry().clone();
+        let monitors = d.monitor_registry().clone();
         d.life
             .go("runSessionResolver", async move { monitors.run().await });
         Ok(())

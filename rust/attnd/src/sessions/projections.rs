@@ -118,11 +118,7 @@ impl Daemon {
     ) -> Session {
         session.launch = launch.map(wire_launch);
         session.terminal_exit = self.store.session_exit(&session.id).await;
-        let reason = match session.terminal_exit {
-            Some(_) => "process_exited".into(),
-            None => self.monitors.reason(&session.id, &session.state),
-        };
-        session.state_reason = Some(reason).filter(|reason| !reason.is_empty());
+        self.decorate_session_with_monitor_state(&mut session);
         if session.agent == "shell" && session.state != "launching" {
             session.title = Some(default_session_label(&session.directory, &session.id));
         }

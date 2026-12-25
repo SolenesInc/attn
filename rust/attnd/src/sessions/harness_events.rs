@@ -68,7 +68,7 @@ impl HarnessEvents {
 
 impl Daemon {
     pub async fn harness_reported(self: &Arc<Self>, session: &str) {
-        match self.monitors.of(session) {
+        match self.session_monitor(session) {
             Some(monitor) => monitor.reported().await,
             None => self.note_launch_started(session),
         }
@@ -81,7 +81,7 @@ impl Daemon {
                 let monitor = self.monitor_in_terminal(terminal, &session).await;
                 (session, monitor)
             }
-            Reporter::Session(session) => (session.clone(), self.monitors.of(session)),
+            Reporter::Session(session) => (session.clone(), self.session_monitor(session)),
         }
     }
 
@@ -158,7 +158,7 @@ impl Daemon {
     }
 
     async fn fenced_turn(self: &Arc<Self>, session: &str, at: SystemTime, event: TurnEvent) {
-        if let Some(monitor) = self.monitors.of(session) {
+        if let Some(monitor) = self.session_monitor(session) {
             let (daemon, id, replayed) = (Arc::downgrade(self), session.to_string(), event.clone());
             let replay = Box::pin(async move {
                 if let Some(d) = daemon.upgrade() {
@@ -180,7 +180,7 @@ impl Daemon {
     }
 
     async fn apply_link_turn(self: &Arc<Self>, session: &str, at: SystemTime, event: &TurnEvent) {
-        let monitor = self.monitors.of(session);
+        let monitor = self.session_monitor(session);
         let bot = || monitor.is_some_and(|monitor| monitor.policy().bot);
         let state = match event.turn {
             Turn::Failed if bot() => WAITING_INPUT,
@@ -219,7 +219,7 @@ impl Daemon {
     }
 
     async fn apply_rest(self: &Arc<Self>, session: &str, event: &TurnEvent, stop: &Stop) {
-        let monitor = self.monitors.of(session);
+        let monitor = self.session_monitor(session);
         let left = stop.left.as_ref();
         let running = left.map(|left| &left.running[..]).unwrap_or_default();
         let chief = |monitor: &Arc<Monitor>| monitor.policy().chief_of_staff;
@@ -306,7 +306,7 @@ impl Daemon {
             return true;
         }
         let now = self.clock.wall();
-        if let Some(monitor) = self.monitors.of(session) {
+        if let Some(monitor) = self.session_monitor(session) {
             let away = self.away_from_home(session);
             return monitor.report_edited_files(paths, now, away).await;
         }
@@ -332,7 +332,7 @@ impl Daemon {
         session: &str,
         conversation: &str,
     ) -> Result<Option<Receipt>, Error> {
-        let Some(monitor) = self.monitors.of(session) else {
+        let Some(monitor) = self.session_monitor(session) else {
             let moved = self
                 .store
                 .transition_session_resume_id(session, conversation);
@@ -393,7 +393,7 @@ impl Events for HarnessEvents {
         observations: Vec<Observation>,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if let Some(monitor) = self.d().monitors.of(session) {
+            if let Some(monitor) = self.d().session_monitor(session) {
                 monitor
                     .report_server_usage(source, root, observations)
                     .await;
@@ -416,7 +416,7 @@ impl Events for HarnessEvents {
 
     fn named<'a>(&'a self, session: &'a str, title: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if let Some(monitor) = self.d().monitors.of(session) {
+            if let Some(monitor) = self.d().session_monitor(session) {
                 monitor.report_harness_title(title).await;
             }
         })

@@ -98,7 +98,7 @@ impl Daemon {
                 continue;
             }
             let stored = self.store.session_activity(id).await;
-            let run = self.monitor.activity.of(id);
+            let run = self.monitors.activity.of(id);
             let spent = stored.at.max(run.spent_at);
             let since = spent.map(|at| now.duration_since(at).unwrap_or_default());
             if since.is_some_and(|since| since < interval) {
@@ -111,7 +111,7 @@ impl Daemon {
                 due.push(session.id);
             }
         }
-        self.monitor.activity.keep_only(&live);
+        self.monitors.activity.keep_only(&live);
         if due.is_empty() {
             return NOTHING();
         }
@@ -197,7 +197,7 @@ impl Daemon {
         let payload: Payload = job.decode_payload()?;
         let resume_id = payload.resume_id.trim();
         let observed = Some(self.clock.wall());
-        let runs = &self.monitor.activity;
+        let runs = &self.monitors.activity;
         runs.note(id, |run| run.observed_at = observed);
 
         let stored = self.store.session_activity(id).await;

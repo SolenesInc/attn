@@ -67,7 +67,7 @@ impl Daemon {
     }
 
     async fn append_attention_log(&self, entry: &LogEntry) {
-        let _order = self.monitor.attention.log.lock().await;
+        let _order = self.monitors.attention.log.lock().await;
         let (path, entry) = (self.attention_log_path(), entry.clone());
         let appended = files::run(move |fs| log::append(fs, &path, &entry)).await;
         if let Err(err) = appended {
@@ -98,7 +98,7 @@ impl Daemon {
             unfollowed,
         } = replayed;
         let marked: Vec<SessionID> = {
-            let mut kept = self.monitor.attention.kept.lock();
+            let mut kept = self.monitors.attention.kept.lock();
             if home.err().is_some() {
                 return false;
             }

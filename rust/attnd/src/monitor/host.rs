@@ -133,7 +133,7 @@ impl Host for MonitorHost {
             return typed_conversation(Some(GONE.into()));
         };
         let facts = SessionFacts {
-            kind: d.monitor.index.kind(&facts.session),
+            kind: d.monitors.index.kind(&facts.session),
             ..facts.clone()
         };
         let conversation = d
@@ -171,8 +171,8 @@ impl Host for MonitorHost {
 
     fn adapter(&self, session: &str, agent: &str) -> Arc<dyn Adapter> {
         match self.daemon.upgrade() {
-            Some(d) => d.adapter_of(agent, d.monitor.index.kind(session)),
-            None => Arc::new(super::session_monitor::NoHarness),
+            Some(d) => d.adapter_of(agent, d.monitors.index.kind(session)),
+            None => Arc::new(crate::sessions::NoHarness),
         }
     }
 

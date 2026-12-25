@@ -41,7 +41,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
     steps: &[
         Step::PauseAttentionCheckpoints,
         Step::StartAttentionCheckpoints,
-        Step::StartSessionMonitors,
     ],
     jobs: &[
         "model_call_log_prune",

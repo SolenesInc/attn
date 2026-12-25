@@ -17,7 +17,7 @@ impl Daemon {
         let terminal = &stop.id;
         let session = self.session_in_terminal(terminal).await;
         let monitor = self.monitor_in_terminal(terminal, &session).await;
-        let own = self.monitors.of(&session);
+        let own = self.session_monitor(&session);
         let reported = stop.transcript_path.trim();
         let row = self.store.session(&session).await;
         let mut path = self.stop_transcript_path(row.as_ref(), reported).await;
@@ -137,7 +137,7 @@ impl Daemon {
         if let Some(found) = found {
             return found;
         }
-        if let Some(monitor) = self.monitors.of(&session.id) {
+        if let Some(monitor) = self.session_monitor(&session.id) {
             let watched = monitor.live_transcript_path(&session.agent);
             if !watched.is_empty() {
                 return watched;

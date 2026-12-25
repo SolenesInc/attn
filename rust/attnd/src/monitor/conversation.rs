@@ -180,7 +180,7 @@ impl Daemon {
     }
 
     pub(crate) async fn bind_monitor_terminals_skipping(self: &Arc<Self>, skip: &str) {
-        for (_, source) in self.monitor.index.each() {
+        for (_, source) in self.monitors.index.each() {
             self.bind_pending_conversation(&source).await;
         }
         for terminal in self.backend.terminal_ids() {

@@ -231,7 +231,7 @@ impl Daemon {
             let why = "input must not be empty; send the text the model answers";
             return refusal(&mut conn, why.into()).await;
         }
-        let Ok(_running) = self.monitor.running.0.try_acquire() else {
+        let Ok(_running) = self.monitors.running.0.try_acquire() else {
             let why = format!(
                 "{RUNNING_TRIPWIRE} model calls are already running, attn's limit; retry when one answers"
             );

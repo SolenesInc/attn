@@ -66,10 +66,10 @@ impl Daemon {
         let Some(session) = session.filter(|session| session.agent != "shell") else {
             return false;
         };
-        if self.monitor.copied(&session.id) || !self.role.active() {
+        if self.monitors.copied(&session.id) || !self.role.active() {
             return false;
         }
-        let monitor = self.monitor.of(&session.id).await;
+        let monitor = self.session_monitor(&session.id);
         let policy = monitor.map(|monitor| monitor.policy()).unwrap_or_default();
         !policy.crew_bound && !policy.bot && !policy.routine
     }
@@ -128,7 +128,7 @@ impl Daemon {
     }
 
     fn arm_stop(self: &Arc<Self>, session: &str, view: &View, wait: Duration, needs_ask: bool) {
-        let mut kept = self.monitor.attention.kept.lock();
+        let mut kept = self.monitors.attention.kept.lock();
         kept.stops.remove(session);
         if !self.stopped_with_no_turn(view) {
             return;
@@ -154,7 +154,7 @@ impl Daemon {
 
     /// A newer timer of the session stays, where Go forgets it and lets it run.
     fn take_stop(&self, session: &str, id: u64) {
-        let mut kept = self.monitor.attention.kept.lock();
+        let mut kept = self.monitors.attention.kept.lock();
         if kept.stops.get(session).is_some_and(|armed| armed.id == id) {
             kept.stops.remove(session);
         }
@@ -168,7 +168,7 @@ impl Daemon {
         let signals = self.signals_of(agent, kind);
         let silent = silent_since(view);
         let now = self.clock.wall();
-        let mut kept = self.monitor.attention.kept.lock();
+        let mut kept = self.monitors.attention.kept.lock();
         let since = kept.waits.get(session).map_or(silent, |wait| wait.since);
         let hold = kept.started_at.map(|at| at + super::NOTICE_HOLD_AT_START);
         let passed = match hold > Some(now) {
@@ -212,7 +212,7 @@ impl Daemon {
     ) -> BoxFuture<()> {
         Box::pin(async move {
             {
-                let mut kept = self.monitor.attention.kept.lock();
+                let mut kept = self.monitors.attention.kept.lock();
                 let armed = kept.elapsed.get(&session);
                 if armed.is_some_and(|armed| armed.due == due && armed.silent == silent) {
                     kept.elapsed.remove(&session);
@@ -241,7 +241,12 @@ impl Daemon {
         if event.name == crate::daemon::facts::SESSION_CLOSED {
             self.forget_attention(&event.subject).await;
         }
-        let touched = self.monitor.attention.kept.lock().judged_on(&event.subject);
+        let touched = self
+            .monitors
+            .attention
+            .kept
+            .lock()
+            .judged_on(&event.subject);
         self.look_again("attentionFactChange", touched);
     }
 
@@ -267,11 +272,11 @@ impl Daemon {
     async fn forget_attention(self: &Arc<Self>, session: &str) {
         self.resolve_follow_ups(session, CLOSED).await;
         self.forget_finished(session).await;
-        self.monitor.attention.kept.lock().forget(session);
+        self.monitors.attention.kept.lock().forget(session);
     }
 
     pub(crate) fn pause_attention(&self) {
-        self.monitor.attention.kept.lock().pause();
+        self.monitors.attention.kept.lock().pause();
     }
 
     pub(crate) async fn attention_supervisor_setting_changed(self: &Arc<Self>, enabled: bool) {
@@ -279,7 +284,7 @@ impl Daemon {
             return;
         }
         let (marked, skipped) = {
-            let kept = self.monitor.attention.kept.lock();
+            let kept = self.monitors.attention.kept.lock();
             let finished = kept.finished.iter();
             let marked = finished.filter(|(_, agent)| agent.mark.is_some());
             let marked: Vec<SessionID> = marked.map(|(session, _)| session.clone()).collect();
@@ -315,14 +320,14 @@ impl Daemon {
 
     pub(super) async fn defer_attention(&self, session: &str, checkpoint: Checkpoint) {
         let open = self.store.session(session).await.is_some();
-        let mut kept = self.monitor.attention.kept.lock();
+        let mut kept = self.monitors.attention.kept.lock();
         if kept.loaded && open {
             kept.deferred.insert(session.into(), checkpoint);
         }
     }
 
     fn clear_deferred(&self, session: &str, checkpoint: Checkpoint) {
-        let mut kept = self.monitor.attention.kept.lock();
+        let mut kept = self.monitors.attention.kept.lock();
         let covered = kept.deferred.get(session).is_some_and(|deferred| {
             *deferred == checkpoint || !checkpoint.elapsed() && !deferred.elapsed()
         });
@@ -332,7 +337,7 @@ impl Daemon {
     }
 
     fn clear_deferred_stop(&self, session: &str) {
-        let mut kept = self.monitor.attention.kept.lock();
+        let mut kept = self.monitors.attention.kept.lock();
         if kept
             .deferred
             .get(session)
@@ -344,7 +349,7 @@ impl Daemon {
 
     pub(super) async fn take_deferred(&self, host: &str) -> Vec<(SessionID, Checkpoint)> {
         let deferred: Vec<SessionID> = {
-            let kept = self.monitor.attention.kept.lock();
+            let kept = self.monitors.attention.kept.lock();
             kept.deferred.keys().cloned().collect()
         };
         let mut due = Vec::new();
@@ -356,7 +361,13 @@ impl Daemon {
             if of_host.is_some_and(|of| of != host) {
                 continue;
             }
-            let taken = self.monitor.attention.kept.lock().deferred.remove(&session);
+            let taken = self
+                .monitors
+                .attention
+                .kept
+                .lock()
+                .deferred
+                .remove(&session);
             let taken = taken.filter(|_| record.is_some());
             due.extend(taken.map(|checkpoint| (session, checkpoint)));
         }
@@ -405,7 +416,7 @@ impl Daemon {
             if !self.attention_watches(record.as_ref()).await {
                 return false;
             }
-            let judging = self.monitor.attention.judging.lock(session.to_string());
+            let judging = self.monitors.attention.judging.lock(session.to_string());
             let Ok(_judging) = home.wait(judging).await else {
                 return false;
             };
@@ -443,7 +454,7 @@ impl Daemon {
         facts.checkpoint = Some(checkpoint);
         let key = judged_key(&facts, &view);
         let (last_fact_at, started_at, judged) = {
-            let kept = self.monitor.attention.kept.lock();
+            let kept = self.monitors.attention.kept.lock();
             let judged = kept.judged.get(session).cloned();
             (kept.last_fact_at, kept.started_at, judged)
         };
@@ -500,7 +511,7 @@ impl Daemon {
     async fn observe_unwatched(self: &Arc<Self>, record: &Session, view: &View) {
         let session = &record.id;
         let watched = {
-            let mut kept = self.monitor.attention.kept.lock();
+            let mut kept = self.monitors.attention.kept.lock();
             kept.stops.remove(session);
             kept.has_quiet_watcher(session)
         };
@@ -508,7 +519,7 @@ impl Daemon {
             return;
         }
         let subjects = self.session_subjects(record).await;
-        let mut kept = self.monitor.attention.kept.lock();
+        let mut kept = self.monitors.attention.kept.lock();
         if kept.quiet_watchers(session, &subjects, None).is_empty() {
             return;
         }
@@ -543,7 +554,7 @@ impl Daemon {
             return;
         };
         if !self
-            .monitor
+            .monitors
             .attention
             .kept
             .lock()
@@ -552,7 +563,7 @@ impl Daemon {
             return;
         }
         let subjects = self.session_subjects(&record).await;
-        let kept = self.monitor.attention.kept.lock();
+        let kept = self.monitors.attention.kept.lock();
         let touched = kept.quiet_watchers(session, &subjects, None);
         drop(kept);
         self.look_again("attentionWatchers", touched);
@@ -567,7 +578,7 @@ impl Daemon {
             .map(|seed| seed.id.clone())
             .filter(|seed| !seed.is_empty());
         let subjects: Vec<String> = std::iter::once(session.to_string()).chain(seeds).collect();
-        let kept = self.monitor.attention.kept.lock();
+        let kept = self.monitors.attention.kept.lock();
         let touched = kept.quiet_watchers(session, &subjects, skip);
         drop(kept);
         self.look_again("attentionWatchers", touched);
@@ -576,7 +587,7 @@ impl Daemon {
     pub(super) async fn record_verdict(self: &Arc<Self>, entry: &LogEntry, verdict: &Verdict) {
         let judged = Judged::from_entry(entry);
         let session = entry.session.clone();
-        self.monitor
+        self.monitors
             .attention
             .kept
             .lock()
@@ -588,7 +599,7 @@ impl Daemon {
     /// A verdict that follows from an earlier one, on the same facts.
     pub(super) async fn record_escalation(self: &Arc<Self>, entry: &LogEntry) {
         let entry = {
-            let mut kept = self.monitor.attention.kept.lock();
+            let mut kept = self.monitors.attention.kept.lock();
             let previous = kept.judged.get(&entry.session);
             let entry = LogEntry {
                 kind: Some(LogKind::Verdict),
@@ -630,7 +641,7 @@ impl Daemon {
 
     fn start_follow_up(self: &Arc<Self>, entry: &LogEntry, verdict: Verdict) {
         let session = entry.session.clone();
-        let mut kept = self.monitor.attention.kept.lock();
+        let mut kept = self.monitors.attention.kept.lock();
         let id = kept.next_id();
         let (d, judged) = (self.clone(), session.clone());
         let work = move || -> BoxFuture<()> {
@@ -650,7 +661,7 @@ impl Daemon {
 
     pub(super) async fn resolve_follow_ups(&self, session: &str, outcome: &str) {
         let pending: Vec<u64> = {
-            let kept = self.monitor.attention.kept.lock();
+            let kept = self.monitors.attention.kept.lock();
             let pending = kept.follow_ups.get(session).into_iter().flatten();
             pending.map(|follow_up| follow_up.id).collect()
         };
@@ -661,7 +672,7 @@ impl Daemon {
 
     async fn resolve_follow_up(&self, session: &str, id: u64, outcome: &str) {
         let resolved = {
-            let mut kept = self.monitor.attention.kept.lock();
+            let mut kept = self.monitors.attention.kept.lock();
             let pending = kept.follow_ups.get_mut(session);
             pending.and_then(|pending| {
                 let at = pending.iter().position(|follow_up| follow_up.id == id)?;

@@ -183,7 +183,7 @@ impl Daemon {
             ..LogEntry::default()
         };
         self.append_attention_log(&surfaced).await;
-        self.monitor.attention.kept.lock().surface(&surfaced);
+        self.monitors.attention.kept.lock().surface(&surfaced);
         self.broadcast_session_state_changed(session).await;
         true
     }
@@ -232,7 +232,7 @@ impl Daemon {
         let session = &entry.session;
         let noticed_at = self.clock.wall();
         let (id, since, previous) = {
-            let mut kept = self.monitor.attention.kept.lock();
+            let mut kept = self.monitors.attention.kept.lock();
             let previous = kept.waits.remove(session);
             let id = kept.next_id();
             let since = previous
@@ -259,7 +259,7 @@ impl Daemon {
         let to = Address::session(session);
         let sent = self.send_supervisor_notice("wait_check", entry, to, WAIT_NOTICE_KEY, text);
         if !sent.await {
-            let mut kept = self.monitor.attention.kept.lock();
+            let mut kept = self.monitors.attention.kept.lock();
             if kept.end_wait(session, id)
                 && let Some(previous) = previous
             {
@@ -291,7 +291,7 @@ impl Daemon {
     }
 
     fn wait_current(&self, session: &str, id: EntryId) -> bool {
-        let kept = self.monitor.attention.kept.lock();
+        let kept = self.monitors.attention.kept.lock();
         kept.waits.get(session).is_some_and(|wait| wait.id == id)
     }
 
@@ -322,7 +322,7 @@ impl Daemon {
             {
                 return;
             }
-            let mut kept = self.monitor.attention.kept.lock();
+            let mut kept = self.monitors.attention.kept.lock();
             if let Some(wait) = kept.waits.get_mut(&session).filter(|wait| wait.id == id) {
                 wait.deadline = None;
             }
@@ -370,7 +370,7 @@ impl Daemon {
 
     pub(super) async fn resume_wait(self: &Arc<Self>, session: &str, view: &View) {
         let kept_waiting = {
-            let mut kept = self.monitor.attention.kept.lock();
+            let mut kept = self.monitors.attention.kept.lock();
             let started_at = kept.started_at;
             let Some(wait) = kept.waits.get_mut(session) else {
                 return;
@@ -398,7 +398,7 @@ impl Daemon {
         previous: &View,
         view: &View,
     ) -> Option<BoxFuture<()>> {
-        let attention = &self.monitor.attention;
+        let attention = &self.monitors.attention;
         let moved = attention.kept.lock().observe_wait(session, previous, view);
         match moved {
             WaitMoved::No => None,
@@ -416,7 +416,7 @@ impl Daemon {
     }
 
     async fn end_wait(&self, session: &str, id: EntryId) {
-        if self.monitor.attention.kept.lock().end_wait(session, id) {
+        if self.monitors.attention.kept.lock().end_wait(session, id) {
             self.append_attention_log(&self.ended(LogKind::WaitEnded, session))
                 .await;
         }
@@ -476,7 +476,7 @@ impl Daemon {
     }
 
     fn await_dispatcher(self: &Arc<Self>, notice: LogEntry) {
-        let mut kept = self.monitor.attention.kept.lock();
+        let mut kept = self.monitors.attention.kept.lock();
         if self.role.active() {
             self.arm_dispatcher_notice(&mut kept, notice);
         }
@@ -497,7 +497,7 @@ impl Daemon {
     }
 
     pub(super) fn resume_dispatcher_notice(self: &Arc<Self>, session: &str) {
-        let mut kept = self.monitor.attention.kept.lock();
+        let mut kept = self.monitors.attention.kept.lock();
         if !self.role.active() {
             return;
         }
@@ -515,7 +515,7 @@ impl Daemon {
             }
             let (delegate, dispatcher) = (&notice.session, &notice.to);
             {
-                let mut kept = self.monitor.attention.kept.lock();
+                let mut kept = self.monitors.attention.kept.lock();
                 let pending = kept.dispatcher_asks.get(delegate);
                 if pending.is_none_or(|pending| pending.id != id) {
                     return;
@@ -573,7 +573,7 @@ impl Daemon {
     async fn keep_dispatcher_notice(&self, notice: LogEntry) {
         let delegate = notice.session.clone();
         let open = self.store.session(&delegate).await.is_some();
-        let mut kept = self.monitor.attention.kept.lock();
+        let mut kept = self.monitors.attention.kept.lock();
         if kept.loaded && open && !kept.dispatcher_asks.contains_key(&delegate) {
             let id = kept.next_id();
             let pending = DispatcherNotice {
@@ -593,14 +593,14 @@ impl Daemon {
             return;
         };
         let opened = golang::parse_rfc3339(opened);
-        let kept = self.monitor.attention.kept.lock();
+        let kept = self.monitors.attention.kept.lock();
         let surfaced = kept.surfaced.get(&session.id);
         let surfaced = surfaced.filter(|turn| opened.is_some() && turn.opened_at == opened);
         session.attention = surfaced.map(|turn| turn.attention.clone());
     }
 
     pub(crate) fn latest_attention_verdict(&self, session: &str) -> Option<SessionAttention> {
-        let kept = self.monitor.attention.kept.lock();
+        let kept = self.monitors.attention.kept.lock();
         kept.judged
             .get(session)
             .map(|judged| judged.verdict.clone())

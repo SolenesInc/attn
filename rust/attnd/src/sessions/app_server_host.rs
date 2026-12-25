@@ -577,7 +577,7 @@ impl HostSessions for AdapterHost {
     }
 
     fn ensure_transcript_watcher<'a>(&'a self, id: &'a str, path: &'a str) -> BoxFuture<'a, ()> {
-        if let Some(monitor) = self.d().monitors.of(id) {
+        if let Some(monitor) = self.d().session_monitor(id) {
             monitor.ensure_transcript_watcher(path);
         }
         Box::pin(ready(()))
@@ -604,7 +604,7 @@ impl HostSessions for AdapterHost {
 
     fn finish_usage<'a>(&'a self, id: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if let Some(monitor) = self.d().monitors.of(id) {
+            if let Some(monitor) = self.d().session_monitor(id) {
                 monitor.finish_usage().await;
             }
         })
@@ -627,7 +627,7 @@ impl HostSessions for AdapterHost {
     }
 
     fn evidence(&self, id: &str) -> Option<SessionEvidence> {
-        let monitor = self.d().monitors.of(id)?;
+        let monitor = self.d().session_monitor(id)?;
         let evidence = monitor.evidence();
         let state = monitor.snapshot().state;
         let status = evidence.terminal.program_status.as_ref();
@@ -667,7 +667,7 @@ impl HostSessions for AdapterHost {
         run: &'a str,
         route: &'a str,
     ) -> BoxFuture<'a, ()> {
-        if let Some(monitor) = self.d().monitors.of(id) {
+        if let Some(monitor) = self.d().session_monitor(id) {
             monitor.begin_launch(owner, run, route);
         }
         Box::pin(ready(()))
@@ -675,7 +675,7 @@ impl HostSessions for AdapterHost {
 
     fn restore_run<'a>(&'a self, id: &'a str, run: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if let Some(monitor) = self.d().monitors.of(id) {
+            if let Some(monitor) = self.d().session_monitor(id) {
                 let run = attn_session_monitor::RunRecord {
                     id: run.into(),
                     ..Default::default()

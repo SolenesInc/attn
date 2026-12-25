@@ -27,7 +27,7 @@ impl Daemon {
                 "monitor apply failed: session={session}: {failure}"
             ));
         }
-        let index = &self.monitor.index;
+        let index = &self.monitors.index;
         index.with_bound(session, binding, |bound| {
             if applied >= revision || self.life.ended() {
                 bound.stop_catch_up();
@@ -48,7 +48,7 @@ impl Daemon {
                 .life
                 .after_func(&self.clock, CATCH_UP_TIMER, delay, move || {
                     Box::pin(async move {
-                        let index = &d.monitor.index;
+                        let index = &d.monitors.index;
                         let due = index.with_bound(&session, &binding, |bound| {
                             bound.catch_up.take_if(|(timer, _)| *timer == id).is_some()
                         });

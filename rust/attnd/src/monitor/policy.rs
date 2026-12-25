@@ -77,7 +77,7 @@ impl Daemon {
                 ..policy
             };
         };
-        self.monitor.index.note_kind(session, &row.kind);
+        self.monitors.index.note_kind(session, &row.kind);
         let chief = sources.chiefs.get(&row.profile_id);
         let titles_allowed = sources.titles
             && !policy.crew_bound
@@ -98,7 +98,7 @@ impl Daemon {
     }
 
     pub(crate) async fn push_monitor_policies(self: Arc<Self>) {
-        let index = &self.monitor.index;
+        let index = &self.monitors.index;
         let _policy = index.policy.lock().await;
         let monitors = index.each();
         if monitors.is_empty() {

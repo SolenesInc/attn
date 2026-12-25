@@ -67,19 +67,19 @@ impl Daemon {
     }
 
     pub(crate) async fn cancel_all_auto_settle(&self) {
-        for (_, monitor) in self.monitor.index.each() {
+        for (_, monitor) in self.monitors.index.each() {
             monitor.clear_auto_settle().await;
         }
     }
 
     pub(crate) fn stop_auto_settle_timers(&self) {
-        for (_, monitor) in self.monitor.index.each() {
+        for (_, monitor) in self.monitors.index.each() {
             monitor.stop_auto_settle();
         }
     }
 
     pub(crate) fn arm_auto_settle_for_running_sessions(&self) {
-        for (_, monitor) in self.monitor.index.each() {
+        for (_, monitor) in self.monitors.index.each() {
             monitor.arm_auto_settle();
         }
     }
@@ -104,7 +104,7 @@ impl Daemon {
     }
 
     pub(crate) fn committed_session_view(&self, session: &str) -> Option<View> {
-        self.monitor.index.snapshot(session)
+        self.monitors.index.snapshot(session)
     }
 
     pub(crate) fn decorate_session_with_monitor_state(&self, session: &mut Session) {

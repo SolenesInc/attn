@@ -50,7 +50,7 @@ fn with_seed(launch: Launch, seed: &Session) -> Launch {
 
 impl Daemon {
     pub(crate) fn monitor_registry(self: &Arc<Self>) -> &Arc<Registry> {
-        self.monitor.index.registry.get_or_init(|| {
+        self.monitors.index.registry.get_or_init(|| {
             let daemon: Weak<Daemon> = Arc::downgrade(self);
             let host = MonitorHost {
                 daemon: daemon.clone(),
@@ -121,7 +121,7 @@ impl Daemon {
         let Starting {
             session, candidate, ..
         } = *starting;
-        let index = &self.monitor.index;
+        let index = &self.monitors.index;
         let registry = self.monitor_registry();
         let bound = {
             let _policy = index.policy.lock().await;
@@ -246,7 +246,7 @@ impl Daemon {
     ) -> Option<(Launch, SessionRuntimeRecords)> {
         let store = &self.store;
         let session = store.session(id).await?;
-        self.monitor.index.note_kind(id, &session.kind);
+        self.monitors.index.note_kind(id, &session.kind);
         let conversation = store.session_conversation(id).await;
         let stamps = store.turn_stamps(id).await;
         let records = store.session_runtime_records(id).await;
@@ -322,7 +322,7 @@ impl Daemon {
 
     pub(crate) async fn forget_monitor(&self, session: &str) {
         self.forget_compaction(session).await;
-        let index = &self.monitor.index;
+        let index = &self.monitors.index;
         let monitor = index.monitor(session);
         if let Some(monitor) = &monitor {
             monitor.forget().await;
@@ -344,15 +344,15 @@ impl Daemon {
     }
 
     pub(crate) fn kick_monitor_terminals(self: &Arc<Self>) {
-        let dirty = &self.monitor.terminals_dirty;
+        let dirty = &self.monitors.terminals_dirty;
         if dirty.swap(true, Ordering::SeqCst) {
             return;
         }
         let d = self.clone();
         self.life.go("pushMonitorTerminals", async move {
-            d.monitor.terminals_dirty.store(false, Ordering::SeqCst);
-            for (session, monitor) in d.monitor.index.each() {
-                let copied = d.monitor.index.copied(&session);
+            d.monitors.terminals_dirty.store(false, Ordering::SeqCst);
+            for (session, monitor) in d.monitors.index.each() {
+                let copied = d.monitors.index.copied(&session);
                 if copied && d.store.session(&session).await.is_none() {
                     if monitor.pending_conversation().is_none() {
                         d.forget_monitor(&session).await;

@@ -61,7 +61,7 @@ impl Home for MonitorHome {
             let session = monitor.session();
             let pending = &view.pending_conversation;
             let native = &pending.observation.native_id;
-            if d.monitor.index.copied(&session) {
+            if d.monitors.index.copied(&session) {
                 let current = &view.conversation.observation.native_id;
                 if !pending.terminal.is_empty() && !current.is_empty() && native != current {
                     pausepoint::at(pausepoints::OUTPOST_CONVERSATION_APPLIED).await;
@@ -105,7 +105,7 @@ impl Daemon {
         from: Applying<'_>,
         view: View,
     ) -> (bool, After) {
-        let index = &self.monitor.index;
+        let index = &self.monitors.index;
         let mut _connected = None;
         if let Some(bridge) = from.bridge {
             _connected = Some(index.outpost_apply.read().await);

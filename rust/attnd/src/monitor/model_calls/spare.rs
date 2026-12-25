@@ -46,7 +46,7 @@ impl ReadySpare {
 
 impl Daemon {
     pub(crate) async fn model_call_spare_used(self: &Arc<Self>) {
-        let mut slot = self.monitor.spare.0.lock().await;
+        let mut slot = self.monitors.spare.0.lock().await;
         let default = self.model_call_default_harness();
         slot.last_use = Some(self.clock.now());
         let d = self.clone();
@@ -69,7 +69,7 @@ impl Daemon {
         self: &Arc<Self>,
         harness: &str,
     ) -> Option<ReadySpare> {
-        let mut slot = self.monitor.spare.0.lock().await;
+        let mut slot = self.monitors.spare.0.lock().await;
         let taken = slot.ready.take_if(|ready| ready.harness == harness)?;
         drop(slot);
         let d = self.clone();
@@ -79,7 +79,7 @@ impl Daemon {
     }
 
     pub(crate) async fn check_model_call_spare(self: &Arc<Self>) {
-        let mut slot = self.monitor.spare.0.lock().await;
+        let mut slot = self.monitors.spare.0.lock().await;
         self.settle_spare(&mut slot).await;
     }
 

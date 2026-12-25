@@ -25,7 +25,7 @@ impl Daemon {
     pub(super) async fn check_finished(self: &Arc<Self>, entry: &LogEntry) {
         let session = &entry.session;
         let noticed = self
-            .monitor
+            .monitors
             .attention
             .kept
             .lock()
@@ -60,7 +60,7 @@ impl Daemon {
             ..LogEntry::default()
         })
         .await;
-        let mut kept = self.monitor.attention.kept.lock();
+        let mut kept = self.monitors.attention.kept.lock();
         let mut agent = FinishedAgent {
             id: kept.next_id(),
             verdict: entry.clone(),
@@ -87,7 +87,7 @@ impl Daemon {
             return;
         }
         let noticed = {
-            let kept = self.monitor.attention.kept.lock();
+            let kept = self.monitors.attention.kept.lock();
             let agent = kept.finished.get(session);
             let current = agent.filter(|agent| agent.id == id && agent.mark.is_none());
             current.map(|agent| (agent.verdict.clone(), agent.silent))
@@ -121,7 +121,7 @@ impl Daemon {
         }
         let silent = view.last_model_request_at;
         {
-            let mut kept = self.monitor.attention.kept.lock();
+            let mut kept = self.monitors.attention.kept.lock();
             let id = kept.next_id();
             let new = || FinishedAgent {
                 id,
@@ -148,7 +148,7 @@ impl Daemon {
 
     pub(super) async fn unmark_after_model_request(self: &Arc<Self>, session: &str, view: &View) {
         let marked = {
-            let mut kept = self.monitor.attention.kept.lock();
+            let mut kept = self.monitors.attention.kept.lock();
             let agent = kept.finished.get_mut(session);
             let moved = agent.filter(|agent| agent.silent != view.last_model_request_at);
             moved.is_some_and(|agent| {
@@ -171,7 +171,7 @@ impl Daemon {
 
     /// Whether it was marked.
     pub(super) async fn forget_finished(&self, session: &str) -> bool {
-        let agent = self.monitor.attention.kept.lock().finished.remove(session);
+        let agent = self.monitors.attention.kept.lock().finished.remove(session);
         let Some(agent) = agent else {
             return false;
         };
@@ -184,7 +184,7 @@ impl Daemon {
 
     pub(super) async fn resume_finished(self: &Arc<Self>, session: &str, view: &View) {
         self.unmark_after_model_request(session, view).await;
-        let mut kept = self.monitor.attention.kept.lock();
+        let mut kept = self.monitors.attention.kept.lock();
         let (id, started_at) = (kept.next_id(), kept.started_at);
         let Some(agent) = kept.finished.get_mut(session) else {
             return;
@@ -198,7 +198,7 @@ impl Daemon {
     }
 
     pub(super) fn finished_mark(&self, session: &str) -> Option<SessionAttention> {
-        let kept = self.monitor.attention.kept.lock();
+        let kept = self.monitors.attention.kept.lock();
         let mark = kept.finished.get(session)?.mark.clone();
         drop(kept);
         mark.filter(|_| self.on(&setting::ATTENTION_SUPERVISOR))

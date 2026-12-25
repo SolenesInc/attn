@@ -9,6 +9,7 @@ use attn_rt::bus::Event;
 use attn_rt::files::{self, Fs};
 use attn_rt::receive::{Beside, Denied, From, Recovery, Refusal, Rules, within_profile};
 use attn_rt::{CancelCtx, golang, pausepoint};
+use attn_session_monitor::Evidence;
 use attn_store::{LaunchIntent, SessionLaunch, SessionPlacementRequest};
 use attn_terminals::ptybackend::SpawnOptions;
 use serde::{Deserialize, Serialize};
@@ -393,11 +394,19 @@ impl Daemon {
             return Err(err.to_string());
         }
         let login_shell_env = self.launch_env(ctx).await?;
-        self.restart_session_monitor(id, terminal, &session.directory)
+        self.terminals.expect(terminal, id, false);
+        self.kick_monitor_terminals();
+        let now = golang::rfc3339_nano(started_at);
+        let starting = Session {
+            state: "idle".into(),
+            state_since: now.clone(),
+            state_updated_at: now.clone(),
+            last_seen: now,
+            ..session.clone()
+        };
+        let monitor = self
+            .start_session_monitor_seeded(&starting, Evidence::default())
             .await;
-        if self.terminals.showing(terminal).is_none() {
-            self.terminals.expect(terminal, id, false);
-        }
         pausepoint::at(pausepoints::AGENT_LAUNCH_ACTIVATING).await;
         let lifecycle_id = uuid::Uuid::new_v4().to_string();
         let options = SpawnOptions {
@@ -414,26 +423,19 @@ impl Daemon {
         };
         if let Err(err) = self.backend.spawn(ctx, options).await {
             self.terminals.unexpect(terminal);
+            self.kick_monitor_terminals();
             return Err(err.to_string());
+        }
+        if let Some(monitor) = &monitor {
+            monitor.reset_input().await;
         }
         self.terminals.note_started(terminal);
         pausepoint::at(pausepoints::LAUNCH_TERMINAL_STARTED).await;
         if let Err(err) = self.commit_started_terminal(ctx, id).await {
             return Err(self.stop_uncommitted_terminal(id, terminal, err).await);
         }
-        let cleared = self
-            .store
-            .delete_session_exit_screen_before(id, started_at)
-            .await;
-        if let Err(err) = cleared {
-            self.logf(&format!(
-                "exit screen of the previous process not cleared: session={id} err={err}"
-            ));
-        }
+        self.clear_exit_screen_before(id, started_at).await;
         self.announce_committed().await;
-        if let Some(monitor) = self.monitors.of(id) {
-            monitor.refresh().await;
-        }
         Ok(())
     }
 
@@ -441,11 +443,9 @@ impl Daemon {
         if let Some(err) = ctx.err() {
             return Err(err.to_string());
         }
-        let _monitor = self.monitors.lock_state(id.to_string()).await;
-        match self.save_session_runtime(id, "idle", true, None).await {
-            Ok(true) => Ok(()),
-            Ok(false) => Err(format!("spawned session {id} is no longer open")),
-            Err(err) => Err(err.to_string()),
+        match self.store.session(id).await {
+            Some(_) => Ok(()),
+            None => Err(format!("spawned session {id} is no longer open")),
         }
     }
 

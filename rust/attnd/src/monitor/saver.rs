@@ -41,7 +41,7 @@ impl Saver for StoreSaver {
 
     fn release_save(&self, session: &str, epoch: &str, revision: u64) -> After {
         let d = self.0.upgrade().filter(|_| !session.is_empty())?;
-        let index = &d.monitor.index;
+        let index = &d.monitors.index;
         let released = d.release_monitor_holds(index.release_holds_up_to(session, epoch, revision));
         released.then(|| -> attn_rt::BoxFuture<()> {
             Box::pin(async move { d.announce_committed().await })
@@ -121,7 +121,7 @@ impl Daemon {
             }
         }
         let kept = bundle.exit_screen.as_ref().map(|exit| exit.screen.clone());
-        let (index, bus) = (self.monitor.index.clone(), self.bus.clone());
+        let (index, bus) = (self.monitors.index.clone(), self.bus.clone());
         let (id, committed, names) = (session.to_string(), view.clone(), names(&facts));
         let on_commit = move |seqs: &[i64]| {
             index.commit_snapshot(&id, &committed);

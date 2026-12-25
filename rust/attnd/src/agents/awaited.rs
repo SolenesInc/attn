@@ -26,6 +26,49 @@ pub struct Recipient {
     pub member: Option<MemberKey>,
 }
 
+impl Daemon {}
+
+/// What attn's own agents and mailboxes add to a harness. None of it is converted.
+impl Daemon {
+    pub async fn tools_of_server(&self, _: &str) -> Option<AgentTools> {
+        None
+    }
+
+    pub async fn tools_of_terminal(&self, _: &str) -> Option<AgentTools> {
+        None
+    }
+
+    pub async fn tools_of_chat(&self, _: &str) -> Option<AgentTools> {
+        None
+    }
+
+    /// Refuses when attn has no key to run its own agent with.
+    pub async fn check_agent_key(&self) -> Result<(), Error> {
+        Err(format!("attn's own agent is not converted: {COMMANDS_INSTEAD}").into())
+    }
+
+    pub async fn compaction_reported(&self, _: &str, _: Compaction) {}
+
+    /// Takes back an input that a harness could not place.
+    pub async fn return_input(&self, _: &str, _: &str, _: &str, _: TurnUse) {}
+
+    pub async fn place_returned(&self, _: &str) {}
+
+    pub async fn inbox_ring_settled(
+        &self,
+        _delivery: &str,
+        _: InboxRingRecord,
+        _placed: bool,
+        _taken_as: Option<PeerTurn>,
+        done: Box<dyn FnOnce() + Send>,
+    ) {
+        done();
+    }
+
+    /// Tells the home that a session's channel came or went, or why its first poll was missed.
+    pub async fn report_channel_reach(&self, _: &str, _missed: Option<&String>) {}
+}
+
 impl Daemon {
     /// The mailboxes that a session reads. No session is a crew member yet, so it is only its own.
     pub async fn inbox_role_addresses(&self, session: &str) -> Vec<Address> {
@@ -78,51 +121,7 @@ impl Daemon {
     pub async fn tender_resume_blocked_by(&self, _: &str, wait: &SeedWait) -> String {
         wait.resume_blocked.clone()
     }
-}
 
-/// What attn's own agents and mailboxes add to a harness. None of it is converted.
-impl Daemon {
-    pub async fn tools_of_server(&self, _: &str) -> Option<AgentTools> {
-        None
-    }
-
-    pub async fn tools_of_terminal(&self, _: &str) -> Option<AgentTools> {
-        None
-    }
-
-    pub async fn tools_of_chat(&self, _: &str) -> Option<AgentTools> {
-        None
-    }
-
-    /// Refuses when attn has no key to run its own agent with.
-    pub async fn check_agent_key(&self) -> Result<(), Error> {
-        Err(format!("attn's own agent is not converted: {COMMANDS_INSTEAD}").into())
-    }
-
-    pub async fn compaction_reported(&self, _: &str, _: Compaction) {}
-
-    /// Takes back an input that a harness could not place.
-    pub async fn return_input(&self, _: &str, _: &str, _: &str, _: TurnUse) {}
-
-    pub async fn place_returned(&self, _: &str) {}
-
-    pub async fn inbox_ring_settled(
-        &self,
-        _delivery: &str,
-        _: InboxRingRecord,
-        _placed: bool,
-        _taken_as: Option<PeerTurn>,
-        done: Box<dyn FnOnce() + Send>,
-    ) {
-        done();
-    }
-
-    /// Tells the home that a session's channel came or went, or why its first poll was missed.
-    pub async fn report_channel_reach(&self, _: &str, _missed: Option<&String>) {}
-}
-
-/// The inbox and the agents' tools. Nothing is delivered yet.
-impl Daemon {
     pub async fn session_carries_agent_tools(&self, _: &str) -> bool {
         false
     }

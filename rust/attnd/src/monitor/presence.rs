@@ -98,7 +98,7 @@ impl Daemon {
     /// An app left: the user it saw stays present as long as they would have with it.
     pub(crate) fn presence_departed(&self, client: ClientPresence) {
         let until = client.present_until(self.presence_idle_limit());
-        let mut departed = self.monitor.departed_present_until.lock();
+        let mut departed = self.monitors.departed_present_until.lock();
         *departed = until.max(*departed);
     }
 
@@ -108,7 +108,7 @@ impl Daemon {
         let until = clients
             .filter_map(|client| client.present_until(limit))
             .max();
-        until.max(*self.monitor.departed_present_until.lock())
+        until.max(*self.monitors.departed_present_until.lock())
     }
 
     fn presence_idle_limit(&self) -> Duration {

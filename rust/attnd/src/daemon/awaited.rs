@@ -1,8 +1,4 @@
 use std::collections::BTreeMap;
-use std::future::Future;
-use std::sync::Arc;
-
-use attn_rt::CancelCtx;
 
 use crate::daemon::Daemon;
 use crate::monitor::presence::ClientPresence;
