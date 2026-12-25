@@ -6,7 +6,7 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use tokio::sync::{Semaphore, SemaphorePermit, oneshot};
 
 /// Every file call goes through it. It is handed out only on a thread that may block, so a worker of the runtime cannot
@@ -255,12 +255,58 @@ pub fn write_and_close(
     written.and(closed)
 }
 
+/// Threads that have done their work and wait for the next. There are never fewer of them than works in `handed`, so
+/// none waits behind one that stands before a disk that does not answer.
+struct Resting {
+    handed: VecDeque<Work>,
+    threads: usize,
+}
+
+static RESTING: Mutex<Resting> = Mutex::new(Resting {
+    handed: VecDeque::new(),
+    threads: 0,
+});
+
+static HANDED: Condvar = Condvar::new();
+
+/// Starting a thread cost 0.37 ms of CPU, and a `seed show` started five (Linux, 12 threads, 2026-12-25).
+const REST: Duration = Duration::from_secs(10);
+
 #[allow(clippy::disallowed_methods)]
 fn on_own_thread(work: impl FnOnce() + Send + 'static) {
+    let mut work: Work = Box::new(work);
+    {
+        let mut resting = RESTING.lock();
+        if resting.threads > resting.handed.len() {
+            resting.handed.push_back(work);
+            HANDED.notify_one();
+            return;
+        }
+    }
     std::thread::Builder::new()
         .name("outside files".into())
-        .spawn(work)
+        .spawn(move || {
+            loop {
+                work();
+                match rest() {
+                    Some(next) => work = next,
+                    None => return,
+                }
+            }
+        })
         .unwrap_or_else(|err| panic!("start a thread for files: {err}"));
+}
+
+fn rest() -> Option<Work> {
+    let mut resting = RESTING.lock();
+    resting.threads += 1;
+    while resting.handed.is_empty() {
+        if HANDED.wait_for(&mut resting, REST).timed_out() {
+            break;
+        }
+    }
+    resting.threads -= 1;
+    resting.handed.pop_front()
 }
 
 /// For a thread that may block: the one that starts the process, a database's, or one of the caller's own.
