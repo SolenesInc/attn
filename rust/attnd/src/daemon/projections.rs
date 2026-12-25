@@ -333,7 +333,7 @@ impl Daemon {
                 stages.finish(stage);
             }
         };
-        let (queued, sent) = 'built: loop {
+        let (queued, sent, catalog) = 'built: loop {
             let selected = client.selected_profile();
             let moved = || client.selected_profile() != selected;
             let settings = self.settings_snapshot(&selected).await;
@@ -352,6 +352,7 @@ impl Daemon {
             ] {
                 state.insert(field.into(), value);
             }
+            let catalog = self.harness_catalog_message().await;
             pausepoint::at(pausepoints::DAEMON_INITIAL_STATE_BUILT).await;
             finish("build_initial_state");
             loop {
@@ -362,7 +363,7 @@ impl Daemon {
                 let Some(arrangement) = arrangement else {
                     self.logf("initial state: the client starts on no profile");
                     self.select_profile(client, String::new()).await;
-                    break 'built (self.send_to_client(client, &state), sent);
+                    break 'built (self.send_to_client(client, &state), sent, catalog);
                 };
                 state.insert("selected_profile_id".into(), json!(selected));
                 state.insert("desktops".into(), arrangement.message["desktops"].clone());
@@ -376,7 +377,7 @@ impl Daemon {
                 if arrangement.cursor.seq > known.cursor.seq {
                     (known.cursor, known.shown) = (arrangement.cursor, arrangement.shown);
                     let queued = self.send_outbound(client, Outbound::Text(encoded));
-                    break 'built (queued, sent);
+                    break 'built (queued, sent, catalog);
                 }
             }
         };
@@ -385,6 +386,6 @@ impl Daemon {
             sent.into_iter().for_each(|sent| sent());
         }
         self.send_module_sources(client).await;
-        self.send_harness_catalog(client).await;
+        self.send_to_client(client, &catalog);
     }
 }

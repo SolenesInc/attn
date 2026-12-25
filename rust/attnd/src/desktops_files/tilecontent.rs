@@ -19,7 +19,7 @@ use attn_protocol::{
 use attn_rt::CancelCtx;
 use attn_rt::files::outside;
 use attn_rt::golang::filepath;
-use attn_rt::receive::{From, Holds, Recovery, Rules, SocketCaller, within_profile};
+use attn_rt::receive::{From, Holds, Recovery, Refusal, Rules, SocketCaller, within_profile};
 use attn_rt::{gojson, golang};
 use attn_store::{FILE_ACTIVITY_OPENED, FileActivity, StoreError};
 use serde::Serialize;
@@ -63,14 +63,43 @@ pub fn register(f: &mut Features) {
         Holds,
         may_open_markdown!(),
         Recovery::Refused,
-        Rules::default(),
+        Rules {
+            refuses: Some(
+                |d, client, m: &OpenMarkdownMessage, refusal| match refusal {
+                    Refusal::Recovering => {
+                        d.send_command_error(client, "open_markdown", refusal.reason())
+                    }
+                    Refusal::Denied(denied) => {
+                        let refused = OpenMarkdownResultMessage {
+                            request_id: m.request_id.clone(),
+                            path: m.path.clone(),
+                            error: Some(denied.reason.clone()),
+                            ..OpenMarkdownResultMessage::default()
+                        };
+                        d.send_to_client(client, &refused);
+                    }
+                },
+            ),
+            ..Rules::default()
+        },
     );
     f.commands.app(
         Daemon::open_seed_for_app,
         Holds,
         may_open_seed!(),
         Recovery::Served,
-        Rules::default(),
+        Rules {
+            refuses: Some(|d, client, m: &OpenSeedMessage, refusal| {
+                let refused = OpenSeedResultMessage {
+                    request_id: m.request_id.clone(),
+                    seed_id: m.seed_id.trim().into(),
+                    error: Some(refusal.reason().into()),
+                    ..OpenSeedResultMessage::default()
+                };
+                d.send_to_client(client, &refused);
+            }),
+            ..Rules::default()
+        },
     );
     f.commands.socket(
         Daemon::open_markdown,
