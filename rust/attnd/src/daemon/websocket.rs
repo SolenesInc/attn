@@ -27,13 +27,16 @@ use hyper_util::rt::TokioIo;
 use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::{Value, json};
+use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::WebSocketStream;
-use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::error::ProtocolError;
 use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
+use tokio_tungstenite::tungstenite::protocol::frame::Frame;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Role, WebSocketConfig};
+use tokio_tungstenite::tungstenite::{Error as SocketError, Message};
 use tokio_util::sync::CancellationToken;
 
 use super::Daemon;
@@ -114,6 +117,7 @@ pub struct WsClient {
     aborted: CancellationToken,
     pub written: CancellationToken,
     writing: AtomicBool,
+    stopped_sending: AtomicBool,
     raw: Mutex<Option<OwnedFd>>,
     /// The page that opened the connection, or empty for an app of its own.
     pub web_origin: String,
@@ -188,6 +192,21 @@ impl WsClient {
         };
         drop(ended);
         true
+    }
+
+    /// The close frame for a client that stopped sending without one of its own. It may still read, and tungstenite
+    /// writes nothing more after such an end, so the frame goes into the socket itself.
+    async fn say_goodbye_after_half_close(&self, goodbye: CloseFrame) -> std::io::Result<()> {
+        let raw = self.raw.lock().as_ref().map(OwnedFd::try_clone);
+        let Some(socket) = raw.transpose()? else {
+            return Ok(());
+        };
+        let mut frame = Vec::new();
+        Frame::close(Some(goodbye))
+            .format(&mut frame)
+            .map_err(std::io::Error::other)?;
+        let mut socket = TcpStream::from_std(socket.into())?;
+        socket.write_all(&frame).await
     }
 
     /// Resets the connection: with no linger the kernel drops what the client never read, and the two halves, which
@@ -534,6 +553,7 @@ impl Daemon {
             aborted: CancellationToken::new(),
             written: CancellationToken::new(),
             writing: AtomicBool::new(false),
+            stopped_sending: AtomicBool::new(false),
             raw: Mutex::new(raw),
             web_origin,
             identity: Mutex::new(Identity {
@@ -618,13 +638,16 @@ impl Daemon {
         client.written.cancel();
         if !stalled && !broken && !client.aborted.is_cancelled() {
             let (code, reason) = client.close_status();
+            let frame = CloseFrame {
+                code,
+                reason: reason.into(),
+            };
             let goodbye = async {
-                let _ = sink
-                    .send(Message::Close(Some(CloseFrame {
-                        code,
-                        reason: reason.into(),
-                    })))
-                    .await;
+                if client.stopped_sending.load(Ordering::Relaxed) {
+                    let _ = client.say_goodbye_after_half_close(frame).await;
+                } else {
+                    let _ = sink.send(Message::Close(Some(frame))).await;
+                }
                 gone.cancelled().await;
             };
             tokio::select! {
@@ -715,6 +738,12 @@ impl Daemon {
                 }
                 Some(Ok(_)) => continue,
                 Some(Err(err)) => {
+                    if matches!(
+                        err,
+                        SocketError::Protocol(ProtocolError::ResetWithoutClosingHandshake)
+                    ) {
+                        client.stopped_sending.store(true, Ordering::Relaxed);
+                    }
                     self.logf(&format!("WebSocket read error: {err}"));
                     break;
                 }
