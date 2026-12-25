@@ -322,6 +322,14 @@ evict_idle_entries() {
   find "$store" -mindepth 2 -maxdepth 2 -type d -mmin "+$idle_minutes" -exec rm -rf {} +
 }
 
+wait_for_the_release_turn() {
+  command -v flock >/dev/null || return 0
+  exec 9>"$store/release-attnd.lock"
+  flock -n 9 && return 0
+  echo "rust-build-store: another release build of attnd runs on this machine and two do not fit in its memory, so this one waits for it; ATTN_RUST_ATTND_PROFILE=debug builds without waiting" >&2
+  flock 9
+}
+
 provide() {
   local key entry built_dir
   key="$(recipe_key)"
@@ -334,9 +342,16 @@ provide() {
   set_link_vars
   [[ "$recipe" != rust-attnd ]] || build_notebook_sync
   mkdir -p "$store"
+  if [[ "$recipe" == rust-attnd && "$profile" == release ]]; then
+    wait_for_the_release_turn
+    key="$(recipe_key)"
+    entry="$(entry_for "$key")"
+    provided="$entry/$binary"
+    [[ ! -f "$provided" ]] || return 0
+  fi
   messages="$(mktemp "$store/.cargo-messages.XXXXXX")"
   trap 'rm -f "$messages"' EXIT
-  cargo_build "$messages"
+  cargo_build "$messages" 9>&-
   built_dir="$(output_dir)"
   check_inputs "$messages" "$built_dir"
   rm -f "$messages"
