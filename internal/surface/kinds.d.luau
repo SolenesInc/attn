@@ -24,6 +24,6 @@ export type Kinds = {
 	table: (props: { caption: string?, head: { string }, rows: { { string } } }) -> any,
 	-- A picture or an audio clip from a file path.
 	media: (props: { src: string, alt: string?, caption: string? }) -> any,
-	-- The surface a module keeps under the data name from, such as "kanban.board".
+	-- The surface a module keeps under the data name from, such as "board".
 	surface: (props: { from: string }) -> any,
 }

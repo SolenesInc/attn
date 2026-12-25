@@ -251,7 +251,7 @@ func luauTypes() string {
 		}
 		fmt.Fprintf(&out, "\t-- %s\n\t%s: (props: { %s }%s) -> any,\n", kind.Summary, kind.Name, strings.Join(props, ", "), children)
 	}
-	out.WriteString("\t-- The surface a module keeps under the data name from, such as \"kanban.board\".\n\tsurface: (props: { from: string }) -> any,\n}\n")
+	out.WriteString("\t-- The surface a module keeps under the data name from, such as \"board\".\n\tsurface: (props: { from: string }) -> any,\n}\n")
 	return out.String()
 }
 

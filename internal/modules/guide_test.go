@@ -6,11 +6,11 @@ import (
 )
 
 const (
-	// Measured 2026-12-24, with the steps around pull, push and open and what a chat card does
-	// on a phone in the overview, and a screen's action, ui.ask and the crew, bot, desktop and
-	// snooze parts in luau: Guide = 6,272 chars, LuauGuide = 15,720 chars, ProgramsGuide = 5,599 chars.
+	// Measured 2026-12-25, with the steps around pull, push and open and what a chat card does
+	// on a phone in the overview, and a screen's action, ui.ask, ui.form and the crew, bot, desktop and
+	// snooze parts in luau: Guide = 6,272 chars, LuauGuide = 15,920 chars, ProgramsGuide = 5,599 chars.
 	maxOverviewGuideChars = 6400
-	maxLuauGuideChars     = 15800
+	maxLuauGuideChars     = 16000
 	maxProgramsGuideChars = 5600
 )
 
