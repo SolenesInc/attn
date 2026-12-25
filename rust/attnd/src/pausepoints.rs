@@ -202,6 +202,7 @@ pub const RETIRED_SKILL_CHECKED: &str = "retired-skill-checked";
 pub const ATTACHMENT_ROW_READ: &str = "attachment-row-read";
 pub const ATTACHMENT_OWNER_CHECKED: &str = "attachment-owner-checked";
 pub const ASK_FILES_DISCARDING: &str = "ask-files-discarding";
+pub const ASK_AMENDMENT_IMAGES_WRITTEN: &str = "ask-amendment-images-written";
 pub const CHAT_WATCH_CARRIED: &str = "chat-watch-carried";
 pub const CHAT_ROWS_READ: &str = "chat-rows-read";
 pub const CHAT_PICTURE_COPYING: &str = "chat-picture-copying";
