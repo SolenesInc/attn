@@ -17,6 +17,7 @@ use rune::{Color, DragPayload, El, KeyEvent, Tx};
 use rune_kit::markdown::Markdown;
 use rune_luau::{Data, HostNode, NodeArgs};
 
+use crate::choice::{self, Choice};
 use crate::doors::SharedDoors;
 use crate::form::{self, Input};
 use crate::pictures::Shown as MediaShown;
@@ -750,12 +751,46 @@ fn luau_on<S: 'static>(args: &NodeArgs, event: &str) -> Option<On<S>> {
 }
 
 /// `on`, hearing as `values` what each of a form's `inputs` holds when it runs.
-fn with_values<S: 'static>(on: On<S>, inputs: Rc<Vec<Input>>, doors: SharedDoors) -> On<S> {
+fn with_values<S: 'static>(
+    on: On<S>,
+    inputs: Rc<Vec<Input>>,
+    doors: SharedDoors,
+    screen: Rc<Screen>,
+) -> On<S> {
     Rc::new(move |s: &mut S, tx: &mut Tx, mut fields| {
-        let values = form::values(&inputs, &doors.borrow().fields);
+        let values = form::values(&inputs, &doors.borrow().fields, &screen.picks());
         fields.push(("values", values));
         on(s, tx, fields);
     })
+}
+
+/// `choice` as the person's picks on `screen` have it: a pick stays, then `change` hears it.
+fn picking<S: 'static>(
+    choice: Choice,
+    screen: &Rc<Screen>,
+    change: Option<On<S>>,
+) -> ChoiceParts<S> {
+    let picked = screen.picks().of(&choice);
+    let options = choice.options.clone();
+    let on_pick: Pick<S> = {
+        let screen = screen.clone();
+        Rc::new(move |s: &mut S, tx: &mut Tx, option| {
+            let picked = choice::after(screen.picks().of(&choice), option, choice.multiple);
+            screen.pick(&choice.key, picked.clone());
+            if let Some(change) = &change {
+                change(s, tx, choice::change(picked, choice.multiple));
+            }
+        })
+    };
+    let pick = on_pick.clone();
+    ChoiceParts {
+        picked,
+        on_pick,
+        on_key: Rc::new(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
+            let option = choice::by_digit(&options, k);
+            option.map(|option| pick(s, tx, option)).is_some()
+        }),
+    }
 }
 
 fn known(spec: &'static catalog::KindSpec) -> impl Fn(&str) -> bool + 'static {
@@ -784,7 +819,7 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec
                     let on = luau_on::<S>(args, event)?;
                     Some(match &submits {
                         Some(inputs) if event == "submit" => {
-                            with_values(on, inputs.clone(), doors.clone())
+                            with_values(on, inputs.clone(), doors.clone(), screen.clone())
                         }
                         _ => on,
                     })
@@ -792,10 +827,23 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec
                 let media = (args.string("src"))
                     .filter(|_| spec.name == "media")
                     .and_then(|src| media_shown(&screen, src));
+                let choice = (spec.name == "choice").then(|| {
+                    let props = Props::Luau(args);
+                    Choice {
+                        key: key.clone(),
+                        options: props.list("options"),
+                        multiple: props.flag("multiple"),
+                        value: props.text("value").map(str::to_owned),
+                    }
+                });
+                let drawn_as = match &choice {
+                    Some(choice) => doors.borrow().part(&choice.key),
+                    None => key,
+                };
                 let el = build::<S>(
                     spec.name,
                     Node {
-                        key,
+                        key: drawn_as,
                         props: Props::Luau(args),
                         children,
                         t: doors.borrow().tokens(args.dark()),
@@ -803,14 +851,16 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec
                         busy: false,
                         said: None,
                         field: None,
-                        choice: None,
+                        choice: (choice.clone())
+                            .map(|choice| picking(choice, &screen, on("change"))),
                         steps: None,
                         media,
                         doors: &doors,
                     },
                 )?;
-                Ok(match args.string("key") {
-                    Some(key) if spec.name == "check" => Input::Check {
+                Ok(match (choice, args.string("key")) {
+                    (Some(choice), _) => Input::Choice(choice).mark(el),
+                    (None, Some(key)) if spec.name == "check" => Input::Check {
                         key: key.to_owned(),
                         checked: args.flag("checked"),
                     }

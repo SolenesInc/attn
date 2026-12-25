@@ -436,7 +436,7 @@ declare attn: {
 	-- In any other screen it returns 0, and attn module show lists a warning.
 	giveWay: (asks: { holds: any, at: { number | { at: number, hides: { string }? } } }) -> number,
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing; for a ui.virtualList's row, key is what its rowKey returns
-	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list or ui.keys keyed key
+	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list, ui.choice or ui.keys keyed key
 	-- What the screen's tile or chat card was opened for, kept for its life; nil without one. A file whose
 	-- type the screen's opens in module.toml names, as a lower-case extension, opens the screen for
 	-- { path }, the file's absolute path, unless the user chose another opener in Settings; needs
@@ -517,9 +517,25 @@ declare ui: {
 	-- A mark that stays as checked says. To let the person change it, store event.checked in onChange and pass
 	-- it back as checked. Needs surfaces_enabled.
 	check: (props: { key: string, label: string?, checked: boolean?, onChange: ((event: { checked: boolean }) -> ())?, [string]: any }) -> any,
+	-- A question whose options the person picks from, with a press, or with a digit key while it has the keyboard.
+	-- Unlike ui.check, it keeps the pick itself, in this drawing and across reloads, by key: give a new question a
+	-- new key. value is picked until the person picks, and recommended only marks an option. onChange hears
+	-- event.value, the picked option, or with multiple = true event.values, all of them. In a ui.form's values the
+	-- pick is a string, absent while nothing is picked, or with multiple = true a list, empty while nothing is
+	-- picked. Needs surfaces_enabled.
+	choice: (props: {
+		key: string,
+		options: { string },
+		label: string?,
+		multiple: boolean?,
+		value: string?,
+		recommended: string?,
+		onChange: ((event: { value: string?, values: { string }? }) -> ())?,
+		[string]: any,
+	}) -> any,
 	-- Its children, one under another, over a button that submit labels. onSubmit hears event.values: by key,
-	-- the string in each ui.field and the boolean of each ui.check inside the form at any depth, except in a
-	-- ui.list, ui.virtualList or ui.popover, as they are at the press. A ui.button inside keeps its own onPress, which
+	-- the string in each ui.field, the boolean of each ui.check and the pick of each ui.choice inside the form at
+	-- any depth, except in a ui.list, ui.virtualList or ui.popover, as they are at the press. A ui.button inside keeps its own onPress, which
 	-- hears no values. Needs surfaces_enabled.
 	form: (props: {
 		key: string,

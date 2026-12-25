@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use rune::El;
 use rune_luau::Data;
 
+use crate::choice::{self, Choice, Picks};
 use crate::fields::Field;
 
 /// An input a script drew, by the key the script gave it.
@@ -12,6 +13,7 @@ use crate::fields::Field;
 pub(crate) enum Input {
     Field { key: String },
     Check { key: String, checked: bool },
+    Choice(Choice),
 }
 
 impl Input {
@@ -36,14 +38,19 @@ pub(crate) fn inputs(drawn: &[El]) -> Vec<Input> {
     found
 }
 
-/// What each of `inputs` holds now, given the text of the screen's `fields`.
-pub(crate) fn values(inputs: &[Input], fields: &BTreeMap<String, Field>) -> Data {
-    let held = inputs.iter().map(|input| match input {
+/// What each of `inputs` holds now, given the text of the screen's `fields` and its `picks`. A
+/// choice of one with nothing picked has no value.
+pub(crate) fn values(inputs: &[Input], fields: &BTreeMap<String, Field>, picks: &Picks) -> Data {
+    let held = inputs.iter().filter_map(|input| match input {
         Input::Field { key } => {
             let text = fields.get(key).map(|field| field.edit.text.clone());
-            (key.clone(), Data::from(text.unwrap_or_default()))
+            Some((key.clone(), Data::from(text.unwrap_or_default())))
         }
-        Input::Check { key, checked } => (key.clone(), Data::Bool(*checked)),
+        Input::Check { key, checked } => Some((key.clone(), Data::Bool(*checked))),
+        Input::Choice(choice) => {
+            let answer = choice::answer(picks.of(choice), choice.multiple)?;
+            Some((choice.key.clone(), answer))
+        }
     });
     Data::Map(held.collect())
 }
