@@ -68,7 +68,9 @@ pub fn register(f: &mut Features) {
         d.jobs.refresh_role();
         Ok(())
     });
-    f.step(Step::SettleJobQueueRole, |d, _| async move {
+    f.step(Step::SettleJobQueueRole, |d, ctx| async move {
+        let maintenance = &d.repositories.maintenance;
+        let _sweep_preempted = maintenance.protect_from_automatic_cleanup(&ctx).await;
         d.jobs.settle_role().await;
         Ok(())
     });
