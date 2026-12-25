@@ -22,13 +22,19 @@ impl Ran {
     }
 }
 
-/// Runs a command to its end, or kills it when the context ends.
+/// Runs a program to its end, or kills it when the context ends.
 pub async fn combined_output(ctx: &CancelCtx, name: &str, args: &[&str]) -> Ran {
+    let mut command = process::command(name);
+    command.args(args);
+    combined_output_of(ctx, name, command).await
+}
+
+/// `combined_output` of a command that its caller made for the program of that name.
+pub async fn combined_output_of(ctx: &CancelCtx, name: &str, mut command: process::Command) -> Ran {
     if let Some(ended) = ctx.err() {
         return Ran::failed(ended.to_string());
     }
-    let mut command = attn_rt::process::command(name);
-    command.args(args).stdin(Stdio::null()).kill_on_drop(true);
+    command.stdin(Stdio::null()).kill_on_drop(true);
     let piped = std::io::pipe().and_then(|(reader, writer)| {
         command.stdout(writer.try_clone()?).stderr(writer);
         Receiver::from_owned_fd(reader.into())

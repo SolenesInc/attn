@@ -1,0 +1,48 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=claude"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "start [\"--output-format\",\"stream-json\",\"--verbose\",\"--input-format\",\"stream-json\",\"--permission-prompt-tool=stdio\",\"--allowedTools=mcp__attn__attn_record,mcp__attn__skill,mcp__attn__ask,mcp__attn__tell\",\"--disallowedTools=AskUserQuestion\",\"--permission-mode=bypassPermissions\",\"--allow-dangerously-skip-permissions\",\"--include-partial-messages\",\"--await-initialize\",\"--settings\",\"{\\\"idleCompaction\\\":false,\\\"hooks\\\":{\\\"SubagentStart\\\":[{\\\"matcher\\\":\\\"^(?!fork$)\\\",\\\"hooks\\\":[{\\\"type\\\":\\\"command\\\",\\\"command\\\":\\\"printf\\\",\\\"args\\\":[\\\"%s\\\",\\\"{\\\\\\\"hookSpecificOutput\\\\\\\":{\\\\\\\"additionalContext\\\\\\\":\\\\\\\"Use them.\\\\\\\",\\\\\\\"hookEventName\\\\\\\":\\\\\\\"SubagentStart\\\\\\\"}}\\\"]}]}]}}\"] in \"<root>/work\" with ATTN_AGENT=claude ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn BUN_ENABLE_CRASH_REPORTING=0 CLAUDE_AGENT_SDK_VERSION=0.3.356 CLAUDE_CODE_ARTIFACT=0 CLAUDE_CODE_ENTRYPOINT=attn CLAUDE_CODE_SDK_READS_SESSION_STATE=1 CLAUDE_CODE_SDK_READS_STARTUP_MARKS=1 HOME=<root>/home NoDefaultCurrentDirectoryInExePath=1 PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"request_id\":\"<request1>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"appendSystemPrompt\":\"You run inside attn.\\ntools: true\\nUse them.\",\"systemPromptSnapshot\":false,\"mcpServers\":{\"attn\":{\"headers\":{\"Authorization\":\"Bearer ${ATTN_AGENT_CREDENTIAL}\"},\"type\":\"http\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\"}},\"title\":\"attn chat\"}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,5,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "rows": [
+      "chat chat: position=6 | journal_host=<host>/<agent1> | journal_offset=395 | out_seq=1 | journal_state.core.begun=true | journal_state.core.calls=[{\"id\":\"<request1>\",\"ref\":\"initialize\"}] | journal_state.core.control.holds=true | journal_state.core.control.request.appendSystemPrompt=You run inside attn.\ntools: true\nUse them. | journal_state.core.control.request.mcpServers.attn.headers.Authorization=Bearer ${ATTN_AGENT_CREDENTIAL} | journal_state.core.control.request.mcpServers.attn.type=http | journal_state.core.control.request.mcpServers.attn.url=http://127.0.0.1:1/mcp/attn?map=launch | journal_state.core.control.request.subtype=initialize | journal_state.core.control.request.systemPromptSnapshot=false | journal_state.core.control.request.title=attn chat | journal_state.core.interrupt.start=<time> | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.mcp.sent_servers=true | journal_state.core.minted=1 | journal_state.core.rev=1 | journal_state.core.schema=1 | journal_state.core.<time> | journal_state.core.startup=true | journal_state.core.waits_for_idle=true | journal_state.schema=1 | desired.harness=claude | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=bypassPermissions | applied.desired_gen=1 | applied.harness=claude | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
+      "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=Say hello. | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      6,
+      395
+    ]
+  },
+  {
+    "did": "nothing more",
+    "timers": [
+      "chat-wake about 1m"
+    ],
+    "at": [
+      6,
+      395
+    ]
+  }
+]

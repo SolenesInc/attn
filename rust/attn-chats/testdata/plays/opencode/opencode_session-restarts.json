@@ -1,0 +1,171 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=opencode"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/work\" with ATTN_AGENT=opencode ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENCODE_CONFIG_CONTENT={\"agent\":{\"accept-edits\":{\"mode\":\"primary\",\"description\":\"Edits files alone and asks before its other calls.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":{\"*\":\"deny\",\"accept-edits-helper\":\"allow\"}}},\"accept-edits-helper\":{\"mode\":\"subagent\",\"description\":\"General-purpose agent for research and tasks of several steps.\",\"permission\":{\"*\":\"ask\",\"read\":{\"*\":\"allow\",\"*.env\":\"ask\",\"*.env.*\":\"ask\",\"*.env.example\":\"allow\"},\"edit\":\"allow\",\"list\":\"allow\",\"glob\":\"allow\",\"grep\":\"allow\",\"skill\":\"allow\",\"todowrite\":\"allow\",\"todoread\":\"allow\",\"attn_attn_record\":\"allow\",\"attn_skill\":\"allow\",\"attn_ask\":\"allow\",\"attn_tell\":\"allow\",\"subagent\":\"deny\"}}}} PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+    ],
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]"
+    ],
+    "rows": [
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=281 | out_seq=1 | desired.harness=opencode | desired.instructions_version=1 | desired.tools_hash=bccb519d8864e6744440a0b0a440c205 | desired_gen=1",
+      "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
+    ],
+    "at": [
+      5,
+      281
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      5,
+      281
+    ]
+  },
+  {
+    "did": "write {\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"_meta\":{\"opencode/child-session-updates\":true},\"loadSessio",
+    "read": [
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]}]}}"
+    ],
+    "rows": [
+      "chat chat: position=7 | journal_offset=1129 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true",
+      "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input.tools_hash=bccb519d8864e6744440a0b0a440c205",
+      "gone waiting chat 1"
+    ],
+    "at": [
+      7,
+      1129
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      7,
+      1129
+    ]
+  },
+  {
+    "did": "write {\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"configOptions\":[{\"category\":\"model\",\"currentValue\":\"opencode/big-pickle\",\"id\":\"model\",\"name\":\"Model\",\"options\":[{\"name\"",
+    "rows": [
+      "chat chat: position=8 | agent_session=@session@ | journal_offset=2647 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode/big-pickle\",\"options\":[{\"value\":\"opencode/big-pickle\",\"name\":\"OpenCode / Big Pickle\"},{\"value\":\"opencode/deepseek-v4.1-flash-free\",\"name\":\"OpenCode / DeepSeek V4.1 Flash Free\"},{\"value\":\"opencode/flint-40b-free\",\"name\":\"OpenCode / Flint 40B Free\"},{\"value\":\"opencode/hy4-flash-free\",\"name\":\"OpenCode / Hy4 flash Free\"},{\"value\":\"opencode/iceman-free\",\"name\":\"OpenCode / Iceman Free\"},{\"value\":\"opencode/mimo-v2.6-flash-free\",\"name\":\"OpenCode / MiMo-V2.6-Flash Free\"},{\"value\":\"opencode/nemotron-3.5-lightning-free\",\"name\":\"OpenCode / Nemotron 3.5 Lightning Free\"},{\"value\":\"opencode/nemotron-3.5-super-vl-free\",\"name\":\"OpenCode / Nemotron 3.5 Super VL Free\"},{\"value\":\"opencode/seaglass-alpha-free\",\"name\":\"OpenCode / Seaglass Alpha Free\"},{\"value\":\"opencode/subq-savant-1.4-free\",\"name\":\"OpenCode / SubQ Savant 1.4 Free\"},{\"value\":\"opencode/tidepool-alpha-free\",\"name\":\"OpenCode / Tidepool Alpha Free\"},{\"value\":\"opencode/tinsel-alpha-free\",\"name\":\"OpenCode / Tinsel Alpha Free\"}]},{\"id\":\"mode\",\"name\":\"Session Mode\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"build\",\"options\":[{\"value\":\"build\",\"name\":\"Build\",\"description\":\"The default agent. Executes tools based on configured permissions.\"},{\"value\":\"plan\",\"name\":\"Plan\",\"description\":\"Read-only agent for exploring the codebase and planning work before implementation.\"}]}] | desired.model=opencode/big-pickle | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=build | applied.desired_gen=2 | applied.harness=opencode | applied.model=opencode/big-pickle | applied.tools_hash=bccb519d8864e6744440a0b0a440c205",
+      "gone waiting chat 2"
+    ],
+    "at": [
+      8,
+      2647
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      8,
+      2647
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":[{\"",
+    "rows": [
+      "chat chat: position=9 | journal_offset=4163",
+      "new table=entry | chat=chat | seq=1 | id=cmds/<agent1>/8/1 | kind=notice | data.at=<time> | data.commands.harness=opencode | data.commands.items=[{\"description\":\"guided AGENTS.md setup\",\"name\":\"init\"},{\"description\":\"review changes [commit|branch|pr], defaults to uncommitted\",\"name\":\"review\"},{\"description\":\"keep working until an objective is met [pause|resume|clear]\",\"name\":\"goal\"},{\"description\":\"create an automation, or list, pause, resume and delete this project's automations\",\"name\":\"automation\"},{\"description\":\"Compact the session\",\"name\":\"compact\"},{\"description\":\"Use this skill for any question about OpenCode itself, including how OpenCode works, using or configuring it, migrating from V1 to V2, troubleshooting it, developing plugins or integrations, using the OpenCode SDK, clients, server, or API, and contributing to the OpenCode codebase. Also use it for OpenCode agents, commands, skills, tools, permissions, MCP servers, providers, models, themes, keybinds, formatters, the CLI, TUI, desktop app, and web app.\",\"name\":\"opencode\"},{\"description\":\"Use when the user wants to report an opencode issue or bug. Collect standard diagnostics, add user-specific reproduction context, and publish the issue with GitHub CLI.\",\"name\":\"report\"},{\"description\":\"Use the in-app browser: open and read pages, click and fill forms, take screenshots, check console and network logs, and profile performance and memory. Load it before your first browser tool call.\",\"name\":\"browser\"}] | data.event=commands | data.text= | changed=9"
+    ],
+    "at": [
+      9,
+      4163
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      9,
+      4163
+    ]
+  },
+  {
+    "did": "{\"do\":\"timeline\"}",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"state\":{\"commands\":[{\"description\":\"guided AGENTS.md setup\",\"name\":\"init\"},{\"description\":\"review changes [commit|branch|pr], defaults to uncommitted\",\"name\":\"review\"},{\"description\":\"keep working until an objective is met [pause|resume|clear]\",\"name\":\"goal\"},{\"description\":\"create an automation, or list, pause, resume and delete this project's automations\",\"name\":\"automation\"},{\"description\":\"Compact the session\",\"name\":\"compact\"},{\"description\":\"Use this skill for any question about OpenCode itself, including how OpenCode works, using or configuring it, migrating from V1 to V2, troubleshooting it, developing plugins or integrations, using the OpenCode SDK, clients, server, or API, and contributing to the OpenCode codebase. Also use it for OpenCode agents, commands, skills, tools, permissions, MCP servers, providers, models, themes, keybinds, formatters, the CLI, TUI, desktop app, and web app.\",\"name\":\"opencode\"},{\"description\":\"Use when the user wants to report an opencode issue or bug. Collect standard diagnostics, add user-specific reproduction context, and publish the issue with GitHub CLI.\",\"name\":\"report\"},{\"description\":\"Use the in-app browser: open and read pages, click and fill forms, take screenshots, check console and network logs, and profile performance and memory. Load it before your first browser tool call.\",\"name\":\"browser\"}],\"model\":{\"harness\":\"opencode\",\"model\":\"opencode/big-pickle\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
+    "at": [
+      9,
+      4163
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      9,
+      4163
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"limit\":50}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"NextCursor\":\"c1:1:0\"}",
+    "at": [
+      9,
+      4163
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      9,
+      4163
+    ]
+  },
+  {
+    "did": "{\"do\":\"lastReply\",\"limit\":4000}",
+    "gives": "\"\"",
+    "at": [
+      9,
+      4163
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      9,
+      4163
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      9,
+      4163
+    ]
+  }
+]

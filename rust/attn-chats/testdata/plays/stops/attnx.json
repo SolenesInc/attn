@@ -1,0 +1,46 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=attnx"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent1>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"type\":\"open\",\"protocol\":1,\"setup\":{\"cwd\":\"<root>/work\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"*\"]}}"
+    ],
+    "said": [
+      "[\"run\",\"account\"]",
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"restore\",\"chat\"]",
+      "[\"run\",\"account\"]",
+      "[\"turn\",\"chat\",true,1,5,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=6 | journal_host=<host>/<agent1> | journal_offset=198 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | desired.harness=attnx | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
+      "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=Say hello. | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      6,
+      198
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      6,
+      198
+    ]
+  }
+]

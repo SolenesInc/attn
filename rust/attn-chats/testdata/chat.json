@@ -1,0 +1,8723 @@
+{
+ "idle": [
+  {
+   "chat": 1920,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 1921,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 1924,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 1925,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 1932,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 1936,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 1940,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 1944,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 1948,
+   "in": 1,
+   "on_return": false
+  },
+  {
+   "chat": 1952,
+   "in": 3480000,
+   "on_return": false
+  },
+  {
+   "chat": 1956,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 1957,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 1960,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 1961,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 1964,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 1965,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 1996,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 1997,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2000,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2001,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2004,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2005,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2012,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2016,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2020,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2024,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2028,
+   "in": 1,
+   "on_return": false
+  },
+  {
+   "chat": 2032,
+   "in": 3480000,
+   "on_return": false
+  },
+  {
+   "chat": 2036,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2037,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2040,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2041,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2044,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2045,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2052,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2056,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2060,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2064,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2068,
+   "in": 1,
+   "on_return": false
+  },
+  {
+   "chat": 2072,
+   "in": 3480000,
+   "on_return": false
+  },
+  {
+   "chat": 2076,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2077,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2560,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2561,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2564,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2565,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2572,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2576,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2580,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2584,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2588,
+   "in": 1,
+   "on_return": false
+  },
+  {
+   "chat": 2592,
+   "in": 3480000,
+   "on_return": false
+  },
+  {
+   "chat": 2596,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2597,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2600,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2601,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2604,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2605,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2636,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2637,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2640,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2641,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2644,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2645,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2652,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2656,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2660,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2664,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2668,
+   "in": 1,
+   "on_return": false
+  },
+  {
+   "chat": 2672,
+   "in": 3480000,
+   "on_return": false
+  },
+  {
+   "chat": 2676,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2677,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2680,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2681,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2684,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2685,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2692,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2696,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2700,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2704,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 2708,
+   "in": 1,
+   "on_return": false
+  },
+  {
+   "chat": 2712,
+   "in": 3480000,
+   "on_return": false
+  },
+  {
+   "chat": 2716,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 2717,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5120,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5121,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5124,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5125,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5132,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5136,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5140,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5144,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5148,
+   "in": 1,
+   "on_return": false
+  },
+  {
+   "chat": 5152,
+   "in": 3480000,
+   "on_return": false
+  },
+  {
+   "chat": 5156,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5157,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5160,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5161,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5164,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5165,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5196,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5197,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5200,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5201,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5204,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5205,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5212,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5216,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5220,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5224,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5228,
+   "in": 1,
+   "on_return": false
+  },
+  {
+   "chat": 5232,
+   "in": 3480000,
+   "on_return": false
+  },
+  {
+   "chat": 5236,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5237,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5240,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5241,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5244,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5245,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5252,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5256,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5260,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5264,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5268,
+   "in": 1,
+   "on_return": false
+  },
+  {
+   "chat": 5272,
+   "in": 3480000,
+   "on_return": false
+  },
+  {
+   "chat": 5276,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5277,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5760,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5761,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5764,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5765,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5772,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5776,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5780,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5784,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5788,
+   "in": 1,
+   "on_return": false
+  },
+  {
+   "chat": 5792,
+   "in": 3480000,
+   "on_return": false
+  },
+  {
+   "chat": 5796,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5797,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5800,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5801,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5804,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5805,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5836,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5837,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5840,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5841,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5844,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5845,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5852,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5856,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5860,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5864,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5868,
+   "in": 1,
+   "on_return": false
+  },
+  {
+   "chat": 5872,
+   "in": 3480000,
+   "on_return": false
+  },
+  {
+   "chat": 5876,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5877,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5880,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5881,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5884,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5885,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5892,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5896,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5900,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5904,
+   "in": 0,
+   "on_return": false
+  },
+  {
+   "chat": 5908,
+   "in": 1,
+   "on_return": false
+  },
+  {
+   "chat": 5912,
+   "in": 3480000,
+   "on_return": false
+  },
+  {
+   "chat": 5916,
+   "in": -1,
+   "on_return": true
+  },
+  {
+   "chat": 5917,
+   "in": -1,
+   "on_return": true
+  }
+ ],
+ "lines": [
+  {
+   "raw": "s 1798100000000 4242",
+   "kind": "s",
+   "at": 1798100000000,
+   "pid": 4242
+  },
+  {
+   "raw": "< 1798100000001 {\"type\":\"result\"}",
+   "kind": "<",
+   "at": 1798100000001,
+   "text": "{\"type\":\"result\"}"
+  },
+  {
+   "raw": "u 1798100000002 half a li",
+   "kind": "u",
+   "at": 1798100000002,
+   "text": "half a li"
+  },
+  {
+   "raw": "> 1798100000003 17 {\"id\":1}",
+   "kind": ">",
+   "at": 1798100000003,
+   "seq": 17,
+   "text": "{\"id\":1}"
+  },
+  {
+   "raw": "x 1798100000004 0",
+   "kind": "x",
+   "at": 1798100000004
+  },
+  {
+   "raw": "x 1798100000005 -1",
+   "kind": "x",
+   "at": 1798100000005,
+   "code": -1
+  },
+  {
+   "raw": "x 1798100000006 137",
+   "kind": "x",
+   "at": 1798100000006,
+   "code": 137
+  },
+  {
+   "raw": "<  double",
+   "error": "chat: bad journal line \"<  double\""
+  },
+  {
+   "raw": "> 5 6",
+   "kind": ">",
+   "at": 5,
+   "seq": 6
+  },
+  {
+   "raw": "> 5",
+   "error": "chat: bad journal line \"> 5\""
+  },
+  {
+   "raw": "< 5",
+   "kind": "<",
+   "at": 5
+  },
+  {
+   "raw": "s 5",
+   "error": "chat: bad journal line \"s 5\""
+  },
+  {
+   "raw": "x 5 ",
+   "error": "chat: bad journal line \"x 5 \""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": " ",
+   "error": "chat: bad journal line \" \""
+  },
+  {
+   "raw": "x",
+   "error": "chat: bad journal line \"x\""
+  },
+  {
+   "raw": "< ",
+   "error": "chat: bad journal line \"< \""
+  },
+  {
+   "raw": "s 9223372036854775807 9223372036854775807",
+   "kind": "s",
+   "at": 9223372036854775807,
+   "pid": 9223372036854775807
+  },
+  {
+   "raw": "s 9223372036854775808 1",
+   "error": "chat: bad journal line \"s 9223372036854775808 1\""
+  },
+  {
+   "raw": "s +5 +6",
+   "kind": "s",
+   "at": 5,
+   "pid": 6
+  },
+  {
+   "raw": "s -5 -6",
+   "kind": "s",
+   "at": -5,
+   "pid": -6
+  },
+  {
+   "raw": "s 1_0 2",
+   "error": "chat: bad journal line \"s 1_0 2\""
+  },
+  {
+   "raw": "s 0x10 2",
+   "error": "chat: bad journal line \"s 0x10 2\""
+  },
+  {
+   "raw": "x 1 2 3",
+   "error": "chat: bad journal line \"x 1 2 3\""
+  },
+  {
+   "raw": "? 1 2",
+   "error": "chat: bad journal line \"? 1 2\""
+  },
+  {
+   "raw": "< 1 größer\t\"quoted\"",
+   "kind": "<",
+   "at": 1,
+   "text": "größer\t\"quoted\""
+  },
+  {
+   "raw": "bad éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "error": "chat: bad journal line \"bad éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\""
+  },
+  {
+   "raw": "s -5 --6",
+   "error": "chat: bad journal line \"s -5 --6\""
+  },
+  {
+   "raw": "x 17981000000006 137",
+   "kind": "x",
+   "at": 17981000000006,
+   "code": 137
+  },
+  {
+   "raw": "> 1798100000003 177 {\"id\":1}",
+   "kind": ">",
+   "at": 1798100000003,
+   "seq": 177,
+   "text": "{\"id\":1}"
+  },
+  {
+   "raw": "< 1 gröue",
+   "kind": "<",
+   "at": 1,
+   "text": "gröue"
+  },
+  {
+   "raw": ">> 5",
+   "error": "chat: bad journal line \">> 5\""
+  },
+  {
+   "raw": "s s5 6",
+   "error": "chat: bad journal line \"s s5 6\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "<",
+   "error": "chat: bad journal line \"<\""
+  },
+  {
+   "raw": "< ",
+   "error": "chat: bad journal line \"< \""
+  },
+  {
+   "raw": "s 922337203685775808 1",
+   "kind": "s",
+   "at": 922337203685775808,
+   "pid": 1
+  },
+  {
+   "raw": "< 1 größer\t\"quot",
+   "kind": "<",
+   "at": 1,
+   "text": "größer\t\"quot"
+  },
+  {
+   "raw": "<  du",
+   "error": "chat: bad journal line \"<  du\""
+  },
+  {
+   "raw": "-",
+   "error": "chat: bad journal line \"-\""
+  },
+  {
+   "raw": "x 17981000s0006 137",
+   "error": "chat: bad journal line \"x 17981000s0006 137\""
+  },
+  {
+   "raw": " ",
+   "error": "chat: bad journal line \" \""
+  },
+  {
+   "raw": ">> 5",
+   "error": "chat: bad journal line \">> 5\""
+  },
+  {
+   "raw": "u 178100000002half a li",
+   "error": "chat: bad journal line \"u 178100000002half a li\""
+  },
+  {
+   "raw": "< sdo>ble",
+   "error": "chat: bad journal line \"< sdo>ble\""
+  },
+  {
+   "raw": ">  ",
+   "error": "chat: bad journal line \">  \""
+  },
+  {
+   "raw": "5",
+   "error": "chat: bad journal line \"5\""
+  },
+  {
+   "raw": "u 17981 0000002 ha",
+   "kind": "u",
+   "at": 17981,
+   "text": "0000002 ha"
+  },
+  {
+   "raw": "s 10 2",
+   "kind": "s",
+   "at": 10,
+   "pid": 2
+  },
+  {
+   "raw": "s 1798100u00000 424",
+   "error": "chat: bad journal line \"s 1798100u00000 424\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "s",
+   "error": "chat: bad journal line \"s\""
+  },
+  {
+   "raw": "s 0x",
+   "error": "chat: bad journal line \"s 0x\""
+  },
+  {
+   "raw": "s 9223372u36854775808 1",
+   "error": "chat: bad journal line \"s 9223372u36854775808 1\""
+  },
+  {
+   "raw": "< 1 größer\t\"quu",
+   "kind": "<",
+   "at": 1,
+   "text": "größer\t\"quu"
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "x  duuble",
+   "error": "chat: bad journal line \"x  duuble\""
+  },
+  {
+   "raw": "s 179810-000000 4x42",
+   "error": "chat: bad journal line \"s 179810-000000 4x42\""
+  },
+  {
+   "raw": "s -5 x6",
+   "error": "chat: bad journal line \"s -5 x6\""
+  },
+  {
+   "raw": "u 17981100000002",
+   "kind": "u",
+   "at": 17981100000002
+  },
+  {
+   "raw": "xx  5 ",
+   "error": "chat: bad journal line \"xx  5 \""
+  },
+  {
+   "raw": "u 1798>00000002half a li",
+   "error": "chat: bad journal line \"u 1798>00000002half a li\""
+  },
+  {
+   "raw": "x1798100000006 137",
+   "error": "chat: bad journal line \"x1798100000006 137\""
+  },
+  {
+   "raw": "x1798100000006 137",
+   "error": "chat: bad journal line \"x1798100000006 137\""
+  },
+  {
+   "raw": "s 92233720368544775808 1",
+   "error": "chat: bad journal line \"s 92233720368544775808 1\""
+  },
+  {
+   "raw": "< 1798100000001 {\"type\":result\"}",
+   "kind": "<",
+   "at": 1798100000001,
+   "text": "{\"type\":result\"}"
+  },
+  {
+   "raw": "bad ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "error": "chat: bad journal line \"bad éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\""
+  },
+  {
+   "raw": ">",
+   "error": "chat: bad journal line \">\""
+  },
+  {
+   "raw": "s 922",
+   "error": "chat: bad journal line \"s 922\""
+  },
+  {
+   "raw": "> 1798100",
+   "error": "chat: bad journal line \"> 1798100\""
+  },
+  {
+   "raw": "bad éééééééééééééééééééééééé",
+   "error": "chat: bad journal line \"bad éééééééééééééééééééééééé\""
+  },
+  {
+   "raw": "xx1798100000004 0",
+   "error": "chat: bad journal line \"xx1798100000004 0\""
+  },
+  {
+   "raw": "< 1798100000001 {\"type\":\"\" esult\"}",
+   "kind": "<",
+   "at": 1798100000001,
+   "text": "{\"type\":\"\" esult\"}"
+  },
+  {
+   "raw": "s 1_0 -",
+   "error": "chat: bad journal line \"s 1_0 -\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "s +5 6",
+   "kind": "s",
+   "at": 5,
+   "pid": 6
+  },
+  {
+   "raw": "x 179810s000005 -1",
+   "error": "chat: bad journal line \"x 179810s000005 -1\""
+  },
+  {
+   "raw": ">u1798100",
+   "error": "chat: bad journal line \">u1798100\""
+  },
+  {
+   "raw": "s -5 -s6",
+   "error": "chat: bad journal line \"s -5 -s6\""
+  },
+  {
+   "raw": "  duble",
+   "error": "chat: bad journal line \"  duble\""
+  },
+  {
+   "raw": "s +5<+",
+   "error": "chat: bad journal line \"s +5<+\""
+  },
+  {
+   "raw": "<  ddouble",
+   "error": "chat: bad journal line \"<  ddouble\""
+  },
+  {
+   "raw": "<  do>bl",
+   "error": "chat: bad journal line \"<  do>bl\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "x 17981000000004 0",
+   "kind": "x",
+   "at": 17981000000004
+  },
+  {
+   "raw": "su1_0 2",
+   "error": "chat: bad journal line \"su1_0 2\""
+  },
+  {
+   "raw": "s 92233720368547u5807 9223372036854775807",
+   "error": "chat: bad journal line \"s 92233720368547u5807 9223372036854775807\""
+  },
+  {
+   "raw": "> 178100000003 17 {\"\"id\":1}",
+   "kind": ">",
+   "at": 178100000003,
+   "seq": 17,
+   "text": "{\"\"id\":1}"
+  },
+  {
+   "raw": "u< ",
+   "error": "chat: bad journal line \"u< \""
+  },
+  {
+   "raw": "x 1 2 ",
+   "error": "chat: bad journal line \"x 1 2 \""
+  },
+  {
+   "raw": "s 17981",
+   "error": "chat: bad journal line \"s 17981\""
+  },
+  {
+   "raw": "x 17981>0000005 -1",
+   "error": "chat: bad journal line \"x 17981>0000005 -1\""
+  },
+  {
+   "raw": "< 179810000001{\"type\":\"result\"}",
+   "error": "chat: bad journal line \"< 179810000001{\\\"type\\\":\\\"result\\\"}\""
+  },
+  {
+   "raw": "bad ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "error": "chat: bad journal line \"bad ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\""
+  },
+  {
+   "raw": "u 1798100",
+   "kind": "u",
+   "at": 1798100
+  },
+  {
+   "raw": "xx",
+   "error": "chat: bad journal line \"xx\""
+  },
+  {
+   "raw": "s 9223372036854775807 922337203685477",
+   "kind": "s",
+   "at": 9223372036854775807,
+   "pid": 922337203685477
+  },
+  {
+   "raw": "s  5",
+   "error": "chat: bad journal line \"s  5\""
+  },
+  {
+   "raw": "s _00 2",
+   "error": "chat: bad journal line \"s _00 2\""
+  },
+  {
+   "raw": "bad ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé éééééééé",
+   "error": "chat: bad journal line \"bad éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\""
+  },
+  {
+   "raw": "x 1",
+   "error": "chat: bad journal line \"x 1\""
+  },
+  {
+   "raw": "- ",
+   "error": "chat: bad journal line \"- \""
+  },
+  {
+   "raw": "x 17798100000005 >1",
+   "error": "chat: bad journal line \"x 17798100000005 >1\""
+  },
+  {
+   "raw": "x 5",
+   "error": "chat: bad journal line \"x 5\""
+  },
+  {
+   "raw": "<",
+   "error": "chat: bad journal line \"<\""
+  },
+  {
+   "raw": "x 5>",
+   "error": "chat: bad journal line \"x 5>\""
+  },
+  {
+   "raw": "x 1 2 ",
+   "error": "chat: bad journal line \"x 1 2 \""
+  },
+  {
+   "raw": "x 1798100000004u0",
+   "error": "chat: bad journal line \"x 1798100000004u0\""
+  },
+  {
+   "raw": "s-5x-6",
+   "error": "chat: bad journal line \"s-5x-6\""
+  },
+  {
+   "raw": "x 1798100000006 ",
+   "error": "chat: bad journal line \"x 1798100000006 \""
+  },
+  {
+   "raw": " 1798100000001 {\"type\":\"rsult\"}",
+   "error": "chat: bad journal line \" 1798100000001 {\\\"type\\\":\\\"rsult\\\"}\""
+  },
+  {
+   "raw": "s 1798100<00000 4242",
+   "error": "chat: bad journal line \"s 1798100<00000 4242\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "s 1798100000000 42422",
+   "kind": "s",
+   "at": 1798100000000,
+   "pid": 42422
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "ss 1_0 2",
+   "error": "chat: bad journal line \"ss 1_0 2\""
+  },
+  {
+   "raw": "s -5-6",
+   "error": "chat: bad journal line \"s -5-6\""
+  },
+  {
+   "raw": "s 922337203685477580 92233720368854775807",
+   "error": "chat: bad journal line \"s 922337203685477580 92233720368854775807\""
+  },
+  {
+   "raw": " -5",
+   "error": "chat: bad journal line \" -5\""
+  },
+  {
+   "raw": ">  s 6",
+   "error": "chat: bad journal line \">  s 6\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "x 179810000005 -1",
+   "kind": "x",
+   "at": 179810000005,
+   "code": -1
+  },
+  {
+   "raw": "< ",
+   "error": "chat: bad journal line \"< \""
+  },
+  {
+   "raw": "  ",
+   "error": "chat: bad journal line \"  \""
+  },
+  {
+   "raw": "x 179810000u004 0",
+   "error": "chat: bad journal line \"x 179810000u004 0\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "<",
+   "error": "chat: bad journal line \"<\""
+  },
+  {
+   "raw": "u 179810000002 half a li",
+   "kind": "u",
+   "at": 179810000002,
+   "text": "half a li"
+  },
+  {
+   "raw": "<  ddouble",
+   "error": "chat: bad journal line \"<  ddouble\""
+  },
+  {
+   "raw": "xx 1 2 3",
+   "error": "chat: bad journal line \"xx 1 2 3\""
+  },
+  {
+   "raw": "<5",
+   "error": "chat: bad journal line \"<5\""
+  },
+  {
+   "raw": "x 1798",
+   "error": "chat: bad journal line \"x 1798\""
+  },
+  {
+   "raw": "x 179800000004 0",
+   "kind": "x",
+   "at": 179800000004
+  },
+  {
+   "raw": "< 1798100000001 {\"typ",
+   "kind": "<",
+   "at": 1798100000001,
+   "text": "{\"typ"
+  },
+  {
+   "raw": "<   double",
+   "error": "chat: bad journal line \"<   double\""
+  },
+  {
+   "raw": "s 0x 2",
+   "error": "chat: bad journal line \"s 0x 2\""
+  },
+  {
+   "raw": "s 922337203854775807 9223372036854775807",
+   "kind": "s",
+   "at": 922337203854775807,
+   "pid": 9223372036854775807
+  },
+  {
+   "raw": "s",
+   "error": "chat: bad journal line \"s\""
+  },
+  {
+   "raw": "s 0x",
+   "error": "chat: bad journal line \"s 0x\""
+  },
+  {
+   "raw": "> <<",
+   "error": "chat: bad journal line \"> <<\""
+  },
+  {
+   "raw": "> 5 ",
+   "error": "chat: bad journal line \"> 5 \""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "> 179810000-0003 17 {\"id\":1}",
+   "error": "chat: bad journal line \"> 179810000-0003 17 {\\\"id\\\":1}\""
+  },
+  {
+   "raw": "s 9223 72036854775",
+   "kind": "s",
+   "at": 9223,
+   "pid": 72036854775
+  },
+  {
+   "raw": " 55",
+   "error": "chat: bad journal line \" 55\""
+  },
+  {
+   "raw": "< 1 größer\t",
+   "kind": "<",
+   "at": 1,
+   "text": "größer\t"
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "x",
+   "error": "chat: bad journal line \"x\""
+  },
+  {
+   "raw": "< ",
+   "error": "chat: bad journal line \"< \""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "x 17980000000",
+   "error": "chat: bad journal line \"x 17980000000\""
+  },
+  {
+   "raw": "x  1  3",
+   "error": "chat: bad journal line \"x  1  3\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "< 1 größer\t\"qu<ted\"",
+   "kind": "<",
+   "at": 1,
+   "text": "größer\t\"qu<ted\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "s +5 +6",
+   "kind": "s",
+   "at": 5,
+   "pid": 6
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "> 1798100000003 17 {\"id\":1}}",
+   "kind": ">",
+   "at": 1798100000003,
+   "seq": 17,
+   "text": "{\"id\":1}}"
+  },
+  {
+   "raw": " 5 ",
+   "error": "chat: bad journal line \" 5 \""
+  },
+  {
+   "raw": "? 1  ",
+   "error": "chat: bad journal line \"? 1  \""
+  },
+  {
+   "raw": "s 92233720368544775808",
+   "error": "chat: bad journal line \"s 92233720368544775808\""
+  },
+  {
+   "raw": "s 1_",
+   "error": "chat: bad journal line \"s 1_\""
+  },
+  {
+   "raw": "- ",
+   "error": "chat: bad journal line \"- \""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "? ",
+   "error": "chat: bad journal line \"? \""
+  },
+  {
+   "raw": "x 179100000004 0",
+   "kind": "x",
+   "at": 179100000004
+  },
+  {
+   "raw": "xx 5 ",
+   "error": "chat: bad journal line \"xx 5 \""
+  },
+  {
+   "raw": "x  5 ",
+   "error": "chat: bad journal line \"x  5 \""
+  },
+  {
+   "raw": "s 92",
+   "error": "chat: bad journal line \"s 92\""
+  },
+  {
+   "raw": "bad ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "error": "chat: bad journal line \"bad ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "ss 5",
+   "error": "chat: bad journal line \"ss 5\""
+  },
+  {
+   "raw": ">",
+   "error": "chat: bad journal line \">\""
+  },
+  {
+   "raw": "s +5 <6",
+   "error": "chat: bad journal line \"s +5 <6\""
+  },
+  {
+   "raw": "u 1798100000000 422",
+   "kind": "u",
+   "at": 1798100000000,
+   "text": "422"
+  },
+  {
+   "raw": "x 17981000000",
+   "error": "chat: bad journal line \"x 17981000000\""
+  },
+  {
+   "raw": "<s5",
+   "error": "chat: bad journal line \"<s5\""
+  },
+  {
+   "raw": ">",
+   "error": "chat: bad journal line \">\""
+  },
+  {
+   "raw": "x",
+   "error": "chat: bad journal line \"x\""
+  },
+  {
+   "raw": ">5 s",
+   "error": "chat: bad journal line \">5 s\""
+  },
+  {
+   "raw": "s 1_0 s",
+   "error": "chat: bad journal line \"s 1_0 s\""
+  },
+  {
+   "raw": "x1 2 3",
+   "error": "chat: bad journal line \"x1 2 3\""
+  },
+  {
+   "raw": "s 9223372036854775807 92233720368547758",
+   "kind": "s",
+   "at": 9223372036854775807,
+   "pid": 92233720368547758
+  },
+  {
+   "raw": "< 1798100000001 {",
+   "kind": "<",
+   "at": 1798100000001,
+   "text": "{"
+  },
+  {
+   "raw": "- ",
+   "error": "chat: bad journal line \"- \""
+  },
+  {
+   "raw": "s 5 +6",
+   "kind": "s",
+   "at": 5,
+   "pid": 6
+  },
+  {
+   "raw": "s 9223372036854775807 922337203685477758",
+   "kind": "s",
+   "at": 9223372036854775807,
+   "pid": 922337203685477758
+  },
+  {
+   "raw": "? 12",
+   "error": "chat: bad journal line \"? 12\""
+  },
+  {
+   "raw": "u 17>810",
+   "error": "chat: bad journal line \"u 17>810\""
+  },
+  {
+   "raw": "u 198100000002",
+   "kind": "u",
+   "at": 198100000002
+  },
+  {
+   "raw": "x 1 >",
+   "error": "chat: bad journal line \"x 1 >\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "< ",
+   "error": "chat: bad journal line \"< \""
+  },
+  {
+   "raw": "s 1798",
+   "error": "chat: bad journal line \"s 1798\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "ss 179810000000 4242",
+   "error": "chat: bad journal line \"ss 179810000000 4242\""
+  },
+  {
+   "raw": "s 9223372038547758x8 1",
+   "error": "chat: bad journal line \"s 9223372038547758x8 1\""
+  },
+  {
+   "raw": "?? 1  2",
+   "error": "chat: bad journal line \"?? 1  2\""
+  },
+  {
+   "raw": "s 0",
+   "error": "chat: bad journal line \"s 0\""
+  },
+  {
+   "raw": "< 1 grrößer\t\"quoted\"",
+   "kind": "<",
+   "at": 1,
+   "text": "grrößer\t\"quoted\""
+  },
+  {
+   "raw": "s xx -6",
+   "error": "chat: bad journal line \"s xx -6\""
+  },
+  {
+   "raw": "x 1  2 3",
+   "error": "chat: bad journal line \"x 1  2 3\""
+  },
+  {
+   "raw": "x 17981000005 -1",
+   "kind": "x",
+   "at": 17981000005,
+   "code": -1
+  },
+  {
+   "raw": "s 92233720368547755808 1",
+   "error": "chat: bad journal line \"s 92233720368547755808 1\""
+  },
+  {
+   "raw": "<-5",
+   "error": "chat: bad journal line \"<-5\""
+  },
+  {
+   "raw": "x 1798100000004 ",
+   "error": "chat: bad journal line \"x 1798100000004 \""
+  },
+  {
+   "raw": "s -5 s6",
+   "error": "chat: bad journal line \"s -5 s6\""
+  },
+  {
+   "raw": ">> 5",
+   "error": "chat: bad journal line \">> 5\""
+  },
+  {
+   "raw": "<1 größer\t\"quoted",
+   "error": "chat: bad journal line \"<1 größer\\t\\\"quoted\""
+  },
+  {
+   "raw": "0 55 6",
+   "error": "chat: bad journal line \"0 55 6\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "x 17981000000006 13",
+   "kind": "x",
+   "at": 17981000000006,
+   "code": 13
+  },
+  {
+   "raw": ">-5",
+   "error": "chat: bad journal line \">-5\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": " 5 ",
+   "error": "chat: bad journal line \" 5 \""
+  },
+  {
+   "raw": "bad éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééxéééééééééééééééééééééééééééééééééééééé",
+   "error": "chat: bad journal line \"bad éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééxéééééééééééééééééééééééééééééééééé\""
+  },
+  {
+   "raw": "s 0x0 2",
+   "error": "chat: bad journal line \"s 0x0 2\""
+  },
+  {
+   "raw": "< 1798100000001 {\"type\":\"r sult\"",
+   "kind": "<",
+   "at": 1798100000001,
+   "text": "{\"type\":\"r sult\""
+  },
+  {
+   "raw": " +5 +6",
+   "error": "chat: bad journal line \" +5 +6\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "s ",
+   "error": "chat: bad journal line \"s \""
+  },
+  {
+   "raw": "u 179>100000002 half a li",
+   "error": "chat: bad journal line \"u 179>100000002 half a li\""
+  },
+  {
+   "raw": "x 17",
+   "error": "chat: bad journal line \"x 17\""
+  },
+  {
+   "raw": "x 17u8100000006 137",
+   "error": "chat: bad journal line \"x 17u8100000006 137\""
+  },
+  {
+   "raw": "<<",
+   "error": "chat: bad journal line \"<<\""
+  },
+  {
+   "raw": "bad éééééééééééééééééééééééééééééééééééééééééééééééé>ééééééééééé",
+   "error": "chat: bad journal line \"bad éééééééééééééééééééééééééééééééééééééééééééééééé>ééééééééééé\""
+  },
+  {
+   "raw": "x -5 -6",
+   "kind": "x",
+   "at": -5,
+   "code": -6
+  },
+  {
+   "raw": "> 5 ",
+   "error": "chat: bad journal line \"> 5 \""
+  },
+  {
+   "raw": ">1798100000003 17 {\"id\":1}",
+   "error": "chat: bad journal line \">1798100000003 17 {\\\"id\\\":1}\""
+  },
+  {
+   "raw": ">",
+   "error": "chat: bad journal line \">\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "s",
+   "error": "chat: bad journal line \"s\""
+  },
+  {
+   "raw": "ss",
+   "error": "chat: bad journal line \"ss\""
+  },
+  {
+   "raw": "baad éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "error": "chat: bad journal line \"baad ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\""
+  },
+  {
+   "raw": "x 5",
+   "error": "chat: bad journal line \"x 5\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "s 1798100000000 4",
+   "kind": "s",
+   "at": 1798100000000,
+   "pid": 4
+  },
+  {
+   "raw": "x 117981000000",
+   "error": "chat: bad journal line \"x 117981000000\""
+  },
+  {
+   "raw": "s 9223372036854777508 1",
+   "error": "chat: bad journal line \"s 9223372036854777508 1\""
+  },
+  {
+   "raw": " 5-",
+   "error": "chat: bad journal line \" 5-\""
+  },
+  {
+   "raw": "? ",
+   "error": "chat: bad journal line \"? \""
+  },
+  {
+   "raw": "s  5",
+   "error": "chat: bad journal line \"s  5\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "s  9223372036854775807 9223372036854775807",
+   "error": "chat: bad journal line \"s  9223372036854775807 9223372036854775807\""
+  },
+  {
+   "raw": "s -5 -66",
+   "kind": "s",
+   "at": -5,
+   "pid": -66
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "bad ééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "error": "chat: bad journal line \"bad ééééééééééééééééééééééééééééééééééééééééééééééééééééééé\""
+  },
+  {
+   "raw": " ",
+   "error": "chat: bad journal line \" \""
+  },
+  {
+   "raw": "s 9223372036854775807 992233372036854775807",
+   "error": "chat: bad journal line \"s 9223372036854775807 992233372036854775807\""
+  },
+  {
+   "raw": "sx17981",
+   "error": "chat: bad journal line \"sx17981\""
+  },
+  {
+   "raw": "bad éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "error": "chat: bad journal line \"bad éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\""
+  },
+  {
+   "raw": "> 1798100000003 17 {\"iidu:1}",
+   "kind": ">",
+   "at": 1798100000003,
+   "seq": 17,
+   "text": "{\"iidu:1}"
+  },
+  {
+   "raw": "s 9223372",
+   "error": "chat: bad journal line \"s 9223372\""
+  },
+  {
+   "raw": "<5",
+   "error": "chat: bad journal line \"<5\""
+  },
+  {
+   "raw": "0  doouble",
+   "error": "chat: bad journal line \"0  doouble\""
+  },
+  {
+   "raw": "> 55 6",
+   "kind": ">",
+   "at": 55,
+   "seq": 6
+  },
+  {
+   "raw": ">s5",
+   "error": "chat: bad journal line \">s5\""
+  },
+  {
+   "raw": "x12 3",
+   "error": "chat: bad journal line \"x12 3\""
+  },
+  {
+   "raw": "?  22",
+   "error": "chat: bad journal line \"?  22\""
+  },
+  {
+   "raw": "< 1798100000001 {\"type\"::\"result\"}",
+   "kind": "<",
+   "at": 1798100000001,
+   "text": "{\"type\"::\"result\"}"
+  },
+  {
+   "raw": "<< ",
+   "error": "chat: bad journal line \"<< \""
+  },
+  {
+   "raw": "x 1798100000006 1",
+   "kind": "x",
+   "at": 1798100000006,
+   "code": 1
+  },
+  {
+   "raw": "s ",
+   "error": "chat: bad journal line \"s \""
+  },
+  {
+   "raw": "<<5",
+   "error": "chat: bad journal line \"<<5\""
+  },
+  {
+   "raw": "ss +5 +6",
+   "error": "chat: bad journal line \"ss +5 +6\""
+  },
+  {
+   "raw": "x 1798100 00006 137",
+   "error": "chat: bad journal line \"x 1798100 00006 137\""
+  },
+  {
+   "raw": "s>-5 -",
+   "error": "chat: bad journal line \"s>-5 -\""
+  },
+  {
+   "raw": "s",
+   "error": "chat: bad journal line \"s\""
+  },
+  {
+   "raw": "x 1 2 3",
+   "error": "chat: bad journal line \"x 1 2 3\""
+  },
+  {
+   "raw": "? 12",
+   "error": "chat: bad journal line \"? 12\""
+  },
+  {
+   "raw": "s 0x110 2",
+   "error": "chat: bad journal line \"s 0x110 2\""
+  },
+  {
+   "raw": "> 55 6",
+   "kind": ">",
+   "at": 55,
+   "seq": 6
+  },
+  {
+   "raw": "> 5",
+   "error": "chat: bad journal line \"> 5\""
+  },
+  {
+   "raw": "u 179810000000",
+   "kind": "u",
+   "at": 179810000000
+  },
+  {
+   "raw": "s 92233372036854775807 922337203685477807",
+   "error": "chat: bad journal line \"s 92233372036854775807 922337203685477807\""
+  },
+  {
+   "raw": "s _0 ",
+   "error": "chat: bad journal line \"s _0 \""
+  },
+  {
+   "raw": "s ++",
+   "error": "chat: bad journal line \"s ++\""
+  },
+  {
+   "raw": "x 1 2 ",
+   "error": "chat: bad journal line \"x 1 2 \""
+  },
+  {
+   "raw": "xx",
+   "error": "chat: bad journal line \"xx\""
+  },
+  {
+   "raw": "u 1  2",
+   "kind": "u",
+   "at": 1,
+   "text": " 2"
+  },
+  {
+   "raw": "x  1 2s3",
+   "error": "chat: bad journal line \"x  1 2s3\""
+  },
+  {
+   "raw": "> 179810000",
+   "error": "chat: bad journal line \"> 179810000\""
+  },
+  {
+   "raw": "s -5  6",
+   "error": "chat: bad journal line \"s -5  6\""
+  },
+  {
+   "raw": "s + 6",
+   "error": "chat: bad journal line \"s + 6\""
+  },
+  {
+   "raw": "< 1 gößer\t\"quoted",
+   "kind": "<",
+   "at": 1,
+   "text": "gößer\t\"quoted"
+  },
+  {
+   "raw": "s 922",
+   "error": "chat: bad journal line \"s 922\""
+  },
+  {
+   "raw": "x 1798100000u04 0",
+   "error": "chat: bad journal line \"x 1798100000u04 0\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "<",
+   "error": "chat: bad journal line \"<\""
+  },
+  {
+   "raw": "0",
+   "error": "chat: bad journal line \"0\""
+  },
+  {
+   "raw": "> 506",
+   "error": "chat: bad journal line \"> 506\""
+  },
+  {
+   "raw": "s 9223372036854775807 923372036854775807",
+   "kind": "s",
+   "at": 9223372036854775807,
+   "pid": 923372036854775807
+  },
+  {
+   "raw": ">>  5",
+   "error": "chat: bad journal line \">>  5\""
+  },
+  {
+   "raw": "s 92233720036854775807 9223372036854775807",
+   "error": "chat: bad journal line \"s 92233720036854775807 9223372036854775807\""
+  },
+  {
+   "raw": "s",
+   "error": "chat: bad journal line \"s\""
+  },
+  {
+   "raw": "x s 2 3",
+   "error": "chat: bad journal line \"x s 2 3\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": ">5",
+   "error": "chat: bad journal line \">5\""
+  },
+  {
+   "raw": "< 1 grö",
+   "kind": "<",
+   "at": 1,
+   "text": "grö"
+  },
+  {
+   "raw": "x 1798100000005x-1",
+   "error": "chat: bad journal line \"x 1798100000005x-1\""
+  },
+  {
+   "raw": "x",
+   "error": "chat: bad journal line \"x\""
+  },
+  {
+   "raw": "> 17981000000003 17 {\"id\":1}",
+   "kind": ">",
+   "at": 17981000000003,
+   "seq": 17,
+   "text": "{\"id\":1}"
+  },
+  {
+   "raw": "  55",
+   "error": "chat: bad journal line \"  55\""
+  },
+  {
+   "raw": " 1 ",
+   "error": "chat: bad journal line \" 1 \""
+  },
+  {
+   "raw": "x 1791000000044 0",
+   "kind": "x",
+   "at": 1791000000044
+  },
+  {
+   "raw": "bad éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "error": "chat: bad journal line \"bad éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\""
+  },
+  {
+   "raw": "> 5 66",
+   "kind": ">",
+   "at": 5,
+   "seq": 66
+  },
+  {
+   "raw": "> 1_0 2",
+   "error": "chat: bad journal line \"> 1_0 2\""
+  },
+  {
+   "raw": "> 179810000003 17 {\"id\":1}",
+   "kind": ">",
+   "at": 179810000003,
+   "seq": 17,
+   "text": "{\"id\":1}"
+  },
+  {
+   "raw": "? 12",
+   "error": "chat: bad journal line \"? 12\""
+  },
+  {
+   "raw": "s",
+   "error": "chat: bad journal line \"s\""
+  },
+  {
+   "raw": "x  5 ",
+   "error": "chat: bad journal line \"x  5 \""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "bad ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "error": "chat: bad journal line \"bad éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\""
+  },
+  {
+   "raw": "<   double",
+   "error": "chat: bad journal line \"<   double\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  },
+  {
+   "raw": "> > ",
+   "error": "chat: bad journal line \"> > \""
+  },
+  {
+   "raw": "s 9223372036854775807 9223372",
+   "kind": "s",
+   "at": 9223372036854775807,
+   "pid": 9223372
+  },
+  {
+   "raw": "s +5-+6",
+   "error": "chat: bad journal line \"s +5-+6\""
+  },
+  {
+   "raw": "x 1798",
+   "error": "chat: bad journal line \"x 1798\""
+  },
+  {
+   "raw": "< 1 größe \t\"quoted\"",
+   "kind": "<",
+   "at": 1,
+   "text": "größe \t\"quoted\""
+  },
+  {
+   "raw": "ss 55",
+   "error": "chat: bad journal line \"ss 55\""
+  },
+  {
+   "raw": "s 92230720036854775807 9223372036854775807",
+   "error": "chat: bad journal line \"s 92230720036854775807 9223372036854775807\""
+  },
+  {
+   "raw": "",
+   "error": "chat: bad journal line \"\""
+  }
+ ],
+ "spent": [
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 1,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.96875,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.890625,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 1
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.734375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_write": 3
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.75,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.734375
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.015625
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.546875,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.015625,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_write": 3
+     },
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.015625
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.3125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.046875,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.6875,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "b",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.3125
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.046875
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.640625
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": null
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.390625,
+      "currency": "EUR"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.390625,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.71875,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0
+     },
+     "cost": {
+      "amount": 0.328125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2
+     },
+     "cost": {
+      "amount": 0.34375,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.71875
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.8125,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.734375,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.375,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.375
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.65625,
+      "currency": "EUR"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.53125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.03125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2
+     },
+     "cost": {
+      "amount": 0.515625,
+      "currency": "EUR"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.484375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.53125
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.03125
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.453125
+     }
+    },
+    {
+     "observation_id": "f",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.25,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.46875,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.875,
+      "currency": "EUR"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1
+     },
+     "cost": {
+      "amount": 0.875,
+      "currency": "EUR"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "b",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.46875
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    },
+    {
+     "observation_id": "f",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.609375,
+      "currency": "EUR"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 1.265625,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1,
+      "cached_write": 3
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.484375,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2
+     },
+     "cost": {
+      "amount": 0.5625,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0
+     },
+     "cost": {
+      "amount": 0.875,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.5625
+     }
+    },
+    {
+     "observation_id": "f",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.3125
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.78125,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.21875,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.796875,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.484375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2
+     },
+     "cost": {
+      "amount": 1.46875,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.25,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.796875
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.671875
+     }
+    },
+    {
+     "observation_id": "f",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.25
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.71875,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.71875
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.8125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.46875,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.78125,
+      "currency": "EUR"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.453125,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.4375,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "f",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.4375
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2
+     },
+     "cost": {
+      "amount": 1.390625,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.3125,
+      "currency": "EUR"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.140625,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.734375,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.453125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    },
+    {
+     "observation_id": "f",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.25,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1
+     },
+     "cost": {
+      "amount": 0.578125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.578125,
+      "currency": "EUR"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2
+     },
+     "cost": {
+      "amount": 1.390625,
+      "currency": "EUR"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.25
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.578125
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "f",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 1.328125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 1.328125
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.171875,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2
+     },
+     "cost": {
+      "amount": 0.46875,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.328125,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.390625,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.46875
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.390625
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0
+     },
+     "cost": {
+      "amount": 0.71875,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0
+     },
+     "cost": {
+      "amount": 0.484375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.53125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.484375
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.625,
+      "currency": "EUR"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_read": 7
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_write": 3
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.484375,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.390625,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.359375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.015625,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.203125,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 1.40625,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.109375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.359375
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.015625
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 1.390625
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.109375
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.484375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.15625,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.78125,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.484375
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.15625
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_write": 3
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2
+     },
+     "cost": {
+      "amount": 0.65625,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.140625,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.65625
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.140625
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.359375,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 1.390625,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.0625,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.28125,
+      "currency": "EUR"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1
+     },
+     "cost": {
+      "amount": 0.203125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0
+     },
+     "cost": {
+      "amount": 0.984375,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 1.390625
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.203125
+     }
+    },
+    {
+     "observation_id": "f",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.78125
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 1.3125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.15625,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 1.3125
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.046875,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": null
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_read": 7
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.390625,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_read": 7
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.390625
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1,
+      "cached_write": 3
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.375,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.28125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.5,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.375
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.90625
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.5
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.890625,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": null
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.671875,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": null
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.53125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.53125
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.015625,
+      "currency": "EUR"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1
+     },
+     "cost": {
+      "amount": 0.84375,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.40625,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1
+     },
+     "cost": {
+      "amount": 0.1875,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1
+     },
+     "cost": {
+      "amount": 1.5,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.1875
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.84375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.84375
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2
+     },
+     "cost": {
+      "amount": 1.0625,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_write": 3
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.5625,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": null
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.234375,
+      "currency": "EUR"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.078125,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.59375,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.28125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.28125
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.4375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0
+     },
+     "cost": {
+      "amount": 0.796875,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.4375
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 1.4375,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.296875,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.375,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.375
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.890625,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": null
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.96875,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": null
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.171875,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.46875,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.296875,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.078125,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.46875,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "f",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.46875
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.90625,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 1.1875,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 1.1875
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.234375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0
+     },
+     "cost": {
+      "amount": 0.546875,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.1875,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.6875,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.234375
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.3125
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.1875
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.6875,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.890625,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1
+     },
+     "cost": {
+      "amount": 0.328125,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.328125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.328125
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.859375,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": null
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.9375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0
+     },
+     "cost": {
+      "amount": 0.28125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.46875,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.484375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.078125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.46875
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.015625
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.078125
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.53125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.546875,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "b",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.53125
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.546875
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2
+     },
+     "cost": {
+      "amount": 0.734375,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1,
+      "cached_write": 3
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.0625,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.3125,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.734375
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2,
+      "cached_read": 7
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0
+     },
+     "cost": {
+      "amount": 0.640625,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.125
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2
+     },
+     "cost": {
+      "amount": 0.25,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.5625,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 1.125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.25
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.5625
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "f",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.5625
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.15625,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.265625,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": null
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.65625,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.140625,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2,
+      "cached_read": 7
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.296875,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.65625
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.484375
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_write": 3
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.703125,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.53125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.359375,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.09375,
+      "currency": "EUR"
+     },
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.703125
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.65625
+     }
+    },
+    {
+     "observation_id": "f",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.046875,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.53125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.25,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.28125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_write": 3
+     },
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.046875
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.25
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.234375
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_read": 7
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.671875,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.671875
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.046875,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.96875,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.96875
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2
+     },
+     "cost": {
+      "amount": 0.90625,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": null
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.015625,
+      "currency": "EUR"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.09375,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": null
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_read": 7
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.390625,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.046875,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1
+     },
+     "cost": {
+      "amount": 0.53125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2
+     },
+     "cost": {
+      "amount": 1.046875,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.234375,
+      "currency": "EUR"
+     },
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.53125
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.515625
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.15625,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 1.015625,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.375,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.046875,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1
+     },
+     "cost": {
+      "amount": 1.25,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "b",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 1.015625
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.046875
+     }
+    },
+    {
+     "observation_id": "f",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 1.203125
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.5625,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.5625
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.59375,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": null
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 1.546875,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.109375,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.046875,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_read": 7
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_write": 3
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 2,
+      "cached_write": 3
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2
+     },
+     "cost": {
+      "amount": 1.515625,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.0625,
+      "currency": "EUR"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1
+     },
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 1.515625
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "f",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 1.015625,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 2,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.53125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 1.515625,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_read": 7
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 1.234375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 1.015625
+     }
+    },
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.515625
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 1.515625
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    },
+    {
+     "observation_id": "e",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 1.234375
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.34375,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.328125,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 2,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 0.171875,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.5625,
+      "currency": "USD"
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.34375
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 2,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 0.171875
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1
+     },
+     "cost": {
+      "amount": 1.546875,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": null
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0
+     },
+     "cost": {
+      "amount": 1.453125,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.796875,
+      "currency": "USD"
+     },
+     "harness": "codex",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0,
+      "reported_cost_usd": 1.453125
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 20,
+      "output": 1,
+      "cached_write": 3
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.734375,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_read": 7
+     },
+     "cost": {
+      "amount": 1.09375,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "a",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 20,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 3,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "cost": {
+      "amount": 0.265625,
+      "currency": "USD"
+     },
+     "model": "small",
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.5,
+      "currency": "EUR"
+     },
+     "model": "large",
+     "harness": "codex",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cached_write": 3
+     },
+     "cost": {
+      "amount": 0.53125,
+      "currency": "USD"
+     },
+     "harness": "claude",
+     "at": 0
+    },
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 10,
+      "output": 1,
+      "cached_read": 7
+     },
+     "model": "large",
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": [
+    {
+     "observation_id": "b",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3
+     }
+    },
+    {
+     "observation_id": "c",
+     "model": "small",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 3,
+      "reported_cost_usd": 0.53125
+     }
+    },
+    {
+     "observation_id": "d",
+     "model": "large",
+     "purpose": "agent",
+     "usage": {
+      "input_tokens": 10,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 7,
+      "cache_write_5m_input_tokens": 0,
+      "cache_write_1h_input_tokens": 0,
+      "unclassified_cache_write_tokens": 0
+     }
+    }
+   ]
+  },
+  {
+   "ends": [
+    {
+     "outcome": "answered",
+     "usage": {
+      "input": 0,
+      "output": 1,
+      "cached_read": 7,
+      "cached_write": 3
+     },
+     "harness": "claude",
+     "at": 0
+    }
+   ],
+   "spent": null
+  }
+ ],
+ "cuts": [
+  {
+   "part": "a",
+   "times": 0,
+   "bytes": 0,
+   "end": ""
+  },
+  {
+   "part": "a",
+   "times": 1,
+   "bytes": 1,
+   "end": "a"
+  },
+  {
+   "part": "a",
+   "times": 499,
+   "bytes": 499,
+   "end": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "part": "a",
+   "times": 500,
+   "bytes": 500,
+   "end": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "part": "a",
+   "times": 501,
+   "bytes": 501,
+   "end": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "part": "a",
+   "times": 667,
+   "bytes": 667,
+   "end": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "part": "a",
+   "times": 1000,
+   "bytes": 1000,
+   "end": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "part": "a",
+   "times": 1001,
+   "bytes": 1001,
+   "end": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "part": "a",
+   "times": 2000,
+   "bytes": 2000,
+   "end": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "part": "a",
+   "times": 2001,
+   "bytes": 2024,
+   "end": "aaaaaaaaaaaaaaaa\n[1 more characters cut]"
+  },
+  {
+   "part": "é",
+   "times": 0,
+   "bytes": 0,
+   "end": ""
+  },
+  {
+   "part": "é",
+   "times": 1,
+   "bytes": 2,
+   "end": "é"
+  },
+  {
+   "part": "é",
+   "times": 499,
+   "bytes": 998,
+   "end": "éééééééééééééééééééééééééééééééééééééééé"
+  },
+  {
+   "part": "é",
+   "times": 500,
+   "bytes": 1000,
+   "end": "éééééééééééééééééééééééééééééééééééééééé"
+  },
+  {
+   "part": "é",
+   "times": 501,
+   "bytes": 1002,
+   "end": "éééééééééééééééééééééééééééééééééééééééé"
+  },
+  {
+   "part": "é",
+   "times": 667,
+   "bytes": 1334,
+   "end": "éééééééééééééééééééééééééééééééééééééééé"
+  },
+  {
+   "part": "é",
+   "times": 1000,
+   "bytes": 2000,
+   "end": "éééééééééééééééééééééééééééééééééééééééé"
+  },
+  {
+   "part": "é",
+   "times": 1001,
+   "bytes": 2024,
+   "end": "éééééééééééééééé\n[2 more characters cut]"
+  },
+  {
+   "part": "é",
+   "times": 2000,
+   "bytes": 2027,
+   "end": "ééééééééééééé\n[2000 more characters cut]"
+  },
+  {
+   "part": "é",
+   "times": 2001,
+   "bytes": 2027,
+   "end": "ééééééééééééé\n[2002 more characters cut]"
+  },
+  {
+   "part": "語",
+   "times": 0,
+   "bytes": 0,
+   "end": ""
+  },
+  {
+   "part": "語",
+   "times": 1,
+   "bytes": 3,
+   "end": "語"
+  },
+  {
+   "part": "語",
+   "times": 499,
+   "bytes": 1497,
+   "end": "語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語"
+  },
+  {
+   "part": "語",
+   "times": 500,
+   "bytes": 1500,
+   "end": "語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語"
+  },
+  {
+   "part": "語",
+   "times": 501,
+   "bytes": 1503,
+   "end": "語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語語"
+  },
+  {
+   "part": "語",
+   "times": 667,
+   "bytes": 2022,
+   "end": "語語語語語語語語語語語語語語語語\n[3 more characters cut]"
+  },
+  {
+   "part": "語",
+   "times": 1000,
+   "bytes": 2025,
+   "end": "語語語語語語語語語語語語語\n[1002 more characters cut]"
+  },
+  {
+   "part": "語",
+   "times": 1001,
+   "bytes": 2025,
+   "end": "語語語語語語語語語語語語語\n[1005 more characters cut]"
+  },
+  {
+   "part": "語",
+   "times": 2000,
+   "bytes": 2025,
+   "end": "語語語語語語語語語語語語語\n[4002 more characters cut]"
+  },
+  {
+   "part": "語",
+   "times": 2001,
+   "bytes": 2025,
+   "end": "語語語語語語語語語語語語語\n[4005 more characters cut]"
+  },
+  {
+   "part": "🦀",
+   "times": 0,
+   "bytes": 0,
+   "end": ""
+  },
+  {
+   "part": "🦀",
+   "times": 1,
+   "bytes": 4,
+   "end": "🦀"
+  },
+  {
+   "part": "🦀",
+   "times": 499,
+   "bytes": 1996,
+   "end": "🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀"
+  },
+  {
+   "part": "🦀",
+   "times": 500,
+   "bytes": 2000,
+   "end": "🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀"
+  },
+  {
+   "part": "🦀",
+   "times": 501,
+   "bytes": 2024,
+   "end": "🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀\n[4 more characters cut]"
+  },
+  {
+   "part": "🦀",
+   "times": 667,
+   "bytes": 2026,
+   "end": "🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀\n[668 more characters cut]"
+  },
+  {
+   "part": "🦀",
+   "times": 1000,
+   "bytes": 2027,
+   "end": "🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀\n[2000 more characters cut]"
+  },
+  {
+   "part": "🦀",
+   "times": 1001,
+   "bytes": 2027,
+   "end": "🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀\n[2004 more characters cut]"
+  },
+  {
+   "part": "🦀",
+   "times": 2000,
+   "bytes": 2027,
+   "end": "🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀\n[6000 more characters cut]"
+  },
+  {
+   "part": "🦀",
+   "times": 2001,
+   "bytes": 2027,
+   "end": "🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀\n[6004 more characters cut]"
+  },
+  {
+   "part": "ab語",
+   "times": 0,
+   "bytes": 0,
+   "end": ""
+  },
+  {
+   "part": "ab語",
+   "times": 1,
+   "bytes": 5,
+   "end": "ab語"
+  },
+  {
+   "part": "ab語",
+   "times": 499,
+   "bytes": 2026,
+   "end": "b語ab語ab語ab語ab語\n[495 more characters cut]"
+  },
+  {
+   "part": "ab語",
+   "times": 500,
+   "bytes": 2026,
+   "end": "b語ab語ab語ab語ab語\n[500 more characters cut]"
+  },
+  {
+   "part": "ab語",
+   "times": 501,
+   "bytes": 2026,
+   "end": "b語ab語ab語ab語ab語\n[505 more characters cut]"
+  },
+  {
+   "part": "ab語",
+   "times": 667,
+   "bytes": 2027,
+   "end": "語ab語ab語ab語ab語\n[1335 more characters cut]"
+  },
+  {
+   "part": "ab語",
+   "times": 1000,
+   "bytes": 2027,
+   "end": "語ab語ab語ab語ab語\n[3000 more characters cut]"
+  },
+  {
+   "part": "ab語",
+   "times": 1001,
+   "bytes": 2027,
+   "end": "語ab語ab語ab語ab語\n[3005 more characters cut]"
+  },
+  {
+   "part": "ab語",
+   "times": 2000,
+   "bytes": 2027,
+   "end": "語ab語ab語ab語ab語\n[8000 more characters cut]"
+  },
+  {
+   "part": "ab語",
+   "times": 2001,
+   "bytes": 2027,
+   "end": "語ab語ab語ab語ab語\n[8005 more characters cut]"
+  }
+ ]
+}

@@ -1,0 +1,1155 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"cron\",\"attnx_release_check\",21600000,true]",
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=attnx"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_install\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"no attnx was found\",\"name\":\"attnx\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_install\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"no attnx was found\",\"name\":\"attnx\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"health\"}",
+    "gives": "[2,true,\"\",\"no attnx was found\"]",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\"}",
+    "err": "no attnx was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "err": "attn downloaded no attnx on this machine",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"install\"}",
+    "err": "no install of attnx is running",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "install",
+    "gives": "{\"install\":{\"phase\":\"cancelled\",\"provider\":\"attnx\"},\"provider\":{\"can_install\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"no attnx was found\",\"name\":\"attnx\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "cancel",
+    "gives": "{\"install\":{\"phase\":\"cancelled\",\"provider\":\"attnx\"},\"provider\":{\"can_install\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"no attnx was found\",\"name\":\"attnx\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"message\":\"http://127.0.0.1:<port>/1.0.0.tar.gz does not match its sha256 digest\",\"phase\":\"failed\",\"provider\":\"attnx\"},\"provider\":{\"can_install\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"no attnx was found\",\"name\":\"attnx\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"message\":\"attnx 1.0.0 needs another version of attn\",\"phase\":\"failed\",\"provider\":\"attnx\"},\"provider\":{\"can_install\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"no attnx was found\",\"name\":\"attnx\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"message\":\"attnx 1.0.0 needs another version of attn\",\"phase\":\"failed\",\"provider\":\"attnx\"},\"provider\":{\"can_install\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"no attnx was found\",\"name\":\"attnx\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"message\":\"attnx  needs another version of attn\",\"phase\":\"failed\",\"provider\":\"attnx\"},\"provider\":{\"can_install\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"no attnx was found\",\"name\":\"attnx\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"attnx\"},\"provider\":{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"health\"}",
+    "gives": "[1,true,\"<root>/data/programs/attnx/chat/attnx\",\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key; Anthropic needs an API key in attnx.anthropic_key\"]",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"attnx\"},\"provider\":{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"cron\",\"kind\":\"attnx_release_check\"}",
+    "said": [
+      "[\"models\",\"attnx\",\"chat\",\"\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"attnx\"},\"provider\":{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":false}",
+    "gives": "[[{\"access\":\"unknown\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"openai/gpt-6.1-terra\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"The models attnx knows, with those of your ChatGPT account when you are signed in. Which of them an API key may use, its provider says when a chat asks one.\"]",
+    "said": [
+      "[\"run\",\"models\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "gives": "[[{\"access\":\"unknown\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_levels\":[\"low\",\"high\"],\"effort_support\":\"supported\",\"family\":\"openai/gpt-6.1-terra\",\"harness\":\"attnx\",\"id\":\"openai/gpt-6.1-terra\",\"name\":\"GPT-6.1 Terra\",\"one_shot\":\"unsupported\",\"provider\":\"openai\",\"tier_source\":\"\"}],\"The models attnx knows, with those of your ChatGPT account when you are signed in. Which of them an API key may use, its provider says when a chat asks one.\"]",
+    "said": [
+      "[\"run\",\"models\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"{\\\"chatgpt\\\":{\\\"email\\\":\\\"ada@example.com\\\",\\\"ended\\\":false}}\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"account\":\"ada@example.com\",\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/attnx/chat/attnx\",\"sign-in\"],\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"attnx's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"ada@example.com\",\"phase\":\"succeeded\",\"provider\":\"attnx\"}",
+    "said": [
+      "[\"run\",\"account\"]",
+      "[\"models\",\"attnx\",\"chat\",\"\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/attnx/chat/attnx\",\"sign-out\"],\"flow\":\"sign-out/<flow>\",\"phase\":\"waiting\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "err": "a sign-out in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"phase\":\"cancelled\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"message\":\"attnx's sign-out ended with an error\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"message\":\"attnx still says you are signed in\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "said": [
+      "[\"run\",\"account\"]",
+      "[\"models\",\"attnx\",\"chat\",\"\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"{\\\"chatgpt\\\":{\\\"email\\\":\\\"\\\",\\\"ended\\\":false}}\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"account\":\"ada@example.com\",\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"account\":\"ChatGPT\",\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/attnx/chat/attnx\",\"sign-in\"],\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"attnx's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"ChatGPT\",\"phase\":\"succeeded\",\"provider\":\"attnx\"}",
+    "said": [
+      "[\"run\",\"account\"]",
+      "[\"models\",\"attnx\",\"chat\",\"\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/attnx/chat/attnx\",\"sign-out\"],\"flow\":\"sign-out/<flow>\",\"phase\":\"waiting\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "err": "a sign-out in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"phase\":\"cancelled\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"message\":\"attnx's sign-out ended with an error\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"message\":\"attnx still says you are signed in\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "said": [
+      "[\"run\",\"account\"]",
+      "[\"models\",\"attnx\",\"chat\",\"\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"{\\\"chatgpt\\\":{\\\"email\\\":\\\"ada@example.com\\\",\\\"ended\\\":true}}\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"account\":\"ChatGPT\",\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"The sign-in with ChatGPT has ended\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/attnx/chat/attnx\",\"sign-in\"],\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"attnx's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"attnx still asks you to sign in\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "said": [
+      "[\"run\",\"account\"]",
+      "[\"models\",\"attnx\",\"chat\",\"\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/attnx/chat/attnx\",\"sign-out\"],\"flow\":\"sign-out/<flow>\",\"phase\":\"waiting\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "err": "a sign-out in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"phase\":\"cancelled\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"message\":\"attnx's sign-out ended with an error\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"phase\":\"signed_out\",\"provider\":\"attnx\"}",
+    "said": [
+      "[\"run\",\"account\"]",
+      "[\"models\",\"attnx\",\"chat\",\"\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"\\\"none\\\"\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"The sign-in with ChatGPT has ended\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"read the account of <root>/data/programs/attnx/chat/attnx: <unread>\",\"name\":\"attnx\",\"status\":\"unavailable\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/attnx/chat/attnx\",\"sign-in\"],\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"attnx's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "err": "read the account of <root>/data/programs/attnx/chat/attnx: <unread>",
+    "said": [
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/attnx/chat/attnx\",\"sign-out\"],\"flow\":\"sign-out/<flow>\",\"phase\":\"waiting\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "err": "a sign-out in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"phase\":\"cancelled\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-out/<flow>\"}",
+    "gives": "{\"flow\":\"sign-out/<flow>\",\"message\":\"attnx's sign-out ended with an error\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-out/<flow>\"}",
+    "err": "read the account of <root>/data/programs/attnx/chat/attnx: <unread>",
+    "said": [
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"secrets\":{\"attnx.anthropic_key\":\"sk-anthropic\",\"attnx.openai_key\":\"sk-openai\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"The sign-in with ChatGPT has ended\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"read the account of <root>/data/programs/attnx/chat/attnx: <unread>\",\"name\":\"attnx\",\"status\":\"unavailable\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "err": "read the account of <root>/data/programs/attnx/chat/attnx: <unread>",
+    "said": [
+      "[\"run\",\"models\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/attnx/chat/attnx\",\"sign-in\"],\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"attnx's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "err": "read the account of <root>/data/programs/attnx/chat/attnx: <unread>",
+    "said": [
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"The sign-in with ChatGPT has ended\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"read the account of <root>/data/programs/attnx/chat/attnx: <unread>\",\"name\":\"attnx\",\"status\":\"unavailable\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "err": "read the account of <root>/data/programs/attnx/chat/attnx: <unread>",
+    "said": [
+      "[\"run\",\"models\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/attnx/chat/attnx\",\"sign-in\"],\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"attnx's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "err": "read the account of <root>/data/programs/attnx/chat/attnx: <unread>",
+    "said": [
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"The sign-in with ChatGPT has ended\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"read the account of <root>/data/programs/attnx/chat/attnx: <unread>\",\"name\":\"attnx\",\"status\":\"unavailable\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "err": "read the account of <root>/data/programs/attnx/chat/attnx: <unread>",
+    "said": [
+      "[\"run\",\"models\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/attnx/chat/attnx\",\"sign-in\"],\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"attnx's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "err": "read the account of <root>/data/programs/attnx/chat/attnx: <unread>",
+    "said": [
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "err": "attn downloaded no attnx on this machine",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_install\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"no attnx was found\",\"name\":\"attnx\",\"status\":\"not_installed\",\"version\":\"1.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_install\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"no attnx was found\",\"name\":\"attnx\",\"status\":\"not_installed\",\"version\":\"1.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"executable\":\"<root>/bin/agent\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"The sign-in with ChatGPT has ended\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"read the account of <root>/bin/agent: <unread>\",\"name\":\"attnx\",\"status\":\"unavailable\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"attnx\"},\"provider\":{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"read the account of <root>/bin/agent: <unread>\",\"name\":\"attnx\",\"status\":\"unavailable\",\"version\":\"1.0.0\"}}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "gives": "{\"command\":[\"<root>/bin/agent\",\"sign-out\"],\"flow\":\"sign-out/<flow>\",\"phase\":\"waiting\",\"provider\":\"attnx\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"executable\":\"<root>/bin/none\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"can_sign_out\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"The sign-in with ChatGPT has ended\",\"name\":\"attnx\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"attnx\",\"kind\":\"attnx\",\"message\":\"read the account of <root>/bin/none: <unread>\",\"name\":\"attnx\",\"status\":\"unavailable\",\"version\":\"1.0.0\"}",
+    "said": [
+      "[\"run\",\"--version\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"setting\",\"key\":\"chat_agents_enabled\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\"}",
+    "err": "read the account of <root>/bin/none: <unread>",
+    "said": [
+      "[\"run\",\"models\"]",
+      "[\"run\",\"account\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"health\"}",
+    "gives": "[1,false,\"<root>/bin/none\",\"\"]",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      1,
+      0
+    ]
+  }
+]

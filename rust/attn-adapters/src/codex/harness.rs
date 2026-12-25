@@ -36,6 +36,7 @@ use super::{hidden, models, oneshot};
 use crate::{marks, server};
 
 pub const CODEX_ID: &str = "codex";
+const OWNER: &str = "codex-shared";
 const CODEX_DISPLAY_NAME: &str = "Codex";
 pub const CODEX_DEFAULT_EXECUTABLE: &str = "codex";
 pub const CODEX_EXECUTABLE_ENV_VAR: &str = "ATTN_CODEX_EXECUTABLE";
@@ -122,6 +123,10 @@ pub struct CodexHarness {
     host: Arc<dyn Host>,
     pub(super) shared: Arc<CodexShared>,
     trusts: FolderTrusts,
+}
+
+pub fn new(host: &dyn Fn(&str) -> Arc<dyn Host>) -> Arc<dyn Adapter> {
+    Arc::new(CodexHarness::new(host(OWNER)))
 }
 
 impl CodexHarness {

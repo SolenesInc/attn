@@ -1,0 +1,1228 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=pi"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_install\":true,\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"no pi was found\",\"name\":\"Pi\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_install\":true,\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"no pi was found\",\"name\":\"Pi\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"health\"}",
+    "gives": "[2,true,\"\",\"no pi was found\"]",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\"}",
+    "err": "ask Pi for its models: no pi was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "err": "attn downloaded no Pi on this machine",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"install\"}",
+    "err": "no install of Pi is running",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"message\":\"npm install agent@broken: exit status 3: npm error 404\",\"phase\":\"failed\",\"provider\":\"pi\"},\"provider\":{\"can_install\":true,\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"no pi was found\",\"name\":\"Pi\",\"status\":\"not_installed\",\"version\":\"1.0.0\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"message\":\"attn has no download of Pi for linux-amd64\",\"phase\":\"failed\",\"provider\":\"pi\"},\"provider\":{\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"no pi was found\",\"name\":\"Pi\",\"status\":\"not_installed\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"message\":\"attn has no download of Pi for linux-amd64\",\"phase\":\"failed\",\"provider\":\"pi\"},\"provider\":{\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"no pi was found\",\"name\":\"Pi\",\"status\":\"not_installed\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"pi\"},\"provider\":{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"health\"}",
+    "gives": "[1,true,\"<root>/data/programs/pi/chat/node_modules/.bin/pi-acp\",\"\"]",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"pi\"},\"provider\":{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"update\":\"1.1.0\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"update\":\"1.1.0\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"cron\",\"kind\":\"attnx_release_check\"}",
+    "err": "no job attnx_release_check",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"pi\"},\"provider\":{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":false}",
+    "gives": "[[{\"access\":\"supported\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"small\",\"harness\":\"pi\",\"id\":\"small\",\"name\":\"Small\",\"one_shot\":\"unsupported\",\"provider\":\"pi\",\"tier_source\":\"\"},{\"access\":\"supported\",\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"large\",\"harness\":\"pi\",\"id\":\"large\",\"name\":\"Large\",\"one_shot\":\"unsupported\",\"provider\":\"pi\",\"tier_source\":\"\"}],\"Models Pi offers a new chat.\"]",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "gives": "[[{\"access\":\"supported\",\"default\":true,\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"small\",\"harness\":\"pi\",\"id\":\"small\",\"name\":\"Small\",\"one_shot\":\"unsupported\",\"provider\":\"pi\",\"tier_source\":\"\"},{\"access\":\"supported\",\"description\":\"\",\"detail\":\"\",\"effort_support\":\"unsupported\",\"family\":\"large\",\"harness\":\"pi\",\"id\":\"large\",\"name\":\"Large\",\"one_shot\":\"unsupported\",\"provider\":\"pi\",\"tier_source\":\"\"}],\"Models Pi offers a new chat.\"]",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"{\\\"chatgpt\\\":{\\\"email\\\":\\\"ada@example.com\\\",\\\"ended\\\":false}}\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/pi/chat/node_modules/.bin/pi-acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"Pi's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"succeeded\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "err": "Pi has no sign-out attn can run",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Pi's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"succeeded\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"{\\\"chatgpt\\\":{\\\"email\\\":\\\"\\\",\\\"ended\\\":false}}\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/pi/chat/node_modules/.bin/pi-acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"Pi's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"succeeded\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "err": "Pi has no sign-out attn can run",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Pi's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"succeeded\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"{\\\"chatgpt\\\":{\\\"email\\\":\\\"ada@example.com\\\",\\\"ended\\\":true}}\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/pi/chat/node_modules/.bin/pi-acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"Pi's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"succeeded\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "err": "Pi has no sign-out attn can run",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Pi's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"succeeded\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"\\\"none\\\"\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/pi/chat/node_modules/.bin/pi-acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"Pi's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"succeeded\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "err": "Pi has no sign-out attn can run",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Pi's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"succeeded\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"secrets\":{\"attnx.anthropic_key\":\"sk-anthropic\",\"attnx.openai_key\":\"sk-openai\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "err": "ask Pi for its models: it asks you to sign in first",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/pi/chat/node_modules/.bin/pi-acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"Pi's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"Pi still asks you to sign in\",\"phase\":\"failed\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "err": "ask Pi for its models: it asks you to sign in first",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "gives": "{\"command\":[\"<root>/data/programs/pi/chat/node_modules/.bin/pi-acp\",\"--login\"],\"env\":{\"LOGIN\":\"1\",\"PATH\":\"<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin\"},\"flow\":\"sign-in/<flow>\",\"phase\":\"waiting\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"phase\":\"cancelled\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"Pi's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"sign-in/<flow>\"}",
+    "gives": "{\"flow\":\"sign-in/<flow>\",\"message\":\"Pi still asks you to sign in\",\"phase\":\"failed\",\"provider\":\"pi\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"acp: error -32603: it broke\",\"name\":\"Pi\",\"status\":\"unavailable\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "err": "ask Pi for its models: acp: error -32603: it broke",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "err": "acp: error -32603: it broke",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Pi's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"pi\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "err": "acp: error -32603: it broke",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "unreadable",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"unexpected EOF\",\"name\":\"Pi\",\"status\":\"unavailable\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/data/programs/pi/chat/node_modules/.bin:<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "err": "attn downloaded no Pi on this machine",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_install\":true,\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"no pi was found\",\"name\":\"Pi\",\"status\":\"not_installed\",\"version\":\"1.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_install\":true,\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"no pi was found\",\"name\":\"Pi\",\"status\":\"not_installed\",\"version\":\"1.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"executable\":\"<root>/bin/agent\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"signed_out\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "gives": "{\"install\":{\"phase\":\"succeeded\",\"provider\":\"pi\"},\"provider\":{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}}",
+    "read": [
+      "start [\"\"] in \"<root>/tmp/attn-acp-probe\" with HOME=<root>/home PATH=<root>/npm:/usr/bin:/bin",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"auth\":{\"terminal\":true},\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}",
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/tmp/attn-acp-probe\",\"mcpServers\":[]}}",
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"probe\",\"configId\":\"model\",\"value\":\"large\"}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "err": "Pi has no sign-out attn can run",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"executable\":\"<root>/bin/none\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"name\":\"Pi\",\"sign_in\":[\"terminal\"],\"status\":\"ready\",\"version\":\"3.1.0\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"can_remove\":true,\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"start <root>/bin/none: fork/exec <root>/bin/none: no such file or directory\",\"name\":\"Pi\",\"status\":\"unavailable\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"setting\",\"key\":\"chat_agents_enabled\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\"}",
+    "err": "ask Pi for its models: start <root>/bin/none: fork/exec <root>/bin/none: no such file or directory",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"health\"}",
+    "gives": "[1,false,\"<root>/bin/none\",\"\"]",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      1,
+      0
+    ]
+  }
+]

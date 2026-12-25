@@ -1,0 +1,182 @@
+use std::ops::ControlFlow;
+use std::sync::Arc;
+
+use attn_harness::Error;
+use attn_harness::chatlog::{Call, CallStatus, Chat as Log, Data, End, Entry, Input, Outcome};
+
+use super::{Compaction, PAGE_SIZE, STOP_UNSENT, attn_author};
+
+/// The newest run that ended.
+#[derive(Default)]
+pub(super) struct LastRun {
+    pub end: Option<RunEnd>,
+    /// What the run's last prompt carried, or for a run whose prompt was never read, all of it.
+    pub prompt: Vec<Arc<Data>>,
+    pub said: String,
+    calls: Vec<(String, Call)>,
+}
+
+pub(super) struct RunEnd {
+    pub id: String,
+    pub seq: i64,
+    pub end: End,
+}
+
+/// Visits the entries of the chat, newest first, until visit breaks off.
+async fn backward(
+    log: &Log,
+    mut visit: impl FnMut(&Entry) -> ControlFlow<()>,
+) -> Result<(), Error> {
+    let mut before = 0;
+    loop {
+        let page = log.page(before, PAGE_SIZE).await?;
+        if page
+            .entries
+            .iter()
+            .rev()
+            .try_for_each(&mut visit)
+            .is_break()
+            || (page.entries.len() as i64) < PAGE_SIZE
+        {
+            return Ok(());
+        }
+        before = page.entries[0].seq;
+    }
+}
+
+/// Reads the newest run that ended, or with shown, the newest one that did not end with no reply.
+pub(super) async fn last_run(log: &Log, shown: bool) -> Result<LastRun, Error> {
+    let mut run = LastRun::default();
+    backward(log, |entry| {
+        let Some(ended) = &run.end else {
+            if let Data::End(end) = &*entry.data
+                && !(shown && end.outcome == Outcome::NO_REPLY)
+            {
+                run.end = Some(RunEnd {
+                    id: entry.id.clone(),
+                    seq: entry.seq,
+                    end: end.clone(),
+                });
+            }
+            return ControlFlow::Continue(());
+        };
+        match &*entry.data {
+            Data::End(end) if shown && end.outcome == Outcome::NO_REPLY => {
+                return ControlFlow::Break(());
+            }
+            Data::End(_) => return ControlFlow::Break(()),
+            Data::User(_) | Data::Attn(_) => {
+                run.prompt.push(entry.data.clone());
+                if ended.end.stop_reason != STOP_UNSENT {
+                    return ControlFlow::Break(());
+                }
+            }
+            Data::Assistant(said) if run.said.is_empty() => run.said = said.text.clone(),
+            Data::Call(call) => run.calls.push((entry.id.clone(), (**call).clone())),
+            _ => {}
+        }
+        ControlFlow::Continue(())
+    })
+    .await?;
+    run.prompt.reverse();
+    run.calls.reverse();
+    Ok(run)
+}
+
+pub(super) async fn run_open(log: &Log) -> Result<bool, Error> {
+    let mut open = false;
+    since_end(log, |entry| {
+        open = entry.data.in_run();
+        !open
+    })
+    .await?;
+    Ok(open)
+}
+
+pub(super) async fn open_compaction(log: &Log) -> Result<Option<Compaction>, Error> {
+    let mut open = None;
+    since_end(log, |entry| {
+        let Data::Notice(notice) = &*entry.data else {
+            return true;
+        };
+        if notice.compacting() {
+            open = Some(Compaction {
+                id: entry.id.clone(),
+                notice: notice.clone(),
+            });
+        }
+        notice.compaction.is_none()
+    })
+    .await?;
+    Ok(open)
+}
+
+/// Visits the entries after the newest end of a run, newest first, while visit asks for more.
+async fn since_end(log: &Log, mut visit: impl FnMut(&Entry) -> bool) -> Result<(), Error> {
+    backward(log, |entry| match &*entry.data {
+        Data::End(_) => ControlFlow::Break(()),
+        _ if visit(entry) => ControlFlow::Continue(()),
+        _ => ControlFlow::Break(()),
+    })
+    .await
+}
+
+impl LastRun {
+    /// The prompt of a run whose agent never read it, to go to the agent again.
+    pub fn resend(&self, id: &str) -> Vec<Input> {
+        let inputs = self.prompt.iter().enumerate().map(|(i, data)| {
+            let id = match i {
+                0 => id.to_string(),
+                _ => format!("{id}/{i}"),
+            };
+            match &**data {
+                Data::User(user) => Input {
+                    id,
+                    author: user.author.clone(),
+                    text: user.text.clone(),
+                    pictures: user.pictures.clone(),
+                    ask: user.ask.clone(),
+                    shown: user.shown.clone(),
+                    ..Input::default()
+                },
+                Data::Attn(attn) => Input {
+                    id,
+                    author: attn_author(),
+                    text: attn.text.clone(),
+                    from: Some(attn.from.clone()),
+                    ..Input::default()
+                },
+                _ => Input {
+                    id,
+                    ..Input::default()
+                },
+            }
+        });
+        inputs.collect()
+    }
+
+    /// What the agent reads of the run when the person continues it.
+    pub fn facts(&self, end: &End) -> String {
+        let ended = if end.outcome == Outcome::CUT_SHORT {
+            "Your last turn was cut short: your process ended before it finished.".into()
+        } else if end.outcome == Outcome::INTERRUPTED {
+            "The user stopped your last turn.".into()
+        } else {
+            format!("Your last turn failed: {}.", end.message)
+        };
+        let started = self
+            .calls
+            .iter()
+            .filter(|(id, call)| call.status == CallStatus::RUNNING || end.calls.contains(id));
+        let started = started.map(|(_, call)| {
+            let what = format!("{} {}", call.name, call.subject);
+            format!("- {}", what.trim())
+        });
+        let started = started.collect::<Vec<_>>().join("\n");
+        let started = match started.is_empty() {
+            true => String::new(),
+            false => format!(" These calls had started and not returned:\n{started}\n"),
+        };
+        format!("{ended}{started}\nCarry on from where you stopped.")
+    }
+}

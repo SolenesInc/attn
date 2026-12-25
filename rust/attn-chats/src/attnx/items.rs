@@ -1,0 +1,484 @@
+use attn_claude_sdk::approvaljudge;
+use attn_harness::RawJson;
+use attn_harness::chatlog::{
+    self, Add, Approval, ApprovalState, BackgroundKind, BackgroundTask, Call, CallStatus, Change,
+    Data, Diff, End, Notice, NoticeEvent, Outcome, REASON_SIGNED_OUT, ToolKind,
+};
+use attn_rt::gojson::{self, from_json};
+use attn_rt::golang;
+use serde::{Deserialize, Serialize};
+
+use super::compaction::{COMPACTED, NOTHING_TO_COMPACT};
+use super::mapper::Fx;
+use super::state::Said;
+use super::wire::{ANSWERED, Command, Decided, Item, Mode};
+use crate::approval::{self, Decision, Port};
+use crate::chat::{Step, Words, bound, call_id, diff, parse_mcp_name, patch, subject};
+
+const BASH: &str = "bash";
+const READ: &str = "read";
+const WRITE: &str = "write";
+const EDIT: &str = "edit";
+pub(super) const CODEMODE: &str = "codemode";
+pub(super) const STOP_TOOL: &str = "stop";
+
+pub(super) const EVERY_TOOL: &str = "*";
+pub(super) const FILE_TOOLS: [&str; 3] = [READ, WRITE, EDIT];
+
+const DONE: &str = "done";
+const ABORTED: &str = "aborted";
+const INTERRUPTED: &str = "interrupted";
+const SIGNED_OUT: &str = "signedOut";
+const MODEL_ERROR: &str = "modelError";
+
+/// The call that the chat holds for the person, by attnx's own id.
+#[derive(Serialize, Deserialize)]
+struct Held {
+    call: String,
+}
+
+from_json! {
+    struct ProgramInput {
+        code: String,
+    }
+
+    struct FileInput {
+        path: String,
+        content: String,
+    }
+}
+
+fn tool_kind(tool: &str) -> ToolKind {
+    match tool {
+        BASH | CODEMODE => ToolKind::EXECUTE,
+        READ => ToolKind::READ,
+        WRITE | EDIT => ToolKind::EDIT,
+        _ => ToolKind::OTHER,
+    }
+}
+
+fn status_of(end: &str) -> CallStatus {
+    match end {
+        DONE => CallStatus::DONE,
+        INTERRUPTED | ABORTED => CallStatus::INTERRUPTED,
+        _ => CallStatus::FAILED,
+    }
+}
+
+/// The entry of attnx's log that an id begins with, and zero when it begins with none.
+fn entry_of(id: &str) -> i64 {
+    let entry = id.split(['.', '/']).next().unwrap_or_default();
+    entry.parse().unwrap_or_default()
+}
+
+/// The answer and the place in it that an id names, as in 12.0. None for the id of anything but a text.
+fn text_of(id: &str) -> Option<(i64, usize)> {
+    let (answer, place) = id.split_once('.')?;
+    Some((answer.parse().ok()?, place.parse().ok()?))
+}
+
+fn subject_of(call: &Call) -> approvaljudge::Call {
+    match call.name == BASH {
+        true => approval::shell(&call.input, &["command"]),
+        false => approval::tool(&call.name),
+    }
+}
+
+fn diff_of(unified: &str) -> Diff {
+    let hunks = unified.split_once("\n@@").map_or("", |(_, hunks)| hunks);
+    let whole = format!("@@{hunks}");
+    let lines = whole.strip_suffix('\n').unwrap_or(&whole).split('\n');
+    let shown = lines.filter(|line| !line.starts_with("@@") && !line.starts_with('\\'));
+    patch(&shown.collect::<Vec<_>>())
+}
+
+impl Fx<'_> {
+    pub(super) async fn item(&mut self, id: &str, item: Item) {
+        if entry_of(id) <= self.s.ended {
+            return;
+        }
+        match &item.kind[..] {
+            "user" => self.read(&item.request).await,
+            "text" => self.say(id, Words::Assistant, &item.text),
+            "thinking" => self.say(id, Words::Reasoning, &item.text),
+            "call" => self.call(id, item).await,
+            "background" => {
+                let entry = call_id(&self.s.session, &item.call);
+                self.command_ended(&entry, status_of(&item.end)).await;
+            }
+            "compaction" => self.compaction(id, &item).await,
+            "end" => self.run_ended(id, item).await,
+            _ => {}
+        }
+    }
+
+    pub(super) fn began(&mut self) {
+        self.m.turn.begin_own(false);
+    }
+
+    /// Opens the run that attnx started by itself.
+    pub(super) fn began_itself(&mut self) {
+        if !self.m.turn.open {
+            let id = format!("own/{}/{}", self.st.agent.id, self.end);
+            let data = Words::Assistant.entry("", self.at());
+            self.st.change(Change::Add(Add { id, data }));
+        }
+        self.began();
+    }
+
+    fn goes_on_with_words(&self, end: &str) -> bool {
+        let goes_on = matches!(end, ANSWERED | COMPACTED | NOTHING_TO_COMPACT);
+        let mut sending = self.s.sending.iter();
+        goes_on && sending.any(|sending| sending.mode != Mode::Steers)
+    }
+
+    fn say(&mut self, id: &str, kind: Words, text: &str) {
+        let Some((answer, place)) = text_of(id) else {
+            return;
+        };
+        self.began();
+        if self.s.answer != answer {
+            self.s.answer = answer;
+            self.s.said.clear();
+        }
+        while self.s.said.len() <= place {
+            self.s.said.push(Said {
+                entry: format!("m/{}/{id}", self.s.session),
+                kind,
+                at: 0,
+                blank: false,
+            });
+        }
+        let was = &self.s.said[place];
+        if was.at != 0 && (was.blank || was.kind != kind) {
+            self.take_back(place);
+            let was = &mut self.s.said[place];
+            was.entry += "/again";
+            was.at = 0;
+        }
+        self.s.said[place].kind = kind;
+        self.write(place, text);
+    }
+
+    fn write(&mut self, place: usize, text: &str) {
+        let now = self.at();
+        let was = &mut self.s.said[place];
+        let id = was.entry.clone();
+        if was.at != 0 {
+            let data = was.kind.entry(text, was.at);
+            self.st.change(Change::Set { id, data });
+        } else if !text.is_empty() {
+            was.at = now;
+            let data = was.kind.entry(text, now);
+            self.st.change(Change::Add(Add { id, data }));
+        }
+        was.blank = text.is_empty();
+    }
+
+    fn take_back(&mut self, place: usize) {
+        if !self.s.said[place].blank {
+            self.write(place, "");
+        }
+    }
+
+    /// Takes back what the answer said past its first texts.
+    pub(super) fn answer_holds(&mut self, answer: i64, texts: i64) {
+        if self.s.answer == answer {
+            let kept = usize::try_from(texts).unwrap_or_default();
+            for place in kept..self.s.said.len() {
+                self.take_back(place);
+            }
+        }
+    }
+
+    pub(super) async fn text(&mut self, id: &str, at: i64, text: &str) {
+        if let Some((answer, place)) = text_of(id) {
+            if self.s.answer != answer || place >= self.s.said.len() {
+                return;
+            }
+            if at == 0 {
+                return self.write(place, text);
+            }
+            return self.st.change(Change::Append {
+                id: self.s.said[place].entry.clone(),
+                text: text.into(),
+            });
+        }
+        let entry = call_id(&self.s.session, id);
+        let Some(mut call) = self.known(&entry).await else {
+            return;
+        };
+        let text = match at > 0 {
+            true => [&call.output.text, text].concat(),
+            false => text.into(),
+        };
+        call.output = bound(&text, true);
+        self.put(&entry, call, true);
+    }
+
+    /// The call as the chat shows it. None also when the log cannot be read, which fails the step.
+    pub(super) async fn known(&mut self, entry: &str) -> Option<Call> {
+        let found = self.m.tail.call(&self.m.chat, entry).await;
+        found.unwrap_or_else(|err| {
+            self.fail(err);
+            None
+        })
+    }
+
+    fn put(&mut self, entry: &str, call: Call, known: bool) {
+        self.m.tail.put_call(entry, call.clone());
+        let (id, data) = (entry.into(), Data::Call(Box::new(call)));
+        self.st.change(match known {
+            true => Change::Set { id, data },
+            false => Change::Add(Add { id, data }),
+        });
+    }
+
+    async fn call(&mut self, id: &str, item: Item) {
+        self.began();
+        let entry = call_id(&self.s.session, id);
+        let known = self.known(&entry).await;
+        let is_known = known.is_some();
+        let mut call = known.unwrap_or_else(|| self.new_call(&item));
+        let was_running = call.status == CallStatus::RUNNING;
+        if item.status == DONE {
+            (call.status, call.ended) = (status_of(&item.end), self.at());
+            call.output = bound(&item.text, call.tool == ToolKind::EXECUTE);
+            if !item.details.patch.is_empty() {
+                call.diff = Some(diff_of(&item.details.patch));
+            }
+        } else {
+            call.output = bound(&item.text, true);
+        }
+        self.put(&entry, call.clone(), is_known);
+        if item.status == "asking" {
+            self.ask(id, &entry, &call).await;
+        } else {
+            self.decided(&entry).await;
+        }
+        if was_running && call.status == CallStatus::DONE {
+            self.m.chat.report_tool(&call).await;
+        }
+    }
+
+    fn new_call(&self, item: &Item) -> Call {
+        let arguments = item.arguments.text();
+        let mut call = Call {
+            tool: tool_kind(&item.tool),
+            name: item.tool.clone(),
+            status: CallStatus::RUNNING,
+            input: RawJson::new(arguments),
+            started: self.at(),
+            ..Call::default()
+        };
+        call.subject = subject(&call.input);
+        if let Some((server, tool)) = parse_mcp_name(&item.tool) {
+            (call.server, call.title) = (server.into(), tool.into());
+        }
+        if !item.by.is_empty() {
+            call.parent = call_id(&self.s.session, &item.by);
+        }
+        if item.tool == CODEMODE
+            && let Some(program) = gojson::read::<ProgramInput>(arguments.as_bytes())
+        {
+            call.subject = program.code;
+        }
+        if FILE_TOOLS.contains(&&item.tool[..])
+            && let Some(file) = gojson::read::<FileInput>(arguments.as_bytes())
+            && !file.path.is_empty()
+        {
+            call.paths = vec![file.path];
+            if item.tool == WRITE {
+                call.diff = Some(diff("", &file.content));
+            }
+        }
+        call
+    }
+
+    pub(super) async fn background(&mut self, calls: &[String]) {
+        let mut running = Vec::new();
+        for id in calls {
+            let entry = call_id(&self.s.session, id);
+            let call = self.known(&entry).await.unwrap_or_default();
+            running.push(BackgroundTask {
+                id: entry,
+                kind: BackgroundKind::COMMAND,
+                description: call.subject,
+                started: call.started,
+            });
+        }
+        self.s.background = running;
+    }
+
+    /// Notes once how a command ended that ran in the background.
+    pub(super) async fn command_ended(&mut self, entry: &str, status: CallStatus) {
+        let id = format!("background/{entry}");
+        match self.m.chat.log().entry(&id).await {
+            Ok(None) => {}
+            Ok(Some(_)) => return,
+            Err(err) => return self.fail(err),
+        }
+        let call = self.known(entry).await;
+        let what = call.map(|call| call.subject);
+        let what = what.filter(|subject| !subject.is_empty());
+        let what = what.unwrap_or_else(|| "A command".into());
+        let how = match () {
+            () if status == CallStatus::DONE => "finished",
+            () if status == CallStatus::INTERRUPTED => "was interrupted",
+            () => "failed",
+        };
+        let notice = Notice {
+            event: NoticeEvent::BACKGROUND,
+            text: format!("{what} {how}"),
+            at: self.at(),
+            ..Notice::default()
+        };
+        self.st.change(Change::Add(Add {
+            id,
+            data: Data::Notice(notice),
+        }));
+    }
+
+    /// Answers a call as the person already did, for an attnx that asks again, or asks them.
+    async fn ask(&mut self, id: &str, entry: &str, call: &Call) {
+        let holds = self.st.holds();
+        if holds.iter().any(|hold| hold.call == entry) && !self.st.released(entry) {
+            return;
+        }
+        let call_id = id.to_string();
+        if let Some(was) = &call.approval {
+            if was.state == ApprovalState::ALLOWED {
+                return self.decide(call_id, Decided::Allow);
+            }
+            if was.state == ApprovalState::REFUSED {
+                let person = self.st.person().await.name;
+                let words = approval::refusal(&person, &was.words);
+                return self.decide(call_id, Decided::Refuse { words });
+            }
+        }
+        let request = match golang::json(&Held { call: call_id }) {
+            Ok(request) => RawJson::new(request),
+            Err(err) => return self.fail(err.into()),
+        };
+        approval::ask(self, entry, Some(subject_of(call)), "", request).await;
+    }
+
+    fn decide(&mut self, call: String, decision: Decided) {
+        self.send(&Command::Decide { call, decision });
+    }
+
+    async fn decided(&mut self, entry: &str) {
+        for hold in self.st.holds() {
+            if hold.call == entry {
+                approval::withdraw(self, entry).await;
+            }
+        }
+    }
+
+    async fn run_ended(&mut self, id: &str, item: Item) {
+        self.s.ended = entry_of(id);
+        if !self.m.turn.open || self.goes_on_with_words(&item.end) {
+            return;
+        }
+        for hold in self.st.holds() {
+            approval::withdraw(self, &hold.call).await;
+        }
+        let mut end = End {
+            outcome: Outcome::FAILED,
+            stop_reason: item.end.clone(),
+            message: item.detail,
+            ..End::default()
+        };
+        match &item.end[..] {
+            ANSWERED | COMPACTED => {
+                end = End {
+                    outcome: Outcome::ANSWERED,
+                    ..End::default()
+                };
+            }
+            ABORTED => end.outcome = Outcome::INTERRUPTED,
+            INTERRUPTED => {
+                end.outcome = Outcome::CUT_SHORT;
+                end.calls = self.m.tail.unreturned(&self.s.session);
+            }
+            SIGNED_OUT => end.reason = REASON_SIGNED_OUT.into(),
+            _ => {}
+        }
+        if end.outcome == Outcome::FAILED && end.message.is_empty() {
+            end.message = format!("attnx ended the run: {}", item.end);
+        }
+        let used = &item.usage;
+        if used.total() > 0 {
+            end.usage = Some(chatlog::Usage {
+                input: used.input,
+                output: used.output,
+                cached_read: used.cache_read,
+                cached_write: used.cache_write,
+            });
+        }
+        let (used, size) = (
+            item.context.total(),
+            self.config.window(&self.st.applied.model),
+        );
+        if used > 0 && size > 0 {
+            end.context = Some(chatlog::Context { used, size });
+        }
+        let ended = format!("end/{}/{id}", self.s.session);
+        self.end_run(ended, end);
+        let asks_the_person = item.end == MODEL_ERROR || item.end == SIGNED_OUT;
+        if asks_the_person && self.s.background.is_empty() {
+            self.st.stop().await;
+        }
+    }
+}
+
+impl Port for Fx<'_> {
+    fn step(&mut self) -> &mut Step {
+        self.st
+    }
+
+    async fn answer(&mut self, request: &RawJson, decision: Decision) {
+        let held: Held = match gojson::parse(request.text().as_bytes()) {
+            Ok(held) => held,
+            Err(err) => return self.fail(err.into()),
+        };
+        match decision {
+            Decision::AllowOnce => self.decide(held.call, Decided::Allow),
+            Decision::Refused(words) => self.decide(held.call, Decided::Refuse { words }),
+            Decision::Cancelled(_) => {}
+        }
+    }
+
+    async fn show(&mut self, entry: &str, approval: Approval) {
+        if let Some(mut call) = self.known(entry).await {
+            call.approval = Some(approval);
+            self.put(entry, call, true);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{diff_of, entry_of, text_of};
+
+    #[test]
+    fn an_id_names_its_entry_and_its_text() {
+        for (id, entry, text) in [
+            ("12", 12, None),
+            ("12.3", 12, Some((12, 3))),
+            ("12/7", 12, None),
+            ("x.1", 0, None),
+            ("5.", 5, None),
+            ("", 0, None),
+        ] {
+            assert_eq!((entry_of(id), text_of(id)), (entry, text), "{id:?}");
+        }
+    }
+
+    #[test]
+    fn a_patch_shows_its_lines_without_its_heads() {
+        let shown =
+            diff_of("--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n\\ No newline at end of file\n");
+        assert_eq!(shown.patch, "-old\n+new");
+    }
+}

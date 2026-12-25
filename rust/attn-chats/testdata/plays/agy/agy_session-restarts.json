@@ -1,0 +1,2789 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=agy"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
+    "read": [
+      "start [\"acp\"] in \"<root>/work\" with ATTN_AGENT=agy ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+    ],
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]"
+    ],
+    "rows": [
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=281 | out_seq=1 | desired.harness=agy | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
+      "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
+    ],
+    "at": [
+      5,
+      281
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      5,
+      281
+    ]
+  },
+  {
+    "did": "write {\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"agentCapabilities\":{\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":true},\"tier\":true}},\"auth\":{\"logout\":{}},\"loadSess",
+    "read": [
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
+    ],
+    "rows": [
+      "chat chat: position=7 | journal_offset=1501 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={}",
+      "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input=",
+      "gone waiting chat 1"
+    ],
+    "at": [
+      7,
+      1501
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      7,
+      1501
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":[{\"id\":\"model\"",
+    "rows": [
+      "chat chat: position=8 | journal_offset=3061 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"gemini-4-hydrogen\",\"options\":[{\"value\":\"gemini-4-neon\",\"name\":\"Gemini 4 Neon\"},{\"value\":\"gemini-4-carbon\",\"name\":\"Gemini 4 Carbon\"},{\"value\":\"gemini-4-hydrogen\",\"name\":\"Gemini 4 Hydrogen\"},{\"value\":\"gemini-pro-orchestrator-neon\",\"name\":\"Orchestrator (Neon)\"},{\"value\":\"gemini-pro-orchestrator\",\"name\":\"Orchestrator (Carbon)\"},{\"value\":\"gemini-pro-orchestrator-argon\",\"name\":\"Orchestrator (Argon)\"},{\"value\":\"claude-opus-5-5\",\"name\":\"Claude Opus 5.5\"},{\"value\":\"claude-sonnet-5-5\",\"name\":\"Claude Sonnet 5.5\"}]},{\"id\":\"thought_level\",\"name\":\"Thinking Level\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"high\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"},{\"value\":\"xhigh\",\"name\":\"Extra\"}]},{\"id\":\"mode\",\"name\":\"Mode\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"default\",\"options\":[{\"value\":\"default\",\"name\":\"Default\",\"description\":\"Ask before edits and commands, per your permission settings.\"},{\"value\":\"accept-edits\",\"name\":\"Accept edits\",\"description\":\"Approve file edits in the workspace without asking.\"},{\"value\":\"auto\",\"name\":\"Auto\",\"description\":\"Approve edits and safe commands; ask before irreversible actions.\"},{\"value\":\"plan\",\"name\":\"Plan\",\"description\":\"Plan carefully before executing a task.\"}]}] | applied.effort=high | applied.model=gemini-4-hydrogen"
+    ],
+    "at": [
+      8,
+      3061
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      8,
+      3061
+    ]
+  },
+  {
+    "did": "write {\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"antigravity\":{\"tier\":{\"id\":\"test-tier\",\"name\":\"Test tier\",\"upgradeUri\":\"https://example.com/upgrade\"}}},\"confi",
+    "read": [
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"<uuid1>\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]}],\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":\"You run inside attn.\\ntools: true\\nUse them.\"}}}}}"
+    ],
+    "rows": [
+      "chat chat: position=10 | agent_session=<uuid1> | journal_offset=7008 | out_seq=3",
+      "new table=waiting | chat=chat | rpc_id=3 | method=session/resume | input.instructed=true | input.instructions_in_session=true | input.instructions_version=1 | input.tools_hash=a202eb86df87496257b7b160b7c9247e",
+      "gone waiting chat 2"
+    ],
+    "at": [
+      10,
+      7008
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      10,
+      7008
+    ]
+  },
+  {
+    "did": "write {\"id\":3,\"jsonrpc\":\"2.0\",\"result\":{}}",
+    "read": [
+      "{\"id\":4,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"<uuid1>\",\"configId\":\"mode\",\"value\":\"accept-edits\"}}"
+    ],
+    "rows": [
+      "chat chat: position=12 | journal_offset=7244 | out_seq=4 | desired.effort=high | desired.model=gemini-4-hydrogen | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=accept-edits | applied.desired_gen=2 | applied.harness=agy | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
+      "new table=waiting | chat=chat | rpc_id=4 | method=session/set_config_option | input=mode",
+      "gone waiting chat 3"
+    ],
+    "at": [
+      12,
+      7244
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      12,
+      7244
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":[{\"id\":\"model\"",
+    "rows": [
+      "chat chat: position=13 | journal_offset=8803 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"gemini-4-hydrogen\",\"options\":[{\"value\":\"gemini-4-neon\",\"name\":\"Gemini 4 Neon\"},{\"value\":\"gemini-4-carbon\",\"name\":\"Gemini 4 Carbon\"},{\"value\":\"gemini-4-hydrogen\",\"name\":\"Gemini 4 Hydrogen\"},{\"value\":\"gemini-pro-orchestrator-neon\",\"name\":\"Orchestrator (Neon)\"},{\"value\":\"gemini-pro-orchestrator\",\"name\":\"Orchestrator (Carbon)\"},{\"value\":\"gemini-pro-orchestrator-argon\",\"name\":\"Orchestrator (Argon)\"},{\"value\":\"claude-opus-5-5\",\"name\":\"Claude Opus 5.5\"},{\"value\":\"claude-sonnet-5-5\",\"name\":\"Claude Sonnet 5.5\"}]},{\"id\":\"thought_level\",\"name\":\"Thinking Level\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"low\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"},{\"value\":\"xhigh\",\"name\":\"Extra\"}]},{\"id\":\"mode\",\"name\":\"Mode\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"default\",\"options\":[{\"value\":\"default\",\"name\":\"Default\",\"description\":\"Ask before edits and commands, per your permission settings.\"},{\"value\":\"accept-edits\",\"name\":\"Accept edits\",\"description\":\"Approve file edits in the workspace without asking.\"},{\"value\":\"auto\",\"name\":\"Auto\",\"description\":\"Approve edits and safe commands; ask before irreversible actions.\"},{\"value\":\"plan\",\"name\":\"Plan\",\"description\":\"Plan carefully before executing a task.\"}]}] | applied.effort=low"
+    ],
+    "at": [
+      13,
+      8803
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      13,
+      8803
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-1\",\"text\":\"Reply with exactly one word: hello\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "said": [
+      "[\"turn\",\"chat\",true,1,14,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=14",
+      "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=Reply with exactly one word: hello | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      14,
+      8803
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,14,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      14,
+      8803
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":4,\"jsonrpc\":\"2.0\"}",
+    "read": [
+      "{\"id\":5,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"<uuid1>\",\"configId\":\"thought_level\",\"value\":\"high\"}}"
+    ],
+    "rows": [
+      "chat chat: position=16 | journal_offset=9081 | out_seq=5",
+      "new table=entry | chat=chat | seq=1 | id=mode/<agent1>/4 | kind=notice | data.at=<time> | data.event=info | data.text=agy did not switch to YOLO: acp: error -32601: Method not found | changed=15",
+      "new table=waiting | chat=chat | rpc_id=5 | method=session/set_config_option | input=",
+      "gone waiting chat 4"
+    ],
+    "at": [
+      16,
+      9081
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,16,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      16,
+      9081
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":[{\"na",
+    "rows": [
+      "chat chat: position=17 | journal_offset=11695",
+      "new table=entry | chat=chat | seq=2 | id=cmds/<agent1>/16/1 | kind=notice | data.at=<time> | data.commands.harness=agy | data.commands.items=[{\"description\":\"Run until the specified goal is completely finished.\",\"name\":\"goal\"},{\"description\":\"Compact the conversation now (summarize history to free up the context window).\",\"name\":\"compact\"},{\"description\":\"Run an instruction on a recurring schedule or as a one-time timer.\",\"name\":\"schedule\"},{\"description\":\"Invoke a browser agent for web tasks.\",\"name\":\"browser\"},{\"description\":\"Plan carefully before executing a task.\",\"name\":\"plan\"},{\"description\":\"Interview me to align on a plan.\",\"name\":\"grill-me\"},{\"description\":\"Invoke a team of agents to autonomously tackle large projects.\",\"name\":\"teamwork\"},{\"description\":\"Reflect on recent successes or corrections to capture reusable skills or rules.\",\"name\":\"learn\"},{\"description\":\"Invoke the Boost multi-agent orchestrator for complex tasks.\",\"name\":\"boost\"},{\"description\":\"Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers.\",\"name\":\"agy-customizations\"},{\"description\":\"Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0.\",\"name\":\"antigravity-guide\"},{\"description\":\"How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows).\",\"name\":\"run-workflow\"},{\"description\":\"(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work.\",\"name\":\"swarm\"}] | data.event=commands | data.text= | changed=17"
+    ],
+    "at": [
+      17,
+      11695
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,17,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      17,
+      11695
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":5,\"jsonrpc\":\"2.0\"}",
+    "read": [
+      "{\"id\":6,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"<uuid1>\",\"prompt\":[{\"type\":\"text\",\"text\":\"Reply with exactly one word: hello\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"Reply with exactly one word: hello\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,18,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=19 | journal_offset=11991 | out_seq=6 | desired.effort=low | desired_gen=3 | applied.desired_gen=3",
+      "new table=entry | chat=chat | seq=3 | id=model/<agent1>/17/1 | kind=notice | data.at=<time> | data.event=model | data.model.effort=low | data.model.harness=agy | data.model.id=gemini-4-hydrogen | data.text=could not switch the model: acp: error -32601: Method not found | changed=18",
+      "new table=entry | chat=chat | seq=4 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=Reply with exactly one word: hello | changed=18",
+      "input chat input-1: state=sent",
+      "new table=waiting | chat=chat | rpc_id=6 | method=session/prompt | input=input-1",
+      "gone waiting chat 5"
+    ],
+    "at": [
+      19,
+      11991
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,19,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      19,
+      11991
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":0,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=20 | journal_offset=12179"
+    ],
+    "at": [
+      20,
+      12179
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,20,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      20,
+      12179
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":[{\"na",
+    "rows": [
+      "chat chat: position=21 | journal_offset=14793"
+    ],
+    "at": [
+      21,
+      14793
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,21,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      21,
+      14793
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":[{\"na",
+    "rows": [
+      "chat chat: position=22 | journal_offset=17407"
+    ],
+    "at": [
+      22,
+      17407
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,22,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      22,
+      17407
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"session_info_update\",\"title\":\"One-Word Reply Test\"}}",
+    "rows": [
+      "chat chat: position=23 | journal_offset=17608"
+    ],
+    "at": [
+      23,
+      17608
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,23,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      23,
+      17608
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=24 | journal_offset=17820",
+      "new table=entry | chat=chat | seq=5 | id=m/<agent1>/17820 | kind=assistant | data.at=<time> | data.text=hello | changed=24"
+    ],
+    "at": [
+      24,
+      17820
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,24,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      24,
+      17820
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":9953,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=25 | journal_offset=18011"
+    ],
+    "at": [
+      25,
+      18011
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,25,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      25,
+      18011
+    ]
+  },
+  {
+    "did": "write {\"id\":6,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\",\"usage\":{\"cachedReadTokens\":0,\"cachedWriteTokens\":0,\"inputTokens\":9937,\"outputTokens\":16,\"though",
+    "said": [
+      "[\"turn\",\"chat\",true,4,26,false,false,false,\"\",null,0,null,false]",
+      "[\"said\",\"chat\",\"hello\"]",
+      "[\"replied\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=26 | journal_offset=18215",
+      "new table=entry | chat=chat | seq=6 | id=end/<agent1>/18215 | kind=end | data.at=<time> | data.harness=agy | data.model=gemini-4-hydrogen | data.outcome=answered | data.stop_reason=end_turn | data.usage.input=9937 | data.usage.output=16 | changed=26",
+      "gone waiting chat 6"
+    ],
+    "at": [
+      26,
+      18215
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]"
+    ],
+    "at": [
+      26,
+      18215
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-2\",\"text\":\"List the files in this folder.\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "{\"id\":7,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"<uuid1>\",\"prompt\":[{\"type\":\"text\",\"text\":\"List the files in this folder.\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"List the files in this folder.\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,28,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=29 | journal_offset=18413 | out_seq=7",
+      "new table=entry | chat=chat | seq=7 | id=u/input-2 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-2 | data.text=List the files in this folder. | changed=28",
+      "new table=input | chat=chat | id=input-2 | seq=2 | author_id=ada | author_name=Ada | text=List the files in this folder. | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=7 | method=session/prompt | input=input-2"
+    ],
+    "at": [
+      29,
+      18413
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,29,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      29,
+      18413
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":10103,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=30 | journal_offset=18605"
+    ],
+    "at": [
+      30,
+      18605
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,30,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      30,
+      18605
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_4475649491626365531\",\"",
+    "rows": [
+      "chat chat: position=31 | journal_offset=19142",
+      "new table=entry | chat=chat | seq=8 | id=c/<agent1>/call_4475649491626365531 | kind=call | data.input.CommandLine=ls -la /tmp/agyc25-scratch | data.input.WaitMsBeforeAsync=5000 | data.input.toolSummary=List files in workspace | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.subject=ls -la /tmp/agyc25-scratch | data.title=List files in workspace | data.tool=execute | changed=31"
+    ],
+    "at": [
+      31,
+      19142
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,31,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      31,
+      19142
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_447564949162636",
+    "rows": [
+      "chat chat: position=32 | journal_offset=19682",
+      "entry chat 8: changed=32"
+    ],
+    "at": [
+      32,
+      19682
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,32,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      32,
+      19682
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_44756494",
+    "read": [
+      "{\"id\":\"1\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=34 | journal_offset=20469 | out_seq=8",
+      "entry chat 8: changed=33"
+    ],
+    "at": [
+      34,
+      20469
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,34,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      34,
+      20469
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_447564949162636",
+    "rows": [
+      "chat chat: position=35 | journal_offset=21013",
+      "entry chat 8: changed=35"
+    ],
+    "at": [
+      35,
+      21013
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,35,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      35,
+      21013
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_447564949162636",
+    "rows": [
+      "chat chat: position=36 | journal_offset=22332",
+      "entry chat 8: data.ended=<time> | data.output.text=Command exited with code 0.\n\nCommand output:\ntotal 8\r\ndrwxr-xr-x. 1 user   user       26 Dec  8 05:03 .\r\ndrwxrwxrwt. 1 root   root   209744 Dec  8 05:04 ..\r\n-rw-r--r--. 1 user   user        3 Dec  8 05:03 a.txt\r\n-rw-r--r--. 1 user   user       13 Dec  8 05:03 b.go\r\ndrwxr-xr-x. 1 user   user      128 Dec  8 05:03 .git\r\n | data.status=done | changed=36"
+    ],
+    "at": [
+      36,
+      22332
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,36,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      36,
+      22332
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=37 | journal_offset=22572",
+      "new table=entry | chat=chat | seq=9 | id=m/<agent1>/22572 | kind=assistant | data.at=<time> | data.text=The files in `/tmp/agyc25-scratch | changed=37"
+    ],
+    "at": [
+      37,
+      22572
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,37,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      37,
+      22572
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=38 | journal_offset=22830",
+      "entry chat 9: data.text=The files in `/tmp/agyc25-scratch` are:\n- [a.txt](file:///tmp/agyc25-scratch/a.txt) | changed=38"
+    ],
+    "at": [
+      38,
+      22830
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,38,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      38,
+      22830
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=39 | journal_offset=23083",
+      "entry chat 9: data.text=The files in `/tmp/agyc25-scratch` are:\n- [a.txt](file:///tmp/agyc25-scratch/a.txt)\n- [b.go](file:///tmp/agyc25-scratch/b.go)\n- | changed=39"
+    ],
+    "at": [
+      39,
+      23083
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,39,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      39,
+      23083
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=40 | journal_offset=23310",
+      "entry chat 9: data.text=The files in `/tmp/agyc25-scratch` are:\n- [a.txt](file:///tmp/agyc25-scratch/a.txt)\n- [b.go](file:///tmp/agyc25-scratch/b.go)\n- `.git/` (directory) | changed=40"
+    ],
+    "at": [
+      40,
+      23310
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,40,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      40,
+      23310
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":10349,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=41 | journal_offset=23502"
+    ],
+    "at": [
+      41,
+      23502
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,41,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      41,
+      23502
+    ]
+  },
+  {
+    "did": "write {\"id\":7,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\",\"usage\":{\"cachedReadTokens\":15865,\"cachedWriteTokens\":0,\"inputTokens\":4430,\"outputTokens\":157,\"t",
+    "said": [
+      "[\"turn\",\"chat\",true,4,42,false,false,false,\"\",null,0,null,false]",
+      "[\"said\",\"chat\",\"The files in `/tmp/agyc25-scratch` are:\\n- [a.txt](file:///tmp/agyc25-scratch/a.txt)\\n- [b.go](file:///tmp/agyc25-scratch/b.go)\\n- `.git/` (directory)\"]",
+      "[\"replied\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=42 | journal_offset=23712",
+      "new table=entry | chat=chat | seq=10 | id=end/<agent1>/23712 | kind=end | data.at=<time> | data.harness=agy | data.model=gemini-4-hydrogen | data.outcome=answered | data.stop_reason=end_turn | data.usage.cached_read=15865 | data.usage.input=4430 | data.usage.output=157 | changed=42",
+      "gone waiting chat 7"
+    ],
+    "at": [
+      42,
+      23712
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]"
+    ],
+    "at": [
+      42,
+      23712
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-3\",\"text\":\"Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "{\"id\":9,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"<uuid1>\",\"prompt\":[{\"type\":\"text\",\"text\":\"Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it.\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it.\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,44,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=45 | journal_offset=23999 | out_seq=9",
+      "new table=entry | chat=chat | seq=11 | id=u/input-3 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-3 | data.text=Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it. | changed=44",
+      "new table=input | chat=chat | id=input-3 | seq=3 | author_id=ada | author_name=Ada | text=Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it. | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=9 | method=session/prompt | input=input-3"
+    ],
+    "at": [
+      45,
+      23999
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,45,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      45,
+      23999
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":10591,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=46 | journal_offset=24191"
+    ],
+    "at": [
+      46,
+      24191
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,46,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      46,
+      24191
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_15549564271540075790\",",
+    "rows": [
+      "chat chat: position=47 | journal_offset=24784",
+      "new table=entry | chat=chat | seq=12 | id=c/<agent1>/call_15549564271540075790 | kind=call | data.input.CommandLine=sleep 20; echo finished | data.input.NotificationTimeoutSeconds=30 | data.input.WaitMsBeforeAsync=500 | data.input.toolSummary=Background sleep command | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.subject=sleep 20; echo finished | data.title=Background sleep command | data.tool=execute | changed=47"
+    ],
+    "at": [
+      47,
+      24784
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,47,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      47,
+      24784
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_155495642715400",
+    "rows": [
+      "chat chat: position=48 | journal_offset=25380",
+      "entry chat 12: changed=48"
+    ],
+    "at": [
+      48,
+      25380
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,48,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      48,
+      25380
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_15549564",
+    "read": [
+      "{\"id\":\"2\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=50 | journal_offset=26224 | out_seq=10",
+      "entry chat 12: changed=49"
+    ],
+    "at": [
+      50,
+      26224
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,50,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      50,
+      26224
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_155495642715400",
+    "rows": [
+      "chat chat: position=51 | journal_offset=26824",
+      "entry chat 12: changed=51"
+    ],
+    "at": [
+      51,
+      26824
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,51,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      51,
+      26824
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=52 | journal_offset=27136",
+      "new table=entry | chat=chat | seq=13 | id=m/<agent1>/27136 | kind=assistant | data.at=<time> | data.text=Started `sleep 20; echo finished` in the background (task `task-8`). I will be notified when it completes | changed=52"
+    ],
+    "at": [
+      52,
+      27136
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,52,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      52,
+      27136
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=53 | journal_offset=27344",
+      "entry chat 13: data.text=Started `sleep 20; echo finished` in the background (task `task-8`). I will be notified when it completes. | changed=53"
+    ],
+    "at": [
+      53,
+      27344
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,53,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      53,
+      27344
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":10845,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=54 | journal_offset=27536"
+    ],
+    "at": [
+      54,
+      27536
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,54,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      54,
+      27536
+    ]
+  },
+  {
+    "did": "{\"do\":\"interrupt\",\"request\":\"stop-3\"}",
+    "read": [
+      "{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"<uuid1>\"}}"
+    ],
+    "said": [
+      "[\"said\",\"chat\",\"Started `sleep 20; echo finished` in the background (task `task-8`). I will be notified when it completes.\"]"
+    ],
+    "rows": [
+      "chat chat: position=57 | journal_offset=27661 | out_seq=11 | stopped_at=<time>",
+      "new table=entry | chat=chat | seq=14 | id=stop/stop-3 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-3 | data.text= | changed=55"
+    ],
+    "at": [
+      57,
+      27661
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"<uuid1>\"}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,58,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=59 | journal_offset=27786 | out_seq=12"
+    ],
+    "at": [
+      59,
+      27786
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_155495642715400",
+    "rows": [
+      "chat chat: position=60 | journal_offset=28068",
+      "entry chat 12: data.ended=<time> | data.status=failed | changed=60"
+    ],
+    "at": [
+      60,
+      28068
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"<uuid1>\"}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,61,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=62 | journal_offset=28193 | out_seq=13"
+    ],
+    "at": [
+      62,
+      28193
+    ]
+  },
+  {
+    "did": "write {\"id\":9,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"cancelled\",\"usage\":{\"cachedReadTokens\":16612,\"cachedWriteTokens\":0,\"inputTokens\":4626,\"outputTokens\":198,\"",
+    "said": [
+      "[\"turn\",\"chat\",true,4,63,false,false,false,\"\",null,0,null,false]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=63 | journal_offset=28405",
+      "new table=entry | chat=chat | seq=15 | id=end/<agent1>/28405 | kind=end | data.at=<time> | data.harness=agy | data.model=gemini-4-hydrogen | data.outcome=interrupted | data.stop_reason=cancelled | data.usage.cached_read=16612 | data.usage.input=4626 | data.usage.output=198 | changed=63",
+      "gone waiting chat 9"
+    ],
+    "at": [
+      63,
+      28405
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"]]]"
+    ],
+    "at": [
+      63,
+      28405
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_155495642715400",
+    "rows": [
+      "chat chat: position=64 | journal_offset=29260",
+      "entry chat 12: data.ended=<time> | data.output.text=Command was terminated by signal or canceled.\n\nNo output from the command. | changed=64"
+    ],
+    "at": [
+      64,
+      29260
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"]]]"
+    ],
+    "at": [
+      64,
+      29260
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-4\",\"text\":\"Reply with exactly one word: done\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "{\"id\":14,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"<uuid1>\",\"prompt\":[{\"type\":\"text\",\"text\":\"Reply with exactly one word: done\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"Reply with exactly one word: done\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,66,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=67 | journal_offset=29463 | out_seq=14 | stopped_at=",
+      "new table=entry | chat=chat | seq=16 | id=u/input-4 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-4 | data.text=Reply with exactly one word: done | changed=66",
+      "new table=input | chat=chat | id=input-4 | seq=4 | author_id=ada | author_name=Ada | text=Reply with exactly one word: done | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=14 | method=session/prompt | input=input-4"
+    ],
+    "at": [
+      67,
+      29463
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,67,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      67,
+      29463
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=68 | journal_offset=29674",
+      "new table=entry | chat=chat | seq=17 | id=m/<agent1>/29674 | kind=assistant | data.at=<time> | data.text=done | changed=68"
+    ],
+    "at": [
+      68,
+      29674
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,68,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      68,
+      29674
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":11307,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=69 | journal_offset=29866"
+    ],
+    "at": [
+      69,
+      29866
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,69,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      69,
+      29866
+    ]
+  },
+  {
+    "did": "write {\"id\":14,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\",\"usage\":{\"cachedReadTokens\":0,\"cachedWriteTokens\":0,\"inputTokens\":11291,\"outputTokens\":16,\"thou",
+    "said": [
+      "[\"turn\",\"chat\",true,4,70,false,false,false,\"\",null,0,null,false]",
+      "[\"said\",\"chat\",\"done\"]",
+      "[\"replied\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=70 | journal_offset=30073",
+      "new table=entry | chat=chat | seq=18 | id=end/<agent1>/30073 | kind=end | data.at=<time> | data.harness=agy | data.model=gemini-4-hydrogen | data.outcome=answered | data.stop_reason=end_turn | data.usage.input=11291 | data.usage.output=16 | changed=70",
+      "gone waiting chat 14"
+    ],
+    "at": [
+      70,
+      30073
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]"
+    ],
+    "at": [
+      70,
+      30073
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-5\",\"text\":\"Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "{\"id\":15,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"<uuid1>\",\"prompt\":[{\"type\":\"text\",\"text\":\"Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill of attn with the command seed_note, ask of attn with the markdown Test note, attn_do of attn with the script return presence(), and ask of the server other. Then reply with one word: done\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill of attn with the command seed_note, ask of attn with the markdown Test note, attn_do of attn with the script return presence(), and ask of the server other. Then reply with one word: done\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,72,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=73 | journal_offset=30549 | out_seq=15",
+      "new table=entry | chat=chat | seq=19 | id=u/input-5 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-5 | data.text=Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill of attn with the command seed_note, ask of attn with the markdown Test note, attn_do of attn with the script return presence(), and ask of the server other. Then reply with one word: done | changed=72",
+      "new table=input | chat=chat | id=input-5 | seq=5 | author_id=ada | author_name=Ada | text=Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill of attn with the command seed_note, ask of attn with the markdown Test note, attn_do of attn with the script return presence(), and ask of the server other. Then reply with one word: done | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=15 | method=session/prompt | input=input-5"
+    ],
+    "at": [
+      73,
+      30549
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,73,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      73,
+      30549
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_thought_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=74 | journal_offset=31082",
+      "new table=entry | chat=chat | seq=20 | id=m/<agent1>/31082 | kind=reasoning | data.at=<time> | data.text=Sequential execution required across multiple target servers in a specific order: recording presence, seeding a note, querying with markdown text, executing a secondary script, and finally querying an alternate server. Directing execution flow step-by-step through each distinct domain action before finalizing the output.\n\n | changed=74"
+    ],
+    "at": [
+      74,
+      31082
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,74,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      74,
+      31082
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":17685,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=75 | journal_offset=31274"
+    ],
+    "at": [
+      75,
+      31274
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,75,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      75,
+      31274
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_7257696915568905724\",\"",
+    "rows": [
+      "chat chat: position=76 | journal_offset=31730",
+      "new table=entry | chat=chat | seq=21 | id=c/<agent1>/call_7257696915568905724 | kind=call | data.input.script=return presence() | data.input.toolSummary=Check attn presence | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.title=Run mcp_attn_attn_record | data.tool=other | changed=76"
+    ],
+    "at": [
+      76,
+      31730
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,76,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      76,
+      31730
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_725769691556890",
+    "rows": [
+      "chat chat: position=77 | journal_offset=32313",
+      "entry chat 21: changed=77"
+    ],
+    "at": [
+      77,
+      32313
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,77,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      77,
+      32313
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_72576969",
+    "read": [
+      "{\"id\":\"3\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=79 | journal_offset=33144 | out_seq=16",
+      "entry chat 21: changed=78"
+    ],
+    "at": [
+      79,
+      33144
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,79,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      79,
+      33144
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_725769691556890",
+    "rows": [
+      "chat chat: position=80 | journal_offset=33607",
+      "entry chat 21: changed=80"
+    ],
+    "at": [
+      80,
+      33607
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,80,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      80,
+      33607
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_725769691556890",
+    "rows": [
+      "chat chat: position=81 | journal_offset=34260",
+      "entry chat 21: data.ended=<time> | data.output.text=```\n{\"seed_ids\":[],\"session_id\":\"chat-agy\"}\n``` | data.status=done | changed=81"
+    ],
+    "at": [
+      81,
+      34260
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,81,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      81,
+      34260
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":17783,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=82 | journal_offset=34452"
+    ],
+    "at": [
+      82,
+      34452
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,82,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      82,
+      34452
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_2100825804900450709\",\"",
+    "rows": [
+      "chat chat: position=83 | journal_offset=34896",
+      "new table=entry | chat=chat | seq=22 | id=c/<agent1>/call_2100825804900450709 | kind=call | data.input.command=seed_note | data.input.toolSummary=Read seed_note skill rules | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.subject=seed_note | data.title=Run mcp_attn_skill | data.tool=other | changed=83"
+    ],
+    "at": [
+      83,
+      34896
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,83,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      83,
+      34896
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_210082580490045",
+    "rows": [
+      "chat chat: position=84 | journal_offset=35467",
+      "entry chat 22: changed=84"
+    ],
+    "at": [
+      84,
+      35467
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,84,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      84,
+      35467
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_21008258",
+    "read": [
+      "{\"id\":\"4\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=86 | journal_offset=36286 | out_seq=17",
+      "entry chat 22: changed=85"
+    ],
+    "at": [
+      86,
+      36286
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,86,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      86,
+      36286
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_210082580490045",
+    "rows": [
+      "chat chat: position=87 | journal_offset=36737",
+      "entry chat 22: changed=87"
+    ],
+    "at": [
+      87,
+      36737
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,87,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      87,
+      36737
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_210082580490045",
+    "rows": [
+      "chat chat: position=88 | journal_offset=38824",
+      "entry chat 22: data.ended=<time> | data.output.text=seed_note({seed, text, handoff?: true, ring?: true})\n- seed: string. A seed's id, such as s-7k3f9m, or its slug. A slug two seeds share is refused, listing each match.\n- text: string. markdown; empty text is refused\n- handoff: boolean. write a note to whoever tends the seed next\n- ring: boolean. give the current tender and watchers a seed update after this note lands, and print who gets it\n\nAppends to the seed's log: what happened and what you learned, for whoever tends it next. `handoff` addresses it to your successor on this seed: `seed_tend` prints the freshest one on the claim, so it is read before any work, and `seed_show` points at it once newer entries bury it. `ring` tells current and covering plot tenders and watchers to look; ordinary notes stay quiet. | data.status=done | changed=88"
+    ],
+    "at": [
+      88,
+      38824
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,88,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      88,
+      38824
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":18058,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=89 | journal_offset=39016"
+    ],
+    "at": [
+      89,
+      39016
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,89,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      89,
+      39016
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_15084562369947383759\",",
+    "rows": [
+      "chat chat: position=90 | journal_offset=39443",
+      "new table=entry | chat=chat | seq=23 | id=c/<agent1>/call_15084562369947383759 | kind=call | data.input.markdown=Test note | data.input.toolSummary=Open test ask note | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.title=Run mcp_attn_ask | data.tool=other | changed=90"
+    ],
+    "at": [
+      90,
+      39443
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,90,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      90,
+      39443
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_150845623699473",
+    "rows": [
+      "chat chat: position=91 | journal_offset=39997",
+      "entry chat 23: changed=91"
+    ],
+    "at": [
+      91,
+      39997
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,91,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      91,
+      39997
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_15084562",
+    "read": [
+      "{\"id\":\"5\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=93 | journal_offset=40799 | out_seq=18",
+      "entry chat 23: changed=92"
+    ],
+    "at": [
+      93,
+      40799
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,93,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      93,
+      40799
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_150845623699473",
+    "rows": [
+      "chat chat: position=94 | journal_offset=41233",
+      "entry chat 23: changed=94"
+    ],
+    "at": [
+      94,
+      41233
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,94,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      94,
+      41233
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_150845623699473",
+    "rows": [
+      "chat chat: position=95 | journal_offset=41841",
+      "entry chat 23: data.ended=<time> | data.output.text.id=a-pgv8pp | data.output.text.subject=Test note | data.status=done | changed=95 | data.output.text="
+    ],
+    "at": [
+      95,
+      41841
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,95,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      95,
+      41841
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":18156,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=96 | journal_offset=42033"
+    ],
+    "at": [
+      96,
+      42033
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,96,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      96,
+      42033
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_3072272707258939798\",\"",
+    "rows": [
+      "chat chat: position=97 | journal_offset=42505",
+      "new table=entry | chat=chat | seq=24 | id=c/<agent1>/call_3072272707258939798 | kind=call | data.input.script=return presence() | data.input.toolSummary=Check attn presence via attn_do | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.title=Run mcp_attn_attn_do | data.tool=other | changed=97"
+    ],
+    "at": [
+      97,
+      42505
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,97,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      97,
+      42505
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_307227270725893",
+    "rows": [
+      "chat chat: position=98 | journal_offset=43104",
+      "entry chat 24: changed=98"
+    ],
+    "at": [
+      98,
+      43104
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,98,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      98,
+      43104
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_30722727",
+    "read": [
+      "{\"id\":\"6\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=100 | journal_offset=43951 | out_seq=19",
+      "entry chat 24: changed=99"
+    ],
+    "at": [
+      100,
+      43951
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,100,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      100,
+      43951
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_307227270725893",
+    "rows": [
+      "chat chat: position=101 | journal_offset=44430",
+      "entry chat 24: changed=101"
+    ],
+    "at": [
+      101,
+      44430
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,101,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      101,
+      44430
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_307227270725893",
+    "rows": [
+      "chat chat: position=102 | journal_offset=45099",
+      "entry chat 24: data.ended=<time> | data.output.text=```\n{\"seed_ids\":[],\"session_id\":\"chat-agy\"}\n``` | data.status=done | changed=102"
+    ],
+    "at": [
+      102,
+      45099
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,102,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      102,
+      45099
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":18234,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=103 | journal_offset=45291"
+    ],
+    "at": [
+      103,
+      45291
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,103,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      103,
+      45291
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_11322634230162662435\",",
+    "rows": [
+      "chat chat: position=104 | journal_offset=45676",
+      "new table=entry | chat=chat | seq=25 | id=c/<agent1>/call_11322634230162662435 | kind=call | data.input.toolSummary=Call other ask tool | data.name=other | data.output.text= | data.started=<time> | data.status=running | data.title=Run mcp_other_ask | data.tool=other | changed=104"
+    ],
+    "at": [
+      104,
+      45676
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,104,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      104,
+      45676
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_113226342301626",
+    "rows": [
+      "chat chat: position=105 | journal_offset=46188",
+      "entry chat 25: changed=105"
+    ],
+    "at": [
+      105,
+      46188
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,105,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      105,
+      46188
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call_11322634",
+    "read": [
+      "{\"id\":\"7\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=107 | journal_offset=46948 | out_seq=20",
+      "entry chat 25: changed=106"
+    ],
+    "at": [
+      107,
+      46948
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,107,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      107,
+      46948
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_113226342301626",
+    "rows": [
+      "chat chat: position=108 | journal_offset=47340",
+      "entry chat 25: changed=108"
+    ],
+    "at": [
+      108,
+      47340
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,108,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      108,
+      47340
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_113226342301626",
+    "rows": [
+      "chat chat: position=109 | journal_offset=47820",
+      "entry chat 25: data.ended=<time> | data.output.text=pong | data.status=done | changed=109"
+    ],
+    "at": [
+      109,
+      47820
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,109,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      109,
+      47820
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=110 | journal_offset=48031",
+      "new table=entry | chat=chat | seq=26 | id=m/<agent1>/48031 | kind=assistant | data.at=<time> | data.text=done | changed=110"
+    ],
+    "at": [
+      110,
+      48031
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,110,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      110,
+      48031
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":18281,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=111 | journal_offset=48223"
+    ],
+    "at": [
+      111,
+      48223
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,111,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      111,
+      48223
+    ]
+  },
+  {
+    "did": "write {\"id\":15,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\",\"usage\":{\"cachedReadTokens\":78566,\"cachedWriteTokens\":0,\"inputTokens\":29162,\"outputTokens\":469,",
+    "said": [
+      "[\"turn\",\"chat\",true,4,112,false,false,false,\"\",null,0,null,false]",
+      "[\"said\",\"chat\",\"done\"]",
+      "[\"replied\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=112 | journal_offset=48437",
+      "new table=entry | chat=chat | seq=27 | id=end/<agent1>/48437 | kind=end | data.at=<time> | data.harness=agy | data.model=gemini-4-hydrogen | data.outcome=answered | data.stop_reason=end_turn | data.usage.cached_read=78566 | data.usage.input=29162 | data.usage.output=469 | changed=112",
+      "gone waiting chat 15"
+    ],
+    "at": [
+      112,
+      48437
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]"
+    ],
+    "at": [
+      112,
+      48437
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-6\",\"text\":\"Call these MCP tools once each\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "{\"id\":21,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"<uuid1>\",\"prompt\":[{\"type\":\"text\",\"text\":\"Call these MCP tools once each\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"Call these MCP tools once each\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,114,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=115 | journal_offset=48637 | out_seq=21",
+      "new table=entry | chat=chat | seq=28 | id=u/input-6 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-6 | data.text=Call these MCP tools once each | changed=114",
+      "new table=input | chat=chat | id=input-6 | seq=6 | author_id=ada | author_name=Ada | text=Call these MCP tools once each | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=21 | method=session/prompt | input=input-6"
+    ],
+    "at": [
+      115,
+      48637
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,115,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      115,
+      48637
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":0,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=116 | journal_offset=48825"
+    ],
+    "at": [
+      116,
+      48825
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,116,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      116,
+      48825
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":102,\"size\":1048576}}}",
+    "rows": [
+      "chat chat: position=117 | journal_offset=49015"
+    ],
+    "at": [
+      117,
+      49015
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,117,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      117,
+      49015
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid2>\",\"name\":\"call_mcp_t",
+    "rows": [
+      "chat chat: position=118 | journal_offset=49520",
+      "new table=entry | chat=chat | seq=29 | id=c/<agent1>/<uuid2> | kind=call | data.input.Arguments.script=return presence() | data.input.ServerName=attn | data.input.ToolName=attn_record | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool attn_record | data.tool=execute | changed=118"
+    ],
+    "at": [
+      118,
+      49520
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,118,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      118,
+      49520
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid2>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=119 | journal_offset=50152",
+      "entry chat 29: changed=119"
+    ],
+    "at": [
+      119,
+      50152
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,119,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      119,
+      50152
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid2>\",\"nam",
+    "read": [
+      "{\"id\":\"8\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=121 | journal_offset=51032 | out_seq=22",
+      "entry chat 29: changed=120"
+    ],
+    "at": [
+      121,
+      51032
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,121,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      121,
+      51032
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid2>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=122 | journal_offset=51544",
+      "entry chat 29: changed=122"
+    ],
+    "at": [
+      122,
+      51544
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,122,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      122,
+      51544
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid2>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=123 | journal_offset=52140",
+      "entry chat 29: data.ended=<time> | data.output.text=ok | data.status=done | changed=123"
+    ],
+    "at": [
+      123,
+      52140
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,123,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      123,
+      52140
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid3>\",\"name\":\"call_mcp_t",
+    "rows": [
+      "chat chat: position=124 | journal_offset=52613",
+      "new table=entry | chat=chat | seq=30 | id=c/<agent1>/<uuid3> | kind=call | data.input.Arguments.command=seed_note | data.input.ServerName=attn | data.input.ToolName=skill | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool skill | data.tool=execute | changed=124"
+    ],
+    "at": [
+      124,
+      52613
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,124,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      124,
+      52613
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid3>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=125 | journal_offset=53213",
+      "entry chat 30: changed=125"
+    ],
+    "at": [
+      125,
+      53213
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,125,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      125,
+      53213
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid3>\",\"nam",
+    "read": [
+      "{\"id\":\"9\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=127 | journal_offset=54061 | out_seq=23",
+      "entry chat 30: changed=126"
+    ],
+    "at": [
+      127,
+      54061
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,127,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      127,
+      54061
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid3>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=128 | journal_offset=54541",
+      "entry chat 30: changed=128"
+    ],
+    "at": [
+      128,
+      54541
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,128,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      128,
+      54541
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid3>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=129 | journal_offset=55105",
+      "entry chat 30: data.ended=<time> | data.output.text=ok | data.status=done | changed=129"
+    ],
+    "at": [
+      129,
+      55105
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,129,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      129,
+      55105
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid4>\",\"name\":\"call_mcp_t",
+    "rows": [
+      "chat chat: position=130 | journal_offset=55574",
+      "new table=entry | chat=chat | seq=31 | id=c/<agent1>/<uuid4> | kind=call | data.input.Arguments.markdown=Test note | data.input.ServerName=attn | data.input.ToolName=ask | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool ask | data.tool=execute | changed=130"
+    ],
+    "at": [
+      130,
+      55574
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,130,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      130,
+      55574
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid4>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=131 | journal_offset=56170",
+      "entry chat 31: changed=131"
+    ],
+    "at": [
+      131,
+      56170
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,131,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      131,
+      56170
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid4>\",\"nam",
+    "read": [
+      "{\"id\":\"10\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=133 | journal_offset=57016 | out_seq=24",
+      "entry chat 31: changed=132"
+    ],
+    "at": [
+      133,
+      57016
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,133,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      133,
+      57016
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid4>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=134 | journal_offset=57492",
+      "entry chat 31: changed=134"
+    ],
+    "at": [
+      134,
+      57492
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,134,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      134,
+      57492
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid4>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=135 | journal_offset=58052",
+      "entry chat 31: data.ended=<time> | data.output.text=ok | data.status=done | changed=135"
+    ],
+    "at": [
+      135,
+      58052
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,135,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      135,
+      58052
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid5>\",\"name\":\"call_mcp_t",
+    "rows": [
+      "chat chat: position=136 | journal_offset=58545",
+      "new table=entry | chat=chat | seq=32 | id=c/<agent1>/<uuid5> | kind=call | data.input.Arguments.script=return presence() | data.input.ServerName=attn | data.input.ToolName=attn_do | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool attn_do | data.tool=execute | changed=136"
+    ],
+    "at": [
+      136,
+      58545
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,136,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      136,
+      58545
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid5>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=137 | journal_offset=59165",
+      "entry chat 32: changed=137"
+    ],
+    "at": [
+      137,
+      59165
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,137,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      137,
+      59165
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid5>\",\"nam",
+    "read": [
+      "{\"id\":\"11\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=139 | journal_offset=60035 | out_seq=25",
+      "entry chat 32: changed=138"
+    ],
+    "at": [
+      139,
+      60035
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,139,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      139,
+      60035
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid5>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=140 | journal_offset=60535",
+      "entry chat 32: changed=140"
+    ],
+    "at": [
+      140,
+      60535
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,140,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      140,
+      60535
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid5>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=141 | journal_offset=61119",
+      "entry chat 32: data.ended=<time> | data.output.text=ok | data.status=done | changed=141"
+    ],
+    "at": [
+      141,
+      61119
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,141,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      141,
+      61119
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid6>\",\"name\":\"call_mcp_t",
+    "rows": [
+      "chat chat: position=142 | journal_offset=61546",
+      "new table=entry | chat=chat | seq=33 | id=c/<agent1>/<uuid6> | kind=call | data.input.Arguments={} | data.input.ServerName=other | data.input.ToolName=ask | data.name=execute | data.output.text= | data.started=<time> | data.status=running | data.title=MCP Tool ask | data.tool=execute | changed=142"
+    ],
+    "at": [
+      142,
+      61546
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,142,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      142,
+      61546
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid6>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=143 | journal_offset=62100",
+      "entry chat 33: changed=143"
+    ],
+    "at": [
+      143,
+      62100
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,143,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      143,
+      62100
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"<uuid1>\",\"toolCall\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"<uuid6>\",\"nam",
+    "read": [
+      "{\"id\":\"12\",\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"allow\"}}}"
+    ],
+    "rows": [
+      "chat chat: position=145 | journal_offset=62904 | out_seq=26",
+      "entry chat 33: changed=144"
+    ],
+    "at": [
+      145,
+      62904
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,145,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      145,
+      62904
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid6>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=146 | journal_offset=63338",
+      "entry chat 33: changed=146"
+    ],
+    "at": [
+      146,
+      63338
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,146,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      146,
+      63338
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"<uuid6>\",\"name\":\"cal",
+    "rows": [
+      "chat chat: position=147 | journal_offset=63856",
+      "entry chat 33: data.ended=<time> | data.output.text=ok | data.status=done | changed=147"
+    ],
+    "at": [
+      147,
+      63856
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,147,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      147,
+      63856
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
+    "rows": [
+      "chat chat: position=148 | journal_offset=64078",
+      "new table=entry | chat=chat | seq=34 | id=m/<agent1>/64078 | kind=assistant | data.at=<time> | data.text=Local response. | changed=148"
+    ],
+    "at": [
+      148,
+      64078
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,148,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      148,
+      64078
+    ]
+  },
+  {
+    "did": "write {\"id\":21,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\",\"usage\":{\"cachedReadTokens\":0,\"cachedWriteTokens\":0,\"inputTokens\":600,\"outputTokens\":12,\"though",
+    "said": [
+      "[\"turn\",\"chat\",true,4,149,false,false,false,\"\",null,0,null,false]",
+      "[\"said\",\"chat\",\"Local response.\"]",
+      "[\"replied\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"],[\"end/<agent1>/64280\",\"gemini-4-hydrogen\",\"600 12 0 0 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=149 | journal_offset=64280",
+      "new table=entry | chat=chat | seq=35 | id=end/<agent1>/64280 | kind=end | data.at=<time> | data.harness=agy | data.model=gemini-4-hydrogen | data.outcome=answered | data.stop_reason=end_turn | data.usage.input=600 | data.usage.output=12 | changed=149",
+      "gone waiting chat 21"
+    ],
+    "at": [
+      149,
+      64280
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"],[\"end/<agent1>/64280\",\"gemini-4-hydrogen\",\"600 12 0 0 0 0 0.000000000\"]]]"
+    ],
+    "at": [
+      149,
+      64280
+    ]
+  },
+  {
+    "did": "{\"do\":\"timeline\"}",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"entry\":1,\"event\":\"info\",\"id\":\"mode/<agent1>/4\",\"text\":\"agy did not switch to YOLO: acp: error -32601: Method not found\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":3,\"event\":\"model\",\"id\":\"model/<agent1>/17/1\",\"text\":\"could not switch the model: acp: error -32601: Method not found\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":4,\"id\":\"u/input-1\",\"text\":\"Reply with exactly one word: hello\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":5,\"id\":\"m/<agent1>/17820\",\"text\":\"hello\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":6,\"id\":\"end/<agent1>/18215\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":7,\"id\":\"u/input-2\",\"text\":\"List the files in this folder.\"},{\"_tag\":\"call\",\"entry\":8,\"id\":\"c/<agent1>/call_4475649491626365531\",\"kind\":\"execute\",\"ms\":<took>,\"name\":\"execute\",\"output\":{\"text\":\"Command exited with code 0.\\n\\nCommand output:\\ntotal 8\\ndrwxr-xr-x. 1 user   user       26 Dec  8 05:03 .\\ndrwxrwxrwt. 1 root   root   209744 Dec  8 05:04 ..\\n-rw-r--r--. 1 user   user        3 Dec  8 05:03 a.txt\\n-rw-r--r--. 1 user   user       13 Dec  8 05:03 b.go\\ndrwxr-xr-x. 1 user   user      128 Dec  8 05:03 .git\"},\"status\":\"done\",\"subject\":\"ls -la /tmp/agyc25-scratch\",\"summary\":\"List files in workspace\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":9,\"id\":\"m/<agent1>/22572\",\"text\":\"The files in `/tmp/agyc25-scratch` are:\\n- [a.txt](file:///tmp/agyc25-scratch/a.txt)\\n- [b.go](file:///tmp/agyc25-scratch/b.go)\\n- `.git/` (directory)\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":10,\"id\":\"end/<agent1>/23712\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":11,\"id\":\"u/input-3\",\"text\":\"Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it.\"},{\"_tag\":\"call\",\"entry\":12,\"id\":\"c/<agent1>/call_15549564271540075790\",\"kind\":\"execute\",\"ms\":<took>,\"name\":\"execute\",\"output\":{\"text\":\"Command was terminated by signal or canceled.\\n\\nNo output from the command.\"},\"status\":\"failed\",\"subject\":\"sleep 20; echo finished\",\"summary\":\"Background sleep command\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":13,\"id\":\"m/<agent1>/27136\",\"text\":\"Started `sleep 20; echo finished` in the background (task `task-8`). I will be notified when it completes.\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":14,\"event\":\"interrupted\",\"id\":\"stop/stop-3\",\"requestId\":\"stop-3\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":15,\"harness\":\"agy\",\"id\":\"end/<agent1>/28405\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":16,\"id\":\"u/input-4\",\"text\":\"Reply with exactly one word: done\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":17,\"id\":\"m/<agent1>/29674\",\"text\":\"done\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":18,\"id\":\"end/<agent1>/30073\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":19,\"id\":\"u/input-5\",\"text\":\"Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill of attn with the command seed_note, ask of attn with the markdown Test note, attn_do of attn with the script return presence(), and ask of the server other. Then reply with one word: done\"},{\"_tag\":\"work\",\"calls\":{\"other\":5},\"files\":0,\"from\":20,\"id\":\"w20\",\"ms\":<took>,\"to\":25},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":26,\"id\":\"m/<agent1>/48031\",\"text\":\"done\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":27,\"id\":\"end/<agent1>/48437\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":28,\"id\":\"u/input-6\",\"text\":\"Call these MCP tools once each\"},{\"_tag\":\"work\",\"calls\":{\"execute\":5},\"files\":0,\"from\":29,\"id\":\"w29\",\"ms\":<took>,\"to\":33},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":34,\"id\":\"m/<agent1>/64078\",\"text\":\"Local response.\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":35,\"id\":\"end/<agent1>/64280\",\"ms\":<took>}],\"state\":{\"commands\":[{\"description\":\"Run until the specified goal is completely finished.\",\"name\":\"goal\"},{\"description\":\"Compact the conversation now (summarize history to free up the context window).\",\"name\":\"compact\"},{\"description\":\"Run an instruction on a recurring schedule or as a one-time timer.\",\"name\":\"schedule\"},{\"description\":\"Invoke a browser agent for web tasks.\",\"name\":\"browser\"},{\"description\":\"Plan carefully before executing a task.\",\"name\":\"plan\"},{\"description\":\"Interview me to align on a plan.\",\"name\":\"grill-me\"},{\"description\":\"Invoke a team of agents to autonomously tackle large projects.\",\"name\":\"teamwork\"},{\"description\":\"Reflect on recent successes or corrections to capture reusable skills or rules.\",\"name\":\"learn\"},{\"description\":\"Invoke the Boost multi-agent orchestrator for complex tasks.\",\"name\":\"boost\"},{\"description\":\"Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers.\",\"name\":\"agy-customizations\"},{\"description\":\"Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0.\",\"name\":\"antigravity-guide\"},{\"description\":\"How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows).\",\"name\":\"run-workflow\"},{\"description\":\"(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work.\",\"name\":\"swarm\"}],\"model\":{\"effort\":\"low\",\"harness\":\"agy\",\"model\":\"gemini-4-hydrogen\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"status\":\"idle\",\"tokens\":171957}}}],true]",
+    "at": [
+      149,
+      64280
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"],[\"end/<agent1>/64280\",\"gemini-4-hydrogen\",\"600 12 0 0 0 0 0.000000000\"]]]"
+    ],
+    "at": [
+      149,
+      64280
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"limit\":50}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:34:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Local response.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:33:2\",\"kind\":\"tool_result\",\"text\":\"ok\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid6>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:33:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"Arguments\\\":{},\\\"ServerName\\\":\\\"other\\\",\\\"ToolName\\\":\\\"ask\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid6>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:32:2\",\"kind\":\"tool_result\",\"text\":\"ok\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid5>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:32:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"Arguments\\\":{\\\"script\\\":\\\"return presence()\\\"},\\\"ServerName\\\":\\\"attn\\\",\\\"ToolName\\\":\\\"attn_do\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid5>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:31:2\",\"kind\":\"tool_result\",\"text\":\"ok\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid4>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:31:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"Arguments\\\":{\\\"markdown\\\":\\\"Test note\\\"},\\\"ServerName\\\":\\\"attn\\\",\\\"ToolName\\\":\\\"ask\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid4>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:30:2\",\"kind\":\"tool_result\",\"text\":\"ok\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid3>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:30:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"Arguments\\\":{\\\"command\\\":\\\"seed_note\\\"},\\\"ServerName\\\":\\\"attn\\\",\\\"ToolName\\\":\\\"skill\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid3>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:29:2\",\"kind\":\"tool_result\",\"text\":\"ok\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid2>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:29:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"Arguments\\\":{\\\"script\\\":\\\"return presence()\\\"},\\\"ServerName\\\":\\\"attn\\\",\\\"ToolName\\\":\\\"attn_record\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/<uuid2>\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:28:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"Call these MCP tools once each\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:26:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"done\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:25:2\",\"kind\":\"tool_result\",\"text\":\"pong\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_11322634230162662435\",\"tool_name\":\"other\"},{\"cursor\":\"c1:25:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"toolSummary\\\":\\\"Call other ask tool\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_11322634230162662435\",\"tool_name\":\"other\"},{\"cursor\":\"c1:24:2\",\"kind\":\"tool_result\",\"text\":\"```\\n{\\\"seed_ids\\\":[],\\\"session_id\\\":\\\"chat-agy\\\"}\\n```\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_3072272707258939798\",\"tool_name\":\"other\"},{\"cursor\":\"c1:24:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"script\\\":\\\"return presence()\\\",\\\"toolSummary\\\":\\\"Check attn presence via attn_do\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_3072272707258939798\",\"tool_name\":\"other\"},{\"cursor\":\"c1:23:2\",\"kind\":\"tool_result\",\"text\":\"{\\\"id\\\":\\\"a-pgv8pp\\\",\\\"subject\\\":\\\"Test note\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_15084562369947383759\",\"tool_name\":\"other\"},{\"cursor\":\"c1:23:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"markdown\\\":\\\"Test note\\\",\\\"toolSummary\\\":\\\"Open test ask note\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_15084562369947383759\",\"tool_name\":\"other\"},{\"cursor\":\"c1:22:2\",\"kind\":\"tool_result\",\"text\":\"seed_note({seed, text, handoff?: true, ring?: true})\\n- seed: string. A seed's id, such as s-7k3f9m, or its slug. A slug two seeds share is refused, listing each match.\\n- text: string. markdown; empty text is refused\\n- handoff: boolean. write a note to whoever tends the seed next\\n- ring: boolean. give the current tender and watchers a seed update after this note lands, and print who gets it\\n\\nAppends to the seed's log: what happened and what you learned, for whoever tends it next. `handoff` addresses it to your successor on this seed: `seed_tend` prints the freshest one on the claim, so it is read before any work, and `seed_show` points at it once newer entries bury it. `ring` tells current and covering plot tenders and watchers to look; ordinary notes stay quiet.\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_2100825804900450709\",\"tool_name\":\"other\"},{\"cursor\":\"c1:22:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"command\\\":\\\"seed_note\\\",\\\"toolSummary\\\":\\\"Read seed_note skill rules\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_2100825804900450709\",\"tool_name\":\"other\"},{\"cursor\":\"c1:21:2\",\"kind\":\"tool_result\",\"text\":\"```\\n{\\\"seed_ids\\\":[],\\\"session_id\\\":\\\"chat-agy\\\"}\\n```\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_7257696915568905724\",\"tool_name\":\"other\"},{\"cursor\":\"c1:21:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"script\\\":\\\"return presence()\\\",\\\"toolSummary\\\":\\\"Check attn presence\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_7257696915568905724\",\"tool_name\":\"other\"},{\"cursor\":\"c1:20:1\",\"kind\":\"thinking\",\"role\":\"assistant\",\"text\":\"Sequential execution required across multiple target servers in a specific order: recording presence, seeding a note, querying with markdown text, executing a secondary script, and finally querying an alternate server. Directing execution flow step-by-step through each distinct domain action before finalizing the output.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:19:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill of attn with the command seed_note, ask of attn with the markdown Test note, attn_do of attn with the script return presence(), and ask of the server other. Then reply with one word: done\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:17:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"done\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:16:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"Reply with exactly one word: done\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:13:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Started `sleep 20; echo finished` in the background (task `task-8`). I will be notified when it completes.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:12:2\",\"is_error\":true,\"kind\":\"tool_result\",\"text\":\"Command was terminated by signal or canceled.\\n\\nNo output from the command.\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_15549564271540075790\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:12:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"CommandLine\\\":\\\"sleep 20; echo finished\\\",\\\"NotificationTimeoutSeconds\\\":30,\\\"WaitMsBeforeAsync\\\":500,\\\"toolSummary\\\":\\\"Background sleep command\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_15549564271540075790\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:11:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:9:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"The files in `/tmp/agyc25-scratch` are:\\n- [a.txt](file:///tmp/agyc25-scratch/a.txt)\\n- [b.go](file:///tmp/agyc25-scratch/b.go)\\n- `.git/` (directory)\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:8:2\",\"kind\":\"tool_result\",\"text\":\"Command exited with code 0.\\n\\nCommand output:\\ntotal 8\\r\\ndrwxr-xr-x. 1 user   user       26 Dec  8 05:03 .\\r\\ndrwxrwxrwt. 1 root   root   209744 Dec  8 05:04 ..\\r\\n-rw-r--r--. 1 user   user        3 Dec  8 05:03 a.txt\\r\\n-rw-r--r--. 1 user   user       13 Dec  8 05:03 b.go\\r\\ndrwxr-xr-x. 1 user   user      128 Dec  8 05:03 .git\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_4475649491626365531\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:8:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"CommandLine\\\":\\\"ls -la /tmp/agyc25-scratch\\\",\\\"WaitMsBeforeAsync\\\":5000,\\\"toolSummary\\\":\\\"List files in workspace\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call_4475649491626365531\",\"tool_name\":\"execute\"},{\"cursor\":\"c1:7:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"List the files in this folder.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:5:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"hello\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:4:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"Reply with exactly one word: hello\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:35:0\"}",
+    "at": [
+      149,
+      64280
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"],[\"end/<agent1>/64280\",\"gemini-4-hydrogen\",\"600 12 0 0 0 0 0.000000000\"]]]"
+    ],
+    "at": [
+      149,
+      64280
+    ]
+  },
+  {
+    "did": "{\"do\":\"lastReply\",\"limit\":4000}",
+    "gives": "\"Local response.\"",
+    "at": [
+      149,
+      64280
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/18215\",\"gemini-4-hydrogen\",\"9937 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/23712\",\"gemini-4-hydrogen\",\"4430 157 15865 0 0 0 0.000000000\"],[\"end/<agent1>/28405\",\"gemini-4-hydrogen\",\"4626 198 16612 0 0 0 0.000000000\"],[\"end/<agent1>/30073\",\"gemini-4-hydrogen\",\"11291 16 0 0 0 0 0.000000000\"],[\"end/<agent1>/48437\",\"gemini-4-hydrogen\",\"29162 469 78566 0 0 0 0.000000000\"],[\"end/<agent1>/64280\",\"gemini-4-hydrogen\",\"600 12 0 0 0 0 0.000000000\"]]]"
+    ],
+    "at": [
+      149,
+      64280
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      149,
+      64280
+    ]
+  }
+]

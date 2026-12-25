@@ -1,0 +1,2983 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=pi"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
+    "read": [
+      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=pi ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PI_COMMAND=pi ATTN_PI_LAUNCH={\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"description\":\"attn's tools\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\"} ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin PI_ACP_PI_COMMAND=<root>/data/pi/launch.sh TOKEN=plugin-secret USER=ada",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+    ],
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]"
+    ],
+    "rows": [
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=281 | out_seq=1 | journal_state.launched.instructions_version=1 | journal_state.launched.tools_hash=392ae6a5b380b63c36c25ce01f5e4753 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=pi | desired.instructions_version=1 | desired.tools_hash=392ae6a5b380b63c36c25ce01f5e4753 | desired_gen=1",
+      "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
+    ],
+    "at": [
+      5,
+      281
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      5,
+      281
+    ]
+  },
+  {
+    "did": "write {\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"_meta\":{\"opencode/child-session-updates\":true},\"loadSessio",
+    "read": [
+      "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}]}}"
+    ],
+    "rows": [
+      "chat chat: position=7 | journal_offset=1266 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
+      "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input.instructed=true | input.instructions_in_session=true | input.instructions_version=1 | input.tools_hash=392ae6a5b380b63c36c25ce01f5e4753",
+      "gone waiting chat 1"
+    ],
+    "at": [
+      7,
+      1266
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      7,
+      1266
+    ]
+  },
+  {
+    "did": "write {\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"configOptions\":[{\"category\":\"model\",\"currentValue\":\"opencode/big-pickle\",\"id\":\"model\",\"name\":\"Model\",\"options\":[{\"name\"",
+    "rows": [
+      "chat chat: position=8 | agent_session=@session@ | journal_offset=1915 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode/big-pickle\",\"options\":[{\"value\":\"opencode/big-pickle\",\"name\":\"OpenCode / Big Pickle\"},{\"value\":\"opencode/deepseek-v4.1-flash-free\",\"name\":\"OpenCode / DeepSeek V4.1 Flash Free\"},{\"value\":\"opencode/flint-40b-free\",\"name\":\"OpenCode / Flint 40B Free\"}]},{\"id\":\"reasoning_effort\",\"name\":\"Effort\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"medium\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"}]}] | desired.effort=medium | desired.model=opencode/big-pickle | desired_gen=2 | applied.agent=<agent1> | applied.desired_gen=2 | applied.effort=medium | applied.harness=pi | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=opencode/big-pickle | applied.tools_hash=392ae6a5b380b63c36c25ce01f5e4753",
+      "gone waiting chat 2"
+    ],
+    "at": [
+      8,
+      1915
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      8,
+      1915
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-1\",\"text\":\"look at the code\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "read": [
+      "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"look at the code\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"look at the code\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,10,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=11 | journal_offset=2072 | out_seq=3",
+      "new table=entry | chat=chat | seq=1 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=look at the code | changed=10",
+      "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=look at the code | turn=steer | state=sent | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=3 | method=session/prompt | input=input-1"
+    ],
+    "at": [
+      11,
+      2072
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,11,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      11,
+      2072
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
+    "rows": [
+      "chat chat: position=12 | journal_offset=2265",
+      "new table=entry | chat=chat | seq=2 | id=m/<agent1>/2265 | kind=assistant | data.at=<time> | data.text=I look at it. | changed=12"
+    ],
+    "at": [
+      12,
+      2265
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,12,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      12,
+      2265
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"steer-1\",\"text\":\"also read the tests\",\"turn\":\"steer\"}",
+    "gives": "[1,true,\"\",1,false]",
+    "read": [
+      "{\"id\":4,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"also read the tests\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "rows": [
+      "chat chat: position=15 | journal_offset=2483 | out_seq=4",
+      "new table=input | chat=chat | id=steer-1 | seq=2 | author_id=ada | author_name=Ada | text=also read the tests | turn=steer | state=stored | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=4 | method=_session/steering | input=steer-1"
+    ],
+    "at": [
+      15,
+      2483
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,15,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      15,
+      2483
+    ]
+  },
+  {
+    "did": "write {\"id\":4,\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":\"injected\"}}",
+    "said": [
+      "[\"prompt\",\"chat\",true,\"also read the tests\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,16,false,false,false,\"\",null,0,null,false]",
+      "[\"said\",\"chat\",\"I look at it.\"]"
+    ],
+    "rows": [
+      "chat chat: position=16 | journal_offset=2556",
+      "new table=entry | chat=chat | seq=3 | id=u/steer-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=steer-1 | data.text=also read the tests | changed=16",
+      "input chat steer-1: state=sent",
+      "gone waiting chat 4"
+    ],
+    "at": [
+      16,
+      2556
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,16,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      16,
+      2556
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
+    "rows": [
+      "chat chat: position=17 | journal_offset=2752",
+      "new table=entry | chat=chat | seq=4 | id=m/<agent1>/2752 | kind=assistant | data.at=<time> | data.text= Then the tests. | changed=17"
+    ],
+    "at": [
+      17,
+      2752
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,17,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      17,
+      2752
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"steer-2\",\"text\":\"and the docs\",\"turn\":\"steer\"}",
+    "gives": "[1,true,\"\",1,false]",
+    "read": [
+      "{\"id\":5,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and the docs\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "rows": [
+      "chat chat: position=20 | journal_offset=2963 | out_seq=5",
+      "new table=input | chat=chat | id=steer-2 | seq=3 | author_id=ada | author_name=Ada | text=and the docs | turn=steer | state=stored | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=5 | method=_session/steering | input=steer-2"
+    ],
+    "at": [
+      20,
+      2963
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,20,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      20,
+      2963
+    ]
+  },
+  {
+    "did": "write {\"id\":5,\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":\"promptRequired\",\"reason\":\"noRunningTurn\"}}",
+    "rows": [
+      "chat chat: position=21 | journal_offset=3067",
+      "gone waiting chat 5"
+    ],
+    "at": [
+      21,
+      3067
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":6,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and the docs\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,22,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=23 | journal_offset=3278 | out_seq=6",
+      "new table=waiting | chat=chat | rpc_id=6 | method=_session/steering | input=steer-2"
+    ],
+    "at": [
+      23,
+      3278
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":6,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=24 | journal_offset=3372",
+      "gone waiting chat 6"
+    ],
+    "at": [
+      24,
+      3372
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":7,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and the docs\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,25,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=26 | journal_offset=3583 | out_seq=7",
+      "new table=waiting | chat=chat | rpc_id=7 | method=_session/steering | input=steer-2"
+    ],
+    "at": [
+      26,
+      3583
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
+    "rows": [
+      "chat chat: position=27 | journal_offset=3777",
+      "entry chat 4: data.text= Then the tests. Now the docs. | changed=27"
+    ],
+    "at": [
+      27,
+      3777
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,27,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      27,
+      3777
+    ]
+  },
+  {
+    "did": "write {\"id\":7,\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":\"injected\"}}",
+    "said": [
+      "[\"prompt\",\"chat\",true,\"and the docs\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,28,false,false,false,\"\",null,0,null,false]",
+      "[\"said\",\"chat\",\" Then the tests. Now the docs.\"]"
+    ],
+    "rows": [
+      "chat chat: position=28 | journal_offset=3850",
+      "new table=entry | chat=chat | seq=5 | id=u/steer-2 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=steer-2 | data.text=and the docs | changed=28",
+      "input chat steer-2: state=sent",
+      "gone waiting chat 7"
+    ],
+    "at": [
+      28,
+      3850
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,28,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      28,
+      3850
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"steer-3\",\"text\":\"and stop there\",\"turn\":\"steer\"}",
+    "gives": "[1,true,\"\",1,false]",
+    "read": [
+      "{\"id\":8,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "rows": [
+      "chat chat: position=31 | journal_offset=4063 | out_seq=8",
+      "new table=input | chat=chat | id=steer-3 | seq=4 | author_id=ada | author_name=Ada | text=and stop there | turn=steer | state=stored | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=8 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      31,
+      4063
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,31,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      31,
+      4063
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32603,\"message\":\"it cannot take that\"},\"id\":8,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=32 | journal_offset=4160",
+      "gone waiting chat 8"
+    ],
+    "at": [
+      32,
+      4160
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":9,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,33,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=34 | journal_offset=4373 | out_seq=9",
+      "new table=waiting | chat=chat | rpc_id=9 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      34,
+      4373
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":9,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=35 | journal_offset=4467",
+      "gone waiting chat 9"
+    ],
+    "at": [
+      35,
+      4467
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":10,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,36,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=37 | journal_offset=4682 | out_seq=10",
+      "new table=waiting | chat=chat | rpc_id=10 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      37,
+      4682
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
+    "rows": [
+      "chat chat: position=38 | journal_offset=4868",
+      "new table=entry | chat=chat | seq=6 | id=m/<agent1>/4868 | kind=assistant | data.at=<time> | data.text= Done. | changed=38"
+    ],
+    "at": [
+      38,
+      4868
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,38,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      38,
+      4868
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":10,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=39 | journal_offset=4963",
+      "gone waiting chat 10"
+    ],
+    "at": [
+      39,
+      4963
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":11,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,40,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=41 | journal_offset=5178 | out_seq=11",
+      "new table=waiting | chat=chat | rpc_id=11 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      41,
+      5178
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":120000,\"size\":200000,\"cost\":{",
+    "rows": [
+      "chat chat: position=42 | journal_offset=5383"
+    ],
+    "at": [
+      42,
+      5383
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,42,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      42,
+      5383
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":11,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=43 | journal_offset=5478",
+      "gone waiting chat 11"
+    ],
+    "at": [
+      43,
+      5478
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":12,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,44,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=45 | journal_offset=5693 | out_seq=12",
+      "new table=waiting | chat=chat | rpc_id=12 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      45,
+      5693
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"plan\",\"entries\":[{\"content\":\"Read\",\"priority\":\"hig",
+    "rows": [
+      "chat chat: position=46 | journal_offset=5952"
+    ],
+    "at": [
+      46,
+      5952
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,46,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      46,
+      5952
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":12,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=47 | journal_offset=6047",
+      "gone waiting chat 12"
+    ],
+    "at": [
+      47,
+      6047
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":13,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,48,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=49 | journal_offset=6262 | out_seq=13",
+      "new table=waiting | chat=chat | rpc_id=13 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      49,
+      6262
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call-1\",\"title\":\"mcp__not",
+    "said": [
+      "[\"said\",\"chat\",\" Done.\"]"
+    ],
+    "rows": [
+      "chat chat: position=50 | journal_offset=6507",
+      "new table=entry | chat=chat | seq=7 | id=c/<agent1>/call-1 | kind=call | data.input.text=a note | data.name=other | data.output.text= | data.server=notes | data.started=<time> | data.status=running | data.title=add | data.tool=other | changed=50"
+    ],
+    "at": [
+      50,
+      6507
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,50,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      50,
+      6507
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":13,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=51 | journal_offset=6602",
+      "gone waiting chat 13"
+    ],
+    "at": [
+      51,
+      6602
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":14,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,52,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=53 | journal_offset=6817 | out_seq=14",
+      "new table=waiting | chat=chat | rpc_id=14 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      53,
+      6817
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call-1\",\"status\":\"",
+    "rows": [
+      "chat chat: position=54 | journal_offset=7094",
+      "entry chat 7: data.task=task-1 | data.title=Add a note | changed=54"
+    ],
+    "at": [
+      54,
+      7094
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,54,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      54,
+      7094
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":14,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=55 | journal_offset=7189",
+      "gone waiting chat 14"
+    ],
+    "at": [
+      55,
+      7189
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":15,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,56,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=57 | journal_offset=7404 | out_seq=15",
+      "new table=waiting | chat=chat | rpc_id=15 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      57,
+      7404
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call-1\",\"status\":\"",
+    "rows": [
+      "chat chat: position=58 | journal_offset=7660",
+      "entry chat 7: data.ended=<time> | data.output.text=added | data.status=done | changed=58"
+    ],
+    "at": [
+      58,
+      7660
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,58,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      58,
+      7660
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":15,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=59 | journal_offset=7755",
+      "gone waiting chat 15"
+    ],
+    "at": [
+      59,
+      7755
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":16,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,60,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=61 | journal_offset=7970 | out_seq=16",
+      "new table=waiting | chat=chat | rpc_id=16 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      61,
+      7970
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"call-2\",\"title\":\"Edit src",
+    "rows": [
+      "chat chat: position=62 | journal_offset=8323",
+      "new table=entry | chat=chat | seq=8 | id=c/<agent1>/call-2 | kind=call | data.diff.added=2 | data.diff.patch=-a\n-b\n+a\n+c | data.diff.removed=2 | data.name=edit | data.output.text= | data.paths=[\"src/main.rs\"] | data.started=<time> | data.status=running | data.subject=src/main.rs | data.title=Edit src/main.rs | data.tool=edit | changed=62"
+    ],
+    "at": [
+      62,
+      8323
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,62,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      62,
+      8323
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":16,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=63 | journal_offset=8418",
+      "gone waiting chat 16"
+    ],
+    "at": [
+      63,
+      8418
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":17,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,64,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=65 | journal_offset=8633 | out_seq=17",
+      "new table=waiting | chat=chat | rpc_id=17 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      65,
+      8633
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call-2\",\"status\":\"",
+    "rows": [
+      "chat chat: position=66 | journal_offset=8851",
+      "entry chat 8: data.ended=<time> | data.status=failed | changed=66"
+    ],
+    "at": [
+      66,
+      8851
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,66,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      66,
+      8851
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":17,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=67 | journal_offset=8946",
+      "gone waiting chat 17"
+    ],
+    "at": [
+      67,
+      8946
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":18,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,68,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=69 | journal_offset=9161 | out_seq=18",
+      "new table=waiting | chat=chat | rpc_id=18 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      69,
+      9161
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"compaction_update\",\"compactionId\":\"c-1\",\"status\":\"",
+    "said": [
+      "[\"compacting\",\"chat\",true,\"auto\"]"
+    ],
+    "rows": [
+      "chat chat: position=70 | journal_offset=9347",
+      "new table=entry | chat=chat | seq=9 | id=n/<agent1>/c/9347 | kind=notice | data.at=<time> | data.compaction.trigger=full | data.event=compacting | data.text= | changed=70"
+    ],
+    "at": [
+      70,
+      9347
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,70,false,false,false,\"\",null,0,null,false]",
+      "[\"compacting\",\"chat\",true,\"auto\"]"
+    ],
+    "at": [
+      70,
+      9347
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":18,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=71 | journal_offset=9442",
+      "gone waiting chat 18"
+    ],
+    "at": [
+      71,
+      9442
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":19,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,72,false,false,false,\"\",null,0,null,false]",
+      "[\"compacting\",\"chat\",true,\"auto\"]"
+    ],
+    "rows": [
+      "chat chat: position=73 | journal_offset=9657 | out_seq=19",
+      "new table=waiting | chat=chat | rpc_id=19 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      73,
+      9657
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"compaction_summary_chunk\",\"compactionId\":\"c-1\",\"co",
+    "rows": [
+      "chat chat: position=74 | journal_offset=9872"
+    ],
+    "at": [
+      74,
+      9872
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,74,false,false,false,\"\",null,0,null,false]",
+      "[\"compacting\",\"chat\",true,\"auto\"]"
+    ],
+    "at": [
+      74,
+      9872
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":19,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=75 | journal_offset=9967",
+      "gone waiting chat 19"
+    ],
+    "at": [
+      75,
+      9967
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":20,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,76,false,false,false,\"\",null,0,null,false]",
+      "[\"compacting\",\"chat\",true,\"auto\"]"
+    ],
+    "rows": [
+      "chat chat: position=77 | journal_offset=10182 | out_seq=20",
+      "new table=waiting | chat=chat | rpc_id=20 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      77,
+      10182
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"compaction_update\",\"compactionId\":\"c-1\",\"status\":\"",
+    "said": [
+      "[\"compacting\",\"chat\",false,\"auto\"]"
+    ],
+    "rows": [
+      "chat chat: position=78 | journal_offset=10366",
+      "entry chat 9: data.event=compacted | changed=78"
+    ],
+    "at": [
+      78,
+      10366
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,78,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      78,
+      10366
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":20,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=79 | journal_offset=10461",
+      "gone waiting chat 20"
+    ],
+    "at": [
+      79,
+      10461
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":21,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,80,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=81 | journal_offset=10676 | out_seq=21",
+      "new table=waiting | chat=chat | rpc_id=21 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      81,
+      10676
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":9000,\"size\":200000}}}",
+    "rows": [
+      "chat chat: position=82 | journal_offset=10839",
+      "entry chat 9: data.compaction.after=9000 | changed=82"
+    ],
+    "at": [
+      82,
+      10839
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,82,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      82,
+      10839
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":21,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=83 | journal_offset=10934",
+      "gone waiting chat 21"
+    ],
+    "at": [
+      83,
+      10934
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":22,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,84,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=85 | journal_offset=11149 | out_seq=22",
+      "new table=waiting | chat=chat | rpc_id=22 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      85,
+      11149
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"compaction_update\",\"compactionId\":\"c-2\",\"status\":\"",
+    "rows": [
+      "chat chat: position=86 | journal_offset=11358",
+      "new table=entry | chat=chat | seq=10 | id=n/<agent1>/c/11358 | kind=notice | data.at=<time> | data.compaction.before=9000 | data.compaction.message=the model refused | data.compaction.trigger=full | data.event=compaction_failed | data.text= | changed=86"
+    ],
+    "at": [
+      86,
+      11358
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,86,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      86,
+      11358
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":22,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=87 | journal_offset=11453",
+      "gone waiting chat 22"
+    ],
+    "at": [
+      87,
+      11453
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":23,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,88,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=89 | journal_offset=11668 | out_seq=23",
+      "new table=waiting | chat=chat | rpc_id=23 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      89,
+      11668
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"compaction_update\",\"compactionId\":\"c-3\",\"status\":\"",
+    "said": [
+      "[\"compacting\",\"chat\",true,\"auto\"]"
+    ],
+    "rows": [
+      "chat chat: position=90 | journal_offset=11854",
+      "new table=entry | chat=chat | seq=11 | id=n/<agent1>/c/11854 | kind=notice | data.at=<time> | data.compaction.before=9000 | data.compaction.trigger=full | data.event=compacting | data.text= | changed=90"
+    ],
+    "at": [
+      90,
+      11854
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,90,false,false,false,\"\",null,0,null,false]",
+      "[\"compacting\",\"chat\",true,\"auto\"]"
+    ],
+    "at": [
+      90,
+      11854
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":23,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=91 | journal_offset=11949",
+      "gone waiting chat 23"
+    ],
+    "at": [
+      91,
+      11949
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":24,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,92,false,false,false,\"\",null,0,null,false]",
+      "[\"compacting\",\"chat\",true,\"auto\"]"
+    ],
+    "rows": [
+      "chat chat: position=93 | journal_offset=12164 | out_seq=24",
+      "new table=waiting | chat=chat | rpc_id=24 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      93,
+      12164
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"compaction_update\",\"compactionId\":\"c-3\",\"status\":\"",
+    "said": [
+      "[\"compacting\",\"chat\",false,\"auto\"]"
+    ],
+    "rows": [
+      "chat chat: position=94 | journal_offset=12348",
+      "entry chat 11: data.event=compaction_failed | changed=94"
+    ],
+    "at": [
+      94,
+      12348
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,94,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      94,
+      12348
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":24,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=95 | journal_offset=12443",
+      "gone waiting chat 24"
+    ],
+    "at": [
+      95,
+      12443
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":25,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,96,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=97 | journal_offset=12658 | out_seq=25",
+      "new table=waiting | chat=chat | rpc_id=25 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      97,
+      12658
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"current_mode_update\",\"currentModeId\":\"agent\"}}}",
+    "rows": [
+      "chat chat: position=98 | journal_offset=12826"
+    ],
+    "at": [
+      98,
+      12826
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,98,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      98,
+      12826
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":25,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=99 | journal_offset=12921",
+      "gone waiting chat 25"
+    ],
+    "at": [
+      99,
+      12921
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":26,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,100,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=101 | journal_offset=13136 | out_seq=26",
+      "new table=waiting | chat=chat | rpc_id=26 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      101,
+      13136
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"session_info_update\",\"title\":\"A title\"}}}",
+    "rows": [
+      "chat chat: position=102 | journal_offset=13298"
+    ],
+    "at": [
+      102,
+      13298
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,102,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      102,
+      13298
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":26,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=103 | journal_offset=13393",
+      "gone waiting chat 26"
+    ],
+    "at": [
+      103,
+      13393
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":27,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"turn\",\"chat\",true,1,104,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=105 | journal_offset=13608 | out_seq=27",
+      "new table=waiting | chat=chat | rpc_id=27 | method=_session/steering | input=steer-3"
+    ],
+    "at": [
+      105,
+      13608
+    ]
+  },
+  {
+    "did": "write {\"id\":3,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\",\"usage\":{\"cachedReadTokens\":5,\"cachedWriteTokens\":1,\"inputTokens\":100,\"outputTokens\":20,\"thought",
+    "said": [
+      "[\"turn\",\"chat\",true,1,106,false,false,false,\"\",null,0,null,false]",
+      "[\"replied\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=106 | journal_offset=13809",
+      "new table=entry | chat=chat | seq=12 | id=end/<agent1>/13809 | kind=end | data.at=<time> | data.harness=pi | data.model=opencode/big-pickle | data.outcome=answered | data.stop_reason=end_turn | data.usage.cached_read=5 | data.usage.cached_write=1 | data.usage.input=100 | data.usage.output=20 | changed=106",
+      "gone waiting chat 3"
+    ],
+    "at": [
+      106,
+      13809
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,106,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      106,
+      13809
+    ]
+  },
+  {
+    "did": "advance 121s",
+    "at": [
+      106,
+      13809
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,106,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      106,
+      13809
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-2\",\"text\":\"go on\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "rows": [
+      "chat chat: position=107",
+      "new table=input | chat=chat | id=input-2 | seq=5 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      107,
+      13809
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,107,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      107,
+      13809
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":27,\"jsonrpc\":\"2.0\"}",
+    "read": [
+      "{\"id\":28,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"and stop there\"}]}}",
+      "{\"id\":29,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"go on\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"and stop there\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,108,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=110 | journal_offset=14267 | out_seq=29",
+      "new table=entry | chat=chat | seq=13 | id=u/steer-3 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=steer-3 | data.text=and stop there | changed=108",
+      "input chat steer-3: state=sent",
+      "new table=waiting | chat=chat | rpc_id=28 | method=session/prompt | input=steer-3",
+      "new table=waiting | chat=chat | rpc_id=29 | method=_session/steering | input=input-2",
+      "gone waiting chat 27"
+    ],
+    "at": [
+      110,
+      14267
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,110,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      110,
+      14267
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
+    "rows": [
+      "chat chat: position=111 | journal_offset=14456",
+      "new table=entry | chat=chat | seq=14 | id=m/<agent1>/14456 | kind=assistant | data.at=<time> | data.text=Going on. | changed=111"
+    ],
+    "at": [
+      111,
+      14456
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,111,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      111,
+      14456
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"steer-4\",\"text\":\"one more thing\",\"turn\":\"steer\"}",
+    "gives": "[1,true,\"\",1,false]",
+    "read": [
+      "{\"id\":30,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"one more thing\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "rows": [
+      "chat chat: position=114 | journal_offset=14671 | out_seq=30",
+      "new table=input | chat=chat | id=steer-4 | seq=6 | author_id=ada | author_name=Ada | text=one more thing | turn=steer | state=stored | ring_settled=1",
+      "new table=waiting | chat=chat | rpc_id=30 | method=_session/steering | input=steer-4"
+    ],
+    "at": [
+      114,
+      14671
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,114,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      114,
+      14671
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":29,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=115 | journal_offset=14766",
+      "gone waiting chat 29"
+    ],
+    "at": [
+      115,
+      14766
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":31,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"go on\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,116,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=117 | journal_offset=14972 | out_seq=31",
+      "new table=waiting | chat=chat | rpc_id=31 | method=_session/steering | input=input-2"
+    ],
+    "at": [
+      117,
+      14972
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":30,\"jsonrpc\":\"2.0\"}",
+    "rows": [
+      "chat chat: position=118 | journal_offset=15067",
+      "gone waiting chat 30"
+    ],
+    "at": [
+      118,
+      15067
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"id\":32,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"one more thing\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,119,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=120 | journal_offset=15282 | out_seq=32",
+      "new table=waiting | chat=chat | rpc_id=32 | method=_session/steering | input=steer-4"
+    ],
+    "at": [
+      120,
+      15282
+    ]
+  },
+  {
+    "did": "write {\"id\":28,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\"}}",
+    "said": [
+      "[\"turn\",\"chat\",true,1,121,false,false,false,\"\",null,0,null,false]",
+      "[\"said\",\"chat\",\"Going on.\"]",
+      "[\"replied\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=121 | journal_offset=15359",
+      "new table=entry | chat=chat | seq=15 | id=end/<agent1>/15359 | kind=end | data.at=<time> | data.harness=pi | data.model=opencode/big-pickle | data.outcome=answered | data.stop_reason=end_turn | changed=121",
+      "gone waiting chat 28"
+    ],
+    "at": [
+      121,
+      15359
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,121,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      121,
+      15359
+    ]
+  },
+  {
+    "did": "write {\"id\":32,\"jsonrpc\":\"2.0\",\"result\":{\"outcome\":\"injected\"}}",
+    "said": [
+      "[\"prompt\",\"chat\",true,\"one more thing\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,122,false,false,false,\"\",null,0,null,false]",
+      "[\"replied\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=122 | journal_offset=15433",
+      "new table=entry | chat=chat | seq=16 | id=u/steer-4 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=steer-4 | data.text=one more thing | changed=122",
+      "new table=entry | chat=chat | seq=17 | id=end/<agent1>/15433 | kind=end | data.at=<time> | data.harness=pi | data.model=opencode/big-pickle | data.outcome=answered | changed=122",
+      "input chat steer-4: state=sent",
+      "gone waiting chat 32"
+    ],
+    "at": [
+      122,
+      15433
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,122,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      122,
+      15433
+    ]
+  },
+  {
+    "did": "put {\"instructions\":\"New instructions.\",\"instructionsVersion\":3}",
+    "at": [
+      122,
+      15433
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,123,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=123 | desired.instructions_version=3 | desired_gen=3"
+    ],
+    "at": [
+      123,
+      15433
+    ]
+  },
+  {
+    "did": "{\"do\":\"sync\"}",
+    "at": [
+      123,
+      15433
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,123,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      123,
+      15433
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-3\",\"text\":\"/status\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "rows": [
+      "chat chat: position=124",
+      "new table=input | chat=chat | id=input-3 | seq=7 | author_id=ada | author_name=Ada | text=/status | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      124,
+      15433
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,124,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      124,
+      15433
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":31,\"jsonrpc\":\"2.0\"}",
+    "read": [
+      "ended",
+      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=pi ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PI_COMMAND=pi ATTN_PI_LAUNCH={\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"description\":\"attn's tools\",\"instructions\":\"New instructions.\\ntools: true\\nUse them.\"} ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin PI_ACP_PI_COMMAND=<root>/data/pi/launch.sh TOKEN=plugin-secret USER=ada",
+      "{\"id\":33,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+    ],
+    "said": [
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]"
+    ],
+    "rows": [
+      "chat chat: position=129 | journal_host=<host>/<agent2> | journal_offset=283 | out_seq=33 | journal_state.launched.instructions_version=3 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | journal_state.sessionCapabilities.resume= | journal_state.steering=",
+      "new table=waiting | chat=chat | rpc_id=33 | method=initialize | input=",
+      "gone waiting chat 31"
+    ],
+    "at": [
+      129,
+      283
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,129,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      129,
+      283
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-4\",\"text\":\"and now\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "rows": [
+      "chat chat: position=130",
+      "new table=input | chat=chat | id=input-4 | seq=8 | author_id=ada | author_name=Ada | text=and now | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      130,
+      283
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,130,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      130,
+      283
+    ]
+  },
+  {
+    "did": "write {\"id\":33,\"jsonrpc\":\"2.0\",\"result\":{\"agentCapabilities\":{\"loadSession\":true},\"protocolVersion\":1}}",
+    "read": [
+      "{\"id\":34,\"jsonrpc\":\"2.0\",\"method\":\"session/load\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}]}}"
+    ],
+    "rows": [
+      "chat chat: position=132 | journal_offset=822 | out_seq=34 | journal_state.loadSession=true",
+      "new table=waiting | chat=chat | rpc_id=34 | method=session/load | input.instructed=true | input.instructions_in_session=true | input.instructions_version=3 | input.tools_hash=392ae6a5b380b63c36c25ce01f5e4753",
+      "gone waiting chat 33"
+    ],
+    "at": [
+      132,
+      822
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,132,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      132,
+      822
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
+    "rows": [
+      "chat chat: position=133 | journal_offset=1006"
+    ],
+    "at": [
+      133,
+      1006
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,133,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      133,
+      1006
+    ]
+  },
+  {
+    "did": "{\"do\":\"compact\",\"input\":\"compact-1\",\"text\":\"\",\"turn\":\"\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "rows": [
+      "chat chat: position=134",
+      "new table=input | chat=chat | id=compact-1 | seq=9 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
+    ],
+    "at": [
+      134,
+      1006
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,134,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      134,
+      1006
+    ]
+  },
+  {
+    "did": "write {\"id\":34,\"jsonrpc\":\"2.0\",\"result\":{}}",
+    "read": [
+      "{\"id\":35,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"go on\"}]}}"
+    ],
+    "said": [
+      "[\"prompt\",\"chat\",true,\"go on\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,135,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=136 | journal_offset=1208 | out_seq=35 | applied.agent=<agent2> | applied.desired_gen=3 | applied.instructions_version=3",
+      "new table=entry | chat=chat | seq=18 | id=u/input-2 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-2 | data.text=go on | changed=135",
+      "input chat input-2: state=sent",
+      "new table=waiting | chat=chat | rpc_id=35 | method=session/prompt | input=input-2",
+      "gone waiting chat 34"
+    ],
+    "at": [
+      136,
+      1208
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,136,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      136,
+      1208
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
+    "rows": [
+      "chat chat: position=137 | journal_offset=1398",
+      "new table=entry | chat=chat | seq=19 | id=m/<agent2>/1398 | kind=assistant | data.at=<time> | data.text=compacting | changed=137"
+    ],
+    "at": [
+      137,
+      1398
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,137,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      137,
+      1398
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"compaction_update\",\"compactionId\":\"c-4\",\"status\":\"",
+    "said": [
+      "[\"compacting\",\"chat\",true,\"auto\"]",
+      "[\"said\",\"chat\",\"compacting\"]"
+    ],
+    "rows": [
+      "chat chat: position=138 | journal_offset=1584",
+      "new table=entry | chat=chat | seq=20 | id=n/<agent2>/c/1584 | kind=notice | data.at=<time> | data.compaction.before=9000 | data.compaction.trigger=full | data.event=compacting | data.text= | changed=138"
+    ],
+    "at": [
+      138,
+      1584
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,138,false,false,false,\"\",null,0,null,false]",
+      "[\"compacting\",\"chat\",true,\"auto\"]"
+    ],
+    "at": [
+      138,
+      1584
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"compaction_update\",\"compactionId\":\"c-4\",\"status\":\"",
+    "said": [
+      "[\"compacting\",\"chat\",false,\"auto\"]"
+    ],
+    "rows": [
+      "chat chat: position=139 | journal_offset=1768",
+      "entry chat 20: data.event=compacted | changed=139"
+    ],
+    "at": [
+      139,
+      1768
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,139,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      139,
+      1768
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-5\",\"text\":\"write it\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "rows": [
+      "chat chat: position=140",
+      "new table=input | chat=chat | id=input-5 | seq=10 | author_id=ada | author_name=Ada | text=write it | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      140,
+      1768
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,140,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      140,
+      1768
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
+    "rows": [
+      "chat chat: position=141 | journal_offset=1956",
+      "new table=entry | chat=chat | seq=21 | id=m/<agent2>/1956 | kind=assistant | data.at=<time> | data.text=Writing. | changed=141"
+    ],
+    "at": [
+      141,
+      1956
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,141,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      141,
+      1956
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"steer-5\",\"text\":\"faster\",\"turn\":\"steer\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "rows": [
+      "chat chat: position=142",
+      "new table=input | chat=chat | id=steer-5 | seq=11 | author_id=ada | author_name=Ada | text=faster | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      142,
+      1956
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,142,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      142,
+      1956
+    ]
+  },
+  {
+    "did": "{\"do\":\"interrupt\",\"request\":\"stop-9\"}",
+    "read": [
+      "{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"@session@\"}}"
+    ],
+    "said": [
+      "[\"compaction\",\"chat\",\"compact-1\",1,\"stopped\",false]",
+      "[\"said\",\"chat\",\"Writing.\"]"
+    ],
+    "rows": [
+      "chat chat: position=145 | journal_offset=2054 | out_seq=36 | stopped_at=<time>",
+      "new table=entry | chat=chat | seq=22 | id=stop/stop-9 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-9 | data.text= | data.withdrawn=[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-3\",\"text\":\"/status\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-4\",\"text\":\"and now\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-5\",\"text\":\"write it\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"steer-5\",\"text\":\"faster\"}] | changed=143",
+      "input chat compact-1: state=withdrawn",
+      "input chat input-3: state=withdrawn",
+      "input chat input-4: state=withdrawn",
+      "input chat input-5: state=withdrawn",
+      "input chat steer-5: state=withdrawn"
+    ],
+    "at": [
+      145,
+      2054
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"@session@\"}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,146,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=147 | journal_offset=2152 | out_seq=37"
+    ],
+    "at": [
+      147,
+      2152
+    ]
+  },
+  {
+    "did": "{\"do\":\"model\",\"effort\":\"high\",\"model\":\"opencode/deepseek-v4.1-flash-free\"}",
+    "gives": "\"opencode/deepseek-v4.1-flash-free\"",
+    "rows": [
+      "chat chat: position=148 | desired.effort=high | desired.model=opencode/deepseek-v4.1-flash-free | desired_gen=4",
+      "new table=entry | chat=chat | seq=23 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=high | data.model.harness=pi | data.model.id=opencode/deepseek-v4.1-flash-free | data.text= | changed=148"
+    ],
+    "at": [
+      148,
+      2152
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"@session@\"}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,149,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=150 | journal_offset=2250 | out_seq=38"
+    ],
+    "at": [
+      150,
+      2250
+    ]
+  },
+  {
+    "did": "{\"do\":\"mode\",\"mode\":\"yolo\"}",
+    "at": [
+      150,
+      2250
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"@session@\"}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,151,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=152 | journal_offset=2348 | out_seq=39"
+    ],
+    "at": [
+      152,
+      2348
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-6\",\"text\":\"with the other model\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "rows": [
+      "chat chat: position=153 | stopped_at=",
+      "new table=input | chat=chat | id=input-6 | seq=12 | author_id=ada | author_name=Ada | text=with the other model | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      153,
+      2348
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"@session@\"}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,154,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=155 | journal_offset=2446 | out_seq=40"
+    ],
+    "at": [
+      155,
+      2446
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
+    "rows": [
+      "chat chat: position=156 | journal_offset=2638",
+      "new table=entry | chat=chat | seq=24 | id=m/<agent2>/2638 | kind=assistant | data.at=<time> | data.text=Hello again. | changed=156"
+    ],
+    "at": [
+      156,
+      2638
+    ]
+  },
+  {
+    "did": "restart",
+    "read": [
+      "{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"@session@\"}}"
+    ],
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,157,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=158 | journal_offset=2736 | out_seq=41"
+    ],
+    "at": [
+      158,
+      2736
+    ]
+  },
+  {
+    "did": "exit 1 ",
+    "read": [
+      "ended",
+      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=pi ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PI_COMMAND=pi ATTN_PI_LAUNCH={\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"description\":\"attn's tools\",\"instructions\":\"New instructions.\\ntools: true\\nUse them.\"} ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin PI_ACP_PI_COMMAND=<root>/data/pi/launch.sh TOKEN=plugin-secret USER=ada",
+      "{\"id\":42,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+    ],
+    "said": [
+      "[\"turn\",\"chat\",true,4,159,false,false,false,\"\",null,0,null,false]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,161,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=162 | journal_host=<host>/<agent3> | journal_offset=283 | out_seq=42 | journal_state.loadSession=false",
+      "new table=entry | chat=chat | seq=25 | id=end/<agent2>/exit | kind=end | data.at=<time> | data.harness=pi | data.outcome=cut_short | changed=159",
+      "new table=waiting | chat=chat | rpc_id=42 | method=initialize | input=",
+      "gone waiting chat 35"
+    ],
+    "at": [
+      162,
+      283
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,162,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      162,
+      283
+    ]
+  },
+  {
+    "did": "{\"do\":\"deliver\",\"input\":\"input-7\",\"text\":\"are you there\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "rows": [
+      "chat chat: position=163",
+      "new table=input | chat=chat | id=input-7 | seq=13 | author_id=ada | author_name=Ada | text=are you there | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      163,
+      283
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,163,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      163,
+      283
+    ]
+  },
+  {
+    "did": "write {\"id\":42,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"_meta\":{\"opencode/child-session-updates\":true},\"loadSessi",
+    "read": [
+      "{\"id\":43,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}]}}"
+    ],
+    "rows": [
+      "chat chat: position=165 | journal_offset=1298 | out_seq=43 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
+      "new table=waiting | chat=chat | rpc_id=43 | method=session/resume | input.instructed=true | input.instructions_in_session=true | input.instructions_version=3 | input.tools_hash=392ae6a5b380b63c36c25ce01f5e4753",
+      "gone waiting chat 42"
+    ],
+    "at": [
+      165,
+      1298
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,165,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      165,
+      1298
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32002,\"message\":\"no such session\"},\"id\":43,\"jsonrpc\":\"2.0\"}",
+    "read": [
+      "{\"id\":44,\"jsonrpc\":\"2.0\",\"method\":\"session/load\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}]}}"
+    ],
+    "rows": [
+      "chat chat: position=167 | journal_offset=1817 | out_seq=44",
+      "new table=waiting | chat=chat | rpc_id=44 | method=session/load | input.instructed=true | input.instructions_in_session=true | input.instructions_version=3 | input.tools_hash=392ae6a5b380b63c36c25ce01f5e4753",
+      "gone waiting chat 43"
+    ],
+    "at": [
+      167,
+      1817
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,167,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      167,
+      1817
+    ]
+  },
+  {
+    "did": "write {\"id\":44,\"jsonrpc\":\"2.0\",\"result\":{}}",
+    "read": [
+      "{\"id\":45,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"@session@\",\"configId\":\"model\",\"value\":\"opencode/deepseek-v4.1-flash-free\"}}"
+    ],
+    "rows": [
+      "chat chat: position=169 | journal_offset=2051 | out_seq=45 | applied.agent=<agent3>",
+      "new table=waiting | chat=chat | rpc_id=45 | method=session/set_config_option | input=",
+      "gone waiting chat 44"
+    ],
+    "at": [
+      169,
+      2051
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,169,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      169,
+      2051
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
+    "rows": [
+      "chat chat: position=170 | journal_offset=2245"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"c1:24:0\",\"Events\":[{\"cursor\":\"c1:25:1\",\"kind\":\"error\",\"text\":\"the run ended cut_short\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:24:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Hello again.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:25:1\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:24:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:20:0\",\"Events\":[{\"cursor\":\"c1:21:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Writing.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:20:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full · from 9k tokens\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:20:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:18:0\",\"Events\":[{\"cursor\":\"c1:19:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"compacting\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:18:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:18:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:14:0\",\"Events\":[{\"cursor\":\"c1:16:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"one more thing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:14:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Going on.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:14:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:11:0\",\"Events\":[{\"cursor\":\"c1:13:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and stop there\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:11:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:11:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:9:0\",\"Events\":[{\"cursor\":\"c1:10:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: the model refused\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:9:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:9:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:8:0\",\"Events\":[{\"cursor\":\"c1:8:2\",\"is_error\":true,\"kind\":\"tool_result\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"},{\"cursor\":\"c1:8:1\",\"kind\":\"tool_call\",\"text\":\"src/main.rs\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"}],\"NextCursor\":\"\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:8:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:7:0\",\"Events\":[{\"cursor\":\"c1:7:2\",\"kind\":\"tool_result\",\"text\":\"added\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"},{\"cursor\":\"c1:7:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"text\\\":\\\"a note\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"}],\"NextCursor\":\"\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:7:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:5:0\",\"Events\":[{\"cursor\":\"c1:6:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Done.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:5:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and the docs\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:5:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:3:0\",\"Events\":[{\"cursor\":\"c1:4:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Then the tests. Now the docs.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"also read the tests\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:3:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"I look at it.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:1:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"look at the code\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:1:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"look at the code\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:2:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"I look at it.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"also read the tests\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:4:0\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:4:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:4:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Then the tests. Now the docs.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:5:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and the docs\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:6:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Done.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:7:0\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:7:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:7:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"text\\\":\\\"a note\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"},{\"cursor\":\"c1:7:2\",\"kind\":\"tool_result\",\"text\":\"added\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"},{\"cursor\":\"c1:8:1\",\"kind\":\"tool_call\",\"text\":\"src/main.rs\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"}],\"NextCursor\":\"c1:8:1\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:8:1\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:8:2\",\"is_error\":true,\"kind\":\"tool_result\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"},{\"cursor\":\"c1:9:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:10:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: the model refused\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:11:0\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:11:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:11:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:13:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and stop there\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:14:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Going on.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:16:0\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:16:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:16:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"one more thing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:18:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:19:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"compacting\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:20:0\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:20:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:20:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full · from 9k tokens\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:21:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Writing.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:24:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Hello again.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:25:0\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:25:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:25:1\",\"kind\":\"error\",\"text\":\"the run ended cut_short\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:25:1\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"do\":\"activity\",\"kind\":\"head\"}",
+    "gives": "{\"available\":true,\"head\":\"c1:25:1\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"do\":\"activity\",\"kind\":\"modified\"}",
+    "gives": "{\"available\":true,\"modified_at\":\"<time>\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"do\":\"activity\",\"kind\":\"events\"}",
+    "gives": "{\"available\":true,\"window\":\"{\\\"Events\\\":[{\\\"cursor\\\":\\\"c1:1:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"look at the code\\\"},{\\\"cursor\\\":\\\"c1:2:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"I look at it.\\\"},{\\\"cursor\\\":\\\"c1:3:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"also read the tests\\\"},{\\\"cursor\\\":\\\"c1:4:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Then the tests. Now the docs.\\\"},{\\\"cursor\\\":\\\"c1:5:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and the docs\\\"},{\\\"cursor\\\":\\\"c1:6:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Done.\\\"},{\\\"cursor\\\":\\\"c1:7:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"{\\\\\\\"text\\\\\\\":\\\\\\\"a note\\\\\\\"}\\\",\\\"tool_name\\\":\\\"other\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-1\\\"},{\\\"cursor\\\":\\\"c1:7:2\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"text\\\":\\\"added\\\",\\\"tool_name\\\":\\\"other\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-1\\\"},{\\\"cursor\\\":\\\"c1:8:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"src/main.rs\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\"},{\\\"cursor\\\":\\\"c1:8:2\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\",\\\"is_error\\\":true},{\\\"cursor\\\":\\\"c1:9:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full\\\"},{\\\"cursor\\\":\\\"c1:10:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed: the model refused\\\"},{\\\"cursor\\\":\\\"c1:11:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed\\\"},{\\\"cursor\\\":\\\"c1:13:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and stop there\\\"},{\\\"cursor\\\":\\\"c1:14:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Going on.\\\"},{\\\"cursor\\\":\\\"c1:16:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"one more thing\\\"},{\\\"cursor\\\":\\\"c1:18:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"go on\\\"},{\\\"cursor\\\":\\\"c1:19:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"compacting\\\"},{\\\"cursor\\\":\\\"c1:20:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full · from 9k tokens\\\"},{\\\"cursor\\\":\\\"c1:21:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Writing.\\\"},{\\\"cursor\\\":\\\"c1:24:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello again.\\\"},{\\\"cursor\\\":\\\"c1:25:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"error\\\",\\\"text\\\":\\\"the run ended cut_short\\\"}],\\\"NextCursor\\\":\\\"c1:25:1\\\",\\\"Report\\\":{\\\"DroppedOld\\\":0,\\\"TotalEvents\\\":22,\\\"HitEventCap\\\":false,\\\"HitCharCap\\\":false}}\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:9:0\",\"do\":\"activity\",\"kind\":\"events\"}",
+    "gives": "{\"available\":true,\"window\":\"{\\\"Events\\\":[{\\\"cursor\\\":\\\"c1:9:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full\\\"},{\\\"cursor\\\":\\\"c1:10:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed: the model refused\\\"},{\\\"cursor\\\":\\\"c1:11:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed\\\"},{\\\"cursor\\\":\\\"c1:13:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and stop there\\\"},{\\\"cursor\\\":\\\"c1:14:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Going on.\\\"},{\\\"cursor\\\":\\\"c1:16:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"one more thing\\\"},{\\\"cursor\\\":\\\"c1:18:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"go on\\\"},{\\\"cursor\\\":\\\"c1:19:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"compacting\\\"},{\\\"cursor\\\":\\\"c1:20:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full · from 9k tokens\\\"},{\\\"cursor\\\":\\\"c1:21:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Writing.\\\"},{\\\"cursor\\\":\\\"c1:24:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello again.\\\"},{\\\"cursor\\\":\\\"c1:25:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"error\\\",\\\"text\\\":\\\"the run ended cut_short\\\"}],\\\"NextCursor\\\":\\\"c1:25:1\\\",\\\"Report\\\":{\\\"DroppedOld\\\":0,\\\"TotalEvents\\\":12,\\\"HitEventCap\\\":false,\\\"HitCharCap\\\":false}}\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:x:0\",\"do\":\"activity\",\"kind\":\"events\"}",
+    "gives": "{\"available\":true,\"error\":\"invalid transcript cursor\",\"error_kind\":\"invalid_cursor\"}",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"nonsense\",\"do\":\"page\"}",
+    "err": "invalid transcript cursor",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"do\":\"window\"}",
+    "gives": "[\"ready\",[{\"Content\":\"I look at it.\",\"Key\":\"c1:2:1\"},{\"Content\":\"Then the tests. Now the docs.\",\"Key\":\"c1:4:1\"},{\"Content\":\"Done.\",\"Key\":\"c1:6:1\"},{\"Content\":\"Going on.\",\"Key\":\"c1:14:1\"},{\"Content\":\"compacting\",\"Key\":\"c1:19:1\"},{\"Content\":\"Writing.\",\"Key\":\"c1:21:1\"},{\"Content\":\"Hello again.\",\"Key\":\"c1:24:1\"}],\"\",true]",
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      170,
+      2245
+    ]
+  },
+  {
+    "did": "{\"afterTurn\":true,\"do\":\"deliver\",\"input\":\"ring-1\",\"ring\":{\"address\":\"other\",\"notified\":true,\"profile_id\":\"p\",\"stamp\":\"s-1\"},\"text\":\"somebody wrote to you\",\"voic",
+    "gives": "[1,true,\"\",0,false]",
+    "rows": [
+      "chat chat: position=171",
+      "new table=input | chat=chat | id=ring-1 | seq=14 | author_id=attn | author_name=attn | text=somebody wrote to you | turn=queue | state=stored | ring.address=other | ring.notified=true | ring.profile_id=p | ring.stamp=s-1 | origin.kind=attn | origin.name=attn"
+    ],
+    "at": [
+      171,
+      2245
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13809\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,171,false,false,false,\"\",null,0,null,false]"
+    ],
+    "at": [
+      171,
+      2245
+    ]
+  },
+  {
+    "did": "{\"do\":\"end\"}",
+    "read": [
+      "ended"
+    ],
+    "said": [
+      "[\"settled\",\"ring-1\",\"other\",false,null]"
+    ],
+    "rows": [
+      "gone chat chat",
+      "gone entry chat 1",
+      "gone entry chat 2",
+      "gone entry chat 3",
+      "gone entry chat 4",
+      "gone entry chat 5",
+      "gone entry chat 6",
+      "gone entry chat 7",
+      "gone entry chat 8",
+      "gone entry chat 9",
+      "gone entry chat 10",
+      "gone entry chat 11",
+      "gone entry chat 12",
+      "gone entry chat 13",
+      "gone entry chat 14",
+      "gone entry chat 15",
+      "gone entry chat 16",
+      "gone entry chat 17",
+      "gone entry chat 18",
+      "gone entry chat 19",
+      "gone entry chat 20",
+      "gone entry chat 21",
+      "gone entry chat 22",
+      "gone entry chat 23",
+      "gone entry chat 24",
+      "gone entry chat 25",
+      "gone input chat compact-1",
+      "gone input chat input-1",
+      "gone input chat input-2",
+      "gone input chat input-3",
+      "gone input chat input-4",
+      "gone input chat input-5",
+      "gone input chat input-6",
+      "gone input chat input-7",
+      "gone input chat ring-1",
+      "gone input chat steer-1",
+      "gone input chat steer-2",
+      "gone input chat steer-3",
+      "gone input chat steer-4",
+      "gone input chat steer-5",
+      "gone waiting chat 45"
+    ],
+    "at": [
+      0,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=pi"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"timeline\"}",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"state\":{\"status\":\"idle\"}}}],true]",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"limit\":50}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"NextCursor\":\"\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"lastReply\",\"limit\":4000}",
+    "gives": "\"\"",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      1,
+      0
+    ]
+  }
+]

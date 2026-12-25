@@ -21,5 +21,5 @@ mod trust;
 mod update;
 mod versions;
 
-pub use harness::{CODEX_ID, CodexHarness, facts, harness};
+pub use harness::{CODEX_ID, CodexHarness, facts, harness, new};
 pub use hooks::{CodexSetting, codex_agent_tool_server};

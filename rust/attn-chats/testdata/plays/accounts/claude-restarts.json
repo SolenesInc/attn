@@ -1,0 +1,2142 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=1 | harness=claude"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"health\"}",
+    "gives": "[2,true,\"\",\"no claude was found\"]",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "err": "attn downloads no Claude Code, so attn removes none; the Claude Code installed on this machine is yours to remove",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"install\"}",
+    "err": "attn downloads no Claude Code. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "err": "attn downloads no Claude Code. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "err": "attn downloads no Claude Code. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "err": "attn downloads no Claude Code. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "err": "attn downloads no Claude Code. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"health\"}",
+    "gives": "[2,true,\"\",\"no claude was found\"]",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "err": "attn downloads no Claude Code. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"cron\",\"kind\":\"attnx_release_check\"}",
+    "err": "no job attnx_release_check",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "err": "attn downloads no Claude Code. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":false}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"{\\\"chatgpt\\\":{\\\"email\\\":\\\"ada@example.com\\\",\\\"ended\\\":false}}\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Claude Code's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Claude Code's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"{\\\"chatgpt\\\":{\\\"email\\\":\\\"\\\",\\\"ended\\\":false}}\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Claude Code's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Claude Code's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"{\\\"chatgpt\\\":{\\\"email\\\":\\\"ada@example.com\\\",\\\"ended\\\":true}}\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Claude Code's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Claude Code's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"binaries\":{\"account\":{\"output\":\"\\\"none\\\"\"}}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Claude Code's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Claude Code's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"secrets\":{\"attnx.anthropic_key\":\"sk-anthropic\",\"attnx.openai_key\":\"sk-openai\"}}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Claude Code's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Claude Code's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\",\"refresh\":true}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "err": "a sign-in in a terminal ends with how its command exited",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"cancel\":true,\"do\":\"signInAnswer\",\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"phase\":\"cancelled\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":false,\"flow\":\"\"}",
+    "gives": "{\"flow\":\"\",\"message\":\"Claude Code's sign-in ended with an error\",\"phase\":\"failed\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signInAnswer\",\"exited\":true,\"flow\":\"\"}",
+    "err": "no claude was found",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "err": "attn downloads no Claude Code, so attn removes none; the Claude Code installed on this machine is yours to remove",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "err": "attn downloads no Claude Code, so attn removes none; the Claude Code installed on this machine is yours to remove",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code is not installed on <machine>. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash\",\"name\":\"Claude Code\",\"status\":\"not_installed\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"executable\":\"<root>/bin/agent\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code of unknown version is older than 2.1.349, the oldest that attn drives. Run claude update.\",\"name\":\"Claude Code\",\"status\":\"unavailable\"}",
+    "read": [
+      "start [\"--output-format\",\"stream-json\",\"--verbose\",\"--input-format\",\"stream-json\",\"--tools=\",\"--strict-mcp-config\",\"--no-session-persistence\",\"--settings\",\"{\\\"disableAllHooks\\\":true}\"] in \"<root>/tmp/attn-model-discovery\" with ATTN_ACP_DOWNLOADS=<root>/served/downloads.json ATTN_ATTNX_LATEST_RELEASE=http://127.0.0.1:<port>/latest.json ATTN_PLAY=<root>/daemon.json ATTN_STEP_CLOCK_SOCK=<root>/clock.sock ATTN_WRAPPER_PATH=<root>/attn/attn BUN_ENABLE_CRASH_REPORTING=0 CLAUDE_AGENT_SDK_VERSION=0.3.356 CLAUDE_CODE_ARTIFACT=0 CLAUDE_CODE_ENTRYPOINT=attn CLAUDE_CODE_SDK_READS_SESSION_STATE=1 CLAUDE_CODE_SDK_READS_STARTUP_MARKS=1 HOME=<root>/home PATH=<root>/npm:/usr/bin:/bin TMPDIR=<root>/tmp USER=ada",
+      "{\"request_id\":\"<request1>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"systemPrompt\":[\"\"]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"Claude Code of unknown version is older than 2.1.349, the oldest that attn drives. Run claude update.\",\"name\":\"Claude Code\",\"status\":\"unavailable\"}",
+    "read": [
+      "start [\"--output-format\",\"stream-json\",\"--verbose\",\"--input-format\",\"stream-json\",\"--tools=\",\"--strict-mcp-config\",\"--no-session-persistence\",\"--settings\",\"{\\\"disableAllHooks\\\":true}\"] in \"<root>/tmp/attn-model-discovery\" with ATTN_ACP_DOWNLOADS=<root>/served/downloads.json ATTN_ATTNX_LATEST_RELEASE=http://127.0.0.1:<port>/latest.json ATTN_PLAY=<root>/daemon.json ATTN_STEP_CLOCK_SOCK=<root>/clock.sock ATTN_WRAPPER_PATH=<root>/attn/attn BUN_ENABLE_CRASH_REPORTING=0 CLAUDE_AGENT_SDK_VERSION=0.3.356 CLAUDE_CODE_ARTIFACT=0 CLAUDE_CODE_ENTRYPOINT=attn CLAUDE_CODE_SDK_READS_SESSION_STATE=1 CLAUDE_CODE_SDK_READS_STARTUP_MARKS=1 HOME=<root>/home PATH=<root>/npm:/usr/bin:/bin TMPDIR=<root>/tmp USER=ada",
+      "{\"request_id\":\"<request2>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"systemPrompt\":[\"\"]}}",
+      "ended"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "err": "attn downloads no Claude Code. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "gives": "{\"command\":[\"<root>/bin/agent\",\"auth\",\"logout\"],\"flow\":\"sign-out/<flow>\",\"phase\":\"waiting\",\"provider\":\"claude\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "put {\"executable\":\"<root>/bin/none\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":false}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"claudesdk: Claude Code executable not found at <root>/bin/none\",\"name\":\"Claude Code\",\"status\":\"unavailable\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\",\"refresh\":true}",
+    "gives": "{\"id\":\"claude\",\"kind\":\"claude\",\"message\":\"claudesdk: Claude Code executable not found at <root>/bin/none\",\"name\":\"Claude Code\",\"status\":\"unavailable\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]"
+    ],
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"setting\",\"key\":\"chat_agents_enabled\"}",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"provider\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"install\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"remove\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signIn\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"signOut\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"models\"}",
+    "err": "claudesdk: Claude Code executable not found at <root>/bin/none",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"health\"}",
+    "gives": "[1,false,\"<root>/bin/none\",\"\"]",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "restart",
+    "at": [
+      1,
+      0
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      1,
+      0
+    ]
+  }
+]
