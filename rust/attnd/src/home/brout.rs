@@ -5,6 +5,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use attn_foundation::config;
+use attn_foundation::http::Proxies;
 use attn_foundation::setting::{self, RETIRED_BROUT_TYPESAFE_KEY, SECRET_IN_KEYCHAIN};
 use attn_links::bridge::{Channel, Conn, NewChannel, RejectReason};
 use attn_network::enrollment::Status;
@@ -24,6 +25,7 @@ use hyper::header::{CONTENT_TYPE, HeaderValue, TRANSFER_ENCODING};
 use hyper::{Request, Response, StatusCode, Uri, Version};
 use hyper_util::rt::TokioIo;
 use parking_lot::Mutex;
+use reqwest::redirect::Policy;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, UnixStream};
 use tokio::sync::oneshot;
@@ -43,6 +45,8 @@ const LISTEN_OFF: &str = "off";
 const BRIDGE_BROUT: &str = "brout";
 const NOT_READ_YET: &str = "brout.config is not read yet";
 const COPY_BUFFER: usize = 32 << 10;
+// As the client of Brout itself, whose number this is.
+const CONNECT_WITHIN: Duration = Duration::from_secs(30);
 
 pub fn register(f: &mut Features) {
     f.step(Step::InitBrout, |d, _| async move {
@@ -171,19 +175,34 @@ impl Brout {
 }
 
 /// The client of the calls to providers. With a proxy setting that is no URL Go fails each call that would take the proxy.
-/// Here every call fails, because none may go out past the proxy that the user asked for.
+/// Here every call fails, because none may go out past the proxy that the user asked for. On a machine without
+/// certificates only the calls that need them fail.
 fn provider_client() -> Result<reqwest::Client, (reqwest::Client, String)> {
     provider::client().map_err(|why| {
-        let nowhere = reqwest::Proxy::all("http://127.0.0.1:0").expect("the address is a URL");
-        let client = reqwest::Client::builder().proxy(nowhere).build();
-        (client.expect("TLS starts"), why)
+        let has_certificates = reqwest::Client::builder().no_proxy().build().is_ok();
+        let proxy = match has_certificates {
+            true => reqwest::Proxy::all("http://127.0.0.1:0").expect("the address is a URL"),
+            false => {
+                let proxies = Proxies::of_environment();
+                reqwest::Proxy::custom(move |url| proxies.proxy_of(url).cloned())
+            }
+        };
+        let trusting_nobody = reqwest::Client::builder()
+            .user_agent("brout")
+            .redirect(Policy::none())
+            .connect_timeout(CONNECT_WITHIN)
+            .proxy(proxy)
+            .tls_certs_only([])
+            .build();
+        let client = trusting_nobody.expect("it reads nothing of the machine");
+        (client, why)
     })
 }
 
 impl Daemon {
     fn init_brout(self: &Arc<Self>) {
         let client = provider_client().unwrap_or_else(|(client, why)| {
-            self.logf(&format!("brout: every call to a provider will fail: {why}"));
+            self.logf(&format!("brout: calls to providers can fail: {why}"));
             client
         });
         let gateway = Arc::new(Gateway::new(gateway::Options {
