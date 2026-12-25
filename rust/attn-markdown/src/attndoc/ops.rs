@@ -1083,6 +1083,12 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
         };
         return (vec![evacuate, a], Vec::new());
     }
+    if let Some((a_after, b_after)) = transform_move_into_replace(&a, &b) {
+        return (a_after, b_after);
+    }
+    if let Some((b_after, a_after)) = transform_move_into_replace(&b, &a) {
+        return (a_after, b_after);
+    }
     if let BlockOp::Join(join) = &a
         && removes_one_side_of_join(&b, join)
     {
@@ -1154,6 +1160,13 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
     }
     if let Some((b_after, a_after)) = transform_op_inside_replace(&b, &a, !a_first) {
         return (a_after, b_after);
+    }
+
+    if let Some((halves, split)) = transform_move_vs_split(&a, &b) {
+        return (halves, vec![split]);
+    }
+    if let Some((halves, split)) = transform_move_vs_split(&b, &a) {
+        return (vec![split], halves);
     }
 
     match (a, b) {
@@ -1609,6 +1622,92 @@ fn transform_move_out_of_replace(
         block: moved,
     };
     Some((vec![mv], vec![rest, kid]))
+}
+
+fn transform_move_into_replace(
+    mv: &BlockOp,
+    repl: &BlockOp,
+) -> Option<(Vec<BlockOp>, Vec<BlockOp>)> {
+    let (
+        BlockOp::Move {
+            block_id,
+            parent_id,
+            from_parent_id,
+            from_index,
+            ..
+        },
+        BlockOp::Replace {
+            block_id: repl_id,
+            block,
+            deleted_ids,
+            ..
+        },
+    ) = (mv, repl)
+    else {
+        return None;
+    };
+    let kept = |id: &str| !id.is_empty() && find_block(&block.kids, id).is_some();
+    let inside = |id: &str| id_in_deleted(id, repl_id, deleted_ids) || kept(id);
+    if !inside(parent_id) || inside(block_id) {
+        return None;
+    }
+    let move_back = BlockOp::Move {
+        block_id: block_id.clone(),
+        parent_id: from_parent_id.clone(),
+        index: from_index.unwrap_or(0),
+        from_parent_id: String::new(),
+        from_index: None,
+    };
+    let parent = if parent_id == repl_id {
+        Some(block)
+    } else {
+        find_block(&block.kids, parent_id)
+    };
+    if parent.is_none_or(|p| validate_child_placement(&p.t, "p").is_err()) {
+        return Some((Vec::new(), vec![move_back, repl.clone()]));
+    }
+    Some((vec![mv.clone()], vec![move_back, repl.clone(), mv.clone()]))
+}
+
+fn transform_move_vs_split(mv: &BlockOp, split: &BlockOp) -> Option<(Vec<BlockOp>, BlockOp)> {
+    let (
+        BlockOp::Move {
+            block_id,
+            parent_id,
+            index,
+            ..
+        },
+        BlockOp::Split {
+            block_id: split_id,
+            at,
+            new_id,
+            new_type,
+            ..
+        },
+    ) = (mv, split)
+    else {
+        return None;
+    };
+    if block_id != split_id {
+        return None;
+    }
+    let right = BlockOp::Move {
+        block_id: new_id.clone(),
+        parent_id: parent_id.clone(),
+        index: index + 1,
+        from_parent_id: String::new(),
+        from_index: None,
+    };
+    let split_after = BlockOp::Split {
+        block_id: split_id.clone(),
+        at: *at,
+        new_id: new_id.clone(),
+        new_type: new_type.clone(),
+        parent_id: parent_id.clone(),
+        index: index + 1,
+    };
+    let halves = vec![adjust_sibling_index(mv.clone(), split, false), right];
+    Some((halves, split_after))
 }
 
 fn transform_inline_inside_replace(
