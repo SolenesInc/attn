@@ -42,7 +42,8 @@ impl Daemon {
         }
         let session = self
             .terminals
-            .showing(terminal)
+            .owner(terminal)
+            .filter(|session| !session.is_empty())
             .unwrap_or_else(|| terminal.to_string());
         self.require_session_in_profile(selected, &session).await
     }

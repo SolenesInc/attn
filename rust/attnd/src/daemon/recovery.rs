@@ -2,6 +2,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use attn_foundation::config;
 use attn_foundation::who::Actor;
 use attn_protocol::LaunchStep;
 use attn_rt::{CancelCtx, pausepoint};
@@ -129,12 +130,16 @@ impl Daemon {
     }
 
     async fn validate_shared_pty_host(self: Arc<Self>) -> Result<(), String> {
+        let skip = config::trimmed_env("ATTN_PTY_SKIP_STARTUP_PROBE").to_lowercase();
+        if ["1", "true", "yes", "on"].contains(&skip.as_str()) {
+            return Ok(());
+        }
         let d = self.clone();
         self.life
             .go("validateSharedPTYHostAfterRecovery", async move {
                 let (ctx, _done) = d.life.ctx().with_timeout(SHARED_HOST_PROBE_TIMEOUT);
                 if let Err(err) = d.backend.probe(&ctx).await {
-                    d.logf(&format!("terminal host: {err}"));
+                    d.logf(&format!("shared PTY host candidate validation: {err}"));
                 }
             });
         Ok(())

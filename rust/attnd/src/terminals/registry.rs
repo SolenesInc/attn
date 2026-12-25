@@ -118,6 +118,17 @@ impl Terminals {
         shows.map(|(_, session)| session.clone()).collect()
     }
 
+    /// The session of a terminal that is shown, expected or ending.
+    pub fn owner(&self, terminal: &str) -> Option<String> {
+        self.showing(terminal).or_else(|| {
+            let registry = self.mu.lock();
+            registry
+                .ending
+                .get(terminal)
+                .map(|(owner, _)| owner.clone())
+        })
+    }
+
     pub fn expect(&self, terminal: &str, session: &str) {
         let mut registry = self.mu.lock();
         if !registry.by_id.contains_key(terminal) {

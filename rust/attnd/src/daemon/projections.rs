@@ -327,6 +327,7 @@ impl Daemon {
             state.insert(field.into(), value);
         }
         pausepoint::at(pausepoints::DAEMON_INITIAL_STATE_BUILT).await;
+        client.finish_stage("build_initial_state");
         let queued = loop {
             let Some(arrangement) = self.arrangement_message(&selected).await else {
                 self.logf("initial state: the client starts on no profile");
@@ -341,15 +342,11 @@ impl Daemon {
                 break self.send_to_client(client, &state);
             }
         };
+        client.finish_stage("enqueue_initial_state");
         if queued {
             sent.into_iter().for_each(|sent| sent());
         }
-        let selected = client.selected_profile();
         self.send_module_sources(client);
         self.send_harness_catalog(client);
-        self.send_to_client(
-            client,
-            &json!({"event": "settings_updated", "profile_id": selected, "settings": settings}),
-        );
     }
 }

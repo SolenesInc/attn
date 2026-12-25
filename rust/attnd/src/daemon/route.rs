@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use attn_foundation::command::{self, as_refusal};
-use attn_foundation::setting::{self, Class};
+use attn_foundation::setting::Class;
 use attn_links::bridge;
 use attn_protocol::{Command, Locator, PLACEMENTS};
 use attn_rt::CancelCtx;
@@ -14,6 +14,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::Daemon;
+use super::settings_registry::writable_setting;
 
 /// The name of the bridge channel that carries a call.
 pub const BRIDGE_CALL: &str = "call";
@@ -53,7 +54,7 @@ impl Daemon {
             Locator::Here | Locator::Command => {}
             Locator::Home => home = true,
             Locator::Setting => {
-                let class = setting::class_of(&named);
+                let class = writable_setting(&named)?.class;
                 home = class == Class::Home;
                 let machine = message["machine"].as_str().unwrap_or_default();
                 if !machine.is_empty() {

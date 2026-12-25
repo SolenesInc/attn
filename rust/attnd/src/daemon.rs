@@ -337,8 +337,8 @@ impl Opened {
         let root = data_root.to_string_lossy();
         let client_token = config::ensure_client_token(fs, &root)
             .map_err(|err| format!("ensure client token: {err}"))?;
-        let daemon_instance_id =
-            ensure_daemon_id(fs, &root).map_err(|err| format!("ensure daemon id: {err}"))?;
+        let daemon_instance_id = ensure_daemon_id(fs, &root)
+            .map_err(|err| format!("ensure daemon instance id: {err}"))?;
         crate::home::settle_home_move_at_start(fs, data_root, &daemon_instance_id, &logf)?;
         let (store, home_name) = migration_failure::open_store(fs, data_root, logf)?;
         let enrollment = enrollment::ensure(fs, &root, &daemon_instance_id, store.machine_id())?;
@@ -464,7 +464,7 @@ impl Daemon {
         log: Arc<Logger>,
         by_home_unit: bool,
     ) -> Result<Arc<Daemon>, StartError> {
-        let data_root = PathBuf::from(config::data_dir());
+        let data_root = PathBuf::from(filepath::dir(&config::socket_path()));
         let (pid_file, pid_path) = acquire_pid_lock(by_home_unit, &log).await?;
         log.info(&format!(
             "Acquired PID lock (PID {}, file {})",
@@ -496,8 +496,15 @@ impl Daemon {
         };
         let backend = WorkerBackend::new_shared_host(hosts)
             .await
-            .map_err(|err| format!("terminal host: {err}"))?;
-        let socket_path = files::run(|_| config::socket_path()).await;
+            .map_err(|err| format!("start the shared PTY host: {err}"))?;
+        if let Some(err) = backend.shared_candidate_error()
+            && !backend.shared_artifact_ready()
+        {
+            log.info(&format!(
+                "shared PTY host unavailable: {err}; new terminals cannot start"
+            ));
+        }
+        log.info("using PTY backend: shared");
         let life = Lifetime::new();
         let ws_port = files::run(config::ws_port).await;
         let mut features = features::all();
@@ -505,7 +512,6 @@ impl Daemon {
             desktops_files: DesktopsFiles::new(
                 d.clone(),
                 &data_root,
-                Path::new(&filepath::dir(&socket_path)),
                 clock::process(),
                 store.clone(),
             ),

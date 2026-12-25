@@ -139,6 +139,11 @@ pub fn everyone<D: ?Sized, M>(_reason: &'static str) -> Scope<D, M> {
     }
 }
 
+/// For a command whose handler answers with what the caller's profile holds. A client that shows no profile is refused.
+pub fn own_view<D: ?Sized + 'static, M: 'static>() -> Scope<D, M> {
+    within_profile(|_, _, _| Box::pin(async { Ok(()) }))
+}
+
 /// For a command about one profile's items: the check gets the caller's profile.
 pub fn within_profile<D: ?Sized, M>(
     check: impl for<'a> Fn(&'a D, &'a str, &'a M) -> Borrowed<'a, Result<(), Denied>>

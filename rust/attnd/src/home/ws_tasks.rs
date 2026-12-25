@@ -7,7 +7,7 @@ use attn_protocol::{
 };
 use attn_rt::bus::Event;
 use attn_rt::golang;
-use attn_rt::receive::{Beside, Denied, From, Recovery, Refusal, Rules, everyone, within_profile};
+use attn_rt::receive::{Beside, Denied, From, Recovery, Refusal, Rules, own_view, within_profile};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -35,7 +35,7 @@ pub fn register(f: &mut Features) {
     f.commands.app(
         Daemon::task_list,
         Beside,
-        everyone("the handler shows the selected profile's own"),
+        own_view(),
         Recovery::Served,
         Rules::default(),
     );

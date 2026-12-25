@@ -151,7 +151,9 @@ impl Daemon {
         let root = self.data_root.to_string_lossy();
         let mut store = JobStore::new(self.store.clone(), &root, log.clone());
         let names: Vec<String> = kinds.iter().map(|(job, _)| job.kind.to_string()).collect();
-        store.only_kinds(&names);
+        if role != Role::Home || self.features.leaves_out_jobs() {
+            store.only_kinds(&names);
+        }
         let runner = Runner::new(Options {
             store: Some(Arc::new(store)),
             data_dir: root.into_owned(),

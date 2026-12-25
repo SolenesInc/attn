@@ -38,6 +38,7 @@ fn token_matches(required: &str, provided: &str) -> bool {
 impl Daemon {
     pub async fn client_hello(self: Arc<Self>, from: From<Self>, m: ClientHelloMessage) {
         let client = &from.client;
+        client.finish_stage("dispatch");
         let given = |field: &Option<String>| field.clone().unwrap_or_default();
         if !token_matches(&self.client_token, &given(&m.client_token)) {
             self.logf(&format!(
@@ -47,10 +48,11 @@ impl Daemon {
             let reason = format!(
                 "client_hello refused: client_token does not match this daemon's. Read it from {} (owner-only) and send it as client_token; the daemon serving instance {:?} minted it.",
                 self.data_root.join("client-token").display(),
-                config::instance_label()
+                config::instance()
             );
             self.send_to_client(client, &json!({"event": "command_error", "cmd": "client_hello", "success": false, "error": reason, "error_code": "unauthorized_client"}));
             client.close_send_channel_with_status(CloseCode::Policy, "unauthorized_client");
+            client.finish_stage("refuse_hello");
             return;
         }
         let selected = self.hello_profile(given(&m.profile_id).trim()).await;
@@ -66,7 +68,9 @@ impl Daemon {
                 && token_matches(&browser_token, &given(&m.browser_host_token));
             first
         };
+        client.finish_stage("identify_client");
         self.select_profile(client, selected).await;
+        client.finish_stage("select_profile");
         self.logf(&format!(
             "client hello: kind={:?} version={:?} client_id={:?} capabilities={:?}",
             m.client_kind,
@@ -80,9 +84,11 @@ impl Daemon {
                 self.hub.client_count()
             ));
             if !self.recovery.lock().holds_back(client) {
+                client.finish_stage("admit_client");
                 self.send_initial_state(client).await;
             }
         }
+        client.finish_stage("finish_hello");
     }
 
     /// The profile a client asks for, or the one used last when that one does not exist.

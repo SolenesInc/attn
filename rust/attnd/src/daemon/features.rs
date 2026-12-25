@@ -178,6 +178,7 @@ pub struct Features {
     left_out_settings: HashSet<&'static str>,
     left_out_steps: HashSet<Step>,
     left_out_parts: Vec<(&'static str, &'static str)>,
+    leaves_out_jobs: bool,
     left_out_catalog: Vec<&'static str>,
 }
 
@@ -505,7 +506,14 @@ impl Features {
                 "{name}: {BOTH}"
             );
         }
+        self.leaves_out_jobs |= !missing.jobs.is_empty();
         self.left_out_parts.extend(missing.parts);
+    }
+
+    /// Whether a job in the queue can be of a kind that only the Go daemon runs. It stays queued until then, and once every
+    /// kind is converted, an unknown one fails as in Go.
+    pub fn leaves_out_jobs(&self) -> bool {
+        self.leaves_out_jobs
     }
 
     pub fn left_out_parts(&self) -> &[(&'static str, &'static str)] {

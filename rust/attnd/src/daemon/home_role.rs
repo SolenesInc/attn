@@ -1,6 +1,7 @@
 //! Whether this daemon is the home, and what changes when that does.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use attn_rt::{CancelCtx, CancelGuard};
 use attn_store::Fence;
@@ -171,8 +172,12 @@ impl Daemon {
             }
             role.state = State::Held;
         }
+        let began = Instant::now();
         self.run_steps(steps::HOLD_HOME, None).await?;
-        self.logf(&format!("home move {move_id}: home jobs ended"));
+        self.logf(&format!(
+            "home move {move_id}: home jobs ended after {} ms",
+            began.elapsed().as_millis()
+        ));
         Ok(())
     }
 

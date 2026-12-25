@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write;
 use std::net::SocketAddr;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::sync::Arc;
@@ -6,6 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use attn_foundation::{buildinfo, config};
+use attn_harness::headless;
 use attn_protocol::{
     AppPerformanceResultMessage, BrowserControlResultMessage, CalloutResultMessage, Command,
     TileResultMessage,
@@ -50,6 +52,7 @@ use super::answers::serve_answers;
 use crate::desktops_files::DocumentTile;
 use crate::garden::ClientGarden;
 use crate::pausepoints;
+use crate::repositories::github_polling::off_reason;
 use attn_machine::daemonctl;
 use attn_terminals::ptybackend::Stream;
 
@@ -138,6 +141,8 @@ pub struct WsClient {
     /// Cancelled once nothing more is read from the client.
     pub gone: CancellationToken,
     pub garden: ClientGarden,
+    /// The parts of the command that runs, with the end of each, for the log of one that took long.
+    stages: Mutex<Vec<(&'static str, Instant)>>,
 }
 
 impl WsClient {
@@ -148,6 +153,10 @@ impl WsClient {
 
     pub fn has_capability(&self, name: &str) -> bool {
         self.identity.lock().capabilities.contains(name)
+    }
+
+    pub fn finish_stage(&self, name: &'static str) {
+        self.stages.lock().push((name, Instant::now()));
     }
 
     pub fn selected_profile(&self) -> String {
@@ -381,6 +390,20 @@ pub fn http_error(status: StatusCode, why: &str) -> Response<HttpBody> {
     refused
 }
 
+/// An answer that no cache may keep.
+fn unstored(status: StatusCode, body: impl Into<Bytes>) -> Response<HttpBody> {
+    let mut response = answer(status, body);
+    for (name, value) in [
+        (CACHE_CONTROL, "no-store, max-age=0"),
+        (PRAGMA, "no-cache"),
+        (EXPIRES, "0"),
+    ] {
+        let value = HeaderValue::from_static(value);
+        response.headers_mut().insert(name, value);
+    }
+    response
+}
+
 /// Binds the address, or takes the listener for it that a test harness hands over in the file descriptor `inherited` names.
 #[allow(clippy::disallowed_types)]
 pub async fn listener(address: &str, inherited: &str) -> Result<TcpListener, String> {
@@ -440,6 +463,9 @@ async fn bind_error(address: &str, port: &str, err: &str) -> String {
 }
 
 pub fn serve(d: &Arc<Daemon>, listener: TcpListener) {
+    if let Ok(address) = listener.local_addr() {
+        d.logf(&format!("WebSocket server starting on ws://{address}/ws"));
+    }
     let serving = d.clone();
     d.life.go("serveHTTP", async move {
         loop {
@@ -481,34 +507,47 @@ impl Daemon {
         let sessions = self.store.sessions("").await.len();
         let paths = files::run(|fs| {
             [config::data_dir(), config::socket_path()]
-                .map(|path| config::canonical_runtime_path(fs, &path).unwrap_or(path))
+                .map(|path| (config::canonical_runtime_path(fs, &path), path))
         });
         let [data_dir, socket_path] = paths.await;
-        let health = json!({
+        let routing_path_error = (data_dir.0.is_err() || socket_path.0.is_err()).then(|| {
+            let said = |found: &Result<String, _>| match found {
+                Ok(_) => "<nil>".to_string(),
+                Err(err) => format!("{err}"),
+            };
+            format!(
+                "data_dir: {}; socket_path: {}",
+                said(&data_dir.0),
+                said(&socket_path.0)
+            )
+        });
+        let mut health = json!({
             "status": if self.has_started() { "ok" } else { "starting" },
             "version": buildinfo::get().version,
             "protocol": attn_protocol::PROTOCOL_VERSION,
             "source_fingerprint": buildinfo::get().source_fingerprint,
+            "build_time": buildinfo::get().build_time,
+            "git_commit": buildinfo::get().git_commit,
             "daemon_instance_id": self.daemon_instance_id,
             "machine_id": self.store.machine_id(),
             "relays": false,
             "sessions": sessions,
+            "prs": self.store.prs("").await.len(),
+            "github_available": !self.repositories.github.clients.hosts().is_empty(),
+            "github_polling_off": off_reason().unwrap_or_default(),
+            "headless_tasks": headless::describe(),
             "ws_clients": self.hub.client_count(),
             "instance": config::instance_label(),
-            "data_dir": data_dir,
-            "socket_path": socket_path,
+            "data_dir": data_dir.0.unwrap_or(data_dir.1),
+            "socket_path": socket_path.0.unwrap_or(socket_path.1),
             "port": self.ws_port,
         });
-        let mut response = answer(StatusCode::OK, format!("{health}\n"));
-        let headers = response.headers_mut();
-        for (name, value) in [
-            (CONTENT_TYPE, "application/json"),
-            (CACHE_CONTROL, "no-store, max-age=0"),
-            (PRAGMA, "no-cache"),
-            (EXPIRES, "0"),
-        ] {
-            headers.insert(name, HeaderValue::from_static(value));
+        if let Some(error) = routing_path_error {
+            health["routing_path_error"] = json!(error);
         }
+        let mut response = unstored(StatusCode::OK, format!("{health}\n"));
+        let json = HeaderValue::from_static("application/json");
+        response.headers_mut().insert(CONTENT_TYPE, json);
         response
     }
 
@@ -538,6 +577,7 @@ impl Daemon {
         }
         match request.uri().path() {
             "/health" => self.health().await,
+            "/favicon.ico" => unstored(StatusCode::NO_CONTENT, ""),
             "/ws" => {
                 let Some(key) = header(&request, SEC_WEBSOCKET_KEY) else {
                     return answer(
@@ -619,6 +659,7 @@ impl Daemon {
             arrangements: Mutex::default(),
             gone: CancellationToken::new(),
             garden: ClientGarden::default(),
+            stages: Mutex::default(),
         });
         self.hub.track(&client);
         self.logf("WebSocket connection accepted, awaiting client_hello");
@@ -851,6 +892,7 @@ impl Daemon {
                 client.queue.await_control_room(&client.written).await;
             }
             let started = Instant::now();
+            client.stages.lock().clear();
             let cmd = self
                 .features
                 .commands
@@ -858,8 +900,14 @@ impl Daemon {
                 .await;
             let (waited, ran) = (started - arrived, started.elapsed());
             if waited >= HELD_COMMAND_TRIPWIRE || ran >= HELD_COMMAND_TRIPWIRE {
+                let mut began = started;
+                let mut stages = String::new();
+                for (name, end) in client.stages.lock().drain(..) {
+                    let _ = write!(stages, " {name}={}ms", (end - began).as_millis());
+                    began = end;
+                }
                 self.logf(&format!(
-                    "WebSocket command {cmd} held: waited {} ms for room among the client's answers ({} of {CONTROL_QUEUE_SLOTS} unsent), ran {} ms, {} commands queued behind it",
+                    "WebSocket command {cmd} held: waited {} ms for room among the client's answers ({} of {CONTROL_QUEUE_SLOTS} unsent), ran {} ms, {} commands queued behind it{stages}",
                     waited.as_millis(), client.queue.control_queued(), ran.as_millis(), receiving.len()
                 ));
             }

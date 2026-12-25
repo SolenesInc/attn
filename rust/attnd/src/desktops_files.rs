@@ -82,7 +82,6 @@ impl DesktopsFiles {
     pub fn new(
         daemon: Weak<Daemon>,
         data_root: &Path,
-        run_dir: &Path,
         clock: Clock,
         store: Store,
     ) -> DesktopsFiles {
@@ -101,7 +100,7 @@ impl DesktopsFiles {
             code_nav: code_nav::CodeNavigation::new(
                 daemon,
                 clock.clone(),
-                &run_dir.to_string_lossy(),
+                &data_root.to_string_lossy(),
             ),
             cache: file_bring::new_file_cache(data_root, clock, store),
         }

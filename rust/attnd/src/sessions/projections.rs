@@ -102,9 +102,13 @@ pub fn register(f: &mut Features) {
     });
 }
 
-/// The field is left out when the profile has no session.
+/// The field is left out when there is no session. An outpost shows those of every profile.
 async fn sessions_of(d: Arc<Daemon>, profile: String) -> Result<Map<String, Value>, String> {
-    let sessions = d.store.sessions_of_profile(&profile, "").await;
+    let sessions = if d.enrollment_status().is_outpost() {
+        d.store.sessions("").await
+    } else {
+        d.store.sessions_of_profile(&profile, "").await
+    };
     let sessions = d.sessions_for_broadcast(sessions).await;
     let shown = (!sessions.is_empty()).then(|| ("sessions".into(), json!(sessions)));
     Ok(shown.into_iter().collect())

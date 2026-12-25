@@ -34,5 +34,9 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         Step::StartBridgeSocket,
         Step::StartReverseBridgeSocket,
     ],
+    parts: &[(
+        "keying the copies and the Notebook sync state of a home on its home id (adoptHomeID)",
+        "a daemon that joined its home before homes had ids keeps the old keys",
+    )],
     ..Unconverted::NOTHING
 };
