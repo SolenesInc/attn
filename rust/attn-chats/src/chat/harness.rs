@@ -26,6 +26,9 @@ use tokio::sync::{Mutex, oneshot};
 
 use super::{Chat, Mapper, Reported, attn_author, from_attn};
 
+/// The entry that shows that a chat's first agent did not start.
+const FIRST_START: &str = "end/start";
+
 /// Opens something once, for each that asks.
 pub type Opening<T> = Arc<dyn Fn() -> attn_rt::BoxFuture<Result<Arc<T>, Error>> + Send + Sync>;
 
@@ -180,7 +183,10 @@ impl Harness {
     }
 
     pub async fn launch(&self, ctx: &CancelCtx, req: LaunchRequest) -> Result<(), Error> {
-        self.off().await?;
+        let off = self.off().await;
+        if off.is_err() && !req.keeps_failed_start {
+            return off;
+        }
         let chat = self.chat(&req.session).await?;
         let sessions = self.host().sessions();
         sessions
@@ -199,7 +205,17 @@ impl Harness {
                     ..chatlog::Input::default()
                 })));
         }
-        chat.start_batch(ctx, Some(&req), first).await
+        let started = match off {
+            Ok(()) => chat.start_batch(ctx, Some(&req), first).await,
+            off => off,
+        };
+        match started {
+            Err(reason) if req.keeps_failed_start && ctx.err().is_none() => {
+                chat.show_start_failed(ctx, FIRST_START, &reason.to_string())
+                    .await
+            }
+            started => started,
+        }
     }
 
     pub async fn chat(&self, session: &str) -> Result<Arc<Chat>, Error> {

@@ -1185,7 +1185,7 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,4,17,false,false,false,\"\",null,0,null,false]",
+      "[\"turn\",\"chat\",true,7,17,false,false,false,\"\",null,0,null,false]",
       "[\"said\",\"chat\",\"words that nothing stored\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent4>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent4>/19\",\"gpt-6.1-terra\",\"18000 50 300 20 0 0 0.000000000\"],[\"end/<agent4>/22\",\"gpt-6.1-terra\",\"21000 50 300 20 0 0 0.000000000\"]]]"
     ],

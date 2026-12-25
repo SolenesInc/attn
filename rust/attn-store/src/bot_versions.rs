@@ -1,11 +1,11 @@
 use std::time::SystemTime;
 
-use attn_documents::bot::{DESCRIPTION, Maker, Version, revert_title};
+use attn_documents::bot::{Bot, DESCRIPTION, Maker, Version, revert_title};
 use attn_foundation::protocol;
 use attn_rt::bus::Event;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::bots::{StoredBot, bot_in, write_bot};
+use crate::bots::{bot_in, write_bot};
 use crate::bus::append;
 use crate::error::{Kind, Result, StoreError};
 use crate::sql::Sql;
@@ -21,8 +21,7 @@ fn nothing_to_revert() -> StoreError {
 }
 
 /// The text that `what` names, with the number of its newest version.
-pub(crate) fn bot_text<'a>(bot: &'a mut StoredBot, what: &str) -> (&'a mut String, &'a mut i64) {
-    let bot = &mut bot.bot;
+pub(crate) fn bot_text<'a>(bot: &'a mut Bot, what: &str) -> (&'a mut String, &'a mut i64) {
     if what == DESCRIPTION {
         return (&mut bot.description, &mut bot.description_version);
     }
@@ -31,7 +30,7 @@ pub(crate) fn bot_text<'a>(bot: &'a mut StoredBot, what: &str) -> (&'a mut Strin
 
 pub(crate) fn save_bot_text(
     tx: &Connection,
-    bot: &mut StoredBot,
+    bot: &mut Bot,
     mut saved: Version,
     now: SystemTime,
 ) -> Result<Version> {
@@ -40,11 +39,11 @@ pub(crate) fn save_bot_text(
     let made_by = saved.made_by.map_or("", Maker::as_str);
     tx.exec(
         "INSERT INTO bot_versions (bot_id, what, version, title, text, restored_from, saved_at, made_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        params![bot.bot.id, saved.what, saved.version, saved.title, saved.text, saved.restored_from, saved.saved_at, made_by],
+        params![bot.id, saved.what, saved.version, saved.title, saved.text, saved.restored_from, saved.saved_at, made_by],
     )?;
     tx.exec(
         "DELETE FROM bot_versions WHERE bot_id = ? AND what = ? AND version <= ?",
-        params![bot.bot.id, saved.what, saved.version - BOT_VERSIONS_KEPT],
+        params![bot.id, saved.what, saved.version - BOT_VERSIONS_KEPT],
     )?;
     let (text, version) = bot_text(bot, &saved.what);
     text.clone_from(&saved.text);
@@ -89,7 +88,7 @@ impl Store {
         only: i64,
         by: Option<Maker>,
         facts: Vec<Event>,
-    ) -> Result<(StoredBot, Version)> {
+    ) -> Result<(Bot, Version)> {
         let (id, what) = (id.to_string(), what.to_string());
         self.0
             .locked(move |files| {

@@ -775,7 +775,7 @@ impl Chat {
             return;
         };
         let outcome = ended.end.outcome;
-        if turned && outcome == Outcome::FAILED {
+        if turned && (outcome == Outcome::FAILED || ended.end.not_started) {
             event.turn = api::Turn::Failed;
         } else if reported.background && outcome.completed() {
             let answered = outcome == Outcome::ANSWERED;
@@ -791,6 +791,25 @@ impl Chat {
         } else if turned && outcome == Outcome::NO_REPLY {
             event.silent = !unseen;
         }
+    }
+
+    /// Reports the agent that started with nothing to do after one that did not start.
+    async fn report_started(&self, head: &Head) {
+        let mut reported = self.reported.lock().await;
+        if reported.working || head.position <= reported.position {
+            return;
+        }
+        reported.position = head.position;
+        let event = TurnEvent {
+            turn: api::Turn::Ended,
+            epoch: self.epoch().into(),
+            seq: head.position as u64,
+            silent: true,
+            ..TurnEvent::default()
+        };
+        let host = self.host();
+        let from = Reporter::Session(self.id.clone());
+        host.events().turn(&from, host.clock().wall(), event).await;
     }
 
     async fn compaction(&self, open: bool) {
@@ -1165,6 +1184,67 @@ impl Chat {
         Ok(())
     }
 
+    /// Shows at the entry that the chat's agent did not start, with no words waiting for it.
+    async fn show_start_failed(
+        &self,
+        ctx: &CancelCtx,
+        id: &str,
+        reason: &str,
+    ) -> Result<(), Error> {
+        self.logf(&format!("start its agent: {reason}"));
+        let end = End {
+            at: self.now(),
+            ..not_started(self.h.id(), reason)
+        };
+        let (shown, id, data) = (self.log.entry(id).await?, id.to_string(), Data::End(end));
+        let entry = match shown {
+            Some(_) => Change::Set { id, data },
+            None => Change::Add(Add { id, data }),
+        };
+        let batch = Batch {
+            entries: vec![entry],
+            ..Batch::default()
+        };
+        let head = self.commit(ctx, batch).await?;
+        self.report(&head, false, true, false).await;
+        Ok(())
+    }
+
+    /// Starts the agent that did not start at the failed entry, which no words waited for.
+    async fn start_again(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        failed: &str,
+        notice: Change,
+    ) -> Result<(), Error> {
+        if let Err(reason) = self.start(ctx).await {
+            let shown = self
+                .show_start_failed(ctx, failed, &reason.to_string())
+                .await;
+            return match shown {
+                Ok(()) => Err(reason),
+                Err(err) => Err(format!("{reason}\n{err}").into()),
+            };
+        }
+        let batch = Batch {
+            entries: vec![notice],
+            stopped_at: Some(0),
+            ..Batch::default()
+        };
+        let head = self.continued(ctx, batch).await?;
+        self.report_started(&head).await;
+        Ok(())
+    }
+
+    async fn continued(&self, ctx: &CancelCtx, batch: Batch) -> Result<Head, Error> {
+        self.commit(ctx, batch).await.map_err(|err| {
+            if cause::<Conflict>(&*err).is_some() {
+                return "the chat's last run was continued already".into();
+            }
+            err
+        })
+    }
+
     async fn resume(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
         if self.mapper().working(ctx).await? {
             return Err("the chat is working".into());
@@ -1179,17 +1259,6 @@ impl Chat {
         };
         let speech = self.log.speech_before(ended.seq).await?;
         let id = format!("continue/{}", ended.id);
-        let inputs = match ended.end.stop_reason == STOP_UNSENT && !run.prompt.is_empty() {
-            true => run.resend(&id),
-            false => vec![Input {
-                id: id.clone(),
-                author: attn_author(),
-                turn: TurnUse::Queue,
-                text: run.facts(&ended.end),
-                from: Some(from_attn()),
-                ..Input::default()
-            }],
-        };
         let notice = Notice {
             event: NoticeEvent::CONTINUED,
             author: Some(self.h.person().await),
@@ -1197,24 +1266,36 @@ impl Chat {
             at: self.now(),
             ..Notice::default()
         };
+        let notice = Change::Add(Add {
+            id: id.clone(),
+            data: Data::Notice(notice),
+        });
+        let was_unsent = ended.end.stop_reason == STOP_UNSENT;
+        if was_unsent && run.prompt.is_empty() {
+            self.clear_start_refusal();
+            return self.start_again(ctx, &ended.id, notice).await;
+        }
+        let inputs = match was_unsent {
+            true => run.resend(&id),
+            false => vec![Input {
+                id,
+                author: attn_author(),
+                turn: TurnUse::Queue,
+                text: run.facts(&ended.end),
+                from: Some(from_attn()),
+                ..Input::default()
+            }],
+        };
         let taken = inputs
             .into_iter()
             .map(|input| InputChange::Take(Box::new(input)));
         let batch = Batch {
             inputs: taken.collect(),
-            entries: vec![Change::Add(Add {
-                id,
-                data: Data::Notice(notice),
-            })],
+            entries: vec![notice],
             stopped_at: Some(0),
             ..Batch::default()
         };
-        match self.commit(ctx, batch).await {
-            Err(err) if cause::<Conflict>(&*err).is_some() => {
-                return Err("the chat's last run was continued already".into());
-            }
-            continued => continued?,
-        };
+        self.continued(ctx, batch).await?;
         self.clear_start_refusal();
         self.serve(ctx).await
     }

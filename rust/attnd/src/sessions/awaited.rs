@@ -16,7 +16,7 @@ use attn_rt::CancelCtx;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::os_error;
-use attn_store::{SessionClose, StoreError, StoredBot};
+use attn_store::{SessionClose, StoreError};
 use attn_terminals::pty::resolve_command_path;
 use serde_json::json;
 
@@ -132,7 +132,7 @@ impl Daemon {
             self.logf(&format!("bots: read the bot of session {session}: {err}"));
             None
         });
-        if let Some(StoredBot { bot, .. }) = bot {
+        if let Some(bot) = bot {
             let refusal = format!(
                 "{}'s chat closes only when the bot is removed: {{attn bot remove {}}}",
                 bot.name, bot.id

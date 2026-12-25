@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use attn_documents::bot::{Maker, Version};
+use attn_documents::bot::{Bot, Maker, Version};
 use attn_foundation::protocol::Delegate;
 use attn_foundation::who::{Address, Party};
 use attn_garden::inbox::Item;
@@ -21,7 +21,7 @@ use crate::automation_guards::AutomationGuardCheck;
 use crate::automations::{
     AutomationDefinition, AutomationProvenanceRecord, AutomationRun, AutomationRunWithOccurrenceKey,
 };
-use crate::bots::{BotChange, BotSaved, StoredBot};
+use crate::bots::{BotChange, BotSaved};
 use crate::command_usage::CommandUsage;
 use crate::crew_members::CrewIdentity;
 use crate::delegation_operations::DelegationOperationRecord;
@@ -448,14 +448,14 @@ impl ProfileStore {
 
 /// The profile's bots, notifications and approval rules.
 impl ProfileStore {
-    pub async fn bots(&self) -> Result<Vec<StoredBot>> {
+    pub async fn bots(&self) -> Result<Vec<Bot>> {
         self.store.bots(self.required()?).await
     }
 
     async fn owns_bot(&self, id: &str) -> Result<()> {
         let profile = self.required()?;
         let all = self.store.all_bots().await?;
-        let anothers = |found: &StoredBot| found.bot.id == id && found.bot.profile_id != profile;
+        let anothers = |found: &Bot| found.id == id && found.profile_id != profile;
         match all.iter().any(anothers) {
             true => Err(another_profiles("bot", id)),
             false => Ok(()),
@@ -479,7 +479,7 @@ impl ProfileStore {
         only: i64,
         by: Option<Maker>,
         facts: Vec<Event>,
-    ) -> Result<(StoredBot, Version)> {
+    ) -> Result<(Bot, Version)> {
         self.owns_bot(id).await?;
         self.store.revert_bot(id, what, only, by, facts).await
     }

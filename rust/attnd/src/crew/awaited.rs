@@ -100,11 +100,10 @@ impl Daemon {
     /// The bot that runs its chat in the session.
     pub async fn bot_of_session(&self, session: &str) -> Option<Bot> {
         let bot = self.store.bot_of_session(&session.to_string()).await;
-        let bot = bot.unwrap_or_else(|err| {
+        bot.unwrap_or_else(|err| {
             self.logf(&format!("bots: read the bot of session {session}: {err}"));
             None
-        });
-        bot.map(|bot| bot.bot)
+        })
     }
 
     /// The bot that runs in the session, in its own chat or in the chat of one of its routines.
@@ -122,7 +121,7 @@ impl Daemon {
             ));
             Vec::new()
         });
-        bots.iter().any(|bot| bot.bot.id == id).then_some(id)
+        bots.iter().any(|bot| bot.id == id).then_some(id)
     }
 
     pub async fn same_bot_runs(&self, one: &str, other: &str) -> bool {

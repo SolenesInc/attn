@@ -73,14 +73,56 @@ fn each_block<'a>(blocks: &'a [Block], visit: &mut impl FnMut(&'a Block)) {
 }
 
 pub fn plain_text(doc: &Doc) -> String {
-    let mut parts = Vec::new();
+    plain_text_links(doc).0
+}
+
+/// A link of a doc whose words start at byte `at` of the doc's plain text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlainLink {
+    pub at: usize,
+    pub href: String,
+}
+
+pub fn plain_text_links(doc: &Doc) -> (String, Vec<PlainLink>) {
+    let (mut text, mut links) = (String::new(), Vec::new());
     each_block(&doc.blocks, &mut |block| {
-        let text = block.plain_text();
-        if !text.trim().is_empty() {
-            parts.push(text.trim().to_owned());
+        let whole = block.plain_text();
+        let part = whole.trim();
+        if part.is_empty() {
+            return;
+        }
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        let (start, cut) = (text.len(), leading_space(&whole));
+        text.push_str(part);
+        let (mut at, mut within) = (0, "");
+        for run in &block.c {
+            let (href, words) = (link_of(run), leading_space(&run.text));
+            if href != within {
+                within = "";
+            }
+            if words < run.text.len() && href != within {
+                links.push(PlainLink {
+                    at: start + at + words - cut,
+                    href: href.to_owned(),
+                });
+                within = href;
+            }
+            at += run.text.len();
         }
     });
-    parts.join("\n")
+    (text, links)
+}
+
+fn leading_space(text: &str) -> usize {
+    text.len() - text.trim_start().len()
+}
+
+fn link_of(run: &Run) -> &str {
+    let links = run.marks.iter().filter(|mark| mark.tag == "link");
+    let mut targets = links.filter_map(|mark| mark.args.first()?.as_str());
+    targets.next_back().unwrap_or_default()
 }
 
 pub fn doc_links(doc: &Doc) -> Vec<String> {

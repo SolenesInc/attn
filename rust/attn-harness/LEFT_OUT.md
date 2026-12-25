@@ -25,7 +25,6 @@ Each thing that Go has and this crate has not, with what happens in its place. T
 
 ## harness
 
-- `KeepsFailedStart`, which main got after the commit in `rust/converted.toml`. The catch-up brings it.
 - The type of the commands that a machine can be sent (`protocol.Placed`), whose file is generated and not converted. `call_machine` takes the command's JSON, and nothing calls it before phase 2 of `s-ybcemz` converts the routing of commands.
 - `ResolveTerminalFromEnv`, whose error is always nil. `terminal_from_env` answers the same.
 - The HTTP header that `Authenticate` gets, which no harness reads.

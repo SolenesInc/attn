@@ -1,0 +1,134 @@
+[
+  {
+    "did": "start",
+    "at": [
+      0,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"reason\":\"start\",\"text\":\"Say hello.\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      0,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"keepsFailedStart\":true,\"reason\":\"start\",\"text\":\"Say hello.\"}",
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]",
+      "[\"turn\",\"chat\",true,7,2,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=2 | desired.harness=pi | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
+      "new table=entry | chat=chat | seq=1 | id=end/start | kind=end | data.at=<time> | data.harness=pi | data.message=chats are off: turn on chat_agents_enabled | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=2"
+    ],
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"continue\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"setting\",\"key\":\"chat_agents_enabled\"}",
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"continue\"}",
+    "err": "no pi was found",
+    "said": [
+      "[\"turn\",\"chat\",true,7,4,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=4 | harness=pi",
+      "entry chat 1: data.message=no pi was found | changed=4"
+    ],
+    "at": [
+      4,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"keepsFailedStart\":true,\"reason\":\"start\",\"text\":\"Say hello.\"}",
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]",
+      "[\"turn\",\"chat\",true,7,5,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=5",
+      "entry chat 1: changed=5"
+    ],
+    "at": [
+      5,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"rows\"}",
+    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":1,\"harness\":\"pi\",\"id\":\"end/start\",\"message\":\"no pi was found\",\"notStarted\":true,\"outcome\":\"failed\"}]}",
+    "at": [
+      5,
+      0
+    ]
+  },
+  {
+    "did": "put {\"executable\":\"<root>/bin/agent\"}",
+    "at": [
+      5,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"continue\"}",
+    "read": [
+      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=pi ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PI_COMMAND=pi ATTN_PI_LAUNCH={\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"description\":\"attn's tools\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\"} ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin PI_ACP_PI_COMMAND=<root>/data/pi/launch.sh TOKEN=plugin-secret USER=ada",
+      "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
+    ],
+    "said": [
+      "[\"turn\",\"chat\",true,4,7,false,false,false,\"\",null,0,null,true]"
+    ],
+    "rows": [
+      "chat chat: position=9 | journal_host=<host>/<agent1> | journal_offset=281 | out_seq=1 | journal_state.launched.instructions_version=1 | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={}",
+      "new table=entry | chat=chat | seq=2 | id=continue/end/start | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=continued | data.text= | changed=7",
+      "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
+    ],
+    "at": [
+      9,
+      281
+    ]
+  },
+  {
+    "did": "{\"do\":\"continue\"}",
+    "err": "the chat's last run was continued already",
+    "at": [
+      9,
+      281
+    ]
+  },
+  {
+    "did": "{\"do\":\"rows\"}",
+    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":1,\"harness\":\"pi\",\"id\":\"end/start\",\"message\":\"no pi was found\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"continued\",\"id\":\"continue/end/start\",\"text\":\"Ada continued\"}]}",
+    "at": [
+      9,
+      281
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      9,
+      281
+    ]
+  }
+]

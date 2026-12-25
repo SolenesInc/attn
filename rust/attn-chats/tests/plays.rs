@@ -11,7 +11,7 @@ mod play;
 use std::path::{Path, PathBuf};
 
 use play::storm::Storm;
-use play::{Stage, Step, accounts, attnx, daemon, left, program, recorded, stops};
+use play::{Stage, Step, accounts, attnx, daemon, failed_start, left, program, recorded, stops};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn daemon() {
@@ -441,6 +441,18 @@ async fn a_program_left_running_ends_when_the_launch_that_takes_its_chat_has_run
     left::play(&mut stage).await;
     stage.end().await;
 }
+
+macro_rules! failed_starts {
+    ($($harness:ident)*) => {mod failed_starts_of {$(
+        #[tokio::test(flavor = "multi_thread")]
+        async fn $harness() {
+            let (harness, play) = (stringify!($harness), super::failed_start::play);
+            super::agrees(harness, &format!("failed_starts/{harness}"), play).await;
+        }
+    )*}};
+}
+
+failed_starts! { claude pi attnx }
 
 /// Sessions in which chance picks what the person, the program and the clock do. They reach what no recording does.
 macro_rules! random_sessions {

@@ -1,12 +1,13 @@
 use std::time::SystemTime;
 
-use attn_documents::bot::{Bot, DESCRIPTION, INSTRUCTIONS, Maker, Version, change_title};
+use attn_documents::bot::{
+    Bot, DESCRIPTION, INSTRUCTIONS, Line, Maker, Mention, Version, change_title,
+};
 use attn_foundation::protocol;
 use attn_protocol::{BotLineMention, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::golang;
 use rusqlite::{Connection, OptionalExtension, ToSql, params, params_from_iter};
-use serde::Serialize;
 
 use crate::bot_versions::delete_bot_versions;
 use crate::bot_versions::{bot_text, save_bot_text};
@@ -15,13 +16,6 @@ use crate::error::{Doing, Kind, Result, StoreError};
 use crate::sql::{Row, Sql};
 use crate::store::Store;
 use attn_protocol::Session;
-
-/// A bot with what its last line names, which `Bot` does not hold.
-#[derive(Debug, Clone, Default)]
-pub struct StoredBot {
-    pub bot: Bot,
-    pub mentions: Vec<BotLineMention>,
-}
 
 /// What a bot is given anew. None keeps what it has.
 #[derive(Debug, Clone, Default)]
@@ -34,7 +28,7 @@ pub struct BotChange {
 
 #[derive(Debug, Clone, Default)]
 pub struct BotSaved {
-    pub bot: StoredBot,
+    pub bot: Bot,
     pub written: bool,
     pub versions: Vec<Version>,
 }
@@ -50,7 +44,10 @@ fn bot_row(row: &Row) -> rusqlite::Result<(Bot, String)> {
         name: row.get(2)?,
         folder: row.get(3)?,
         session_id: row.get(4)?,
-        last_line: row.get(5)?,
+        last_line: Line {
+            text: row.get(5)?,
+            mentions: Vec::new(),
+        },
         description_version: row.get(7)?,
         instructions_version: row.get(8)?,
         description: row.get(9)?,
@@ -59,23 +56,23 @@ fn bot_row(row: &Row) -> rusqlite::Result<(Bot, String)> {
     Ok((bot, row.get(6)?))
 }
 
-fn read_mentions((bot, mentions): (Bot, String)) -> Result<StoredBot> {
+fn read_mentions((mut bot, mentions): (Bot, String)) -> Result<Bot> {
     let read = serde_json::from_str::<Option<Vec<BotLineMention>>>(&mentions)
         .doing(|| format!("read what the last line of the bot {} names", bot.id))?;
-    Ok(StoredBot {
-        bot,
-        mentions: read.unwrap_or_default(),
-    })
+    let named = read.unwrap_or_default().into_iter();
+    bot.last_line.mentions = named
+        .map(|BotLineMention { at, kind, id }| Mention { at, kind, id })
+        .collect();
+    Ok(bot)
 }
 
-pub(crate) fn bot_in(tx: &Connection, id: &str) -> Result<StoredBot> {
+pub(crate) fn bot_in(tx: &Connection, id: &str) -> Result<Bot> {
     let query = format!("SELECT {BOT_COLUMNS} FROM bots WHERE id = ?");
     let row = tx.one(&query, [id], bot_row).optional()?;
     read_mentions(row.ok_or_else(|| StoreError::of(Kind::BotNotFound, "bot not found"))?)
 }
 
-pub(crate) fn write_bot(tx: &Connection, bot: &StoredBot) -> Result<()> {
-    let bot = &bot.bot;
+pub(crate) fn write_bot(tx: &Connection, bot: &Bot) -> Result<()> {
     tx.exec(
         "UPDATE bots SET name = ?, description_version = ?, instructions_version = ? WHERE id = ?",
         params![
@@ -104,24 +101,6 @@ fn name_held(tx: &Connection, profile: &str, name: &str, except: &str) -> Result
     }
 }
 
-fn mentions_json(mentions: &[BotLineMention]) -> Result<String> {
-    #[derive(Serialize)]
-    struct Named<'a> {
-        at: i64,
-        kind: &'a str,
-        id: &'a str,
-    }
-    let named: Vec<Named> = mentions
-        .iter()
-        .map(|mention| Named {
-            at: mention.at,
-            kind: &mention.kind,
-            id: &mention.id,
-        })
-        .collect();
-    Ok(golang::json(&named)?)
-}
-
 /// Go's removeSessionBotTx.
 #[allow(dead_code)]
 pub(crate) fn remove_session_bot(
@@ -139,11 +118,7 @@ pub(crate) fn remove_session_bot(
 }
 
 impl Store {
-    async fn bots_where(
-        &self,
-        condition: &'static str,
-        args: Vec<String>,
-    ) -> Result<Vec<StoredBot>> {
+    async fn bots_where(&self, condition: &'static str, args: Vec<String>) -> Result<Vec<Bot>> {
         self.0
             .read(move |files| {
                 let query = format!(
@@ -156,16 +131,16 @@ impl Store {
             .await
     }
 
-    pub async fn bots(&self, profile: &str) -> Result<Vec<StoredBot>> {
+    pub async fn bots(&self, profile: &str) -> Result<Vec<Bot>> {
         self.bots_where("profile_id = ?", vec![profile.to_string()])
             .await
     }
 
-    pub async fn all_bots(&self) -> Result<Vec<StoredBot>> {
+    pub async fn all_bots(&self) -> Result<Vec<Bot>> {
         self.bots_where("1", Vec::new()).await
     }
 
-    pub async fn bot_of_session(&self, session: &SessionID) -> Result<Option<StoredBot>> {
+    pub async fn bot_of_session(&self, session: &SessionID) -> Result<Option<Bot>> {
         let bots = self
             .bots_where("session_id = ?", vec![session.to_string()])
             .await?;
@@ -211,7 +186,7 @@ impl Store {
                 let current = bot_in(&tx, &id)?;
                 let mut next = current.clone();
                 if let Some(name) = change.name {
-                    next.bot.name = name;
+                    next.name = name;
                 }
                 let mut versions = Vec::new();
                 let texts = [
@@ -233,7 +208,7 @@ impl Store {
                     let now = files.store.clock.wall();
                     versions.push(save_bot_text(&tx, &mut next, changed, now)?);
                 }
-                let renamed = next.bot.name != current.bot.name;
+                let renamed = next.name != current.name;
                 if !renamed && versions.is_empty() {
                     return Ok(BotSaved {
                         bot: current,
@@ -241,7 +216,7 @@ impl Store {
                     });
                 }
                 if renamed {
-                    let bot = &next.bot;
+                    let bot = &next;
                     name_held(&tx, &bot.profile_id, &bot.name, &bot.id)?;
                     tx.exec(
                         "UPDATE sessions SET user_label = ? WHERE id = ? AND closed_at = ''",
@@ -264,18 +239,17 @@ impl Store {
     pub async fn set_bot_last_line(
         &self,
         session: &SessionID,
-        line: &str,
-        mentions: &[BotLineMention],
+        line: &Line,
         facts: Vec<Event>,
     ) -> Result<bool> {
-        let (session, line) = (session.to_string(), line.to_string());
-        let mentions = mentions_json(mentions)?;
+        let (session, text) = (session.to_string(), line.text.clone());
+        let mentions = golang::json(&line.mentions)?;
         self.0
             .locked(move |files| {
                 let tx = files.begin()?;
                 let changed = tx.exec(
                     "UPDATE bots SET last_line = ?, last_line_mentions = ? WHERE session_id = ? AND (last_line != ? OR last_line_mentions != ?)",
-                    params![line, mentions, session, line, mentions],
+                    params![text, mentions, session, text, mentions],
                 )?;
                 if changed == 0 {
                     return Ok(false);

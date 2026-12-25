@@ -178,6 +178,18 @@ impl Surface {
         }
     }
 
+    /// The files the surface shows: each media node's src, and each file a node drags out.
+    pub fn files(&self) -> Vec<&str> {
+        let mut paths = Vec::new();
+        for node in self.nodes.values() {
+            let prop = |name: &str| node.props.as_ref()?.get(name)?.as_str();
+            let shown = prop("src").filter(|_| node.kind == "media");
+            let named = shown.into_iter().chain(prop("file"));
+            paths.extend(named.filter(|path| !path.is_empty()));
+        }
+        paths
+    }
+
     /// The number of nodes in the surface.
     pub fn count(&self) -> usize {
         self.nodes.len()

@@ -193,7 +193,7 @@ func askBot(t *testing.T, ask func(string, func(string) string, ...string)) {
 		found, ok := bot.Resolve(ref, bots)
 		return fmt.Sprintf("%s %v", found.ID, ok)
 	}, "otter", " b-abc123 ", "B-ABC123", "strasse", "STRAßE", "", "ſtraße")
-	ask("bot.first_line", func(message string) string { return bot.FirstLine(message).Text }, "", "\n\n# Title\nmore", "- [ ] **do** it", "---\nx", "![](a.png)\n> quoted", "    code", "<b>x</b>", "| a |\n|---|", "    \n&amp; y")
+	ask("bot.first_line", func(message string) string { return fmt.Sprintf("%+v", bot.FirstLine(message)) }, "[a](attn://seed/s-1) and **[b](attn://bot/b-2)**", "  é [ x y](attn://session/s-3) z", "[a**b**](attn://seed/s-1)[c](attn://seed/s-2)", "[a](attn://seed/s-1) [b](attn://seed/s-1)", "[a](attn://seed/) [b](attn://seed) [c](attn://seed/s/1) [d](attn://file/s-1) [e](https://seed/s-1) [f](attn://seed/é)", "- [ ] [a](attn://seed/S-9)", "![pic](attn://seed/s-1) [](attn://seed/s-1)", "", "\n\n# Title\nmore", "- [ ] **do** it", "---\nx", "![](a.png)\n> quoted", "    code", "<b>x</b>", "| a |\n|---|", "    \n&amp; y")
 	ask("bot.change_title", func(question string) string {
 		before, after := two(question)
 		return bot.ChangeTitle(bot.Description, before, after) + ", " + bot.ChangeTitle(bot.Instructions, before, after) + ", " + bot.RevertTitle(bot.Description)

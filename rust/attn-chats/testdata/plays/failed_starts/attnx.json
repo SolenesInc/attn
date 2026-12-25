@@ -1,0 +1,137 @@
+[
+  {
+    "did": "start",
+    "said": [
+      "[\"cron\",\"attnx_release_check\",21600000,true]"
+    ],
+    "at": [
+      0,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"reason\":\"start\",\"text\":\"Say hello.\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      0,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"keepsFailedStart\":true,\"reason\":\"start\",\"text\":\"Say hello.\"}",
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]",
+      "[\"turn\",\"chat\",true,7,2,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "new table=chat | id=chat | position=2 | desired.harness=attnx | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
+      "new table=entry | chat=chat | seq=1 | id=end/start | kind=end | data.at=<time> | data.harness=attnx | data.message=chats are off: turn on chat_agents_enabled | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=2"
+    ],
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"continue\"}",
+    "err": "chats are off: turn on chat_agents_enabled",
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"setting\",\"key\":\"chat_agents_enabled\"}",
+    "at": [
+      2,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"continue\"}",
+    "err": "no attnx was found",
+    "said": [
+      "[\"turn\",\"chat\",true,7,4,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=4 | harness=attnx",
+      "entry chat 1: data.message=no attnx was found | changed=4"
+    ],
+    "at": [
+      4,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"launch\",\"keepsFailedStart\":true,\"reason\":\"start\",\"text\":\"Say hello.\"}",
+    "said": [
+      "[\"begin\",\"chat\",\"\",\"\"]",
+      "[\"turn\",\"chat\",true,7,5,false,false,false,\"\",null,0,null,false]"
+    ],
+    "rows": [
+      "chat chat: position=5",
+      "entry chat 1: changed=5"
+    ],
+    "at": [
+      5,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"rows\"}",
+    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":1,\"harness\":\"attnx\",\"id\":\"end/start\",\"message\":\"no attnx was found\",\"notStarted\":true,\"outcome\":\"failed\"}]}",
+    "at": [
+      5,
+      0
+    ]
+  },
+  {
+    "did": "put {\"executable\":\"<root>/bin/agent\"}",
+    "at": [
+      5,
+      0
+    ]
+  },
+  {
+    "did": "{\"do\":\"continue\"}",
+    "read": [
+      "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent1>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "{\"type\":\"open\",\"protocol\":1,\"setup\":{\"cwd\":\"<root>/work\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"*\"]}}"
+    ],
+    "said": [
+      "[\"run\",\"account\"]",
+      "[\"turn\",\"chat\",true,4,7,false,false,false,\"\",null,0,null,true]"
+    ],
+    "rows": [
+      "chat chat: position=9 | journal_host=<host>/<agent1> | journal_offset=198 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
+      "new table=entry | chat=chat | seq=2 | id=continue/end/start | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=continued | data.text= | changed=7"
+    ],
+    "at": [
+      9,
+      198
+    ]
+  },
+  {
+    "did": "{\"do\":\"continue\"}",
+    "err": "the chat's last run was continued already",
+    "at": [
+      9,
+      198
+    ]
+  },
+  {
+    "did": "{\"do\":\"rows\"}",
+    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":1,\"harness\":\"attnx\",\"id\":\"end/start\",\"message\":\"no attnx was found\",\"notStarted\":true,\"outcome\":\"failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"continued\",\"id\":\"continue/end/start\",\"text\":\"Ada continued\"}]}",
+    "at": [
+      9,
+      198
+    ]
+  },
+  {
+    "did": "nothing more",
+    "at": [
+      9,
+      198
+    ]
+  }
+]

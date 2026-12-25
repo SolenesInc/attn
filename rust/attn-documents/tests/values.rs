@@ -256,7 +256,14 @@ fn bots_are_named_and_told_as_in_go() {
         let id = found.map_or("", |bot| &bot.id);
         format!("{id} {}", found.is_some())
     });
-    go.agrees("bot.first_line", bot::first_line);
+    go.agrees("bot.first_line", |message| {
+        let line = bot::first_line(message);
+        let named = line.mentions.iter();
+        let named: Vec<String> = named
+            .map(|named| format!("{{At:{} Kind:{} ID:{}}}", named.at, named.kind, named.id))
+            .collect();
+        format!("{{Text:{} Mentions:[{}]}}", line.text, named.join(" "))
+    });
     go.agrees("bot.change_title", |question| {
         let (before, after) = two(question);
         let description = bot::change_title(bot::DESCRIPTION, before, after);

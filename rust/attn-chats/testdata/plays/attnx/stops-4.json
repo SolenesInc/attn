@@ -821,7 +821,7 @@
       "[\"cron\",\"attnx_release_check\",21600000,true]",
       "[\"restore\",\"chat\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,4,58,false,false,false,\"\",null,0,null,false]",
+      "[\"turn\",\"chat\",true,7,58,false,false,false,\"\",null,0,null,false]",
       "[\"compaction\",\"chat\",\"input-6\",1,\"attn could not start the agent: attnx had no session to resume\",false]"
     ],
     "rows": [

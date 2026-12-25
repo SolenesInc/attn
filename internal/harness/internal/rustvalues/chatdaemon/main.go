@@ -69,7 +69,7 @@ type order struct {
 	Pictures                             []protocol.SessionPlacePicture
 
 	Reason, Conversation, Model, Effort string
-	Yolo, AutoApprove                   bool
+	Yolo, AutoApprove, KeepsFailedStart bool
 
 	Request, Call, Choice, Mode, Key, Kind, Cursor, Flow, Released string
 	Target                                                         *protocol.ChatStopTarget
@@ -234,7 +234,7 @@ func (d *daemon) do(all map[harness.ID]harness.ChatAdapter, log *chatlog.Log, o 
 		h.Recover(ctx, harness.RecoverMonitors)
 		return nil, nil
 	case "launch":
-		_, err := h.Launch(ctx, harness.LaunchRequest{Reason: harness.Reason(o.Reason), Session: id, Dir: d.now().Dir, Conversation: o.Conversation, InitialPrompt: o.Text,
+		_, err := h.Launch(ctx, harness.LaunchRequest{Reason: harness.Reason(o.Reason), Session: id, Dir: d.now().Dir, Conversation: o.Conversation, InitialPrompt: o.Text, KeepsFailedStart: o.KeepsFailedStart,
 			Options: harness.LaunchOptions{Yolo: o.Yolo, AutoApprove: o.AutoApprove, Model: o.Model, Effort: o.Effort}})
 		return nil, err
 	case "deliver", "compact":

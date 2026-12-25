@@ -269,6 +269,8 @@ pub struct LaunchRequest {
     pub lifecycle: String,
     /// The Harness's owner that the home planned the launch with.
     pub owner: String,
+    /// For a chat, shows an agent that does not start as an entry in the chat, and the launch succeeds.
+    pub keeps_failed_start: bool,
 }
 
 impl LaunchRequest {
@@ -295,6 +297,7 @@ impl LaunchRequest {
             note: RawJson::default(),
             lifecycle: String::new(),
             owner: String::new(),
+            keeps_failed_start: false,
         }
     }
 

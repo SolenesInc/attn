@@ -133,7 +133,7 @@ pub use automations::{
     AutomationReviewRequestObservation, AutomationRun, AutomationRunFix, AutomationRunReservation,
     AutomationRunWithOccurrenceKey,
 };
-pub use bots::{BotChange, BotSaved, StoredBot};
+pub use bots::{BotChange, BotSaved};
 pub use bus::trim_garden_receipts;
 pub use command_usage::CommandUsage;
 pub use conversation::SessionConversation;

@@ -1,15 +1,14 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use attn_documents::bot::{Bot, Maker, Version};
+use attn_documents::bot::{Bot, Line, Maker, Mention, Version};
 use attn_foundation::who::MemberKey;
 use attn_protocol::{BotLineMention, Session};
 use attn_rt::docstore::{self, Change, Write, Written};
 use attn_rt::golang::{self};
 use attn_store::{
     AddVentError, Adoption, Artifact, ArtifactOwner, ArtifactPublish, BotChange, BotSaved,
-    CrewHomeMove, CrewIdentity, CrewRetireFacts, Result, Store, StoreError, StoredAttachment,
-    StoredBot, Vent,
+    CrewHomeMove, CrewIdentity, CrewRetireFacts, Result, Store, StoreError, StoredAttachment, Vent,
 };
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -104,22 +103,17 @@ fn identity(member: CrewIdentity) -> Value {
     })
 }
 
-pub(super) fn bot(stored: StoredBot) -> Value {
-    let StoredBot { bot, mentions } = stored;
-    let mentions: Vec<Value> = mentions
-        .into_iter()
-        .map(|mention| json!({"at": mention.at, "kind": mention.kind, "id": mention.id}))
-        .collect();
+pub(super) fn bot(bot: Bot) -> Value {
     json!({
         "id": bot.id, "profile_id": bot.profile_id, "name": bot.name,
         "description": bot.description, "description_version": bot.description_version,
         "instructions": bot.instructions, "instructions_version": bot.instructions_version,
         "folder": bot.folder, "session_id": bot.session_id,
-        "last_line": {"text": bot.last_line, "mentions": mentions},
+        "last_line": {"text": bot.last_line.text, "mentions": bot.last_line.mentions},
     })
 }
 
-pub(super) fn bots(bots: Vec<StoredBot>) -> Value {
+pub(super) fn bots(bots: Vec<Bot>) -> Value {
     bots.into_iter().map(bot).collect()
 }
 
@@ -473,9 +467,14 @@ async fn bot_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             let line: Value = given.take();
             let mentions: Option<Vec<BotLineMention>> =
                 serde_json::from_value(line["Mentions"].clone()).unwrap();
-            let said = text(&line, "Text");
-            let mentions = mentions.unwrap_or_default();
-            let set = store.set_bot_last_line(&session, &said, &mentions, given.facts());
+            let named = mentions.unwrap_or_default().into_iter();
+            let line = Line {
+                text: text(&line, "Text"),
+                mentions: named
+                    .map(|BotLineMention { at, kind, id }| Mention { at, kind, id })
+                    .collect(),
+            };
+            let set = store.set_bot_last_line(&session, &line, given.facts());
             set.await.and_then(told)
         }
         "BotVersions" => store

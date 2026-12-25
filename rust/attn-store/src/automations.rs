@@ -1726,7 +1726,7 @@ impl Store {
     ) -> Result<()> {
         let id = id.to_string();
         let message = message.to_string();
-        let first_line = bot::first_line(&message);
+        let first_line = bot::first_line(&message).text;
         self.0
             .locked(move |files| {
                 let tx = files.begin()?;

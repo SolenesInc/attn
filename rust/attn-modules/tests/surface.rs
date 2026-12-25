@@ -406,3 +406,17 @@ fn a_stored_chain_of_any_depth_is_walked() {
     assert_eq!(s.count(), 0);
     assert_eq!(s.changes("board").len(), levels);
 }
+
+#[test]
+fn the_files_of_a_surface_are_its_pictures_and_what_a_person_drags_out() {
+    let kept = json!({
+        "drawn": {"k": "media", "p": {"src": "/a/drawn.png", "file": "/a/original.png"}, "parent": "", "at": "a0"},
+        "row": {"k": "row", "p": {"src": "/a/not-shown.png", "file": "/a/report.pdf"}, "parent": "", "at": "a1"},
+        "empty": {"k": "media", "p": {"src": "", "file": ""}, "parent": "", "at": "a2"},
+        "bare": {"k": "media", "parent": "", "at": "a3"},
+    });
+    let s = Surface::load(Some(&kept));
+    let mut files = s.files();
+    files.sort_unstable();
+    assert_eq!(files, ["/a/drawn.png", "/a/original.png", "/a/report.pdf"]);
+}

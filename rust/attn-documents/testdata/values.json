@@ -7,15 +7,22 @@
   "|": "Cleared description, Cleared instructions, Reverted description"
  },
  "bot.first_line": {
-  "": "",
-  "\n\n# Title\nmore": "Title",
-  "    \n&amp; y": "& y",
-  "    code": "code",
-  "![](a.png)\n> quoted": "quoted",
-  "- [ ] **do** it": "do it",
-  "---\nx": "x",
-  "<b>x</b>": "<b>x</b>",
-  "| a |\n|---|": "| a |"
+  "": "{Text: Mentions:[]}",
+  "\n\n# Title\nmore": "{Text:Title Mentions:[]}",
+  "    \n&amp; y": "{Text:& y Mentions:[]}",
+  "    code": "{Text:code Mentions:[]}",
+  "  é [ x y](attn://session/s-3) z": "{Text:é  x y z Mentions:[{At:4 Kind:session ID:s-3}]}",
+  "![](a.png)\n> quoted": "{Text:quoted Mentions:[]}",
+  "![pic](attn://seed/s-1) [](attn://seed/s-1)": "{Text:pic Mentions:[{At:0 Kind:seed ID:s-1}]}",
+  "- [ ] **do** it": "{Text:do it Mentions:[]}",
+  "- [ ] [a](attn://seed/S-9)": "{Text:a Mentions:[{At:0 Kind:seed ID:S-9}]}",
+  "---\nx": "{Text:x Mentions:[]}",
+  "<b>x</b>": "{Text:<b>x</b> Mentions:[]}",
+  "[a**b**](attn://seed/s-1)[c](attn://seed/s-2)": "{Text:abc Mentions:[{At:0 Kind:seed ID:s-1} {At:2 Kind:seed ID:s-2}]}",
+  "[a](attn://seed/) [b](attn://seed) [c](attn://seed/s/1) [d](attn://file/s-1) [e](https://seed/s-1) [f](attn://seed/é)": "{Text:a b c d e f Mentions:[]}",
+  "[a](attn://seed/s-1) [b](attn://seed/s-1)": "{Text:a b Mentions:[{At:0 Kind:seed ID:s-1} {At:2 Kind:seed ID:s-1}]}",
+  "[a](attn://seed/s-1) and **[b](attn://bot/b-2)**": "{Text:a and b Mentions:[{At:0 Kind:seed ID:s-1} {At:6 Kind:bot ID:b-2}]}",
+  "| a |\n|---|": "{Text:| a | Mentions:[]}"
  },
  "bot.folder_name": {
   "": "bot",

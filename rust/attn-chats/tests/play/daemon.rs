@@ -120,6 +120,7 @@ struct Order {
     effort: String,
     yolo: bool,
     auto_approve: bool,
+    keeps_failed_start: bool,
 
     request: String,
     call: String,
@@ -350,6 +351,7 @@ impl Daemon {
                     effort: order.effort.clone(),
                     context_cap: 0,
                 };
+                request.keeps_failed_start = order.keeps_failed_start;
                 h.launch(ctx, request).await?;
                 Ok(Value::Null)
             }
