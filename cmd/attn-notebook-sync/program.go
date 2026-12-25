@@ -161,6 +161,7 @@ func (p *program) applyChanges(ctx context.Context, changes <-chan setFoldersReq
 				p.mu.Unlock()
 			}
 			p.outbox.send(answer{Done: &done})
+			p.outbox.repeatStatus()
 			wake(reports)
 		case <-ctx.Done():
 			return
@@ -314,6 +315,10 @@ func (o *outbox) change(change func()) {
 func (o *outbox) send(next answer) { o.change(func() { o.answers = append(o.answers, next) }) }
 
 func (o *outbox) setStatus(status []folderStatus) { o.change(func() { o.status = status }) }
+
+// repeatStatus has the next status go out also when it is the one sent last: the daemon forgets how a folder stood when
+// the folder leaves.
+func (o *outbox) repeatStatus() { o.change(func() { o.sentStatus = nil }) }
 
 func (o *outbox) missed() { o.change(func() { o.overflowed = true }) }
 

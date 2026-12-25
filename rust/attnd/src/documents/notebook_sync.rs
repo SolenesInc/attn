@@ -361,6 +361,7 @@ impl Daemon {
         }
         if let Some(run) = sync.known.lock().run_of(&engine) {
             run.conflicts.retain(|id, _| ready.contains_key(id));
+            run.statuses.retain(|(id, _), _| ready.contains_key(id));
             run.failed = failed;
         }
         let leaving = states.leaving;

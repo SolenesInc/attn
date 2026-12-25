@@ -291,6 +291,8 @@ impl SyncEngine {
         let theirs = theirs.into_std().map_err(|err| failed(&err))?;
         let mut command = process::command(&program);
         command.env_clear().current_dir("/").kill_on_drop(true);
+        let zone_of_conflict_names = std::env::var_os("TZ");
+        command.envs(zone_of_conflict_names.map(|zone| ("TZ", zone)));
         command.stdin(Stdio::from(OwnedFd::from(theirs)));
         command.stdout(Stdio::null()).stderr(Stdio::piped());
         let mut child = process::spawn(START_TRIPWIRE, command)
