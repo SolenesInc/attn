@@ -32,7 +32,6 @@ impl Daemon {
         }
     }
 
-    #[expect(dead_code, reason = "no agent asks who the Chief is yet")]
     pub async fn is_chief_of_staff_session(&self, session: &str) -> bool {
         let session = session.trim();
         if session.is_empty() {

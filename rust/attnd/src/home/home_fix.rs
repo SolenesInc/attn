@@ -208,7 +208,7 @@ impl Daemon {
             source_session_id: request.source(),
             ..DelegateMessage::new()
         };
-        let started = self.start_delegation(ctx, &delegated, request.by.clone());
+        let started = self.start_delegation(ctx, delegated, request.by.clone());
         let started = started.await.map_err(|err| {
             let seed = &result.seed;
             failed(&format!("start an agent on {machine} for {seed}"), err)

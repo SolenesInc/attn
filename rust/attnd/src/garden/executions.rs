@@ -264,7 +264,6 @@ impl Daemon {
     }
 
     /// Whether a session may be sent to work at a seed.
-    #[expect(dead_code, reason = "delegations are not converted")]
     pub async fn validate_dispatch_crown(&self, crown: &str, source: &str) -> Result<()> {
         if crown.is_empty() {
             return Ok(());

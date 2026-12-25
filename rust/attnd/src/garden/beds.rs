@@ -204,26 +204,37 @@ impl Daemon {
         if !asked.is_empty() {
             return Ok(self.resolve_bed(&from.profile_id, asked).await?.id);
         }
-        let beds = match self.beds_in_profile(&from.profile_id).await {
-            Ok(beds) if !beds.beds.is_empty() => beds,
+        match self.beds_in_profile(&from.profile_id).await {
+            Ok(beds) if !beds.beds.is_empty() => {}
             _ => return Ok(String::new()),
-        };
+        }
         let repo = self.planters_repo(ctx, from).await;
         if let Some(err) = ctx.err() {
             return Err(Error::Other(err.to_string()));
         }
+        Ok(self.bed_of_repo(&from.profile_id, &repo).await)
+    }
+
+    /// The bed that holds the seeds of a repository, or the empty string.
+    pub async fn bed_of_repo(&self, profile: &str, repo: &Place) -> String {
+        if !self.is_on(&GARDEN_V2_ENABLED) {
+            return String::new();
+        }
+        let Ok(beds) = self.beds_in_profile(profile).await else {
+            return String::new();
+        };
         let matches = |binding: &RepoPath| {
             let bound = Place {
                 machine: self.machine_id_of(&binding.machine),
                 path: binding.path.clone(),
             };
             match &bound.path[..] {
-                "/" => repo == bound,
+                "/" => *repo == bound,
                 _ => repo.at_or_below(&bound),
             }
         };
         let bed = match_bed_for_repo(&beds.beds, &repo.path, matches);
-        Ok(bed.map(|bed| bed.id.clone()).unwrap_or_default())
+        bed.map(|bed| bed.id.clone()).unwrap_or_default()
     }
 
     /// Go's bedRepoAt: the main checkout of the repository that a folder is in, else the folder. None for no folder.

@@ -12,7 +12,6 @@ use tokio::sync::watch;
 use crate::daemon::{Daemon, Features, Step};
 
 /// How a start that somebody waits for went.
-#[expect(dead_code, reason = "no delegation waits for a launch yet")]
 #[derive(Clone, Debug)]
 pub enum LaunchOutcome {
     Started(SystemTime),
@@ -83,7 +82,6 @@ impl LaunchWatches {
         self.recovered.lock().insert(session.into(), watch);
     }
 
-    #[expect(dead_code, reason = "no delegation waits for a launch yet")]
     pub fn take_recovered(&self, session: &str) -> Option<LaunchWatch> {
         self.recovered.lock().remove(session)
     }

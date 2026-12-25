@@ -370,7 +370,6 @@ impl Daemon {
     }
 
     /// The id of the desktop, also of a numbered one that no session has opened yet.
-    #[expect(dead_code, reason = "a delegation names its desktop with it")]
     pub async fn resolve_desktop_target(
         &self,
         profile: &Profile,

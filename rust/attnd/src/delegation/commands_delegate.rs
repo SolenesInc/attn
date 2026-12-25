@@ -1,0 +1,435 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use attn_foundation::command::{
+    Caller, DelegateArgs, DelegateStatusArgs, HandlerError, Then, usage,
+};
+use attn_protocol::{
+    DelegateAssignment, DelegateCheckout, DelegateHandover, DelegateMessage, DelegateResultMessage,
+    DelegateStatusMessage, DelegationOperation, DelegationOperationMessage, Response,
+};
+use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, SocketCaller, within_profile};
+use attn_rt::socket::Conn;
+use attn_rt::{CancelCtx, CtxError};
+
+use super::commands_delegate_roles::{asked_kind, harness_default};
+use super::delegate_request::{EXISTING_BRANCH_WORKTREE, NEW, NEW_WORKTREE, REUSE, SEED, said};
+use super::delegation_operation::{FAILED, WaitEnded, settled};
+use crate::agents::agent_script::call_limit;
+use crate::daemon::websocket::WsClient;
+use crate::daemon::{Daemon, Features, STOPPING};
+
+/// How long a tool call waits for the delegate's first turn. On ai-sandbox, 4 starts of claude took 0.9 to 1.4 s and 3 of
+/// codex 1.0 to 1.8 s (2026-11-25), so a wait that reaches it is a stopped start or a slow machine. It sits 10 s under the
+/// shortest tool-call limit of the harnesses, pi-mcp 1.5.2's 30 s.
+const TOOL_BOUND: Duration = Duration::from_secs(20);
+const TOOL_BOUND_TIMER: &str = "agent-delegate-bound";
+
+pub fn register(f: &mut Features) {
+    f.catalog("delegate", Daemon::run_delegate);
+    f.catalog("delegate status", Daemon::run_delegate_status);
+    let c = &mut f.commands;
+    c.app(
+        Daemon::answer_delegate,
+        Beside,
+        of_delegate(),
+        Recovery::Served,
+        Rules {
+            refuses: Some(refuse_delegate),
+            ..Rules::default()
+        },
+    );
+    c.app(
+        Daemon::answer_delegate_status,
+        Beside,
+        of_status(),
+        Recovery::Served,
+        Rules {
+            refuses: Some(refuse_status),
+            ..Rules::default()
+        },
+    );
+    c.socket(
+        Daemon::delegate_from_socket,
+        of_delegate().caller_in(|m| m.source_session_id.as_deref()),
+        Recovery::Served,
+    );
+    c.socket_conn(
+        Daemon::delegate_status_from_socket,
+        of_status().caller_in(|m| m.source_session_id.as_deref()),
+        Recovery::Served,
+    );
+}
+
+fn of_delegate() -> attn_rt::receive::Scope<Daemon, DelegateMessage> {
+    within_profile(|d: &Daemon, profile, m: &DelegateMessage| {
+        Box::pin(async move {
+            let source = m.source_session_id.as_deref().unwrap_or_default();
+            d.require_client_profile(profile, said(&m.profile_id))
+                .await?;
+            d.require_session_in_profile(profile, source).await
+        })
+    })
+}
+
+fn refuse_delegate(d: &Daemon, client: &Arc<WsClient>, m: &DelegateMessage, refusal: &Refusal) {
+    let refused = DelegateResultMessage {
+        request_id: Some(m.request_id.clone()),
+        error: Some(refusal.reason().into()),
+        ..DelegateResultMessage::new()
+    };
+    d.send_to_client(client, &refused);
+}
+
+fn refuse_status(d: &Daemon, client: &Arc<WsClient>, _: &DelegateStatusMessage, refusal: &Refusal) {
+    let refused = DelegationOperationMessage {
+        error: Some(refusal.reason().into()),
+        ..DelegationOperationMessage::new()
+    };
+    d.send_to_client(client, &refused);
+}
+
+fn of_status() -> attn_rt::receive::Scope<Daemon, DelegateStatusMessage> {
+    within_profile(|d: &Daemon, profile, m: &DelegateStatusMessage| {
+        Box::pin(async move {
+            let source = m.source_session_id.as_deref().unwrap_or_default();
+            d.require_client_profile(profile, said(&m.profile_id))
+                .await?;
+            d.require_session_in_profile(profile, source).await?;
+            d.require_delegation_operation_in_profile(profile, &m.id)
+                .await
+        })
+    })
+}
+
+fn given(text: &str) -> Option<String> {
+    Some(text.trim().to_string()).filter(|text| !text.is_empty())
+}
+
+fn delegate_request(a: &DelegateArgs) -> Result<DelegateMessage, HandlerError> {
+    let refused = |why: &str| Err(usage(why).into());
+    let (role, choice) = (given(&a.role), given(&a.choice));
+    if said(&a.model).is_empty() && role.is_none() && !a.fallback {
+        return refused(
+            "{model} is required (for example, {model} gpt-5.6-sol or {model} opus); {effort} defaults to medium when supported",
+        );
+    }
+    if a.fallback && role.is_some() {
+        return refused("{role} and {fallback} cannot be combined");
+    }
+    if choice.is_some() && role.is_none() {
+        return refused("{choice} requires {role}");
+    }
+    let (brief, seed) = (given(&a.brief), given(&a.seed));
+    if brief.is_none() == seed.is_none() {
+        return refused("pass exactly one of {brief} or {seed}");
+    }
+    if a.handover && seed.is_none() {
+        return refused("{handover} requires {seed}");
+    }
+    let note = given(&a.note);
+    if note.is_some() && !a.handover {
+        return refused("{note} requires {handover}");
+    }
+    let (cwd, repo) = (given(&a.cwd), given(&a.repo));
+    if cwd.is_none() == repo.is_none() {
+        return refused("pass exactly one of {cwd} or {repo}");
+    }
+    let checkout = delegate_checkout(a)?;
+    let assignment = match seed {
+        None => DelegateAssignment {
+            kind: NEW.into(),
+            brief,
+            ..DelegateAssignment::default()
+        },
+        Some(seed) => DelegateAssignment {
+            kind: SEED.into(),
+            seed_id: Some(seed),
+            handover: a.handover.then_some(DelegateHandover { note }),
+            ..DelegateAssignment::default()
+        },
+    };
+    let desktop = a.desktop.as_deref().map(str::trim);
+    if desktop == Some("") {
+        return refused("{desktop} needs a shortcut digit (1-9), a desktop name or a desktop id");
+    }
+    let trimmed = |text: &Option<String>| {
+        let text = text.as_deref().map(|text| text.trim().to_string());
+        text.map(harness_default)
+    };
+    let agent = given(&a.agent);
+    Ok(DelegateMessage {
+        request_id: a.request_id.trim().into(),
+        assignment,
+        cwd: cwd.unwrap_or_default(),
+        cwd_base: given(&a.cwd_base),
+        repo,
+        checkout,
+        model: trimmed(&a.model),
+        effort: trimmed(&a.effort),
+        desktop: desktop.map(str::to_string),
+        host: given(&a.host),
+        authorization: given(&a.authorization),
+        kind: asked_kind(a.chat, agent.is_some()).map(str::to_string),
+        agent,
+        role,
+        choice,
+        label: given(&a.name),
+        priority: a.priority.then_some(true),
+        fallback: a.fallback.then_some(true),
+        yolo_mode: a.yolo.then_some(true),
+        allow_worktree_reuse: a.allow_worktree_reuse.then_some(true),
+        ..DelegateMessage::new()
+    })
+}
+
+fn delegate_checkout(a: &DelegateArgs) -> Result<Option<DelegateCheckout>, HandlerError> {
+    let refused = |why: &str| Err(usage(why).into());
+    let (branch, existing) = (given(&a.branch), given(&a.existing_branch));
+    let (from, path) = (given(&a.from), given(&a.worktree_path));
+    if a.reuse_checkout && a.new_worktree {
+        return refused("choose only one of {reuse_checkout} or {new_worktree}");
+    }
+    if a.reuse_checkout {
+        let Some(branch) = branch else {
+            return refused("{reuse_checkout} requires {branch}");
+        };
+        if existing.is_some() || from.is_some() || path.is_some() {
+            return refused("{reuse_checkout} accepts {branch} only");
+        }
+        return Ok(Some(DelegateCheckout {
+            kind: REUSE.into(),
+            branch,
+            ..DelegateCheckout::default()
+        }));
+    }
+    if a.new_worktree {
+        let (kind, branch) = match (branch, existing) {
+            (Some(_), None) if from.is_none() => {
+                return refused("{new_worktree} {branch} requires {from}");
+            }
+            (None, Some(_)) if from.is_some() => {
+                return refused("{new_worktree} {existing_branch} does not accept {from}");
+            }
+            (Some(branch), None) => (NEW_WORKTREE, branch),
+            (None, Some(existing)) => (EXISTING_BRANCH_WORKTREE, existing),
+            _ => {
+                return refused(
+                    "{new_worktree} requires either {branch} <name> {from} <ref> or {existing_branch} <name>",
+                );
+            }
+        };
+        return Ok(Some(DelegateCheckout {
+            kind: kind.into(),
+            branch,
+            from,
+            path,
+        }));
+    }
+    let alone = [
+        ("branch", !a.branch.is_empty()),
+        ("existing_branch", !a.existing_branch.is_empty()),
+        ("from", !a.from.is_empty()),
+        ("worktree_path", !a.worktree_path.is_empty()),
+        ("allow_worktree_reuse", a.allow_worktree_reuse),
+    ];
+    match alone.iter().find(|(_, given)| *given) {
+        Some((name, _)) => refused(&format!(
+            "{{{name}}} requires {{reuse_checkout}} or {{new_worktree}}"
+        )),
+        None => Ok(None),
+    }
+}
+
+impl Daemon {
+    async fn run_delegate(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        c: Caller,
+        a: DelegateArgs,
+    ) -> Result<Then, HandlerError> {
+        let mut request = delegate_request(&a)?;
+        if !c.session.is_empty() {
+            request.source_session_id = Some(c.session.clone());
+        }
+        let mut profile = c.profile.clone();
+        request.profile_id = Some(profile.clone()).filter(|profile| !profile.is_empty());
+        if request.cwd_base.is_none() && !c.session.is_empty() {
+            if profile.is_empty() {
+                let owner = self.store.session_profile_id(&c.session).await;
+                profile = owner.unwrap_or_default();
+            }
+            let caller = self.store.for_profile(&profile).session(&c.session).await;
+            let base = caller.map(|caller| caller.directory);
+            request.cwd_base = base.filter(|base| !base.is_empty());
+        }
+        let by = self.session_or_owner(&c.session).await;
+        let operation = self.start_delegation(&ctx, request, by).await?;
+        if a.follow {
+            return Then::answer(&operation);
+        }
+        let ended = self
+            .delegation_within_tool_bound(&ctx, &operation.operation_id)
+            .await?;
+        Then::answer(&ended)
+    }
+
+    /// The operation once it is settled, or as it stands when the tool call has waited long enough.
+    async fn delegation_within_tool_bound(
+        &self,
+        ctx: &CancelCtx,
+        id: &str,
+    ) -> Result<DelegationOperation, HandlerError> {
+        let record = self.store.delegation_operation(id).await?;
+        let request: DelegateMessage = attn_rt::gojson::parse(record.request_json.as_bytes())?;
+        let profile = request.profile_id.unwrap_or_default();
+        let (bounded, _end) = self.clock.with_timeout(ctx, TOOL_BOUND_TIMER, TOOL_BOUND);
+        let gone = async {
+            bounded.done().await;
+        };
+        match self.await_delegation_settled(&profile, id, gone).await {
+            Ok(operation) => return Ok(operation),
+            Err(WaitEnded::Refused(err)) => return Err(err),
+            Err(WaitEnded::CallerGone) => {}
+        }
+        if let Some(ended) = ctx
+            .err()
+            .filter(|ended| *ended != CtxError::Cause(call_limit()))
+        {
+            return Err(ended.into());
+        }
+        let mut operation = self.delegation_operation(&profile, id).await?;
+        if settled(&operation) {
+            return Ok(operation);
+        }
+        let ps = self.store.for_profile(&profile);
+        if let Some(session) = ps.session(&operation.session_id).await {
+            let (question, _) = self.delegate_stopped_at(&session.agent, &session.id).await;
+            if !question.is_empty() {
+                operation.progress = format!("{question}; {}", operation.progress);
+            }
+        }
+        Ok(operation)
+    }
+
+    async fn run_delegate_status(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        c: Caller,
+        a: DelegateStatusArgs,
+    ) -> Result<Then, HandlerError> {
+        let msg = DelegateStatusMessage {
+            id: a.id.trim().into(),
+            wait_past: Some(a.wait_past).filter(|seen| !seen.is_empty()),
+            source_session_id: given(&c.session),
+            profile_id: given(&c.profile),
+            ..DelegateStatusMessage::new()
+        };
+        let gone = async {
+            ctx.done().await;
+        };
+        match self.delegation_status(&msg, &c.profile, gone).await {
+            Ok(operation) => Then::answer(&operation),
+            Err(WaitEnded::Refused(err)) => Err(err),
+            Err(WaitEnded::CallerGone) => Err(ctx.err().unwrap_or(CtxError::Canceled).into()),
+        }
+    }
+
+    async fn delegate_from_socket(
+        self: Arc<Self>,
+        caller: SocketCaller,
+        mut m: DelegateMessage,
+    ) -> Response {
+        if !caller.profile.is_empty() && said(&m.profile_id).is_empty() {
+            m.profile_id = Some(caller.profile);
+        }
+        let asks = match said(&m.source_session_id) {
+            "" => caller.session,
+            source => source.to_string(),
+        };
+        let by = self.session_or_owner(&asks).await;
+        let ctx = self.life.ctx().clone();
+        match self.start_delegation(&ctx, m, by).await {
+            Ok(operation) => told(operation),
+            Err(err) => refused(&format!("delegate: {err}")),
+        }
+    }
+
+    async fn delegate_status_from_socket(
+        self: Arc<Self>,
+        caller: SocketCaller,
+        m: DelegateStatusMessage,
+        mut conn: Conn,
+    ) {
+        let status = self
+            .delegation_status(&m, &caller.profile, conn.hung_up())
+            .await;
+        let answer = match status {
+            Ok(operation) => told(operation),
+            Err(WaitEnded::Refused(err)) => refused(&format!("delegate status: {err}")),
+            Err(WaitEnded::CallerGone) => return,
+        };
+        let _ = conn.send(&answer).await;
+    }
+
+    async fn answer_delegate(self: Arc<Self>, from: From<Self>, m: DelegateMessage) {
+        let mut reply = DelegateResultMessage {
+            request_id: Some(m.request_id.clone()),
+            ..DelegateResultMessage::new()
+        };
+        match self.delegate_for_app(&from, m).await {
+            Ok(operation) => {
+                reply.error = operation.error.filter(|_| operation.state == FAILED);
+                reply.success = reply.error.is_none();
+                reply.result = operation.result;
+            }
+            Err(WaitEnded::CallerGone) => return,
+            Err(WaitEnded::Refused(err)) if err.to_string() == STOPPING => {
+                return self.send_command_error(&from.client, "delegate", STOPPING);
+            }
+            Err(WaitEnded::Refused(err)) => reply.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &reply);
+    }
+
+    async fn delegate_for_app(
+        self: &Arc<Self>,
+        from: &From<Self>,
+        mut m: DelegateMessage,
+    ) -> Result<DelegationOperation, WaitEnded> {
+        let source = m.source_session_id.as_deref().unwrap_or_default();
+        let requested = m.profile_id.as_deref().unwrap_or_default();
+        let profile = self
+            .resolve_garden_profile(source, requested, &from.profile)
+            .await?;
+        if profile.id != from.profile {
+            let refused = self.source_of_another_profile(&profile.name, &from.profile);
+            return Err(WaitEnded::Refused(refused.await));
+        }
+        m.profile_id = Some(profile.id);
+        let by = Some(attn_foundation::who::Actor::USER);
+        let ctx = CancelCtx::background();
+        let operation = self.start_delegation(&ctx, m, by).await?;
+        let gone = async {
+            from.ctx.done().await;
+        };
+        let selected = from.client.selected_profile();
+        self.await_delegation_settled(&selected, &operation.operation_id, gone)
+            .await
+    }
+}
+
+fn told(operation: DelegationOperation) -> Response {
+    Response {
+        ok: true,
+        delegation_operation: Some(operation),
+        ..Response::default()
+    }
+}
+
+fn refused(why: &str) -> Response {
+    Response {
+        error: Some(why.into()),
+        ..Response::default()
+    }
+}
