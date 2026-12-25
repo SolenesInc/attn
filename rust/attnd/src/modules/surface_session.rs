@@ -13,6 +13,7 @@ use attn_garden::profiles::{self, Code, Desktop, Profile};
 use attn_markdown::json::Value;
 use attn_modules::modules::Change;
 use attn_modules::surface::Surface;
+use attn_protocol::go_values::STATE_PENDING_APPROVAL;
 use attn_protocol::{LeafMoved, SurfaceActionMessage, SurfaceActionResultEvent};
 use attn_rt::gojson::{self, Decoded};
 use attn_rt::golang::{self, quote};
@@ -28,7 +29,6 @@ use super::surface_stream::{CallOutcome, SurfaceStream};
 use crate::daemon::facts::ASK_CLOSED;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features, Step};
-use crate::monitor::awaited::PENDING_APPROVAL;
 
 /// A module's name starts with a letter, so none can be this.
 const OWNER_MODULE: &str = "_surface";
@@ -541,7 +541,10 @@ impl Daemon {
         self.send_to_client(&from.client, &event);
     }
 
-    pub async fn run_surface_action(&self, a: SurfaceAction) -> Result<CallOutcome, HandlerError> {
+    pub async fn run_surface_action(
+        self: &Arc<Self>,
+        a: SurfaceAction,
+    ) -> Result<CallOutcome, HandlerError> {
         if !self.on(&SURFACES_ENABLED) {
             return Err(SURFACES_ENABLED.refusal().into());
         }
@@ -566,7 +569,7 @@ impl Daemon {
     }
 
     async fn deliver_surface_answers(
-        &self,
+        self: &Arc<Self>,
         key: &SurfaceKey,
         a: SurfaceAction,
     ) -> Result<(), String> {
@@ -614,7 +617,7 @@ impl Daemon {
         })?;
         let _ = self.with_surface(key, |s| s.answers = Some(recorded));
         if let Some(holder) = self.inbox_holder(&to).await
-            && holder.state != PENDING_APPROVAL
+            && holder.state != STATE_PENDING_APPROVAL
         {
             self.hand_back_turn(&holder.id).await;
         }

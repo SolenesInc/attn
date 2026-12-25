@@ -287,7 +287,7 @@ impl Daemon {
         ended.map_err(|err| err.to_string())
     }
 
-    pub(super) fn analytics_captured_since(&self, at: Option<SystemTime>) -> bool {
+    pub fn analytics_captured_since(&self, at: Option<SystemTime>) -> bool {
         let since = *self.home.analytics.on_since.lock();
         at.zip(since).is_some_and(|(at, since)| at >= since) && self.analytics_enabled()
     }
@@ -460,8 +460,12 @@ impl Daemon {
 
     async fn model_costs_of_app(self: Arc<Self>, from: From<Self>, m: ModelCostsMessage) {
         let profile = from.client.selected_profile();
-        let read = self.model_costs(&profile, m.days).await;
-        self.send_model_costs(&from.client, m.request_id, read);
+        let read = self.model_costs(&profile, &m).await;
+        self.send_model_costs(
+            &from.client,
+            m.request_id,
+            read.map_err(|err| err.to_string()),
+        );
     }
 
     fn send_model_costs(

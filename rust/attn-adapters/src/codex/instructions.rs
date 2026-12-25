@@ -1,9 +1,9 @@
 use std::time::Duration;
 
 use attn_foundation::command::{self, Caller, HandlerError, SessionInstructionsArgs, Then};
+use attn_harness::RawJson;
 use attn_harness::harness::{Host, Kind, OneShotRequest, user_env};
 use attn_harness::headless::Task;
-use attn_harness::{Named, RawJson};
 use attn_protocol::SessionInstructionsResult;
 use attn_rt::CancelCtx;
 use attn_rt::files::{self, Fs};
@@ -172,7 +172,7 @@ async fn run_model(
     effort: &str,
     input: String,
 ) -> Result<Option<ModelAnswer>, Refused> {
-    let task = Task::SessionInstructions.as_str();
+    let task = Task::SessionInstructions;
     let call = host.headless(task, CODEX_ID, target).await;
     let call = call.map_err(|_| Refused::ModelUnavailable)?;
     let request = OneShotRequest {

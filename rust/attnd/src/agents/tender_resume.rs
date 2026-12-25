@@ -233,7 +233,7 @@ impl Daemon {
             return Ok(None);
         };
         let channel = match self.store.session(session).await {
-            Some(holder) => self.harness_has_channel(&holder.agent, &holder.kind).await,
+            Some(holder) => self.harness_has_channel(&holder.agent, &holder.kind),
             None => self.recorded_session_has_channel(session).await,
         };
         Ok(Some(TenderResume::new(&seed, &wait, channel)))
@@ -241,7 +241,7 @@ impl Daemon {
 
     async fn recorded_session_has_channel(&self, session: &str) -> bool {
         match self.store.session_ledger_entry(session).await {
-            Some(entry) => self.harness_has_channel(&entry.agent, &entry.kind).await,
+            Some(entry) => self.harness_has_channel(&entry.agent, &entry.kind),
             None => false,
         }
     }
@@ -298,7 +298,7 @@ impl Daemon {
             return;
         }
         if let Some(entry) = self.store.session_ledger_entry(session).await {
-            self.await_harness_under(ctx, &entry.agent).await;
+            self.await_harness(ctx, &entry.agent).await;
         }
     }
 
@@ -635,7 +635,7 @@ impl Daemon {
         failure: &str,
     ) {
         let open = self.store.session(session).await.is_some();
-        if !open || self.session_has_live_worker(session).await {
+        if !open || self.session_live(session).await {
             return;
         }
         let close = SessionClose {
@@ -644,7 +644,9 @@ impl Daemon {
             ..SessionClose::default()
         };
         match self.begin_session_close(session, close, None).await {
-            Ok(closing) => self.finish_session_close(closing).await,
+            Ok(closing) => {
+                self.finish_session_close(closing).await;
+            }
             Err(err) => self.logf(&format!(
                 "tender resume: closing session {session} after its failed resume: {err}"
             )),
@@ -758,7 +760,6 @@ impl Daemon {
     }
 
     /// Blocks the resume of a tender whose harness came up without what its first prompt goes through.
-    #[expect(dead_code, reason = "no harness reports a missed mod yet")]
     pub async fn tender_resume_mod_missed(
         &self,
         ctx: &CancelCtx,

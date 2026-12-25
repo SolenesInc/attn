@@ -82,7 +82,7 @@ impl CheckoutKey {
         }
     }
 
-    async fn normalized(self) -> CheckoutKey {
+    pub async fn normalized(self) -> CheckoutKey {
         files::outside(move |fs| self.normalize(fs)).await
     }
 

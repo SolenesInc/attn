@@ -2,7 +2,7 @@
 
 use attn_foundation::setting;
 
-use crate::daemon::{Step, Unconverted};
+use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
     app: &[
@@ -24,7 +24,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "wake_turn",
     ],
     socket: &[
-        "caller_session",
         "codex_machine",
         "codex_machines",
         "codex_status",
@@ -33,46 +32,23 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "set_session_context_window_cap",
         "set_session_priority",
         "snooze_turn",
-        "unregister",
         "wake_turn",
     ],
-    machine: &[
-        "adopt_server_conversation",
-        "agent_catalog",
-        "agent_launch_close",
-        "conversation_readiness",
-        "find_missing_files",
-        "launch_committed",
-    ],
+    machine: &["adopt_server_conversation", "find_missing_files"],
     catalog: &["list", "turn hide", "turn open", "turn settle"],
-    steps: &[
-        Step::RecoverChatHarnesses,
-        Step::RecoverHarnessMonitors,
-        Step::ResumeLaunches,
-        Step::StartHarnesses,
-        Step::WatchRecoveredLaunches,
-    ],
     settings: &[&setting::SESSIONS_FILTERS],
     parts: &[
         (
-            "resuming a launch that a restart cut",
-            "the launch is marked failed, and its error says to close the terminal and open another",
+            "chats, and starts by the name of a repository, with a command, or in an ask, a move check or a chat sign-in",
+            "the start is refused, and its error names what is not converted",
         ),
         (
-            "starting the terminal of a session that is open already",
-            "the start is refused; attaching to the terminal of a recoverable session starts it",
+            "putting the worktree back whose folder a session is started again in",
+            "the start is refused, and its error says that the folder is gone",
         ),
         (
-            "a turn for a launch that failed",
-            "only the launch step carries the failure",
-        ),
-        (
-            "agents and chats that the Go daemon started",
-            "they keep the state it left them in, and starting one again is refused",
-        ),
-        (
-            "running on a folder where the Go daemon has agents or a launch in progress",
-            "do not: recovery ends the adapters' terminals, marks a step of the launch failed, and overwrites the agents' states",
+            "bringing back the session of a crew member",
+            "attaching to its terminal does not start it, and the error says why",
         ),
     ],
     ..Unconverted::NOTHING

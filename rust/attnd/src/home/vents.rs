@@ -400,7 +400,7 @@ impl Daemon {
         let started = self.run.get();
         let started = started.and_then(|run| parse_rfc3339(&run.this.started_at));
         let started = started.and_then(|at| at.duration_since(UNIX_EPOCH).ok());
-        let run = self.monitors.of(session);
+        let run = self.session_monitor(session);
         let run = run.map(|monitor| monitor.snapshot().run);
         format!(
             "{}:{}",

@@ -108,7 +108,7 @@ impl Daemon {
         let carried: Carried = serde_json::from_str(&event.payload).unwrap_or_default();
         let state = match carried.snapshot {
             Some(snapshot) => snapshot.state,
-            None => self.monitors.of(session)?.snapshot().state.state,
+            None => self.session_monitor(session)?.snapshot().state.state,
         };
         Some(state).filter(|state| !state.is_empty())
     }

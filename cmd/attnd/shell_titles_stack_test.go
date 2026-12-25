@@ -61,3 +61,20 @@ func TestShellTitlesFollowProgramsFoldersNamesAndDaemonRestart(t *testing.T) {
 	app.TypeLine(shell, "cd "+s.Path("warehouse"))
 	await("warehouse")
 }
+
+func TestAClosedShellIsListedByTheTitleItsProgramSet(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	s.Start()
+	app := s.App()
+	shell := s.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), s.Path("shop"))
+	app.TypeLine(shell, `printf '\033]0;%s the shop\007' building; cat`)
+	testworld.AwaitSession(app, shell, func(x protocol.Session) bool { return protocol.Deref(x.Title) == "building the shop" })
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(shell)})
+	closed := testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
+		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == shell
+	})
+	if got := closed.SessionLedgerEntry.Label; got != "building the shop" {
+		t.Fatalf("the closed shell is listed as %q, want the title its program set", got)
+	}
+}

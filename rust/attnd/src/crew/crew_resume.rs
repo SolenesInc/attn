@@ -41,7 +41,6 @@ impl Daemon {
 
     /// Resumes a closed session, and puts the member that it was of back into it first. Refused while that member is in
     /// another session.
-    #[expect(dead_code, reason = "no session is resumed yet")]
     pub async fn resume_as_member<T>(
         &self,
         session: &SessionID,

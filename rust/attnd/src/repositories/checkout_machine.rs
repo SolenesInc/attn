@@ -314,7 +314,7 @@ impl Daemon {
         resolver.admit_present(ctx, subject, &machine, cwd).await
     }
 
-    fn admission_machine(&self, host: &str) -> String {
+    pub fn admission_machine(&self, host: &str) -> String {
         self.store.wire_host(host).unwrap_or_default()
     }
 

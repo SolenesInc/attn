@@ -15,7 +15,8 @@ use crate::conversations::conversation_keep::CONVERSATION_KEEP_KIND;
 use crate::daemon::facts::TASK_CHANGED;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
-use crate::monitor::awaited::{SESSION_ACTIVITY_KIND, SESSION_TITLE_KIND};
+use crate::monitor::activity::KIND as SESSION_ACTIVITY_KIND;
+use crate::monitor::title::KIND as SESSION_TITLE_KIND;
 use crate::repositories::session_pull_request_refresh::SETTLE_KIND as SESSION_PULL_REQUEST_SETTLE_KIND;
 
 const TASKS_CHANGED: &str = "tasks_changed";

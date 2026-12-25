@@ -1,10 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::SystemTime;
 
 use attn_documents::bot::Bot;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::cli_text;
-use attn_protocol::{Ask, PR};
+use attn_harness::harness::BotTold;
+use attn_protocol::{Ask, PR, SessionID};
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
@@ -128,4 +129,29 @@ impl Daemon {
 
     /// Shows the ask in the chat of the bot that asked. No chat runs yet, so no bot asks.
     pub async fn place_bot_question(&self, _bot: &Bot, _asked: &Ask) {}
+}
+
+/// The members and bots of a session. None is started yet, so a session has none.
+impl Daemon {
+    pub async fn routine_of_session(&self, _: &str) -> Option<i64> {
+        None
+    }
+
+    pub async fn bot_notes(
+        &self,
+        _: &CancelCtx,
+        _session: &str,
+        told: BotTold,
+    ) -> (Vec<String>, BotTold) {
+        (Vec::new(), told)
+    }
+}
+
+/// Crew, bots and automations. None runs yet.
+impl Daemon {
+    pub async fn settle_seen_bot_chats(&self) {}
+
+    pub async fn crew_bound_sessions(&self) -> HashSet<SessionID> {
+        self.crew_members_by_session().await.into_keys().collect()
+    }
 }

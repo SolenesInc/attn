@@ -27,6 +27,7 @@ const UNKNOWN: &str = "unknown";
 #[derive(Clone, Debug, Default)]
 pub struct ModelCatalog {
     pub models: Vec<HarnessModel>,
+    #[expect(dead_code, reason = "the catalog of harnesses is not served yet")]
     pub detail: String,
     pub tier_defaults: TierDefaults,
 }
@@ -261,6 +262,7 @@ impl Daemon {
         })
     }
 
+    #[expect(dead_code, reason = "the catalog of harnesses is not served yet")]
     pub fn invalidate_harness_models(&self, harness: &str) {
         self.plugins.models().forget(harness, None, "");
     }
@@ -392,6 +394,7 @@ impl Daemon {
         Ok(named(catalog))
     }
 
+    #[expect(dead_code, reason = "the catalog of harnesses is not served yet")]
     pub async fn harness_models(self: Arc<Self>, from: From<Self>, m: HarnessModelsMessage) {
         let mut result = HarnessModelsResultMessage {
             request_id: m.request_id,

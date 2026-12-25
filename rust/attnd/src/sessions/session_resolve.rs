@@ -1,3 +1,4 @@
+use attn_foundation::command::{HandlerError, Refusal};
 use attn_protocol::{Session, session_id};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::equal_fold;
@@ -24,6 +25,27 @@ pub enum NotOneSession {
 impl From<StoreError> for NotOneSession {
     fn from(err: StoreError) -> NotOneSession {
         NotOneSession::Failed(err)
+    }
+}
+
+impl NotOneSession {
+    /// What a caller reads who named a session. `unknown` says that no session goes by the name.
+    pub fn refusal(self, named: &str, unknown: Refusal) -> HandlerError {
+        let message = match self {
+            NotOneSession::NotFound => return unknown.into(),
+            NotOneSession::Failed(err) => return err.into(),
+            NotOneSession::SeveralNamed(sessions) => several_named(named, &sessions),
+            NotOneSession::Ambiguous => format!(
+                "{} matches more than one session; give more of the full id",
+                quote(named)
+            ),
+        };
+        let ambiguous = Refusal {
+            code: "ambiguous_session".into(),
+            message,
+            ..Refusal::default()
+        };
+        ambiguous.into()
     }
 }
 

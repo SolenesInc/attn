@@ -6,7 +6,6 @@ use std::sync::Arc;
 use attn_foundation::who::Actor;
 use attn_protocol::SessionID;
 use attn_store::SessionClose;
-use attn_terminals::ptybackend::ExitInfo;
 
 use crate::daemon::{Daemon, Features, Step};
 
@@ -27,18 +26,12 @@ impl Daemon {
     }
 
     /// Tells the dial that waits for a connection terminal how that ended. False for any other session.
-    pub async fn finish_command_terminal(
-        &self,
-        session: &str,
-        stopped: bool,
-        info: &ExitInfo,
-    ) -> bool {
+    pub async fn finish_command_terminal(&self, session: &str, cut: bool, code: i32) -> bool {
         let intent = self.store.launch_intent(session).await;
         let Some(command) = intent.and_then(|intent| intent.command) else {
             return false;
         };
-        let cut = stopped || !info.signal.is_empty();
-        let code = if cut { CUT } else { info.exit_code };
+        let code = if cut { CUT } else { code };
         self.release_outpost_command(&session.into(), &command.outpost_id, code)
             .await;
         true
@@ -56,8 +49,11 @@ impl Daemon {
                 ..SessionClose::default()
             };
             match self.begin_session_close(&session, closed, None).await {
-                Ok(Some(teardown)) => self.start_teardown(teardown).await.cancelled().await,
-                Ok(None) => {}
+                Ok(teardown) => {
+                    if let Some(ended) = self.finish_session_close(teardown).await {
+                        ended.cancelled().await;
+                    }
+                }
                 Err(err) => self.logf(&format!("close outpost connection terminal: {err}")),
             }
         }

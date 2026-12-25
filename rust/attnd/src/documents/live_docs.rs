@@ -608,7 +608,6 @@ impl Daemon {
         author
     }
 
-    #[expect(dead_code, reason = "no harness reports an edited file yet")]
     pub async fn live_doc_edited(self: &Arc<Self>, session: &str, path: &str) {
         let ext = to_lower(filepath::ext(path.trim()));
         if ext != ".md" && ext != ".attndoc" {

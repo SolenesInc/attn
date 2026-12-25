@@ -1,41 +1,121 @@
-mod awaited;
+mod adapter_terminals;
+mod agent_close_machine;
+mod agent_conversation;
+mod agent_machine;
+mod app_server_host;
+mod approval_route;
+pub mod awaited;
+mod fork_offer;
+mod harness_events;
+mod harness_executable;
+mod harnesses;
+mod hooks;
 mod inject_test_session;
 mod launch;
+mod launch_context;
+mod launch_request;
+mod launch_watch;
+mod no_harness;
 pub mod projections;
+mod recovered_evidence;
+mod runtime_facts;
 mod session_close;
+mod session_close_guard;
+mod session_cost;
+mod session_exit;
 mod session_lifecycle;
 mod session_lifetime;
+mod session_liveness;
+mod session_profile;
 mod session_resolve;
-mod session_runtime;
+mod session_state;
+mod session_words;
+mod spawn_pipeline;
+mod stop_hook;
+mod stop_terminality;
+mod succession;
+mod turn;
 mod unconverted;
 mod ws_session;
 
 use std::sync::Arc;
 
+pub use agent_conversation::ConversationTransition;
+pub use agent_machine::{AgentLaunch, decode_agent_launch};
+use app_server_host::AdapterHost;
+pub use app_server_host::HostParts;
+pub use app_server_host::Registered;
+use attn_harness::harness::Host;
 pub use awaited::WorktreeReturnRefused;
-pub use awaited::why_no_executable;
-pub use launch::wire_launch;
+use fork_offer::ForkOffers;
+pub use harness_executable::why_no_executable;
+use harnesses::Harnesses;
+pub use launch::spawn_routing_env;
+pub use launch_request::wire_launch;
+pub use launch_watch::LaunchOutcome;
+use launch_watch::LaunchWatches;
+pub use no_harness::NoHarness;
 pub use projections::SESSIONS_UPDATED;
+pub use recovered_evidence::LiveTerminal;
+pub use runtime_facts::session_runtime_fact;
+use session_cost::CostWindows;
 use session_lifecycle::SessionLifecycles;
-pub use session_lifecycle::{BeginClosing, SessionPhase};
+pub use session_lifecycle::SessionPhase;
 pub use session_resolve::{NotOneSession, several_named};
 
 use crate::daemon::Features;
+use crate::plugins::host::DaemonPlugins;
 
-#[derive(Default)]
 pub struct Sessions {
     lifecycles: Arc<SessionLifecycles>,
+    harnesses: Harnesses,
+    #[expect(dead_code, reason = "the commands of the adapters are not served yet")]
+    registered: Arc<Registered>,
+    launch_watches: LaunchWatches,
+    fork_offers: ForkOffers,
+    cost_windows: CostWindows,
 }
 
 impl Sessions {
+    pub fn new(host: HostParts) -> Sessions {
+        let of = |owner: &str| -> Arc<dyn Host> { AdapterHost::new(&host, owner) };
+        Sessions {
+            lifecycles: Arc::default(),
+            harnesses: Harnesses::new(&of, &|_| None, Arc::new(DaemonPlugins(host.daemon.clone()))),
+            registered: host.registered.clone(),
+            launch_watches: LaunchWatches::default(),
+            fork_offers: ForkOffers::default(),
+            cost_windows: CostWindows::default(),
+        }
+    }
+
+    pub fn harnesses(&self) -> &Harnesses {
+        &self.harnesses
+    }
+
+    /// The commands, snapshots and jobs that the adapters gave as they were built.
+    #[expect(dead_code, reason = "the commands of the adapters are not served yet")]
+    pub fn registered(&self) -> &Registered {
+        &self.registered
+    }
+
+    pub fn launch_watches(&self) -> &LaunchWatches {
+        &self.launch_watches
+    }
+
     pub fn lifecycles(&self) -> &Arc<SessionLifecycles> {
         &self.lifecycles
     }
 }
 
 pub fn register(f: &mut Features) {
+    agent_close_machine::register(f);
+    agent_machine::register(f);
+    harnesses::register(f);
+    hooks::register(f);
     inject_test_session::register(f);
     launch::register(f);
+    launch_watch::register(f);
     session_close::register(f);
     session_lifecycle::register(f);
     ws_session::register(f);

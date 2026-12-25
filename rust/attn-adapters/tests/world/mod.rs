@@ -348,7 +348,7 @@ impl Host for World {
 
     fn headless<'a>(
         &'a self,
-        _: &'a str,
+        _: attn_harness::headless::Task,
         _: &'a str,
         _: &'a str,
     ) -> BoxFuture<'a, Result<Arc<dyn OneShot>, Error>> {

@@ -215,7 +215,6 @@ impl Daemon {
         self.login_env.latest(self.life.ctx()).await
     }
 
-    #[expect(dead_code, reason = "the harnesses are not converted")]
     pub fn capturing_login_env(&self) -> bool {
         self.login_env.answered().is_none()
     }

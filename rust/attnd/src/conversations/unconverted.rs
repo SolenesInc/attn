@@ -5,7 +5,6 @@ use crate::daemon::Unconverted;
 pub const UNCONVERTED: Unconverted = Unconverted {
     app: &[
         "resolve_sessions",
-        "retry_launch",
         "session_list",
         "session_reopen",
         "session_show",

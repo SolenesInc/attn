@@ -1,6 +1,14 @@
+use serde::{Deserialize, Deserializer, Serialize};
+
 use super::render_text;
 
-#[derive(Clone, Debug, Default)]
+/// Go writes null for a list that has nothing.
+fn list<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<String>, D::Error> {
+    Ok(Option::deserialize(from)?.unwrap_or_default())
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct Launch {
     pub self_report_pull_requests: bool,
     pub garden: bool,
@@ -10,6 +18,7 @@ pub struct Launch {
     pub vent: bool,
     pub tool_vents: bool,
     /// The features that were on when the session launched, by their setting keys.
+    #[serde(deserialize_with = "list")]
     pub settings: Vec<String>,
     pub chat: bool,
     pub crew: String,
@@ -19,8 +28,10 @@ pub struct Launch {
     pub claude_code_peer_tools: bool,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct LaunchBot {
+    #[serde(rename = "ID")]
     pub id: String,
     pub name: String,
     pub folder: String,

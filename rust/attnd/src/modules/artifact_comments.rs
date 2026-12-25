@@ -11,6 +11,7 @@ use attn_garden::profiles::Code;
 use attn_links::homegateway::{
     HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult,
 };
+use attn_protocol::go_values::STATE_PENDING_APPROVAL;
 use attn_protocol::{
     ArtifactBox, ArtifactComment, ArtifactCommentMessage, ArtifactCommentResultMessage,
     ArtifactWindow,
@@ -20,7 +21,6 @@ use attn_store::{Artifact, Kind};
 use serde::Serialize;
 
 use crate::daemon::{Daemon, Features};
-use crate::monitor::awaited::PENDING_APPROVAL;
 use crate::phones::{PhoneConn, artifact_comment_unread};
 
 /// Go's own number, from F10 on s-177022: how much of an element's visible text, and of its path, the agent reads.
@@ -247,7 +247,7 @@ impl Daemon {
         });
         sent.await?;
         if let Some(holder) = self.inbox_holder(&to).await
-            && holder.state != PENDING_APPROVAL
+            && holder.state != STATE_PENDING_APPROVAL
         {
             self.hand_back_turn(&holder.id).await;
         }

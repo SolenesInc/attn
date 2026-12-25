@@ -45,6 +45,7 @@ pub fn register(f: &mut Features) {
 
 impl Daemon {
     async fn start_event_bus(self: &Arc<Self>) -> Result<(), String> {
+        self.read_last_fact().await;
         let d = Arc::downgrade(self);
         let projecting = self.bus.subscribe(Filter::all(), move |event| {
             let d = d.upgrade();

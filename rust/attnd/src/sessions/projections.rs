@@ -1,54 +1,82 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
+use attn_foundation::protocol::AGENT_SHELL;
+use attn_foundation::{buildinfo, setting};
 use attn_protocol::Session;
-use attn_store::{SessionLaunch, default_session_label};
+use attn_rt::bus::Event;
+use attn_rt::golang::parse_rfc3339;
+use attn_session_monitor::View;
+use attn_store::SessionLaunch;
 use serde_json::{Map, Value, json};
 
 use super::wire_launch;
 use crate::daemon::facts::*;
 use crate::daemon::{Daemon, Features};
+use crate::monitor::apply_committed_view;
 use crate::repositories::session_pull_requests::SESSION_PULL_REQUEST_CHANGED;
 use crate::terminals::TERMINAL_BINDINGS_UPDATED;
 
 pub const SESSIONS_UPDATED: &str = "sessions_updated";
+const STATE_CHANGED: &str = "session_state_changed";
 
 /// What the app is told of a session's facts.
 pub fn register(f: &mut Features) {
     f.snapshot(SESSIONS_UPDATED, sessions_of);
     f.first_screen(sessions_of);
+    f.setting_changed(
+        [
+            &setting::SESSION_COST_PRICE,
+            &setting::SESSION_COST_BILLED_AS,
+        ],
+        |d, _| async move { d.publish_session_cost_reprices().await },
+    );
     let rules = &mut f.projections;
+    rules.on(
+        [
+            SESSION_STATE_CHANGED,
+            SESSION_TITLE_CHANGED,
+            SESSION_LAUNCH_CHANGED,
+            SESSION_CAP_CHANGED,
+            SESSION_MODEL_REQUEST_STARTED,
+            SESSION_RENAMED,
+        ],
+        |d, event| async move { d.project_session_view(&event).await },
+    );
     rules.on([SESSION_REGISTERED], |d, event| async move {
         d.broadcast_session("session_registered", &event.subject)
             .await;
         d.project_garden_seeds().await;
-        d.project_snapshot(TERMINAL_BINDINGS_UPDATED).await;
     });
     rules.on(
         [
-            SESSION_LAUNCH_CHANGED,
-            SESSION_RENAMED,
-            SESSION_TITLE_CHANGED,
+            SESSION_ACTIVITY_CHANGED,
+            SESSION_COST_CHANGED,
             SESSION_TERMINAL_BUILD_CHANGED,
-            SESSION_STATE_CHANGED,
-            SESSION_PULL_REQUEST_CHANGED,
+            SESSION_CONVERSATION_CHANGED,
+        ],
+        |d, event| async move { d.broadcast_session(STATE_CHANGED, &event.subject).await },
+    );
+    rules.on(
+        [
+            SESSION_REGISTERED,
+            SESSION_REREGISTERED,
+            SESSION_RESPAWNED,
+            SESSION_PTY_EXITED,
+            SESSION_CONVERSATION_CHANGED,
+            SESSION_LIVE_CHANGED,
+            SESSION_CLOSED,
         ],
         |d, event| async move {
-            d.broadcast_session("session_state_changed", &event.subject)
-                .await
+            if !d.conversation_shows_in_many_terminals(&event.subject).await {
+                d.project_snapshot(SESSIONS_UPDATED).await;
+            }
         },
     );
-    rules.on([SESSION_TERMINATED], |d, _| async move {
-        d.project_snapshot(SESSIONS_UPDATED).await
-    });
-    rules.on([SESSION_CLOSED], |d, event| async move {
-        if let Some(entry) = d.decode_fact::<Value>(&event) {
-            d.publish_session_message(
-                entry["profile_id"].as_str().unwrap_or_default(),
-                &json!({"event": "session_closed", "session_ledger_entry": entry}),
-            );
-        }
-        d.project_snapshot(TERMINAL_BINDINGS_UPDATED).await;
-    });
+    rules.on(
+        [SESSION_PULL_REQUEST_CHANGED, SESSION_REREGISTERED],
+        |d, event| async move { d.broadcast_session(STATE_CHANGED, &event.subject).await },
+    );
     rules.on([SESSION_UNREGISTERED], |d, event| async move {
         if let Some(session) = d.decode_fact::<Value>(&event) {
             d.publish_session_message(
@@ -56,8 +84,51 @@ pub fn register(f: &mut Features) {
                 &json!({"event": "session_unregistered", "session": session}),
             );
         }
-        d.project_snapshot(TERMINAL_BINDINGS_UPDATED).await;
         d.project_garden_seeds().await;
+    });
+    rules.on([SESSION_RESPAWNED], |d, event| async move {
+        let respawn: Value = d.decode_fact(&event).unwrap_or_default();
+        let terminal = respawn["terminal"].as_str().filter(|id| !id.is_empty());
+        let respawned =
+            json!({"event": "runtime_respawned", "id": terminal.unwrap_or(&event.subject)});
+        d.publish_to_session_owner(&event.subject, &respawned).await;
+        d.project_garden_seeds().await;
+    });
+    rules.on([SESSION_PTY_RESIZED], |d, event| async move {
+        let Some(mut resized) = d.decode_fact::<Value>(&event) else {
+            return;
+        };
+        resized["event"] = json!("pty_resized");
+        resized["id"] = json!(event.subject);
+        let owner = d.terminals.owner(&event.subject);
+        let session = owner.unwrap_or_else(|| event.subject.clone());
+        d.publish_to_session_owner(&session, &resized).await;
+    });
+    rules.on(
+        [
+            SESSION_TERMINATED,
+            SESSION_BRANCH_CHANGED,
+            SESSION_RECONCILED,
+            WORKTREE_SESSIONS_REMOVED,
+        ],
+        |d, _| async move { d.project_snapshot(SESSIONS_UPDATED).await },
+    );
+    rules.on(
+        [
+            SESSION_REGISTERED,
+            SESSION_CLOSED,
+            SESSION_UNREGISTERED,
+            WORKTREE_SESSIONS_REMOVED,
+        ],
+        |d, _| async move { d.project_snapshot(TERMINAL_BINDINGS_UPDATED).await },
+    );
+    rules.on([SESSION_CLOSED], |d, event| async move {
+        if let Some(entry) = d.decode_fact::<Value>(&event) {
+            d.publish_session_message(
+                entry["profile_id"].as_str().unwrap_or_default(),
+                &json!({"event": "session_closed", "session_ledger_entry": entry}),
+            );
+        }
     });
     rules.on(
         [
@@ -83,24 +154,6 @@ pub fn register(f: &mut Features) {
         }
         d.publish_to_session_owner(&event.subject, &exited).await;
     });
-    rules.on([SESSION_RESPAWNED], |d, event| async move {
-        let respawn: Value = d.decode_fact(&event).unwrap_or_default();
-        let terminal = respawn["terminal"].as_str().filter(|id| !id.is_empty());
-        let respawned =
-            json!({"event": "runtime_respawned", "id": terminal.unwrap_or(&event.subject)});
-        d.publish_to_session_owner(&event.subject, &respawned).await;
-    });
-    rules.on([SESSION_PTY_RESIZED], |d, event| async move {
-        let Some(mut resized) = d.decode_fact::<Value>(&event) else {
-            return;
-        };
-        resized["event"] = json!("pty_resized");
-        resized["id"] = json!(event.subject);
-        let Some(session) = d.terminals.showing(&event.subject) else {
-            return;
-        };
-        d.publish_to_session_owner(&session, &resized).await;
-    });
 }
 
 /// The field is left out when there is no session. An outpost shows those of every profile.
@@ -117,24 +170,36 @@ async fn sessions_of(d: Arc<Daemon>, profile: String) -> Result<Map<String, Valu
 
 impl Daemon {
     pub async fn session_for_broadcast(&self, session: Session) -> Session {
+        self.session_with_view(session, None).await
+    }
+
+    async fn session_with_view(&self, session: Session, view: Option<&View>) -> Session {
         let launch = self.store.session_launch(&session.id).await;
-        let mut shown = [self.decorated_session(session, launch).await];
+        let mut shared = self.conversations_shared_by_live_sessions().await;
+        let mut session = self.decorated_session(session, view, launch).await;
+        session.conversation_shared_with = shared.remove(&session.id);
+        let mut shown = [session];
         self.show_push_bells(&mut shown).await;
         self.show_dispatches(&mut shown).await;
+        self.show_routings(&mut shown).await;
         self.show_pull_requests(&mut shown).await;
         let [shown] = shown;
         shown
     }
 
     pub async fn sessions_for_broadcast(&self, sessions: Vec<Session>) -> Vec<Session> {
+        let mut shared = self.conversations_shared_by_live_sessions().await;
         let mut launches = self.store.session_launches().await;
         let mut shown = Vec::with_capacity(sessions.len());
         for session in sessions {
             let launch = launches.remove(&session.id);
-            shown.push(self.decorated_session(session, launch).await);
+            let mut session = self.decorated_session(session, None, launch).await;
+            session.conversation_shared_with = shared.remove(&session.id);
+            shown.push(session);
         }
         self.show_push_bells(&mut shown).await;
         self.show_dispatches(&mut shown).await;
+        self.show_routings(&mut shown).await;
         self.show_pull_requests(&mut shown).await;
         shown
     }
@@ -142,29 +207,92 @@ impl Daemon {
     async fn decorated_session(
         &self,
         mut session: Session,
+        view: Option<&View>,
         launch: Option<SessionLaunch>,
     ) -> Session {
-        session.launch = launch.map(wire_launch);
         session.terminal_exit = self.store.session_exit(&session.id).await;
-        let reason = match session.terminal_exit {
-            Some(_) => "process_exited".into(),
-            None => self.monitors.reason(&session.id, &session.state),
-        };
-        session.state_reason = Some(reason).filter(|reason| !reason.is_empty());
+        match view {
+            Some(view) => apply_committed_view(&mut session, view),
+            None => self.decorate_session_with_monitor_state(&mut session),
+        }
+        let snoozed = session.turn_snoozed_until.take();
+        session.turn_snoozed_until = snoozed.filter(|until| self.snoozing(parse_rfc3339(until)));
+        self.decorate_session_with_cost(&mut session).await;
         self.show_shell_title(&mut session);
+        self.decorate_session_with_terminal_build(&mut session)
+            .await;
+        let owes = session.turn_opened_at.is_some() && session.agent != AGENT_SHELL;
+        session.turn_opened_at = session.turn_opened_at.filter(|_| owes);
+        session.turn_owed = owes.then_some(true);
+        self.decorate_session_attention(&mut session);
+        session.hidden = self.hidden(&session.id).await.then_some(true);
+        self.decorate_session_fork_offer(&mut session);
+        session.launch = launch.map(wire_launch);
         session
     }
 
     pub fn show_shell_title(&self, session: &mut Session) {
-        if session.agent == "shell" && session.state != "launching" {
-            session.title = Some(default_session_label(&session.directory, &session.id));
+        if session.agent == AGENT_SHELL {
+            let title = self.session_terminal_title(&session.id);
+            session.title = title.or(session.title.take());
         }
+    }
+
+    pub fn session_terminal_title(&self, session: &str) -> Option<String> {
+        let view = self.committed_session_view(session)?;
+        Some(view.terminal_title).filter(|title| !title.is_empty())
+    }
+
+    async fn decorate_session_with_terminal_build(&self, session: &mut Session) {
+        let terminal = self.primary_terminal(&session.id).await;
+        let format = self.backend.session_terminal_build(&terminal);
+        let stale = format.is_some_and(|format| format != buildinfo::get().snapshot_format);
+        session.terminal_build_stale = (stale && !self.is_recovering()).then_some(true);
+    }
+
+    /// The sessions whose conversation other live sessions are in too, with those others.
+    async fn conversations_shared_by_live_sessions(&self) -> HashMap<String, Vec<String>> {
+        let groups = self.store.conversations_open_in_many_sessions().await;
+        let mut shared = HashMap::new();
+        if groups.is_empty() {
+            return shared;
+        }
+        let live = self.live_sessions().await;
+        for mut group in groups {
+            group.retain(|session| live.contains(session));
+            if group.len() < 2 {
+                continue;
+            }
+            for session in &group {
+                let others = group.iter().filter(|other| *other != session);
+                shared.insert(session.clone(), others.cloned().collect());
+            }
+        }
+        shared
     }
 
     async fn publish_to_session_owner(&self, session: &str, message: &Value) {
         match self.store.session_profile_id(session).await {
             Ok(owner) => self.publish_session_message(&owner, message),
             Err(err) => self.logf(&format!("the profile of session {session}: {err}")),
+        }
+    }
+
+    /// Shows a session again when something outside its own record changed what is shown of it.
+    pub async fn project_session_state_changed(&self, session: &str) {
+        self.broadcast_session(STATE_CHANGED, session).await;
+    }
+
+    async fn project_session_view(&self, event: &Event) {
+        let Some(view) = self.carried_view(event) else {
+            return self.broadcast_session(STATE_CHANGED, &event.subject).await;
+        };
+        if let Some(session) = self.store.session(&event.subject).await {
+            let session = self.session_with_view(session, Some(&view)).await;
+            self.publish_session_message(
+                &session.profile_id,
+                &json!({"event": STATE_CHANGED, "session": session}),
+            );
         }
     }
 

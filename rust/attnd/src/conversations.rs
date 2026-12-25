@@ -1,5 +1,5 @@
 mod agent_peek;
-mod awaited;
+pub mod awaited;
 pub mod conversation_keep;
 mod conversation_ledger;
 mod session_reopen;

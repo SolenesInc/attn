@@ -324,7 +324,7 @@ impl Host for TestHost {
 
     fn headless<'a>(
         &'a self,
-        task: &'a str,
+        task: attn_harness::headless::Task,
         id: &'a str,
         session: &'a str,
     ) -> BoxFuture<'a, Result<Arc<dyn OneShot>, Error>> {

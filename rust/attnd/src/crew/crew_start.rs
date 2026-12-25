@@ -8,6 +8,7 @@ use attn_garden::crew::{
     HeldSeed, MAX_HELD_SEEDS, Member, PlotReady, Priming, charter_written, sort_handoff_names,
 };
 use attn_garden::garden::{held, plots_of};
+use attn_harness::harness::Kind;
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
 use attn_protocol::{
     CrewStartMessage, CrewStartResult, CrewStartResultMessage, SessionID, SessionKind,
@@ -82,9 +83,7 @@ pub type BeforeStart = BoxFuture<Result<(), HandlerError>>;
 /// A member as its session is primed, and the text that primes it.
 pub struct CrewPriming {
     pub member: Member,
-    #[expect(dead_code, reason = "no agent is launched yet")]
     pub charter: String,
-    #[expect(dead_code, reason = "no agent is launched yet")]
     pub notebook_root: String,
     pub block: String,
 }
@@ -275,7 +274,7 @@ impl Daemon {
         let name = member.name.clone();
         let failed = |err: HandlerError| super::failed(&format!("start {name}"), err);
         let profile = self.live_launch_profile(&member.profile_id).await;
-        let profile = profile.map_err(|err| failed(err.into()))?;
+        let profile = profile.map_err(failed)?;
         if !self.crew_agent_available(&agent, &kind).await {
             return Err(format!("agent {} is not available", quote(&agent)).into());
         }
@@ -379,7 +378,10 @@ impl Daemon {
             && member.pending_onboarding().is_none()
             && !member.chief;
         let agent_tools = self
-            .carries_agent_tools(&member.harness(), member.session_kind())
+            .carries_agent_tools(
+                &member.harness(),
+                Kind::read(member.session_kind()).unwrap_or_default(),
+            )
             .await;
         let values = [
             ("start_cause", cause),

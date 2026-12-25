@@ -1,10 +1,9 @@
 mod connection;
 mod declarative;
 mod driver;
-mod harness_catalog;
-#[expect(dead_code, reason = "no harness is there yet to ask for its models")]
+pub mod harness_catalog;
 pub mod harness_models;
-mod host;
+pub mod host;
 mod jsonrpc_peer;
 mod registry;
 mod rpc;

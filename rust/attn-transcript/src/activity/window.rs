@@ -1,6 +1,8 @@
 use std::fmt;
 
 use attn_rt::files::Fs;
+use attn_rt::golang::zero_if_null;
+use serde::{Deserialize, Serialize};
 
 use crate::prompts::cut_at_rune;
 use crate::transcript::{self, Event, EventKind, EventPage, Format, one_line};
@@ -15,14 +17,18 @@ pub const MAX_EVENTS: usize = 200;
 pub const MAX_CHARS: usize = 32000;
 pub const MAX_PAGES: usize = 50;
 
-#[derive(Clone, Debug, Default, PartialEq)]
+/// Its JSON goes from the machine that keeps the transcript to the home.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
 pub struct Window {
+    #[serde(deserialize_with = "zero_if_null")]
     pub events: Vec<Event>,
     pub next_cursor: String,
     pub report: Report,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
 pub struct Report {
     pub dropped_old: usize,
     pub total_events: usize,

@@ -23,6 +23,7 @@ use attn_session_monitor::{
 };
 use attn_store::{InboxAttempt, inbox_ring_stamp};
 use attn_transcript::prompts::render_text;
+use futures_util::FutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -46,7 +47,7 @@ use crate::daemon::{Daemon, Features, Step};
 use crate::pausepoints;
 use crate::sessions::SessionPhase;
 
-const PLACED: &str = "placed";
+pub const PLACED: &str = "placed";
 const DIRECT: &str = "direct";
 
 const SEED_HOLDER_CHANGES: [&str; 5] = [
@@ -454,7 +455,8 @@ impl Daemon {
         to: &Address,
         wake: &mut Turn<MailboxWake>,
     ) -> Result<Receipt> {
-        let delivered = self.wake_mailbox(ctx, to, wake).await;
+        let waking = self.wake_mailbox(ctx, to, wake).boxed();
+        let delivered = waking.await;
         if wake.timer.is_none() {
             self.agents.inbox.wakes.forget(to, wake);
         }
@@ -761,11 +763,11 @@ impl Daemon {
     }
 
     /// Why nothing can be typed at a session that is due.
-    async fn cannot_be_rung(&self, holder: &Session, bell: &Doorbell) -> Option<String> {
+    async fn cannot_be_rung(self: &Arc<Self>, holder: &Session, bell: &Doorbell) -> Option<String> {
         if !reads_inbox_doorbells(holder) {
             return Some(NO_PROMPT_READER.into());
         }
-        if !self.harness_has_channel(&holder.agent, &holder.kind).await {
+        if !self.harness_has_channel(&holder.agent, &holder.kind) {
             return None;
         }
         let reach = self.channel_reach(&holder.id).await;

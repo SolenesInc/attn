@@ -192,7 +192,7 @@ fn app(f: &mut Features) {
         Daemon::seed_transition_from_app,
         |d: &Daemon, m: &SeedTransitionMessage| {
             let session = m.source_session_id.as_deref().unwrap_or_default().trim();
-            match harvest_when_requested(m) && !d.session_host(session).is_empty() {
+            match harvest_when_requested(m) && d.known_on_outpost(session) {
                 true => Way::InOrderBeside(d.session_order(session)),
                 false => Way::Holds,
             }

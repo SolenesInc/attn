@@ -1,0 +1,439 @@
+//! What a session's monitor answers on the machine that runs it, to the home and to the machine itself.
+
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use attn_harness::Error;
+use attn_harness::harness::{AssistantWindow, ConversationRef, Kind};
+use attn_protocol::{
+    LinkRenameMessage, MonitorAssistantWindowMessage, MonitorAssistantWindowResult,
+    MonitorCommandMessage, MonitorCommandResult, MonitorLastAssistantMessage,
+    MonitorLastAssistantResult, MonitorStateTraceMessage, MonitorStateTraceResult,
+    MonitorTranscriptPageMessage, MonitorTranscriptPageResult, PullRequestLinkMessage,
+    PullRequestLinkResult, Session, SessionLedgerEntry, SessionPlaceMessage, SessionPlaceResult,
+    SessionPullRequestSaveMessage, TranscriptActivityMessage, TranscriptActivityResult,
+};
+use attn_rt::{CancelCtx, golang, pausepoint};
+use attn_session_monitor::{AgentTurnAction, Attempt, CommandKind, Delivery, Monitor, PullRequest};
+use attn_store::SessionPullRequestRecord;
+use attn_transcript::transcript::{self, EventPage, PageOptions};
+
+use super::home::pull_request_fact;
+use super::parse_time;
+use super::trace::Traced;
+use crate::daemon::{Daemon, Features, Nothing};
+use crate::machines::awaited::Origin;
+use crate::pausepoints;
+
+const PAGE_SIZE: usize = 200;
+// Go's annotatableMessageMaxChars.
+const LAST_MESSAGE_MAX_CHARS: usize = 64 * 1024;
+
+const NOT_FOUND: &str = "session_not_found";
+
+pub(super) fn register(f: &mut Features) {
+    let commands = &mut f.commands;
+    commands.machine(false, |d: Arc<Daemon>, ctx, m| async move {
+        d.run_monitor_command(&ctx, m).await
+    });
+    commands.machine(false, |d: Arc<Daemon>, ctx, m| async move {
+        d.place_session_input(&ctx, m).await
+    });
+    commands.machine(false, |d: Arc<Daemon>, ctx, m| async move {
+        d.change_pull_request_link(&ctx, m).await
+    });
+    commands.machine(false, |d: Arc<Daemon>, ctx, m| async move {
+        let from = d.calling_machine(&ctx);
+        d.save_session_pull_request(from.as_ref(), m).await?;
+        Ok(Nothing {})
+    });
+    commands.machine(false, |d: Arc<Daemon>, _, m| async move {
+        d.rename_link(m).await?;
+        Ok(Nothing {})
+    });
+    commands.machine(true, |d: Arc<Daemon>, ctx, m| async move {
+        d.read_transcript_activity(&ctx, m).await
+    });
+    commands.machine(true, |d: Arc<Daemon>, ctx, m| async move {
+        d.read_monitor_assistant_window(&ctx, m).await
+    });
+    commands.machine(true, |d: Arc<Daemon>, _, m| async move {
+        d.read_monitor_state_trace(m).await
+    });
+    commands.machine(true, |d: Arc<Daemon>, ctx, m| async move {
+        d.read_monitor_transcript_page(&ctx, m).await
+    });
+    commands.machine(true, |d: Arc<Daemon>, ctx, m| async move {
+        d.read_monitor_last_assistant(&ctx, m).await
+    });
+}
+
+fn turn_action(action: Option<&str>) -> Result<AgentTurnAction, Error> {
+    match action.unwrap_or_default() {
+        "open" => Ok(AgentTurnAction::Open),
+        "settle" => Ok(AgentTurnAction::Settle),
+        action => Err(format!("unknown agent turn action {}", golang::quote(action)).into()),
+    }
+}
+
+fn last_runes(text: &str, limit: usize) -> &str {
+    let mut starts = text.char_indices().rev().map(|(at, _)| at);
+    let cut = limit.checked_sub(1).and_then(|before| starts.nth(before));
+    &text[cut.unwrap_or_default()..]
+}
+
+impl Daemon {
+    fn monitor_that_runs(&self, session: &str) -> Result<Arc<Monitor>, Error> {
+        let monitor = self.session_monitor(session);
+        monitor.ok_or_else(|| format!("session {session}: no monitor runs it").into())
+    }
+
+    pub(crate) async fn run_monitor_command(
+        self: &Arc<Self>,
+        _: &CancelCtx,
+        m: MonitorCommandMessage,
+    ) -> Result<MonitorCommandResult, Error> {
+        let session = &m.session_id;
+        let monitor = self.monitor_that_runs(session)?;
+        let of_session = |err: Error| format!("session {session}: {err}");
+        let now = self.clock.wall();
+        let applied = MonitorCommandResult {
+            applied: true,
+            ..MonitorCommandResult::default()
+        };
+        let kind = match &*m.kind {
+            "agent_turn" => {
+                let action = turn_action(m.action.as_deref())?;
+                let outcome = monitor.agent_turn(action, now).await?;
+                return Ok(MonitorCommandResult {
+                    outcome: Some(outcome.as_str().into()),
+                    ..applied
+                });
+            }
+            "surface" => {
+                let opened = monitor.surface(now).await.map_err(of_session)?;
+                return Ok(MonitorCommandResult {
+                    opened_at: Some(golang::rfc3339_nano(opened)),
+                    ..applied
+                });
+            }
+            "cancel_countdown" => {
+                return Ok(MonitorCommandResult {
+                    applied: monitor.answer_countdown().await.answered,
+                    ..applied
+                });
+            }
+            "settle" => CommandKind::Settle,
+            "hand_back" => CommandKind::HandBack,
+            "snooze" => CommandKind::Snooze,
+            "wake" => CommandKind::Wake,
+            kind => {
+                return Err(format!("unknown monitor command {}", golang::quote(kind)).into());
+            }
+        };
+        let turn = parse_time(m.turn.as_deref().unwrap_or_default())?;
+        let until = parse_time(m.until.as_deref().unwrap_or_default())?;
+        monitor
+            .execute(kind, turn, until, now)
+            .await
+            .map_err(of_session)?;
+        Ok(applied)
+    }
+
+    pub(crate) async fn monitor_command(
+        self: &Arc<Self>,
+        session: &str,
+        kind: &str,
+        until: Option<SystemTime>,
+        action: &str,
+    ) -> Result<MonitorCommandResult, Error> {
+        let turn = self.store.turn_stamps(session).await.opened_at;
+        let command = MonitorCommandMessage {
+            cmd: "monitor_command".into(),
+            session_id: session.into(),
+            kind: kind.into(),
+            turn: Some(golang::rfc3339_nano(turn.unwrap_or_else(golang::zero_time))),
+            until: until.map(golang::rfc3339_nano),
+            action: Some(action.to_string()).filter(|action| !action.is_empty()),
+        };
+        self.call(&CancelCtx::background(), command).await
+    }
+
+    pub(crate) async fn place_session_input(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        m: SessionPlaceMessage,
+    ) -> Result<SessionPlaceResult, Error> {
+        let (session, rings) = (m.session_id.clone(), m.ring.is_some());
+        let terminal = self.primary_terminal(&session).await;
+        let monitor = self.monitor_in_terminal(&terminal, &session).await;
+        let monitor = monitor.ok_or_else(|| format!("session {session}: no monitor runs it"))?;
+        let placed = monitor.place(ctx, Delivery::from_message(m)).await;
+        if rings {
+            pausepoint::at(pausepoints::RING_PLACEMENT_ANSWERING).await;
+        }
+        Ok(placed.result())
+    }
+
+    /// An error is of the call: the delivery is deferred, and nobody knows whether the machine placed it.
+    pub(crate) async fn place_delivery(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+        delivery: &Delivery,
+    ) -> Result<Attempt, Error> {
+        let placed = self.call(ctx, delivery.message(session)).await?;
+        Ok(Attempt::from_result(placed))
+    }
+
+    pub(crate) async fn change_pull_request_link(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        m: PullRequestLinkMessage,
+    ) -> Result<PullRequestLinkResult, Error> {
+        let answer = |applied| Ok(PullRequestLinkResult { applied });
+        let monitor = self.monitor_that_runs(&m.session_id)?;
+        if m.kind == "forget" {
+            return answer(monitor.forget_pull_request(&m.pr_id).await);
+        }
+        let link = PullRequest {
+            repository: m.repository.unwrap_or_default(),
+            number: m.number.unwrap_or_default(),
+            url: m.url.unwrap_or_default(),
+            ..PullRequest::default()
+        };
+        if monitor.report_pull_request(&m.pr_id, link.clone()).await {
+            return answer(true);
+        }
+        let current = self.session_monitor(&m.session_id);
+        if current.is_some_and(|current| Arc::ptr_eq(&current, &monitor)) {
+            return answer(false);
+        }
+        let save = SessionPullRequestSaveMessage {
+            cmd: "session_pull_request_save".into(),
+            session_id: m.session_id,
+            pr_id: m.pr_id,
+            repository: link.repository,
+            number: link.number,
+            url: link.url,
+        };
+        let Nothing {} = self.call(ctx, save).await?;
+        answer(true)
+    }
+
+    /// `from` is the machine that asks, when another one does.
+    pub(crate) async fn save_session_pull_request(
+        self: &Arc<Self>,
+        from: Option<&Origin>,
+        m: SessionPullRequestSaveMessage,
+    ) -> Result<(), Error> {
+        let session = &m.session_id;
+        if let Some(from) = from
+            && self.session_host(session).await != from.host
+        {
+            return Err(format!("session {session} does not run on {}", from.name).into());
+        }
+        let fact = pull_request_fact(session, &m.pr_id);
+        let record = SessionPullRequestRecord {
+            session_id: session.clone(),
+            pr_id: m.pr_id.clone(),
+            repository: m.repository,
+            number: m.number,
+            url: m.url,
+            ..SessionPullRequestRecord::default()
+        };
+        let now = self.clock.wall();
+        let recorded = self
+            .store
+            .record_session_pull_request(record, now, vec![fact])
+            .await
+            .map_err(|err| format!("pull request {}: {err}", m.pr_id))?;
+        if recorded {
+            self.announce_committed().await;
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn rename_link(&self, m: LinkRenameMessage) -> Result<(), Error> {
+        let (agent, kind, _) = self.store.session_lifetime(&m.session_id).await;
+        let kind = Kind::read(&kind).unwrap_or(Kind::Terminal);
+        let adapter = self.adapter_of(&agent, kind);
+        if let Some(renamer) = adapter.renamer() {
+            renamer.rename(&m.session_id, &m.label).await;
+        }
+        Ok(())
+    }
+}
+
+/// What an agent and its user said, read where the transcript is.
+impl Daemon {
+    pub(crate) async fn read_transcript_activity(
+        &self,
+        ctx: &CancelCtx,
+        m: TranscriptActivityMessage,
+    ) -> Result<TranscriptActivityResult, Error> {
+        let conversation = match self.monitor_transcript_session(&m.session_id).await {
+            Some(session) => self.ledger_conversation(&session).await,
+            None => ConversationRef {
+                session: m.session_id,
+                ..ConversationRef::default()
+            },
+        };
+        let conversations = self.conversations_of(&conversation).await;
+        let cursor = m.cursor.unwrap_or_default();
+        conversations
+            .activity(ctx, &conversation, &m.kind, &cursor)
+            .await
+    }
+
+    pub(crate) async fn read_monitor_assistant_window(
+        &self,
+        ctx: &CancelCtx,
+        m: MonitorAssistantWindowMessage,
+    ) -> Result<MonitorAssistantWindowResult, Error> {
+        let session = self.store.session(&m.session_id).await.ok_or(NOT_FOUND)?;
+        let (window, available) = self.assistant_window(ctx, &session).await;
+        Ok(MonitorAssistantWindowResult {
+            available,
+            window: golang::json(&window)?,
+        })
+    }
+
+    pub(crate) async fn read_monitor_state_trace(
+        &self,
+        m: MonitorStateTraceMessage,
+    ) -> Result<MonitorStateTraceResult, Error> {
+        let observed = match self.session_monitor(&m.session_id) {
+            Some(monitor) => monitor.trace_snapshot().await,
+            None => Vec::new(),
+        };
+        let observed: Vec<Traced> = observed.into_iter().map(Traced::from).collect();
+        Ok(MonitorStateTraceResult {
+            observations: golang::json(&observed)?,
+        })
+    }
+
+    pub(crate) async fn read_monitor_transcript_page(
+        &self,
+        ctx: &CancelCtx,
+        m: MonitorTranscriptPageMessage,
+    ) -> Result<MonitorTranscriptPageResult, Error> {
+        let session = self.monitor_transcript_session(&m.session_id).await;
+        let session = session.ok_or(NOT_FOUND)?;
+        let options = PageOptions {
+            forward: m.forward.unwrap_or_default(),
+            cursor: m.cursor.as_deref().unwrap_or_default(),
+            query: m.query.as_deref().unwrap_or_default(),
+            limit: PAGE_SIZE,
+        };
+        let page = match self.transcript_page(ctx, &session, options).await {
+            Ok(page) => page,
+            Err(err) => {
+                let kind = err.downcast_ref::<transcript::Error>();
+                let kind = kind.map_or("transcript_unavailable", transcript::Error::kind);
+                return Ok(MonitorTranscriptPageResult {
+                    error_kind: Some(kind.into()),
+                    page: None,
+                });
+            }
+        };
+        Ok(MonitorTranscriptPageResult {
+            error_kind: None,
+            page: Some(golang::json(&page)?),
+        })
+    }
+
+    pub(crate) async fn read_monitor_last_assistant(
+        &self,
+        ctx: &CancelCtx,
+        m: MonitorLastAssistantMessage,
+    ) -> Result<MonitorLastAssistantResult, Error> {
+        let session = self.monitor_transcript_session(&m.session_id).await;
+        let conversation = self.ledger_conversation(&session.ok_or(NOT_FOUND)?).await;
+        let conversations = self.conversations_of(&conversation).await;
+        let chat = self.kind_of(&conversation.session).await == Kind::Chat;
+        let limit = if chat {
+            i64::MAX as usize
+        } else {
+            LAST_MESSAGE_MAX_CHARS
+        };
+        let reply = conversations.last_reply(ctx, &conversation, limit).await?;
+        if !chat {
+            return Ok(MonitorLastAssistantResult {
+                first_line: None,
+                text: reply,
+            });
+        }
+        Ok(MonitorLastAssistantResult {
+            first_line: Some(attn_documents::bot::first_line(&reply)),
+            text: last_runes(&reply, LAST_MESSAGE_MAX_CHARS).into(),
+        })
+    }
+
+    pub(crate) async fn transcript_page(
+        &self,
+        ctx: &CancelCtx,
+        session: &SessionLedgerEntry,
+        options: PageOptions<'_>,
+    ) -> Result<EventPage, Error> {
+        let conversation = self.ledger_conversation(session).await;
+        let conversations = self.conversations_of(&conversation).await;
+        conversations.page(ctx, &conversation, options).await
+    }
+
+    pub(crate) async fn ledger_conversation(
+        &self,
+        session: &SessionLedgerEntry,
+    ) -> ConversationRef {
+        let id = &session.id;
+        let profile = match &*session.profile_id {
+            "" => self.session_profile_owner(id).await,
+            profile => profile.into(),
+        };
+        let mut conversation = self.store.session_conversation(id).await.native_id;
+        if conversation.is_empty() {
+            let records = self.store.session_runtime_records(id).await;
+            if !records.home_id.is_empty() {
+                conversation = records.conversation_native_id;
+            }
+        }
+        ConversationRef {
+            harness: session.agent.clone(),
+            session: id.clone(),
+            profile,
+            id: conversation,
+            ..ConversationRef::default()
+        }
+    }
+
+    /// A session that the home copied here is known by its records alone.
+    pub(crate) async fn monitor_transcript_session(&self, id: &str) -> Option<SessionLedgerEntry> {
+        if let Some(session) = self.store.session_ledger_entry(id).await {
+            return Some(session);
+        }
+        let records = self.store.session_runtime_records(id).await;
+        let copied = !records.home_id.is_empty() && !records.agent.is_empty();
+        copied.then(|| SessionLedgerEntry {
+            id: id.into(),
+            agent: records.agent,
+            ..SessionLedgerEntry::default()
+        })
+    }
+
+    pub(crate) async fn assistant_window(
+        &self,
+        ctx: &CancelCtx,
+        session: &Session,
+    ) -> (AssistantWindow, bool) {
+        let bound = self.store.session_conversation(&session.id).await;
+        let conversation = ConversationRef {
+            harness: session.agent.clone(),
+            session: session.id.clone(),
+            profile: session.profile_id.clone(),
+            id: bound.native_id,
+            ..ConversationRef::default()
+        };
+        let conversations = self.conversations_of(&conversation).await;
+        conversations.window(ctx, &conversation).await
+    }
+}

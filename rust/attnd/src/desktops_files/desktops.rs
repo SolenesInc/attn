@@ -305,7 +305,7 @@ impl Daemon {
     }
 
     /// The sessions that no terminal runs any more once the desktop is gone.
-    async fn sessions_ended_with(&self, desktop: &Desktop) -> Vec<String> {
+    async fn sessions_ended_with(self: &Arc<Self>, desktop: &Desktop) -> Vec<String> {
         let mut shown: Vec<&str> = Vec::new();
         let mut closing: HashMap<&str, Vec<String>> = HashMap::new();
         for pane in &desktop.panes {
@@ -320,8 +320,9 @@ impl Daemon {
         }
         let mut ended = Vec::new();
         for session in shown {
-            let _ends = self.terminals.lock_end(session.into()).await;
-            if !self.others_run(session, &closing[session]) {
+            let ends = self.lock_terminal_ends(session).await;
+            let closing: Vec<&str> = closing[session].iter().map(|id| &**id).collect();
+            if !ends.others_run(&closing).await {
                 ended.push(session.to_string());
             }
         }
@@ -652,7 +653,9 @@ impl Daemon {
             ..SessionClose::default()
         };
         let closing = self.begin_session_close_as_user(&session, closed, Some(client));
-        let teardown = closing.await.map_err(StoreError::new)?;
+        let teardown = closing
+            .await
+            .map_err(|err| StoreError::new(err.to_string()))?;
         self.finish_session_close(teardown).await;
         Ok(session)
     }

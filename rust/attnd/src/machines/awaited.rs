@@ -4,6 +4,7 @@ use std::sync::Arc;
 use attn_foundation::command::{Caller, HandlerError, Refusal, Then};
 use attn_foundation::config;
 use attn_git::Cause;
+use attn_harness::Error;
 use attn_links::bridge::{self, Build, Conn};
 use attn_links::outpostssh::{Client, control_path};
 use attn_machine::machinevitals::Vitals;
@@ -20,6 +21,7 @@ use serde::Serialize;
 pub use super::outposts::{REACHABLE, UNREACHABLE};
 pub use super::{HERE, answered_point, unanswered_reason};
 
+use super::bridge_session::BridgeSession;
 use super::outpost_update::held_binaries;
 use super::outposts;
 use crate::daemon::websocket::WsClient;
@@ -225,13 +227,7 @@ impl Daemon {
 
     /// The bridge from this home to an outpost.
     pub async fn outpost_conn(&self, host: &str) -> Result<Conn, PartError> {
-        let row = self.known_machine(host).await?;
-        let home = self.enrollment_status().is_home();
-        let dial = self.machines.outposts.dial(&row.id).map(|dial| dial.view());
-        match outposts::reach(home, dial.as_ref()) {
-            (Some(session), outposts::REACHABLE) => Ok(session.conn().clone()),
-            _ => Err(format!("{} is unreachable; this needs it now", row.name).into()),
-        }
+        Ok(self.outpost_session_for(host).await?.conn().clone())
     }
 
     /// The id of the machine that asked for a part over its bridge, or "" for this one. None is ever open yet.
@@ -260,9 +256,10 @@ impl Daemon {
         String::new()
     }
 
-    /// The outpost that a session is on, empty for this machine. No session of an outpost is known here yet.
-    pub fn session_host(&self, _session: &str) -> String {
-        String::new()
+    /// Whether a session is on an outpost, for the choice of how a message is served. No session of an outpost is known here
+    /// yet.
+    pub fn known_on_outpost(&self, _session: &str) -> bool {
+        false
     }
 
     /// Whether the session is another machine's that is out of touch now. None is copied here yet.
@@ -309,8 +306,99 @@ impl Daemon {
         self.home_conn().await?;
         Err("the home did not answer".into())
     }
+}
 
-    /// The state of this outpost's connection to its home, the home's name, and the last error.
+/// An outpost that no bridge reaches now.
+#[derive(Debug)]
+pub struct OutpostUnreachable(String);
+
+impl std::fmt::Display for OutpostUnreachable {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(to, "{} is unreachable; this needs it now", self.0)
+    }
+}
+
+impl std::error::Error for OutpostUnreachable {}
+
+/// Which machine a call came from.
+pub struct Origin {
+    pub host: String,
+    pub name: String,
+}
+
+/// What other machines run and answer.
+impl Daemon {
+    /// The machine whose call this context is of, or None for a call of this daemon's own.
+    pub fn calling_machine(&self, _: &CancelCtx) -> Option<Origin> {
+        None
+    }
+
+    pub async fn session_unreachable(&self, session: &str) -> bool {
+        self.unreachable_session_host(session).await.is_some()
+    }
+
+    pub async fn outpost_session_for(&self, host: &str) -> Result<Arc<BridgeSession>, PartError> {
+        let row = self.known_machine(host).await?;
+        let home = self.enrollment_status().is_home();
+        let dial = self.machines.outposts.dial(&row.id).map(|dial| dial.view());
+        match outposts::reach(home, dial.as_ref()) {
+            (Some(session), outposts::REACHABLE) => Ok(session),
+            _ => Err(OutpostUnreachable(row.name).into()),
+        }
+    }
+
+    pub fn outpost_unreachable(&self, err: &Error) -> bool {
+        err.is::<OutpostUnreachable>()
+    }
+
+    /// Whether the machine at the other end was reached, and refused.
+    pub fn bridge_answered(&self, err: &Error) -> bool {
+        err.downcast_ref().is_some_and(refused_by_machine)
+    }
+
+    pub async fn copied_session(&self, session: &str) -> bool {
+        let host = self.store.session_host(session).await;
+        host.is_some_and(|(_, copied)| copied)
+            || !self
+                .store
+                .session_runtime_records(session)
+                .await
+                .home_id
+                .is_empty()
+    }
+}
+
+impl Daemon {
+    /// The machine that asked over a bridge. None for a call from this machine, as every call is until a bridge opens.
+    pub fn origin_of(&self, _: &CancelCtx) -> Option<Origin> {
+        None
+    }
+
+    /// The terminals of the session that run on its machine, or may run there, without those just removed.
+    pub async fn running_session_terminals(
+        self: &Arc<Self>,
+        session: &str,
+        removed: &[String],
+    ) -> Vec<String> {
+        let live = self.local_live_terminals();
+        let mut running = self.terminals.of(session);
+        running.retain(|terminal| live.contains(terminal) && !removed.contains(terminal));
+        running
+    }
+}
+
+impl Daemon {
+    /// Refuses when the machine that runs the session is not connected.
+    pub async fn require_session_host(&self, id: &str) -> Result<(), Error> {
+        match &*self.session_host(id).await {
+            "" => Ok(()),
+            host => self.outpost_conn(host).await.map(drop),
+        }
+    }
+}
+
+impl Daemon {
+    /// The state of this outpost's connection to its home, the home's name, and the last error. None connects yet.
     pub fn outpost_settings(&self) -> (String, String, String) {
         let status = self.enrollment_status();
         let home = match status.is_outpost() {

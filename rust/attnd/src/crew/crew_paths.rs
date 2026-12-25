@@ -247,7 +247,6 @@ pub fn validate_crew_awareness_dirs(
 
 impl Daemon {
     /// The folder where the session's plugin starts, which for a member may not be in another instance's crew.
-    #[expect(dead_code, reason = "no launch by a plugin is converted")]
     pub async fn validate_crew_bound_launch_dir(
         &self,
         session: &str,

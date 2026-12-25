@@ -27,10 +27,6 @@ const SCHEDULE_PREVIEW_RUNS: usize = 5;
 
 /// When a schedule runs next, and Go's time.RFC3339 of it in the schedule's time zone.
 pub struct NextRun {
-    #[expect(
-        dead_code,
-        reason = "the monitor that tells how soon it is is not converted"
-    )]
     pub at: SystemTime,
     pub text: String,
 }

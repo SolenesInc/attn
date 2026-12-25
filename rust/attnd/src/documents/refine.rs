@@ -8,7 +8,6 @@ use attn_documents::livedoc::{
 use attn_foundation::modeltiers;
 use attn_harness::RawJson;
 use attn_harness::harness::{Bound, OneShotRequest};
-use attn_harness::headless::Task;
 use attn_protocol::{
     DocumentRefineMessage, DocumentRefineResultMessage, LiveDocRefineMessage,
     LiveDocRefusedMessage, LiveDocSuggestionMessage,
@@ -66,7 +65,7 @@ struct Refined {
 fn no_room() -> String {
     format!(
         "{} model calls are already running, attn's limit; retry when one answers",
-        monitor::awaited::MODEL_CALLS_RUNNING_TRIPWIRE
+        monitor::MODEL_CALLS_RUNNING_TRIPWIRE
     )
 }
 
@@ -198,14 +197,12 @@ impl Daemon {
             kind: AuthorKind::Refine,
             ..Author::default()
         };
-        let harness = self
-            .model_call_harness(profile, "", Task::EditorRefine)
-            .await;
+        let harness = self.model_call_harness(profile, "").await;
         let (name, call) = match harness {
             Ok(harness) => harness,
             Err(err) => {
                 return Refined {
-                    alternatives: Err(err),
+                    alternatives: Err(err.to_string()),
                     author,
                 };
             }
@@ -240,8 +237,8 @@ impl Daemon {
         let (ctx, _ends) = self
             .clock
             .with_timeout(ctx, REFINE_LIMIT_TIMER, REFINE_LIMIT);
-        let (result, made_at) = call.run(&ctx, request).await;
-        author.model_call = made_at;
+        let (result, made) = call.run_counted(&ctx, request).await;
+        author.model_call = made.at;
         let ended = ctx.err();
         let alternatives = match result {
             _ if ended == Some(CtxError::DeadlineExceeded) => Err(format!(

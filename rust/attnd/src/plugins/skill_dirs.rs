@@ -77,10 +77,9 @@ impl Daemon {
     ) -> impl FnOnce(&str) -> SkillsDirs + Send + use<> {
         let env = variables(&self.plugin_command_env(&[]).await);
         let known = self.harnesses();
-        let of = |id: String| known.iter().find(|harness| harness.id == id);
         let named: Vec<SkillDirs> = harnesses
             .into_iter()
-            .filter_map(|id| of(id)?.skill_dirs.clone())
+            .filter_map(|id| known.harness_of(&id).skill_dirs)
             .collect();
         move |home_dir: &str| {
             let lookup = |name: &str| env.get(name).cloned().unwrap_or_default();

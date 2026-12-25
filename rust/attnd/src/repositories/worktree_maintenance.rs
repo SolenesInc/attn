@@ -60,8 +60,17 @@ impl Drop for MaintenanceHold {
 #[must_use = "dropping it lets automatic cleanup remove worktrees again"]
 pub struct ForegroundProtection {
     ctx: CancelCtx,
-    _gate: OwnedRwLockReadGuard<()>,
-    _hold: MaintenanceHold,
+    held: Arc<(OwnedRwLockReadGuard<()>, MaintenanceHold)>,
+}
+
+impl ForegroundProtection {
+    /// The same protection for a part of the work that has its own end.
+    pub fn during(&self, ctx: &CancelCtx) -> ForegroundProtection {
+        ForegroundProtection {
+            ctx: ctx.clone(),
+            held: self.held.clone(),
+        }
+    }
 }
 
 /// The one automatic removal that runs, while nothing holds a `ForegroundProtection`.
@@ -125,8 +134,7 @@ impl WorktreeMaintenance {
         let hold = self.begin_hold().await;
         ForegroundProtection {
             ctx: ctx.clone(),
-            _gate: self.gate.clone().read_owned().await,
-            _hold: hold,
+            held: Arc::new((self.gate.clone().read_owned().await, hold)),
         }
     }
 

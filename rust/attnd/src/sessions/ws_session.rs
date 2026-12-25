@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use attn_protocol::QueryMessage;
+use attn_protocol::{CallerSessionMessage, QueryMessage};
 use attn_rt::receive::{Recovery, SocketCaller, everyone};
 use serde_json::{Value, json};
 
@@ -12,9 +12,21 @@ pub fn register(f: &mut Features) {
         everyone::<_, QueryMessage>("the handler shows the caller's own profile"),
         Recovery::Served,
     );
+    f.commands.socket(
+        Daemon::caller_session,
+        everyone::<_, CallerSessionMessage>("returns the caller's own session identity"),
+        Recovery::Served,
+    );
 }
 
 impl Daemon {
+    async fn caller_session(self: Arc<Self>, from: SocketCaller, _: CallerSessionMessage) -> Value {
+        match from.session.as_str() {
+            "" => json!({"ok": true}),
+            session => json!({"ok": true, "caller_session_id": session}),
+        }
+    }
+
     pub async fn query(self: Arc<Self>, from: SocketCaller, m: QueryMessage) -> Value {
         let filter = m.filter.unwrap_or_default();
         let mut profiles = match self.live_protocol_profiles().await {

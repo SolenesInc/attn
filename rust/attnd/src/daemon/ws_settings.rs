@@ -22,9 +22,9 @@ use super::settings_registry::{
 };
 use super::websocket::WsClient;
 use super::{Daemon, Features, Step};
-use crate::monitor::awaited::{
+use crate::monitor::activity_settings::ActivityIntervals;
+use crate::monitor::calls::{
     DEFAULT_AUTO_SETTLE_ARM_SECONDS, DEFAULT_AUTO_SETTLE_COUNTDOWN_SECONDS, auto_settle_seconds,
-    parse_activity_intervals,
 };
 use crate::pausepoints;
 
@@ -303,7 +303,6 @@ impl Daemon {
     }
 
     /// The value of a secret, from the machine that keeps it.
-    #[expect(dead_code, reason = "nothing that uses a secret is converted")]
     pub async fn secret(
         self: &Arc<Self>,
         ctx: &CancelCtx,
@@ -588,7 +587,6 @@ impl Daemon {
     }
 
     /// The most tokens that a session's conversation may hold, or 0 when nothing says.
-    #[expect(dead_code, reason = "no launch of an agent is converted")]
     pub async fn launch_context_window_cap(&self, session: &str, agent: &str) -> i64 {
         let session = session.trim();
         if self.kind_of(session).await != attn_harness::harness::Kind::Terminal {
@@ -618,7 +616,7 @@ impl Daemon {
 }
 
 fn activity_intervals(stored: &str) -> Option<String> {
-    let intervals = parse_activity_intervals(stored).ok()?;
+    let intervals = ActivityIntervals::read(stored).ok()?;
     serde_json::to_string(&intervals).ok()
 }
 

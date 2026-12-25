@@ -82,7 +82,7 @@ impl Daemon {
     }
 
     /// Asks a member that is in a session to file its letter and end it.
-    pub(super) async fn crew_close(
+    pub async fn crew_close(
         &self,
         asker: &CrewAsker,
         named: &str,
@@ -168,11 +168,9 @@ impl Daemon {
             return Ok(false);
         };
         if session.kind == attn_foundation::protocol::SESSION_KIND_CHAT {
-            return Ok(self.chat_session_live(id).await);
+            return Ok(self.session_live(id).await);
         }
-        let Some(terminal) = self.primary_terminal(id) else {
-            return Ok(false);
-        };
+        let terminal = self.primary_terminal(id).await;
         let ctx = attn_rt::CancelCtx::background();
         match self.backend.session_info(&ctx, &terminal).await {
             Ok(info) => Ok(info.running),

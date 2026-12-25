@@ -257,7 +257,7 @@ impl Daemon {
             ..AgentInboxBatchResult::default()
         };
         if marked_read && self.in_notification_run(recipient).await {
-            if self.quiet_notifications().await {
+            if self.quiet_notifications() {
                 result.quiet_notifications = Some(true);
             } else if self.is_on(&PHONE_ACCESS_ENABLED) {
                 result.phone_stays_silent = Some(true);

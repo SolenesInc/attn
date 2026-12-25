@@ -1,0 +1,310 @@
+//! The part of a launch that starts the terminal on the session's machine.
+
+use std::sync::Arc;
+
+use attn_foundation::config;
+use attn_foundation::launchenv::merge_environment;
+use attn_git::checkout::{self, Ready};
+use attn_harness::Error;
+use attn_harness::harness::{Ending, Lifetime, environ};
+use attn_protocol::{
+    ChatStartMessage, CopyRow, Session, TerminalShellMessage, TerminalShellResult,
+    TerminalStartMessage,
+};
+use attn_rt::receive::PartError;
+use attn_rt::{CancelCtx, files, pausepoint};
+use attn_terminals::pty;
+use attn_terminals::ptybackend::SpawnOptions;
+
+use crate::daemon::{COMMANDS_INSTEAD, Daemon, Features, Nothing};
+use crate::pausepoints;
+use crate::repositories::git_executor::{GitTask, GitTaskKind};
+use crate::sessions::{AgentLaunch, decode_agent_launch};
+
+pub fn register(f: &mut Features) {
+    f.commands.machine(false, Daemon::terminal_start);
+    f.commands.machine(false, Daemon::chat_start);
+    f.commands.machine(true, Daemon::login_shell);
+}
+
+/// What the home sends to the machine that starts a session's terminal, or its chat.
+#[derive(Clone, Debug, Default)]
+pub struct MachineLaunch {
+    pub launch: String,
+    pub agent: Option<String>,
+    pub host_name: Option<String>,
+    pub copy: Option<Vec<CopyRow>>,
+}
+
+fn apply_branch_info(session: &mut Session, info: attn_git::git::BranchInfo) {
+    let named = |name: String, field: &mut Option<String>| {
+        if !name.is_empty() {
+            *field = Some(name);
+        }
+    };
+    named(info.branch, &mut session.branch);
+    named(info.main_repo, &mut session.main_repo);
+    named(info.repository, &mut session.repository);
+    named(info.origin, &mut session.repository_origin);
+    if info.is_worktree {
+        session.is_worktree = Some(true);
+    }
+}
+
+impl Daemon {
+    pub fn decode_launch(&self, launch: &str) -> Result<SpawnOptions, Error> {
+        let decoded: SpawnOptions =
+            serde_json::from_str(launch).map_err(|err| format!("decode terminal launch: {err}"))?;
+        Ok(SpawnOptions {
+            theme: self.terminals.theme(),
+            ..decoded
+        })
+    }
+
+    async fn terminal_start(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: TerminalStartMessage,
+    ) -> Result<Nothing, PartError> {
+        let start = MachineLaunch {
+            launch: m.launch,
+            agent: m.agent,
+            host_name: m.host_name,
+            copy: m.copy,
+        };
+        self.start_on_machine(&ctx, m.session, &m.terminal_id, start)
+            .await?;
+        Ok(Nothing {})
+    }
+
+    async fn chat_start(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: ChatStartMessage,
+    ) -> Result<Nothing, PartError> {
+        let start = MachineLaunch {
+            launch: m.launch,
+            agent: m.agent,
+            host_name: m.host_name,
+            copy: m.copy,
+        };
+        self.start_on_machine(&ctx, m.session, "", start).await?;
+        Ok(Nothing {})
+    }
+
+    async fn login_shell(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        _: TerminalShellMessage,
+    ) -> Result<TerminalShellResult, PartError> {
+        let login_env = self.login_env.latest(&ctx).await;
+        if let Some(err) = ctx.err() {
+            return Err(format!("stopped waiting for the login environment: {err}").into());
+        }
+        let env = merge_environment(&environ(), &login_env);
+        Ok(files::run(move |fs| {
+            let shell = pty::user_login_shell(fs);
+            TerminalShellResult {
+                integration_expected: pty::shell_integration_expected(fs, &shell, &env),
+                shell,
+                home: config::user_home_dir().unwrap_or_default(),
+            }
+        })
+        .await)
+    }
+
+    /// Starts the session's terminal, or its chat when the terminal is empty. A launch that fails before it reached the
+    /// harness is ended here.
+    pub async fn start_on_machine(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: Session,
+        terminal: &str,
+        start: MachineLaunch,
+    ) -> Result<(), Error> {
+        pausepoint::at(pausepoints::TERMINAL_STARTING).await;
+        let options = self.decode_launch(&start.launch)?;
+        let agent = decode_agent_launch(start.agent.as_deref())?;
+        let id = session.id.clone();
+        let cwd = options.cwd.clone();
+        let mut started = false;
+        let launched = async {
+            let checkouts = &self.repositories.checkouts;
+            let key = self.shared_checkout_key(ctx, &cwd).await;
+            let _lease = checkouts.acquire_shared(ctx, key).await?;
+            if !terminal.is_empty() || !cwd.is_empty() {
+                self.require_finished_checkout(&cwd).await?;
+            }
+            let ready = async |dir: Ready| {
+                started = true;
+                let starting = self
+                    .start_ready_on_machine(ctx, session, terminal, start, options, agent, &dir);
+                Box::pin(starting).await
+            };
+            match terminal.is_empty() {
+                true => ready(Ready::chat(&cwd)).await,
+                false => checkout::with_ready(&cwd, ready).await,
+            }
+        }
+        .await;
+        if !started {
+            self.abort_launch(&id).await;
+        }
+        launched
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "each is one part of the launch")]
+    async fn start_ready_on_machine(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        mut session: Session,
+        terminal: &str,
+        start: MachineLaunch,
+        mut options: SpawnOptions,
+        agent: Option<AgentLaunch>,
+        dir: &Ready,
+    ) -> Result<(), Error> {
+        options.cwd = dir.path().into();
+        options.login_shell_env = self.launch_env(ctx).await?;
+        if start.copy.is_some_and(|copy| !copy.is_empty()) {
+            return Err(
+                format!("a launch on an outpost is not converted: {COMMANDS_INSTEAD}").into(),
+            );
+        }
+        pausepoint::at(pausepoints::TERMINAL_COPY_APPLIED).await;
+        options.host_name = start.host_name.unwrap_or_default();
+        options.id = terminal.into();
+        if !terminal.is_empty() {
+            self.expect_terminal(terminal, &session.id).await;
+        }
+        let agent = agent.as_ref();
+        let launched = self
+            .start_expected(ctx, &mut session, terminal, options.clone(), agent, dir)
+            .await;
+        if let Some(agent) = agent
+            && agent.previous_lifetime == Some(Lifetime::InServer)
+            && agent.lifetime != Some(Lifetime::InServer)
+        {
+            let (d, name, profile) = (self.clone(), options.agent, agent.profile.clone());
+            self.life.go("linkReleasedAfterLaunch", async move {
+                d.harness_released(&name, &profile).await;
+            });
+        }
+        if launched.is_err() && !terminal.is_empty() {
+            self.terminals.unexpect(terminal);
+            self.kick_monitor_terminals();
+        }
+        launched
+    }
+
+    async fn start_expected(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &mut Session,
+        terminal: &str,
+        mut options: SpawnOptions,
+        agent: Option<&AgentLaunch>,
+        dir: &Ready,
+    ) -> Result<(), Error> {
+        let identity = GitTask::interactive(GitTaskKind::SessionIdentity);
+        let info = self
+            .read_branch_info(ctx, identity, &session.directory)
+            .await;
+        if let Ok(mut info) = info {
+            if !info.repository.is_empty() {
+                let git = &self.repositories.git;
+                info.origin = git.repository_origin(identity, &info.repository).await;
+            }
+            apply_branch_info(session, info);
+        }
+        self.seed_agent_monitor(session, &options, agent).await;
+        let id = &*session.id;
+        self.prepare_machine_agent(ctx, id, dir, &mut options, agent, false)
+            .await?;
+        pausepoint::at(pausepoints::AGENT_LAUNCH_ACTIVATING).await;
+        let monitor = self.session_monitor(id);
+        let activated = match &monitor {
+            Some(monitor) => monitor.activate_launch().await,
+            None => Ok(Default::default()),
+        };
+        let run = match activated {
+            Ok(launch) => launch.activated.id,
+            Err(err) => {
+                self.abort_launch(id).await;
+                if let Some(agent) = agent.filter(|_| terminal.is_empty())
+                    && (agent.fresh_cost || self.store.session(id).await.is_none())
+                {
+                    let ending = Ending {
+                        session: id.into(),
+                        profile: agent.profile.clone(),
+                        released: String::new(),
+                    };
+                    let adapter = self.harnesses().adapter_of(&options.agent, agent.kind);
+                    adapter.end(self.life.ctx(), ending).await;
+                }
+                return Err(err);
+            }
+        };
+        let running = match agent {
+            _ if terminal.is_empty() => Ok(()),
+            Some(agent) if agent.added_terminal => self.start_terminal_runtime(ctx, options).await,
+            _ => self.spawn_session_runtime(ctx, id, options).await,
+        };
+        if let Err(err) = running {
+            if let Some(monitor) = &monitor {
+                monitor.forget_initial_prompt();
+                if !run.is_empty() {
+                    monitor.end_run().await;
+                }
+            }
+            self.abort_launch(id).await;
+            return Err(err);
+        }
+        self.agent_started(id, agent).await;
+        if terminal.is_empty()
+            && let Some(monitor) = &monitor
+        {
+            monitor.finish_launch(&run).await;
+        }
+        Ok(())
+    }
+
+    pub async fn spawn_session_runtime(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+        options: SpawnOptions,
+    ) -> Result<(), Error> {
+        self.start_terminal_runtime(ctx, options).await?;
+        if let Some(monitor) = self.session_monitor(session) {
+            monitor.reset_input().await;
+        }
+        Ok(())
+    }
+
+    pub async fn start_terminal_runtime(
+        &self,
+        ctx: &CancelCtx,
+        options: SpawnOptions,
+    ) -> Result<(), Error> {
+        let mut options = with_lifecycle_id(options);
+        options.daemon_env = self.run_env(&options.lifecycle_id).await;
+        self.spawn_terminal(ctx, options).await
+    }
+
+    /// Lets reports of the terminal find its session before the store has it.
+    pub async fn expect_terminal(self: &Arc<Self>, terminal: &str, session: &str) {
+        if self.terminals.showing(terminal).is_none() {
+            let copied = self.copied_session(session).await;
+            self.terminals.expect(terminal, session, copied);
+            self.kick_monitor_terminals();
+        }
+    }
+}
+
+pub fn with_lifecycle_id(mut options: SpawnOptions) -> SpawnOptions {
+    if options.lifecycle_id.is_empty() {
+        options.lifecycle_id = uuid::Uuid::new_v4().to_string();
+    }
+    options
+}

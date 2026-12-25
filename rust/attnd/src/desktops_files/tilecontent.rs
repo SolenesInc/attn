@@ -600,7 +600,7 @@ impl Daemon {
             return answered(Ok(None));
         }
         let now = self.clock.wall();
-        if let Some(monitor) = self.monitors.of(&session) {
+        if let Some(monitor) = self.session_monitor(&session) {
             let away = self.away_from_home(&session);
             if !monitor.report_sent_files(paths, now, away).await {
                 return answered(Err("sent file monitor view was not applied".into()));
@@ -635,6 +635,18 @@ impl Daemon {
                 Err(err) => self.logf(&format!("open_sent_files: {path}: {err}")),
             }
         }
+        let sent = self.sent_file_activity(session, &host, path, at, profile);
+        self.store.record_file_activity(sent.await).await;
+    }
+
+    pub async fn sent_file_activity(
+        &self,
+        session: &str,
+        host: &str,
+        path: &str,
+        at: SystemTime,
+        profile: &str,
+    ) -> FileActivity {
         let current = self.current_agent_in_profile(session, profile).await;
         let mut location = current.unwrap_or_else(|_| AgentLocation {
             session: session.into(),
@@ -645,10 +657,9 @@ impl Daemon {
             let owner = self.store.session_profile_id(&location.session).await;
             location.profile = owner.unwrap_or_default();
         }
-        let sent = FileActivity {
+        FileActivity {
             at,
-            ..self.opened_file(&location, &host, path)
-        };
-        self.store.record_file_activity(sent).await;
+            ..self.opened_file(&location, host, path)
+        }
     }
 }

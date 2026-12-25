@@ -19,7 +19,6 @@ fn shown_name(entry: &SessionLedgerEntry) -> &str {
 
 impl Daemon {
     /// Tells the user that attn closed an agent by itself, with a way to bring it back.
-    #[expect(dead_code, reason = "attn closes no agent by itself yet")]
     pub async fn notify_supervisor_close(&self, session: &str, reason: &str) {
         let Some(entry) = self.store.session_ledger_entry(session).await else {
             return;

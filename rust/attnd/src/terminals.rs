@@ -1,21 +1,31 @@
-mod awaited;
+pub mod awaited;
 mod bindings;
 mod identity;
+mod live_terminals;
 mod pty_size_owner;
 mod registry;
+mod terminal_end;
+mod terminal_machine;
+mod terminal_start;
+mod terminal_titles;
 mod unconverted;
 mod ws_pty;
 
 pub use awaited::typed_shell_input;
 pub use bindings::TERMINAL_BINDINGS_UPDATED;
 pub use pty_size_owner::{ClientId, PtySize};
-pub use registry::Terminals;
+pub use registry::{Exiting, Terminals};
+pub use terminal_end::{TerminalEnds, gone, no_such_terminal, signal_name};
 pub use ws_pty::MAX_PTY_DIM_VALUE;
+
+pub use terminal_start::{MachineLaunch, with_lifecycle_id};
 
 use crate::daemon::Features;
 
 pub fn register(f: &mut Features) {
     bindings::register(f);
+    terminal_machine::register(f);
+    terminal_start::register(f);
     ws_pty::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

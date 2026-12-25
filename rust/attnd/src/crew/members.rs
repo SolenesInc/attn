@@ -600,7 +600,6 @@ impl Daemon {
     }
 
     /// The members that are in an open session, by the session.
-    #[expect(dead_code, reason = "the agents of a session are not converted")]
     pub async fn crew_members_by_session(&self) -> HashMap<SessionID, Member> {
         let mut by_session = HashMap::new();
         for member in self.crew_members_or_log("for broadcast").await.members {
@@ -639,7 +638,7 @@ impl Daemon {
     }
 
     /// The member whose record names the session, whether or not the session is still open.
-    pub(super) async fn crew_member_for_session(&self, session: &str) -> Option<Member> {
+    pub async fn crew_member_for_session(&self, session: &str) -> Option<Member> {
         if session.is_empty() {
             return None;
         }

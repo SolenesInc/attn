@@ -255,7 +255,6 @@ impl Registry {
         }
     }
 
-    #[expect(dead_code, reason = "no harness of a plugin is reached yet")]
     pub fn driver(&self, agent: &str) -> Option<PluginDriver> {
         self.connected
             .read()
@@ -265,7 +264,6 @@ impl Registry {
     }
 
     /// In the order of their agents.
-    #[expect(dead_code, reason = "no harness of a plugin is listed yet")]
     pub fn drivers(&self) -> Vec<PluginDriver> {
         self.connected.read().drivers.values().cloned().collect()
     }
