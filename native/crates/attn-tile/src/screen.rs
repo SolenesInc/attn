@@ -1123,9 +1123,12 @@ impl Screen {
         with(self.countdowns.borrow().get(key).map(|c| &c.countdown))
     }
 
-    /// The key of the element drawn for the part `key`, which a `ui.list` keys by its own name
-    /// when the part is a whole row of it.
+    /// The key of the element drawn for the part `key` by the last render, which draws its root
+    /// under a key of its own, as a `ui.list` does a part that is a whole row of it.
     pub(crate) fn drawn_key(&self, key: String) -> String {
+        if let Some(root) = self.doors.borrow().root_drawn_as(&key) {
+            return root;
+        }
         (self.lists.borrow().iter())
             .flat_map(|list| list.drawn_as.values())
             .find(|(part, _)| *part == key)

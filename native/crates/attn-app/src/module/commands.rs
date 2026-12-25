@@ -457,11 +457,12 @@ fn drawing_name(tile: &TileKey) -> String {
 
 /// Where one of attn's own menus opens for a command run from `tile`: under the part that its
 /// `anchor` names, else over the middle of the screen.
-fn menu_anchor(tile: &TileKey, args: &Args) -> Spot {
+fn menu_anchor(state: &State, tile: &TileKey, args: &Args) -> Spot {
     match args.text("anchor").filter(|key| !key.is_empty()) {
         Some(key) => {
             let part = attn_tile::part_key(&drawing_name(tile), &key);
-            Spot::Beside(part, Placement::BottomStart)
+            let drawn = state.scripts.part_drawn_as(tile, part);
+            Spot::Beside(drawn, Placement::BottomStart)
         }
         None => Spot::Over(screen_part(tile)),
     }
@@ -665,7 +666,7 @@ fn on_pull_request(
                 return outcome.refused(why);
             }
             let choose = command == "pr.chooseHarness";
-            let spot = menu_anchor(press.tile, args);
+            let spot = menu_anchor(state, press.tile, args);
             crate::home::pull_requests::start_session(state, &id, spot, choose, tx);
             outcome.ok();
         }
@@ -1071,7 +1072,7 @@ fn on_agent(
                 if (target.read)(state, &target.id).is_none() {
                     return Err(format!("open {name}'s chat before changing its model"));
                 }
-                let anchor = match menu_anchor(press.tile, args) {
+                let anchor = match menu_anchor(state, press.tile, args) {
                     Spot::Beside(part, _) => Some(part),
                     Spot::Over(_) => {
                         crate::chat::chip_mounted(state, &id).then(|| target.chip_key())

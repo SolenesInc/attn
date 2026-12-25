@@ -12,7 +12,7 @@ use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
 use crate::asks::{self, AsksOf};
 use crate::cards::{CardShown, PartAt, Parts, PartsOf};
-use crate::doors::{self, Done, Doors, Failure, SharedDoors};
+use crate::doors::{self, Done, Doors, Failure, Popover, SharedDoors};
 use crate::fences::{self, Account};
 use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
 use crate::kinds;
@@ -470,12 +470,12 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .is_some_and(|tile| tile.running() && tile.screen.draws_part(at))
     }
 
-    /// The key of the element that the screen at `key` drew the part `at` as.
-    pub fn part_drawn_as(&self, key: &K, at: &PartAt) -> String {
-        (self.tiles.borrow().get(key)).map_or_else(
-            || at.key.clone(),
-            |tile| tile.screen.drawn_key(at.key.clone()),
-        )
+    /// The key of the element that the screen at `key` drew its part keyed `part` as.
+    pub fn part_drawn_as(&self, key: &K, part: String) -> String {
+        match self.tiles.borrow().get(key) {
+            Some(tile) => tile.screen.drawn_key(part),
+            None => part,
+        }
     }
 
     /// The asks that running screens named in their last builds.
@@ -520,10 +520,19 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
 
     /// The popovers the screen at `key` opened in its last render, for the window's layers.
     pub fn popovers(&self, key: &K) -> Vec<El> {
-        (self.tiles.borrow().get(key))
-            .filter(|tile| tile.running())
-            .map(|tile| tile.doors.borrow().popovers.clone())
-            .unwrap_or_default()
+        let tiles = self.tiles.borrow();
+        let Some(tile) = tiles.get(key).filter(|tile| tile.running()) else {
+            return Vec::new();
+        };
+        let opened = std::mem::take(&mut tile.doors.borrow_mut().popovers);
+        let placed: Vec<El> = (opened.into_iter())
+            .flat_map(|popover| match popover {
+                Popover::Opened { anchor, beside } => beside(tile.screen.drawn_key(anchor)),
+                Popover::Placed(layer) => vec![layer],
+            })
+            .collect();
+        tile.doors.borrow_mut().popovers = placed.iter().cloned().map(Popover::Placed).collect();
+        placed
     }
 
     /// The screens that opened a menu, or a popover that holds the keyboard, in their last render,
@@ -1273,10 +1282,13 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     /// lies in, a path of element keys joined by slashes.
     pub fn drop_at(&self, key: &K, path: &str) -> Option<String> {
         let tiles = self.tiles.borrow();
-        let doors = tiles.get(key)?.doors.borrow();
+        let tile = tiles.get(key)?;
+        let doors = tile.doors.borrow();
         (path.split('/').rev()).find_map(|segment| {
             (doors.drops.iter())
-                .find(|(drop, _)| rune::path_segment(drop) == segment)
+                .find(|(drop, _)| {
+                    rune::path_segment(&tile.screen.drawn_key(drop.to_string())) == segment
+                })
                 .map(|(_, desktop)| desktop.clone())
         })
     }
@@ -1851,22 +1863,13 @@ pub(crate) fn rendered(name: &str) -> String {
 }
 
 pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: &Screen, tx: &mut Tx) -> bool {
-    let (asked, root, name, asked_reveal) = {
+    let (asked, name, asked_reveal) = {
         let mut d = doors.borrow_mut();
-        (
-            d.focus.take(),
-            d.root.clone(),
-            d.name.clone(),
-            d.reveal.take(),
-        )
+        (d.focus.take(), d.name.clone(), d.reveal.take())
     };
     let focused = if let Some((key, ring)) = asked.filter(|_| !doors.borrow().unseen) {
         let on_a_row = screen.cursor_into(&key);
-        let target = if root.as_deref() == Some(key.as_str()) {
-            rendered(&name)
-        } else {
-            key
-        };
+        let target = doors.borrow().root_drawn_as(&key).unwrap_or(key);
         tx.focus_when_shown(target, ring || on_a_row);
         true
     } else {

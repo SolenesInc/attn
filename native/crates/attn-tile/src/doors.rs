@@ -48,7 +48,7 @@ pub(crate) struct Doors {
     /// Keyed elements built this render that own their own keyboard handling (`ui.list`, `ui.field`,
     /// `ui.keys`).
     pub(crate) key_owners: BTreeSet<String>,
-    pub(crate) popovers: Vec<rune::El>,
+    pub(crate) popovers: Vec<Popover>,
     /// Each `ui.drop` and `ui.desktopChip` drawn since the screen started, by key, kept across renders as a list row
     /// a render reuses runs no node.
     pub(crate) drops: BTreeMap<String, String>,
@@ -75,6 +75,16 @@ pub(crate) struct Doors {
 }
 
 pub(crate) type SharedDoors = Rc<RefCell<Doors>>;
+
+/// What a screen opened over the window beside its part `anchor`, which only the finished render
+/// tells the drawn key of.
+pub(crate) enum Popover {
+    Opened {
+        anchor: String,
+        beside: Box<dyn FnOnce(String) -> Vec<rune::El>>,
+    },
+    Placed(rune::El),
+}
 
 /// An error the script raised, and whether the person closed the notice of it.
 #[derive(Clone, Hash)]
@@ -124,6 +134,23 @@ impl Doors {
             && (tx.focused()).is_some_and(|key| {
                 !self.key_owners.contains(key) && key != crate::host::rendered(&self.name)
             })
+    }
+
+    /// The key the screen's root is drawn under, when `key` is the root's own.
+    pub(crate) fn root_drawn_as(&self, key: &str) -> Option<String> {
+        (self.root.as_deref() == Some(key)).then(|| crate::host::rendered(&self.name))
+    }
+
+    /// Opens what `beside` hangs from the element keyed as it is given.
+    pub(crate) fn open_popover(
+        &mut self,
+        anchor: String,
+        beside: impl FnOnce(String) -> Vec<rune::El> + 'static,
+    ) {
+        self.popovers.push(Popover::Opened {
+            anchor,
+            beside: Box::new(beside),
+        });
     }
 
     /// The key of the element of the part the script keyed `key`.

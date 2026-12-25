@@ -464,7 +464,7 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
         header_pop::Host::Tile(_) => (pop.anchor(), Placement::BottomStart),
         header_pop::Host::Row(row) => (row.clone(), Placement::RightStart),
         header_pop::Host::Screen { place, at } => (
-            state.scripts.part_drawn_as(place, at),
+            state.scripts.part_drawn_as(place, at.key.clone()),
             crate::module::beside_a_row(place),
         ),
         header_pop::Host::Mark(_) => (pop.anchor(), Placement::BottomStart),

@@ -148,7 +148,7 @@ pub(crate) fn nodes<S: 'static>(
         well(doors.clone()),
         steady(),
         list::<S>(screen.clone(), doors.clone(), asks),
-        popover::<S>(screen.clone(), doors.clone()),
+        popover::<S>(doors.clone()),
         menu::<S>(screen.clone(), doors.clone()),
         snooze_menu::<S>(screen.clone(), doors.clone()),
         drop_on(doors.clone()),
@@ -357,7 +357,7 @@ fn align_of(align: Option<&str>) -> Result<Align, String> {
 /// fills the width it is given. `gap` is room between the two inside the popover's
 /// hover region, so the pointer crosses it without leaving either. With `onDismiss` it holds the
 /// keyboard while open, and Escape or a press outside it runs `onDismiss`. In place it draws nothing.
-fn popover<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
+fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
     attn_part("popover", &[], move |args| {
         let anchor = args
             .string("anchor")
@@ -368,14 +368,20 @@ fn popover<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
                 .string("key")
                 .map_or_else(|| format!("{anchor}.popover"), str::to_owned),
         );
-        let anchor = screen.drawn_key(doors.borrow().part(&anchor));
+        let anchor = doors.borrow().part(&anchor);
         let side = side_of(args.string("side"))?;
         let align = align_of(args.string("align"))?;
         let gap = args.number("gap").unwrap_or(0.0) as f32;
         let label = args.string("label").map(str::to_owned);
+        let returns_focus = args.flag("returnFocus");
         if args.flag("open") && args.get("title").is_some() {
-            let shown = titled::<S>(args, &key, anchor, placed(side, align), gap, &doors)?;
-            doors.borrow_mut().popovers.push(shown);
+            let shown = titled::<S>(args, &key, &doors)?;
+            let kit = attn_ui::kit(&doors.borrow().tokens(args.dark()));
+            let placement = placed(side, align);
+            doors.borrow_mut().open_popover(anchor, move |anchor| {
+                let shown = rune_kit::popover::anchored(kit, shown, &anchor, placement, gap);
+                vec![focus_returned(shown, returns_focus, anchor)]
+            });
         } else if args.get("title").is_none() && args.get("actions").is_some() {
             return Err("a popover with actions needs its title".into());
         } else if args.flag("open") {
@@ -413,13 +419,11 @@ fn popover<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
                 shown =
                     shown.modal_tx(true, move |s: &mut S, tx: &mut Tx| p.run(s, tx, Vec::new()));
             }
-            if args.flag("returnFocus") {
-                shown = shown.focus_return(anchor.clone());
-            }
-            let shown = args
-                .on_hover(shown, "onHover")
-                .anchored_fit(anchor, side, align, 0.0);
-            doors.borrow_mut().popovers.push(shown);
+            let shown = args.on_hover(shown, "onHover");
+            doors.borrow_mut().open_popover(anchor, move |anchor| {
+                let shown = shown.anchored_fit(anchor.clone(), side, align, 0.0);
+                vec![focus_returned(shown, returns_focus, anchor)]
+            });
         }
         Ok(el().absolute(0.0, 0.0))
     })
@@ -443,6 +447,14 @@ fn popover<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     })
 }
 
+fn focus_returned(shown: El, returns_focus: bool, anchor: String) -> El {
+    if returns_focus {
+        shown.focus_return(anchor)
+    } else {
+        shown
+    }
+}
+
 fn placed(side: Side, align: Align) -> Placement {
     match (side, align) {
         (Side::Top, Align::Start) => Placement::TopStart,
@@ -462,14 +474,7 @@ fn placed(side: Side, align: Align) -> Placement {
 
 /// The popover `key` with a `title`: attn's small form, its children one under another over a line
 /// of its `actions`, as wide as attn's own.
-fn titled<S: 'static>(
-    args: &mut NodeArgs,
-    key: &str,
-    anchor: String,
-    placement: Placement,
-    gap: f32,
-    doors: &SharedDoors,
-) -> Result<El, String> {
+fn titled<S: 'static>(args: &mut NodeArgs, key: &str, doors: &SharedDoors) -> Result<El, String> {
     if ["w", "onHover", "label"]
         .iter()
         .any(|prop| args.get(prop).is_some())
@@ -508,11 +513,7 @@ fn titled<S: 'static>(
         doors.borrow_mut().modal = true;
         shown = shown.modal_tx(true, move |s: &mut S, tx: &mut Tx| p.run(s, tx, Vec::new()));
     }
-    let shown = rune_kit::popover::anchored(attn_ui::kit(&t), shown, &anchor, placement, gap);
-    Ok(match args.flag("returnFocus") {
-        true => shown.focus_return(anchor),
-        false => shown,
-    })
+    Ok(shown)
 }
 
 fn look_of(look: Option<&str>) -> Result<Look, String> {
@@ -552,7 +553,6 @@ fn menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         };
         let part = |key: &str| doors.borrow().part(key);
         let mut built = attn_ui::system::Menu::of_row(part(&key), &t)
-            .anchor(screen.drawn_key(part(&anchor)))
             .placement(placement)
             .min_width(args.number("width").map_or(190.0, |w| w as f32))
             .open(true);
@@ -608,7 +608,8 @@ fn menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             built = built.note(note.to_owned());
         }
         let opened = opened_at(&doors, &key, &screen);
-        show_menu::<S>(built, &key, opened, first, &doors);
+        let anchor = part(&anchor);
+        show_menu::<S>(built, &key, anchor, opened, first, &doors);
         Ok(el().absolute(0.0, 0.0))
     })
     .props(|n| {
@@ -630,22 +631,25 @@ fn opened_at(doors: &SharedDoors, menu: &str, screen: &Screen) -> i64 {
 fn show_menu<S: 'static>(
     built: Menu,
     menu: &str,
+    anchor: String,
     opened: i64,
     first: Option<String>,
     doors: &SharedDoors,
 ) {
-    let mut layer = Vec::new();
-    built.build(&mut layer);
     let mut d = doors.borrow_mut();
-    if let Some(item) = first
-        && let Some(surface) = layer.pop()
-    {
-        layer.push(surface.on_mount(move |_: &mut S, tx: &mut Tx| {
-            tx.focus(item.clone(), true);
-        }));
-    }
+    d.open_popover(anchor, move |anchor| {
+        let mut layer = Vec::new();
+        built.anchor(anchor).build(&mut layer);
+        if let Some(item) = first
+            && let Some(surface) = layer.pop()
+        {
+            layer.push(surface.on_mount(move |_: &mut S, tx: &mut Tx| {
+                tx.focus(item.clone(), true);
+            }));
+        }
+        layer
+    });
     d.modal = true;
-    d.popovers.extend(layer);
     d.menus.insert(menu.to_owned(), opened);
 }
 
@@ -703,11 +707,10 @@ fn snooze_menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             opened_ms,
             cycle: screen.hour_cycle(),
         }
-        .build(does, &t)
-        .anchor(screen.drawn_key(anchor));
+        .build(does, &t);
         let first = snooze::first_item(&key, wait);
         let shown_as = format!("{own}.{}", if wait { "wait" } else { "snooze" });
-        show_menu::<S>(built, &shown_as, opened_ms, Some(first), &doors);
+        show_menu::<S>(built, &shown_as, anchor, opened_ms, Some(first), &doors);
         doors.borrow_mut().menus.insert(own, opened_ms);
         Ok(el().absolute(0.0, 0.0))
     })

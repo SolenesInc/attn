@@ -63,7 +63,7 @@ impl Anchor {
 
     fn key(&self, state: &State) -> String {
         match (&self.screen, self.peek) {
-            (Some((place, at)), _) => state.scripts.part_drawn_as(place, at),
+            (Some((place, at)), _) => state.scripts.part_drawn_as(place, at.key.clone()),
             (None, Peek::Waiting) => PILL.to_owned(),
             (None, Peek::Runs) => RUNS.to_owned(),
         }
