@@ -98,7 +98,7 @@ impl Store {
     /// The oldest first.
     pub async fn terminal_views(&self, link: &str) -> Result<Vec<TerminalView>> {
         let link = link.to_string();
-        let query = "SELECT terminal_id, link, profile_id FROM terminal_views WHERE link = ? ORDER BY created_at";
+        let query = "SELECT terminal_id, link, profile_id FROM terminal_views WHERE link = ? ORDER BY rtrim(created_at, 'Z')";
         let list = move |files: &Files| {
             let views = files.home().all(query, [&link], |row| {
                 Ok(TerminalView {

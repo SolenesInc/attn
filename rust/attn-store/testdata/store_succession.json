@@ -7523,6 +7523,74 @@
    }
   },
   {
+   "name": "views saved within one second",
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', 'profile-work/desktop_1', '2024-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktops (id, profile_id, name, kind, order_key, tree_json, active_pane_id, revision, created_at, updated_at) VALUES\n\t\t('profile-work/home', 'profile-work', '', 'home', '9', '', '', 1, '', ''), ('profile-work/desktop_1', 'profile-work', '', 'desktop', 'i', '{\"type\":\"split\",\"split_id\":\"s-1\",\"direction\":\"vertical\",\"ratio\":0.4,\"ratio_locked\":true,\"children\":[{\"type\":\"pane\",\"pane_id\":\"a\"},{\"type\":\"split\",\"split_id\":\"s-2\",\"direction\":\"vertical\",\"ratio\":0.5,\"children\":[\n\t\t{\"type\":\"split\",\"split_id\":\"s-3\",\"direction\":\"horizontal\",\"ratio\":0.5,\"children\":[{\"type\":\"pane\",\"pane_id\":\"b\"},{\"type\":\"tile\",\"tile_id\":\"w\",\"tile_kind\":\"markdown\",\"tile_params\":\"/srv/a <b>.md\"}]},{\"type\":\"tile\",\"tile_id\":\"web\",\"tile_kind\":\"browser\",\"tile_params\":\"https://example.com\"}]}]}', 'a', 3, '', ''),\n\t\t('profile-work/desktop_2', 'profile-work', 'Second', 'desktop', 'r', '{\"type\":\"pane\",\"pane_id\":\"c\"}', 'c', 1, '', ''), ('named', 'profile-work', 'Named', 'desktop', 'v', '', '', 1, '', ''), ('empty', 'profile-work', '', 'desktop', 'x', '', '', 1, '', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host, closed_at) VALUES\n\t\t('here', 'Here <1>', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', ''), ('one', 'One', '/srv', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', ''),\n\t\t('two', '', '/srv/two', 'codex', 'profile-work', '00000000-0000-0000-0000-000000000000', ''), ('three', 'Three', '/srv', 'claude', 'profile-work', 'box', ''),\n\t\t('loose', '', '/', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', ''), ('shell', '', '/srv', 'shell', 'profile-work', '00000000-0000-0000-0000-000000000000', ''),\n\t\t('gone', 'Gone', '/srv', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', '2025-01-02T00:00:00Z'), ('nowhere', '', '/srv', 'claude', '', '00000000-0000-0000-0000-000000000000', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO session_runtime (session_id, harness_title) VALUES ('two', 'A title')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO terminal_bindings (terminal_id, session_id) VALUES ('t-one', 'one'), ('t-two', 'two'), ('t-three', 'three'), ('t-loose', 'loose')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, runtime_id, title, status, created_at, updated_at) VALUES ('a', 'profile-work/desktop_1', 'agent', 'one', 't-one', 'One', 'ready', '2025-01-01T00:00:00Z', ''),\n\t\t('b', 'profile-work/desktop_1', 'agent', 'two', 't-two', 'Two', 'ready', '2025-01-02T00:00:00Z', ''), ('c', 'profile-work/desktop_2', 'agent', 'three', 't-three', 'Three', 'ready', '2025-01-03T00:00:00Z', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO terminal_views (terminal_id, link, profile_id, created_at) VALUES ('t-4', 'link', 'profile-work', '2025-01-01T00:00:00Z'), ('t-3', 'link', 'profile-work', '2025-01-01T00:00:00.12345Z'), ('t-1', 'link', 'profile-work', '2025-01-01T00:00:00.123456Z'), ('t-2', 'link', 'profile-work', '2025-01-01T00:00:00.2Z')"
+    }
+   ],
+   "calls": [
+    {
+     "op": "TerminalViews",
+     "args": [
+      "link"
+     ],
+     "answer": [
+      {
+       "link": "link",
+       "profile_id": "profile-work",
+       "terminal_id": "t-4"
+      },
+      {
+       "link": "link",
+       "profile_id": "profile-work",
+       "terminal_id": "t-3"
+      },
+      {
+       "link": "link",
+       "profile_id": "profile-work",
+       "terminal_id": "t-1"
+      },
+      {
+       "link": "link",
+       "profile_id": "profile-work",
+       "terminal_id": "t-2"
+      }
+     ]
+    }
+   ],
+   "rows": {}
+  },
+  {
    "name": "commands for terminals that open",
    "seeds": [
     {

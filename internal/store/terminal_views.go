@@ -48,7 +48,7 @@ func (s *Store) TerminalViews(link string) ([]TerminalView, error) {
 	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.home.db.Query(`SELECT terminal_id, link, profile_id FROM terminal_views WHERE link = ? ORDER BY created_at`, link)
+	rows, err := s.home.db.Query(`SELECT terminal_id, link, profile_id FROM terminal_views WHERE link = ? ORDER BY rtrim(created_at, 'Z')`, link)
 	if err != nil {
 		return nil, fmt.Errorf("list %s terminal views: %w", link, err)
 	}
