@@ -8,7 +8,7 @@ use attn_rt::golang::filepath;
 use attn_rt::receive::From;
 
 use super::live_doc::{Actor, Borrowed, Joining};
-use super::live_docs::Holder;
+use super::live_docs::{Holder, LEFT_PROFILE, Opening};
 use crate::daemon::Daemon;
 use crate::daemon::websocket::WsClient;
 
@@ -52,9 +52,17 @@ impl Daemon {
             self.ensure_notebook_watcher(backing.local_root()).await;
         }
         let stopping = || "the daemon is stopping".to_owned();
-        let acquired = self.acquire_live_doc(&backing, Some(client), true).await;
+        let opening = Opening {
+            client,
+            profile_id: &profile_id,
+        };
+        let acquired = self.acquire_live_doc(&backing, Some(opening), true).await;
         let Some((doc, Holder::Client(client_id))) = acquired else {
-            return Err(stopping());
+            return Err(if opening.is_over() {
+                LEFT_PROFILE.to_owned()
+            } else {
+                stopping()
+            });
         };
         let pending = msg.pending_op_id.as_deref().unwrap_or_default().trim();
         let joining = Joining {

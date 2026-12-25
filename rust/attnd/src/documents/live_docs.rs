@@ -308,6 +308,26 @@ impl LiveDocs {
     }
 }
 
+pub const LEFT_PROFILE: &str = "this client left the profile of the document";
+
+/// A client that asked for a document while it showed the profile.
+#[derive(Clone, Copy)]
+pub struct Opening<'a> {
+    pub client: &'a Arc<WsClient>,
+    pub profile_id: &'a str,
+}
+
+impl Opening<'_> {
+    /// Whether the client let go of its documents already, so that nothing would take it out of one it joins now.
+    pub fn is_over(self) -> bool {
+        self.client.gone.is_cancelled() || !shows(self.client, self.profile_id)
+    }
+}
+
+pub fn shows(client: &WsClient, profile_id: &str) -> bool {
+    client.is_trusted() || client.selected_profile() == profile_id
+}
+
 pub fn collab_includes(collab: &Collab, profile_id: &str, session_id: &str) -> bool {
     let of_session = |author: &Author| author.session_id == session_id;
     collab.active
@@ -353,14 +373,14 @@ impl Daemon {
     pub async fn acquire_live_doc(
         self: &Arc<Self>,
         backing: &DocBacking,
-        client: Option<&Arc<WsClient>>,
+        client: Option<Opening<'_>>,
         create: bool,
     ) -> Option<(LiveDoc, Holder)> {
         let key = backing.key();
         loop {
             let (closing, starts, held) = {
                 let mut registry = self.open_documents.live.registry.lock();
-                if client.is_some_and(|client| client.gone.is_cancelled()) {
+                if client.is_some_and(|client| client.is_over()) {
                     return None;
                 }
                 let mut starts = None;
@@ -394,7 +414,7 @@ impl Daemon {
                             open.holds += 1;
                             Holder::Daemon
                         }
-                        Some(client) => {
+                        Some(Opening { client, .. }) => {
                             open.joined += 1;
                             let client_id = format!("c{}", open.joined);
                             open.members.insert(client_id.clone(), client.clone());
@@ -514,7 +534,7 @@ impl Daemon {
                     if let Some(err) = actor.load_error() {
                         return Err(err.to_owned());
                     }
-                    actor.write_out_now().await;
+                    actor.sync_file().await?;
                     replace(actor.document()).await?;
                     actor.discard("document was converted").await;
                     Ok(())

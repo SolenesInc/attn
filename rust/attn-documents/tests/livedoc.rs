@@ -170,6 +170,53 @@ fn removals_around_removals_read_back_at_any_depth() {
 }
 
 #[test]
+fn what_points_into_a_character_of_a_stored_document_no_longer_does() {
+    let suggestion = |id: &str, start: usize, end: usize| {
+        format!(
+            r#"{{"id":"{id}","edit":"e","author":{{"kind":"user"}},"start":{start},"end":{end},"asked":"","state":"ready","mode":"insert-after"}}"#
+        )
+    };
+    let thread = |id: &str, quote: &str, start: i64, end: i64| {
+        format!(
+            r#"{{"id":"{id}","start":{start},"end":{end},"quote":"{quote}","kind":"comment","messages":[]}}"#
+        )
+    };
+    let suggestions = [
+        suggestion("kept", 1, 4),
+        suggestion("inside", 1, 2),
+        suggestion("past", 4, 9),
+        suggestion("backwards", 4, 1),
+    ];
+    let threads = [
+        thread("kept", "z", 4, 5),
+        thread("moved", "z", 2, 3),
+        thread("lost", "y", 2, 3),
+        thread("before", "a", -1, 1),
+    ];
+    let row = format!(
+        r#"{{"text":"a�z\n","edits":{{}},"suggestions":[{}],"threads":[{}]}}"#,
+        suggestions.join(","),
+        threads.join(",")
+    );
+    let document = Document::read(&row).unwrap();
+    let kept: Vec<&str> = document.suggestions.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(kept, ["kept"]);
+    let places = document
+        .threads
+        .iter()
+        .map(|t| (t.id.as_str(), t.start, t.end, t.orphan));
+    assert_eq!(
+        places.collect::<Vec<_>>(),
+        [
+            ("kept", 4, 5, false),
+            ("moved", 4, 5, false),
+            ("lost", 0, 0, true),
+            ("before", 0, 1, false),
+        ]
+    );
+}
+
+#[test]
 fn marks_that_cut_a_character_of_a_stored_document_are_left_out() {
     let edit = |id: &str| {
         format!(

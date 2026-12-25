@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashSet};
 use attn_markdown::nested::{Nested, deep};
 use serde::{Deserialize, Serialize};
 
-use super::{Collab, Op, Splice, Suggestion, Thread, Time, is_false};
+use super::{Collab, Op, Splice, Suggestion, Thread, Time, fits, is_false};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -150,14 +150,24 @@ impl Document {
     }
 
     /// Reads a stored document. Each edit that removes text around an older removal nests the document three levels of
-    /// JSON deeper, so serde's own limit of 128 is off here. A mark that would cut a character is left out: Go keeps text
-    /// that is not UTF-8 while it runs, and stores a longer one in its place without moving the marks.
+    /// JSON deeper, so serde's own limit of 128 is off here. A mark or a suggestion that would cut a character is left out,
+    /// and a thread there looks for its quote: Go keeps text that is not UTF-8 while it runs, and stores a longer one in
+    /// its place without moving what points into it.
     pub fn read(text: &str) -> serde_json::Result<Document> {
         let mut reader = serde_json::Deserializer::from_str(text);
         reader.disable_recursion_limit();
         let mut document = Document::deserialize(&mut reader)?;
         reader.end()?;
         document.fragment.drop_marks_inside_characters();
+        let text = &document.fragment.text;
+        document
+            .suggestions
+            .retain(|suggestion| fits(text, suggestion.start, suggestion.end));
+        for thread in &mut document.threads {
+            if !thread.orphan && !fits(text, thread.start, thread.end) {
+                thread.fit_anchor(text);
+            }
+        }
         Ok(document)
     }
 

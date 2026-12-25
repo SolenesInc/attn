@@ -23,9 +23,12 @@ pub use notebook::expand_notebook_root;
 
 use attn_foundation::command::{Caller, Then};
 use attn_foundation::setting;
-use attn_protocol::{DocBlockOpenMessage, DocCollabSetMessage};
+use attn_protocol::{
+    DocBlockCloseMessage, DocBlockCommentMessage, DocBlockOpMessage, DocBlockOpenMessage,
+    DocBlockReplyMessage, DocCollabSetMessage,
+};
 use attn_rt::CancelCtx;
-use attn_rt::receive::{Beside, Holds, Recovery, Rules, Scope, within_profile};
+use attn_rt::receive::{Beside, Holds, Recovery, Rules, Scope, Way, within_profile};
 
 use crate::daemon::{Daemon, Features};
 use commands_doc::AgentEditPolicy;
@@ -75,6 +78,12 @@ pub fn register(f: &mut Features) {
 macro_rules! serve {
     ($f:expr, $way:expr, [$($handler:expr),+ $(,)?]) => {
         $($f.commands.app($handler, $way, of_shown_profile(), Recovery::Served, Rules::default());)+
+    };
+}
+
+macro_rules! serve_in_order_of_doc {
+    ($f:expr, [$($message:ty => $handler:ident),+ $(,)?]) => {
+        $(serve!($f, |_: &Daemon, m: &$message| Way::InOrderBeside(m.doc.clone()), [Daemon::$handler]);)+
     };
 }
 
@@ -138,15 +147,20 @@ fn register_block_docs(f: &mut Features) {
         f,
         Beside,
         [
-            Daemon::doc_block_op,
-            Daemon::doc_block_comment,
-            Daemon::doc_block_reply,
             Daemon::doc_convert,
             Daemon::doc_copy_to_notebook,
             Daemon::doc_export_markdown,
         ]
     );
-    serve!(f, Holds, [Daemon::doc_block_close]);
+    serve_in_order_of_doc!(
+        f,
+        [
+            DocBlockOpMessage => doc_block_op,
+            DocBlockCommentMessage => doc_block_comment,
+            DocBlockReplyMessage => doc_block_reply,
+            DocBlockCloseMessage => doc_block_close,
+        ]
+    );
 }
 
 macro_rules! catalog {

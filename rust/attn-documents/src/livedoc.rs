@@ -7,7 +7,7 @@ mod time;
 
 use std::time::Duration;
 
-pub use attn_livedoc::{Op, Splice, diff, in_turn, word_changes};
+pub use attn_livedoc::{Op, Splice, diff, in_turn, transform_both, word_changes};
 pub use attribution::{Author, AuthorKind, Document, Edit, Fragment, Span, Tombstone};
 pub use suggestion::{Suggestion, SuggestionMode, SuggestionState};
 pub use thread::{Collab, Thread, ThreadKind, ThreadMessage};

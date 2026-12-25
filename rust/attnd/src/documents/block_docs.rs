@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use super::commands_doc::{AGENT_EDIT_ACTIVITY, new_thread_id, wire};
 use super::doc_backing::{DocBacking, DocWrite};
 use super::live_doc::{DAEMON_CLIENT, new_id};
+use super::live_docs::{LEFT_PROFILE, Opening, shows};
 use crate::daemon::Daemon;
 use crate::daemon::websocket::WsClient;
 
@@ -299,13 +300,17 @@ impl BlockDocs {
         open.map(|open| open.members.clone()).unwrap_or_default()
     }
 
-    /// False for a client that left, which nothing would take out again.
+    /// False for a client that left or shows another profile, which nothing would take out again.
     fn join(&self, id: &str, client_id: &str, client: &Arc<WsClient>) -> bool {
         let mut registry = self.0.lock();
         let Some(open) = registry.by_id.get_mut(id) else {
             return false;
         };
-        if client.gone.is_cancelled() {
+        let opening = Opening {
+            client,
+            profile_id: &open.doc.profile_id,
+        };
+        if opening.is_over() {
             return false;
         }
         open.members.insert(client_id.to_owned(), client.clone());
@@ -636,7 +641,7 @@ impl Daemon {
 
     fn block_doc_audience(&self, doc: &BlockDoc) -> HashMap<String, Arc<WsClient>> {
         let mut members = self.open_documents.blocks.members(&doc.id);
-        members.retain(|_, member| is_for(doc, member));
+        members.retain(|_, member| shows(member, &doc.profile_id));
         members
     }
 
@@ -783,7 +788,7 @@ impl Daemon {
         loaded.map_err(|err| err.to_string())?;
         let client_id = format!("c-{}", &new_id()[..12]);
         if !self.open_documents.blocks.join(&doc.id, &client_id, client) {
-            return Ok(());
+            return Err(LEFT_PROFILE.to_owned());
         }
         let mut snapshot = DocBlockSnapshotMessage {
             request_id: msg.request_id,
@@ -848,7 +853,7 @@ impl Daemon {
         client: &Arc<WsClient>,
     ) -> Result<(), String> {
         let blocks = &self.open_documents.blocks;
-        if blocks.is_member(&doc.id, client_id, client) && is_for(doc, client) {
+        if blocks.is_member(&doc.id, client_id, client) && shows(client, &doc.profile_id) {
             Ok(())
         } else {
             Err(NOT_OPENED.to_owned())
@@ -1171,10 +1176,6 @@ impl Daemon {
 
 fn agent_op_id() -> String {
     format!("cli-{}", &new_id()[..12])
-}
-
-fn is_for(doc: &BlockDoc, client: &WsClient) -> bool {
-    client.is_trusted() || client.selected_profile() == doc.profile_id
 }
 
 fn follow_without_gap(rows: &[AttnDocSidecarOp], since: i64, rev: i64) -> bool {

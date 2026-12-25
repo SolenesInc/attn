@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use attn_documents::livedoc::{
     Author, AuthorKind, Collab, Document, Edit, Op, Splice, Suggestion, Thread, ThreadMessage,
-    WRITE_OUT_DELAY, diff,
+    WRITE_OUT_DELAY, diff, transform_both,
 };
 use attn_documents::notebook;
 use attn_foundation::crashpoint;
@@ -175,11 +175,28 @@ struct Reconcile {
     awaiting: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     absorbed: String,
+    /// Turns the text of the row into the text whose hash is `absorbed`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    outside: Vec<Splice>,
 }
 
 impl Reconcile {
     fn json(&self) -> String {
         golang::json(self).expect("a reconcile state is JSON")
+    }
+
+    fn absorbed_text(&self, row_text: &str, content: Option<&str>) -> Option<String> {
+        let is_it = |text: &str| notebook::hash(text.as_bytes()) == self.absorbed;
+        if let Some(content) = content.filter(|content| is_it(content)) {
+            return Some(content.to_owned());
+        }
+        let mut document = Document::new(row_text);
+        let outside = Op {
+            splices: self.outside.clone(),
+            ..Op::default()
+        };
+        document.apply(&outside, &Edit::by_user()).ok()?;
+        Some(document.fragment.text).filter(|text| is_it(text))
     }
 }
 
@@ -336,7 +353,12 @@ pub struct Actor {
     written_rev: i64,
     text_rev: i64,
     file_rev: i64,
+    /// What the file held when attn last wrote it or took in an outside write.
     file_text: String,
+    /// The operations that turn `file_text` into the text of the document.
+    unwritten: Vec<Op>,
+    /// The text that the stored row holds.
+    row_text: String,
     pub(super) history: Vec<Entry>,
     pub(super) floors: HashMap<String, i64>,
     pub(super) publishing: std::collections::HashSet<String>,
@@ -375,6 +397,8 @@ impl Actor {
             text_rev: 0,
             file_rev: 0,
             file_text: String::new(),
+            unwritten: Vec::new(),
+            row_text: String::new(),
             history: Vec::new(),
             floors: HashMap::new(),
             publishing: std::collections::HashSet::new(),
@@ -498,12 +522,26 @@ impl Actor {
         (self.written_rev, self.file_rev) = (row.written_rev, row.written_rev);
         let live = &d.open_documents.live;
         live.set_collab(&self.backing, self.document.collab.as_ref());
+        self.row_text.clone_from(&replayed.written_text);
         self.file_text = replayed.written_text;
+        self.unwritten = self.history.iter().filter_map(|e| e.op.clone()).collect();
+        let absorbed = self
+            .reconciling
+            .absorbed_text(&self.row_text, content.as_deref());
+        if let Some(absorbed) = absorbed {
+            self.unwritten = vec![Op {
+                client: DAEMON_CLIENT.to_owned(),
+                splices: diff(&absorbed, self.text()),
+                ..Op::default()
+            }];
+            self.file_text = absorbed;
+        }
         if let Some(content) = &content
             && self.rev > self.written_rev
             && change_size(self.text(), content) < change_size(&self.file_text, content)
         {
             (self.file_text, self.file_rev) = (self.text().to_owned(), self.rev);
+            self.unwritten.clear();
         }
         self.fail_waiting("attn restarted before the model answered")
             .await;
@@ -514,14 +552,16 @@ impl Actor {
         Ok(())
     }
 
-    async fn store_written(&self) -> Result<(), String> {
+    async fn store_written(&mut self) -> Result<(), String> {
         let written = golang::json(&self.document).map_err(|err| err.to_string())?;
         let (key, reconcile) = (self.backing.key(), self.reconciling.json());
         let write = self
             .d
             .store
             .write_live_doc(&key, self.rev, &written, &reconcile);
-        write.await.map_err(|err| err.to_string())
+        write.await.map_err(|err| err.to_string())?;
+        self.row_text.clone_from(&self.document.fragment.text);
+        Ok(())
     }
 
     /// Applies the entry, keeps it in the journal and tells every client. An entry that is not kept changes nothing.
@@ -573,6 +613,7 @@ impl Actor {
             self.d.send_to_client(&conn, &message);
         }
         let writes_out = !entry.kind.is_collab_metadata();
+        self.unwritten.extend(entry.op.clone());
         self.history.push(entry);
         if writes_out {
             self.arm_write_out();
@@ -850,7 +891,7 @@ impl Actor {
             return out;
         }
         let d = self.d.clone();
-        let holds = loop {
+        let holds = 'held: {
             let content = match self.backing.read(&d, d.life.ctx()).await {
                 Ok(content) => content,
                 Err(err) => {
@@ -859,11 +900,9 @@ impl Actor {
                 }
             };
             out.exists = Some(content.is_some());
-            let is_outside_write = content.as_ref().is_some_and(|content| {
-                content != self.text()
-                    && *content != self.file_text
-                    && notebook::hash(content.as_bytes()) != self.reconciling.absorbed
-            });
+            let is_outside_write = content
+                .as_ref()
+                .is_some_and(|content| content != self.text() && *content != self.file_text);
             if is_outside_write {
                 let outside = content.as_deref().unwrap_or_default();
                 if let Err(err) = self.reconcile(outside).await {
@@ -874,8 +913,8 @@ impl Actor {
                 self.reconciling.report = None;
             }
             match &content {
-                Some(content) if content == self.text() => break true,
-                None if self.text_rev <= self.file_rev => break false,
+                Some(content) if content == self.text() => break 'held true,
+                None if self.text_rev <= self.file_rev => break 'held false,
                 _ => {}
             }
             let base = content.map(|content| notebook::hash(content.as_bytes()));
@@ -887,7 +926,6 @@ impl Actor {
                     self.logf(&format!("write-out: {err}"));
                     return out;
                 }
-                Ok(DocWrite::Conflict) if self.backing.host().is_empty() => {}
                 Ok(DocWrite::Conflict) => {
                     self.logf(
                         "an outside write landed during write-out; the watcher reconciles it",
@@ -898,14 +936,16 @@ impl Actor {
                     (out.wrote, out.exists) = (true, Some(true));
                     self.backing.after_write(&d, &text, &hash, version).await;
                     crashpoint::at(CRASH_AFTER_WRITTEN).await;
-                    break true;
+                    break 'held true;
                 }
             }
         };
         if holds {
             self.file_text = self.text().to_owned();
             self.file_rev = self.rev;
+            self.unwritten.clear();
             self.reconciling.absorbed.clear();
+            self.reconciling.outside.clear();
             self.trim_history();
             match self.store_written().await {
                 Ok(()) => {
@@ -919,12 +959,17 @@ impl Actor {
     }
 
     async fn reconcile(&mut self, content: &str) -> Result<(), String> {
-        let op = self.transformed(Op {
+        let mut op = Op {
             id: new_id(),
-            base: self.file_rev as usize,
+            base: self.rev as usize,
             client: DAEMON_CLIENT.to_owned(),
             splices: diff(&self.file_text, content),
-        });
+        };
+        let mut unwritten = self.unwritten.clone();
+        for ours in &mut unwritten {
+            let outside_first = op.client < ours.client;
+            (op.splices, ours.splices) = transform_both(&op.splices, &ours.splices, outside_first);
+        }
         let mut edit = Edit {
             id: new_id(),
             activity: "File write".to_owned(),
@@ -940,11 +985,14 @@ impl Actor {
             None => self.reconciling.awaiting.clone_from(&edit.id),
         }
         self.reconciling.absorbed = notebook::hash(content.as_bytes());
+        self.reconciling.outside = diff(&self.row_text, content);
         let sequenced = self
             .sequence(Entry::splices(op, Some(edit)), DAEMON_CLIENT)
             .await;
         if sequenced.is_err() {
             self.reconciling = before;
+        } else {
+            (self.file_text, self.unwritten) = (content.to_owned(), unwritten);
         }
         sequenced
     }
