@@ -15,8 +15,8 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 ## buildinfo
 
-- `Patch`, `Override` and `DefaultOverride`. Only Go's test world patches a build, and it patches this one through the same slot.
-- The commit and the changed flag that Go's compiler stamps into a binary. A build says what `ATTN_VERSION`, `ATTN_GIT_COMMIT`, `ATTN_SOURCE_FINGERPRINT` and the like held when it was compiled. No release builds this crate yet; one that does has to set them, where the Makefile passes `-ldflags` to Go. A build without them says `unknown` and not dirty.
+- `Patch`, `Override` and `DefaultOverride`. `scripts/stamp-attnd` and Go's test world, both in Go, patch this build through the same slot.
+- The commit and the changed flag that Go's compiler stamps into a binary. The Makefile has `scripts/stamp-attnd` write them into the finished file, where it passes `-ldflags` to Go. A build that nobody stamped says `unknown` and not dirty.
 - The variables themselves. `get()` returns them together, because nothing changes them after the start.
 
 ## colors
