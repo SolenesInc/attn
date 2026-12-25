@@ -1,0 +1,379 @@
+//! The messages that agents send each other.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use attn_foundation::command::{AgentMsgArgs, Caller, HandlerError, Refusal, Then, refuse};
+use attn_foundation::sessionref;
+use attn_foundation::who::{Address, Party};
+use attn_garden::garden::validate_id;
+use attn_garden::inbox::{Message, PEER_MESSAGE, PeerGuardCounts, Receipt, users_voice};
+use attn_protocol::go_values::AGENT_MESSAGE_MAX_CHARS;
+use attn_protocol::{AgentMsgResult, Session};
+use attn_rt::golang::text::equal_fold;
+use attn_rt::golang::{self, duration_string, quote, rfc3339_nano};
+use attn_rt::{CancelCtx, pausepoint};
+use attn_session_monitor::{InputError, prompt_ready};
+use uuid::Uuid;
+
+use crate::daemon::{Daemon, Features};
+use crate::pausepoints;
+use crate::sessions::NotOneSession;
+
+const DEDUPE_WINDOW: Duration = Duration::from_secs(10);
+const RATE_WINDOW: Duration = Duration::from_secs(30);
+const RATE_LIMIT: usize = 8;
+const QUEUE_CAP: usize = 50;
+
+const REFUSED: &str = "refused";
+const QUEUED: &str = "queued";
+const NOTIFIED: &str = "notified";
+const STEERED: &str = "steered";
+const INTERRUPTED: &str = "interrupted";
+
+const STEER: &str = "steer";
+const INTERRUPT: &str = "interrupt";
+
+pub const NOT_TAKING_INPUT: &str = "queued (target is not taking input right now — lands when it is running again; don't wait for a reply)";
+pub const RING_OUTSTANDING: &str =
+    "queued (target already has an inbox doorbell; this message is in the same unread batch)";
+pub const NO_PROMPT_READER: &str = "queued (target is a shell pane, so attn will not type at it; the message waits for `attn agent inbox` there)";
+pub const TURN_LAPSED_SUFFIX: &str = "; the message waits for the turn to end)";
+
+pub fn register(f: &mut Features) {
+    f.catalog("agent msg", Daemon::run_agent_msg);
+}
+
+fn guard_verdict(counts: &PeerGuardCounts) -> Option<String> {
+    if counts.duplicate_from_sender {
+        return Some(format!(
+            "you already sent that exact text to this session within the last {}; say something new, or wait for a reply",
+            duration_string(DEDUPE_WINDOW)
+        ));
+    }
+    if counts.from_sender_in_window >= RATE_LIMIT {
+        return Some(format!(
+            "rate limit: {RATE_LIMIT} messages per {} to one session, and you have sent {}; slow down",
+            duration_string(RATE_WINDOW),
+            counts.from_sender_in_window
+        ));
+    }
+    if counts.unread_for_recipient >= QUEUE_CAP {
+        return Some(format!(
+            "that session has {} unread messages and the queue cap is {QUEUE_CAP}; it has to read some before more arrive",
+            counts.unread_for_recipient
+        ));
+    }
+    None
+}
+
+/// Whether an agent reads what attn types there. A shell would run it.
+pub fn reads_inbox_doorbells(session: &Session) -> bool {
+    !equal_fold(session.agent.trim(), "shell")
+}
+
+pub fn session_display_name(session: &Session) -> String {
+    let title = session.title.as_deref().unwrap_or_default();
+    match (session.label.trim(), title) {
+        ("", "") => sessionref::short(&session.id).into_owned(),
+        ("", title) => title.into(),
+        (label, _) => label.into(),
+    }
+}
+
+/// Why attn's input did not go in, for the one who sent it.
+pub fn queued_detail(refusal: Option<&InputError>) -> String {
+    match refusal {
+        Some(InputError::BlockedByApproval) => {
+            "queued (target is waiting on an approval — lands when the approval clears)".into()
+        }
+        Some(InputError::UserTyping(_)) => {
+            "queued (the user typed in the target moments ago; lands once they have stopped typing for a while)".into()
+        }
+        Some(InputError::SessionStopped(Some(after))) => format!(
+            "queued (the user stopped the target; lands after the user's next prompt there, or in {} at most)",
+            duration_string(golang::round(*after, Duration::from_secs(1)))
+        ),
+        Some(InputError::SessionStopped(None)) => {
+            "queued (the user stopped the target; lands after the user's next prompt there)".into()
+        }
+        Some(InputError::SessionClosing) => {
+            "queued (target is compacting before it closes; lands once it has closed, and wakes it again if its seed waits)".into()
+        }
+        _ => NOT_TAKING_INPUT.into(),
+    }
+}
+
+fn sender_refusal(sender: &str) -> Refusal {
+    refuse(
+        "sender_session_not_found",
+        format!(
+            "the sender {} is not a session on this daemon",
+            quote(sender)
+        ),
+    )
+}
+
+fn refused(detail: impl Into<String>) -> AgentMsgResult {
+    AgentMsgResult {
+        status: REFUSED.into(),
+        detail: detail.into(),
+        ..AgentMsgResult::default()
+    }
+}
+
+fn content_refusal(content: &str) -> Option<String> {
+    let limit = AGENT_MESSAGE_MAX_CHARS as usize;
+    match content.len() {
+        0 => Some("the message is empty; there is nothing to deliver".into()),
+        bytes if bytes > limit => Some(format!(
+            "message is {bytes} bytes and the limit is {limit}; send the gist and point at the rest"
+        )),
+        _ => None,
+    }
+}
+
+impl Daemon {
+    /// The session that a command runs for, of the caller's own profile.
+    pub async fn session_of_caller(&self, caller: &Caller) -> Option<Session> {
+        let scope = match caller.profile.is_empty() {
+            true => self.store.session_profile_id(&caller.session).await,
+            false => Ok(caller.profile.clone()),
+        };
+        let scope = scope.unwrap_or_default();
+        let session = self.store.session(&caller.session).await;
+        session.filter(|session| session.profile_id == scope)
+    }
+
+    async fn run_agent_msg(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AgentMsgArgs,
+    ) -> Result<Then, HandlerError> {
+        if caller.session.is_empty() {
+            let refusal = "no sender: this shell is not an attn session, so pass --source-session <id> (`{attn agent list}` names the sessions)";
+            return Err(refuse("no_sender", refusal).into());
+        }
+        let Some(sender) = self.session_of_caller(&caller).await else {
+            return Err(sender_refusal(&caller.session).into());
+        };
+        if args.steer && args.interrupt {
+            let refusal = "--steer goes into the running turn and --interrupt stops it; pass one";
+            return Err(refuse("steer_and_interrupt", refusal).into());
+        }
+        if args.steer && args.as_user {
+            let refusal =
+                "a steer reaches the recipient as a note from attn, never as the user's words";
+            return Err(refuse("as_user_with_steer", refusal).into());
+        }
+        let content = args.text.trim();
+        if let Some(detail) = content_refusal(content) {
+            return Then::answer(&refused(detail));
+        }
+        let address = self.message_address(&sender, args.target.trim()).await?;
+        if let Some(member) = address.as_member()
+            && let Ok(retired) = self.crew_member(member.as_str()).await
+            && retired.retired
+        {
+            return Then::answer(&refused(format!("{} is retired", retired.name)));
+        }
+        let mut result = AgentMsgResult::default();
+        if let Some(target) = self.inbox_holder(&address).await {
+            result.target_session_id = target.id.clone();
+            if sender.id == target.id {
+                return Then::answer(&AgentMsgResult {
+                    target_session_id: target.id,
+                    ..refused("that is this session; a message to yourself is not a conversation")
+                });
+            }
+            if args.as_user && !reads_inbox_doorbells(&target) {
+                let refusal = format!(
+                    "{} is a shell pane: no agent there takes the user's words, and `{{attn agent inbox}}` never shows them",
+                    session_display_name(&target)
+                );
+                return Err(refuse("as_user_to_shell_pane", refusal).into());
+            }
+        }
+        let now = self.clock.wall();
+        let party = self.party_of_session(&sender.id).await;
+        let counts = self
+            .store
+            .peer_message_guard_counts(
+                &party,
+                &address,
+                content,
+                now - DEDUPE_WINDOW,
+                now - RATE_WINDOW,
+            )
+            .await
+            .inspect_err(|err| self.logf(&format!("agent msg guard counts: {err}")))?;
+        if let Some(verdict) = guard_verdict(&counts) {
+            return Then::answer(&AgentMsgResult {
+                target_session_id: result.target_session_id,
+                ..refused(verdict)
+            });
+        }
+        let turn = match (args.steer, args.interrupt) {
+            (true, _) => STEER,
+            (_, true) => INTERRUPT,
+            _ => "",
+        };
+        let message = Message {
+            id: Uuid::new_v4().to_string(),
+            sender: Some(party),
+            body: content.into(),
+            created_at: rfc3339_nano(now),
+            turn: turn.into(),
+            as_user: args.as_user,
+        };
+        let before_save = self.clock.now();
+        let saved = self.store.put_peer_message(message.clone(), &address).await;
+        let failed = saved.as_ref().err().map(ToString::to_string);
+        pausepoint::done(pausepoints::PEER_MESSAGE_SAVED, failed.as_deref()).await;
+        saved?;
+        let receipt = self
+            .deliver_saved_inbox(&address, &message.id, before_save)
+            .await;
+        self.describe_delivery(&mut result, &address, &message, receipt)
+            .await;
+        Then::answer(&result)
+    }
+
+    async fn describe_delivery(
+        &self,
+        result: &mut AgentMsgResult,
+        address: &Address,
+        message: &Message,
+        receipt: Receipt,
+    ) {
+        result.status = if receipt.rang { NOTIFIED } else { QUEUED }.into();
+        result.detail = receipt.detail.clone();
+        let holder = self.inbox_holder(address).await;
+        if let Some(holder) = &holder {
+            result.target_session_id = holder.id.clone();
+        }
+        if let Some(member) = address.as_member().filter(|_| receipt.rang) {
+            let member = Party::member(member.clone());
+            result.detail = format!("notified {}", self.party_name(&member).await);
+        }
+        if let Some(holder) = holder.as_ref().filter(|_| receipt.rang) {
+            result.detail += self.overtime_note(&holder.id).await;
+        }
+        result.as_user = message.as_user.then_some(true);
+        if let Some(holder) = holder.filter(|_| !message.turn.is_empty())
+            && let Some((status, detail)) = self.peer_turn_result(message, &receipt, &holder).await
+        {
+            result.status = status.into();
+            result.detail = detail;
+        }
+        result.message_id = receipt.item_id;
+    }
+
+    async fn message_address(
+        &self,
+        sender: &Session,
+        target: &str,
+    ) -> Result<Address, HandlerError> {
+        if validate_id(target).is_ok() {
+            let required = self
+                .require_seed_in_profile(target, &sender.profile_id, false)
+                .await;
+            required.map_err(|err| refuse("cross_profile", err.to_string()))?;
+            let seed = self.read_seed(target).await;
+            let (seed, _) = seed.map_err(|err| refuse("seed_not_found", err.to_string()))?;
+            return Ok(Address::tender_of(seed.id));
+        }
+        let member = self.crew_member_in(&sender.profile_id, target).await;
+        let unread = match member {
+            Ok(Some(member)) => match member.key {
+                Some(key) => return Ok(super::inbox::member_address(key)),
+                None => None,
+            },
+            Ok(None) => None,
+            Err(err) => Some(err),
+        };
+        let found = self
+            .resolve_live_target_session(target, &sender.profile_id)
+            .await;
+        let refusal = match (found, unread) {
+            (Ok(found), _) if found.profile == sender.profile_id => {
+                return Ok(self.inbox_address_of(&found.id).await);
+            }
+            (Err(_), Some(unread)) => return Err(unread),
+            (Ok(_) | Err(NotOneSession::NotFound), _) => refuse(
+                "session_or_crew_member_not_found",
+                format!(
+                    "no session or crew member matches {}; `{{attn agent list}}` names sessions and `{{attn crew list}}` names members",
+                    quote(target)
+                ),
+            ),
+            (Err(NotOneSession::SeveralNamed(named)), None) => refuse(
+                "ambiguous_session",
+                crate::sessions::several_named(target, &named),
+            ),
+            (Err(_), None) => refuse(
+                "ambiguous_session",
+                format!(
+                    "{} matches more than one session; give more of the full id (`{{attn agent list --json}}` carries full ids)",
+                    quote(target)
+                ),
+            ),
+        };
+        Err(refusal.into())
+    }
+
+    /// What became of a message that was meant for the running turn. None when nothing is known beyond the receipt.
+    async fn peer_turn_result(
+        &self,
+        message: &Message,
+        receipt: &Receipt,
+        holder: &Session,
+    ) -> Option<(&'static str, String)> {
+        let record = self.store.peer_message_record(&message.id).await.ok()?;
+        let as_user = users_voice(PEER_MESSAGE, Some(message));
+        let holder = session_display_name(holder);
+        if !record.delivered_as.is_empty() {
+            return Some(took_mid_turn(&record.delivered_as, &holder, as_user));
+        }
+        if !record.message.turn.is_empty() {
+            let turn = &record.message.turn;
+            return record.held.then(|| took_mid_turn(turn, &holder, as_user));
+        }
+        if !record.turn_lapse.is_empty() {
+            return Some((QUEUED, record.turn_lapse));
+        }
+        (!receipt.rang).then(|| {
+            let detail = format!(
+                "queued (the recipient could not take the {} mid-turn{TURN_LAPSED_SUFFIX}",
+                message.turn
+            );
+            (QUEUED, detail)
+        })
+    }
+
+    async fn overtime_note(&self, recipient: &str) -> &'static str {
+        let view = self.session_runtime_view(recipient).await;
+        let in_overtime = view.is_some_and(|view| {
+            view.overtime.began() && !prompt_ready(&view.state.state, &view.state.reason)
+        });
+        match in_overtime {
+            true => "; it takes the message at its next step, because its run is in overtime",
+            false => "",
+        }
+    }
+}
+
+fn took_mid_turn(turn: &str, recipient: &str, as_user: bool) -> (&'static str, String) {
+    if turn == STEER {
+        return (
+            STEERED,
+            format!("{recipient} gets your message at its next step; its turn goes on"),
+        );
+    }
+    let starts = match as_user {
+        true => "your text starts its next turn as the user's words",
+        false => "your message starts its next turn",
+    };
+    (INTERRUPTED, format!("{recipient}'s turn stopped; {starts}"))
+}

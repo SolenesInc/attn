@@ -57,6 +57,18 @@ impl Daemon {
         }
     }
 
+    /// As `resolve_target_session`, of the open sessions alone.
+    pub async fn resolve_live_target_session(
+        &self,
+        named: &str,
+        profile: &str,
+    ) -> Result<SessionMatch, NotOneSession> {
+        match self.resolve_live_session(named.trim(), profile).await {
+            Err(NotOneSession::NotFound) => self.live_session_named(named, profile).await,
+            found => found,
+        }
+    }
+
     pub async fn live_session_named(
         &self,
         name: &str,

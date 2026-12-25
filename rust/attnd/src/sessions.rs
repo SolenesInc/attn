@@ -12,11 +12,12 @@ mod ws_session;
 
 use std::sync::Arc;
 
+pub use awaited::WorktreeReturnRefused;
 pub use awaited::why_no_executable;
 pub use launch::wire_launch;
 pub use projections::SESSIONS_UPDATED;
-pub use session_lifecycle::BeginClosing;
 use session_lifecycle::SessionLifecycles;
+pub use session_lifecycle::{BeginClosing, SessionPhase};
 pub use session_resolve::{NotOneSession, several_named};
 
 use crate::daemon::Features;

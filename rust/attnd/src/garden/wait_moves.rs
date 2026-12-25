@@ -38,9 +38,9 @@ use super::waits::Scrutiny;
 use crate::daemon::Daemon;
 use crate::pausepoints::SEED_WAIT_READ;
 
-const DEADLINE_SOURCE: &str = "seed-wait-deadline";
+pub const DEADLINE_SOURCE: &str = "seed-wait-deadline";
 const DEADLINE_HINT: &str = "wait deadline";
-const WAKE_NOW_SOURCE: &str = "seed-wait-wake-now";
+pub const WAKE_NOW_SOURCE: &str = "seed-wait-wake-now";
 const WAKE_NOW_HINT: &str = "wake now";
 const CONDITION_SOURCE: &str = "seed-wait-condition";
 const CONDITION_HINT: &str = "wait condition";
@@ -527,7 +527,6 @@ impl Daemon {
         self.end_waits_on_read(read).await;
     }
 
-    #[expect(dead_code, reason = "the delivery of the inbox is not converted")]
     pub async fn end_waits_on_read_items(&self, ids: Vec<String>) {
         match self.store.inbox_items_by_id(ids).await {
             Ok(items) => self.end_waits_on_read(&items).await,
@@ -536,7 +535,12 @@ impl Daemon {
     }
 
     /// How an item ends the wait once its tender reads it, or None for an item that does not.
-    async fn wait_end_of(&self, seed: &Seed, wait: &Wait, item: &Item) -> Result<Option<WaitEnd>> {
+    pub async fn wait_end_of(
+        &self,
+        seed: &Seed,
+        wait: &Wait,
+        item: &Item,
+    ) -> Result<Option<WaitEnd>> {
         let notice = item.kind == NOTICE;
         let notice_kind = item.notice.as_ref().map(|notice| &notice.kind[..]);
         let source = &item.source[..];

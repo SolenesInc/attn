@@ -61,6 +61,18 @@ impl Daemon {
         self.apply_enrollment(&[Step::ConfigureOutposts]).await
     }
 
+    /// The outpost that a session runs on. None when it runs here.
+    pub async fn outpost_of_session(&self, session: &str) -> Option<String> {
+        let machine = self.session_machine(session).await?;
+        (machine != self.store.machine_id()).then_some(machine)
+    }
+
+    /// The outpost that a session runs on, when it cannot be reached.
+    pub async fn unreachable_session_host(&self, session: &str) -> Option<String> {
+        let host = self.outpost_of_session(session).await?;
+        self.outpost_conn(&host).await.is_err().then_some(host)
+    }
+
     /// The bridge from this outpost to its home. None is ever open yet.
     pub async fn home_conn(&self) -> Result<Conn, PartError> {
         let name = home_name(&self.enrollment_status());

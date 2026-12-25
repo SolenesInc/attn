@@ -503,7 +503,6 @@ impl Daemon {
     }
 
     /// Tells the app that whoever a capture was sent to has read it.
-    #[expect(dead_code, reason = "no inbox is read yet")]
     pub async fn publish_quick_capture_read(&self, profile: &str, capture: &str, read_at: &str) {
         let read = json!({"profile_id": profile, "read_at": read_at});
         self.publish_fact_with(QUICK_CAPTURE_READ, capture, &read)

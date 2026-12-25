@@ -11,7 +11,6 @@ use crate::daemon::Daemon;
 impl Daemon {
     /// Brings back the last session of the member when a restart of the machine cut it off. False when there is none, or it
     /// does not come back, and the member then starts a new one.
-    #[expect(dead_code, reason = "no mail starts a member yet")]
     pub async fn revive_members_interrupted_session(self: &Arc<Self>, key: &str) -> bool {
         let latest = match self.store.member_latest_session(key).await {
             Ok(latest) => latest,

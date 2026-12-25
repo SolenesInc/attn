@@ -1,0 +1,447 @@
+//! What an agent reads from its inbox, and the words that its mail is shown in.
+
+use std::sync::Arc;
+
+use attn_foundation::command::{AgentInboxArgs, AgentMsgStatusArgs};
+use attn_foundation::command::{Caller, HandlerError, Refusal, Then, refuse, usage};
+use attn_foundation::setting::PHONE_ACCESS_ENABLED;
+use attn_foundation::who::Party;
+use attn_garden::inbox::{
+    DEFAULT_INBOX_LIMIT, MAX_INBOX_LIMIT, Message, NOTICE, PEER_MESSAGE, PeerRecord, QUICK_CAPTURE,
+    SEED_UPDATE, State, quick_capture_text,
+};
+use attn_protocol::{
+    AgentInboxBatchResult, AgentInboxItem, AgentPeerMessage, PartyView, Session, SessionID,
+};
+use attn_rt::golang::quote;
+use attn_rt::{BoxFuture, CancelCtx};
+use attn_store::{InboxDelivery, Kind, StoreError, quick_capture_inbox_id};
+use attn_transcript::prompts::render_text;
+
+use crate::daemon::{Daemon, Features};
+
+const CODE_NOT_FOUND: &str = "message_not_found";
+
+pub fn register(f: &mut Features) {
+    f.catalog("agent inbox", Daemon::run_agent_inbox);
+    f.catalog("agent msg-status", Daemon::run_agent_msg_status);
+}
+
+struct InboxRead {
+    result: AgentInboxBatchResult,
+    after: Option<BoxFuture<()>>,
+    marked_read: bool,
+}
+
+fn not_found(message: &str) -> Refusal {
+    let text = format!("message {} was not found for this session", quote(message));
+    refuse(CODE_NOT_FOUND, text)
+}
+
+impl Daemon {
+    async fn run_agent_inbox(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AgentInboxArgs,
+    ) -> Result<Then, HandlerError> {
+        let message = args.message.trim();
+        if args.limit.is_some() && !message.is_empty() {
+            return Err(usage("{limit} cannot be used with a message id").into());
+        }
+        let limit = args.limit.unwrap_or(DEFAULT_INBOX_LIMIT);
+        if !(1..=MAX_INBOX_LIMIT).contains(&limit) {
+            let refusal = format!("{{limit}} must be between 1 and {MAX_INBOX_LIMIT}");
+            return Err(usage(refusal).into());
+        }
+        let recipient = self.mailbox_session(&caller).await?;
+        let mut read = match message.is_empty() {
+            true => self.agent_inbox_batch(&recipient.id, limit).await?,
+            false => self.agent_inbox_entry(&recipient, message).await?,
+        };
+        if args.render {
+            read.result.text = Some(inbox_text(&read.result));
+        }
+        Ok(Then {
+            after: read.after,
+            shown_once: read.marked_read,
+            ..Then::answer(&read.result)?
+        })
+    }
+
+    async fn mailbox_session(&self, caller: &Caller) -> Result<Session, Refusal> {
+        if caller.session.is_empty() {
+            let refusal =
+                "no session identity: run this inside an attn session or pass {session} <id>";
+            return Err(refuse("no_session", refusal));
+        }
+        let session = self.session_of_caller(caller).await;
+        session.ok_or_else(|| {
+            let refusal = format!(
+                "the session {} is not on this daemon",
+                quote(&caller.session)
+            );
+            refuse("session_not_found", refusal)
+        })
+    }
+
+    fn message_refusal(&self, message: &str, err: HandlerError) -> HandlerError {
+        match err.downcast_ref::<StoreError>() {
+            Some(err) if err.is(Kind::PeerMessageNotFound) => not_found(message).into(),
+            Some(err) if err.is(Kind::PeerMessageNotNotified) => {
+                let refusal = format!(
+                    "message {} is still queued; read it after its notification lands",
+                    quote(message)
+                );
+                refuse("message_not_notified", refusal).into()
+            }
+            _ => {
+                self.logf(&format!("agent inbox: {err}"));
+                "the peer message could not be read".into()
+            }
+        }
+    }
+
+    async fn agent_inbox_entry(
+        self: &Arc<Self>,
+        recipient: &Session,
+        asked: &str,
+    ) -> Result<InboxRead, HandlerError> {
+        let addresses = self.inbox_addresses_of(&recipient.id).await;
+        let mut addresses = addresses.map_err(|err| self.message_refusal(asked, err))?;
+        let capture = quick_capture_inbox_id(&recipient.profile_id, asked);
+        let stored = self.store.inbox_item(&capture).await;
+        let stored = stored.map_err(|err| self.message_refusal(asked, err.into()))?;
+        let message = stored.as_ref().map_or(asked, |stored| &stored.item.id);
+        if stored
+            .as_ref()
+            .is_some_and(|stored| stored.item.kind == QUICK_CAPTURE)
+        {
+            let now = self.clock.wall();
+            let read = self
+                .store
+                .read_inbox_item(message, &recipient.id, addresses, now);
+            let (item, read_now) = read.await.map_err(|_| not_found(asked))?;
+            let source = item.item.source;
+            let capture = self.store.quick_capture(&recipient.profile_id, &source);
+            let capture = capture.await;
+            let capture = capture.map_err(|err| self.message_refusal(asked, err.into()))?;
+            let after: Option<BoxFuture<()>> = read_now.then(|| {
+                let (d, profile) = (self.clone(), recipient.profile_id.clone());
+                let (id, read_at) = (capture.id.clone(), item.read_at.clone());
+                let to = item.item.to.clone();
+                Box::pin(async move {
+                    d.publish_quick_capture_read(&profile, &id, &read_at).await;
+                    d.kick_inbox(&to);
+                }) as BoxFuture<()>
+            });
+            let shown = AgentInboxItem {
+                address: item.item.to.to_string(),
+                item_id: source.clone(),
+                kind: item.item.kind,
+                source_id: Some(source),
+                content: item.item.text,
+                created_at: item.created_at,
+                notified_at: item.notified_at,
+                read_at: item.read_at,
+                attachments: Some(capture.attachments).filter(|all| !all.is_empty()),
+                ..AgentInboxItem::default()
+            };
+            return Ok(InboxRead {
+                result: AgentInboxBatchResult {
+                    item: Some(shown),
+                    ..AgentInboxBatchResult::default()
+                },
+                after,
+                marked_read: read_now,
+            });
+        }
+        let stored = self.store.peer_message_record(message).await;
+        let stored = stored.map_err(|err| self.message_refusal(asked, err.into()))?;
+        if stored.to.as_tender_of().is_some() {
+            let reads = self.inbox_recipient(&stored.to).await;
+            let reads = reads.map_err(|err| self.message_refusal(asked, err))?;
+            if reads.holder.is_some_and(|holder| holder.id == recipient.id) {
+                addresses.push(stored.to);
+            }
+        }
+        let now = self.clock.wall();
+        let read = self
+            .store
+            .read_peer_message(message, &recipient.id, addresses, now);
+        let read = read.await;
+        let (record, read_now) = read.map_err(|err| self.message_refusal(asked, err.into()))?;
+        let result = AgentInboxBatchResult {
+            message: Some(self.peer_message_result(&record).await),
+            ..AgentInboxBatchResult::default()
+        };
+        if !read_now {
+            return Ok(InboxRead {
+                result,
+                after: None,
+                marked_read: false,
+            });
+        }
+        if record.to.as_tender_of().is_some() {
+            self.end_waits_on_read(&[attn_garden::inbox::Item {
+                id: String::new(),
+                to: record.to.clone(),
+                kind: PEER_MESSAGE.into(),
+                text: String::new(),
+                hint: String::new(),
+                source: String::new(),
+                key: String::new(),
+                notice: None,
+            }])
+            .await;
+        }
+        let (d, to) = (self.clone(), record.to);
+        Ok(InboxRead {
+            result,
+            after: Some(Box::pin(async move { d.kick_inbox(&to) })),
+            marked_read: true,
+        })
+    }
+
+    async fn agent_inbox_batch(
+        self: &Arc<Self>,
+        recipient: &SessionID,
+        limit: i64,
+    ) -> Result<InboxRead, HandlerError> {
+        let reading = async {
+            let roles = self.lock_garden_roles().await;
+            let addresses = self.inbox_addresses_of(recipient).await?;
+            for address in &addresses {
+                self.discard_ineligible_bells(&roles, address).await?;
+            }
+            let now = self.clock.wall();
+            let batch = self
+                .store
+                .read_inbox(addresses.clone(), recipient, limit, now);
+            Ok::<_, HandlerError>((addresses, batch.await?))
+        };
+        let (addresses, batch) = reading.await.map_err(|err| {
+            self.logf(&format!("agent inbox batch: session={recipient} err={err}"));
+            HandlerError::from("the agent inbox could not be read")
+        })?;
+        let parties = self.parties_now().await;
+        let tools = self.session_carries_agent_tools(recipient).await;
+        let some = |text: &str| Some(text.to_string()).filter(|text| !text.is_empty());
+        let mut items = Vec::with_capacity(batch.deliveries.len());
+        for delivery in &batch.deliveries {
+            let (row, item) = (&delivery.item, &delivery.item.item);
+            let sender = delivery.peer.as_ref().and_then(|peer| peer.sender.as_ref());
+            items.push(AgentInboxItem {
+                address: item.to.to_string(),
+                item_id: item.id.clone(),
+                kind: item.kind.clone(),
+                content: mailbox_item_content(delivery, tools),
+                created_at: row.created_at.clone(),
+                notified_at: row.notified_at.clone(),
+                read_at: row.read_at.clone(),
+                source_id: some(&item.source),
+                hint: some(&item.hint),
+                sender: sender.map(|sender| parties.view(sender)),
+                reply_to: match sender {
+                    Some(sender) => Some(self.reply_to(sender).await),
+                    None => None,
+                },
+                attachments: None,
+            });
+        }
+        self.end_waits_on_read_deliveries(&batch.read).await;
+        let marked_read = !items.is_empty();
+        let mut result = AgentInboxBatchResult {
+            items,
+            remaining: batch.remaining as i64,
+            ..AgentInboxBatchResult::default()
+        };
+        if marked_read && self.in_notification_run(recipient).await {
+            if self.quiet_notifications().await {
+                result.quiet_notifications = Some(true);
+            } else if self.is_on(&PHONE_ACCESS_ENABLED) {
+                result.phone_stays_silent = Some(true);
+            }
+        }
+        let d = self.clone();
+        Ok(InboxRead {
+            result,
+            after: Some(Box::pin(async move { d.kick_inboxes(&addresses) })),
+            marked_read,
+        })
+    }
+
+    async fn run_agent_msg_status(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AgentMsgStatusArgs,
+    ) -> Result<Then, HandlerError> {
+        let sender = self.mailbox_session(&caller).await?;
+        let message = args.message.trim();
+        let record = match self.store.peer_message_record(message).await {
+            Ok(record) => Some(record),
+            Err(err) => {
+                if !err.is(Kind::PeerMessageNotFound) {
+                    self.logf(&format!("agent msg status: id={message} err={err}"));
+                }
+                None
+            }
+        };
+        let party = self.party_of_session(&sender.id).await;
+        let sent = record.filter(|record| record.message.sender.as_ref() == Some(&party));
+        match sent {
+            Some(record) => Then::answer(&self.peer_message_result(&record).await),
+            None => Err(not_found(message).into()),
+        }
+    }
+
+    async fn peer_message_result(&self, record: &PeerRecord) -> AgentPeerMessage {
+        let message = &record.message;
+        let some = |text: &str| Some(text.to_string()).filter(|text| !text.is_empty());
+        let mut target = record.read_by.clone();
+        if target.is_empty() {
+            let holder = self.inbox_holder(&record.to).await;
+            let addressed = || record.to.as_session().unwrap_or_default().into();
+            target = holder.map_or_else(addressed, |holder| holder.id);
+        }
+        let (sender, reply_to) = self.sender_words(message.sender.as_ref()).await;
+        AgentPeerMessage {
+            message_id: message.id.clone(),
+            sender,
+            reply_to,
+            target_session_id: target,
+            content: message.body.clone(),
+            state: record.state().as_str().into(),
+            created_at: message.created_at.clone(),
+            turn: some(&message.turn),
+            delivered_as: some(&record.delivered_as),
+            as_user: message.as_user.then_some(true),
+            notified_at: some(&record.notified_at),
+            read_at: (record.state() == State::Read).then(|| record.read_at.clone()),
+        }
+    }
+
+    /// How a sender is shown, and what answers them.
+    async fn sender_words(&self, sender: Option<&Party>) -> (PartyView, String) {
+        match sender {
+            Some(sender) => (
+                self.parties_now().await.view(sender),
+                self.reply_to(sender).await,
+            ),
+            None => Default::default(),
+        }
+    }
+
+    pub async fn peer_ring_text(&self, message: &Message, tools: bool) -> String {
+        let event = match &message.turn[..] {
+            "interrupt" => "peer-message-interrupt",
+            _ => "peer-message-steer",
+        };
+        let (sender, reply_to) = self.sender_words(message.sender.as_ref()).await;
+        let tools = tools.to_string();
+        let origin = origin(&sender, &reply_to);
+        let values = [
+            ("origin", &origin[..]),
+            ("message", &message.body),
+            ("reply_to", &reply_to),
+            ("agent_tools", &tools),
+        ];
+        render_text("session", event, &values)
+    }
+}
+
+pub fn mailbox_item_content(delivery: &InboxDelivery, tools: bool) -> String {
+    let item = &delivery.item.item;
+    let text_or_hint = match item.text.is_empty() {
+        true => &item.hint,
+        false => &item.text,
+    };
+    match (&item.kind[..], &delivery.peer) {
+        (SEED_UPDATE, _) => {
+            let after = match delivery.item.after_seq {
+                seq if seq > 0 => seq.to_string(),
+                _ => String::new(),
+            };
+            let values = [
+                ("seed_id", &item.source[..]),
+                ("change", text_or_hint),
+                ("after", &after),
+                ("agent_tools", &tools.to_string()),
+            ];
+            render_text("session", "garden-update", &values)
+        }
+        (PEER_MESSAGE, Some(peer)) => peer.body.clone(),
+        (NOTICE, _) => item.text.clone(),
+        _ => text_or_hint.clone(),
+    }
+}
+
+fn inbox_text(result: &AgentInboxBatchResult) -> String {
+    if let Some(message) = &result.message {
+        return peer_message_text(&message.sender, &message.reply_to, &message.content);
+    }
+    if let Some(item) = &result.item {
+        return item_text(item);
+    }
+    if result.items.is_empty() {
+        return render_text("session", "inbox-empty", &[]);
+    }
+    let mut lines: Vec<String> = result.items.iter().map(item_text).collect();
+    if result.remaining > 0 {
+        let remaining = result.remaining.to_string();
+        lines.push(render_text(
+            "session",
+            "inbox-more",
+            &[("remaining", &remaining)],
+        ));
+    }
+    if result.quiet_notifications == Some(true) {
+        lines.push(render_text("session", "inbox-quiet", &[]));
+    }
+    if result.phone_stays_silent == Some(true) {
+        lines.push(render_text("session", "inbox-phone-silent", &[]));
+    }
+    lines.join("\n")
+}
+
+fn item_text(item: &AgentInboxItem) -> String {
+    let mut content = item.content.trim().to_string();
+    if content.is_empty() {
+        content = item.kind.clone();
+        let source = item.source_id.as_deref().unwrap_or_default().trim();
+        if !source.is_empty() {
+            content += &format!(" {source}");
+        }
+    }
+    match &item.kind[..] {
+        QUICK_CAPTURE => quick_capture_text(
+            &item.content,
+            item.attachments.as_deref().unwrap_or_default(),
+        ),
+        NOTICE => content,
+        PEER_MESSAGE => {
+            let reply_to = item.reply_to.as_deref().unwrap_or_default();
+            let sender = item.sender.clone().unwrap_or_default();
+            peer_message_text(&sender, reply_to, &content)
+        }
+        _ => render_text("session", "inbox-item", &[("content", &content)]),
+    }
+}
+
+fn peer_message_text(sender: &PartyView, reply_to: &str, content: &str) -> String {
+    let origin = origin(sender, reply_to);
+    let values = [
+        ("origin", &origin[..]),
+        ("message", content),
+        ("reply_to", reply_to),
+    ];
+    render_text("session", "peer-message", &values)
+}
+
+fn origin(sender: &PartyView, reply_to: &str) -> String {
+    match sender.name.trim() {
+        name if name.is_empty() || name == reply_to => reply_to.into(),
+        name => format!("{reply_to} ({name})"),
+    }
+}

@@ -2,7 +2,7 @@
 
 use attn_foundation::setting;
 
-use crate::daemon::{Step, Unconverted};
+use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
     app: &[
@@ -45,9 +45,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
     catalog: &[
         "agent attachment",
         "agent close",
-        "agent inbox",
-        "agent msg",
-        "agent msg-status",
         "agent peek",
         "agent reload",
         "chat place",
@@ -56,11 +53,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
     ],
     bridge_channels: &["courier"],
     http: &["/agents"],
-    steps: &[
-        Step::PauseInbox,
-        Step::RecoverInbox,
-        Step::RecoverInboxAfterRestart,
-    ],
     settings: &[
         &setting::CHAT_IDLE_COMPACTION,
         &setting::MODEL_TIER_OVERRIDES,

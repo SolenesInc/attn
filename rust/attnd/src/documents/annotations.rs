@@ -544,18 +544,16 @@ impl Daemon {
     ) -> Sent {
         let delivery = Delivery::composed(request_id, text);
         let ctx = CancelCtx::background();
-        let attempt = self.place_delivery(&ctx, session, delivery).await;
-        if attempt.stage == Stage::Placed {
-            return Sent::Delivered;
-        }
-        match attempt.err {
-            Some(err) if err.is_deferred() => Sent::Skipped,
-            err => {
-                let err = err.map(|err| err.to_string()).unwrap_or_default();
-                self.logf(&format!("{log_prefix}: delivery failed: {err}"));
-                Sent::Failed(err)
-            }
-        }
+        let err = match self.place_delivery(&ctx, session, &delivery).await {
+            Ok(attempt) if attempt.stage == Stage::Placed => return Sent::Delivered,
+            Ok(attempt) => match attempt.err {
+                Some(err) if err.is_deferred() => return Sent::Skipped,
+                err => err.map(|err| err.to_string()).unwrap_or_default(),
+            },
+            Err(err) => err.to_string(),
+        };
+        self.logf(&format!("{log_prefix}: delivery failed: {err}"));
+        Sent::Failed(err)
     }
 
     pub async fn session_annotations_submit(

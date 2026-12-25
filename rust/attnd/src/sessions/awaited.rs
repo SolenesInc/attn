@@ -11,7 +11,7 @@ use attn_garden::garden::Execution;
 use attn_garden::profiles::{self, Code, Desktop, Placement, Profile};
 use attn_git::checkout::Admission;
 use attn_harness::Error;
-use attn_harness::harness::{self, Adapter, Kind, Request, ResolvedCaller, environ};
+use attn_harness::harness::{self, Adapter, Kind, Reach, Request, ResolvedCaller, environ};
 use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_protocol::{Harness, HarnessModel, Session, SessionID, SpawnSessionMessage};
 use attn_rt::CancelCtx;
@@ -54,11 +54,6 @@ impl Daemon {
 
     pub async fn session_in_terminal(&self, terminal: &str) -> String {
         self.terminals.showing(terminal).unwrap_or_default()
-    }
-
-    /// The ToolImages fact of the adapter that a session runs on.
-    pub async fn session_shows_tool_images(&self, _session: &str) -> bool {
-        false
     }
 
     pub async fn live_launch_profile(&self, profile: &str) -> Result<Profile, StoreError> {
@@ -293,6 +288,28 @@ impl Daemon {
     }
 
     /// Keeps a session from closing itself while it tends seeds. None can close itself yet.
+    /// The AgentTools fact of a harness's adapter.
+    pub fn harness_takes_agent_tools(&self, _agent: &str, _kind: Kind) -> bool {
+        false
+    }
+
+    /// The ToolImages fact of the adapter that a session runs on.
+    pub async fn session_shows_tool_images(&self, _session: &str) -> bool {
+        false
+    }
+
+    /// Go's hasChannel of the adapter of a harness. No harness is converted.
+    pub async fn harness_has_channel(&self, _agent: &str, _kind: &str) -> bool {
+        false
+    }
+
+    pub async fn channel_reach(&self, _session: &str) -> Reach {
+        Reach::default()
+    }
+
+    /// Go's awaitHarnessUnder. No harness is converted.
+    pub async fn await_harness_under(&self, _: &CancelCtx, _agent: &str) {}
+
     pub async fn refuse_growing_seeds_self_close(
         &self,
         _session: &Session,
@@ -532,11 +549,6 @@ impl Daemon {
         Err("this daemon does not start agents yet".into())
     }
 
-    /// Whether the adapter gives its agents attn's tools.
-    pub fn carries_agent_tools(&self, _agent: &str, _kind: &str) -> bool {
-        false
-    }
-
     /// Has the harness take the folder as trusted, when it asks about folders at all.
     pub async fn trust_folder(
         &self,
@@ -583,3 +595,16 @@ impl Daemon {
         Err(format!("session {session} cannot be reloaded yet").into())
     }
 }
+/// Why a worktree can never be put back, as opposed to not now.
+#[derive(Debug)]
+pub struct WorktreeReturnRefused {
+    pub reason: String,
+}
+
+impl std::fmt::Display for WorktreeReturnRefused {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        to.write_str(&self.reason)
+    }
+}
+
+impl std::error::Error for WorktreeReturnRefused {}

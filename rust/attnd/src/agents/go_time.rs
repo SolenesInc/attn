@@ -1,0 +1,20 @@
+//! Go's time.Time in JSON, whose zero is None.
+
+use std::time::SystemTime;
+
+use attn_rt::golang::{parse_rfc3339, rfc3339_nano, zero_time};
+use serde::de::Error;
+use serde::{Deserialize, Deserializer, Serializer};
+
+pub fn serialize<S: Serializer>(at: &Option<SystemTime>, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_str(&rfc3339_nano(at.unwrap_or_else(zero_time)))
+}
+
+pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<SystemTime>, D::Error> {
+    let Some(text) = Option::<String>::deserialize(from)? else {
+        return Ok(None);
+    };
+    let at = parse_rfc3339(&text);
+    let at = at.ok_or_else(|| D::Error::custom(format!("{text:?} is no time")))?;
+    Ok(Some(at).filter(|at| *at != zero_time()))
+}

@@ -19,7 +19,6 @@ impl Daemon {
     }
 
     /// As `go_held`, for work that runs only while this daemon is the active home, and under its context.
-    #[expect(dead_code, reason = "no work of the home alone is converted")]
     pub fn spawn_held<F: Future<Output = ()> + Send + 'static>(
         &self,
         name: &str,

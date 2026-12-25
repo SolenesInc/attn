@@ -16,7 +16,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "reload_session",
         "rename_session",
         "restart_shared_codex",
-        "session_messages_get",
         "set_session_context_window_cap",
         "set_session_priority",
         "settle_turn",

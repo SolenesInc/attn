@@ -562,7 +562,7 @@ impl Daemon {
             login_env: login_env::LoginEnv::new(life.clone(), run_logf),
             run: OnceLock::new(),
             last_backup_at: Mutex::default(),
-            agents: Agents::default(),
+            agents: Agents::new(d.clone()),
             garden: Default::default(),
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
