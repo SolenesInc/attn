@@ -4,10 +4,6 @@ use attn_rt::process;
 use attn_schema::sqlite::short_hostname;
 
 /// The name of this home on a phone. It can start a program and wait for it, so it blocks.
-#[expect(
-    dead_code,
-    reason = "the phones and the home gateway, which show it, are not converted"
-)]
 pub fn home_display_name() -> String {
     if cfg!(target_os = "macos")
         && let Some(name) = computer_name()

@@ -203,7 +203,7 @@ impl Daemon {
         self.send_to_client(&from.client, &answer);
     }
 
-    pub(super) async fn crew_start_asked(
+    pub async fn crew_start_asked(
         self: &Arc<Self>,
         asker: &CrewAsker,
         named: &str,

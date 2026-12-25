@@ -69,6 +69,11 @@ impl Daemon {
             .unwrap_or_else(|| format!("session/{session}"))
     }
 
+    /// Whether attn itself holds every terminal of the session, for a check of a move of the home. No move runs here yet.
+    pub fn held_in_place_of_panes(&self, _session: &str) -> bool {
+        false
+    }
+
     /// Of a session on this machine only: this daemon has no outpost.
     pub async fn session_live(&self, _: &CancelCtx, session: &str) -> bool {
         self.session_has_live_worker(session).await

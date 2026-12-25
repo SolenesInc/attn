@@ -46,6 +46,7 @@ mod ws_hello;
 mod ws_settings;
 
 pub use features::{End, Features, FirstPart, Runs, Unconverted};
+pub use home_name::home_display_name;
 pub use machine_names::refuse_machine_name;
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
 pub use route::BRIDGE_CALL;
@@ -90,6 +91,7 @@ use crate::desktops_files::DesktopsFiles;
 use crate::modules::Modules;
 use crate::monitor::Monitors;
 use crate::pausepoints;
+use crate::phones::Phones;
 use crate::repositories::Repositories;
 use crate::sessions::Sessions;
 use crate::terminals::Terminals;
@@ -132,6 +134,7 @@ pub struct Daemon {
     pub sessions: Sessions,
     pub asks: Asks,
     pub conversations: Conversations,
+    pub phones: Phones,
     pub crew: Crew,
     pub modules: Modules,
     pub monitors: Monitors,
@@ -556,6 +559,7 @@ impl Daemon {
             monitors: Monitors::new(d.clone(), life.clone(), clock::process(), log.clone()),
             asks: Asks::default(),
             conversations: Conversations::default(),
+            phones: Phones::default(),
             crew: Crew::default(),
             repositories: Repositories::default(),
             delegation: Delegation::default(),

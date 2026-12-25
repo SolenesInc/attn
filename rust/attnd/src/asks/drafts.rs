@@ -121,7 +121,7 @@ impl Daemon {
         }
     }
 
-    async fn save_draft(
+    pub async fn save_draft(
         &self,
         profile: &str,
         draft: Draft,

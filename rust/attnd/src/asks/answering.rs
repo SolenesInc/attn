@@ -188,7 +188,7 @@ impl Daemon {
         self.in_order_of(&from, holder, answering).await;
     }
 
-    async fn answer_ask(
+    pub async fn answer_ask(
         self: &Arc<Self>,
         m: &AskAnswerMessage,
         profile: &str,
@@ -485,7 +485,11 @@ impl Daemon {
         self.in_order_of(&from, asker, dismissing).await;
     }
 
-    async fn dismiss_ask(self: &Arc<Self>, id: &str, profile: &str) -> Result<(), HandlerError> {
+    pub async fn dismiss_ask(
+        self: &Arc<Self>,
+        id: &str,
+        profile: &str,
+    ) -> Result<(), HandlerError> {
         let stored = match self.store.for_profile(profile).get_ask(id.trim()).await {
             Err(err) if err.is(Kind::AskGone) || is_another_profiles(&err) => {
                 return Err(ASK_GONE.into());

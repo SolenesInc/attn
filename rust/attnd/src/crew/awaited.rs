@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::SystemTime;
 
 use attn_documents::bot::Bot;
@@ -51,6 +52,16 @@ impl Daemon {
     }
 
     /// Whether the session is the chat of a routine, which outlives its tile while bots are on.
+    /// The bots by the sessions of their chats.
+    pub async fn bots_by_session(&self) -> HashMap<String, String> {
+        let bots = self.store.all_bots().await.unwrap_or_else(|err| {
+            self.logf(&format!("bots: read every bot: {err}"));
+            Vec::new()
+        });
+        let chats = bots.into_iter().map(|bot| (bot.session_id, bot.id));
+        chats.collect()
+    }
+
     pub async fn keeps_routine_chat(&self, session: &str) -> bool {
         self.bots_on() && self.routine_chat_of_session(session).await.is_some()
     }

@@ -20,7 +20,7 @@ use serde_json::{Map, Value};
 use super::Daemon;
 use super::steps::Step;
 use super::websocket::{HttpBody, WsClient};
-use crate::phones::PhoneConn;
+use crate::phones::{PhoneConn, Unread, read_address, read_command};
 
 /// What a client is told in place of a command that is not converted.
 pub const COMMANDS_INSTEAD: &str = "this daemon runs only the commands it has converted";
@@ -401,19 +401,32 @@ impl Features {
         ));
     }
 
-    /// What a phone sends through the Home Gateway.
-    #[expect(dead_code, reason = "the Home Gateway is not converted")]
+    /// What a phone sends through the Home Gateway. `unread` answers a message that does not read.
     pub fn gateway<M, F>(
         &mut self,
         cmd: &'static str,
+        unread: Unread,
         run: impl Fn(Arc<Daemon>, Arc<PhoneConn>, M) -> F + Send + Sync + 'static,
     ) where
         M: DeserializeOwned + Send + 'static,
         F: Future<Output = Result<(), String>> + Send + 'static,
     {
-        let run: OnPhone = Box::new(move |d, phone, frame| match serde_json::from_slice(frame) {
+        let run: OnPhone = Box::new(move |d, phone, frame| match read_command(cmd, frame) {
             Ok(message) => Box::pin(run(d, phone, message)),
-            Err(err) => Box::pin(async move { Err(err.to_string()) }),
+            Err(why) => {
+                d.logf(&format!(
+                    "Home Gateway: phone {} sent {}, which does not decode: {why}",
+                    phone.phone.id,
+                    String::from_utf8_lossy(frame)
+                ));
+                let answer = unread(read_address(frame), why);
+                Box::pin(async move {
+                    match answer {
+                        Some(answer) => phone.send_frame(&answer).await,
+                        None => Ok(()),
+                    }
+                })
+            }
         });
         once(&mut self.gateway, cmd, run);
     }

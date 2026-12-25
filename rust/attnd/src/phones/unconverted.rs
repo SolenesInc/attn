@@ -1,20 +1,9 @@
 //! What the Go daemon does here and this one does not yet. Converting it removes its line.
 
-use crate::daemon::{Step, Unconverted};
+use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    app: &[
-        "phone_pair_begin",
-        "phone_pair_cancel",
-        "phone_pairing_push_prefs_set",
-        "phone_pairing_revoke",
-        "phones_get",
-        "sender_pair_decide",
-        "sender_unpair",
-        "senders_get",
-        "session_push_bell_clear",
-        "session_push_bell_set",
-    ],
+    app: &["sender_pair_decide", "sender_unpair", "senders_get"],
     socket: &[
         "model_call_log",
         "model_costs",
@@ -30,37 +19,19 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "artifact_close",
         "artifact_get",
         "artifact_open",
-        "ask_answer",
         "ask_command_open",
-        "ask_dismiss",
-        "ask_image",
-        "ask_seed_mentions",
         "card_unwatch",
         "card_watch",
         "chat_approve",
         "chat_continue",
-        "chat_draft_save",
         "chat_picture",
         "chat_rows",
         "chat_stop",
         "chat_watch",
         "courier_ack",
         "courier_close",
-        "crew_start",
         "module_run",
         "module_write",
-        "pairing_revoke",
-        "push_bell_clear",
-        "push_bell_set",
-        "push_prefs_set",
-        "seed_block_toggle",
-        "seed_body_get",
-        "seed_get",
-        "seed_lookup",
-        "seed_move",
-        "seed_note",
-        "seed_wait_end",
-        "sessions_closed",
         "submit_prompt",
         "surface_action",
         "surface_close",
@@ -72,6 +43,5 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "terminal_input",
         "terminal_resize",
     ],
-    steps: &[Step::ConfigurePhoneAccess],
     ..Unconverted::NOTHING
 };

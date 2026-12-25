@@ -15,14 +15,16 @@ mod reach;
 mod reading;
 pub mod seed_asks;
 
-pub use drafts::DRAFTS_UPDATED;
+pub use attachments::is_chat;
+pub use drafts::{DRAFTS_UPDATED, FOR_CHAT};
 pub use projections::ASKS_UPDATED;
+pub use reading::some_text;
 
 use attn_foundation::setting;
 
 use crate::daemon::Features;
 
-const ASK_GONE: &str = "this ask was already answered or withdrawn";
+pub const ASK_GONE: &str = "this ask was already answered or withdrawn";
 
 /// What the asks keep in memory.
 #[derive(Default)]
