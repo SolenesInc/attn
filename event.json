@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Animated GIF, WebP and APNG pictures are frozen on their first frame",
+  "at": "2026-12-25T04:04:48.002Z",
+  "detail": "## Trigger\nA person views an animated GIF, WebP or APNG in a markdown tile, seed, notebook or chat message, or opens it in ImagePreview when it fits without rescaling.\n\n## Why it matters\narrived() calls attn_tile::load_across (native/crates/attn-tile/src/pictures.rs:49-82), which uses load_resized_with_limits with default ImageLimits. In the pinned Rune (c6caef7) that sets preserve_intrinsic (rune-image/src/mips.rs:57-59) and, with no stream_animations_over, decodes the first frame only (rune-image/src/decode.rs:711-723). holds_less (attn-app/src/markdown/images.rs:1022-1031) then sees size == intrinsic_size, so the preview reuses the still. Before febf690c5 these animated; it is not among the differences accepted in a-6hqww5 or a-hvvw97.\n\n## What a fix needs\nMake load_across decode animations (for example ImageLimits::with_stream_animations_over, or load_with_limits for animations) while load_across_still stays on the first frame, with a test that is_animated() is true for one and false for the other.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/src/pictures.rs",
+    "line": 49
+  },
+  "culprit": "febf690c5ba3c6337150eb5962f3f49c0b6a1ea2"
+}
