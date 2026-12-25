@@ -19,13 +19,13 @@ use base64::prelude::BASE64_STANDARD;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use super::pty_size_owner::PtySize;
+use super::pty_size_owner::{ClientId, PtySize};
 use crate::daemon::websocket::{Outbound, WsClient};
 use crate::daemon::{Daemon, Features, facts};
 use crate::pausepoints;
 
 const BINARY_FRAME_TYPE_PTY_OUTPUT: u8 = 1;
-const MAX_PTY_DIM_VALUE: i64 = 65535;
+pub const MAX_PTY_DIM_VALUE: i64 = 65535;
 const MAX_PTY_PIXEL_VALUE: i64 = 65535;
 const ENDED_STREAM_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -209,8 +209,12 @@ impl Daemon {
     }
 
     pub async fn terminal_focus(self: Arc<Self>, from: From<Self>, m: TerminalFocusMessage) {
-        self.claim_pty_size(&from.client, &m.id).await;
-        if let Some(session) = self.terminals.showing(&m.id)
+        self.claim_pty_size(from.client.id, &m.id).await;
+        self.note_terminal_focus(&m.id).await;
+    }
+
+    pub async fn note_terminal_focus(&self, terminal: &str) {
+        if let Some(session) = self.terminals.showing(terminal)
             && let Err(err) = self
                 .store
                 .record_session_focus(&session, self.clock.wall())
@@ -225,7 +229,7 @@ impl Daemon {
         from: From<Self>,
         m: TerminalPointerActivityMessage,
     ) {
-        self.claim_pty_size(&from.client, &m.id).await;
+        self.claim_pty_size(from.client.id, &m.id).await;
     }
 
     pub async fn kill_session(self: Arc<Self>, from: From<Self>, m: KillSessionMessage) {
@@ -262,7 +266,11 @@ impl Daemon {
         if let Some(stream) = stream {
             stream.close().await;
         }
-        if let Some(next) = self.terminals.sizes.release(client.id, terminal) {
+        self.release_pty_size(client.id, terminal).await;
+    }
+
+    pub async fn release_pty_size(self: &Arc<Self>, client: ClientId, terminal: &str) {
+        if let Some(next) = self.terminals.sizes.release(client, terminal) {
             self.apply_pty_size(next, terminal).await;
         }
     }
@@ -274,8 +282,8 @@ impl Daemon {
         }
     }
 
-    pub async fn release_pty_sizes(self: &Arc<Self>, client: &WsClient) {
-        for (next, terminal) in self.terminals.sizes.release_all(client.id) {
+    pub async fn release_pty_sizes(self: &Arc<Self>, client: ClientId) {
+        for (next, terminal) in self.terminals.sizes.release_all(client) {
             self.apply_pty_size(next, &terminal).await;
         }
         pausepoint::at(pausepoints::PTY_SIZES_RELEASED).await;
@@ -461,7 +469,7 @@ impl Daemon {
         }
     }
 
-    async fn terminal_needs_resync(&self, terminal: &str) -> bool {
+    pub async fn terminal_needs_resync(&self, terminal: &str) -> bool {
         let (ctx, _done) = self.life.ctx().with_timeout(ENDED_STREAM_PROBE_TIMEOUT);
         match self.backend.session_info(&ctx, terminal).await {
             Err(err) if err.is(Kind::SessionNotFound) => return false,
@@ -484,7 +492,7 @@ impl Daemon {
     pub async fn pty_input(self: Arc<Self>, from: From<Self>, m: PtyInputMessage) {
         let (client, terminal) = (from.client, m.id.clone());
         if is_user_keystroke_source(trimmed(&m.source)) {
-            self.claim_pty_size(&client, &terminal).await;
+            self.claim_pty_size(client.id, &terminal).await;
         }
         let written = self.clock.hold();
         let (d, owner) = (self.clone(), client.clone());
@@ -529,9 +537,20 @@ impl Daemon {
         }
     }
 
-    pub async fn claim_pty_size(self: &Arc<Self>, client: &Arc<WsClient>, terminal: &str) {
-        if self.terminals.sizes.claim(client.id, terminal) {
-            self.apply_pty_size(client.id, terminal).await;
+    pub async fn claim_pty_size(self: &Arc<Self>, client: ClientId, terminal: &str) {
+        if self.terminals.sizes.claim(client, terminal) {
+            self.apply_pty_size(client, terminal).await;
+        }
+    }
+
+    pub async fn request_pty_size(
+        self: &Arc<Self>,
+        client: ClientId,
+        terminal: &str,
+        size: PtySize,
+    ) {
+        if self.terminals.sizes.request(client, terminal, size) {
+            self.apply_pty_size(client, terminal).await;
         }
     }
 
@@ -547,12 +566,10 @@ impl Daemon {
             xpixel: m.xpixel.unwrap_or(0),
             ypixel: m.ypixel.unwrap_or(0),
         };
-        if self.terminals.sizes.request(client.id, &m.id, size) {
-            self.apply_pty_size(client.id, &m.id).await;
-        }
+        self.request_pty_size(client.id, &m.id, size).await;
     }
 
-    async fn apply_pty_size(self: &Arc<Self>, owner: u64, terminal: &str) {
+    async fn apply_pty_size(self: &Arc<Self>, owner: ClientId, terminal: &str) {
         let (d, id) = (self.clone(), terminal.to_string());
         let apply = async move {
             d.terminals
@@ -560,9 +577,12 @@ impl Daemon {
                 .apply_if_owner(owner, &id, |size| d.resize_terminal(&id, size))
                 .await
         };
-        match self.hub.client(owner) {
-            Some(client) => in_order(&client, terminal, apply).await,
-            None => apply.await,
+        if let Some(client) = self.hub.client(owner) {
+            in_order(&client, terminal, apply).await;
+        } else if let Some(phone) = self.phones.conns.with_id(owner) {
+            phone.in_terminal_order(terminal, apply).await;
+        } else {
+            apply.await;
         }
     }
 

@@ -141,6 +141,10 @@ fn session(to: &Address) -> String {
     to.session_id.0.clone()
 }
 
+fn terminal(to: &Address) -> String {
+    to.terminal_id.0.clone()
+}
+
 unread! {
     ask_answer_unread: HomeGatewayAskAnswerResult { request_id: request, ask_id: ask };
     ask_dismiss_unread: HomeGatewayAskDismissResult { request_id: request, ask_id: ask };
@@ -156,6 +160,7 @@ unread! {
     seed_lookup_unread: HomeGatewaySeedLookupResult { request_id: request };
     seed_result_unread: HomeGatewaySeedResult { request_id: request, seed_id: seed };
     surface_action_unread: HomeGatewaySurfaceActionResult { request_id: request };
+    terminal_command_unread: TerminalError { terminal_id: terminal }, message;
     sessions_closed_unread: HomeGatewaySessionsClosedResult { request_id: request };
 }
 

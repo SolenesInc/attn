@@ -8,7 +8,9 @@ mod ws_pty;
 
 pub use awaited::typed_shell_input;
 pub use bindings::TERMINAL_BINDINGS_UPDATED;
+pub use pty_size_owner::{ClientId, PtySize};
 pub use registry::Terminals;
+pub use ws_pty::MAX_PTY_DIM_VALUE;
 
 use crate::daemon::Features;
 

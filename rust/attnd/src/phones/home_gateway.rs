@@ -19,6 +19,7 @@ use attn_rt::bus::Event;
 use attn_rt::docstore;
 use attn_rt::files;
 use attn_rt::golang::{parse_rfc3339, quote, tolerant_json};
+use attn_rt::keyed::KeyedOrder;
 use attn_store::{PhonePushBell, effective_phone_push_bell};
 use base64::Engine;
 use base64::prelude::{BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD};
@@ -30,14 +31,17 @@ use super::home_gateway_commands::{
     crew_start_unread, frame_of, read_address, sessions_closed_unread,
 };
 use super::home_gateway_surfaces::SurfaceResult;
+use super::home_gateway_terminal::PhoneTerminals;
 use super::home_gateway_watches::PhoneWatches;
 use super::phone_push_rules::home_gateway_push_rules;
 use crate::asks::some_text;
 use crate::crew::CrewStartRequest;
 use crate::crew::members::CrewAsker;
 use crate::daemon::facts::*;
+use crate::daemon::websocket::next_client_id;
 use crate::daemon::{Daemon, Features, home_display_name};
 use crate::garden::{is_beds_fact, is_seeds_fact};
+use crate::terminals::ClientId;
 
 const LAUNCH_API: i64 = 11;
 pub const WAIT_API: i64 = 12;
@@ -106,6 +110,7 @@ impl HomeGatewayPhone {
 
 /// The connection of a phone through the Home Gateway.
 pub struct PhoneConn {
+    pub id: ClientId,
     pub phone: HomeGatewayPhone,
     pub caller: Actor,
     stream: Stream,
@@ -121,6 +126,8 @@ pub struct PhoneConn {
     pinged: Notify,
     pub surfaces: PhoneWatches,
     pub surface_results: mpsc::UnboundedSender<SurfaceResult>,
+    pub terminals: PhoneTerminals,
+    terminal_order: KeyedOrder<String>,
 }
 
 /// What the phone was sent last, so that only a change is sent again.
@@ -144,6 +151,10 @@ impl HomeGatewayConns {
 
     fn remove(&self, conn: &Arc<PhoneConn>) {
         self.0.lock().retain(|held| !Arc::ptr_eq(held, conn));
+    }
+
+    pub fn with_id(&self, id: ClientId) -> Option<Arc<PhoneConn>> {
+        self.0.lock().iter().find(|conn| conn.id == id).cloned()
     }
 
     fn has_conns(&self) -> bool {
@@ -192,6 +203,9 @@ impl PhoneConn {
         results: mpsc::UnboundedSender<SurfaceResult>,
     ) -> PhoneConn {
         PhoneConn {
+            id: next_client_id(),
+            terminals: PhoneTerminals::default(),
+            terminal_order: KeyedOrder::default(),
             surfaces: PhoneWatches::default(),
             surface_results: results,
             phone,
@@ -227,6 +241,35 @@ impl PhoneConn {
 
     pub async fn send_frame(&self, message: &[u8]) -> Result<(), String> {
         let _sending = self.sending.lock().await;
+        self.send_parts(message).await
+    }
+
+    /// None when nobody wants the message any more once its turn has come.
+    pub async fn send_frame_if(
+        &self,
+        message: &[u8],
+        wanted: impl Fn() -> bool,
+    ) -> Option<Result<(), String>> {
+        let _sending = self.sending.lock().await;
+        if !wanted() {
+            return None;
+        }
+        Some(self.send_parts(message).await)
+    }
+
+    /// Runs the work behind earlier work of this phone for the terminal.
+    pub async fn in_terminal_order(
+        &self,
+        terminal: &str,
+        work: impl Future<Output = ()> + Send + 'static,
+    ) {
+        let order = &self.terminal_order;
+        if let Some(work) = order.queue_behind_running(&terminal.to_string(), Box::pin(work)) {
+            work.await;
+        }
+    }
+
+    async fn send_parts(&self, message: &[u8]) -> Result<(), String> {
         let failed = |err: SendError| err.to_string();
         if message.len() <= MAX_MESSAGE_BYTES || self.api() < HOME_GATEWAY_PARTS_API {
             return self.stream.send(message).await.map_err(failed);
@@ -436,6 +479,7 @@ impl Daemon {
             ended = self.serve_phone(&conn, surface_results) => ended,
             ended = closing_at_stop => ended,
         };
+        self.detach_phone_terminals(&conn).await;
         self.phones.conns.remove(&conn);
         conn.stream.close().await;
         ended.err().unwrap_or_default()
