@@ -98,6 +98,7 @@ pub(crate) fn show(
     state: &mut State,
     opener: &str,
     path: &str,
+    start: Option<f64>,
     beside: Option<&TileKey>,
     tx: &mut Tx,
 ) {
@@ -105,11 +106,12 @@ pub(crate) fn show(
     let (module, screen) = opener.split_once('/').unwrap_or((opener, ""));
     let subject = serde_json::json!({ "path": path }).to_string();
     let beside = beside.map(|at| (at.desktop.clone(), at.tile.clone()));
-    if let Err(why) =
-        crate::module::show_tile_beside(state, module, screen, Some(&subject), beside, tx)
-    {
-        state
-            .window
-            .notify(format!("Could not open {path}: {why}"), tx);
+    match crate::module::show_tile_beside(state, module, screen, Some(&subject), beside, tx) {
+        Ok(tile) => crate::files::parts::open(state, tile, path, start, tx),
+        Err(why) => {
+            state
+                .window
+                .notify(format!("Could not open {path}: {why}"), tx);
+        }
     }
 }

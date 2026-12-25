@@ -147,6 +147,7 @@ mod wire {
     mod module_title_bar;
     mod module_titled;
     mod module_unseen;
+    mod module_videos;
     mod modules;
     mod new_agent;
     mod notebook;

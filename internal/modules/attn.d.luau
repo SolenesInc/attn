@@ -282,6 +282,26 @@ export type Outcome = {
 	run: string?, -- a module's own command: the run id its program got, also when no answer came
 }
 
+-- Controls a ui.video part by key. Calls apply to what the next render draws under that key, so one press can switch files and play. With no part drawn for that key, the handle reads as loading and calls do nothing.
+export type Video = {
+	status: (self: Video) -> VideoStatus, -- renders that read status() run again when any field changes
+	at: (self: Video) -> number, -- position in seconds, or where the person drags to. Renders that read at() run again each new second, so call it only to show the time
+	play: (self: Video) -> (), -- works only from the person's own press or key. Anything else, such as a timer or an agent's press, raises an error
+	pause: (self: Video) -> (),
+	seek: (self: Video, seconds: number) -> (), -- clamped between 0 and length
+	step: (self: Video, frames: number) -> (), -- pauses and moves by frames. Negative values step back
+	setSpeed: (self: Video, speed: number) -> (), -- 0.25 to 2
+}
+
+export type VideoStatus = {
+	state: string, -- "loading", "ready", or "failed". Also "failed" where attn plays no video, such as on the phone
+	playing: boolean,
+	waiting: boolean, -- true while buffering or waiting for a seek
+	stepped: boolean, -- true while showing a frame reached by step()
+	length: number?, -- duration in seconds, once ready
+	speed: number,
+}
+
 export type Canvas = {
 	clear: (self: Canvas) -> (),
 	size: (self: Canvas) -> (number, number),
@@ -454,6 +474,7 @@ declare attn: {
 	-- setText's terms, and returns whether it did.
 	appendText: (key: string, text: string) -> boolean,
 	canvas: (key: string) -> Canvas, -- the drawing of the screen's ui.canvas part with that key (at most 16 canvases)
+	video: (key: string) -> Video, -- controls and reads the ui.video part with that key
 	everyFrame: (on: boolean) -> (), -- while on and the screen is shown, calls exported frame(dt); return true only when parts must rebuild
 	keyHeld: (name: string) -> boolean, -- true while a key listed in ui.keys is held and the screen has focus (case-insensitive)
 }
@@ -484,9 +505,10 @@ declare ui: {
 	spinner: (props: Props) -> any, -- { key }: attn's spinner, as tall as a line of text
 	button: (props: Props) -> any, -- { label, look, disabled, onPress }, or { icon, key, label, size, disabled, onPress } for an icon button; size = "large" makes the icon larger and gives it the text colour, as in attn's video player
 	switch: (props: Props) -> any, -- { label, hideLabel, on, onToggle, name, disabled }; with hideLabel, only assistive technology reads the label
-	slider: (props: Props) -> any, -- { key, label, value, onChange = fn({ value }), disabled }: value is from 0 to 1, and only assistive technology reads the label. The thumb follows a drag by itself, and onChange runs once, as the person lets go or presses a key on it
+	slider: (props: Props) -> any, -- { key, label, value, onChange = fn({ value }), video, look, disabled }: label is read only by assistive technology. value is 0 to 1. Dragging moves the thumb directly, and onChange runs once on release or key press. With video set to a ui.video key instead of value and onChange, the slider follows and seeks that video and runs no script. look = "quiet" draws a thin line without a thumb
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
 	canvas: (props: Props) -> any, -- { key, onPointer }: shows the drawing of attn.canvas(key)
+	video: (props: { key: string, file: { path: string }, [string]: any }) -> any, -- plays MP4, MOV, or M4V. Keeps the video's aspect ratio and fills its space. Pass a file from attn as-is, such as file = attn.subject(), because attn knows where the file is. Otherwise pass { path = "/tmp/demo.mp4" }, a full path on the home's machine. Control playback with attn.video(key). attn draws loading and failure states with actions for the person. Playback continues across script restarts and tile moves, and stops when render omits the part. Not allowed in a list. At most 36 per screen
 	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, title, actions = { { key, label, look, disabled } }, returnFocus, onHover, onAction, onDismiss }: draws its children in attn's own panel beside the part keyed anchor, so its child takes no fill, border or shadow of its own. With title it is attn's small form: the title, the children one under another, and the actions, whose key onAction hears and whose look is "primary", "quiet", "danger" or absent; it sets its own width and takes no w, onHover or label. returnFocus = true gives the keyboard back to the anchor as it closes
 	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu, with title as written over its items
 	snoozeMenu: (props: {

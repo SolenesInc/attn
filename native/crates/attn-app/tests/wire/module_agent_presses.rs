@@ -109,8 +109,13 @@ fn run() -> String {
 
 /// The middle of the element `target` names, from the top left of the tile's body.
 fn middle(screen: &attn_testkit::Screen, target: Target) -> TilePoint {
+    middle_in(screen, BODY, target)
+}
+
+/// The middle of the element `target` names, from the top left of the tile body keyed `body`.
+pub(super) fn middle_in(screen: &attn_testkit::Screen, body: &str, target: Target) -> TilePoint {
     let [x, y, w, h] = screen.bounds(target).expect("the element shows");
-    let [left, top, ..] = screen.bounds(Target::key(BODY)).unwrap();
+    let [left, top, ..] = screen.bounds(Target::key(body)).unwrap();
     TilePoint {
         x: f64::from(x - left + w / 2.0),
         y: f64::from(y - top + h / 2.0),

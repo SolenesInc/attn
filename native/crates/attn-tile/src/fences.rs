@@ -38,6 +38,9 @@ pub(crate) const CHARGE_MS: f64 = 16.0;
 pub(crate) const SAVE_EVERY_S: f64 = 1.0;
 /// Reference tiles draw on at most two canvases (Paint).
 pub(crate) const CANVASES: usize = 16;
+/// 36 playing 720p videos keep time on a headless Mac VM at 0.7 of a core and 2.0 GB, and four at
+/// 0.25 and 0.3 GB. 64 take 1.5 cores and 3.0 GB, and the window answers late (2026-12-26).
+pub(crate) const VIDEOS: usize = 36;
 /// A tripwire for fill on the GPU, which the update time does not see: no reference tile covers
 /// more than a quarter of its canvas a frame.
 pub(crate) const OVERDRAW: f64 = 64.0;

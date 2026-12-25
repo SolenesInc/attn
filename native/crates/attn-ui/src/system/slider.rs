@@ -18,6 +18,17 @@ pub enum SliderLook {
     Empty,
 }
 
+impl SliderLook {
+    /// How wide its thumb is, and how thick its line.
+    fn sizes(self) -> (f32, f32) {
+        match self {
+            SliderLook::Thumb => (THUMB, THICK),
+            SliderLook::Quiet => (0.0, QUIET),
+            SliderLook::Empty => (0.0, THICK),
+        }
+    }
+}
+
 /// Where a slider stands along its line, from 0 to 1. The slider moves with it at the next paint,
 /// without a view build.
 #[derive(Clone)]
@@ -66,16 +77,13 @@ impl SliderLine {
     }
 
     /// Where along the line the pointer of `drag` is, from 0 to 1.
-    pub fn share_at(drag: &Drag) -> f32 {
-        ((drag.x - THUMB / 2.0) / (drag.w - THUMB).max(1.0)).clamp(0.0, 1.0)
+    pub fn share_at(&self, drag: &Drag) -> f32 {
+        let (thumb, _) = self.look.sizes();
+        ((drag.x - thumb / 2.0) / (drag.w - thumb).max(1.0)).clamp(0.0, 1.0)
     }
 
     fn place(&self) {
-        let (thumb, thick) = match self.look {
-            SliderLook::Thumb => (THUMB, THICK),
-            SliderLook::Quiet => (0.0, QUIET),
-            SliderLook::Empty => (0.0, THICK),
-        };
+        let (thumb, thick) = self.look.sizes();
         let across = (self.width - thumb).max(0.0);
         let (gone, top) = (across * self.share, (TALL - thick) / 2.0);
         self.value.set(self.share);

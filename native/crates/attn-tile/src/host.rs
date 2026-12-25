@@ -28,6 +28,7 @@ use crate::screen::{self, LookAt, Screen, Shared};
 use crate::store::{Change, Touched};
 use crate::surface;
 use crate::times::{ChangeSummary, ChangeTimes};
+use crate::video::{DrawnVideo, NoVideos, VideoAct, VideoNow};
 
 /// What a module screen is drawn with: the light or dark scheme, and what it was opened for.
 #[derive(Clone, Debug, Default)]
@@ -427,6 +428,7 @@ pub struct Scripts<S, K = String> {
     unseen: HashSet<K>,
     started: Cell<u64>,
     changes: u64,
+    no_videos: Option<NoVideos>,
     followed_at: Option<f64>,
     times: RefCell<ChangeTimes>,
     shape: std::marker::PhantomData<S>,
@@ -448,6 +450,7 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
             unseen: HashSet::new(),
             started: Cell::new(0),
             changes: 0,
+            no_videos: None,
             followed_at: None,
             times: RefCell::default(),
             shape: std::marker::PhantomData,
@@ -783,9 +786,17 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let new_deadline = (wake_after.is_some() && wake_after != wake_before)
             || (tile.screen.clocked() && !was_clocked);
         let asks = tile.doors.borrow().asks();
+        let other_videos = tile.doors.borrow_mut().videos.take_differs();
+        let said_old = tile.doors.borrow_mut().videos.take_said_old();
+        if said_old {
+            tile.screen.moved();
+            tile.owes_draw.set(true);
+        }
         if (*tile.reported.borrow() != Some(tile.told())
             || started_animating
             || new_deadline
+            || other_videos
+            || said_old
             || asks)
             && let Some(waker) = self.waker.borrow().clone()
         {
@@ -838,6 +849,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             name: name.to_owned(),
             subject: given.subject,
             unseen: self.unseen.contains(key),
+            no_videos: self.no_videos.clone(),
             fields: self.fields.of(name),
             ..Doors::default()
         }));
@@ -1139,6 +1151,12 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 waiting = true;
             }
         }
+        for tile in (tiles.iter()).filter(|tile| tile.shown.get()) {
+            if tile.doors.borrow().videos.awaits_render() {
+                tile.screen.moved();
+                follow.changed = true;
+            }
+        }
         let written = self.shared.take_written();
         follow.changed |= !written.paths.is_empty();
         for tile in &tiles {
@@ -1182,6 +1200,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             }
         }
         follow.called = self.take_called();
+        waiting |= (tiles.iter()).any(|tile| tile.doors.borrow().videos.asks());
         for tile in &tiles {
             let texts = std::mem::take(&mut tile.doors.borrow_mut().texts);
             for (key, mut edit) in texts {
@@ -1425,6 +1444,66 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .filter(|tile| tile.running())
             .map(|tile| tile.screen.pictures_drawn())
             .unwrap_or_default()
+    }
+
+    /// Says that the host plays no videos, and why, or that it plays them.
+    pub fn play_no_videos(&mut self, why: Option<NoVideos>) {
+        if self.no_videos == why {
+            return;
+        }
+        self.no_videos.clone_from(&why);
+        for tile in self.tiles.borrow().values() {
+            tile.doors.borrow_mut().no_videos.clone_from(&why);
+            tile.screen.moved();
+        }
+        self.changes = self.changes.wrapping_add(1);
+    }
+
+    /// The videos that the last drawing of the screen at `key` has: none while its script has yet to
+    /// draw.
+    pub fn videos(&self, key: &K) -> Option<Vec<DrawnVideo>> {
+        let tiles = self.tiles.borrow();
+        let tile = tiles.get(key)?;
+        if !tile.running() {
+            return Some(Vec::new());
+        }
+        tile.doors.borrow().videos.drawn()
+    }
+
+    /// Whether any screen's last drawing has a video.
+    pub fn draws_videos(&self) -> bool {
+        (self.tiles.borrow().values()).any(|tile| {
+            let doors = tile.doors.borrow();
+            tile.running() && doors.videos.drawn().is_some_and(|drawn| !drawn.is_empty())
+        })
+    }
+
+    /// Takes what the screens asked of their videos since the last call, in order, each with the
+    /// screen and the key of the video.
+    pub fn take_video_acts(&self) -> Vec<(K, String, VideoAct)> {
+        (self.tiles.borrow().values())
+            .flat_map(|tile| {
+                let screen = tile.key.borrow().clone();
+                let asked = tile.doors.borrow_mut().videos.take_asked();
+                asked
+                    .into_iter()
+                    .map(move |(key, act)| (screen.clone(), key, act))
+            })
+            .collect()
+    }
+
+    /// Gives the screen at `key` how its video `video` stands now, and says whether the screen has
+    /// to draw again.
+    pub fn give_video(&mut self, key: &K, video: &str, now: VideoNow) -> bool {
+        let moved = (self.tiles.borrow().get(key)).is_some_and(|tile| {
+            let moved = tile.doors.borrow_mut().videos.give(video, now);
+            if moved {
+                tile.screen.moved();
+            }
+            moved
+        });
+        self.changes = self.changes.wrapping_add(moved.into());
+        moved
     }
 
     /// Releases remembered list focus for the screen whose drawing name is `name`.
@@ -1860,7 +1939,12 @@ fn surface<S: 'static, K>(
         let outside = tile.doors.borrow_mut().error.take();
         tile.doors.borrow_mut().fields = typed;
         let in_bar = tile.doors.borrow().bar_step.is_some();
-        if in_bar || tile.screen.asks().names_at(RENDER) || tile.screen.render_drew_parts() {
+        let in_videos = tile.doors.borrow().videos.in_render();
+        if in_bar
+            || in_videos
+            || tile.screen.asks().names_at(RENDER)
+            || tile.screen.render_drew_parts()
+        {
             forget_memos(&script);
         }
         let cpu_ms = Cell::new(0.0);
@@ -1920,6 +2004,7 @@ pub(crate) fn render<S: 'static>(
         doors.drawing = true;
         doors.returned_nil = false;
         doors.gives_way = GivesWay::default();
+        doors.videos.rendering();
         *doors.rows.borrow_mut() = doors.bar_step.map(|_| Vec::new());
     }
     screen.rendering();
@@ -1929,6 +2014,7 @@ pub(crate) fn render<S: 'static>(
     {
         let mut doors = doors.borrow_mut();
         doors.drawing = false;
+        doors.videos.rendered();
         doors.empty_closed_name_cards();
     }
     screen.rendered();

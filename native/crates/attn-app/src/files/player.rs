@@ -4,13 +4,13 @@ use std::time::Duration;
 
 use attn_client::TileKey;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Inline, PlayerFrame, Refusal, Stack};
+use attn_ui::blocks::PlayerFrame;
 use attn_ui::system::{
-    Button, IconSize, Look as ButtonLook, Size, SliderLine, SliderLook, Type, icon_button,
-    keys_hint, slider, words,
+    IconSize, SliderLine, SliderLook, Type, icon_button, keys_hint, slider, words,
 };
-use rune::{Drag, El, Icon, Key, KeyEvent, KeyPlatform, Phase, Player, SurfaceFit, Tx, col, el};
+use rune::{Drag, El, Icon, Key, KeyEvent, KeyPlatform, Phase, Player, SurfaceFit, Tx, col};
 
+use super::parts;
 use super::videos::{self, Place, Recording, Shown, Stage, Video, videos};
 use crate::State;
 use crate::desktop::layout::LeafKind;
@@ -22,15 +22,15 @@ const SETTING: &str = "video_player_enabled";
 pub(crate) const PANEL: &str = "asks.panel.video";
 const FULL: &str = "player.full-screen";
 
-const LEAP: f64 = 5.0;
+pub(super) const LEAP: f64 = 5.0;
 /// Reading the strip's 11 words takes 2.8 s at 240 words a minute.
 const STRIP_RESTS: f64 = 3.0;
-const USUAL_SIZE: (u32, u32) = (16, 9);
 
 fn key_of(place: &Place, part: &str) -> String {
     match place {
         Place::Tile(tile) => format!("player.{}.{part}", tile.tile),
         Place::Ask { .. } => format!("player.asks.{part}"),
+        Place::Part { screen, key } => format!("player.{}.{key}.{part}", screen.tile),
     }
 }
 
@@ -48,7 +48,7 @@ struct Drawn {
     waiting: bool,
     full: bool,
     pointer: bool,
-    size: (u32, u32),
+    size: Option<(u32, u32)>,
     time: String,
 }
 
@@ -104,7 +104,7 @@ impl Face {
             waiting: playback.as_ref().is_some_and(|now| now.waiting),
             full: self.full,
             pointer: self.pointer,
-            size: video.size().unwrap_or(USUAL_SIZE),
+            size: video.size(),
             time: time_of(video),
         };
         match &playback {
@@ -309,6 +309,7 @@ fn holds(state: &State, place: &Place) -> bool {
             .flat_map(|d| d.leaves())
             .any(|leaf| leaf.id == tile.tile && recording_of(leaf).is_some()),
         Place::Ask { ask, recording } => crate::asks::panel::holds_video(state, ask, recording),
+        Place::Part { screen, .. } => crate::module::places(state).contains(screen),
     }
 }
 
@@ -323,16 +324,21 @@ pub(crate) fn moved(state: &State) {
 }
 
 pub(crate) fn follow(state: &mut State, now: f64, vis: &SurfaceVisibility, tx: &mut Tx) -> bool {
+    parts::say_why_not(state);
     let shown = if enabled(state) {
-        shown(state, vis)
+        let mut shown = shown(state, vis);
+        shown.extend(parts::shown(state, vis));
+        shown
     } else {
         Vec::new()
     };
+    videos::take_up(state, &shown);
+    parts::carry_out(state, tx);
     if shown.is_empty() && videos(state).is_empty() {
         return false;
     }
     let next = videos::follow(state, &shown, holds, now, tx);
-    let changed = redraw_all(state);
+    let changed = redraw_all(state) | parts::give(state, &shown);
     let strip = follow_full(state, now, tx);
     if let Some(next) = [next, strip.wait].into_iter().flatten().reduce(f64::min) {
         tx.wake_after(Duration::from_secs_f64(next));
@@ -349,6 +355,9 @@ fn redraw_all(state: &State) -> bool {
         .retain(|place, _| videos.get(place).is_some());
     let mut changed = false;
     for (place, video) in videos.of_window(state) {
+        if matches!(place, Place::Part { .. }) {
+            continue;
+        }
         let face = faces.by_place.entry(place.clone()).or_default();
         face.full = full == Some(place);
         changed |= face.redraw(video);
@@ -566,10 +575,7 @@ impl<'t> Drawing<'t> {
     }
 
     fn spinner(&self) -> El {
-        rune_kit::Spinner::new()
-            .size(14.0)
-            .build(attn_ui::kit(self.t))
-            .key(self.key("spinner"))
+        PlayerFrame::spinner(self.key("spinner"), self.t)
     }
 
     fn scrubber(&self) -> El {
@@ -588,9 +594,9 @@ impl<'t> Drawing<'t> {
         if self.opening() {
             return slider;
         }
-        let place = self.place.clone();
+        let (place, line) = (self.place.clone(), self.slider.clone());
         slider.on_drag(move |state: &mut State, drag: &mut Drag, tx: &mut Tx| {
-            let share = SliderLine::share_at(drag).into();
+            let share = line.share_at(drag).into();
             let lets_go = drag.phase == Phase::Up;
             let changed = control(state, &place, |video| video.drag_to(share, lets_go));
             if drag.phase == Phase::Move && !changed {
@@ -637,46 +643,23 @@ impl<'t> Drawing<'t> {
 
     fn picture(&self) -> El {
         let t = self.t;
-        let (width, height) = match self.drawn.size {
-            (0, _) | (_, 0) => USUAL_SIZE,
-            size => size,
+        let picture = PlayerFrame::picture(self.key("picture"), self.drawn.size);
+        let shown = |picture: El| match &self.player {
+            Some(player) => picture.video(player, SurfaceFit::Fit),
+            None => picture,
         };
-        let picture = el()
-            .key(self.key("picture"))
-            .aspect_fit(width as f32 / height as f32);
-        match (&self.drawn.stage, &self.player) {
-            (Stage::Failed(why), _) => {
+        match &self.drawn.stage {
+            Stage::Failed(why) => {
                 let place = self.place.clone();
-                let again = Button::new("Try again")
-                    .size(Size::Compact)
-                    .look(ButtonLook::Quiet)
-                    .on_press(move |state: &mut State, tx: &mut Tx| {
-                        control(state, &place, Video::again);
-                        tx.wake_after(Duration::ZERO);
-                    })
-                    .build(t)
-                    .key(self.key("retry"));
-                let said = format!("Could not play this video: {why}");
-                let refusal = Refusal::new(self.key("failed"), said).retry(El::from(again));
-                let refusal = Stack::tight().max_w(360.0).child(refusal.build(t));
-                picture.child(PlayerFrame::said(refusal, t))
-            }
-            (Stage::Ready, Some(player)) => picture
-                .role("image")
-                .label("Video")
-                .video(player, SurfaceFit::Fit),
-            (_, player) => {
-                let loading = Inline::joined().child(self.spinner()).child(words(
-                    "Loading the video…",
-                    Type::Body,
-                    t.text_secondary,
-                ));
-                let picture = match player {
-                    Some(player) => picture.video(player, SurfaceFit::Fit),
-                    None => picture,
+                let try_again = move |state: &mut State, tx: &mut Tx| {
+                    control(state, &place, Video::again);
+                    tx.wake_after(Duration::ZERO);
                 };
-                picture.child(PlayerFrame::said(loading, t))
+                let again = PlayerFrame::button(self.key("retry"), "Try again", try_again, t);
+                picture.child(PlayerFrame::failed(self.key("failed"), why, again, t))
             }
+            Stage::Ready => shown(picture).role("image").label("Video"),
+            Stage::Loading => shown(picture).child(PlayerFrame::loading(self.key("spinner"), t)),
         }
     }
 }
@@ -714,32 +697,27 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
         desktop: desktop.to_owned(),
         tile: leaf.to_owned(),
     });
-    match Recording::of_params(params) {
-        Some(recording) if !enabled(state) => elsewhere(&place, recording, t),
+    match (Recording::of_params(params), why_not(state)) {
+        (Some(recording), Some(said)) => elsewhere(&place, recording, said, t),
         _ => body(state, place, t),
     }
 }
 
-fn elsewhere(place: &Place, recording: Recording, t: &Tokens) -> El {
-    let said = if on_a_mac() {
-        "The video player is off in Settings"
-    } else {
-        "attn plays video on the Mac"
+/// Why attn plays no videos here, while it plays none.
+pub(super) fn why_not(state: &State) -> Option<&'static str> {
+    match (enabled(state), on_a_mac()) {
+        (true, _) => None,
+        (false, true) => Some("The video player is off in Settings"),
+        (false, false) => Some("attn plays video on the Mac"),
+    }
+}
+
+fn elsewhere(place: &Place, recording: Recording, said: &'static str, t: &Tokens) -> El {
+    let open = move |state: &mut State, tx: &mut Tx| {
+        super::open(state, super::Link::in_system_app(recording.address()), tx)
     };
-    let open = Button::new("Open in your player")
-        .size(Size::Compact)
-        .look(ButtonLook::Quiet)
-        .on_press(move |state: &mut State, tx: &mut Tx| {
-            super::open(state, super::Link::to(recording.address()), tx)
-        })
-        .build(t)
-        .key(key_of(place, "elsewhere"));
-    col().w_full().h_full().center().child(
-        Stack::loose()
-            .items_center()
-            .child(words(said, Type::Body, t.text_secondary))
-            .child(El::from(open)),
-    )
+    let open = PlayerFrame::button(key_of(place, "elsewhere"), "Open in your player", open, t);
+    (col().w_full().h_full().center()).child(PlayerFrame::elsewhere(said, Some(open), t))
 }
 
 pub(crate) fn panel_body(state: &State, ask: &str, recording: &Recording, t: &Tokens) -> El {

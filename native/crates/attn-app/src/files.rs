@@ -15,6 +15,7 @@ use crate::requests::Answer;
 
 mod bring;
 mod open;
+pub(crate) mod parts;
 pub(crate) mod place;
 pub(crate) mod player;
 pub(crate) mod videos;

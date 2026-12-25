@@ -2028,7 +2028,7 @@ pub(crate) fn show_tile(
     subject: Option<&str>,
     tx: &mut Tx,
 ) -> Result<(), String> {
-    show_tile_beside(state, module, name, subject, None, tx)
+    show_tile_beside(state, module, name, subject, None, tx).map(|_| ())
 }
 
 pub(crate) fn show_tile_beside(
@@ -2038,7 +2038,7 @@ pub(crate) fn show_tile_beside(
     subject: Option<&str>,
     beside: Option<(String, String)>,
     tx: &mut Tx,
-) -> Result<(), String> {
+) -> Result<TileKey, String> {
     let named = format!("{module}/{name}");
     let screen = (screen(&state.facts, &named).filter(Screen::opens_in_a_tile))
         .ok_or_else(|| format!("No module screen {named} opens in a tile in this profile"))?;
@@ -2089,8 +2089,12 @@ pub(crate) fn show_tile_beside(
         params: params.to_string(),
         refused: "Could not show the screen",
     };
+    let at = TileKey {
+        desktop: docked.desktop.clone(),
+        tile: shown.clone().unwrap_or_else(|| docked.tile.clone()),
+    };
     crate::desktop::show_or_dock(state, shown, docked, tx);
-    Ok(())
+    Ok(at)
 }
 
 #[cfg(test)]

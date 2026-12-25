@@ -2214,12 +2214,12 @@ fn a_slider_moves_with_the_keys_and_a_disabled_one_does_not_move() {
 #[test]
 fn a_slider_without_what_it_needs_says_so() {
     for (props, says) in [
-        (r#"label = "L", value = 0"#, "ui.slider needs a key"),
-        (r#"key = "s", value = 0"#, "ui.slider needs label"),
-        (r#"key = "s", label = "L""#, "ui.slider needs value"),
+        (r#"label = "L", value = 0"#, "ui.slider: needs a key"),
+        (r#"key = "s", value = 0"#, "ui.slider: needs label"),
+        (r#"key = "s", label = "L""#, "ui.slider: needs value"),
         (
             r#"key = "s", label = "L", value = 0 / 0"#,
-            "ui.slider needs value",
+            "ui.slider: needs value",
         ),
     ] {
         let mut window = Window::screen(

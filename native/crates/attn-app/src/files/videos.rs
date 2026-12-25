@@ -9,7 +9,7 @@ use rune::{Player, PlayerState, Tx};
 use crate::State;
 
 const SPEEDS: [f64; 5] = [0.25, 0.5, 1.0, 1.5, 2.0];
-const AS_RECORDED: usize = 2;
+const AS_RECORDED: f64 = 1.0;
 /// A jump on the Mac landed in 0.02 to 0.07 s from the disk and in 0.5 to 1.0 s at 250 kB/s.
 const JUMP_IS_SLOW: f64 = 0.2;
 const JUMP_LOOK: f64 = 0.05;
@@ -51,12 +51,40 @@ impl Recording {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Place {
     Tile(TileKey),
-    Ask { ask: String, recording: Recording },
+    Ask {
+        ask: String,
+        recording: Recording,
+    },
+    /// The `ui.video` that a module's screen keyed `key`.
+    Part {
+        screen: TileKey,
+        key: String,
+    },
+}
+
+impl Place {
+    fn moved(&self, from: &TileKey, to: &TileKey) -> Option<Place> {
+        match self {
+            Place::Tile(tile) if tile == from => Some(Place::Tile(to.clone())),
+            Place::Part { screen, key } if screen == from => Some(Place::Part {
+                screen: to.clone(),
+                key: key.clone(),
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// A video that the person opened in a module's screen, which its script has yet to draw.
+struct Opening {
+    recording: Recording,
+    at: Option<f64>,
 }
 
 #[derive(Default)]
 pub(crate) struct Videos {
     by_place: HashMap<Place, Video>,
+    openings: HashMap<TileKey, Opening>,
 }
 
 enum Look {
@@ -88,6 +116,7 @@ pub(super) struct Playback {
     pub(super) waiting: bool,
     pub(super) stepped: bool,
     pub(super) speed: f64,
+    pub(super) moves: u64,
 }
 
 impl Playback {
@@ -102,6 +131,8 @@ impl Playback {
 
 pub(super) struct Video {
     look: Look,
+    /// What the look is of, once it was asked for.
+    recording: Option<Recording>,
     /// The profile the look's file was asked in. Its ticket ends as the app leaves that profile.
     profile: Option<String>,
     disconnected: bool,
@@ -111,7 +142,9 @@ pub(super) struct Video {
     placed: bool,
     wanted: bool,
     at: f64,
-    speed: usize,
+    speed: f64,
+    /// How often it jumped or stepped.
+    moves: u64,
     stepped: bool,
     jump: Option<Jump>,
     dragging: bool,
@@ -123,6 +156,7 @@ impl Default for Video {
     fn default() -> Self {
         Video {
             look: Look::Unasked,
+            recording: None,
             profile: None,
             disconnected: false,
             reached: None,
@@ -130,6 +164,7 @@ impl Default for Video {
             wanted: false,
             at: 0.0,
             speed: AS_RECORDED,
+            moves: 0,
             stepped: false,
             jump: None,
             dragging: false,
@@ -169,8 +204,9 @@ impl Video {
 
     fn hold(&mut self, player: Player, waker: rune::Waker) {
         player.set_muted(false);
-        player.set_rate(SPEEDS[self.speed] as f32);
+        player.set_rate(self.speed as f32);
         player.set_waker(waker);
+        player.preload();
         if self.at > 0.0 {
             player.seek(self.at);
         }
@@ -180,7 +216,6 @@ impl Video {
     pub(super) fn start(&mut self, at: Option<f64>) {
         self.wanted = true;
         if let Some(at) = at {
-            self.at = at;
             self.leap_to(at);
         }
         if let Some(player) = self.ready() {
@@ -188,12 +223,18 @@ impl Video {
         }
     }
 
-    fn leap_to(&mut self, to: f64) {
+    /// Moves to `to`, or keeps it for once it has loaded.
+    pub(super) fn leap_to(&mut self, to: f64) {
         let Some(player) = self.ready() else {
+            self.at = to.max(0.0);
+            if let Look::Held(player) = &self.look {
+                player.seek(self.at);
+            }
             return;
         };
         let to = to.clamp(0.0, player.duration().unwrap_or(0.0));
         player.seek(to);
+        self.moves += 1;
         self.stepped = false;
         self.jump = Some(Jump {
             to: Some(to),
@@ -209,17 +250,22 @@ impl Video {
     }
 
     pub(super) fn toggle(&mut self) {
-        let Some(player) = self.ready() else {
-            return;
-        };
-        let plays = !player.is_playing();
-        if plays {
-            player.play();
-            self.stepped = false;
-        } else {
-            player.pause();
+        if let Some(player) = self.ready() {
+            self.set_playing(!player.is_playing());
         }
+    }
+
+    /// Plays or pauses, or keeps which for once it has loaded.
+    pub(super) fn set_playing(&mut self, plays: bool) {
         self.wanted = plays;
+        match self.ready() {
+            Some(player) if plays => {
+                player.play();
+                self.stepped = false;
+            }
+            Some(player) => player.pause(),
+            None => {}
+        }
     }
 
     pub(super) fn step(&mut self, frames: i32) {
@@ -227,6 +273,7 @@ impl Video {
             return;
         };
         player.step(frames);
+        self.moves += 1;
         self.wanted = false;
         self.stepped = true;
         self.jump = Some(Jump {
@@ -237,9 +284,15 @@ impl Video {
     }
 
     pub(super) fn change_speed(&mut self, by: isize) {
-        self.speed = self.speed.saturating_add_signed(by).min(SPEEDS.len() - 1);
+        let now = SPEEDS.partition_point(|speed| *speed < self.speed);
+        let next = now.saturating_add_signed(by).min(SPEEDS.len() - 1);
+        self.set_speed(SPEEDS[next]);
+    }
+
+    pub(super) fn set_speed(&mut self, speed: f64) {
+        self.speed = speed;
         if let Look::Held(player) = &self.look {
-            player.set_rate(SPEEDS[self.speed] as f32);
+            player.set_rate(speed as f32);
         }
     }
 
@@ -335,7 +388,7 @@ impl Video {
         let position = self.position(player);
         let second = 1.0 - position.fract();
         let point = player.duration().unwrap_or(0.0) / f64::from(points.max(1.0));
-        (second.min(point) / SPEEDS[self.speed]).max(FRAME)
+        (second.min(point) / self.speed).max(FRAME)
     }
 
     fn remember(&mut self) {
@@ -355,7 +408,8 @@ impl Video {
             playing: player.is_playing(),
             waiting: self.jump.as_ref().is_some_and(|jump| jump.slow) || player.is_waiting(),
             stepped: self.stepped,
-            speed: SPEEDS[self.speed],
+            speed: self.speed,
+            moves: self.moves,
         })
     }
 
@@ -370,6 +424,10 @@ impl Video {
         self.size
     }
 
+    pub(super) fn speed(&self) -> f64 {
+        self.speed
+    }
+
     pub(super) fn is_dragging(&self) -> bool {
         self.dragging
     }
@@ -382,6 +440,14 @@ impl Video {
 impl Videos {
     pub(super) fn get(&self, place: &Place) -> Option<&Video> {
         self.by_place.get(place)
+    }
+
+    fn take_opening(&mut self, place: &Place, recording: &Recording) -> Option<Opening> {
+        let Place::Part { screen, .. } = place else {
+            return None;
+        };
+        let is_of_it = self.openings.get(screen)?.recording == *recording;
+        is_of_it.then(|| self.openings.remove(screen)).flatten()
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -403,6 +469,11 @@ impl Videos {
             !closed
         });
     }
+
+    /// Lets go of the parts that a window's screens no longer draw.
+    fn forget_undrawn(&mut self, is_undrawn: impl Fn(&Place) -> bool) {
+        self.by_place.retain(|place, _| !is_undrawn(place));
+    }
 }
 
 pub(super) fn videos(state: &State) -> MutexGuard<'_, Videos> {
@@ -415,6 +486,19 @@ pub(super) fn open(state: &State, place: Place, at: Option<f64>, tx: &mut Tx) {
     tx.wake_after(Duration::ZERO);
 }
 
+/// Has the first `ui.video` of `recording` that `screen` draws start at `at` and play.
+pub(super) fn open_in_screen(
+    state: &State,
+    screen: TileKey,
+    recording: Recording,
+    at: Option<f64>,
+    tx: &mut Tx,
+) {
+    let opening = Opening { recording, at };
+    videos(state).openings.insert(screen, opening);
+    tx.wake_after(Duration::ZERO);
+}
+
 pub(super) fn control(state: &State, place: &Place, act: impl FnOnce(&mut Video)) {
     if let Some(video) = videos(state).by_place.get_mut(place) {
         act(video);
@@ -424,10 +508,12 @@ pub(super) fn control(state: &State, place: &Place, act: impl FnOnce(&mut Video)
 
 pub(super) fn is_of_this_window(state: &State, place: &Place) -> bool {
     match (place, &state.window.tile) {
-        (Place::Tile(tile), Some(window)) => {
+        (Place::Tile(tile) | Place::Part { screen: tile, .. }, Some(window)) => {
             window.desktop == tile.desktop && window.leaf == tile.tile
         }
-        (Place::Tile(tile), None) => !crate::desktop::is_popped(state, &tile.desktop, &tile.tile),
+        (Place::Tile(tile) | Place::Part { screen: tile, .. }, None) => {
+            !crate::desktop::is_popped(state, &tile.desktop, &tile.tile)
+        }
         (Place::Ask { .. }, window) => window.is_none(),
     }
 }
@@ -457,8 +543,30 @@ pub(crate) fn disconnected(state: &State) {
 pub(crate) fn moved(state: &State) {
     let mut videos = videos(state);
     for (from, to) in state.facts.moved_tiles.iter() {
-        if let Some(video) = videos.by_place.remove(&Place::Tile(from.clone())) {
-            videos.by_place.insert(Place::Tile(to.clone()), video);
+        if let Some(opening) = videos.openings.remove(from) {
+            videos.openings.insert(to.clone(), opening);
+        }
+        let carried: Vec<(Place, Place)> = (videos.by_place.keys())
+            .filter_map(|place| Some((place.clone(), place.moved(from, to)?)))
+            .collect();
+        for (was, is) in carried {
+            if let Some(video) = videos.by_place.remove(&was) {
+                videos.by_place.insert(is, video);
+            }
+        }
+    }
+}
+
+/// Has each part of `shown` a video of the file it shows now, before what was asked of it is done.
+pub(super) fn take_up(state: &State, shown: &[Shown]) {
+    let mut videos = videos(state);
+    for Shown {
+        place, recording, ..
+    } in shown
+    {
+        let video = videos.by_place.entry(place.clone()).or_default();
+        if (video.recording.as_ref()).is_some_and(|played| played != recording) {
+            *video = Video::default();
         }
     }
 }
@@ -484,6 +592,9 @@ pub(super) fn follow(
                 }
             }
         }
+        videos.forget_undrawn(|place| {
+            is_of_this_window(state, place) && super::parts::is_undrawn(state, place)
+        });
         if state.window.tile.is_none() {
             videos.forget_closed(|place| holds(state, place));
         }
@@ -492,7 +603,11 @@ pub(super) fn follow(
                 place, recording, ..
             } in shown
             {
+                let opening = videos.take_opening(place, recording);
                 let video = videos.by_place.entry(place.clone()).or_default();
+                if let Some(opening) = opening {
+                    video.start(opening.at);
+                }
                 let reached = connected_since(state, recording);
                 if video.reached != reached && video.stuck() {
                     video.again();
@@ -500,6 +615,7 @@ pub(super) fn follow(
                 if matches!(video.look, Look::Unasked) {
                     video.look = Look::Asked;
                     video.reached = reached;
+                    video.recording = Some(recording.clone());
                     video.profile = Some(profile.clone());
                     asked.push((place.clone(), recording.clone()));
                 }

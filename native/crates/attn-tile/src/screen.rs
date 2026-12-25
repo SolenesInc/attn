@@ -813,6 +813,11 @@ impl Screen {
             .insert(at);
     }
 
+    /// Whether a row or a head of a list is being built.
+    pub(crate) fn builds_a_list(&self) -> bool {
+        self.building.borrow().is_some() || self.heading.borrow().is_some()
+    }
+
     /// How the card shown marks the rows of `agent`.
     pub(crate) fn card_look(&self, agent: &str) -> CardLook {
         self.shared.card.borrow().look(agent)
@@ -1019,8 +1024,7 @@ impl Screen {
     /// The picture `src` as the host gave it, for a `ui.image` `w` points wide in the drawing
     /// running now, which records that it shows it.
     pub(crate) fn picture(&self, src: &str, w: f32) -> Shown {
-        let in_a_row = self.building.borrow().is_some() || self.heading.borrow().is_some();
-        let mut drawn = match in_a_row {
+        let mut drawn = match self.builds_a_list() {
             true => self.drawing.borrow_mut(),
             false => self.drew.borrow_mut(),
         };
@@ -1194,7 +1198,7 @@ impl Screen {
             .map_or(key, |(_, drawn)| drawn.clone())
     }
 
-    fn moved(&self) {
+    pub(crate) fn moved(&self) {
         self.revision.set(self.revision.get().wrapping_add(1));
     }
 

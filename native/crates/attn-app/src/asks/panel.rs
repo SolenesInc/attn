@@ -56,7 +56,7 @@ pub(crate) struct ScreenFile {
 }
 
 impl ScreenFile {
-    fn place(&self, ask: &str) -> TileKey {
+    pub(crate) fn place(&self, ask: &str) -> TileKey {
         TileKey {
             desktop: attn_client::ASKS_DESKTOP.to_owned(),
             tile: format!("{ask}-screen-{:016x}", hash_of(self)),
@@ -1005,7 +1005,10 @@ fn thing_of(state: &State, ask: &str, tab: Reference) -> Option<Thing> {
             id,
         },
         Reference::Surface { id } => Thing::Surface(id),
-        Reference::Screen(file) => Thing::ModuleScreen(file),
+        Reference::Screen(file) => Thing::ModuleScreen {
+            start: crate::files::parts::position(state, &file.place(ask), &file.path),
+            file,
+        },
         Reference::Terminal(_) => return None,
     })
 }
