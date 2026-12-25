@@ -8,6 +8,7 @@ use attn_terminals::pty::TerminalTheme;
 use parking_lot::Mutex;
 
 use super::pty_size_owner::{PtySize, TerminalSizes};
+use super::terminal_commands::TypedCommand;
 
 /// Go's own number, unmeasured there too.
 const ENDING_GRACE: Duration = Duration::from_mins(1);
@@ -91,6 +92,7 @@ pub struct Terminals {
     ends: KeyedLocks<String>,
     pub(super) sizes: TerminalSizes,
     pub(super) theme: Mutex<TerminalTheme>,
+    pub(super) typed: Mutex<HashMap<String, TypedCommand>>,
 }
 
 /// Whose terminal has exited, or is about to.

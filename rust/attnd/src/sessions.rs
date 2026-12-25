@@ -66,7 +66,7 @@ pub use session_close::SessionTeardown;
 use session_cost::CostWindows;
 use session_lifecycle::SessionLifecycles;
 pub use session_lifecycle::SessionPhase;
-pub use session_profile::{LaunchPlacement, Placed};
+pub use session_profile::{LaunchPlacement, Placed, profile_not_found};
 pub use session_resolve::{NotOneSession, SessionMatch, several_named};
 pub use spawn_pipeline::{SpawnPolicy, SpawnRequest};
 

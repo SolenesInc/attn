@@ -288,8 +288,6 @@ impl Daemon {
                 placement.chat_sign_in.is_some(),
                 "a terminal that a chat sign-in holds",
             ),
-            (given(&msg.command), "a terminal that runs a command"),
-            (given(&msg.typed), "typing into a terminal as it starts"),
         ];
         match refused.into_iter().find(|(asked, _)| *asked) {
             Some((_, what)) => Err(format!("{what} is not converted: {COMMANDS_INSTEAD}").into()),
@@ -357,6 +355,13 @@ impl Daemon {
         let prompted = !initial_prompt.trim().is_empty();
         if is_shell && prompted {
             return Err("shell sessions do not accept an initial prompt".into());
+        }
+        let command = deref(&msg.command);
+        if !is_shell && !(command.is_empty() && deref(&msg.typed).is_empty()) {
+            return Err(format!("only shells take typed text, not {agent}").into());
+        }
+        if !command.is_empty() {
+            self.require_command_marks(deref(&msg.host)).await?;
         }
         let asked = Request {
             initial_prompt: prompted,
@@ -1618,6 +1623,8 @@ impl Daemon {
             });
         }
         Box::pin(self.commit_spawn(req, &plan)).await?;
+        let (command, typed) = (deref(&req.msg.command), deref(&req.msg.typed));
+        self.type_as_started(&req.msg.id, command, typed).await;
         let options = &plan.options;
         let agent = plan.agent.as_ref().filter(|_| !options.id.is_empty());
         Ok(Placed {

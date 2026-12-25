@@ -93,6 +93,7 @@ impl Daemon {
     pub async fn drop_terminal(self: &Arc<Self>, terminal: &str) {
         let owner = self.terminals.showing(terminal).unwrap_or_default();
         self.terminals.forget_title(terminal);
+        self.terminals.typed.lock().remove(terminal);
         self.terminal_event(terminal, TerminalEvent::Dropped).await;
         let removed = self.remove_pty_session(terminal).await;
         if let Err(err) = &removed {
