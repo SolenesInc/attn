@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A failed or killed harness-host test leaves its agent processes running on Ubuntu",
+  "at": "2026-12-25T23:23:08.643Z",
+  "detail": "Trigger: a test in rust/attn-ptyhost/tests/harness_hosts.rs fails (World dropped before World::end) or its process dies on a Linux machine where /bin/sh is dash (GitHub ubuntu-24.04, attn-linux, landing-runner).\n\nWhy it matters: END_HOSTS runs kill -KILL -- \"-$agent\", which dash's kill refuses (\"Illegal number: -\", exit 2), so no agent process group is signalled. The harness host then gets SIGTERM; its agents were started with setsid(), so sleep 3600 and infinite loops stay orphaned on the runner while END_HOSTS exits 0.\n\nFix: drop the -- (kill -KILL \"-$agent\", or kill -s KILL -- \"-$agent\").\n\nMeasured on attn-linux and landing-runner, confirmed by a fresh verifier at fd8dfcd8b; still on origin/main 82d0cade6f.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attn-ptyhost/tests/harness_hosts.rs",
+    "line": 31
+  },
+  "culprit": "fd8dfcd8becba14eaeeace14514241f2bba8b619"
+}
