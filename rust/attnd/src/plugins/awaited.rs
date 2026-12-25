@@ -5,6 +5,7 @@ use attn_harness::harness::environ;
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_store::{PluginSetup, SavedCheckout, SetupPlugins, Worktree};
+use attn_transcript::attnskill::SkillsDirs;
 use serde::Serialize;
 
 use crate::daemon::Daemon;
@@ -84,6 +85,14 @@ impl Daemon {
 
     /// Sends the harnesses to the clients. Their installation is not looked up yet, so what the clients have stays true.
     pub async fn project_harness_catalog(&self) {}
+
+    /// Where the harnesses read skills, below a home folder. No harness is looked up yet.
+    pub async fn workflow_skills_dirs(
+        &self,
+        _harnesses: Vec<String>,
+    ) -> impl FnOnce(&str) -> SkillsDirs + Send + use<> {
+        |_: &str| (Vec::new(), Ok(()))
+    }
 
     /// The harnesses that Go names for a machine where none is installed.
     pub fn send_harness_catalog(&self, client: &Arc<WsClient>) {

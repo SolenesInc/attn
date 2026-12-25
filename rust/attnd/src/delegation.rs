@@ -1,4 +1,6 @@
 mod awaited;
+mod commands_delegate_roles;
+mod delegation_preferences;
 #[expect(dead_code, reason = "the starts that pick a machine are not converted")]
 pub mod delegation_routing;
 mod unconverted;
@@ -12,6 +14,8 @@ pub struct Delegation {
 }
 
 pub fn register(f: &mut Features) {
+    commands_delegate_roles::register(f);
+    delegation_preferences::register(f);
     delegation_routing::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

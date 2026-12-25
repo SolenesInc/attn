@@ -18,6 +18,7 @@ use attn_rt::golang::quote;
 use attn_rt::golang::text::os_error;
 use attn_store::{SessionClose, StoreError, StoredBot};
 use attn_terminals::pty::resolve_command_path;
+use serde_json::json;
 
 use super::session_close::SessionTeardown;
 use crate::crew::undeclared;
@@ -393,6 +394,17 @@ impl Daemon {
         };
         kind.and_then(|kind| Kind::read(&kind))
             .unwrap_or(Kind::Terminal)
+    }
+
+    /// Shows a session again when something outside its own record changed what is shown of it.
+    pub async fn project_session_state_changed(&self, session: &str) {
+        if let Some(session) = self.store.session(session).await {
+            let session = self.session_for_broadcast(session).await;
+            self.publish_to_profile(
+                &session.profile_id,
+                &json!({"event": "session_state_changed", "session": session}),
+            );
+        }
     }
 
     /// Tells the harnesses that a setting has a new value. None is started yet.

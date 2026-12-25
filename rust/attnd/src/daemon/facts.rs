@@ -35,4 +35,5 @@ pub const NOTIFICATION_CREATED: &str = "notification.created";
 pub const NOTIFICATION_READ: &str = "notification.read";
 pub const TASK_CHANGED: &str = "task.changed";
 pub const SETTING_CHANGED: &str = "setting.changed";
+pub const DELEGATION_PREFERENCES_CHANGED: &str = "delegation.preferences.changed";
 pub const OUTPOST_CHANGED: &str = "outpost.changed";

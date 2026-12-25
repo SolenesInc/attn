@@ -1,15 +1,22 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use attn_foundation::command::{HandlerError, refuse};
 use attn_foundation::machinename::{self, HOME_NAME, NameError};
 use attn_foundation::setting::{self, DELEGATION_ROUTING};
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_NOT_FOUND};
+use attn_protocol::{
+    RoutingResultMessage, Session, SessionDelegatesTo, SessionID, SetMachineGroupsMessage,
+    SetSessionRoutingMessage,
+};
+use attn_rt::bus::Event;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::{equal_fold, to_lower};
+use attn_rt::receive::{From, Holds, Recovery, Rules, everyone, within_profile};
 use parking_lot::Mutex;
 use serde::Deserialize;
 
+use crate::daemon::facts::OUTPOST_CHANGED;
 use crate::daemon::{Daemon, Features, refuse_machine_name};
 
 const HERE: &str = "here";
@@ -40,6 +47,20 @@ pub enum Routing {
     },
 }
 
+impl Routing {
+    pub fn text(&self) -> &str {
+        match self {
+            Routing::Here => HERE,
+            Routing::Auto => AUTO,
+            Routing::One { text, .. } | Routing::Group { text, .. } => text,
+        }
+    }
+}
+
+fn no_live_session(session: &str) -> HandlerError {
+    refuse(REFUSAL_NOT_FOUND, format!("no live session {session}")).into()
+}
+
 /// Whether delegation routing gives the name a meaning of its own.
 pub fn reserved_routing_name(name: &str) -> bool {
     [HERE, AUTO, HOME_NAME].contains(&to_lower(name.trim()).as_str())
@@ -53,6 +74,56 @@ pub fn register(f: &mut Features) {
         let read = d.read_routing(&value).await;
         read.map(|_| ()).map_err(|err| format!("{key}: {err}"))
     });
+    let c = &mut f.commands;
+    c.app(
+        Daemon::answer_set_session_routing,
+        Holds,
+        within_profile(|d: &Daemon, profile, m: &SetSessionRoutingMessage| {
+            Box::pin(d.require_session_in_profile(profile, &m.session_id))
+        }),
+        Recovery::Served,
+        Rules {
+            refuses: Some(|d, client, m: &SetSessionRoutingMessage, refusal| {
+                let result = routing_result(&m.request_id, Err(refusal.reason().into()));
+                d.send_to_client(client, &result);
+            }),
+            ..Rules::default()
+        },
+    );
+    c.app(
+        Daemon::answer_set_machine_groups,
+        Holds,
+        everyone("machine groups are home-wide"),
+        Recovery::Served,
+        Rules::default(),
+    );
+}
+
+fn routing_result(request_id: &str, done: Result<(), HandlerError>) -> RoutingResultMessage {
+    RoutingResultMessage {
+        request_id: request_id.into(),
+        success: done.is_ok(),
+        error: done.err().map(|err| err.to_string()),
+        ..RoutingResultMessage::new()
+    }
+}
+
+fn is_group_name(name: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_alphanumeric();
+    name.bytes().next().is_some_and(plain) && name.bytes().all(|b| plain(b) || b"._-".contains(&b))
+}
+
+/// The routing that is set on the session, or on the nearest one above it that dispatched it.
+fn chain_routing(
+    session: &SessionID,
+    above: Vec<SessionID>,
+    routings: &HashMap<SessionID, String>,
+) -> Option<SessionDelegatesTo> {
+    let mut chain = std::iter::once(session.clone()).chain(above);
+    chain.find_map(|set_on| {
+        let routing = routings.get(&set_on)?.clone();
+        Some(SessionDelegatesTo { routing, set_on })
+    })
 }
 
 type Picks = Arc<Mutex<BTreeMap<String, i64>>>;
@@ -112,6 +183,122 @@ impl Daemon {
     pub fn routing_on(&self) -> bool {
         self.on(&setting::DELEGATION_ROUTING_ENABLED)
             && self.on(&setting::REPOSITORY_RESOLVER_ENABLED)
+    }
+
+    fn require_delegation_routing(&self) -> Result<(), HandlerError> {
+        if !self.on(&setting::DELEGATION_ROUTING_ENABLED) {
+            return Err(setting::DELEGATION_ROUTING_ENABLED.refusal().into());
+        }
+        self.require_repository_resolver()
+    }
+
+    /// The routings that are set on sessions. None counts while routing is off.
+    async fn session_routings(&self) -> HashMap<SessionID, String> {
+        if !self.routing_on() {
+            return HashMap::new();
+        }
+        let routings = self.store.session_routings().await;
+        routings.unwrap_or_else(|err| {
+            self.logf(&format!("read session routings: {err}"));
+            HashMap::new()
+        })
+    }
+
+    /// Says on each session where its delegations go when a routing is set on its chain.
+    pub async fn show_routings(&self, sessions: &mut [Session]) {
+        let routings = self.session_routings().await;
+        if routings.is_empty() {
+            return;
+        }
+        let dispatches = self.dispatches().await;
+        for session in sessions {
+            let above = dispatches.chain(&session.id);
+            session.delegates_to = chain_routing(&session.id, above, &routings);
+        }
+    }
+
+    async fn answer_set_session_routing(
+        self: Arc<Self>,
+        from: From<Self>,
+        m: SetSessionRoutingMessage,
+    ) {
+        let session = m.session_id.trim();
+        let done = match self.client_store(&from.client).session(session).await {
+            Some(_) => {
+                let routing = m.routing.as_deref().unwrap_or_default();
+                self.set_session_routing(session, routing).await.map(|_| ())
+            }
+            None => Err(no_live_session(session)),
+        };
+        self.send_to_client(&from.client, &routing_result(&m.request_id, done));
+    }
+
+    /// Sets where the delegations of a session go, and returns the routing as it is stored. An empty one clears it.
+    pub async fn set_session_routing(
+        &self,
+        session: &str,
+        text: &str,
+    ) -> Result<String, HandlerError> {
+        self.require_delegation_routing()?;
+        let profile = self.store.session_profile_id(session).await;
+        let profile = profile.map_err(|_| no_live_session(session))?;
+        let store = self.store.for_profile(&profile);
+        if store.session(session).await.is_none() {
+            return Err(no_live_session(session));
+        }
+        let stored = match text.trim() {
+            "" => String::new(),
+            text => self.read_routing(text).await?.text().to_string(),
+        };
+        store.set_session_routing(session, &stored).await?;
+        self.project_session_state_changed(session).await;
+        for delegate in self.delegates_below(session).await {
+            self.project_session_state_changed(&delegate).await;
+        }
+        Ok(stored)
+    }
+
+    async fn answer_set_machine_groups(
+        self: Arc<Self>,
+        from: From<Self>,
+        m: SetMachineGroupsMessage,
+    ) {
+        let done = self.set_machine_groups(&m).await;
+        self.send_to_client(&from.client, &routing_result(&m.request_id, done));
+    }
+
+    async fn set_machine_groups(&self, m: &SetMachineGroupsMessage) -> Result<(), HandlerError> {
+        self.require_delegation_routing()?;
+        let target = self.read_machine(&m.machine).await?.id().to_string();
+        let machines = self.machine_names().await?;
+        let mut groups: Vec<String> = Vec::new();
+        for raw in &m.groups {
+            let name = raw.trim();
+            let refused = |group: &str, why: &str| {
+                let why = format!("group {}: {why}", quote(group));
+                Err(refuse(REFUSAL_INVALID_INPUT, why).into())
+            };
+            if !is_group_name(name) {
+                let why = "use letters, digits, '.', '_' and '-', starting with a letter or digit";
+                return refused(raw, why);
+            }
+            if reserved_routing_name(name) {
+                return refused(name, "here, auto and home are reserved");
+            }
+            if machines
+                .iter()
+                .any(|machine| equal_fold(&machine.name, name))
+            {
+                return refused(name, "a machine has that name");
+            }
+            if !groups.iter().any(|group| equal_fold(group, name)) {
+                groups.push(name.into());
+            }
+        }
+        let fact = vec![Event::new(OUTPOST_CHANGED, &target)];
+        self.store.set_machine_groups(&target, groups, fact).await?;
+        self.announce_committed().await;
+        Ok(())
     }
 
     /// The groups by their name in lower case.

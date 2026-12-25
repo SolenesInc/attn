@@ -57,6 +57,14 @@ impl Daemon {
     /// Installs attn's skills for the agents of this machine. None can be launched yet.
     pub async fn ensure_available_agent_skills(&self) {}
 
+    /// Refreshes the workflow skill for the agents of this machine, once the user has installed it. None can be launched yet.
+    pub async fn ensure_enabled_workflow_skills(&self) {}
+
+    /// The installed harnesses that take a delegation. None is looked up yet.
+    pub async fn available_delegation_harnesses(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// The log of the chats. None is open yet.
     pub fn chat_log(&self) -> Option<Arc<Log>> {
         None

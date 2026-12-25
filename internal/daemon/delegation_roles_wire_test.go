@@ -101,6 +101,49 @@ func TestAddingAttnRolesInstallsTheWorkflowSkillBeforeSavingThem(t *testing.T) {
 	}
 }
 
+func TestAnAppSeesEachRoleEditFromTheCLIAndARefusedOrStaleTableChangesNothing(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	run := func(name string, args map[string]any) error {
+		var changed protocol.DelegateRolesChangeResult
+		return cli.RunCommand("delegate roles "+name, "", args, &changed)
+	}
+	edited := func(name string, args map[string]any) protocol.DelegationPreferences {
+		t.Helper()
+		mark, revision := len(app.Log()), savedPreferences(app).Revision+1
+		if err := run(name, args); err != nil {
+			t.Fatalf("delegate roles %s: %v", name, err)
+		}
+		testworld.AwaitSince(app, mark, protocol.EventDelegationPreferencesChanged, func(m protocol.DelegationPreferencesChangedMessage) bool { return m.Revision == revision })
+		return savedPreferences(app)
+	}
+
+	added := edited("add", map[string]any{"target": "build", "name": "Builder", "agent": "codex", "model": "gpt-5"})
+	if len(added.Roles) != 1 || added.Roles[0].Choices[0].Selection.Model != "gpt-5" {
+		t.Fatalf("after adding a role the app reads %+v; want the role on gpt-5", added)
+	}
+	set := edited("set", map[string]any{"target": "build", "model": "default"})
+	if model := set.Roles[0].Choices[0].Selection.Model; model != "" {
+		t.Errorf("a role set to the harness's default model keeps model %q", model)
+	}
+
+	misspelled := map[string]any{"revision": set.Revision, "roles": []any{map[string]any{"id": "build", "instruction": "x"}}}
+	if err := run("apply", map[string]any{"table": misspelled}); err == nil || !strings.Contains(err.Error(), `unknown field "instruction"`) {
+		t.Errorf("a table with a misspelled field answered %v; want a refusal naming it", err)
+	}
+	if err := run("apply", map[string]any{"table": added}); err == nil || !strings.Contains(err.Error(), "changed after revision 1") {
+		t.Errorf("a table exported before the last edit answered %v; want a refusal naming its revision", err)
+	}
+	if after := savedPreferences(app); after.Revision != set.Revision || len(after.Roles) != 1 {
+		t.Errorf("the refused tables left %+v; want revision %d untouched", after, set.Revision)
+	}
+
+	back := edited("rollback", map[string]any{})
+	if model := back.Roles[0].Choices[0].Selection.Model; model != "gpt-5" {
+		t.Errorf("rolling back the last edit reads model %q; want gpt-5 again", model)
+	}
+}
+
 func TestADelegateLaunchedInARoleGetsOnlyThatRolesGuidance(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()

@@ -231,6 +231,7 @@ files = [
   "internal/daemon/commands_doc.go",
   "internal/daemon/commands_journal.go",
   "internal/daemon/commands_ask.go",
+  "internal/daemon/commands_delegate_roles.go",
   "internal/daemon/commands_pr.go",
   "internal/daemon/commands_presence.go",
   "internal/daemon/commands_seed.go",
