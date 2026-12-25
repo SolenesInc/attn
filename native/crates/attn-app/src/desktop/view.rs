@@ -471,6 +471,7 @@ fn sublines(
                     pieces: &pieces,
                     rank: super::fit::HEADLINE_RANK,
                     keep: &[],
+                    gives_back: false,
                 });
             }
             let available = tile_w.map(TileHeader::subline_room);
@@ -524,6 +525,7 @@ fn sublines(
                     pieces: &pieces,
                     rank: super::fit::SUBLINE_RANK,
                     keep: &keep,
+                    gives_back: true,
                 });
             }
             Some((p.pane_id.clone(), sub))
@@ -2029,17 +2031,13 @@ fn subline(key: &str, leaf: &str, session: &str, sub: Option<&Subline>, t: &Toke
         ))
     });
     let host = sub.and_then(|sub| {
-        let level = at(Piece::Host)?;
-        Some(super::host::piece(leaf, sub.host.as_ref()?, level, t))
+        at(Piece::Host)?;
+        let cut = seed.is_none();
+        Some(super::host::piece(leaf, sub.host.as_ref()?, cut, t))
     });
     let delegates = sub.and_then(|sub| {
-        let level = at(Piece::Routing)?;
-        Some(super::delegates::piece(
-            leaf,
-            sub.delegates.as_ref()?,
-            level,
-            t,
-        ))
+        at(Piece::Routing)?;
+        Some(super::delegates::piece(leaf, sub.delegates.as_ref()?, t))
     });
     let usage = sub.and_then(|sub| {
         at(Piece::Usage)?;

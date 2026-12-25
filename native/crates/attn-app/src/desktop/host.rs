@@ -5,7 +5,7 @@ use attn_ui::Tokens;
 use attn_ui::blocks::HeaderPiece;
 use rune::{Color, El};
 
-use super::fit::{Level, Widths, host_mark};
+use super::fit::Widths;
 
 pub(crate) fn name(session: &Session, machines: &Machines) -> Option<String> {
     machines.away(session.host.as_deref())
@@ -24,26 +24,26 @@ pub(crate) fn outpost_name(host: &str, outposts: &[OutpostInfo]) -> String {
         .to_owned()
 }
 
-pub(super) fn piece(leaf: &str, name: &str, level: Level, t: &Tokens) -> El {
-    face(name, level, t.text_secondary)
+pub(super) fn piece(leaf: &str, name: &str, cut: bool, t: &Tokens) -> El {
+    let ink = t.text_secondary;
+    let face = if cut {
+        HeaderPiece::new().state_cut(name.to_owned(), ink)
+    } else {
+        HeaderPiece::new().state(name.to_owned(), ink)
+    };
+    let piece = face
         .build(t)
         .key(format!("tile.{leaf}.host"))
-        .label(name.to_owned())
+        .label(name.to_owned());
+    if cut { piece.shrink() } else { piece }
 }
 
 pub(super) fn widths(name: &str) -> Widths {
-    let at = |level| face(name, level, Color::TRANSPARENT).width();
     Widths {
-        full: at(Level::Full),
-        short: Some(at(Level::Short)),
+        full: HeaderPiece::new()
+            .state(name.to_owned(), Color::TRANSPARENT)
+            .width(),
+        short: None,
         icon: None,
     }
-}
-
-fn face(name: &str, level: Level, ink: Color) -> HeaderPiece {
-    let shown = match level {
-        Level::Short => host_mark(name),
-        _ => name.to_owned(),
-    };
-    HeaderPiece::new().state(shown, ink)
 }

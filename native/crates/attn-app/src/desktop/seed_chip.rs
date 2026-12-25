@@ -68,7 +68,7 @@ pub(crate) struct Chip {
     crown: Option<String>,
 }
 
-const SHORT_LABEL: f32 = 84.0;
+const LABEL_MINIMUM: f32 = 84.0;
 const MAX_ANCESTRY: usize = 32;
 
 fn ancestry(seed: &Arc<Seed>, seeds: &[Arc<Seed>]) -> Vec<String> {
@@ -307,14 +307,19 @@ fn ink(t: &Tokens) -> impl Fn(Ink) -> Color + '_ {
     }
 }
 
-fn face(chip: &Chip, anchor: &str, level: Level, ink: impl Fn(Ink) -> Color) -> HeaderPiece {
+fn face(
+    chip: &Chip,
+    anchor: &str,
+    level: Level,
+    within: Option<f32>,
+    ink: impl Fn(Ink) -> Color,
+) -> HeaderPiece {
     let full = level != Level::Icon;
     let mut face = HeaderPiece::new().mark(
         attn_ui::icon::seed(&chip.status),
         ink(Ink::State(&chip.status)),
     );
     if full && !chip.repeats_title {
-        let within = (level == Level::Short).then_some(SHORT_LABEL);
         face = face.words_keyed(
             format!("{anchor}.label"),
             chip.label.clone(),
@@ -345,8 +350,10 @@ fn face(chip: &Chip, anchor: &str, level: Level, ink: impl Fn(Ink) -> Color) -> 
 pub(super) fn piece(leaf: &str, session: &str, chip: &Chip, level: Level, t: &Tokens) -> El {
     let anchor = header_pop::anchor(leaf, What::Seed);
     let pressed = (leaf.to_owned(), session.to_owned(), chip.opens.clone());
-    let button = face(chip, &anchor, level, ink(t))
+    let button = face(chip, &anchor, level, None, ink(t))
         .button(anchor.clone(), chip.name(), t)
+        .shrink()
+        .min_w(0.0)
         .on_press(move |state: &mut State, tx: &mut Tx| {
             press(state, &pressed.0, &pressed.1, pressed.2.as_deref(), tx)
         });
@@ -354,10 +361,11 @@ pub(super) fn piece(leaf: &str, session: &str, chip: &Chip, level: Level, t: &To
 }
 
 pub(super) fn widths(chip: &Chip) -> Widths {
-    let at = |level| face(chip, "", level, |_| Color::TRANSPARENT).button_width();
+    let at =
+        |level| face(chip, "", level, Some(LABEL_MINIMUM), |_| Color::TRANSPARENT).button_width();
     Widths {
         full: at(Level::Full),
-        short: Some(at(Level::Short)),
+        short: None,
         icon: Some(at(Level::Icon)),
     }
 }

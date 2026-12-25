@@ -28,7 +28,11 @@ enum Part {
         count: String,
         label: String,
     },
-    State(Said, Color),
+    State {
+        said: Said,
+        ink: Color,
+        gives: bool,
+    },
     Link {
         key: String,
         label: String,
@@ -65,7 +69,8 @@ impl HeaderPiece {
         self.words_part(said.into(), ink, None, None)
     }
 
-    /// Words keyed `key`, cut short with an ellipsis past `within` points when it is given.
+    /// Words keyed `key`, which end in an ellipsis where the line has less room than they need.
+    /// The piece measures them as no wider than `within` points when it is given.
     pub fn words_keyed(
         self,
         key: impl Into<String>,
@@ -111,7 +116,21 @@ impl HeaderPiece {
 
     /// A state in words on a wash of its ink, such as a seed's.
     pub fn state(mut self, said: impl Into<Said>, ink: Color) -> Self {
-        self.parts.push(Part::State(said.into(), ink));
+        self.parts.push(Part::State {
+            said: said.into(),
+            ink,
+            gives: false,
+        });
+        self
+    }
+
+    /// A state that ends in an ellipsis where its line has less room than its words.
+    pub fn state_cut(mut self, said: impl Into<Said>, ink: Color) -> Self {
+        self.parts.push(Part::State {
+            said: said.into(),
+            ink,
+            gives: true,
+        });
         self
     }
 
@@ -194,7 +213,7 @@ impl Part {
             Part::Count { count, .. } => {
                 IconSize::Small.pt() + Space::S2.pt() + width_of(count.clone(), Type::Small)
             }
-            Part::State(said, _) => width_of(said.clone(), Type::Small) + 2.0 * Space::S4.pt(),
+            Part::State { said, .. } => width_of(said.clone(), Type::Small) + 2.0 * Space::S4.pt(),
             Part::Link { said, .. } => width_of(said.clone(), Type::Small) + 2.0 * LINK_ROOM.pt(),
             Part::Drawn(_, width) => *width,
         }
@@ -203,21 +222,11 @@ impl Part {
     fn build(self, t: &Tokens) -> El {
         match self {
             Part::Mark(mark, ink) => glyph(mark, IconSize::Small, ink),
-            Part::Words {
-                said,
-                ink,
-                key,
-                within,
-            } => {
-                let natural = width_of(said.clone(), Type::Small);
-                let words = words(said, Type::Small, ink).single_line().truncate();
-                let words = match key {
-                    Some(key) => words.key(key),
+            Part::Words { said, ink, key, .. } => {
+                let words = words(said, Type::Small, ink).single_line();
+                match key {
+                    Some(key) => words.truncate().key(key).shrink().min_w(0.0),
                     None => words,
-                };
-                match within {
-                    Some(max) if natural > max => words.w(max),
-                    _ => words.shrink().min_w(0.0),
                 }
             }
             Part::Count {
@@ -229,10 +238,15 @@ impl Part {
                 .label(label)
                 .child(glyph(mark, IconSize::Small, ink))
                 .child(words(count, Type::Small, t.text_tertiary).a11y_hidden()),
-            Part::State(said, ink) => {
+            Part::State { said, ink, gives } => {
                 let state = words(said, Type::Small, ink)
                     .single_line()
                     .fill(ink.alpha(STATE_WASH));
+                let state = if gives {
+                    state.truncate().shrink().min_w(0.0)
+                } else {
+                    state
+                };
                 door::corner(door::inset(state, Space::S4, Space::S0), Radius::Tag)
             }
             Part::Link {

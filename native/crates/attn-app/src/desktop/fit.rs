@@ -56,15 +56,12 @@ pub(super) const SUBLINE_RANK: &[(Piece, Level)] = &[
     (Piece::Usage, Level::Hidden),
     (Piece::Id, Level::Hidden),
     (Piece::Provenance, Level::Icon),
-    (Piece::Host, Level::Short),
-    (Piece::Routing, Level::Short),
     (Piece::Role, Level::Icon),
-    (Piece::Seed, Level::Short),
+    (Piece::Routing, Level::Hidden),
+    (Piece::Host, Level::Hidden),
     (Piece::Seed, Level::Icon),
     (Piece::Provenance, Level::Hidden),
     (Piece::Role, Level::Hidden),
-    (Piece::Routing, Level::Hidden),
-    (Piece::Host, Level::Hidden),
     (Piece::Seed, Level::Hidden),
 ];
 
@@ -75,6 +72,7 @@ pub(super) struct Row<'a> {
     pub pieces: &'a [(Piece, Widths)],
     pub rank: &'a [(Piece, Level)],
     pub keep: &'a [Piece],
+    pub gives_back: bool,
 }
 
 pub(super) fn fit(row: &Row) -> Vec<(Piece, Level)> {
@@ -92,6 +90,7 @@ pub(super) fn fit(row: &Row) -> Vec<(Piece, Level)> {
             + shown.iter().sum::<f32>()
             + row.gap * items.saturating_sub(1) as f32
     };
+    let mut given_up: Vec<(usize, Level)> = Vec::new();
     for &(piece, level) in row.rank {
         if used(&levels) <= row.available {
             break;
@@ -104,25 +103,21 @@ pub(super) fn fit(row: &Row) -> Vec<(Piece, Level)> {
             _ => row.pieces[i].1.at(level).is_some(),
         };
         if allowed {
+            given_up.push((i, levels[i].1));
             levels[i].1 = level;
         }
     }
-    levels
-}
-
-pub(super) fn host_mark(host: &str) -> String {
-    let digits_at = host.trim_end_matches(|c: char| c.is_ascii_digit()).len();
-    let (name, digits) = host.split_at(digits_at);
-    let initials: String = name
-        .split('-')
-        .filter_map(|part| part.chars().next())
-        .collect();
-    let mark = format!("{initials}{digits}").to_lowercase();
-    if mark.is_empty() {
-        host.to_string()
-    } else {
-        mark
+    let title_takes_the_spare = levels.contains(&(Piece::Seed, Level::Full));
+    if row.gives_back && !title_takes_the_spare && used(&levels) <= row.available {
+        for (i, before) in given_up.into_iter().rev() {
+            let after = levels[i].1;
+            levels[i].1 = before;
+            if used(&levels) > row.available {
+                levels[i].1 = after;
+            }
+        }
     }
+    levels
 }
 
 #[cfg(test)]
@@ -135,7 +130,7 @@ mod tests {
             Piece::Seed,
             Widths {
                 full: 220.0,
-                short: Some(140.0),
+                short: None,
                 icon: Some(16.0),
             },
         ),
@@ -151,7 +146,7 @@ mod tests {
             Piece::Host,
             Widths {
                 full: 70.0,
-                short: Some(24.0),
+                short: None,
                 icon: None,
             },
         ),
@@ -189,6 +184,7 @@ mod tests {
             pieces: &SUBLINE,
             rank: SUBLINE_RANK,
             keep,
+            gives_back: true,
         })
         .into_iter()
         .map(|(_, level)| level)
@@ -205,46 +201,61 @@ mod tests {
     }
 
     #[test]
-    fn each_subline_step_applies_only_once_the_previous_levels_overflow_and_stops_as_soon_as_the_row_fits()
-     {
+    fn a_subline_gives_up_pieces_in_order_and_gives_some_back_once_the_seed_has_lost_its_title() {
         use Level::*;
-        let steps: [[Level; 6]; 12] = [
-            [Full, Full, Full, Full, Full, Full],
-            [Full, Full, Full, Hidden, Full, Full],
-            [Full, Full, Full, Hidden, Hidden, Full],
-            [Full, Full, Full, Hidden, Hidden, Icon],
-            [Full, Full, Short, Hidden, Hidden, Icon],
-            [Full, Icon, Short, Hidden, Hidden, Icon],
-            [Short, Icon, Short, Hidden, Hidden, Icon],
-            [Icon, Icon, Short, Hidden, Hidden, Icon],
-            [Icon, Icon, Short, Hidden, Hidden, Hidden],
-            [Icon, Hidden, Short, Hidden, Hidden, Hidden],
-            [Icon, Hidden, Hidden, Hidden, Hidden, Hidden],
-            [Hidden, Hidden, Hidden, Hidden, Hidden, Hidden],
+        let cases: [(f32, [Level; 6]); 9] = [
+            (680.0, [Full, Full, Full, Full, Full, Full]),
+            (679.0, [Full, Full, Full, Hidden, Full, Full]),
+            (629.0, [Full, Full, Full, Hidden, Hidden, Full]),
+            (559.0, [Full, Full, Full, Hidden, Hidden, Icon]),
+            (413.0, [Full, Icon, Full, Hidden, Hidden, Icon]),
+            (345.0, [Full, Icon, Hidden, Hidden, Hidden, Icon]),
+            (265.0, [Icon, Full, Full, Full, Hidden, Icon]),
+            (80.0, [Icon, Icon, Hidden, Hidden, Hidden, Icon]),
+            (20.0, [Icon, Hidden, Hidden, Hidden, Hidden, Hidden]),
         ];
-        for (step, pair) in steps.windows(2).enumerate() {
-            let (previous, expected) = (&pair[0], &pair[1]);
-            assert_eq!(
-                subline(width(previous), &[]),
-                previous.to_vec(),
-                "step {} holds",
-                step + 1
-            );
-            assert_eq!(
-                subline(width(previous) - 1.0, &[]),
-                expected.to_vec(),
-                "step {}",
-                step + 1
-            );
+        for (available, expected) in cases {
+            let levels = subline(available, &[]);
+            assert_eq!(levels, expected.to_vec(), "{available} points");
+            assert!(width(&levels) <= available, "{available} points");
         }
+        assert_eq!(subline(0.0, &[]), vec![Hidden; 6]);
+
+        let without_a_seed = fit(&Row {
+            available: 100.0,
+            gap: SUBLINE_GAP,
+            fixed: &[],
+            pieces: &SUBLINE[2..4],
+            rank: SUBLINE_RANK,
+            keep: &[],
+            gives_back: true,
+        });
+        assert_eq!(
+            without_a_seed,
+            vec![(Piece::Host, Full), (Piece::Usage, Hidden)]
+        );
+        let narrower = fit(&Row {
+            available: 60.0,
+            gap: SUBLINE_GAP,
+            fixed: &[],
+            pieces: &SUBLINE[2..4],
+            rank: SUBLINE_RANK,
+            keep: &[],
+            gives_back: true,
+        });
+        assert_eq!(
+            narrower,
+            vec![(Piece::Host, Hidden), (Piece::Usage, Full)],
+            "usage takes the room the machine left"
+        );
     }
 
     #[test]
-    fn an_offline_sessions_host_stays_as_its_short_mark() {
+    fn an_offline_sessions_host_stays() {
         use Level::*;
         assert_eq!(
             subline(0.0, &[Piece::Host]),
-            vec![Hidden, Hidden, Short, Hidden, Hidden, Hidden]
+            vec![Hidden, Hidden, Full, Hidden, Hidden, Hidden]
         );
     }
 
@@ -270,6 +281,7 @@ mod tests {
             pieces,
             rank: HEADLINE_RANK,
             keep: &[],
+            gives_back: false,
         })
     }
 
@@ -316,18 +328,6 @@ mod tests {
                 vec![(Piece::Settling, settling), (Piece::Ask, ask)],
                 "{name}"
             );
-        }
-    }
-
-    #[test]
-    fn a_hosts_mark_is_the_first_letter_of_each_word_and_its_digits() {
-        for (host, mark) in [
-            ("ai-sandbox", "as"),
-            ("gpu-box-2", "gb2"),
-            ("studio", "s"),
-            ("build12", "b12"),
-        ] {
-            assert_eq!(host_mark(host), mark, "{host}");
         }
     }
 }

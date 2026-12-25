@@ -434,3 +434,39 @@ fn a_delegate_s_routing_says_where_it_comes_from_and_clear_follows_the_chain_abo
     assert_eq!(clear.1, "follow release-train: linux");
     rest(&mut world);
 }
+
+#[test]
+fn a_header_says_where_an_agent_delegates_only_when_that_is_another_machine() {
+    let on = |host: &str, session: Session| Session {
+        host: Some(host.into()),
+        ..session
+    };
+    let world = start(Home {
+        sessions: vec![
+            on(
+                "sandbox-id",
+                routed(agent("a", "release-train"), "ai-sandbox", "a"),
+            ),
+            on("sandbox-id", routed(agent("b", "fix-wire"), "oma", "b")),
+        ],
+        ..home("here")
+    });
+    assert_eq!(named(&world, "tile.a.routing"), None);
+    assert_eq!(
+        named(&world, "tile.b.routing").as_deref(),
+        Some("Delegates to oma, set on this agent")
+    );
+
+    let world = start(Home {
+        sessions: vec![
+            routed(agent("a", "release-train"), "home", "a"),
+            routed(agent("b", "fix-wire"), "gpu", "b"),
+        ],
+        ..home("here")
+    });
+    assert_eq!(named(&world, "tile.a.routing"), None);
+    assert_eq!(
+        named(&world, "tile.b.routing").as_deref(),
+        Some("Delegates to gpu, set on this agent")
+    );
+}

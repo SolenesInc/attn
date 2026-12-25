@@ -2060,6 +2060,164 @@ fn tended_agent(dark: bool) -> InitialStateMessage {
     state
 }
 
+/// Agent tiles at three widths: an orchestrator on the machine it delegates to, one that delegates
+/// to another machine, one whose machine is offline, and one with a pull request.
+fn agent_sublines(dark: bool) {
+    const TITLE: &str =
+        "Bots without a model say so on the error card and offer the settings page that fixes it";
+    let agents = [
+        (
+            "w",
+            "Bots error card · Orchestrator",
+            "sandbox",
+            "ai-sandbox",
+            TITLE,
+        ),
+        (
+            "m",
+            "Bots error card · Orchestrator",
+            "sandbox",
+            "ai-sandbox",
+            TITLE,
+        ),
+        (
+            "e",
+            "Bridge transport · Orchestrator",
+            "sandbox",
+            "oma",
+            TITLE,
+        ),
+        (
+            "n",
+            "Bots error card · Orchestrator",
+            "sandbox",
+            "ai-sandbox",
+            TITLE,
+        ),
+        (
+            "o",
+            "Bridge transport · Orchestrator",
+            "sandbox",
+            "oma",
+            TITLE,
+        ),
+        ("x", "Phone build · Orchestrator", "gpu", "here", TITLE),
+        (
+            "s",
+            "Release train · Orchestrator",
+            "sandbox",
+            "ai-sandbox",
+            "Release notes",
+        ),
+    ];
+    let tended = |(leaf, _, _, _, title): &(&str, &str, &str, &str, &str)| Seed {
+        claimed: true,
+        tender: Some(PartyView {
+            name: "Orchestrator".into(),
+            r#ref: format!("session:x-{leaf}"),
+            session_id: Some(format!("x-{leaf}")),
+        }),
+        ..seed(&format!("s-{leaf}"), title, "growing", None)
+    };
+    let mut state = initial(
+        dark,
+        document_tile("d", "/repo/plan.md"),
+        agents.iter().map(tended).collect(),
+    );
+    for seed in state.seeds.iter_mut().flatten().filter(|s| s.id == "s-n") {
+        seed.plot_progress = Some(SeedPlotProgress {
+            total: 7,
+            done: 3,
+            growing: 1,
+            ..SeedPlotProgress::default()
+        });
+    }
+    state.seeds.get_or_insert_default().push(Seed {
+        claimed: true,
+        tender: Some(PartyView {
+            name: "Orchestrator".into(),
+            r#ref: "session:x-n".into(),
+            session_id: Some("x-n".into()),
+        }),
+        ..seed(
+            "s-n-child",
+            "Offer the settings page",
+            "growing",
+            Some("s-n"),
+        )
+    });
+    let outpost = |id: &str, name: &str, reach: &str| attn_protocol::OutpostInfo {
+        id: id.into(),
+        name: name.into(),
+        destination: format!("{name}:22"),
+        state: "connected".into(),
+        reach: reach.into(),
+        state_since: "2026-12-01T10:00:00Z".into(),
+        ..Default::default()
+    };
+    state.outposts = Some(vec![
+        outpost("sandbox", "ai-sandbox", "reachable"),
+        outpost("oma", "oma", "reachable"),
+        outpost("gpu", "gpu-workstation", "unreachable"),
+    ]);
+    state.home_name = Some("home".into());
+    if let Some(settings) = state.settings.as_mut() {
+        for key in ["delegation_routing_enabled", "repository_resolver_enabled"] {
+            settings.insert(key.into(), "true".into());
+        }
+    }
+    for (leaf, label, host, routing, _) in agents {
+        let id = format!("x-{leaf}");
+        state.sessions.get_or_insert_default().push(Session {
+            label: label.into(),
+            host: Some(host.into()),
+            delegation_role: Some(attn_protocol::SessionDelegationRole {
+                name: "Orchestrator".into(),
+                builtin: Some("orchestrator".into()),
+                icon: Some("spark".into()),
+            }),
+            delegates_to: Some(attn_protocol::SessionDelegatesTo {
+                routing: routing.into(),
+                set_on: id.clone(),
+            }),
+            usage: (leaf == "e").then(|| SessionUsage {
+                cost_usd: Some(4.2),
+                total_tokens: 1_248_000,
+                ..SessionUsage::default()
+            }),
+            pull_requests: (leaf == "e").then(|| {
+                vec![SessionPullRequest {
+                    repository: "github.com/victorarias/attn".into(),
+                    number: 812,
+                    title: Some("Bridge transport moves to Rust".into()),
+                    url: "https://github.com/victorarias/attn/pull/812".into(),
+                    state: "open".into(),
+                    created_at: "2026-11-17T09:00:00Z".into(),
+                    ..SessionPullRequest::default()
+                }]
+            }),
+            ..session(&id, "working")
+        });
+    }
+    if let Some(desktop) = state.desktops.iter_mut().flatten().next() {
+        desktop.panes = agents
+            .iter()
+            .map(|(leaf, ..)| agent_pane(DESKTOP, leaf, &format!("x-{leaf}")))
+            .collect();
+        desktop.active_pane_id = "w".into();
+        desktop.tree_json = below(
+            pane("w"),
+            below(
+                row(vec![pane("m"), pane("e")]),
+                row(vec![pane("n"), pane("o"), pane("x"), pane("s")]),
+            ),
+        )
+        .to_string();
+    }
+    let mut world = start(scripted().state(state));
+    snap(&mut world, "agent-sublines", dark);
+}
+
 fn shelf(dark: bool, hovered: bool) {
     let mut world = shelf_world(dark);
     if hovered {
@@ -12488,6 +12646,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("sidebar_bot_marks", || sidebar_bot_marks(dark, true));
         scene("sidebar_automations", || sidebar_automations(dark));
         scene("tile_headers", || tile_headers(dark, false));
+        scene("agent_sublines", || agent_sublines(dark));
         scene("browser_tile", || browser_tile(dark));
         for (name, machines, alone) in [
             ("machines-typical", machines_typical(), None),

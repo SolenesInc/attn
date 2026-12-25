@@ -4,7 +4,7 @@ use attn_ui::Tokens;
 use attn_ui::blocks::HeaderPiece;
 use rune::{Color, El};
 
-use super::fit::{Level, Widths};
+use super::fit::Widths;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Delegates {
@@ -17,14 +17,14 @@ pub(crate) fn of(session: &Session, facts: &Facts) -> Option<Delegates> {
         return None;
     }
     let (routing, source) = crate::routing::effective(session, facts);
-    (!crate::routing::same(&routing, crate::routing::HERE)).then(|| Delegates {
+    (!crate::routing::stays(&routing, session, facts)).then(|| Delegates {
         routing,
         source: source.said(),
     })
 }
 
-pub(super) fn piece(leaf: &str, delegates: &Delegates, level: Level, t: &Tokens) -> El {
-    face(delegates, level, t.text_secondary)
+pub(super) fn piece(leaf: &str, delegates: &Delegates, t: &Tokens) -> El {
+    face(delegates, t.text_secondary)
         .build(t)
         .key(format!("tile.{leaf}.routing"))
         .label(format!(
@@ -34,18 +34,13 @@ pub(super) fn piece(leaf: &str, delegates: &Delegates, level: Level, t: &Tokens)
 }
 
 pub(super) fn widths(delegates: &Delegates) -> Widths {
-    let at = |level| face(delegates, level, Color::TRANSPARENT).width();
     Widths {
-        full: at(Level::Full),
-        short: Some(at(Level::Short)),
+        full: face(delegates, Color::TRANSPARENT).width(),
+        short: None,
         icon: None,
     }
 }
 
-fn face(delegates: &Delegates, level: Level, ink: Color) -> HeaderPiece {
-    let shown = match level {
-        Level::Short => format!("→ {}", delegates.routing),
-        _ => format!("delegates → {}", delegates.routing),
-    };
-    HeaderPiece::new().state(shown, ink)
+fn face(delegates: &Delegates, ink: Color) -> HeaderPiece {
+    HeaderPiece::new().state(format!("delegates → {}", delegates.routing), ink)
 }

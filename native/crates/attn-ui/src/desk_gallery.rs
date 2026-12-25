@@ -396,7 +396,7 @@ pub fn header_pieces_of(long: bool, t: &Tokens) -> Vec<(&'static str, HeaderPiec
             "piece.plot",
             HeaderPiece::new()
                 .mark(icon::seed("growing"), t.text_secondary)
-                .words_keyed("piece.plot.label", seed, t.text_secondary, Some(84.0))
+                .words_keyed("piece.plot.label", seed, t.text_secondary, None)
                 .count(icon::seed("harvested"), t.warning, "12", "12 harvested")
                 .count(icon::seed("growing"), t.success, "3", "3 growing")
                 .words("12/15", t.text_tertiary),

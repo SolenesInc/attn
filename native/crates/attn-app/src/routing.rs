@@ -108,6 +108,11 @@ pub(crate) fn same(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())
 }
 
+pub(crate) fn stays(routing: &str, session: &Session, facts: &Facts) -> bool {
+    let own = session.host.as_deref().filter(|h| !h.is_empty());
+    same(routing, HERE) || same(routing, &named(facts, own.unwrap_or(HOME)))
+}
+
 pub(crate) fn global(facts: &Facts) -> String {
     facts
         .settings
