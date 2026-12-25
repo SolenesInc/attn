@@ -95,7 +95,6 @@ pub enum End {
 
 /// A setting that has a new value.
 #[derive(Clone, Debug)]
-#[expect(dead_code, reason = "no reaction that reads the value is converted")]
 pub struct SettingChange {
     pub key: String,
     pub value: String,

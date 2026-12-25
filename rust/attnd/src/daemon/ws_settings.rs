@@ -170,7 +170,7 @@ impl Daemon {
             ..SettingsUpdatedMessage::new()
         };
         self.send_to_client(&from.client, &settings);
-        self.send_harness_catalog(&from.client);
+        self.send_harness_catalog(&from.client).await;
     }
 
     async fn set_setting_from_app(

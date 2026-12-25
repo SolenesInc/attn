@@ -48,8 +48,8 @@ pub use machine_names::refuse_machine_name;
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
 pub use route::{BRIDGE_CALL, Nothing};
 pub use settings_registry::{
-    CONTEXT_WINDOW_CAPS, canonicalize_for_comparison, check_bounded_int, in_data_folder,
-    lookup_setting, normalize_external_root,
+    CONTEXT_WINDOW_CAPS, canonicalize_for_comparison, check_bounded_int,
+    harness_of_executable_setting, in_data_folder, lookup_setting, normalize_external_root,
 };
 pub use steps::Step;
 pub use ws_settings::setting_shapes_crew_launch;

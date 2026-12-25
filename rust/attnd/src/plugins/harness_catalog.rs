@@ -1,16 +1,71 @@
 use std::sync::Arc;
 
 use attn_foundation::modeltiers::LIGHT;
+use attn_foundation::setting;
 use attn_harness::harness::{Adapter, Harness as Known, Installation, Logo};
 use attn_protocol::{
     Harness, HarnessAdapter, HarnessCatalogMessage, HarnessLogo, HarnessLogoMessage,
     HarnessLogoResultMessage, HarnessOptions, HarnessProvider,
 };
 use attn_rt::CancelCtx;
-use attn_rt::receive::From;
+use attn_rt::receive::{Beside, From, Holds, Recovery, Rules, everyone, own_view};
 
-use crate::daemon::Daemon;
-use crate::daemon::websocket::{Outbound, WsClient};
+use crate::daemon::facts::{
+    PLUGIN_DISCONNECTED, PLUGIN_DRIVER_REGISTERED, PLUGIN_HEALTH_CHANGED, SETTING_CHANGED,
+};
+use crate::daemon::websocket::WsClient;
+use crate::daemon::{Daemon, Features, fields_of, harness_of_executable_setting};
+
+const HARNESS_CATALOG: &str = "harness_catalog";
+
+pub fn register(f: &mut Features) {
+    f.commands.app(
+        Daemon::harness_logo,
+        Holds,
+        everyone("harness logos are static machine-wide assets"),
+        Recovery::Served,
+        Rules {
+            unlogged: true,
+            ..Rules::default()
+        },
+    );
+    f.commands.app(
+        Daemon::harness_models,
+        Beside,
+        own_view(),
+        Recovery::Served,
+        Rules {
+            unlogged: true,
+            ..Rules::default()
+        },
+    );
+    f.setting_changed(
+        [
+            &setting::CHAT_EXECUTABLE,
+            &setting::CLAUDE_TERMINAL_EXECUTABLE,
+            &setting::CODEX_TERMINAL_EXECUTABLE,
+            &setting::TERMINAL_EXECUTABLE,
+        ],
+        |d, change| async move {
+            if let Some(harness) = harness_of_executable_setting(&change.key) {
+                d.invalidate_harness_models(&harness);
+                d.ensure_available_agent_skills().await;
+            }
+        },
+    );
+    f.snapshot_for_all(HARNESS_CATALOG, |d| async move {
+        fields_of(&d.harness_catalog_message().await)
+    });
+    f.projections.on(
+        [
+            SETTING_CHANGED,
+            PLUGIN_DRIVER_REGISTERED,
+            PLUGIN_DISCONNECTED,
+            PLUGIN_HEALTH_CHANGED,
+        ],
+        |d, _| async move { d.project_harness_catalog().await },
+    );
+}
 
 fn hash(logo: &Logo) -> Option<String> {
     Some(logo.hash()).filter(|hash| !hash.is_empty())
@@ -77,15 +132,13 @@ async fn adapter_record(ctx: &CancelCtx, a: &dyn Adapter) -> HarnessAdapter {
 }
 
 impl Daemon {
-    /// Sends the harnesses to the clients. No harness is there yet to list, so what the clients have stays true.
-    pub async fn project_harness_catalog(&self) {}
+    /// Sends the harnesses to every client.
+    pub async fn project_harness_catalog(self: &Arc<Self>) {
+        self.project_snapshot(HARNESS_CATALOG).await;
+    }
 
-    /// The harnesses that Go names for a machine where none is installed.
-    pub fn send_harness_catalog(&self, client: &Arc<WsClient>) {
-        self.send_outbound(
-            client,
-            Outbound::Text(include_str!("harness_catalog.json").to_string()),
-        );
+    pub async fn send_harness_catalog(self: &Arc<Self>, client: &Arc<WsClient>) {
+        self.send_to_client(client, &self.harness_catalog_message().await);
     }
 
     pub async fn harness_catalog(self: &Arc<Self>) -> Vec<Harness> {
@@ -97,15 +150,13 @@ impl Daemon {
         catalog
     }
 
-    #[expect(dead_code, reason = "no harness is there yet to list")]
-    pub async fn harness_catalog_message(self: &Arc<Self>) -> HarnessCatalogMessage {
+    async fn harness_catalog_message(self: &Arc<Self>) -> HarnessCatalogMessage {
         HarnessCatalogMessage {
             harnesses: self.harness_catalog().await,
             ..HarnessCatalogMessage::new()
         }
     }
 
-    #[expect(dead_code, reason = "no harness is there yet to show")]
     pub async fn harness_logo(self: Arc<Self>, from: From<Self>, m: HarnessLogoMessage) {
         let hash = m.hash.trim();
         let harnesses = self.harnesses().all();
