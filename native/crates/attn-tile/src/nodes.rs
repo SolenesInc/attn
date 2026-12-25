@@ -12,7 +12,7 @@ use rune::{
 use rune_kit::{MenuItem, Placement};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
-use crate::asks::AsksOf;
+use crate::asks::AsksAt;
 use crate::doors::SharedDoors;
 use crate::fields::{FieldsOf, Paste};
 use crate::host::Hooks;
@@ -908,7 +908,7 @@ fn field<S: 'static>(
 
 /// A script's `ui.list({ from = store.list(...), onOpen = function(event), rowHeight = 28 })`: the
 /// list's items in the order its order function gives, a row each as its row function builds it.
-fn list<S: 'static>(screen: Rc<Screen>, doors: SharedDoors, asks: Option<AsksOf<S>>) -> HostNode {
+fn list<S: 'static>(screen: Rc<Screen>, doors: SharedDoors, asks: Option<AsksAt<S>>) -> HostNode {
     HostNode::new("list", move |args| {
         let id = match args.data("from") {
             Some(Data::Map(fields)) => match fields.get("id") {
@@ -941,7 +941,7 @@ fn list<S: 'static>(screen: Rc<Screen>, doors: SharedDoors, asks: Option<AsksOf<
             args.press_later("onOpen"),
             shows,
             scroll,
-            asks,
+            asks.clone(),
         ))
     })
     .props(|name| {

@@ -12,11 +12,12 @@ use rune::Key;
 use serde_json::{Value, json};
 
 use super::asks::{
-    ask, cache_store, checked, click, copied, disabled, has, name, open_sheet, picked, question,
-    recommending, replied, sent_answers, type_into, update_asks,
+    ask, cache_store, checked, click, copied, disabled, has, name, open_sheet, picked, prose,
+    question, recommending, replied, sent_answers, type_into, update_asks,
 };
 use super::bots::{the_bots_module, with_bots};
 use super::chat_tile::{COMPOSER, chat_session, emit, focused, idle, press, start_with, timeline};
+use super::terminal_ids::sessions_shown;
 
 const CARD: &str = r#"
 local ui = require("@rune/ui")
@@ -500,6 +501,27 @@ fn escape_from_an_ask_in_a_card_gives_the_composer_the_keyboard() {
     world.settle();
     press(&mut world, Key::Escape);
     assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+}
+
+#[test]
+fn a_link_in_a_chats_card_opens_where_a_link_of_that_chat_does_while_the_asks_are_closed() {
+    let words = "[the plan](/far/plan.md) and [the agent](attn://session/sess-chat)";
+    let mut linking = ask("a-links", "sess-chat", "Links", 1, vec![prose(words)]);
+    linking.base_dir = "/far".into();
+    let mut world = open_chat(vec![linking], vec![], json!([card_for("a-links")]));
+    world.settle_until("the card draws the ask", |world| has(world, "/far/plan.md"));
+    click(&mut world, COMPOSER);
+
+    click(&mut world, "/far/plan.md");
+    world.settle();
+    assert_eq!(world.daemon.sent_of("open_markdown").len(), 1);
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+    click(&mut world, "attn://session/sess-chat");
+    world.settle();
+    assert_eq!(sessions_shown(&world), ["sess-chat"]);
+
+    open_sheet(&mut world);
+    assert!(has(&world, "asks.ask") && !has(&world, "asks.panel"));
 }
 
 #[test]

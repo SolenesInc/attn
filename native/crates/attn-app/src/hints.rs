@@ -335,7 +335,7 @@ fn in_question(
         return Vec::new();
     };
     let question = question.visible;
-    let document = crate::asks::document(state, ask);
+    let document = crate::asks::document(state, ask, From::Ask(ask.id.clone()));
     let followed = links.iter().filter_map(|link| {
         let line = *link.lines.first()?;
         let follows = ids::mention(&link.id).is_none() && document.verdict(&link.id).follows;

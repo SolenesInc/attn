@@ -7,7 +7,7 @@ use crate::asks::panel::{self, Reference, ScreenFile, TextFile};
 use crate::markdown::links;
 use crate::shell::Holder;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum From {
     Ask(String),
     Beside(TileKey),

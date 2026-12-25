@@ -191,3 +191,25 @@ fn move_to_desktop_makes_a_tile_of_any_tab_and_the_ask_keeps_its_half_written_an
         assert_eq!(field_text(&world, ANSWER), "half a ", "{link}");
     }
 }
+
+#[test]
+fn a_link_in_an_ask_that_a_tile_draws_opens_beside_that_tile_while_the_asks_are_closed() {
+    let mut drawn = super::ask_terminals::the_drawn_ask();
+    drawn.parts = vec![prose(&format!("[the layouts]({ARTIFACT})"))];
+    let mut state = super::ask_terminals::drawing_state(None);
+    state.asks = Some(vec![drawn]);
+    state.settings = Some([("modules_enabled".into(), "true".into())].into());
+    let daemon = daemon_of(state);
+    daemon.name_artifact("art-m0qake", "layouts");
+    daemon.publish_artifact("art-m0qake", 1);
+    let (mut world, _engine) = start_on(daemon);
+    world.open_desktop();
+    super::ask_terminals::draw_the_ask(&mut world);
+    press(&mut world, ARTIFACT);
+    let sent = world.daemon.sent_of("desktop_dock_tile");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["tile_kind"], "artifact");
+    assert_eq!(sent[0]["anchor_id"], "choice-tile");
+    open_sheet(&mut world);
+    assert!(has(&world, "asks.ask") && !has(&world, "asks.panel"));
+}

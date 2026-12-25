@@ -5,6 +5,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 use rune::{El, el};
@@ -15,9 +16,10 @@ use crate::drawn_by::HostDrawn;
 use crate::nodes::attn_part;
 use crate::screen::Screen;
 
-/// A script's `ui.ask`: the ask it names, what the keys of its elements start with, and the
-/// subject its screen was opened for.
-pub struct AskPart<'a> {
+/// A script's `ui.ask`: the screen it is in, the ask it names, what the keys of its elements start
+/// with, and the subject its screen was opened for.
+pub struct AskPart<'a, K = String> {
+    pub screen: &'a K,
     pub key: &'a str,
     pub ask: &'a str,
     pub subject: &'a Data,
@@ -26,21 +28,61 @@ pub struct AskPart<'a> {
 
 /// How a host draws an [`AskPart`], none when the screen may not show that ask, and `reads`,
 /// which moves when what the host draws an ask from does.
-pub struct AsksOf<S> {
-    pub draw: fn(&S, &AskPart) -> Option<HostDrawn>,
+pub struct AsksOf<S, K = String> {
+    pub draw: fn(&S, &AskPart<K>) -> Option<HostDrawn>,
     pub reads: fn(&S) -> u64,
 }
 
-impl<S> Clone for AsksOf<S> {
+impl<S, K> Clone for AsksOf<S, K> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<S> Copy for AsksOf<S> {}
+impl<S, K> Copy for AsksOf<S, K> {}
 
-/// The host's [`AsksOf`] with the state it draws from.
-pub(crate) type Given<'a, S> = Option<(AsksOf<S>, &'a S)>;
+type Draw<S> = Rc<dyn Fn(&S, &Named, &Data, bool) -> Option<HostDrawn>>;
+
+/// A screen's [`AsksOf`], bound to where the screen is drawn now.
+pub(crate) struct AsksAt<S> {
+    draw: Draw<S>,
+    reads: Rc<dyn Fn(&S) -> u64>,
+}
+
+impl<S> Clone for AsksAt<S> {
+    fn clone(&self) -> Self {
+        AsksAt {
+            draw: self.draw.clone(),
+            reads: self.reads.clone(),
+        }
+    }
+}
+
+impl<S: 'static> AsksAt<S> {
+    pub(crate) fn new<K: Hash + 'static>(of: AsksOf<S, K>, at: &Rc<RefCell<K>>) -> AsksAt<S> {
+        let (drawn_at, read_at) = (at.clone(), at.clone());
+        AsksAt {
+            draw: Rc::new(move |state, (key, ask), subject, dark| {
+                let part = AskPart {
+                    screen: &*drawn_at.borrow(),
+                    key,
+                    ask,
+                    subject,
+                    dark,
+                };
+                (of.draw)(state, &part)
+            }),
+            reads: Rc::new(move |state| {
+                let mut h = DefaultHasher::new();
+                (&*read_at.borrow(), (of.reads)(state)).hash(&mut h);
+                h.finish()
+            }),
+        }
+    }
+}
+
+/// The host's [`AsksAt`] a screen with the state it draws from.
+pub(crate) type Given<'a, S> = Option<(&'a AsksAt<S>, &'a S)>;
 
 type Named = (String, String);
 
@@ -118,16 +160,7 @@ fn drawn<S>(
         return HashMap::new();
     };
     (named.iter())
-        .filter_map(|(key, ask)| {
-            let part = AskPart {
-                key,
-                ask,
-                subject,
-                dark,
-            };
-            let drawn = (of.draw)(state, &part)?.into_el();
-            Some(((key.clone(), ask.clone()), drawn))
-        })
+        .filter_map(|ask| Some((ask.clone(), (of.draw)(state, ask, subject, dark)?.into_el())))
         .collect()
 }
 

@@ -10,7 +10,7 @@ use attn_ui::system::{Button, Look};
 use rune::{El, Tx, Waker, col};
 use rune_luau::{Data, LogLevel, Row, Script, ScriptOptions, Sources, mlua};
 
-use crate::asks::{self, AsksOf};
+use crate::asks::{AsksAt, AsksOf};
 use crate::cards::{CardShown, PartAt, Parts, PartsOf};
 use crate::doors::{self, Done, Doors, Failure, Popover, SharedDoors};
 use crate::drawn_by::{DrawnBy, HostDrawn};
@@ -399,7 +399,7 @@ pub struct Scripts<S, K = String> {
     fields: Fields,
     fields_of: Option<FieldsOf<S>>,
     pastes_of: Option<PastesOf<S, K>>,
-    asks_of: Option<AsksOf<S>>,
+    asks_of: Option<AsksOf<S, K>>,
     places_of: Option<PlacesOf<S, K>>,
     parts_of: Option<PartsOf<S, K>>,
     shared: Rc<Shared>,
@@ -452,7 +452,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
 
     /// Draws an ask in module screens, `ui.ask`, as `of` does. An ask is the app's, so a screen
     /// draws it again when it moves also while the screen's script has no turn.
-    pub fn draw_asks(&mut self, of: AsksOf<S>) {
+    pub fn draw_asks(&mut self, of: AsksOf<S, K>) {
         self.asks_of = Some(of);
     }
 
@@ -614,9 +614,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             entry: entry.to_owned(),
             files: files.clone(),
         };
-        let asks = self.asks_of.map(|of| (of, state));
         let places = self.places_of.map(|of| (of, state, key, given.dark));
-        self.draw_source(key, name, source, pictures, (asks, places), given)
+        self.draw_source(key, name, source, pictures, (Some(state), places), given)
     }
 
     /// The body of `module`'s surface screen drawn at `key`: the surface `module` keeps under
@@ -724,7 +723,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         name: &str,
         source: Source,
         pictures: Option<&Pictures>,
-        (asks, places): (asks::Given<S>, places::Given<S, K>),
+        (asked_of, places): (Option<&S>, places::Given<S, K>),
         given: Given,
     ) -> El {
         let clips = !given.reaches_out;
@@ -750,6 +749,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             }
             Life::Running => {
                 let typed = self.fields.of(&tile.name.borrow());
+                let asks = self.asks_at(&tile.key);
+                let asks = asks.as_ref().zip(asked_of);
                 surface::<S, K>(&tile, typed, dark, (asks, places), step_moved)
             }
         };
@@ -871,11 +872,15 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         ))
     }
 
+    fn asks_at(&self, at: &Rc<RefCell<K>>) -> Option<AsksAt<S>> {
+        self.asks_of.map(|of| AsksAt::new(of, at))
+    }
+
     fn hooks_at(&self, at: &Rc<RefCell<K>>) -> Hooks<S> {
         Hooks {
             fields: self.fields_of,
             pastes: self.paste_at(at),
-            asks: self.asks_of,
+            asks: self.asks_at(at),
             parts: self.parts_at(at),
         }
     }
@@ -1662,7 +1667,7 @@ pub(crate) fn line_of(problem: &str) -> Option<u32> {
 pub(crate) struct Hooks<S> {
     pub(crate) fields: Option<FieldsOf<S>>,
     pub(crate) pastes: Option<Paste<S>>,
-    pub(crate) asks: Option<AsksOf<S>>,
+    pub(crate) asks: Option<AsksAt<S>>,
     pub(crate) parts: Option<Parts<S>>,
 }
 
@@ -1786,7 +1791,7 @@ fn surface<S: 'static, K>(
     tile: &Tile<K>,
     typed: BTreeMap<String, crate::fields::Field>,
     dark: bool,
-    (asks, places): (asks::Given<S>, places::Given<S, K>),
+    (asks, places): (crate::asks::Given<S>, places::Given<S, K>),
     step_moved: bool,
 ) -> El {
     let script = tile.script.borrow().clone();

@@ -936,6 +936,12 @@ fn drawing_the_ask(window: Option<serde_json::Value>, drawn: Ask, others: Vec<As
     let state = drawing_state(window);
     let asks = std::iter::once(drawn).chain(others).collect();
     let mut world = attaching(start_on(state, asks, &[("modules_enabled", "true")]));
+    draw_the_ask(&mut world);
+    world
+}
+
+/// The home sends the module whose screen draws the ask in the tile of [`drawing_state`].
+pub(super) fn draw_the_ask(world: &mut World) {
     world.daemon.emit(ModuleSourceEvent {
         module: "helper".into(),
         title: "Choice".into(),
@@ -951,7 +957,6 @@ fn drawing_the_ask(window: Option<serde_json::Value>, drawn: Ask, others: Vec<As
         ..ModuleSourceEvent::new()
     });
     world.settle();
-    world
 }
 
 /// The popped-out drawing of `drawn`, and its window's key.

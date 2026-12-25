@@ -622,7 +622,7 @@ impl<'a> Prose<'a> {
             at,
             document: links::Document {
                 view: at.key(ASK_VIEW),
-                ..document(state, ask)
+                ..document(state, ask, at.from())
             },
             t,
         }
@@ -634,7 +634,7 @@ impl<'a> Prose<'a> {
 
     fn line(&self, source: &str) -> (String, bool, impl FnOnce(El) -> El + 'static) {
         let line = Line::of(source, |text| mentions::links(text, self.names, self.ids));
-        let (t, ids) = (*self.t, self.ids.clone());
+        let (t, ids, at) = (*self.t, self.ids.clone(), self.at.clone());
         let document = self.document();
         let (words, linked) = (line.text.clone(), line.has_links());
         (words, linked, move |el: El| {
@@ -644,7 +644,7 @@ impl<'a> Prose<'a> {
             }
             let pressed = document.clone();
             el.on_link(move |state: &mut State, href: &str, tx: &mut Tx| {
-                follow_pressed_link(state, &pressed, href, tx)
+                follow_pressed_link(state, &at, &pressed, href, tx)
             })
             .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
                 links::menu(&document, href, at, links::follow, tx)
@@ -671,7 +671,7 @@ impl<'a> Prose<'a> {
             source,
             &self.document.path,
             &self.document.away,
-            &self.document.placed,
+            (&self.document.placed, &self.document.from),
             self.mentions_hash,
             self.ids,
             self.measure.map(f32::to_bits),
@@ -684,7 +684,7 @@ impl<'a> Prose<'a> {
         let read = rune::memo(format!("{place}.reading"), version, || {
             let document = self.document();
             let bars = format!("{place}.");
-            let t = *self.t;
+            let (t, at) = (*self.t, self.at.clone());
             let read = Markdown::new(source)
                 .input_transform(attn_ui::markdown::as_written(source))
                 .selectable(true)
@@ -714,7 +714,7 @@ impl<'a> Prose<'a> {
                     }
                 })
                 .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
-                    follow_pressed_link(state, &document, href, tx)
+                    follow_pressed_link(state, &at, &document, href, tx)
                 });
             attn_ui::system::dress_with_mentions(read, self.t, ids::is_mention)
                 .build(attn_ui::kit(self.t))
@@ -915,7 +915,7 @@ fn placed_files(machines: &crate::machine::Machines, ask: &Ask) -> Vec<links::Pl
         .collect()
 }
 
-pub(crate) fn document(state: &State, ask: &Ask) -> links::Document {
+pub(crate) fn document(state: &State, ask: &Ask, from: From) -> links::Document {
     let machines = crate::machine::Machines::of(&state.facts);
     links::Document {
         path: images::ask_document(ask),
@@ -930,7 +930,7 @@ pub(crate) fn document(state: &State, ask: &Ask) -> links::Document {
         ask: Some(ask.id.clone()),
         placed: placed_files(&machines, ask),
         notebook_root: None,
-        from: From::Ask(ask.id.clone()),
+        from,
     }
 }
 
@@ -938,12 +938,20 @@ pub(crate) fn follow_href(state: &mut State, ask_id: &str, href: &str, tx: &mut 
     let Some(ask) = state.facts.asks.iter().find(|a| a.id == ask_id) else {
         return;
     };
-    let document = document(state, ask);
+    let document = document(state, ask, From::Ask(ask.id.clone()));
     links::follow(state, &document, href, tx);
 }
 
-fn follow_pressed_link(state: &mut State, document: &links::Document, href: &str, tx: &mut Tx) {
-    tx.focus(super::SHEET, false);
+fn follow_pressed_link(
+    state: &mut State,
+    at: &At,
+    document: &links::Document,
+    href: &str,
+    tx: &mut Tx,
+) {
+    if at.in_panel() {
+        tx.focus(super::SHEET, false);
+    }
     links::follow_pressed(state, document, href, tx);
 }
 

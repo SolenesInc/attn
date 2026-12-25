@@ -7,6 +7,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use attn_client::TileKey;
 use attn_protocol::{Ask, AskReply};
 use attn_tile::{AskPart, Data, HostDrawn};
 use attn_ui::system::LongText;
@@ -15,12 +16,17 @@ use rune::{ClipboardContent, Key, KeyEvent, TextEdit, Tx};
 use super::inline::Line;
 use super::{Draft, Kind, Stop, view};
 use crate::State;
+use crate::files::place::From;
 use crate::uploads::Attaching;
 
 #[derive(Clone)]
 enum Place {
     Panel,
-    Part { key: Rc<str>, under_panel: bool },
+    Part {
+        key: Rc<str>,
+        under_panel: bool,
+        from: From,
+    },
 }
 
 #[derive(Clone)]
@@ -39,6 +45,15 @@ impl At {
 
     pub(super) fn in_panel(&self) -> bool {
         matches!(self.place, Place::Panel)
+    }
+
+    /// Where a link pressed here opens from: the ask in the panel, and in a part what a link of
+    /// the part's screen opens from.
+    pub(super) fn from(&self) -> From {
+        match &self.place {
+            Place::Panel => From::Ask(self.ask.to_string()),
+            Place::Part { from, .. } => from.clone(),
+        }
     }
 
     /// The key here of the element that the panel keys `key`, unique in the window.
@@ -121,7 +136,7 @@ fn unfocused(edit: &LongText) -> LongText {
 }
 
 /// `ui.ask` in a module screen: an open ask, or an answered one that the screen was opened for.
-pub(crate) fn part(state: &State, part: &AskPart) -> Option<HostDrawn> {
+pub(crate) fn part(state: &State, part: &AskPart<TileKey>) -> Option<HostDrawn> {
     let ask = state.facts.ask(part.ask)?;
     if ask.reply.is_some() && !names(part.subject, part.ask) {
         return None;
@@ -131,6 +146,7 @@ pub(crate) fn part(state: &State, part: &AskPart) -> Option<HostDrawn> {
         place: Place::Part {
             key: format!("{}/{}", part.key, part.ask).into(),
             under_panel: super::is_open(state),
+            from: From::screen(state, part.screen),
         },
     };
     let t = crate::colors(&state.facts.settings, part.dark).ui;

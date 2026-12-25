@@ -17,7 +17,7 @@ use rune_kit::ScrollBar;
 use rune_luau::mlua::{self, IntoLua, Lua, Table, Value};
 use rune_luau::{Data, Host, Press, Script};
 
-use crate::asks::{Asks, AsksOf};
+use crate::asks::{Asks, AsksAt};
 use crate::cards::{CardLook, CardShown, Opens, PartAt};
 use crate::doors::{self, Failure, SharedDoors};
 use crate::fences;
@@ -1573,7 +1573,7 @@ impl Screen {
     fn with_asks<S>(
         &self,
         place: &str,
-        asks: Option<AsksOf<S>>,
+        asks: Option<&AsksAt<S>>,
         state: &S,
         build: impl Fn() -> El,
     ) -> El {
@@ -1672,7 +1672,7 @@ impl Screen {
         open: Option<Press>,
         shows: Shows,
         scroll: bool,
-        asks: Option<AsksOf<S>>,
+        asks: Option<AsksAt<S>>,
     ) -> El {
         let prefix = (self.script.borrow().upgrade())
             .map(|script| script.memo_prefix().to_owned())
@@ -1697,7 +1697,9 @@ impl Screen {
         let open_row = open.clone();
         let list_key = key.clone();
         let head_prefix = format!("{prefix}{list_key}/");
+        let row_asks = asks.clone();
         let build = move |state: &S, key: &str| {
+            let asks = row_asks.as_ref();
             let memo = format!("{prefix}{list_key}/{key}");
             let (selected, version) = {
                 let lists = screen.lists.borrow();
@@ -1732,6 +1734,7 @@ impl Screen {
         };
         let screen = self.clone();
         let head = move |state: &S, section: &str| {
+            let asks = asks.as_ref();
             let key = format!("{HEAD_ROW}{section}");
             let mut h = DefaultHasher::new();
             let versions = screen.lists.borrow()[id].versions.get(&key).copied();

@@ -330,7 +330,7 @@ fn now_ms() -> i64 {
 }
 
 /// A screen's `ui.ask`: what the ask is about, and a button that opens it on the phone's own page.
-fn ask_link(phone: &Phone, part: &AskPart) -> Option<HostDrawn> {
+fn ask_link(phone: &Phone, part: &AskPart<()>) -> Option<HostDrawn> {
     let Asked { subject, answered } = phone.asks.get(part.ask)?;
     let t = scheme_for(None).colors(part.dark).ui;
     let ask = part.ask.to_owned();
