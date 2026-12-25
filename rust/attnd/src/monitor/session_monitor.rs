@@ -311,8 +311,12 @@ impl Host for MonitorHost {
         Box::pin(ready(()))
     }
 
-    fn run_ended<'a>(&'a self, _: &'a Arc<Monitor>, _: Run) -> BoxFuture<'a, ()> {
-        Box::pin(ready(()))
+    fn run_ended<'a>(&'a self, monitor: &'a Arc<Monitor>, run: Run) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if let Some(d) = self.daemon.upgrade() {
+                d.run_ended(&monitor.session(), run).await;
+            }
+        })
     }
 }
 

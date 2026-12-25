@@ -1,12 +1,11 @@
 # The Go tests that the Rust attnd passes: the test list of the Rust base
-# (target-tests.md on seed s-wnycy8) and TestADocumentCommittedBeforeACrash...,
-# which stands in for TestASettingCommittedBeforeACrash..., which needs the
-# settings and the analytics that are not converted. Converting a feature adds
-# its tests here. Those of ./internal/ptybackend run on the Rust backend through
-# its driver, and those of ./internal/bridge have a Rust daemon's side on the
-# other end of a Go one. Those marked go-daemon judge the commands of the Rust
-# attnd beside a Go daemon, because the Rust one does not serve them yet. When it
-# does, take the mark off. scripts/rust-target-tests.sh runs them.
+# (target-tests.md on seed s-wnycy8), and those of the features converted
+# since. Converting a feature adds its tests here. Those of
+# ./internal/ptybackend run on the Rust backend through its driver, and those
+# of ./internal/bridge have a Rust daemon's side on the other end of a Go one.
+# Those marked go-daemon judge the commands of the Rust attnd beside a Go
+# daemon, because the Rust one does not serve them yet. When it does, take the
+# mark off. scripts/rust-target-tests.sh runs them.
 ./cmd/attnd TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal go-daemon
 ./cmd/attnd TestACommandWithNoDaemonNamesTheSocketAndInstanceItTried
 ./cmd/attnd TestAConfirmedOpSurvivesADaemonKilledBeforeItsWriteOut
@@ -139,6 +138,7 @@
 ./internal/daemon TestADetachedShellSendsNothingAndAttachingAgainShowsWhatItPrintedMeanwhile
 ./internal/daemon TestADocumentCommittedBeforeACrashStillReachesDurableConsumersOnRestart
 ./internal/daemon TestAFailedDeleteDoesNotRegisterAnUnknownWorktree
+./internal/daemon TestAFactRedeliveredAfterACrashIsOneOutboxRow
 ./internal/daemon TestAFailureShownBeforeARestartClearsWhenTheNewDaemonsCaptureSucceeds
 ./internal/daemon TestAFileLargerThanOneMessageOpensByItsAddressAndStreamsAnyRange
 ./internal/daemon TestAFrameReachesTheAppAsOneEventAndOpsThatBreakTheTreeAreRefused
@@ -161,6 +161,7 @@
 ./internal/daemon TestAMemberWithANotebookHomeKeepsItsProfile
 ./internal/daemon TestAMergedPullRequestKeepsItsWorktreeMergedAfterGitHubStopsListingIt
 ./internal/daemon TestAMergedWorktreeIsScheduledForTheEndOfItsIdleWindow
+./internal/daemon TestAMirroredSettingChangeNamesTheSettingAndNotItsConcreteKey
 ./internal/daemon TestAMoveTellsClientsWhereTheLeafWentEvenWhenItIsRenamed
 ./internal/daemon TestAMovedHomeTakesTheNextFreeFolderInTheProfilesNotebook
 ./internal/daemon TestANamedDesktopIsNeverRemovedUntilItsNameIsCleared
@@ -200,6 +201,7 @@
 ./internal/daemon TestASavedMarkdownTileOfAFileItMayNoLongerReadSaysWhyAndCloses
 ./internal/daemon TestAServerThatRejectsInitializeFailsAtOnceWithItsReasonAndLeavesNoProcess
 ./internal/daemon TestARepointBringsAHomeBackIntoTheDataFolder
+./internal/daemon TestARequestAboutAnotherProfilesVentOrUsageIsRefusedInItsOwnResult
 ./internal/daemon TestARestartReimportsCrewHomesWithoutRewritingTheRoster
 ./internal/daemon TestAReviewInAnotherProfilesNotebookAnswersNothing
 ./internal/daemon TestASaveRecordsTheBranchTheWorktreeHasCheckedOut
@@ -219,6 +221,7 @@
 ./internal/daemon TestASaveRightAfterARestoreRuns
 ./internal/daemon TestAScreenHearsAProgramStartStopChangeAndCrashButNothingAsATimedOneRuns
 ./internal/daemon TestAScreenReadsAPictureItsModulesProgramWroteAndNothingOutsideItsFilesFolder
+./internal/daemon TestASettingCommittedBeforeACrashStillReachesDurableConsumersOnRestart
 ./internal/daemon TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged
 ./internal/daemon TestAShellComesBackAtItsSizeWhenItsTerminalHostDies
 ./internal/daemon TestAShellThatCannotStartShowsWhenAndWhyAndLeavesNoTraceWhenClosed
@@ -238,6 +241,7 @@
 ./internal/daemon TestATileStepsOutOfItsStackBesideASiblingAndJoinsTheBottomOfAColumnSharingItEvenly
 ./internal/daemon TestAVanishedWorktreeLeavesLiveQueriesAndItsPlaceCanBeReused
 ./internal/daemon TestAWaitOnASeedNobodyTendsIsRefused
+./internal/daemon TestAVentWhoseRecordAttnIngestWouldRefuseIsNeverQueued
 ./internal/daemon TestAWatchedRootStaysWatchedUntilItsLastClientUnwatches
 ./internal/daemon TestAWorktreeBelongsToTheRepositoryItWasCreatedFrom
 ./internal/daemon TestAWorktreeOnlyOriginHEADHoldsWaitsForGitHubToLearnTheIntegrationBranch
@@ -261,6 +265,7 @@
 ./internal/daemon TestAnOwnedCheckoutOfARemoteBranchIsClaimedOnItsLocalBranch
 ./internal/daemon TestAnOutsideWriteOfAFileOutsideTheNotebookReachesItsOpenDocument
 ./internal/daemon TestAnOwnerAndNameNamesTheOriginOfACloneThatAlsoHasAMirrorRemote
+./internal/daemon TestAnalyticsIsOffByDefaultAndTheFirstEnableCreatesTheInstallSecretOnce
 ./internal/daemon TestAttachingANameTheSeedHoldsReplacesItsFile
 ./internal/daemon TestAttnBrowserOpenDocksBesideTheFocusedAgent
 ./internal/daemon TestAttnDocAgentEditsKeepContentBetweenDividers
@@ -293,6 +298,7 @@
 ./internal/daemon TestDesktopMoveResolvesOrCreatesDestinationAtomically
 ./internal/daemon TestDesktopOperationsApplyToCurrentStateAcrossClients
 ./internal/daemon TestDetailsArrivingDuringAPollAreNotReportedAsAPullRequestUpdate
+./internal/daemon TestDisablingAnalyticsUnregistersTheMirrorAndReenablingStartsAtTheHead
 ./internal/daemon TestDocumentsOverTheCLIClientDeliverResumeAndEnd
 ./internal/daemon TestDroppingAConnectionWritesOutAndEvictsItsDocuments
 ./internal/daemon TestEachProfileReadsAndWritesItsOwnNotebookFolder
@@ -310,6 +316,9 @@
 ./internal/daemon TestFilesOfAQuickCaptureGoWithTheOneThatTakesItsPlace
 ./internal/daemon TestFirstEditorAndCLISeedEditsBroadcastCanonicalBlockOps
 ./internal/daemon TestFilesKeptBeforeTheyRanRunOnlyAfterTheirCheck
+./internal/daemon TestFilingAQueuedVentUnderToolsTakesItOutOfTheUpload
+./internal/daemon TestFirstEditorAndCLISeedEditsBroadcastCanonicalBlockOps
+./internal/daemon TestForgettingWhileAttnIngestIsUnreachableChangesNothing
 ./internal/daemon TestFsChangedTellsTheAppsWhoChangedAFileUnderWhichRoot
 ./internal/daemon TestFsIndexListsWhatAnEditorWouldOpen
 ./internal/daemon TestFsIndexStopsAtItsCapAfterFilteringAndSaysItTruncated
@@ -331,10 +340,12 @@
 ./internal/daemon TestHomeImportAllocatesAValidUnusedName
 ./internal/daemon TestHomeIsADesktopOfModuleScreensOnlyWhileSurfacesAndModulesAreOn
 ./internal/daemon TestInputBeyondTheQueueLimitIsRefusedNamingTheLimit
+./internal/daemon TestInstancesOtherThanProductionUploadNowhereUnlessToldWhere
 ./internal/daemon TestJournalAppendKeepsEveryEntryInItsDaysFileAndRefusesMalformedOnes
 ./internal/daemon TestKittyPlacementsReachOnlyClientsThatAskedForThem
 ./internal/daemon TestLegacySeedLazyDecodeDeterministicIDsZeroWriteOnRead
 ./internal/daemon TestLiveDocOpIDDedupAcrossWriteOutReconnectAndRestart
+./internal/daemon TestListAnalyticsRecordsPagesMirroredFactsNewestFirst
 ./internal/daemon TestLiveDocOpIDDedupAfterCleanCloseAndRestart
 ./internal/daemon TestMarkdownAnnotationDraftsKeepEveryFieldAndRefuseADraftWithoutADocument
 ./internal/daemon TestModuleKeysStayInTheirProfile
@@ -399,6 +410,7 @@
 ./internal/daemon TestReadersChangeADraftMarkByMark
 ./internal/daemon TestReadingANoteThatIsNotUTF8ShowsItAndLeavesItsBytes
 ./internal/daemon TestRedockingATileKeepsTheSizeTheUserGaveIt
+./internal/daemon TestRecordsMadeAfterClearingDuringAnUploadAreStillSent
 ./internal/daemon TestRemovingOrRedeclaringACollectionEndsTheLiveQueriesThatNeedIt
 ./internal/daemon TestReplacingADocumentKeepsCreatedAtAndMovesUpdatedAt
 ./internal/daemon TestResizingASessionWithoutImagesDescribesNoPlacements
@@ -429,7 +441,13 @@
 ./internal/daemon TestTheCharterEditorWritesTheFileOrReturnsTheNewerEdit
 ./internal/daemon TestSettingsSetRefusesTheBroutDocumentAndItsSecrets
 ./internal/daemon TestTheAppSeesAPreviewReadEachOldWorktreeBeforeItsAnswer
+./internal/daemon TestSharingUploadsTheOutboxToAttnIngestUntilTheUserForgetsTheInstall
+./internal/daemon TestShowingAnUnplacedAgentPlacesItOnTheCurrentDesktop
+./internal/daemon TestSigningOutOfAHostRemovesItsPullRequests
+./internal/daemon TestSimultaneousIDIntroductionsNeverShareAnID
+./internal/daemon TestTheAnalyticsOutboxForgetsMirroredFactsAfterSevenDays
 ./internal/daemon TestTheBroutEndpointClosesWhenTheRoutingListEmptiesOrBroutListenGoes
+./internal/daemon TestTheChangeThatTurnsAnalyticsOnIsMirroredWhenAnotherFactIsAnnouncedFirst
 ./internal/daemon TestTheCharterEditorWritesTheFileOrReturnsTheNewerEdit
 ./internal/daemon TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn
 ./internal/daemon TestSurfaceStreamWithStalledReaderNeverBlocksAppTileClose
@@ -451,6 +469,7 @@
 ./internal/daemon TestTheFirstScreenDoesNotWaitForGitHubHostDiscovery
 ./internal/daemon TestTheGenericDocumentCommandsCannotChangeTheGarden
 ./internal/daemon TestTheHomeServesBroutsAPIWhileItsRoutingListHasAnEntry
+./internal/daemon TestTheMirrorShipsAFactsUnclassifiedStringsAsLengthsAndItsSubjectHashed
 ./internal/daemon TestTheNotebookStaysInsideItsRootEvenWhenTheRootIsALink
 ./internal/daemon TestThePreviewsIdleWindowFollowsTheIdleDaysSetting
 ./internal/daemon TestTheSweepActsOnlyOnWhatItCouldSee
@@ -460,6 +479,9 @@
 ./internal/daemon TestTheWorktreeLogPagesNewestFirstPerRepository
 ./internal/daemon TestTheWorktreeSurfaceNamesEachMergedSignal
 ./internal/daemon TestTheWorktreeSurfaceNeverPutsNullWhereTheAppExpectsAnArray
+./internal/daemon TestTheUserSeesTheOutboxSizeAndClearsIt
+./internal/daemon TestTheUserSendsOrKeepsOneVentAndAWithdrawnVentIsNeverSent
+./internal/daemon TestTurningSharingOffDuringTheFirstRegistrationSendsNothing
 ./internal/daemon TestTwoEditorsTypingAgainstStaleRevsConvergeAndTheFileHoldsTheText
 ./internal/daemon TestTwoOpensOnOneConnectionTypeAtOnceAndCloseApart
 ./internal/daemon TestTypingAfterAWriteOutWhoseRowWasNotStoredIsNotAnOutsideEdit
@@ -482,6 +504,7 @@
 ./internal/daemon TestWhenAVolumeRunsLowAPreviewRemovesTheLongestIdleUntilSpaceRecoversAndKeepsRecentWork
 ./internal/daemon TestWithRerereOnADeleteRemovesAWorktreeAfterItsMergeButKeepsOneStillMerging
 ./internal/daemon TestWorktreeStartsFromTheAdvertisedDefault
+./internal/daemon TestWithAnalyticsOffNothingIsSentEvenWithSharingOnAndRecordsWaiting
 ./internal/ptybackend TestAHostThatRetiresBeforeTheCheckReachesItIsNotARejection
 ./internal/ptybackend TestATerminalGoesOnUnderTheOtherDaemon
 ./internal/ptybackend TestATerminalTheHostTakesLongToStartIsAskedForOnceAndStarts

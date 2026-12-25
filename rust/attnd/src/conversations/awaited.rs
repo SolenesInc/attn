@@ -3,9 +3,10 @@ use std::sync::Arc;
 use attn_harness::harness::{Availability, ConversationRef};
 use attn_protocol::{
     AgentCloseResult, Command, ConversationReadinessResult, Session, SessionLedgerEntry,
+    VentTranscript,
 };
-use attn_rt::{BoxFuture, CancelCtx};
 use attn_rt::golang::quote;
+use attn_rt::{BoxFuture, CancelCtx};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -59,6 +60,11 @@ impl Daemon {
         if let Err(err) = told {
             self.logf(&format!("home report {}: {err}", M::CMD));
         }
+    }
+
+    /// The transcript that a session's agent writes on this machine. No agent runs yet, so none is written.
+    pub async fn inspectable_transcript(&self, _: &Session) -> Option<VentTranscript> {
+        None
     }
 
     /// Whether the agent of a session can compact. No agent runs here yet.

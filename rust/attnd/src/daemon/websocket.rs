@@ -89,6 +89,8 @@ pub struct Identity {
     pub kind: String,
     pub capabilities: HashSet<String>,
     pub trusted: bool,
+    /// The process of the app, or 0.
+    pub pid: i32,
     pub profile_id: String,
     profile_ctx: CancelCtx,
     profile_cancel: Option<CancelGuard>,
@@ -674,6 +676,7 @@ impl Daemon {
                 kind: String::new(),
                 capabilities: HashSet::new(),
                 trusted: false,
+                pid: 0,
                 profile_id: String::new(),
                 profile_ctx,
                 profile_cancel: Some(profile_cancel),

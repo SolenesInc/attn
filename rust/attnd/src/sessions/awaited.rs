@@ -38,6 +38,11 @@ impl Daemon {
         None
     }
 
+    /// The version of its harness that a session's conversation ran on last, or "".
+    pub async fn harness_version(&self, _session: &Session) -> String {
+        String::new()
+    }
+
     /// Go's terminalLive.
     pub async fn terminal_live(&self, terminal: &str) -> bool {
         self.backend.terminal_ids().iter().any(|id| *id == terminal)

@@ -18,7 +18,7 @@ use super::{Daemon, Features};
 use crate::asks::{ASKS_UPDATED, DRAFTS_UPDATED};
 use crate::crew::members::CREW_UPDATED_EVENT;
 use crate::desktops_files::DocumentTile;
-use crate::home::NOTIFICATIONS_UPDATED;
+use crate::home::{NOTIFICATIONS_UPDATED, VENTS_UPDATED};
 use crate::pausepoints;
 use crate::sessions::SESSIONS_UPDATED;
 use crate::terminals::TERMINAL_BINDINGS_UPDATED;
@@ -156,7 +156,12 @@ impl Daemon {
         self.send_to_client(client, &settings);
         send(TERMINAL_BINDINGS_UPDATED).await;
         self.send_whole_garden(client).await;
-        for event in [ASKS_UPDATED, DRAFTS_UPDATED, NOTIFICATIONS_UPDATED] {
+        for event in [
+            ASKS_UPDATED,
+            DRAFTS_UPDATED,
+            VENTS_UPDATED,
+            NOTIFICATIONS_UPDATED,
+        ] {
             send(event).await;
         }
         self.send_module_sources(client).await;

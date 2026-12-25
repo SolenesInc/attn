@@ -46,11 +46,13 @@ use std::sync::Arc;
 
 use attn_rt::docstore::DocumentsMemo;
 
+pub use beds::PlantedFrom;
 pub use continuations::NoAnswer;
 pub use error::Error;
 pub use log::LogEntry;
 pub use notes::NewNote;
 pub use parties::ViewLiveness;
+pub use planting::NewSeed;
 pub use push::ClientGarden;
 pub use resume::{ReopenPlan, SeedResumed, WorktreeReturn};
 pub use roles::validate_pending_bells;

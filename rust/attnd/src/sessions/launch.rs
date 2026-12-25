@@ -392,11 +392,12 @@ impl Daemon {
         if self.store.launch_intent(id).await.is_some() {
             return Ok(());
         }
-        let intent = LaunchIntent {
+        let mut intent = LaunchIntent {
             approval_route: "user".into(),
             asks: true,
             ..LaunchIntent::default()
         };
+        self.launch_vent_intent(id).await.apply_to(&mut intent);
         self.store
             .set_launch_intent(id, intent)
             .await

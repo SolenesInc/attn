@@ -19,16 +19,6 @@ pub fn settle_home_move_at_start(_: &Fs, _: &Path, _: &str, _: &Logf) -> Result<
 }
 
 impl Daemon {
-    /// Makes ready what the usage statistics need before they are on. Nothing is recorded yet, so they stay off.
-    pub async fn start_analytics(&self) -> Result<(), String> {
-        let key = &setting::ANALYTICS_ENABLED.key;
-        Err(format!(
-            "{key} is not converted: this daemon does not turn it on"
-        ))
-    }
-
-    pub async fn configure_analytics(&self) {}
-
     /// What the settings say about this build and a newer one. Nothing looks for a newer one yet.
     pub fn update_settings(&self) -> [(&'static Setting, String); 7] {
         let build = buildinfo::get();

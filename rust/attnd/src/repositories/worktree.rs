@@ -32,13 +32,12 @@ use super::worktree_saved::{Removal, RemovalFailure, SavedReturn, kept};
 use super::worktree_surface::normalized;
 use super::worktree_unrecoverable::observing;
 use super::{error_of, outcome};
+use crate::daemon::facts::WORKTREE_SESSIONS_REMOVED;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
 use crate::plugins::awaited::BeforeCreate;
 use crate::sessions::projections::SESSIONS_UPDATED;
 use crate::terminals::TERMINAL_BINDINGS_UPDATED;
-
-const WORKTREE_SESSIONS_REMOVED: &str = "worktree.sessions.removed";
 
 /// Why a worktree was not deleted, as the app tells them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

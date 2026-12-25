@@ -9,7 +9,7 @@ use attn_foundation::setting;
 use attn_harness::harness::{OneShotFailure, OneShotRequest, OneShotResult};
 use attn_harness::headless::Task;
 use attn_machine::jobs::Job;
-use attn_protocol::Session;
+use attn_protocol::{ModelCosts, Session};
 use attn_rt::CancelCtx;
 use attn_session_monitor::{Attempt, Delivery, Evidence, InputError, Stage};
 use serde::{Deserialize, Serialize};
@@ -169,10 +169,43 @@ impl Daemon {
     }
 }
 
+/// How many days of model calls attn keeps.
+const MODEL_COSTS_MOST_DAYS: i64 = 30;
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
 impl Daemon {
     /// Gives the turn back to the agent after the user answered it. No turn is kept yet.
     pub async fn hand_back_turn(&self, _session: &str) {}
 
     /// Watches the agent of a session from what it was registered with. No agent is watched yet.
     pub async fn start_session_monitor_seeded(&self, _seed: &Session, _fresh: Evidence) {}
+
+    pub async fn model_costs(&self, profile: &str, days: i64) -> Result<ModelCosts, String> {
+        let kept = u32::try_from(days)
+            .ok()
+            .filter(|_| (1..=MODEL_COSTS_MOST_DAYS).contains(&days))
+            .ok_or_else(|| {
+                format!("days must be 1 to {MODEL_COSTS_MOST_DAYS}, the days attn keeps model calls, not {days}")
+            })?;
+        let store = self.store.for_profile(profile);
+        let since = self.clock.wall() - DAY * kept;
+        let tasks = store
+            .task_costs(since)
+            .await
+            .map_err(|err| err.to_string())?;
+        let notice_runs = match self.on(&setting::ATTENTION_SUPERVISOR) {
+            true => Some(
+                store
+                    .notice_run_cost(since)
+                    .await
+                    .map_err(|err| err.to_string())?,
+            ),
+            false => None,
+        };
+        Ok(ModelCosts {
+            days,
+            tasks,
+            notice_runs,
+        })
+    }
 }

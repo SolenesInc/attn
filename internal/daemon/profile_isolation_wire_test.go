@@ -2041,3 +2041,41 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 		}
 	})
 }
+
+func TestARequestAboutAnotherProfilesVentOrUsageIsRefusedInItsOwnResult(t *testing.T) {
+	w := newWorld(t)
+	homeApp := w.App()
+	home := homeApp.SelectedProfile()
+	setSetting(t, homeApp, "analytics.enabled", "true")
+	vent := recordInjectedVent(t, w, "attn seed tend refused a seed held by a session that ended.")
+	side := w.TrustedApp(createProfile(homeApp, "Side").ID)
+
+	refused := func(what string, success bool, reason *string) {
+		t.Helper()
+		if success || protocol.Deref(reason) == "" {
+			t.Errorf("%s from another profile answered success %v, error %q; want it refused", what, success, protocol.Deref(reason))
+		}
+	}
+	sent := setVentSend(side, vent.ID, true)
+	refused("sending a vent", sent.Success, sent.Error)
+	filed := setVentKind(side, vent.ID, protocol.VentKindTools)
+	refused("filing a vent", filed.Success, filed.Error)
+	dismissed := testworld.Request(side, protocol.SetVentDismissedMessage{Cmd: protocol.CmdSetVentDismissed, RequestID: "dismiss", VentID: vent.ID, Dismissed: true},
+		protocol.EventSetVentDismissedResult, func(r protocol.SetVentDismissedResultMessage) bool { return r.RequestID == "dismiss" })
+	refused("dismissing a vent", dismissed.Success, dismissed.Error)
+	planted := testworld.Request(side, protocol.PlantVentSeedMessage{Cmd: protocol.CmdPlantVentSeed, RequestID: "plant", VentID: vent.ID},
+		protocol.EventPlantVentSeedResult, func(r protocol.PlantVentSeedResultMessage) bool { return r.RequestID == "plant" })
+	refused("planting a vent", planted.Success, planted.Error)
+	unplanted := testworld.Request(side, protocol.UnplantVentSeedMessage{Cmd: protocol.CmdUnplantVentSeed, RequestID: "unplant", VentID: vent.ID},
+		protocol.EventUnplantVentSeedResult, func(r protocol.UnplantVentSeedResultMessage) bool { return r.RequestID == "unplant" })
+	refused("unplanting a vent", unplanted.Success, unplanted.Error)
+	usage := testworld.Request(side, protocol.GetCommandUsageMessage{Cmd: protocol.CmdGetCommandUsage, RequestID: "usage", ProfileID: home},
+		protocol.EventGetCommandUsageResult, func(r protocol.GetCommandUsageResultMessage) bool { return r.RequestID == "usage" })
+	refused("reading command usage", usage.Success, usage.Error)
+	counted := testworld.Request(side, protocol.RecordCommandUsageMessage{Cmd: protocol.CmdRecordCommandUsage, RequestID: "count", CommandID: "a.b", ProfileID: home},
+		protocol.EventRecordCommandUsageResult, func(r protocol.RecordCommandUsageResultMessage) bool { return r.RequestID == "count" })
+	refused("counting a command", counted.Success, counted.Error)
+	costs := testworld.Request(side, protocol.ModelCostsMessage{Cmd: protocol.CmdModelCosts, RequestID: protocol.Ptr("costs"), Days: 7, ProfileID: protocol.Ptr(home)},
+		protocol.EventModelCostsResult, func(r protocol.WebSocketEvent) bool { return protocol.Deref(r.RequestID) == "costs" })
+	refused("reading model costs", protocol.Deref(costs.Success), costs.Error)
+}

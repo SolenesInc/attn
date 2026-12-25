@@ -50,7 +50,8 @@ pub use machine_names::refuse_machine_name;
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
 pub use route::BRIDGE_CALL;
 pub use settings_registry::{
-    canonicalize_for_comparison, check_bounded_int, in_data_folder, normalize_external_root,
+    canonicalize_for_comparison, check_bounded_int, in_data_folder, lookup_setting,
+    normalize_external_root,
 };
 pub use steps::Step;
 pub use ws_settings::setting_shapes_crew_launch;
@@ -142,7 +143,7 @@ pub struct Daemon {
     pub snapshots: Snapshots,
     recovery: Mutex<recovery::Recovery>,
     pub login_env: Arc<login_env::LoginEnv>,
-    run: OnceLock<daemon_run::Run>,
+    pub run: OnceLock<daemon_run::Run>,
     last_backup_at: Mutex<Option<SystemTime>>,
     /// What serves connections and processes. It never ends.
     pub transports: Lifetime,

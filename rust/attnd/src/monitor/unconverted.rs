@@ -31,7 +31,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "monitor_last_assistant",
         "monitor_state_trace",
         "monitor_transcript_page",
-        "notice_run_report",
         "pull_request_link",
         "session_input_reopened",
         "session_place",

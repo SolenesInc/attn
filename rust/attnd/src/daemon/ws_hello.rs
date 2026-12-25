@@ -10,6 +10,7 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
 use super::websocket::WsClient;
 use super::{Daemon, Features};
+use crate::home::AppIdentity;
 
 pub fn register(f: &mut Features) {
     f.commands.app(
@@ -66,8 +67,16 @@ impl Daemon {
             identity.trusted = client.web_origin.is_empty()
                 && m.client_kind == CLIENT_KIND_NATIVE_APP
                 && token_matches(&browser_token, &given(&m.browser_host_token));
+            identity.pid = m
+                .app_pid
+                .and_then(|pid| i32::try_from(pid).ok())
+                .unwrap_or_default();
             first
         };
+        let (version, channel) = (given(&m.app_version), given(&m.app_channel));
+        if !version.is_empty() || !channel.is_empty() {
+            *self.home.analytics.app.lock() = AppIdentity { version, channel };
+        }
         client.stages.finish("identify_client");
         self.select_profile(client, selected).await;
         client.stages.finish("select_profile");

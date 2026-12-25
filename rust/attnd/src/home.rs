@@ -1,12 +1,25 @@
+mod analytics;
+mod analytics_ingest;
+mod analytics_mirror;
+mod analytics_records;
+mod analytics_runs;
+mod analytics_samples;
+mod analytics_ship;
 mod awaited;
 mod brout;
 mod brout_manage;
+mod command_usage;
+mod commands_vent;
+mod notice_runs;
 mod notifications;
 mod unconverted;
+mod vents;
 mod ws_tasks;
 
+pub use analytics::AppIdentity;
 pub use awaited::settle_home_move_at_start;
 pub use notifications::NOTIFICATIONS_UPDATED;
+pub use vents::VENTS_UPDATED;
 pub use ws_tasks::JobOwners;
 
 use crate::daemon::Features;
@@ -15,12 +28,19 @@ use crate::daemon::Features;
 #[derive(Default)]
 pub struct Home {
     pub brout: brout::Brout,
+    pub analytics: analytics::Analytics,
 }
 
 pub fn register(f: &mut Features) {
     brout::register(f);
     brout_manage::register(f);
+    analytics::register(f);
+    analytics_samples::register(f);
+    analytics_ship::register(f);
+    notice_runs::register(f);
     notifications::register(f);
+    vents::register(f);
+    commands_vent::register(f);
     ws_tasks::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

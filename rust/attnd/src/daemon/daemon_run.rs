@@ -57,7 +57,6 @@ pub fn register(f: &mut Features) {
 }
 
 /// The run of this daemon, and how the one before it ended. Set once the daemon starts.
-#[expect(dead_code, reason = "the analytics that send it are not converted")]
 #[derive(Clone, Debug, Default)]
 pub struct Run {
     pub this: DaemonRun,
