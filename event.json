@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: compare test expects the Rust daemon to finish a cut launch",
+  "at": "2026-12-25T11:02:24.513Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51759912202",
+  "repairs": "1ba9bda346"
+}
