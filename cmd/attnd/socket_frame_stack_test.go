@@ -10,6 +10,38 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
+func TestAnOutpostAgentVentsOnceInEachOfItsTurns(t *testing.T) {
+	t.Parallel()
+	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.Start()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	app := pair.App
+	turnOnAnalytics(t, app)
+	session := home.Spawn(app, fakeagent.Claude, outpost.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
+	agent := outpost.LaunchedCarrying(app.Terminal(session))
+	vent := func(text string) testworld.Result {
+		return outpost.Run(testworld.Invocation{Terminal: app.Terminal(session), Args: []string{"vent", "--about", "attn"}, Stdin: text})
+	}
+	mark := app.EventCount()
+	for _, turn := range []string{"first", "second"} {
+		app.TypeLine(session, "do the "+turn+" step")
+		agent.Prompted()
+		testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+		if recorded := vent("the " + turn + " step was hard"); recorded.Code != 0 {
+			t.Fatalf("the %s turn's vent: %+v", turn, recorded)
+		}
+		if again := vent("and slow"); again.Code == 0 || !strings.Contains(again.Stderr, "1 vent per turn") {
+			t.Fatalf("a second vent in the %s turn: %+v, want it refused", turn, again)
+		}
+		mark = app.EventCount()
+		agent.Reply("Done. <!-- attn:state=idle -->")
+		testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+		mark = app.EventCount()
+	}
+}
+
 func TestLargeSeedEditsAndEscapedVentsCrossTheOutpostBridge(t *testing.T) {
 	t.Parallel()
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
