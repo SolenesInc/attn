@@ -285,7 +285,7 @@ impl Monitor {
             let recorded = locked.conversation == *native;
             (
                 locked.conversation_input.observation == proposed.observation,
-                locked.takes_in_place(native),
+                self.takes_in_place(&locked, native),
                 recorded,
                 locked.watch.linked,
                 locked.profile.clone(),
@@ -316,7 +316,7 @@ impl Monitor {
         let (owner, view, receipt) = {
             let mut known = registry.known.lock();
             self.still_has(&known, &terminal)?;
-            if in_place && !self.lock().takes_in_place(native) {
+            if in_place && !self.takes_in_place(&self.lock(), native) {
                 return Err(self.clone());
             }
             if linked && let Some(existing) = known.conversation(&profile, native) {
@@ -371,6 +371,16 @@ impl Monitor {
             owner.release_save_if_idle(&view).await;
         }
         Ok((Some(receipt), published))
+    }
+
+    /// Whether the monitor's session itself goes on in the conversation. A session in none yet takes one, and any other that
+    /// comes before that one is settled gets a monitor of its own.
+    fn takes_in_place(self: &Arc<Self>, locked: &Locked<'_>, native: &str) -> bool {
+        if !locked.conversation.is_empty() {
+            return locked.conversation == native;
+        }
+        let mut pending = locked.pending_conversations.iter();
+        !pending.any(|pending| pending.is_for(self) && pending.native_id() != native)
     }
 
     /// The terminal that a proposal names, or else the one that the monitor shows.
@@ -534,7 +544,7 @@ impl Monitor {
                     pending.saved.clone(),
                     locked.watch.linked,
                     locked.profile.clone(),
-                    locked.conversation.is_empty() || locked.conversation == native,
+                    self.takes_in_place(&locked, native),
                 )
             };
             let proposed = saved.conversation.clone();
@@ -821,10 +831,6 @@ impl Monitor {
 }
 
 impl Locked<'_> {
-    fn takes_in_place(&self, native: &str) -> bool {
-        self.conversation.is_empty() || self.conversation == native
-    }
-
     pub(crate) fn pending_head(&self) -> Conversation {
         let head = self.pending_conversations.first();
         head.map(|head| head.saved.conversation.clone())
