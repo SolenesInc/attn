@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A harvest-when-merged request for a remote session blocks the whole client connection",
+  "at": "2026-12-25T07:46:47.643Z",
+  "detail": "## Trigger\nA WebSocket client sends a seed transition with when_merged whose source session is on a remote outpost.\n\n## Why it matters\nserving.rs:188 registers seed_transition_from_app with Way::Holds, so the message pump awaits the bridge RPC inline and every later command from that client waits. Go runs it beside the client, in session order (internal/daemon/garden_board.go:59-64).\n\n## What a fix needs\nChoose Way::InOrderBeside for a when_merged request with a remote source session, Way::Holds otherwise.\n"
+}
