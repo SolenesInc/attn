@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "fb9960be76d25835e48bca70e8a886cd2ea2264f",
+  "head": "01f3b9d877036bc366a99208ded75a08fbe423e5",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 183.224,
+    "ranOn": "01f3b9d877036bc366a99208ded75a08fbe423e5"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestAHomeMoveWrapsUpTheHomesAgentsBeforeItMoves and TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected",
+    "owner": "s-cggcc0"
+  },
+  "recordings": [
+    {
+      "sha256": "63b0c3e78a4c6753abb4513c6ec59694ce894053547d3cb0d1b462c84f9fd84c",
+      "ext": "png",
+      "bytes": 39649
+    },
+    {
+      "sha256": "5b5adbed91df343bcb383ca9903f87450ed9b7d4edd9d90f69682f34476d67c9",
+      "ext": "png",
+      "bytes": 41593
+    }
+  ]
+}
