@@ -1,3 +1,4 @@
+use attn_protocol::{ModuleDataChange, ModuleDataChangedEvent, SettingsUpdatedMessage};
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
 
@@ -105,6 +106,64 @@ fn everything_an_ask_links_opens_as_a_tab_beside_it_and_a_half_written_answer_st
     assert!(!has(&world, "gallery.caption.0"));
     assert_eq!(field_text(&world, ANSWER), "half a ");
     assert!(world.opened_links().is_empty());
+}
+
+fn with_a_drawn_surface() -> World {
+    let mut world = half_answered();
+    world.daemon.emit(ModuleDataChangedEvent {
+        module: "_surface".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: vec!["sf-ask001".into()],
+            value: Some(json!({"title": "Release review", "nodes": {
+                "tag": {"k": "field", "parent": "", "at": "a0", "p": {"label": "Release tag"}},
+                "who": {"k": "field", "parent": "", "at": "a1", "p": {"label": "Released by"}},
+            }})),
+        }],
+        ..ModuleDataChangedEvent::new()
+    });
+    press(&mut world, SURFACE);
+    assert_eq!(name(&world, "asks.panel.tab.0"), "Release review");
+    world
+}
+
+fn surface_field(world: &World, node: &str) -> Option<String> {
+    let name = format!("a-1-surface-sf-ask001/_surface.sf-ask001/{node}");
+    let field = Target::role("text-input").name(&name);
+    world.screen().find(field).and_then(|field| field.value)
+}
+
+#[test]
+fn a_surface_an_ask_links_takes_the_keyboard_and_escape_gives_it_back_to_the_question() {
+    let mut world = with_a_drawn_surface();
+    world.gesture(|app| app.type_text("v2.4.0"));
+    world.gesture(|app| app.press("tab"));
+    world.gesture(|app| app.type_text("Robin"));
+    world.gesture(|app| app.press("escape"));
+    world.gesture(|app| app.press("escape"));
+    world.gesture(|app| app.type_text("thought"));
+    assert_eq!(field_text(&world, ANSWER), "half a thought");
+    assert_eq!(surface_field(&world, "tag"), Some("v2.4.0".into()));
+    assert_eq!(surface_field(&world, "who"), Some("Robin".into()));
+}
+
+#[test]
+fn an_answer_typed_after_a_surface_opened_stays_in_the_answer_when_the_daemon_reports_something() {
+    let mut world = with_a_drawn_surface();
+    world.gesture(|app| app.click(Target::key(ANSWER)));
+    let settings = [
+        ("surfaces_enabled", "true"),
+        ("video_player_enabled", "true"),
+        ("theme", "dark"),
+    ];
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(settings.map(|(k, v)| (k.to_owned(), v.to_owned())).into()),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    world.gesture(|app| app.type_text("thought"));
+    let answer = field_text(&world, ANSWER);
+    assert!(answer.contains("thought"), "{answer}");
 }
 
 #[test]

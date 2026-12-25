@@ -403,6 +403,27 @@ pub(crate) fn keys_script(state: &State) -> Option<TileKey> {
     keys_place(state).filter(|_| crate::surface::enabled(&state.facts))
 }
 
+pub(crate) fn open_surface(state: &mut State, ask: &str, id: String, tx: &mut Tx) {
+    open_in(state, ask, Reference::Surface { id }, tx);
+    if shown_ask(state).as_deref() == Some(ask)
+        && let Some((place, _)) = shown_surface(state)
+    {
+        state.window.ephemeral.focus.push_asks_panel(
+            crate::focus::FocusScope::AsksSurface(place.clone()),
+            crate::focus::FocusReturn::None,
+        );
+        let target = if crate::surface::enabled(&state.facts) {
+            let script = crate::scripts::key(&place.tile);
+            state.window.ephemeral.focus.set_scripted_inside(place);
+            script
+        } else {
+            state.window.ephemeral.focus.step_out_scripted();
+            SURFACE_KEYS.to_owned()
+        };
+        tx.focus_when_shown(target, false);
+    }
+}
+
 pub(crate) fn give_surface_keys(state: &mut State, tx: &mut Tx) -> bool {
     let Some((place, _)) = shown_surface(state) else {
         return false;
@@ -1494,7 +1515,7 @@ fn holding_surface_keys(shown: El) -> El {
                 hand_back(state, tx);
                 return true;
             }
-            !matches!(ev.key, rune::Key::Modifier { .. })
+            !matches!(ev.key, rune::Key::Modifier { .. } | rune::Key::Tab)
         })
         .on_press_within(|state: &mut State, tx: &mut Tx| {
             give_surface_keys(state, tx);

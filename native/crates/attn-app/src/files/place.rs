@@ -105,7 +105,7 @@ fn in_panel(state: &mut State, ask: &str, thing: Thing, tx: &mut Tx) {
     let reference = match thing {
         Thing::Seed(id) => Reference::Seed(id),
         Thing::Markdown { host, path, .. } => Reference::Markdown { host, path },
-        Thing::Surface(id) => Reference::Surface { id },
+        Thing::Surface(id) => return panel::open_surface(state, ask, id, tx),
         Thing::Web(url) if hosts_pages => Reference::Web(url),
         Thing::Artifact { id, at } if hosts_pages => {
             return panel::open_artifact(state, ask, id, at, tx);
