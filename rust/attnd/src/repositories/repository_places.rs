@@ -127,15 +127,11 @@ impl Daemon {
         self.require_repository_resolver()?;
         let readings = self.machine_readings().await?;
         let choices = self.store.repository_choices().await?;
-        let (ctx, _limit) = match wait {
-            true => self.life.ctx().with_cancel(),
-            false => {
-                let ctx = self.life.ctx();
-                self.clock
-                    .with_timeout(ctx, ROUTED_PICK_TIMER, ROUTED_PICK_WITHIN)
-            }
-        };
-        let (answers, listing) = self.scan_answering(&ctx, &readings).await;
+        let life = self.life.ctx();
+        let answering =
+            (!wait).then(|| self.answering_within(life, ROUTED_PICK_TIMER, ROUTED_PICK_WITHIN));
+        let ctx = answering.as_ref().map_or(life, |answering| &answering.ctx);
+        let (answers, listing) = self.scan_answering(ctx, &readings).await;
         let still = |reading: &MachineReading| listing.contains(&reading.id);
         let names = readings.iter().filter(|reading| still(reading));
         let names = names.map(|reading| reading.name.clone()).collect();

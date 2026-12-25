@@ -151,9 +151,8 @@ impl Daemon {
             }
             _ => {}
         }
-        let (ctx, _limit) = self
-            .clock
-            .with_timeout(ctx, ROUTED_PICK_TIMER, ROUTED_PICK_WITHIN);
+        let answering = self.answering_within(ctx, ROUTED_PICK_TIMER, ROUTED_PICK_WITHIN);
+        let ctx = &answering.ctx;
         let scanned = self.ask_machines(&readings, "repositoryScan", |host| {
             let (d, ctx) = (self.clone(), ctx.clone());
             async move { d.scan_machine(&ctx, &host).await }
@@ -161,14 +160,14 @@ impl Daemon {
         let offered = offers.map(|offers| {
             self.ask_machines(&readings, "agentOffer", |host| offers(ctx.clone(), host))
         });
-        self.answer_vitals(&ctx, &mut readings, true).await;
-        for (host, scan) in scanned.answers(&ctx).await {
+        self.answer_vitals(ctx, &mut readings, true).await;
+        for (host, scan) in scanned.answers(ctx).await {
             if let Ok(scan) = scan {
                 found.scans.insert(host, scan);
             }
         }
         let offered = match offered {
-            Some(offered) => Some(offered.answers(&ctx).await),
+            Some(offered) => Some(offered.answers(ctx).await),
             None => None,
         };
         let picked = self.reserve_start(|in_flight| {
