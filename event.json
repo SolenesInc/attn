@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: reload test raced the ended shell's last update",
+  "at": "2026-12-25T21:38:32.265Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51810560229",
+  "repairs": "a4333e49d"
+}
