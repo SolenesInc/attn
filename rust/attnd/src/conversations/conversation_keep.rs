@@ -827,7 +827,6 @@ impl Daemon {
             let key = ConversationKey::new(agent, resume_id);
             if let Err(err) = self.restore_conversation(&key).await {
                 self.logf(&format!("conversation keep: restore {key}: {err}"));
-                return false;
             }
         }
         resumable.await

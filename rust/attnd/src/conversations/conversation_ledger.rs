@@ -13,7 +13,7 @@ use attn_protocol::{
 use attn_rt::golang::text::PathError;
 use attn_rt::golang::{self, filepath, quote};
 use attn_rt::receive::{
-    Denied, From, Holds, Recovery, Refusal, Rules, Scope, SocketCaller, everyone, within_profile,
+    Denied, From, Holds, Recovery, Refusal, Rules, Scope, SocketCaller, own_view, within_profile,
 };
 use attn_rt::{CancelCtx, files};
 use attn_store::ConversationSession;
@@ -27,7 +27,6 @@ use crate::daemon::{Daemon, Features};
 use crate::repositories::worktree_maintenance::CLEANUP_PREEMPTED;
 use crate::sessions::NotOneSession;
 
-const OWN_VIEW: &str = "answers with the conversations of the caller's profile";
 const SESSION: &str = "session:";
 const CONVERSATION: &str = "conversation:";
 
@@ -37,7 +36,7 @@ pub fn register(f: &mut Features) {
     c.app(
         Daemon::answer_kept_conversation_list,
         Holds,
-        everyone(OWN_VIEW),
+        own_view(),
         SERVED,
         Rules::default(),
     );
@@ -67,11 +66,7 @@ pub fn register(f: &mut Features) {
             ..Rules::default()
         },
     );
-    c.socket(
-        Daemon::serve_kept_conversation_list,
-        everyone(OWN_VIEW),
-        SERVED,
-    );
+    c.socket(Daemon::serve_kept_conversation_list, own_view(), SERVED);
     c.socket(
         Daemon::serve_kept_conversation_keep,
         of_kept_conversation(|m: &KeptConversationKeepMessage| &m.session_id),

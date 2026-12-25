@@ -11,7 +11,7 @@ use attn_protocol::{
 use attn_rt::CancelCtx;
 use attn_rt::golang::{parse_rfc3339, quote, rfc3339_in};
 use attn_rt::receive::{
-    Beside, From, Recovery, Rules, Scope, SocketCaller, everyone, within_profile,
+    Beside, From, Recovery, Rules, Scope, SocketCaller, own_view, within_profile,
 };
 use attn_store::{Kind, SessionLedgerQuery, SessionLedgerScope};
 use futures_util::StreamExt;
@@ -71,7 +71,7 @@ pub fn register(f: &mut Features) {
     c.app(
         Daemon::answer_resolve_sessions,
         Beside,
-        everyone("answers with the sessions of the client's profile"),
+        own_view(),
         SERVED,
         Rules::default(),
     );
