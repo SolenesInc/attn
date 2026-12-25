@@ -20,6 +20,8 @@ pub struct Place {
 pub struct Asker {
     pub session: String,
     pub directory: String,
+    /// The machine that asked, or "" for this one.
+    pub origin: String,
 }
 
 impl Place {
@@ -65,7 +67,7 @@ impl Daemon {
         let by_session = asker.directory.is_empty() && !asker.session.is_empty();
         let mut machine = match by_session {
             true => self.session_machine(&asker.session).await,
-            false => Some(String::new()),
+            false => Some(asker.origin.clone()),
         };
         let mut path = text.to_string();
         if let Some((named, rest)) = self.read_machine_path(text).await? {

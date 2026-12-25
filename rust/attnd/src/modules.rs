@@ -14,7 +14,6 @@ mod module_surfaces;
 mod surface_commands;
 mod surface_session;
 mod surface_stream;
-mod unconverted;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -140,5 +139,4 @@ pub fn register(f: &mut Features) {
     surface_commands::register(f);
     surface_session::register(f);
     surface_stream::register(f);
-    f.left_out(&unconverted::UNCONVERTED);
 }

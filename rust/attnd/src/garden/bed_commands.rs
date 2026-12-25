@@ -16,10 +16,11 @@ use super::places::Asker;
 use super::scope::Scope;
 use crate::daemon::Daemon;
 
-fn asker(caller: &Caller) -> Asker {
+fn asker(caller: &Caller, origin: String) -> Asker {
     Asker {
         session: caller.session.clone(),
         directory: caller.directory.clone(),
+        origin,
     }
 }
 
@@ -37,19 +38,19 @@ impl Daemon {
 
     pub async fn seed_bed_add_command(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         caller: Caller,
         args: SeedBedAddArgs,
     ) -> Answer {
         let scope = self.command_scope(&caller, Scope::default()).await?;
-        let asker = asker(&caller);
+        let asker = asker(&caller, self.origin_host(&ctx));
         let adding = self.add_bed(&asker, &scope.profile, &args.name, &args.note, &args.repos);
         Then::answer(&adding.await.map_err(failure("bed add"))?)
     }
 
     pub async fn seed_bed_set_command(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         caller: Caller,
         args: SeedBedSetArgs,
     ) -> Answer {
@@ -76,7 +77,7 @@ impl Daemon {
             return Err(refuse(CODE_NOTHING_TO_CHANGE, text).into());
         }
         let scope = self.command_scope(&caller, Scope::default()).await?;
-        let asker = asker(&caller);
+        let asker = asker(&caller, self.origin_host(&ctx));
         let setting = self.set_bed(&asker, &scope.profile, &args.bed, patch);
         Then::answer(&setting.await.map_err(failure("bed set"))?)
     }
