@@ -43,7 +43,7 @@ use crate::daemon::facts::{
     SEED_AUTHORIZATION_TYPED, SESSION_CLOSED, SESSION_LAUNCH_CHANGED, SESSION_PTY_EXITED,
     SESSION_REGISTERED, SESSION_UNREGISTERED,
 };
-use crate::daemon::{Daemon, Features, Step};
+use crate::daemon::{Daemon, Features, Nothing, Step};
 use crate::pausepoints;
 use crate::sessions::SessionPhase;
 
@@ -1147,11 +1147,11 @@ impl Daemon {
         self: Arc<Self>,
         ctx: CancelCtx,
         m: InboxRingSettleMessage,
-    ) -> std::result::Result<(), PartError> {
+    ) -> std::result::Result<Nothing, PartError> {
         let settled = self.settle_ring(&ctx, m).await;
         let failed = settled.as_ref().err().map(ToString::to_string);
         pausepoint::done(pausepoints::INBOX_RING_SETTLED, failed.as_deref()).await;
-        settled
+        settled.map(|()| Nothing {})
     }
 
     async fn settle_ring(
