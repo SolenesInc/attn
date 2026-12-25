@@ -1,0 +1,155 @@
+//! What the clients hear of the asks and of the captures that were read.
+
+use attn_foundation::setting;
+use attn_foundation::who::Address;
+use attn_garden::garden;
+use attn_protocol::QuickCaptureReadMessage;
+use attn_rt::bus::Event;
+use attn_rt::docstore;
+use attn_rt::receive::Denied;
+use serde::Deserialize;
+use serde_json::{Map, json};
+
+use super::reading::ShownAsk;
+use crate::daemon::facts::{
+    ASK_AMENDED, ASK_CLOSED, ASK_COMMAND_ENDED, ASK_OPENED, QUICK_CAPTURE_READ, SESSION_CLOSED,
+    SESSION_REGISTERED, SESSION_UNREGISTERED,
+};
+use crate::daemon::{Daemon, Features};
+
+const ASKS_UPDATED: &str = "asks_updated";
+const SESSION_REREGISTERED: &str = "session.reregistered";
+const SEED_WAIT_VIEW_CHANGED: &str = "seed.wait_view.changed";
+const SETTING_CHANGED: &str = "setting.changed";
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct CaptureRead {
+    profile_id: String,
+    read_at: String,
+}
+
+pub fn register(f: &mut Features) {
+    f.snapshot(ASKS_UPDATED, |d, profile| async move {
+        Ok(Map::from_iter([
+            ("asks".into(), json!(d.asks_shown_in(&profile).await)),
+            ("profile_id".into(), json!(profile)),
+        ]))
+    });
+    f.first_screen(|d, profile| async move {
+        let asks = json!(d.asks_shown_in(&profile).await);
+        Ok(Map::from_iter([("asks".into(), asks)]))
+    });
+    f.projections.on(
+        [ASK_OPENED, ASK_AMENDED, ASK_CLOSED, ASK_COMMAND_ENDED],
+        |d, _| async move { d.project_snapshot(ASKS_UPDATED).await },
+    );
+    f.projections.on(
+        [
+            SESSION_REGISTERED,
+            SESSION_REREGISTERED,
+            SESSION_CLOSED,
+            SESSION_UNREGISTERED,
+            docstore::CHANGED,
+            SEED_WAIT_VIEW_CHANGED,
+            SETTING_CHANGED,
+        ],
+        |d, event| async move {
+            if d.may_strand_shown_asks(&event).await {
+                d.project_snapshot(ASKS_UPDATED).await;
+            }
+        },
+    );
+    f.projections
+        .on([QUICK_CAPTURE_READ], |d, event| async move {
+            d.project_quick_capture_read(&event);
+        });
+}
+
+impl Daemon {
+    async fn may_strand_shown_asks(&self, event: &Event) -> bool {
+        let about = match &event.name[..] {
+            docstore::CHANGED => {
+                let seeds = format!("{}/{}", garden::NAMESPACE, garden::COLLECTION_SEEDS);
+                let seed = event.subject.strip_prefix(&seeds);
+                match seed.and_then(|seed| seed.strip_prefix('/')) {
+                    Some(seed) => Some(seed),
+                    None => return false,
+                }
+            }
+            SEED_WAIT_VIEW_CHANGED => Some(&event.subject[..]),
+            SETTING_CHANGED if event.subject != setting::GARDEN_TENDER_RESUME.key => return false,
+            _ => None,
+        };
+        let shown = match about {
+            Some(seed) => self.store.has_asks_to(&Address::tender_of(seed)).await,
+            None => self.store.has_asks().await,
+        };
+        shown.unwrap_or_else(|err| {
+            self.logf(&format!(
+                "asks: reading whether {} changes a shown ask: {err}",
+                event.name
+            ));
+            false
+        })
+    }
+
+    /// Every ask that is shown. One that does not read is left out, and the log says so.
+    async fn shown_asks(&self) -> Vec<ShownAsk> {
+        let stored = self.store.asks().await.unwrap_or_else(|err| {
+            self.logf(&format!("asks: reading asks: {err}"));
+            Vec::new()
+        });
+        let mut asks = Vec::new();
+        for ask in stored {
+            let id = ask.id.clone();
+            match self.read_ask(ask).await {
+                Ok(shown) => asks.push(shown),
+                Err(err) => self.logf(&format!("asks: ask {id} cannot be shown: {err}")),
+            }
+        }
+        asks
+    }
+
+    async fn asks_shown_in(&self, profile: &str) -> Vec<attn_protocol::Ask> {
+        let asks = self.shown_asks().await.into_iter();
+        let shown = asks.filter(|ask| ask.shown_in(profile));
+        shown.map(|ask| ask.wire).collect()
+    }
+
+    /// An ask that is unknown or does not read is refused by the command itself, in its own words.
+    pub async fn require_ask_in_profile(&self, selected: &str, id: &str) -> Result<(), Denied> {
+        let id = id.trim();
+        if id.is_empty() {
+            return Ok(());
+        }
+        let Ok(stored) = self.store.get_ask(id).await else {
+            return Ok(());
+        };
+        match self.read_ask(stored).await {
+            Ok(shown) if !shown.shown_in(selected) => Err(Denied {
+                reason: format!("ask {id} not found"),
+            }),
+            _ => Ok(()),
+        }
+    }
+
+    fn project_quick_capture_read(&self, event: &Event) {
+        let read: CaptureRead = match event.decode() {
+            Ok(read) => read,
+            Err(err) => return self.logf(&format!("quick capture projection: {err}")),
+        };
+        let message = QuickCaptureReadMessage {
+            capture_id: event.subject.clone(),
+            profile_id: read.profile_id,
+            read_at: read.read_at,
+            ..QuickCaptureReadMessage::new()
+        };
+        for client in self.hub.clients() {
+            let trusted = client.identity.lock().trusted;
+            if trusted && client.selected_profile() == message.profile_id {
+                self.send_to_client(&client, &message);
+            }
+        }
+    }
+}

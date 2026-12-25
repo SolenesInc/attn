@@ -1,7 +1,7 @@
 mod awaited;
 mod unconverted;
 
-pub use awaited::PhoneConn;
+pub use awaited::{PHONE_PICTURE_SUFFIX, PhoneConn};
 
 use crate::daemon::Features;
 

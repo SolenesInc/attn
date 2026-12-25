@@ -1,11 +1,11 @@
-//! Go's mime.TypeByExtension: the types it knows, and those of the system's own list.
+//! Go's mime.TypeByExtension, with the types it knows and those of the system's own list, and http.DetectContentType.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use attn_rt::files::Fs;
-use attn_rt::golang::text::to_lower;
-use attn_rt::golang::tolerant_text;
+use super::text::to_lower;
+use super::tolerant_text;
+use crate::files::Fs;
 
 const GLOBS: [&str; 2] = ["/usr/local/share/mime/globs2", "/usr/share/mime/globs2"];
 
@@ -167,4 +167,123 @@ impl Types {
             }
         }
     }
+}
+
+/// How many bytes `detect` looks at.
+pub const SNIFF_LEN: usize = 512;
+
+const TAGS: [&[u8]; 17] = [
+    b"<!DOCTYPE HTML",
+    b"<HTML",
+    b"<HEAD",
+    b"<SCRIPT",
+    b"<IFRAME",
+    b"<H1",
+    b"<DIV",
+    b"<FONT",
+    b"<TABLE",
+    b"<A",
+    b"<STYLE",
+    b"<TITLE",
+    b"<B",
+    b"<BODY",
+    b"<BR",
+    b"<P",
+    b"<!--",
+];
+
+/// A `?` in a pattern stands for any byte.
+const PATTERNS: &[(&[u8], &str)] = &[
+    (b"%PDF-", "application/pdf"),
+    (b"%!PS-Adobe-", "application/postscript"),
+    (b"\xFE\xFF??", "text/plain; charset=utf-16be"),
+    (b"\xFF\xFE??", "text/plain; charset=utf-16le"),
+    (b"\xEF\xBB\xBF?", "text/plain; charset=utf-8"),
+    (b"\x00\x00\x01\x00", "image/x-icon"),
+    (b"\x00\x00\x02\x00", "image/x-icon"),
+    (b"BM", "image/bmp"),
+    (b"GIF87a", "image/gif"),
+    (b"GIF89a", "image/gif"),
+    (b"RIFF????WEBPVP", "image/webp"),
+    (b"\x89PNG\r\n\x1A\n", "image/png"),
+    (b"\xFF\xD8\xFF", "image/jpeg"),
+    (b"FORM????AIFF", "audio/aiff"),
+    (b"ID3", "audio/mpeg"),
+    (b"OggS\x00", "application/ogg"),
+    (b"MThd\x00\x00\x00\x06", "audio/midi"),
+    (b"RIFF????AVI ", "video/avi"),
+    (b"RIFF????WAVE", "audio/wave"),
+];
+
+const LATER_PATTERNS: &[(&[u8], &str)] = &[
+    (b"\x1A\x45\xDF\xA3", "video/webm"),
+    (
+        b"??????????????????????????????????LP",
+        "application/vnd.ms-fontobject",
+    ),
+    (b"\x00\x01\x00\x00", "font/ttf"),
+    (b"OTTO", "font/otf"),
+    (b"ttcf", "font/collection"),
+    (b"wOFF", "font/woff"),
+    (b"wOF2", "font/woff2"),
+    (b"\x1F\x8B\x08", "application/x-gzip"),
+    (b"PK\x03\x04", "application/zip"),
+    (b"Rar!\x1A\x07\x00", "application/x-rar-compressed"),
+    (b"Rar!\x1A\x07\x01\x00", "application/x-rar-compressed"),
+    (b"\x00asm", "application/wasm"),
+];
+
+/// The type that the first bytes of a file show, or application/octet-stream.
+pub fn detect(data: &[u8]) -> &'static str {
+    let data = &data[..data.len().min(SNIFF_LEN)];
+    let is_space = |byte: &u8| matches!(byte, b'\t' | b'\n' | 0x0C | b'\r' | b' ');
+    let start = data.iter().take_while(|byte| is_space(byte)).count();
+    let words = &data[start..];
+    if TAGS.iter().any(|tag| opens_with_tag(words, tag)) {
+        return "text/html; charset=utf-8";
+    }
+    if words.starts_with(b"<?xml") {
+        return "text/xml; charset=utf-8";
+    }
+    let of = |patterns: &[(&[u8], &'static str)]| {
+        let found = patterns.iter().find(|(pattern, _)| matches(data, pattern));
+        found.map(|(_, kind)| *kind)
+    };
+    if let Some(kind) = of(PATTERNS) {
+        return kind;
+    }
+    if is_mp4(data) {
+        return "video/mp4";
+    }
+    if let Some(kind) = of(LATER_PATTERNS) {
+        return kind;
+    }
+    let is_binary = |byte: &u8| matches!(byte, 0..=0x08 | 0x0B | 0x0E..=0x1A | 0x1C..=0x1F);
+    match words.iter().any(is_binary) {
+        true => "application/octet-stream",
+        false => "text/plain; charset=utf-8",
+    }
+}
+
+fn matches(data: &[u8], pattern: &[u8]) -> bool {
+    data.len() >= pattern.len()
+        && (data.iter().zip(pattern)).all(|(byte, wanted)| *wanted == b'?' || byte == wanted)
+}
+
+fn opens_with_tag(words: &[u8], tag: &[u8]) -> bool {
+    let name = words.get(..tag.len());
+    name.is_some_and(|name| name.eq_ignore_ascii_case(tag))
+        && matches!(words.get(tag.len()), Some(b' ' | b'>'))
+}
+
+fn is_mp4(data: &[u8]) -> bool {
+    let Some((size, _)) = data.split_first_chunk::<4>().filter(|_| data.len() >= 12) else {
+        return false;
+    };
+    let size = u32::from_be_bytes(*size) as usize;
+    if data.len() < size || !size.is_multiple_of(4) || &data[4..8] != b"ftyp" {
+        return false;
+    }
+    let brands = (8..size).step_by(4).filter(|at| *at != 12);
+    brands.into_iter().any(|at| &data[at..at + 3] == b"mp4")
 }

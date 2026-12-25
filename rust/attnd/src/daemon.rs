@@ -63,6 +63,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::net::UnixListener;
 
+use crate::asks::Asks;
 use crate::desktops_files::DesktopsFiles;
 use crate::monitor::Monitors;
 use crate::pausepoints;
@@ -98,6 +99,7 @@ pub struct Daemon {
     pub hub: websocket::WsHub,
     pub terminals: Terminals,
     pub sessions: Sessions,
+    pub asks: Asks,
     pub monitors: Monitors,
     pub repositories: Repositories,
     pub desktops_files: DesktopsFiles,
@@ -433,6 +435,7 @@ impl Daemon {
             terminals: Default::default(),
             sessions: Default::default(),
             monitors: Monitors::new(d.clone(), life.clone(), clock::process(), log.clone()),
+            asks: Asks::default(),
             repositories: Repositories::default(),
             login_env: login_env::LoginEnv::new(life.clone(), run_logf),
             run: OnceLock::new(),

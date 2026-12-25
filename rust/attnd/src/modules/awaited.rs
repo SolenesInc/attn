@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use attn_foundation::command::HandlerError;
 use attn_foundation::setting::{MODULES_ENABLED, SURFACES_ENABLED, Setting, parse_bool};
 use attn_garden::layouttree::TileLeaf;
 use attn_garden::profiles::{self, Code, Desktop};
@@ -169,4 +171,15 @@ impl Daemon {
 
     /// Closes the surfaces that the desktop showed, unless an ask shows them.
     pub async fn close_desktop_surfaces(&self, _: &Desktop) {}
+
+    /// Where the module's programs keep their own files, across versions and restarts.
+    pub fn module_files_folder(&self, profile: &str, name: &str) -> PathBuf {
+        let modules = self.data_root.join("modules");
+        modules.join(profile).join(".files").join(name)
+    }
+
+    /// Refuses a module that the profile does not run. None is loaded yet.
+    pub async fn require_running_module(&self, _: &str, name: &str) -> Result<(), HandlerError> {
+        Err(format!("this profile has no module {name}").into())
+    }
 }

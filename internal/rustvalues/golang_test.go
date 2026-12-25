@@ -1,13 +1,19 @@
 package rustvalues
 
 import (
+	"bytes"
+	endian "encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"hash/crc32"
+	"image/png"
 	"math"
 	"math/rand/v2"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,6 +40,8 @@ type golangValues struct {
 	Uppers   string            `json:"uppers"`
 	Lowers   string            `json:"lowers"`
 	Floats   map[string]string `json:"floats"`
+	Detected map[string]string `json:"detected"`
+	Pictures map[string]string `json:"pictures"`
 }
 
 func TestTheRustDaemonsPathsAndTextsAreGos(t *testing.T) {
@@ -53,6 +61,8 @@ func TestTheRustDaemonsPathsAndTextsAreGos(t *testing.T) {
 		Uppers:   ranges(unicode.IsUpper),
 		Lowers:   ranges(unicode.IsLower),
 		Floats:   floats(t),
+		Detected: detected(),
+		Pictures: pictures(),
 	}
 	for _, list := range []string{"", ":", "/a", "/a:/b", "/a::/b", ":/a"} {
 		values.Lists[list] = len(filepath.SplitList(list))
@@ -79,6 +89,95 @@ func TestTheRustDaemonsPathsAndTextsAreGos(t *testing.T) {
 	}
 	t.Chdir(filepath.Join(sourceFolder, "../.."))
 	Matches(t, "rust/attn-rt/testdata/golang.json", values)
+}
+
+func pictures() map[string]string {
+	sizes := map[string]string{}
+	add := func(file []byte) {
+		size, err := png.DecodeConfig(bytes.NewReader(file))
+		sizes[hex.EncodeToString(file)] = fmt.Sprintf("%dx%d", size.Width, size.Height)
+		if err != nil {
+			sizes[hex.EncodeToString(file)] = err.Error()
+		}
+	}
+	header := func(width, height uint32, rest ...byte) []byte {
+		chunk := endian.BigEndian.AppendUint32([]byte("IHDR"), width)
+		chunk = append(endian.BigEndian.AppendUint32(chunk, height), rest...)
+		file := endian.BigEndian.AppendUint32([]byte("\x89PNG\r\n\x1a\n"), uint32(len(chunk)-4))
+		return endian.BigEndian.AppendUint32(append(file, chunk...), crc32.ChecksumIEEE(chunk))
+	}
+	good := header(640, 480, 8, 6, 0, 0, 0)
+	for cut := range len(good) + 1 {
+		add(good[:cut])
+	}
+	broken := slices.Clone(good)
+	broken[32]++
+	add(broken)
+	add([]byte("\xff\xd8\xff\xe0 a photo that is no PNG"))
+	add(header(1, 1, 8, 6, 0, 0, 0, 0))
+	for _, file := range [][]byte{header(0, 1, 8, 6, 0, 0, 0), header(1, 1<<31, 8, 6, 0, 0, 0), header(1<<31-1, 1<<31-1, 8, 6, 0, 0, 0), header(1, 1, 8, 6, 1, 0, 0), header(1, 1, 8, 6, 0, 1, 0), header(1, 1, 8, 6, 0, 0, 1), header(1, 1, 8, 6, 0, 0, 2)} {
+		add(file)
+	}
+	chunk := func(kind string, body ...byte) []byte {
+		chunk := append([]byte(kind), body...)
+		return endian.BigEndian.AppendUint32(append(endian.BigEndian.AppendUint32(nil, uint32(len(body))), chunk...), crc32.ChecksumIEEE(chunk))
+	}
+	signature, plain := good[:8], good[8:]
+	paletted := header(3, 2, 2, 3, 0, 0, 0)
+	palette, clear, data, end := chunk("PLTE", 1, 2, 3, 4, 5, 6), chunk("tRNS", 9), chunk("IDAT", 7), chunk("IEND")
+	own := chunk("CgBI", 1, 2, 3, 4)
+	wrong := slices.Clone(palette)
+	wrong[len(wrong)-1]++
+	for _, chunks := range [][][]byte{
+		{signature, own, plain}, {signature, own[:13]}, {signature, palette, plain}, {signature, data}, {signature, end},
+		{signature, {0xff, 0, 0, 0}, []byte("CgBI")},
+		{paletted}, {paletted, palette}, {paletted, palette, data}, {paletted, palette, data[:8]}, {paletted, palette, clear},
+		{paletted, palette, clear[:9]}, {paletted, palette, own, clear}, {paletted, wrong, data}, {paletted, clear}, {paletted, data},
+		{paletted, palette, palette}, {paletted, palette, end}, {paletted, paletted[8:]}, {paletted, chunk("PLTE")},
+		{paletted, chunk("PLTE", 1, 2)}, {paletted, chunk("PLTE", make([]byte, 15)...)}, {paletted, palette, chunk("tRNS", make([]byte, 257)...)},
+	} {
+		add(bytes.Join(chunks, nil))
+	}
+	for _, depth := range []byte{0, 1, 2, 4, 8, 16} {
+		for _, color := range []byte{0, 1, 2, 4, 6, 7} {
+			add(header(3, 2, depth, color, 0, 0, 0))
+		}
+	}
+	return sizes
+}
+
+func detected() map[string]string {
+	random := rand.New(rand.NewPCG(3, 4))
+	kinds := map[string]string{}
+	add := func(data []byte) { kinds[hex.EncodeToString(data)] = http.DetectContentType(data) }
+	ends := []string{"", " ", ">", "x", "\x00", "\x1b[0m", "\x0b", " text \xff\xfe"}
+	for _, start := range []string{
+		"", "plain", "<!DOCTYPE HTML", "<!doctype html", "<HTML", "<head", "<script", "<iframe", "<h1", "<div", "<font", "<table", "<a", "<style", "<title", "<b", "<body", "<br", "<p", "<!--", "<?xml", "<?XML",
+		"%PDF-", "%!PS-Adobe-", "\xfe\xff", "\xff\xfe", "\xef\xbb\xbf", "\x00\x00\x01\x00", "\x00\x00\x02\x00", "BM", "GIF87a", "GIF89a", "GIF88a", "RIFF1234WEBPVP", "RIFF1234WEBPV", "\x89PNG\r\n\x1a\n", "\xff\xd8\xff",
+		"FORM1234AIFF", "ID3", "OggS\x00", "MThd\x00\x00\x00\x06", "RIFF1234AVI ", "RIFF1234WAVE", "\x1a\x45\xdf\xa3", strings.Repeat("z", 34) + "LP", strings.Repeat("\x00", 34) + "LP", "\x00\x01\x00\x00", "OTTO", "ttcf", "wOFF", "wOF2",
+		"\x1f\x8b\x08", "PK\x03\x04", "Rar!\x1a\x07\x00", "Rar!\x1a\x07\x01\x00", "Rar! ", "\x00asm",
+		"\x00\x00\x00\x10ftypmp42\x00\x00\x00\x00", "\x00\x00\x00\x14ftypisom\x00\x00\x00\x00mp41", "\x00\x00\x00\x14ftypisommp41isom", "\x00\x00\x00\x10ftypisom\x00\x00\x00\x00", "\x00\x00\x00\x0fftypmp42\x00\x00\x00", "\x00\x00\x00\x00ftypmp42", "\x00\x00\x00\x08ftypmp42", "\x00\x00\x00\x0cftypmp4",
+		strings.Repeat("a", 511) + "\x00", strings.Repeat("a", 512) + "\x00", strings.Repeat(" ", 511) + "<p>",
+	} {
+		for _, end := range ends {
+			add([]byte(start + end))
+			add([]byte("\t\n\x0c\r " + start + end))
+		}
+		if start != "" {
+			add([]byte(start[:len(start)-1]))
+		}
+	}
+	for range 300 {
+		data := make([]byte, random.IntN(24))
+		for i := range data {
+			data[i] = byte(random.IntN(256))
+			if random.IntN(2) == 0 {
+				data[i] = byte(' ' + random.IntN(95))
+			}
+		}
+		add(data)
+	}
+	return kinds
 }
 
 func floats(t *testing.T) map[string]string {

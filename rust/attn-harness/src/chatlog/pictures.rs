@@ -2,11 +2,10 @@ use std::io::{ErrorKind, Write};
 
 use attn_protocol::{ChatPicture, SessionPlacePicture};
 use attn_rt::files::{self, Fs};
-use attn_rt::golang::filepath;
 use attn_rt::golang::text::{PathError, os_error};
-use base64::alphabet;
-use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig, STANDARD};
-use base64::{DecodeError, Engine};
+use attn_rt::golang::{decode_base64, filepath};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 
 use super::Chat;
 use crate::Error;
@@ -16,12 +15,6 @@ use crate::Error;
 pub fn pictures_dir(data_root: &str, chat: &str) -> String {
     filepath::join(&[data_root, "chat-pictures", chat])
 }
-
-/// Go's decoder passes over line breaks, and does not mind bits that are left over.
-const LENIENT: GeneralPurpose = GeneralPurpose::new(
-    &alphabet::STANDARD,
-    GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true),
-);
 
 impl Chat {
     pub fn picture_path(&self, id: &str) -> String {
@@ -68,14 +61,7 @@ fn keep_picture(fs: &Fs, path: &str, encoded: &str) -> Result<(), Error> {
         Err(err) if err.kind() == ErrorKind::NotFound => {}
         Err(err) => return Err(PathError::new("stat", path, err).into()),
     }
-    let encoded = encoded.replace(['\r', '\n'], "");
-    let data = LENIENT.decode(&encoded).map_err(|err| {
-        let at = match err {
-            DecodeError::InvalidByte(at, _) => at,
-            _ => encoded.len(),
-        };
-        format!("illegal base64 data at input byte {at}")
-    })?;
+    let data = decode_base64(encoded)?;
     let folder = filepath::dir(path);
     filepath::mkdir_all(fs, &folder, 0o700)?;
     let (mut file, unfinished) = fs

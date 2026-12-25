@@ -11,6 +11,7 @@ workspace = true
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
 base64 = "0.23.1"
 entities = "1.0.1"
+flate2 = "1.1.11"
 libc = "=0.2.191"
 libyaml-safer = { version = "0.3.0", default-features = false }
 parking_lot = "=0.12.5"
@@ -28,6 +29,5 @@ name = "open_files"
 harness = false
 
 [dev-dependencies]
-flate2 = "1.1.11"
 tempfile = "3"
 tokio = { version = "=1.55.0", features = ["test-util"] }

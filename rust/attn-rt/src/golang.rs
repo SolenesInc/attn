@@ -1,12 +1,35 @@
 pub mod filepath;
 pub mod html;
+pub mod mime;
 pub mod pathmatch;
+pub mod png;
 pub mod text;
 pub mod timeparse;
 pub mod url;
 
 use std::borrow::Cow;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use base64::engine::{GeneralPurpose, GeneralPurposeConfig};
+use base64::{DecodeError, Engine, alphabet};
+
+/// Go's decoder does not mind bits that are left over.
+const LENIENT: GeneralPurpose = GeneralPurpose::new(
+    &alphabet::STANDARD,
+    GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true),
+);
+
+/// Go's base64.StdEncoding.DecodeString, which passes over line breaks.
+pub fn decode_base64(encoded: &str) -> Result<Vec<u8>, String> {
+    let encoded = encoded.replace(['\r', '\n'], "");
+    LENIENT.decode(&encoded).map_err(|err| {
+        let at = match err {
+            DecodeError::InvalidByte(at, _) => at,
+            _ => encoded.len() / 4 * 4,
+        };
+        format!("illegal base64 data at input byte {at}")
+    })
+}
 
 pub fn duration_string(d: Duration) -> String {
     let nanos = d.as_nanos();

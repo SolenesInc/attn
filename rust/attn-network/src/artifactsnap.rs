@@ -1,12 +1,11 @@
 //! Folds the files beside a page into it, so that a phone can show the page alone.
 
-mod mimetype;
-
 use std::sync::LazyLock;
 
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath::{dir as folder_of, ext, is_abs, join};
 use attn_rt::golang::html::{self, Kind, Tag, Tokenizer};
+use attn_rt::golang::mime;
 use attn_rt::golang::text::{PathError, to_lower};
 use attn_rt::golang::tolerant_text;
 use attn_rt::golang::url::Url;
@@ -58,7 +57,7 @@ fn type_of(fs: &Fs, path: &str) -> &'static str {
         ".json" => "application/json",
         ".css" => "text/css",
         ".js" => "text/javascript",
-        _ => match mimetype::by_extension(fs, ext(path)) {
+        _ => match mime::by_extension(fs, ext(path)) {
             "" => "application/octet-stream",
             kind => kind,
         },

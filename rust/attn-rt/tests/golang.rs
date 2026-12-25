@@ -7,7 +7,7 @@ use std::path::Path;
 
 use attn_rt::files::here;
 use attn_rt::gojson;
-use attn_rt::golang::{filepath, float, text};
+use attn_rt::golang::{filepath, float, mime, png, text};
 
 #[derive(serde::Deserialize)]
 struct Go {
@@ -26,10 +26,18 @@ struct Go {
     uppers: String,
     lowers: String,
     floats: BTreeMap<String, String>,
+    detected: BTreeMap<String, String>,
+    pictures: BTreeMap<String, String>,
 }
 
 fn go() -> Go {
     serde_json::from_str(include_str!("../testdata/golang.json")).unwrap()
+}
+
+fn bytes_of(hex: &str) -> Vec<u8> {
+    let digits: Vec<char> = hex.chars().collect();
+    let byte = |two: &[char]| u8::from_str_radix(&String::from_iter(two), 16).unwrap();
+    digits.chunks(2).map(byte).collect()
 }
 
 fn rows(lines: &str) -> impl Iterator<Item = Vec<&str>> {
@@ -60,6 +68,23 @@ fn every_letter_is_lowered_and_folded_as_gos_is() {
     assert_eq!(got, want);
     assert!(text::equal_fold("Straße K", "STRAßE \u{212a}"));
     assert!(!text::equal_fold("ab", "abc"));
+}
+
+#[test]
+fn the_first_bytes_of_a_file_show_the_type_that_go_reads_in_them() {
+    let differ: Vec<_> = (go().detected.into_iter())
+        .filter(|(data, kind)| mime::detect(&bytes_of(data)) != kind)
+        .collect();
+    assert!(differ.is_empty(), "{differ:?}");
+}
+
+#[test]
+fn the_header_of_a_png_is_read_and_refused_as_go_does() {
+    for (file, want) in go().pictures {
+        let got = png::size(&bytes_of(&file));
+        let got = got.map_or_else(|err| err, |(width, height)| format!("{width}x{height}"));
+        assert_eq!(got, want, "{file}");
+    }
 }
 
 #[test]

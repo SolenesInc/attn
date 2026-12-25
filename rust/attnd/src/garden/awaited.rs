@@ -2,13 +2,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_foundation::command::{HandlerError, Refusal};
+use attn_foundation::setting;
 use attn_foundation::who::Address;
 use attn_garden::garden::Seed;
 use attn_garden::profiles::Profile;
 use attn_rt::docstore::Collection;
 use attn_rt::golang::quote;
-use attn_rt::golang::text::equal_fold;
-use attn_store::StoreError;
+use attn_rt::golang::text::{equal_fold, to_lower};
+use attn_store::{SeedWait, StoreError};
 use serde_json::{Value, json};
 
 use crate::daemon::Daemon;
@@ -43,9 +44,14 @@ impl Daemon {
     /// The live profile with this name or id.
     pub async fn requested_profile(&self, asked: &str) -> Result<Profile, HandlerError> {
         let live = self.store.list_profiles(false).await?;
-        let found = live
-            .iter()
-            .find(|profile| profile.id == asked || equal_fold(&profile.name, asked));
+        let asked = asked.trim();
+        let found = match (asked, &live[..]) {
+            ("", [only]) => Some(only),
+            ("", _) => None,
+            _ => live
+                .iter()
+                .find(|profile| profile.id == asked || equal_fold(&profile.name, asked)),
+        };
         if let Some(profile) = found {
             return Ok(profile.clone());
         }
@@ -57,6 +63,43 @@ impl Daemon {
         Err(invalid_input(format!(
             "choose --profile <name|id>; available profiles: {choices}"
         )))
+    }
+
+    /// The profile of the calling session, else the one that the client selected, else the one that is asked for.
+    pub async fn resolve_garden_profile(
+        &self,
+        session: &str,
+        requested: &str,
+        selected: &str,
+    ) -> Result<Profile, HandlerError> {
+        let session = session.trim();
+        if session.is_empty() {
+            return match selected {
+                "" => self.requested_profile(requested).await,
+                selected => Ok(self.store.live_profile(selected).await?),
+            };
+        }
+        let own = self.store.session_profile_id(session).await;
+        let own = own.map_err(|err| {
+            err.context(format!("resolve the profile of calling session {session}"))
+        })?;
+        let caller = self.store.live_profile(&own).await?;
+        if !requested.trim().is_empty() {
+            self.require_own_profile(&caller.id, requested).await?;
+        }
+        Ok(caller)
+    }
+
+    /// The wait of a seed that has not ended. No garden is here, so no seed waits.
+    pub async fn open_wait_of(&self, _: &Seed) -> Result<Option<SeedWait>, HandlerError> {
+        Ok(None)
+    }
+
+    /// Whether a closed tender comes back for an answer.
+    pub async fn tender_resume_on(&self, profile: &str) -> bool {
+        let key = &setting::GARDEN_TENDER_RESUME.key;
+        let value = self.store.profile_setting(profile, key).await;
+        to_lower(value.trim()) != "off"
     }
 
     /// Refuses a named profile that is not the session's own.

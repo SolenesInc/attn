@@ -303,6 +303,10 @@ impl Fs {
         }
     }
 
+    pub fn hard_link(&self, held: impl AsRef<Path>, link: impl AsRef<Path>) -> Result<()> {
+        std::fs::hard_link(held, link)
+    }
+
     pub fn symlink(&self, target: impl AsRef<Path>, link: impl AsRef<Path>) -> Result<()> {
         std::os::unix::fs::symlink(target, link)
     }

@@ -340,7 +340,6 @@ impl Features {
 
     /// What a new value of a setting declared `Checked` must be. `check` gets the key, which a family of settings needs, and
     /// the value.
-    #[expect(dead_code, reason = "the settings are not converted")]
     pub fn setting_check<F: Future<Output = Result<(), String>> + Send + 'static>(
         &mut self,
         setting: &'static Setting,

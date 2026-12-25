@@ -690,6 +690,7 @@ impl<D: Host> Commands<D> {
             .filter(|cmd| {
                 !self.app.contains_key(cmd)
                     && !self.socket.contains_key(cmd)
+                    && !self.parts.contains_key(cmd)
                     && !self.left_out.keys().any(|(_, left)| left == cmd)
             })
             .collect();
