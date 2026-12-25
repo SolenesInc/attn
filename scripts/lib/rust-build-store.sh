@@ -11,9 +11,10 @@ readonly usage="usage: rust-build-store.sh provide <recipe> [--target TRIPLE]
        rust-build-store.sh build-env <recipe> [--target TRIPLE]
 recipes: attn attn-pty-host attn-app attn-module-check attnd-linked rust-attnd"
 readonly idle_minutes=$((7 * 24 * 60))
-readonly repo="$vt_repo_dir"
+repo="$vt_repo_dir"
 store="$(dirname "$(vt_cache_root)")/rust-builds"
 readonly store
+readonly shared_attnd="$(dirname "$store")/rust-attnd-build"
 
 die() {
   echo "error: $*" >&2
@@ -108,13 +109,21 @@ load_recipe() {
   target_dir="${target_dir:-$repo/$workspace/target}"
 }
 
+input_sums() {
+  local root present=()
+  for root in "$@"; do [[ ! -e "$root" ]] || present+=("$root"); done
+  [[ ${#present[@]} -gt 0 ]] || return 0
+  local -a sum
+  read -ra sum <<<"$(sha256_command)"
+  find -L "${present[@]}" \( -path "$workspace/target" -o -path rust/attnd-linked/target \) -prune -o -type f -print0 |
+    LC_ALL=C sort -z | xargs -0 "${sum[@]}"
+}
+
 recipe_key() {
   local root
   for root in "${roots[@]}"; do
     [[ -e "$repo/$root" ]] || die "$recipe's input root $root is missing"
   done
-  local -a sum
-  read -ra sum <<<"$(sha256_command)"
   (
     cd "$repo"
     printf '%s\n' "$recipe" "$triple" "$profile" ${cargo_args[@]+"${cargo_args[@]}"}
@@ -124,7 +133,7 @@ recipe_key() {
       printf '%s\n' "$link_target"
       cat scripts/rust-zig-linker.sh scripts/rust-zig-ar.sh
     fi
-    find -L "${roots[@]}" -path "$workspace/target" -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 "${sum[@]}"
+    input_sums "${roots[@]}"
   ) | sha256 | cut -d' ' -f1
 }
 
@@ -322,12 +331,40 @@ evict_idle_entries() {
   find "$store" -mindepth 2 -maxdepth 2 -type d -mmin "+$idle_minutes" -exec rm -rf {} +
 }
 
+lock_fd_9() {
+  if command -v flock >/dev/null; then
+    flock "$@" 9
+  else
+    perl -MFcntl=:flock -e 'open(my $lock, ">&=", 9) or die $!; exit !flock($lock, @ARGV ? LOCK_EX | LOCK_NB : LOCK_EX)' -- "$@"
+  fi
+}
+
 wait_for_the_release_turn() {
-  command -v flock >/dev/null || return 0
   exec 9>"$store/release-attnd.lock"
-  flock -n 9 && return 0
+  lock_fd_9 -n && return 0
   echo "rust-build-store: another release build of attnd runs on this machine and two do not fit in its memory, so this one waits for it; ATTN_RUST_ATTND_PROFILE=debug builds without waiting" >&2
-  flock 9
+  lock_fd_9
+}
+
+# Cargo reuses what it built only for sources at the same path, so each worktree's release build of attnd runs in one
+# folder of the machine, where only files whose content differs are written again. It held 11 GB with two targets on
+# 2026-12-25. A new toolchain empties it.
+move_to_the_shared_folder() {
+  local inputs=("${roots[@]}" rust-toolchain.toml .tool-versions scripts/lib/{libghostty-vt,sha256}.sh scripts/rust-zig-{linker,ar}.sh)
+  local wanted held path
+  mkdir -p "$shared_attnd"
+  cmp -s "$repo/rust-toolchain.toml" "$shared_attnd/rust-toolchain.toml" || rm -rf "$shared_attnd/rust/target"
+  wanted="$(cd "$repo" && input_sums "${inputs[@]}" | LC_ALL=C sort)"
+  held="$(cd "$shared_attnd" && input_sums "${inputs[@]}" | LC_ALL=C sort)"
+  LC_ALL=C comm -13 <(printf '%s\n' "$wanted") <(printf '%s\n' "$held") | cut -c67- | while IFS= read -r path; do
+    [[ -n "$path" ]] || continue
+    rm -f "$shared_attnd/$path"
+    (cd "$shared_attnd" && rmdir -p "$(dirname "$path")" 2>/dev/null) || true
+  done
+  LC_ALL=C comm -23 <(printf '%s\n' "$wanted") <(printf '%s\n' "$held") | cut -c67- |
+    COPYFILE_DISABLE=1 tar -C "$repo" -chf - -T - | tar -C "$shared_attnd" -xmf -
+  repo="$shared_attnd"
+  target_dir="$repo/$workspace/target"
 }
 
 provide() {
@@ -339,16 +376,17 @@ provide() {
     touch "$entry"
     return
   fi
-  set_link_vars
-  [[ "$recipe" != rust-attnd ]] || build_notebook_sync
   mkdir -p "$store"
   if [[ "$recipe" == rust-attnd && "$profile" == release ]]; then
     wait_for_the_release_turn
+    move_to_the_shared_folder
     key="$(recipe_key)"
     entry="$(entry_for "$key")"
     provided="$entry/$binary"
     [[ ! -f "$provided" ]] || return 0
   fi
+  set_link_vars
+  [[ "$recipe" != rust-attnd ]] || build_notebook_sync 9>&-
   messages="$(mktemp "$store/.cargo-messages.XXXXXX")"
   trap 'rm -f "$messages"' EXIT
   cargo_build "$messages" 9>&-

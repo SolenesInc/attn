@@ -119,4 +119,35 @@ grep -q 'this variant does not compile' "$work/variants.log" || { cat "$work/var
 [[ "$(find "$store/attn-pty-host-variant" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')" == 1 ]] ||
   { echo 'the store kept an entry for the variant whose build failed' >&2; exit 1; }
 [[ ! -e "$store/variant-sets" ]] || { echo 'provide-variants published a variant set although a build failed' >&2; exit 1; }
+
+mkdir -p "$work/repo/rust/attnd/src" "$work/repo/rust/attn-low/src"
+for input in internal/{store,colors/schemes,chatlog/migrations,prompts,catalog/content,modules/builtin,surface,daemon/artifact_page,attnskill,claudemod/mod,harness/internal/{acp/pi,marks,opencode/observer},script} cli/protocol docs/guide cmd/attn-notebook-sync; do
+  mkdir -p "$work/repo/$input" && printf 'fixture\n' > "$work/repo/$input/input"
+done
+for input in internal/attnskill/retired_attn_skill_blobs.txt internal/modules/{attn.d.luau,guide.md,luau.md,programs.md,surface.md} internal/surface/{guide,reference}.md internal/daemon/agent_tools_generated.json internal/script/prelude.js go.mod go.sum .tool-versions rust/clippy.toml; do
+  printf 'fixture\n' > "$work/repo/$input"
+done
+: > "$work/repo/rust/clippy.toml"
+printf '#!/usr/bin/env bash\necho format\n' > "$work/repo/scripts/snapshot-format.sh"
+printf '#!/usr/bin/env bash\nmkdir -p "$(dirname "$1")"\n[[ -e "$1" ]] || echo sync > "$1"\n' > "$work/repo/scripts/build-notebook-sync.sh"
+printf '[workspace]\nmembers = ["attnd", "attn-low"]\nresolver = "2"\n' > "$work/repo/rust/Cargo.toml"
+printf '[package]\nname = "attnd"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\nattn-low = { path = "../attn-low" }\n' > "$work/repo/rust/attnd/Cargo.toml"
+printf '[package]\nname = "attn-low"\nversion = "0.0.0"\nedition = "2021"\n' > "$work/repo/rust/attn-low/Cargo.toml"
+printf 'mod gone;\nfn main() { println!("{} {}", attn_low::low(), gone::WORD); }\n' > "$work/repo/rust/attnd/src/main.rs"
+printf 'pub const WORD: &str = "first";\n' > "$work/repo/rust/attnd/src/gone.rs"
+printf 'pub fn low() -> &'"'"'static str { "low" }\n' > "$work/repo/rust/attn-low/src/lib.rs"
+(cd "$work/repo/rust" && cargo generate-lockfile --offline -q)
+cp -R "$work/repo" "$work/third"
+printf 'fn main() { println!("{} third", attn_low::low()); }\n' > "$work/third/rust/attnd/src/main.rs"
+rm "$work/third/rust/attnd/src/gone.rs"
+
+attnd="$(bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
+[[ "$("$attnd")" == 'low first' ]]
+attnd="$(bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
+[[ "$("$attnd")" == 'low third' ]]
+if grep -q 'Compiling attn-low' "$work/attnd.log"; then
+  echo 'a worktree built a crate of attnd again that another worktree had built from the same sources' >&2
+  exit 1
+fi
+[[ ! -e "$work/repo/rust/target" && ! -e "$work/third/rust/target" ]] || { echo "a release build of attnd left a build folder in its worktree" >&2; exit 1; }
 echo 'rust build store: OK'
