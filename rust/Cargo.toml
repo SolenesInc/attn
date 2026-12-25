@@ -18,6 +18,10 @@ strip = "debuginfo"
 panic = "unwind"
 debug = "line-tables-only"
 
+# 2026-12-25, on a busy 24-core Linux machine: attnd alone took 475 s at 16 units, and over 1440 s at 1.
+[profile.release.package.attnd]
+codegen-units = 16
+
 # As Go builds QuickJS. On x86-64, in a script's 512 KB of stack a plain recursion gets 726 calls deep at 2, as in Go, and 628 at 3.
 [profile.release.package.rquickjs-sys]
 opt-level = 2
