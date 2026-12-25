@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -8,7 +8,7 @@ use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_rt::bus::Event;
 use attn_rt::{CancelCtx, pausepoint};
 use attn_session_monitor::{Cause, Change};
-use attn_terminals::ptybackend::Error;
+use attn_terminals::ptybackend::{Error, RecoveryReport};
 
 use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 
@@ -29,17 +29,156 @@ const DEFERRED_RECOVERY_ATTEMPTS: usize = 3;
 const DEFERRED_RECOVERY_RETRY_INTERVAL: Duration = Duration::from_secs(10);
 const SHARED_HOST_PROBE_TIMEOUT: Duration = Duration::from_secs(20);
 
+const WORKER_RECOVERY_PARTIAL: &str = "worker_recovery_partial";
+const STALE_SESSIONS_PRUNED: &str = "stale_sessions_pruned";
+const STALE_SESSION_MISSING_WORKER: &str = "stale_session_missing_worker";
+
+/// What recovery made of one session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Settling {
+    Unchanged,
+    StateUpdated,
+    Recoverable,
+    Reaped,
+    LikelyAlive,
+    LivenessUnknown,
+    UpdatedSince,
+    HostIncomplete,
+    CloseWaits,
+}
+
 /// What a pass of recovery did to the sessions.
+#[derive(Default)]
 struct Reconciled {
-    unsettled: usize,
+    settlings: HashMap<Settling, usize>,
     changed: Vec<String>,
 }
 
-/// What recovery made of one session. An unsettled one needs a later pass.
-enum Settling {
-    Unsettled,
-    Unchanged,
-    Changed,
+impl Reconciled {
+    fn note(&mut self, session: &str, settling: Settling) {
+        *self.settlings.entry(settling).or_default() += 1;
+        if let Settling::StateUpdated | Settling::Recoverable | Settling::Reaped = settling {
+            self.changed.push(session.into());
+        }
+    }
+
+    fn count(&self, settling: Settling) -> usize {
+        self.settlings.get(&settling).copied().unwrap_or_default()
+    }
+
+    fn found_something(&self) -> bool {
+        let mut found = self.settlings.keys();
+        found.any(|settling| *settling != Settling::Unchanged)
+    }
+
+    /// How many sessions need a later pass.
+    fn unsettled(&self) -> usize {
+        self.count(Settling::LivenessUnknown)
+            + self.count(Settling::UpdatedSince)
+            + self.count(Settling::HostIncomplete)
+            + self.count(Settling::CloseWaits)
+    }
+
+    fn summary(&self) -> String {
+        let recoverable = self.count(Settling::Recoverable);
+        format!(
+            "state_updated={} marked_recoverable={recoverable} reaped={} skipped_idle={} skipped_recent={} likely_alive={} liveness_unknown={}",
+            self.count(Settling::StateUpdated) + recoverable,
+            self.count(Settling::Reaped),
+            self.count(Settling::HostIncomplete),
+            self.count(Settling::UpdatedSince),
+            self.count(Settling::LikelyAlive),
+            self.count(Settling::LivenessUnknown),
+        )
+    }
+}
+
+/// A warning of the app: how many sessions recovery settled so, with the words before and after the number.
+type Warning = (Settling, &'static str, &'static str, &'static str);
+
+const RECOVERABLE: Warning = (
+    Settling::Recoverable,
+    STALE_SESSION_MISSING_WORKER,
+    "",
+    "sessions can be recovered from a previous daemon run.",
+);
+const REAPED: Warning = (
+    Settling::Reaped,
+    STALE_SESSIONS_PRUNED,
+    "Removed ",
+    "non-recoverable sessions from a previous daemon run.",
+);
+const STARTUP_WARNINGS: [Warning; 6] = [
+    (
+        Settling::HostIncomplete,
+        WORKER_RECOVERY_PARTIAL,
+        "Deferred marking ",
+        "tracked sessions idle because PTY recovery was incomplete.",
+    ),
+    RECOVERABLE,
+    REAPED,
+    (
+        Settling::LikelyAlive,
+        WORKER_RECOVERY_PARTIAL,
+        "Retained ",
+        "sessions in non-idle state because worker liveness signals were still present.",
+    ),
+    (
+        Settling::LivenessUnknown,
+        WORKER_RECOVERY_PARTIAL,
+        "Retained ",
+        "sessions in non-idle state because worker liveness checks were inconclusive.",
+    ),
+    (
+        Settling::UpdatedSince,
+        WORKER_RECOVERY_PARTIAL,
+        "Retained ",
+        "sessions in non-idle state because they were updated after recovery started.",
+    ),
+];
+const SETTLED_WARNINGS: [Warning; 2] = [RECOVERABLE, REAPED];
+const DEFERRED_WARNINGS: [Warning; 2] = [
+    (
+        Settling::LivenessUnknown,
+        WORKER_RECOVERY_PARTIAL,
+        "Deferred stale-session idle demotion for ",
+        "sessions because liveness checks remained inconclusive.",
+    ),
+    (
+        Settling::UpdatedSince,
+        WORKER_RECOVERY_PARTIAL,
+        "Deferred stale-session idle demotion for ",
+        "sessions that were updated after recovery began.",
+    ),
+];
+
+/// What one look for the terminal host's terminals found, also when it was cut short.
+struct HostRecovery {
+    report: RecoveryReport,
+    err: Option<String>,
+}
+
+impl HostRecovery {
+    fn complete(&self) -> bool {
+        self.err.is_none() && self.report.missing == 0 && self.report.failed == 0
+    }
+
+    fn summary(&self) -> String {
+        let found = &self.report;
+        format!(
+            "recovered={} pruned={} missing={} failed={}",
+            found.recovered, found.pruned, found.missing, found.failed
+        )
+    }
+
+    fn shortfall(&self) -> String {
+        format!(
+            "incomplete: err={} missing={} failed={}",
+            self.err.as_deref().unwrap_or("<nil>"),
+            self.report.missing,
+            self.report.failed
+        )
+    }
 }
 
 /// The sessions that recovery may change, and when it began. What a client opens or changes after that is not its to settle.
@@ -168,20 +307,14 @@ impl Daemon {
     }
 
     /// A stop does not cancel it: a cancelled probe would read as a terminal that cannot be recovered.
-    async fn recover_pty_backend(&self, limit: Duration) -> bool {
+    async fn recover_pty_backend(&self, limit: Duration) -> HostRecovery {
         let (ctx, _done) = CancelCtx::background().with_timeout(limit);
         match self.backend.recover(&ctx).await {
-            Ok(report) => {
-                self.logf(&format!(
-                    "PTY recovery: recovered={} pruned={} missing={} failed={}",
-                    report.recovered, report.pruned, report.missing, report.failed
-                ));
-                report.missing == 0 && report.failed == 0
-            }
-            Err((_, err)) => {
-                self.logf(&format!("PTY recovery failed: {err}"));
-                false
-            }
+            Ok(report) => HostRecovery { report, err: None },
+            Err((report, err)) => HostRecovery {
+                report,
+                err: Some(err.to_string()),
+            },
         }
     }
 
@@ -201,7 +334,26 @@ impl Daemon {
     }
 
     async fn recover_sessions(self: &Arc<Self>, previous: Arc<PreviousRun>) {
-        let mut complete = self.recover_pty_backend(RECOVERY_TIMEOUT).await;
+        let first = self.recover_pty_backend(RECOVERY_TIMEOUT).await;
+        if let Some(err) = &first.err {
+            self.logf(&format!("PTY backend recovery failed: {err}"));
+            self.add_warning(
+                WORKER_RECOVERY_PARTIAL,
+                &format!("PTY recovery failed: {err}"),
+            );
+        } else {
+            self.logf(&format!("PTY recovery summary: {}", first.summary()));
+            if first.report.missing > 0 {
+                self.add_warning(
+                    WORKER_RECOVERY_PARTIAL,
+                    &format!(
+                        "PTY recovery skipped {} workers due to transient unavailability.",
+                        first.report.missing
+                    ),
+                );
+            }
+        }
+        let mut complete = first.complete();
         if complete {
             self.sweep_adapter_terminals().await;
         }
@@ -214,10 +366,25 @@ impl Daemon {
             if attempt > 1 {
                 tokio::time::sleep(STARTUP_RETRY_DELAY).await;
             }
-            complete = self.recover_pty_backend(RETRY_TIMEOUT).await;
+            let retry = self.recover_pty_backend(RETRY_TIMEOUT).await;
+            complete = retry.complete();
+            self.logf(&match complete {
+                true => format!(
+                    "PTY recovery stabilized after retry {attempt}: {}",
+                    retry.summary()
+                ),
+                false => format!("PTY recovery retry {attempt} {}", retry.shortfall()),
+            });
         }
         let reconciled = self.reconcile_sessions(&previous, complete, complete).await;
-        let unsettled = reconciled.unsettled;
+        if reconciled.found_something() {
+            self.logf(&format!(
+                "worker session reconciliation summary: {}",
+                reconciled.summary()
+            ));
+        }
+        self.warn_of(&reconciled, &STARTUP_WARNINGS);
+        let unsettled = reconciled.unsettled();
         self.recover_harnesses(&ctx, RecoverPoint::Views).await;
         self.restore_transcript_watchers().await;
         self.stop_terminals_without_session().await;
@@ -246,15 +413,48 @@ impl Daemon {
                     _ = retry.fired() => {}
                 }
             }
-            let complete = self.recover_pty_backend(RETRY_TIMEOUT).await;
+            let retry = self.recover_pty_backend(RETRY_TIMEOUT).await;
+            let complete = retry.complete();
             if complete || attempt == DEFERRED_RECOVERY_ATTEMPTS {
                 let reconciled = self.reconcile_sessions(previous, complete, true).await;
-                let unsettled = reconciled.unsettled;
+                self.warn_of(&reconciled, &SETTLED_WARNINGS);
+                if !complete {
+                    self.add_warning(
+                        WORKER_RECOVERY_PARTIAL,
+                        &format!(
+                            "Forced stale-session reconciliation after {DEFERRED_RECOVERY_ATTEMPTS} deferred PTY recovery attempts (missing={} failed={}).",
+                            retry.report.missing, retry.report.failed
+                        ),
+                    );
+                }
+                self.warn_of(&reconciled, &DEFERRED_WARNINGS);
+                self.logf(&format!(
+                    "deferred worker reconciliation: marked_recoverable={} reaped={}",
+                    reconciled.count(Settling::Recoverable),
+                    reconciled.count(Settling::Reaped)
+                ));
+                let unsettled = reconciled.unsettled();
                 self.publish_sessions_reconciled(reconciled).await;
                 if unsettled > 0 {
                     self.logf(&format!("recovery: {unsettled} sessions stay unsettled"));
                 }
+                if let Some(home) = self.role.context() {
+                    self.revive_recoverable_agents(&home, "").await;
+                }
                 return;
+            }
+            self.logf(&format!(
+                "deferred PTY recovery attempt {attempt} {}",
+                retry.shortfall()
+            ));
+        }
+    }
+
+    fn warn_of(&self, reconciled: &Reconciled, warnings: &[Warning]) {
+        for (settling, code, before, after) in warnings {
+            let count = reconciled.count(*settling);
+            if count > 0 {
+                self.add_warning(code, &format!("{before}{count} {after}"));
             }
         }
     }
@@ -280,8 +480,7 @@ impl Daemon {
         let ctx = CancelCtx::background();
         let closing = self.store.session_teardown_intent_ids().await;
         let mut live = HashSet::new();
-        let mut unsettled = 0;
-        let mut changed = Vec::new();
+        let mut reconciled = Reconciled::default();
         for terminal in self.backend.terminal_ids() {
             let Some(session) = self.terminals.showing(&terminal) else {
                 continue;
@@ -291,20 +490,14 @@ impl Daemon {
                     .recover_live_terminal(&ctx, previous, &session, &terminal)
                     .await
             {
-                changed.push(session.clone());
+                reconciled.note(&session, Settling::StateUpdated);
             }
             live.insert(session);
         }
         for session in &closing {
             let shown = live.contains(session);
-            match self
-                .finish_interrupted_close(session, shown, complete)
-                .await
-            {
-                Settling::Unsettled => unsettled += 1,
-                Settling::Unchanged => {}
-                Settling::Changed => changed.push(session.clone()),
-            }
+            let closed = self.finish_interrupted_close(session, shown, complete);
+            reconciled.note(session, closed.await);
         }
         for session in &previous.sessions {
             if live.contains(session) || closing.contains(session) {
@@ -316,13 +509,9 @@ impl Daemon {
                 None => Ok(false),
             };
             let recovered = self.recover_missing_session(previous, session, running, settle);
-            match recovered.await {
-                Settling::Unsettled => unsettled += 1,
-                Settling::Unchanged => {}
-                Settling::Changed => changed.push(session.clone()),
-            }
+            reconciled.note(session, recovered.await);
         }
-        Reconciled { unsettled, changed }
+        reconciled
     }
 
     async fn recover_missing_session(
@@ -355,17 +544,17 @@ impl Daemon {
         if updated.is_some_and(|at| at > previous.recovery_began)
             || self.terminals.started_after(id, previous.recovery_began)
         {
-            return Settling::Unsettled;
+            return Settling::UpdatedSince;
         }
         match running {
             Err(err) => {
                 self.logf(&format!(
                     "worker liveness probe failed for session {id}: {err}"
                 ));
-                return Settling::Unsettled;
+                return Settling::LivenessUnknown;
             }
-            Ok(true) => return Settling::Unchanged,
-            Ok(false) if !settle => return Settling::Unsettled,
+            Ok(true) => return Settling::LikelyAlive,
+            Ok(false) if !settle => return Settling::HostIncomplete,
             Ok(false) => {}
         }
         self.release_exited_crew_binding(id).await;
@@ -374,7 +563,7 @@ impl Daemon {
         }
         if !self.can_revive_session(&session).await {
             self.remove_reaped_session(id).await;
-            return Settling::Changed;
+            return Settling::Reaped;
         }
         if session.state == STATE_RECOVERABLE {
             return Settling::Unchanged;
@@ -385,7 +574,7 @@ impl Daemon {
         let recoverable = Change::new(STATE_RECOVERABLE, Cause::StartupRecovery);
         self.apply_state(id, recoverable).await;
         self.mark_session_recoverable(id).await;
-        Settling::Changed
+        Settling::Recoverable
     }
 
     async fn stop_terminals_without_session(self: &Arc<Self>) {
@@ -462,11 +651,11 @@ impl Daemon {
     ) -> Settling {
         let stored = self.store.session(session).await.is_some();
         let closed = match stored {
-            true => Settling::Changed,
+            true => Settling::Reaped,
             false => Settling::Unchanged,
         };
         if stored && !shown && !complete {
-            return Settling::Unsettled;
+            return Settling::CloseWaits;
         }
         let Some(teardown) = self.resume_session_teardown(session).await else {
             return if shown { closed } else { Settling::Unchanged };
@@ -476,7 +665,7 @@ impl Daemon {
             return closed;
         }
         if !complete {
-            return Settling::Unsettled;
+            return Settling::CloseWaits;
         }
         match self.finish_resumed_teardown(teardown).await {
             true => closed,
