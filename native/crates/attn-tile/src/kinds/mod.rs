@@ -20,6 +20,7 @@ use rune_luau::{Data, HostNode, NodeArgs};
 use crate::doors::SharedDoors;
 use crate::form::{self, Input};
 use crate::pictures::Shown as MediaShown;
+use crate::screen::Screen;
 pub(crate) use catalog_generated as catalog;
 
 /// What one node's event runs, with the event's fields.
@@ -605,7 +606,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
             } else {
                 let frame = rounded(
                     rune::el()
-                        .w(320.0)
+                        .w(MEDIA_WIDTH)
                         .h(200.0)
                         .role("image")
                         .label(alt.to_owned()),
@@ -768,12 +769,12 @@ fn known(spec: &'static catalog::KindSpec) -> impl Fn(&str) -> bool + 'static {
 }
 
 /// `ui.<kind>` for each kind a screen does not already draw as Rune's own.
-pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
+pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec<HostNode> {
     catalog::KINDS
         .iter()
         .filter(|spec| !spec.rune)
         .map(|spec| {
-            let doors = doors.clone();
+            let (doors, screen) = (doors.clone(), screen.clone());
             HostNode::new(spec.name, move |args| {
                 let children = std::mem::take(&mut args.children);
                 let args = &*args;
@@ -788,6 +789,9 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
                         _ => on,
                     })
                 };
+                let media = (args.string("src"))
+                    .filter(|_| spec.name == "media")
+                    .and_then(|src| media_shown(&screen, src));
                 let el = build::<S>(
                     spec.name,
                     Node {
@@ -801,7 +805,7 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
                         field: None,
                         choice: None,
                         steps: None,
-                        media: None,
+                        media,
                         doors: &doors,
                     },
                 )?;
@@ -819,7 +823,16 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
         .collect()
 }
 
-pub(crate) fn is_audio_src(src: &str) -> bool {
+pub(crate) const MEDIA_WIDTH: f32 = 320.0;
+
+/// What a media node shows for the picture `src`, which the drawing running now records that it
+/// shows. `None` for a sound, which draws as a label.
+pub(crate) fn media_shown(screen: &Screen, src: &str) -> Option<MediaShown> {
+    let picture = !src.is_empty() && !is_audio_src(src);
+    picture.then(|| screen.picture(src, MEDIA_WIDTH))
+}
+
+fn is_audio_src(src: &str) -> bool {
     let lower = src.to_ascii_lowercase();
     [".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac"]
         .iter()

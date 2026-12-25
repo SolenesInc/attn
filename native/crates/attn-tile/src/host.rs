@@ -1779,7 +1779,7 @@ pub(crate) fn options<S: 'static>(
         options = options.node(node);
     }
     if screen.shows_surfaces() {
-        for node in kinds::nodes::<S>(doors) {
+        for node in kinds::nodes::<S>(doors, screen) {
             options = options.node(node);
         }
         options = options.node(surface::node::<S>(screen.clone(), doors.clone(), fields));

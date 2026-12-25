@@ -736,6 +736,13 @@ declare ui: {
 	screen: (props: { key: string, place: "shelf" }) -> any,
 	steady: (props: Props, children: { Child }) -> any, -- shows its first child in the room of the tallest of them, so what stands below stays put as the shown one changes; the others are never seen, and each child takes keys of its own
 	image: (props: Props) -> any, -- { key, src, w, h, fit, radius, alt, help, onPress }: a picture from the module's files folder
+	-- Needs surfaces_enabled.
+	media: (props: {
+		key: string?,
+		src: string,
+		alt: string?, -- shown when attn cannot show the picture; src when absent
+		caption: string?,
+	}) -> any,
 	list: (props: {
 		from: List,
 		key: string?, -- keep it across versions, so the list keeps its scroll
