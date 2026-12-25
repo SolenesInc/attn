@@ -686,8 +686,8 @@ func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
 	d.wsReadPump(client)
 
 	close(client.gone)
-	d.endPhonePairingCodesHeldBy(client)
 	<-pumped
+	d.clientLeft(client)
 }
 
 func (d *Daemon) sendInitialState(client *wsClient, stages *commandStages) {
@@ -796,7 +796,7 @@ func (d *Daemon) sendStream(client *wsClient, message outboundMessage) bool {
 
 func (d *Daemon) wsMsgPump(client *wsClient) {
 	for data := range client.recv {
-		if client.sendChannelClosed() && !isAppResultFrame(data) {
+		if refused := client.sendChannelClosed() && !client.hasSaidHello(); refused {
 			continue
 		}
 		arrived := time.Now()
@@ -805,13 +805,6 @@ func (d *Daemon) wsMsgPump(client *wsClient) {
 		stages := d.handleClientMessage(client, data)
 		d.logHeldCommand(client, data, started, started.Sub(arrived), time.Since(started), stages)
 	}
-
-	d.releasePtySizes(client)
-	d.forgetModuleScreenReports(client)
-	d.browserControl.failFor(client, browserControlResult{err: "the in-app browser host disconnected"})
-	d.calloutRequests.failFor(client, calloutReply{err: fmt.Errorf("the attn app disconnected")})
-	d.appPerformanceRequests.failFor(client, nil)
-	d.tileRequests.failFor(client, tileAppGone)
 	d.logf("WebSocket message pump exited")
 }
 
@@ -847,13 +840,6 @@ func (d *Daemon) logHeldCommand(client *wsClient, data []byte, started time.Time
 	}
 	d.logf("WebSocket command %s held: waited %s for room among the client's answers (%d of %d unsent), ran %s, %d commands queued behind it%s",
 		peek.Cmd, waited.Round(time.Millisecond), len(client.controlSlots), controlQueueSlots, ran.Round(time.Millisecond), len(client.recv), detail.String())
-}
-
-func isAppResultFrame(data []byte) bool {
-	var peek struct {
-		Cmd string `json:"cmd"`
-	}
-	return json.Unmarshal(data, &peek) == nil && (peek.Cmd == protocol.CmdBrowserControlResult || peek.Cmd == protocol.CmdCalloutResult || peek.Cmd == protocol.CmdAppPerformanceResult || peek.Cmd == protocol.CmdTileResult)
 }
 
 func (c *wsClient) sendChannelClosed() bool {
@@ -900,22 +886,30 @@ func (d *Daemon) wsPingLoop(client *wsClient, done <-chan struct{}) {
 	}
 }
 
+func (d *Daemon) clientLeft(client *wsClient) {
+	client.cancelProfileContext()
+	d.dropPendingInitialState(client)
+	d.dropFsWatchClient(client)
+	d.dropLiveDocClient(client)
+	d.dropBlockDocClient(client)
+	d.detachAllSessions(client)
+	client.chats.leave()
+	d.endPhonePairingCodesHeldBy(client)
+	d.releasePtySizes(client)
+	d.forgetModuleScreenReports(client)
+	d.browserControl.failFor(client, browserControlResult{err: "the in-app browser host disconnected"})
+	d.calloutRequests.failFor(client, calloutReply{err: fmt.Errorf("the attn app disconnected")})
+	d.appPerformanceRequests.failFor(client, nil)
+	d.tileRequests.failFor(client, tileAppGone)
+	d.presenceDeparted(client)
+	d.wsHub.remove(client)
+	d.nudgeDesktopTileContent()
+	client.conn.Close(websocket.StatusNormalClosure, "")
+	d.logf("WebSocket client disconnected (%d remaining)", d.wsHub.ClientCount())
+}
+
 func (d *Daemon) wsReadPump(client *wsClient) {
-	defer func() {
-		client.cancelProfileContext()
-		d.dropPendingInitialState(client)
-		d.dropFsWatchClient(client)
-		d.dropLiveDocClient(client)
-		d.dropBlockDocClient(client)
-		d.detachAllSessions(client)
-		client.chats.leave()
-		close(client.recv)
-		d.presenceDeparted(client)
-		d.wsHub.remove(client)
-		d.nudgeDesktopTileContent()
-		client.conn.Close(websocket.StatusNormalClosure, "")
-		d.logf("WebSocket client disconnected (%d remaining)", d.wsHub.ClientCount())
-	}()
+	defer close(client.recv)
 
 	for {
 		_, data, err := client.conn.Read(context.Background())
