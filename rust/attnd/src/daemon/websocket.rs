@@ -8,13 +8,8 @@ use std::time::{Duration, Instant};
 
 use attn_foundation::{buildinfo, config};
 use attn_harness::headless;
-use attn_protocol::{
-    AppPerformanceResultMessage, BrowserControlResultMessage, CalloutResultMessage, Command,
-    TileResultMessage,
-};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::os_error;
-use attn_rt::receive::peek_cmd;
 use attn_rt::{
     CancelCtx, CancelGuard, ClientQueue, KeyedOrder, Offer, Outbox, clock, files, golang,
     pausepoint,
@@ -403,19 +398,6 @@ pub fn next_client_id() -> u64 {
     CLIENTS.fetch_add(1, Ordering::Relaxed)
 }
 
-/// Whether a request of the daemon waits for the frame, whose client may already be hanging up.
-fn is_app_result(data: &str) -> bool {
-    peek_cmd(data.as_bytes()).is_ok_and(|cmd| {
-        [
-            BrowserControlResultMessage::CMD,
-            CalloutResultMessage::CMD,
-            AppPerformanceResultMessage::CMD,
-            TileResultMessage::CMD,
-        ]
-        .contains(&cmd.as_str())
-    })
-}
-
 /// How long a caller may take to accept a message.
 pub fn ws_write_timeout() -> Duration {
     harness_duration("ATTN_HARNESS_WS_WRITE_TIMEOUT", DEFAULT_WS_WRITE_TIMEOUT)
@@ -739,7 +721,10 @@ impl Daemon {
         tokio::join!(
             self.ws_write_pump(&client, sink, outbox, pinging, gone),
             self.ws_ping_loop(&client, pings, &ponged, gone),
-            self.ws_msg_pump(&client, receiving),
+            async {
+                self.ws_msg_pump(&client, receiving).await;
+                self.client_left(&client).await;
+            },
             self.ws_read_pump(&client, stream, received, &ponged),
         );
     }
@@ -929,13 +914,16 @@ impl Daemon {
             }
         }
         client.gone.cancel();
+    }
+
+    async fn client_left(self: &Arc<Self>, client: &Arc<WsClient>) {
         client.cancel_profile_context();
         self.recovery
             .lock()
             .waiting
             .retain(|waiting| waiting.id != client.id);
         self.features.tell_client_gone(self, client).await;
-        drop(received);
+        self.release_pty_sizes(client.id).await;
         self.hub.remove(client);
         self.nudge_desktop_tile_content();
         self.logf(&format!(
@@ -950,7 +938,8 @@ impl Daemon {
         mut receiving: mpsc::Receiver<String>,
     ) {
         while let Some(data) = receiving.recv().await {
-            if client.queue.closed() && !is_app_result(&data) {
+            let refused = client.queue.closed() && !client.identity.lock().said_hello;
+            if refused {
                 continue;
             }
             let arrived = Instant::now();
@@ -974,8 +963,6 @@ impl Daemon {
                 ));
             }
         }
-        self.release_pty_sizes(client.id).await;
-        self.features.tell_client_drained(self, client).await;
         self.logf("WebSocket message pump exited");
     }
 
