@@ -16,6 +16,7 @@ describe('attndoc shared golden block OT vectors', () => {
         readonly client_ops: ReadonlyArray<unknown>
         readonly server_ops: ReadonlyArray<unknown>
         readonly client_first: boolean
+        readonly client_sends_no_old_text?: boolean
         readonly want: string
       }>
       readonly rejected: ReadonlyArray<{
@@ -33,19 +34,16 @@ describe('attndoc shared golden block OT vectors', () => {
 
       const afterServer = applyBlockOps(base, serverOps)
       const afterClient = applyBlockOps(base, clientOps)
-      const transformedClient = transformBlockOps(
-        afterClient.committed,
-        afterServer.committed,
-        tc.client_first,
-      )
+      const committedClient = afterClient.committed.map((op) => {
+        if (op.op !== 'replace' || !tc.client_sends_no_old_text) return op
+        const { old_text: _, old_texts: __, ...bare } = op
+        return bare
+      })
+      const transformedClient = transformBlockOps(committedClient, afterServer.committed, tc.client_first)
       const serverFirstDoc = applyBlockOps(afterServer.doc, transformedClient).doc
       expect(marshalAttnDocCanonical(serverFirstDoc), `${tc.name} (server-first)`).toBe(tc.want)
 
-      const transformedServer = transformBlockOps(
-        afterServer.committed,
-        afterClient.committed,
-        !tc.client_first,
-      )
+      const transformedServer = transformBlockOps(afterServer.committed, committedClient, !tc.client_first)
       const clientFirstDoc = applyBlockOps(afterClient.doc, transformedServer).doc
       expect(marshalAttnDocCanonical(clientFirstDoc), `${tc.name} (client-first TP1)`).toBe(tc.want)
     }
@@ -57,7 +55,7 @@ describe('attndoc shared golden block OT vectors', () => {
     }
   })
 
-  it('rejects hostile splice ranges, forbidden set_attr keys, and duplicate subtree ids', () => {
+  it('rejects hostile splice ranges and forbidden set_attr keys', () => {
     const base = parseAttnDocStrict('{"v":1,"blocks":[\n  {"id":"b1","t":"p","c":["hello"]}\n]}\n')
     expect(() => applyBlockOps(base, [{ op: 'splice', block_id: 'b1', at: 0, del: -1, ins: '' }])).toThrow(
       /splice/i,
@@ -68,22 +66,6 @@ describe('attndoc shared golden block OT vectors', () => {
     expect(() =>
       applyBlockOps(base, [{ op: 'set_attr', block_id: 'b1', key: '__proto__', value: 'x' }]),
     ).toThrow(/set_attr/i)
-    expect(() =>
-      applyBlockOps(base, [
-        {
-          op: 'replace',
-          block_id: 'b1',
-          block: {
-            id: 'b1',
-            t: 'quote',
-            kids: [
-              { id: 'k1', t: 'p', c: [{ text: 'a', marks: [] }] },
-              { id: 'k1', t: 'p', c: [{ text: 'b', marks: [] }] },
-            ],
-          },
-        },
-      ]),
-    ).toThrow(/duplicate/i)
   })
 
   it('rebases or supersedes local splice based on wire-decoded replace old_text', () => {

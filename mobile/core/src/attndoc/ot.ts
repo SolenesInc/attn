@@ -85,6 +85,9 @@ type InlineOp = Extract<BlockOp, { op: 'splice' | 'format' | 'split' }>
 type JoinOp = Extract<BlockOp, { op: 'join' }>
 type CommittedJoin = Required<Extract<BlockOp, { op: 'join' }>>
 
+// Apply clamps an index to the number of blocks. A document has at most one block per byte.
+const DOCUMENT_END = 2 ** 30
+
 const encoder = new TextEncoder()
 const utf8ByteLength = (s: string): number => encoder.encode(s).byteLength
 
@@ -150,7 +153,7 @@ export const decodeBlockOp = (raw: unknown): BlockOp => {
         block,
         deleted_ids: strArr('deleted_ids'),
         ...(oldText !== undefined ? { old_text: oldText } : {}),
-        ...(oldText !== undefined ? { old_texts: decodeOldKidTexts(obj['old_texts']) } : {}),
+        old_texts: decodeOldKidTexts(obj['old_texts']),
       }
     }
     case 'splice':
@@ -755,10 +758,12 @@ const opTargetsBlock = (op: BlockOp, blockId: string): boolean => {
   switch (op.op) {
     case 'insert':
       return op.parent_id === blockId
+    case 'delete':
     case 'move':
+    case 'split':
       return op.block_id === blockId || op.parent_id === blockId
     case 'join':
-      return op.target_id === blockId || op.source_id === blockId
+      return op.target_id === blockId || op.source_id === blockId || op.parent_id === blockId
     default:
       return op.block_id === blockId
   }
@@ -915,6 +920,16 @@ const transformOpInsideReplace = (
       index: outsideJoin.index,
     }
   }
+  if (
+    (c.op === 'delete' || c.op === 'replace') &&
+    (committed.op === 'delete' || committed.op === 'replace')
+  ) {
+    const gone = (c.deleted_ids ?? []).filter((id) => !findBlock(after.doc.blocks, id))
+    committed = {
+      ...committed,
+      deleted_ids: unionDistinctStrings(committed.deleted_ids ?? [], gone),
+    }
+  }
   if (c.op === 'join') {
     const joined =
       oldKidText(oldTexts, findBlock(blocks, c.target_id)!) +
@@ -946,16 +961,36 @@ const movesIntoReplace = (mv: MoveOp, repl: ReplaceOp): boolean => {
   return inside(mv.parent_id) && !inside(mv.block_id)
 }
 
-const transformMoveIntoReplace = (mv: MoveOp, repl: ReplaceOp): [BlockOp[], BlockOp[]] => {
-  const moveBack: BlockOp = {
-    op: 'move',
-    block_id: mv.block_id,
-    parent_id: mv.from_parent_id ?? '',
-    index: mv.from_index ?? 0,
+const moveTo = (blockId: string, parentId: string, index: number): BlockOp => ({
+  op: 'move',
+  block_id: blockId,
+  parent_id: parentId,
+  index,
+})
+
+const moveFrom = (mv: MoveOp, earlier: MoveOp): BlockOp => ({
+  ...mv,
+  from_parent_id: earlier.parent_id,
+  from_index: earlier.index,
+})
+
+const evacuateMove = (mv: MoveOp, parentId: string, index: number): [BlockOp[], BlockOp] => {
+  if (mv.from_index !== undefined) {
+    return [[], moveTo(mv.block_id, mv.from_parent_id ?? '', mv.from_index)]
   }
+  const evacuate = moveTo(mv.block_id, parentId, index)
+  return [[evacuate], evacuate]
+}
+
+const transformMoveIntoReplace = (mv: MoveOp, repl: ReplaceOp): [BlockOp[], BlockOp[]] => {
   const parent = findBlock([{ ...repl.block, id: repl.block_id }], mv.parent_id)
-  if (!parent || !holdsParagraphs(parent.t)) return [[], [moveBack, repl]]
-  return [[mv], [moveBack, repl, mv]]
+  if (!parent || !holdsParagraphs(parent.t)) {
+    const [mvAfter, moveBack] = evacuateMove(mv, '', DOCUMENT_END)
+    return [mvAfter, [moveBack, repl]]
+  }
+  const stepAside = moveTo(mv.block_id, '', DOCUMENT_END)
+  const putBack = moveTo(mv.block_id, mv.parent_id, mv.index)
+  return [[mv], [stepAside, repl, putBack]]
 }
 
 const holdsParagraphs = (parentType: string): boolean => {
@@ -975,7 +1010,14 @@ const splitAfterMove = (split: SplitOp, mv: MoveOp): BlockOp => ({
 
 const moveBothHalves = (mv: MoveOp, split: SplitOp): BlockOp[] => [
   adjustSiblingIndex(mv, split, false),
-  { op: 'move', block_id: split.new_id, parent_id: mv.parent_id, index: mv.index + 1 },
+  {
+    op: 'move',
+    block_id: split.new_id,
+    parent_id: mv.parent_id,
+    index: mv.index + 1,
+    from_parent_id: split.parent_id ?? '',
+    from_index: split.index ?? 0,
+  },
 ]
 
 const transformInlineInsideReplace = (
@@ -1531,12 +1573,12 @@ const adjustSiblingIndex = (c: BlockOp, s: BlockOp, cFirst: boolean): BlockOp =>
   c.op === 'insert' || c.op === 'move' ? { ...c, index: shiftedIndex(c.parent_id, c.index, s, cFirst) } : c
 
 const shiftedIndex = (parentId: string, index: number, s: BlockOp, cFirst: boolean): number => {
-  if (!('parent_id' in s) || (s.parent_id ?? '') !== parentId) return index
+  if (s.op !== 'insert' && s.op !== 'split' && s.op !== 'delete' && s.op !== 'join') return index
+  if ((s.parent_id ?? '') !== parentId) return index
   const at = s.index ?? 0
   if (s.op === 'insert') return at < index || (at === index && !cFirst) ? index + 1 : index
   if (s.op === 'split') return at <= index ? index + 1 : index
-  if (s.op === 'delete' || s.op === 'join') return at < index ? index - 1 : index
-  return index
+  return at < index ? index - 1 : index
 }
 
 const idInDeleted = (id: string, rootId: string, deleted?: ReadonlyArray<string>): boolean =>
@@ -1558,10 +1600,8 @@ const transformOpPair = (a: BlockOp, b: BlockOp, aFirst: boolean): [BlockOp[], B
     !idInDeleted(a.block_id, b.block_id, b.deleted_ids) &&
     idInDeleted(a.parent_id, b.block_id, b.deleted_ids)
   ) {
-    const evacParent = a.from_index !== undefined ? (a.from_parent_id ?? '') : (b.parent_id ?? '')
-    const evacIdx = a.from_index !== undefined ? a.from_index : (b.index ?? 0)
-    const evacuate: BlockOp = { op: 'move', block_id: a.block_id, parent_id: evacParent, index: evacIdx }
-    return [[], [evacuate, b]]
+    const [aAfter, evacuate] = evacuateMove(a, b.parent_id ?? '', b.index ?? 0)
+    return [aAfter, [evacuate, b]]
   }
   if (
     a.op === 'delete' &&
@@ -1569,10 +1609,8 @@ const transformOpPair = (a: BlockOp, b: BlockOp, aFirst: boolean): [BlockOp[], B
     !idInDeleted(b.block_id, a.block_id, a.deleted_ids) &&
     idInDeleted(b.parent_id, a.block_id, a.deleted_ids)
   ) {
-    const evacParent = b.from_index !== undefined ? (b.from_parent_id ?? '') : (a.parent_id ?? '')
-    const evacIdx = b.from_index !== undefined ? b.from_index : (a.index ?? 0)
-    const evacuate: BlockOp = { op: 'move', block_id: b.block_id, parent_id: evacParent, index: evacIdx }
-    return [[evacuate, a], []]
+    const [bAfter, evacuate] = evacuateMove(b, a.parent_id ?? '', a.index ?? 0)
+    return [[evacuate, a], bAfter]
   }
   if (a.op === 'move' && b.op === 'replace' && movesIntoReplace(a, b)) return transformMoveIntoReplace(a, b)
   if (a.op === 'replace' && b.op === 'move' && movesIntoReplace(b, a)) {
@@ -1653,7 +1691,7 @@ const transformOpPair = (a: BlockOp, b: BlockOp, aFirst: boolean): [BlockOp[], B
     return aFirst ? [[a], []] : [[], [b]]
   }
   if (a.op === 'move' && b.op === 'move' && a.block_id === b.block_id) {
-    return aFirst ? [[a], []] : [[], [b]]
+    return aFirst ? [[moveFrom(a, b)], []] : [[], [moveFrom(b, a)]]
   }
   if (a.op === 'move' && b.op === 'split' && a.block_id === b.block_id)
     return [moveBothHalves(a, b), [splitAfterMove(b, a)]]

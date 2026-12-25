@@ -1,5 +1,6 @@
 use attn_markdown::attndoc::{
-    apply_ops, canonical_text, decode_ops_json, encode_ops_json, parse_strict, transform_ops,
+    BlockOp, apply_ops, canonical_text, decode_ops_json, encode_ops_json, parse_strict,
+    transform_ops,
 };
 
 const VECTORS: &str =
@@ -23,8 +24,15 @@ fn shared_golden_block_ot_vectors() {
             apply_ops(&base, &client_ops).unwrap_or_else(|e| panic!("{name}: client_arm: {e}"));
         let committed_server = decode_ops_json(&encode_ops_json(&committed_server))
             .unwrap_or_else(|e| panic!("{name}: wire round-trip server: {e}"));
-        let committed_client = decode_ops_json(&encode_ops_json(&committed_client))
+        let mut committed_client = decode_ops_json(&encode_ops_json(&committed_client))
             .unwrap_or_else(|e| panic!("{name}: wire round-trip client: {e}"));
+        if tc["client_sends_no_old_text"] == true {
+            for op in &mut committed_client {
+                if let BlockOp::Replace { old_text, .. } = op {
+                    *old_text = None;
+                }
+            }
+        }
         let transformed_client = transform_ops(&committed_client, &committed_server, client_first);
         let (server_first_doc, _) = apply_ops(&after_server, &transformed_client)
             .unwrap_or_else(|e| panic!("{name}: client: {e}"));
