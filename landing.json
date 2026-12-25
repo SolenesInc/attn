@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "e7957e4e1eaee872f3b0aa6b1638b0e823550b4d",
+  "head": "6c29da5a0e15d94fbc4ea7024ce7328e1660c17e",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 285.999,
+    "ranOn": "6c29da5a0e15d94fbc4ea7024ce7328e1660c17e"
+  },
+  "acknowledgedFlake": {
+    "test": "TestABlockedTenderResumeIsAnnouncedOnceAcrossADaemonRestart",
+    "owner": "s-thcs80"
+  },
+  "fixesBugs": [
+    "1949d45",
+    "1152355",
+    "edf57a8"
+  ],
+  "recordings": []
+}
