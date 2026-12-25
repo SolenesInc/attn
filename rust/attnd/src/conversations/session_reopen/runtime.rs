@@ -21,7 +21,7 @@ use crate::crew::failed;
 use crate::daemon::{Daemon, Features};
 use crate::repositories::error_of;
 use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
-use crate::sessions::{LaunchPlacement, Placed, SessionPhase, stored_intent_spawn};
+use crate::sessions::{LaunchPlacement, Placed, SessionPhase, SpawnPolicy, stored_intent_spawn};
 
 const COLS: i64 = 80;
 const ROWS: i64 = 24;
@@ -238,6 +238,9 @@ impl Daemon {
                 };
                 let recreated: ReopenWorktreeResult =
                     self.call(ctx, asked).await.map_err(error_of)?;
+                if let Some(why) = recreated.refused {
+                    return Err(NoReturn::Refused(why).into_error().into());
+                }
                 Some(recreated)
             }
             _ => return Err(format!("{} is not a reopen action", quote(action)).into()),
@@ -325,6 +328,27 @@ impl Daemon {
         let live = self.live_launch_profile(&profile).await;
         live.map_err(|err| failed(&format!("reopen {id}"), err))?;
 
+        let placement = plan.beside.clone().unwrap_or(LaunchPlacement {
+            reopen: true,
+            ..plan.item.clone()
+        });
+        if prior.is_none() {
+            let closed = attn_protocol::Session {
+                id: id.into(),
+                host: entry.host.clone(),
+                directory: directory.clone(),
+                agent: entry.agent.clone(),
+                kind: entry.kind.clone(),
+                profile_id: profile.clone(),
+                ..attn_protocol::Session::default()
+            };
+            let (spawn, mut policy) = self.reopening_spawn(&closed, intent.clone(), &plan).await;
+            policy.launch_placement = Some(placement.clone());
+            self.check_spawn_locked(protection, spawn, policy)
+                .await
+                .map_err(|err| failed("spawn reopened session", err))?;
+        }
+
         self.wait_for_session_teardown(id).await;
         let phase = self.session_phase(id).await;
         let lifecycles = self.sessions.lifecycles();
@@ -336,7 +360,9 @@ impl Daemon {
             }
         };
         let run = run.map_err(|err| format!("reopen {id}: {err}"))?;
-        let prepared = self.show_reopened(&plan, directory.clone()).await;
+        let prepared = self
+            .show_reopened(&plan, &placement, directory.clone())
+            .await;
         let session = match prepared {
             Ok(session) => session,
             Err(err) => {
@@ -345,15 +371,7 @@ impl Daemon {
                 return Err(err);
             }
         };
-        let (mut spawn, mut policy) =
-            stored_intent_spawn(&session, intent, plan.start.clone(), COLS, ROWS);
-        policy.from_ledger = true;
-        policy.starts_launching = plan.starts_launching;
-        let conversation = self.store.resume_session_id(id).await;
-        let conversation = conversation.trim();
-        if !conversation.is_empty() {
-            spawn.resume_session_id = Some(conversation.into());
-        }
+        let (spawn, policy) = self.reopening_spawn(&session, intent, &plan).await;
         let placed = self
             .run_spawn_pipeline_locked(protection, spawn, policy, Some(run))
             .await
@@ -372,10 +390,29 @@ impl Daemon {
         })
     }
 
+    async fn reopening_spawn(
+        &self,
+        session: &attn_protocol::Session,
+        intent: attn_store::LaunchIntent,
+        plan: &ReopenPlan,
+    ) -> (attn_protocol::SpawnSessionMessage, SpawnPolicy) {
+        let (mut spawn, mut policy) =
+            stored_intent_spawn(session, intent, plan.start.clone(), COLS, ROWS);
+        policy.from_ledger = true;
+        policy.starts_launching = plan.starts_launching;
+        let conversation = self.store.resume_session_id(&session.id).await;
+        let conversation = conversation.trim();
+        if !conversation.is_empty() {
+            spawn.resume_session_id = Some(conversation.into());
+        }
+        (spawn, policy)
+    }
+
     /// Stores the session as open, under its new name, and gives it a place on a desktop when it has none.
     async fn show_reopened(
         self: &Arc<Self>,
         plan: &ReopenPlan,
+        placement: &LaunchPlacement,
         directory: String,
     ) -> Result<attn_protocol::Session> {
         let id = &*plan.session;
@@ -393,11 +430,6 @@ impl Daemon {
             label.await?;
         }
         if self.store.session_placement(id).await?.is_none() {
-            let on_desktop = LaunchPlacement {
-                reopen: true,
-                ..plan.item.clone()
-            };
-            let placement = plan.beside.as_ref().unwrap_or(&on_desktop);
             self.place_announcing(&session, Some(placement), None, None)
                 .await?;
         }

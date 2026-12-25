@@ -130,6 +130,11 @@ enum Prepared {
     ShowRunning(String),
 }
 
+fn already_open(req: &SpawnRequest, holder: &str) -> Error {
+    let conversation = deref(&req.msg.resume_session_id);
+    format!("conversation {conversation} is already open in session {holder}").into()
+}
+
 /// What the failure of a launch is settled by.
 #[derive(Clone)]
 struct Failing {
@@ -1456,6 +1461,22 @@ impl Daemon {
         }
     }
 
+    /// Refuses the start that `run_spawn_pipeline_locked` would refuse before anything runs, and leaves all as it is.
+    pub async fn check_spawn_locked(
+        self: &Arc<Self>,
+        protection: &ForegroundProtection,
+        msg: SpawnSessionMessage,
+        policy: SpawnPolicy,
+    ) -> Result<(), Error> {
+        let (ctx, _limit) =
+            self.clock
+                .with_timeout(protection.ctx(), SPAWN_PREPARE_TIMER, SPAWN_PREPARE_LIMIT);
+        match self.prepare_spawn_prelock(&ctx, msg, policy).await? {
+            Prepared::ShowHolder(holder, req) => Err(already_open(&req, &holder)),
+            Prepared::Run(_) | Prepared::ShowRunning(_) => Ok(()),
+        }
+    }
+
     /// The caller holds the session's lease.
     pub async fn run_spawn_pipeline_locked(
         self: &Arc<Self>,
@@ -1472,7 +1493,6 @@ impl Daemon {
             user_started: policy.user_started,
             resumes_launch: policy.resumes_launch,
         };
-        let conversation = deref(&msg.resume_session_id).to_string();
         let err = match self.prepare_spawn_prelock(&ctx, msg, policy).await {
             Ok(Prepared::Run(req)) => {
                 return Box::pin(self.run_spawn_request_locked(&ctx, protection, req, run)).await;
@@ -1485,9 +1505,7 @@ impl Daemon {
                     ..Placed::default()
                 });
             }
-            Ok(Prepared::ShowHolder(holder, _)) => {
-                format!("conversation {conversation} is already open in session {holder}").into()
-            }
+            Ok(Prepared::ShowHolder(holder, req)) => already_open(&req, &holder),
             Err(err) => err,
         };
         let closing = self.sessions.lifecycles().launch_closing(&failing.id);

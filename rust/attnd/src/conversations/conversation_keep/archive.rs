@@ -322,9 +322,14 @@ impl Packing<'_> {
                 KeptFile::Main => continue,
                 KeptFile::Auxiliary => {}
             }
-            let mut header = entry.header().clone();
+            let before = entry.header();
+            let kind = before.entry_type();
+            let mut header = Header::new_gnu();
+            header.set_entry_type(kind);
+            header.set_mode(before.mode().map_err(said)?);
+            header.set_mtime(before.mtime().map_err(said)?);
             header.set_size(entry.size());
-            self.append(header, &name, entry, true)?;
+            self.append(header, &name, entry, kind.is_file())?;
         }
         Ok(())
     }
@@ -448,6 +453,56 @@ mod tests {
         world.has_all();
         let restored = here(|fs| fs.metadata(world.at(&format!("home/{}", transcript()))));
         assert_eq!(restored.unwrap().modified().unwrap(), now);
+    }
+
+    #[test]
+    fn a_copy_that_go_packed_is_packed_again_and_comes_back_whole() {
+        let world = World::new();
+        let archive = world.archive();
+        let folder = format!(".claude/projects/-work-api/{ID}");
+        let dots = format!(
+            "{folder}/{}/..{}",
+            "d".repeat(97 - folder.len() - 1),
+            "n".repeat(100)
+        );
+        here(|fs| {
+            fs.create_dir_all(filepath::dir(&archive.path), 0o700)?;
+            let packed = include_bytes!("../../../testdata/conversation_by_go.tar.zst");
+            let mut from = tar::Archive::new(zstd::Decoder::new(&packed[..])?);
+            let mut to = Builder::new(zstd::Encoder::new(Vec::new(), LEVEL)?);
+            for entry in from.entries()? {
+                let entry = entry?;
+                let mut header = entry.header().clone();
+                to.append_pax_extensions([("path", &*entry.path_bytes())])?;
+                header.set_path("named before")?;
+                header.set_cksum();
+                to.append(&header, entry)?;
+            }
+            to.append_pax_extensions([("path", dots.as_bytes())])?;
+            let mut header = Header::new_ustar();
+            header.set_path("named before")?;
+            header.set_mode(0o600);
+            header.set_size(4);
+            header.set_cksum();
+            to.append(&header, &b"dots"[..])?;
+            fs.write(&archive.path, to.into_inner()?.finish()?, 0o600)
+        })
+        .unwrap();
+        let main = world.write(&transcript(), MAIN);
+        let files = [main.clone(), main.strip_suffix(".jsonl").unwrap().into()];
+        for _ in 0..2 {
+            let packed = here(|fs| archive.pack(fs, &files)).unwrap();
+            here(|fs| packed.settle(fs));
+        }
+        here(|fs| fs.remove_file(&main)).unwrap();
+        here(|fs| archive.restore(fs, UNIX_EPOCH)).unwrap();
+        world.has_all();
+        assert_eq!(world.text(&dots).as_deref(), Some("dots"));
+        let (_, mut again) = here(|fs| archive.open(fs)).unwrap().unwrap();
+        for entry in again.entries().unwrap() {
+            let entry = entry.unwrap();
+            assert!(entry.header().as_gnu().is_some(), "{}", name_of(&entry));
+        }
     }
 
     #[test]

@@ -68,9 +68,10 @@ pub fn each_line_reverse(file: &File, mut visit: impl FnMut(&[u8]) -> bool) -> R
             let more = (REVERSE_READ_CHUNK.max(tail.len()) as u64).min(position);
             position -= more;
             let mut read = vec![0; more as usize];
-            match file.read_exact_at(&mut read, position) {
-                Err(err) if err.kind() != ErrorKind::UnexpectedEof => return Err(err),
-                _ => {}
+            let there = read_up_to(file, &mut read, position)?;
+            if there < read.len() {
+                read.truncate(there);
+                tail.clear();
             }
             read.append(&mut tail);
             tail = read;
@@ -90,6 +91,20 @@ pub fn each_line_reverse(file: &File, mut visit: impl FnMut(&[u8]) -> bool) -> R
             return Ok(());
         }
     }
+}
+
+/// Fills `into` from `position` on, as far as the file goes, and answers how many bytes it holds.
+fn read_up_to(file: &File, into: &mut [u8], position: u64) -> Result<usize> {
+    let mut filled = 0;
+    while filled < into.len() {
+        match file.read_at(&mut into[filled..], position + filled as u64) {
+            Ok(0) => break,
+            Ok(read) => filled += read,
+            Err(err) if err.kind() == ErrorKind::Interrupted => {}
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(filled)
 }
 
 pub fn last_newline(bytes: &[u8]) -> Option<usize> {
@@ -126,4 +141,27 @@ pub fn previous_complete_line(file: &File, before: u64) -> Result<Option<(Vec<u8
     }
     let start = line_start(file, end)?;
     Ok(Some((read_range(file, start, end)?, start)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_cut_short_while_it_is_read_backwards_gives_only_what_it_still_holds() {
+        let path = tempfile::NamedTempFile::new().unwrap();
+        let line = format!("{}\n", "x".repeat(999));
+        let whole = line.repeat(3 * REVERSE_READ_CHUNK / line.len());
+        path.as_file().write_all_at(whole.as_bytes(), 0).unwrap();
+        let mut read = Vec::new();
+        each_line_reverse(path.as_file(), |line| {
+            path.as_file().set_len(1500).unwrap();
+            read.push(line.to_vec());
+            false
+        })
+        .unwrap();
+        assert!(read.iter().flatten().all(|byte| *byte == b'x'));
+        assert_eq!(read[read.len() - 2].len(), 500);
+        assert_eq!(read[read.len() - 1].len(), 999);
+    }
 }
