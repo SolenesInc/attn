@@ -37,6 +37,7 @@ use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Role, WebSocketConfig
 use tokio_util::sync::CancellationToken;
 
 use super::Daemon;
+use super::answers::serve_answers;
 use crate::pausepoints;
 use attn_machine::daemonctl;
 use attn_terminals::ptybackend::Stream;
@@ -389,17 +390,14 @@ impl Daemon {
         let raw = Arc::new(conn.as_fd().try_clone_to_owned().ok());
         let d = self.clone();
         self.life.go("serveConnection", async move {
-            let service = hyper::service::service_fn(|request| {
+            let serving = serve_answers(conn, |request| {
                 let (d, raw) = (d.clone(), raw.clone());
-                async move { Ok::<_, std::convert::Infallible>(d.serve_http(request, peer, &raw).await) }
+                async move { d.serve_http(request, peer, &raw).await }
             });
-            let serving = hyper::server::conn::http1::Builder::new()
-                .serve_connection(TokioIo::new(conn), service)
-                .with_upgrades();
             tokio::select! {
                 biased;
                 () = d.life.done().cancelled() => {}
-                _ = serving => {}
+                () = serving => {}
             }
         });
     }
