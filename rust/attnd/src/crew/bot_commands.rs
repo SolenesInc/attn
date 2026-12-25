@@ -138,6 +138,7 @@ impl Daemon {
         }
         Err(Denied {
             reason: format!("bot {} belongs to another profile", named.trim()),
+            refusal: None,
         })
     }
 

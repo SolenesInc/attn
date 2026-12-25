@@ -80,6 +80,7 @@ impl Daemon {
                 let own = self.require_session_in_profile(selected, &owner.id).await;
                 own.map_err(|_| Denied {
                     reason: NoChat(owner.id.as_str().into()).to_string(),
+                    refusal: None,
                 })
             }
             FOR_ASK => self.require_ask_in_profile(selected, &owner.id).await,

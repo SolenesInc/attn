@@ -837,6 +837,7 @@ impl Daemon {
             true => Ok(()),
             false => Err(Denied {
                 reason: format!("delegation {id} belongs to another profile"),
+                refusal: None,
             }),
         }
     }

@@ -158,6 +158,7 @@ fn delegate_status(r: &mut Commands<Daemon>) {
         within_profile(|_: &Daemon, profile, _: &DelegateStatusMessage| {
             let refused = Err(Denied {
                 reason: format!("checked as {profile}"),
+                refusal: None,
             });
             Box::pin(async move { refused })
         })
@@ -220,6 +221,7 @@ async fn a_recovering_daemon_checks_a_socket_command_and_then_refuses_it() {
                     match denied {
                         true => Err(Denied {
                             reason: "of another profile".into(),
+                            refusal: None,
                         }),
                         false => Ok(()),
                     }

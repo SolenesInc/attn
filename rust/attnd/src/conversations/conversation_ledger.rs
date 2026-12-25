@@ -183,6 +183,7 @@ impl Daemon {
         }
         Err(Denied {
             reason: format!("conversation {named} belongs to another profile"),
+            refusal: None,
         })
     }
 

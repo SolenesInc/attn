@@ -30,6 +30,7 @@ impl Daemon {
         } else {
             Err(Denied {
                 reason: format!("session {} belongs to another profile", id.trim()),
+                refusal: None,
             })
         }
     }
@@ -75,6 +76,7 @@ impl Daemon {
                 quote(requested),
                 quote(selected)
             ),
+            refusal: None,
         })
     }
 
@@ -83,7 +85,12 @@ impl Daemon {
         if tile.is_empty() || selected.is_empty() {
             return Ok(());
         }
-        let denied = |reason: String| Err(Denied { reason });
+        let denied = |reason: String| {
+            Err(Denied {
+                reason,
+                refusal: None,
+            })
+        };
         match self.store.tile_profile_id(tile).await {
             Ok(owner) if owner.is_empty() || owner == selected => Ok(()),
             Ok(_) => denied(format!("tile {tile} belongs to another profile")),
@@ -108,6 +115,7 @@ impl Daemon {
                         quote(&found.profile_id),
                         quote(selected)
                     ),
+                    refusal: None,
                 })
             }
             _ => Ok(()),

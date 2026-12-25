@@ -128,6 +128,7 @@ impl Daemon {
         match self.read_ask(stored).await {
             Ok(shown) if !shown.shown_in(selected) => Err(Denied {
                 reason: format!("ask {id} not found"),
+                refusal: None,
             }),
             _ => Ok(()),
         }

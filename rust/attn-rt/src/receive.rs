@@ -113,6 +113,8 @@ impl<D: ?Sized, M, F: Fn(&D, &M) -> Way + Send + Sync + 'static> Chooses<D, M> f
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Denied {
     pub reason: String,
+    /// The kind that a socket's caller is told beside the reason: one of attn_protocol's REFUSAL constants.
+    pub refusal: Option<&'static str>,
 }
 
 pub enum Refusal {
@@ -287,6 +289,7 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> App<D, M> {
                         "command {} requires a selected profile",
                         crate::golang::quote(M::CMD)
                     ),
+                    refusal: None,
                 })
             } else {
                 check(d, &profile, &message).await
@@ -435,10 +438,17 @@ impl<T: ResponseField + Serialize, E: Serialize> Serialize for Reply<T, E> {
 struct SocketError<'a> {
     ok: bool,
     error: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refusal: Option<&'static str>,
 }
 
 pub(crate) async fn refuse_frame(conn: &mut Conn, error: &str) {
-    let _ = conn.send(&SocketError { ok: false, error }).await;
+    answer_refusal(conn, error, None).await;
+}
+
+async fn answer_refusal(conn: &mut Conn, error: &str, refusal: Option<&'static str>) {
+    let ok = false;
+    let _ = conn.send(&SocketError { ok, error, refusal }).await;
 }
 
 impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> Socket<D, M> {
@@ -465,7 +475,7 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> Socket<D, M
             if !profile.is_empty()
                 && let Err(denied) = check(d, profile, &message).await
             {
-                return refuse_frame(&mut conn, &denied.reason).await;
+                return answer_refusal(&mut conn, &denied.reason, denied.refusal).await;
             }
         }
         if self.recovery == Recovery::Refused && d.recovering() {

@@ -141,6 +141,7 @@ impl Daemon {
         match runner.get(id).await {
             Ok(Some(job)) if !self.job_visible_to_profile(&job, selected).await => Err(Denied {
                 reason: format!("task {id} belongs to another profile"),
+                refusal: None,
             }),
             _ => Ok(()),
         }

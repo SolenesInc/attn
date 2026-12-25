@@ -161,6 +161,7 @@ impl Daemon {
         match self.store.vent(id).await {
             Ok(vent) if !vent.profile_id.is_empty() && vent.profile_id != selected => Err(Denied {
                 reason: format!("no vent {id}"),
+                refusal: None,
             }),
             _ => Ok(()),
         }

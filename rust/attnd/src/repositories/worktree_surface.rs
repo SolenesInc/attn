@@ -299,6 +299,7 @@ impl Daemon {
         }
         Err(Denied {
             reason: format!("worktree {path} belongs to another profile"),
+            refusal: None,
         })
     }
 
