@@ -29,6 +29,10 @@ use attn_machine::daemonctl;
 use attn_rt::files::Fs;
 use commands::output::errprintln;
 
+// A message that wakes a sleeping crew member overflowed tokio's 2 MiB in a debug build (138 frames, the largest 203 KB; Linux,
+// 2026-12-25). Only the pages that a thread touches take memory.
+const WORKER_STACK: usize = 16 << 20;
+
 // The rule's numbers, not measured yet: the results file records what they cost.
 const MAX_WORKER_THREADS: usize = 4;
 const MAX_BLOCKING_THREADS: usize = 16;
@@ -64,6 +68,7 @@ fn run_daemon() -> i32 {
         .worker_threads(cores.min(MAX_WORKER_THREADS))
         .max_blocking_threads(MAX_BLOCKING_THREADS)
         .thread_keep_alive(THREAD_KEEP_ALIVE)
+        .thread_stack_size(WORKER_STACK)
         .enable_all()
         .build();
     let runtime = match runtime {
