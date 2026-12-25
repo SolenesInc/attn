@@ -122,9 +122,6 @@ impl Daemon {
         self.logf(&format!("warning {code}: {message}"));
     }
 
-    /// Harvests the seeds whose conditions came true.
-    pub async fn settle_harvest_conditions(&self) {}
-
     /// Err(None) when no garden is declared.
     pub async fn seeds_collection(&self) -> Result<Collection, Option<String>> {
         Err(None)

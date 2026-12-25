@@ -1,0 +1,46 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use attn_foundation::command::{AgentListArgs, Caller, HandlerError, Then};
+use attn_protocol::{AgentListResult, AgentListRow};
+use attn_rt::CancelCtx;
+
+use crate::daemon::{Daemon, Features};
+
+pub fn register(f: &mut Features) {
+    f.catalog("agent list", Daemon::run_agent_list);
+}
+
+impl Daemon {
+    async fn run_agent_list(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        _: AgentListArgs,
+    ) -> Result<Then, HandlerError> {
+        let profiles = self.live_protocol_profiles().await?;
+        let names: HashMap<String, String> = profiles
+            .into_iter()
+            .map(|profile| (profile.id, profile.name))
+            .collect();
+        let sessions = self.sessions_for_caller(&caller).await;
+        let shown = self.sessions_for_broadcast(sessions).await;
+        let mut agents: Vec<AgentListRow> = shown
+            .into_iter()
+            .filter(|session| caller.sees(&session.profile_id))
+            .map(|session| AgentListRow {
+                id: session.id,
+                label: session.label,
+                agent: session.agent,
+                profile: names.get(&session.profile_id).cloned().unwrap_or_default(),
+                directory: session.directory,
+                state: session.state,
+                turn_owed: session.turn_owed.unwrap_or_default(),
+                member: session.crew_member_name.unwrap_or_default(),
+                member_key: session.crew_member.filter(|key| !key.is_empty()),
+            })
+            .collect();
+        agents.sort_by(|a, b| (&a.profile, &a.label).cmp(&(&b.profile, &b.label)));
+        Then::answer(&AgentListResult { agents })
+    }
+}

@@ -50,6 +50,7 @@
 ./internal/daemon TestInputBeyondTheQueueLimitIsRefusedNamingTheLimit
 ./internal/daemon TestKittyPlacementsReachOnlyClientsThatAskedForThem
 ./internal/daemon TestNamespacesAndCollectionsAreIsolated
+./internal/daemon TestPeriodicDutiesStayOutOfTheTaskListAndNeverTellTheAppTheyRan
 ./internal/daemon TestReadModifyWriteLoopsLoseNoUpdate
 ./internal/daemon TestRemovingOrRedeclaringACollectionEndsTheLiveQueriesThatNeedIt
 ./internal/daemon TestReplacingADocumentKeepsCreatedAtAndMovesUpdatedAt

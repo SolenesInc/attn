@@ -470,7 +470,10 @@ impl Daemon {
                 });
                 response
             }
-            _ => answer(StatusCode::NOT_FOUND, "404 page not found\n"),
+            _ => match self.features.answer_http(self, request).await {
+                Some(response) => response,
+                None => answer(StatusCode::NOT_FOUND, "404 page not found\n"),
+            },
         }
     }
 
@@ -715,7 +718,7 @@ impl Daemon {
             .lock()
             .waiting
             .retain(|waiting| waiting.id != client.id);
-        self.detach_all_sessions(client).await;
+        self.features.tell_client_gone(self, client).await;
         drop(received);
         self.hub.remove(client);
         self.logf(&format!(
@@ -739,7 +742,11 @@ impl Daemon {
                 client.queue.await_control_room(&client.written).await;
             }
             let started = Instant::now();
-            let cmd = self.commands.receive_app(self, client, &data).await;
+            let cmd = self
+                .features
+                .commands
+                .receive_app(self, client, &data)
+                .await;
             let (waited, ran) = (started - arrived, started.elapsed());
             if waited >= HELD_COMMAND_TRIPWIRE || ran >= HELD_COMMAND_TRIPWIRE {
                 self.logf(&format!(

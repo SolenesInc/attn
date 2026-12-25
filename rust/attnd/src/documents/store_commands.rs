@@ -17,12 +17,42 @@ use attn_rt::docstore::{
     validate_body, validate_document_id,
 };
 use attn_rt::golang::{self, quote};
-use attn_rt::receive::{Reply, SocketCaller};
+use attn_rt::receive::{Recovery, Reply, Scope, SocketCaller, everyone};
 use attn_rt::socket::Conn;
 use serde::Serialize;
 
-use crate::daemon::Daemon;
-use crate::unconverted::OWNED_NAMESPACES;
+use crate::daemon::{Daemon, Features};
+use crate::{crew, garden};
+
+/// Collections whose features read and write them with commands of their own, and what a caller is told to use.
+const OWNED_NAMESPACES: &[(&str, &str)] = &[garden::NAMESPACE, crew::NAMESPACE];
+
+pub fn register(f: &mut Features) {
+    fn owned_refused<M>() -> Scope<Daemon, M> {
+        everyone("the handler refuses the namespaces of profile items")
+    }
+    f.commands
+        .socket(Daemon::doc_define, owned_refused(), Recovery::Served);
+    f.commands
+        .socket(Daemon::doc_undefine, owned_refused(), Recovery::Served);
+    f.commands.socket(
+        Daemon::doc_collections,
+        everyone("declarations hold no profile's items"),
+        Recovery::Served,
+    );
+    f.commands
+        .socket(Daemon::doc_put, owned_refused(), Recovery::Served);
+    f.commands
+        .socket(Daemon::doc_get, owned_refused(), Recovery::Served);
+    f.commands
+        .socket(Daemon::doc_delete, owned_refused(), Recovery::Served);
+    f.commands
+        .socket(Daemon::doc_query, owned_refused(), Recovery::Served);
+    f.commands
+        .socket(Daemon::doc_count, owned_refused(), Recovery::Served);
+    f.commands
+        .socket_conn(Daemon::doc_subscribe, owned_refused(), Recovery::Served);
+}
 
 #[derive(Serialize)]
 pub struct Refused {

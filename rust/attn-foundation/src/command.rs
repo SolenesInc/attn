@@ -26,6 +26,7 @@ pub(crate) struct Spec {
     anyone: bool,
     session_flag: bool,
     runs_without_daemon: bool,
+    runs_here: bool,
     caller: &'static str,
     session_target: bool,
     fixes: &'static [(&'static str, &'static str)],
@@ -144,16 +145,31 @@ where
         match args {
             Ok(args) => Box::pin(run(ctx, caller, args)),
             Err(err) => {
-                let refused = usage(format!("arguments: {err}"));
+                let refused = usage(format!("arguments: {}", as_go_says(&err)));
                 Box::pin(async move { Err(refused.into()) })
             }
         }
     })
 }
 
+/// Go names an unknown field its own way.
+fn as_go_says(err: &serde_json::Error) -> String {
+    let said = err.to_string();
+    let unknown = said.strip_prefix("unknown field `");
+    match unknown.and_then(|rest| rest.split_once('`')) {
+        Some((field, _)) => format!("json: unknown field {}", quote(field)),
+        None => said,
+    }
+}
+
 /// An argument that is JSON of any kind, kept as it was written. A null is one too.
 fn as_written<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Box<RawValue>>, D::Error> {
     Box::<RawValue>::deserialize(from).map(Some)
+}
+
+/// Whether the catalog has the command, and whether it runs on the machine it is called on rather than at the home.
+pub fn runs_here(name: &str) -> Option<bool> {
+    spec(name).map(|spec| spec.runs_here)
 }
 
 pub fn caller_role(name: &str) -> &'static str {

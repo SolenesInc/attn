@@ -6,19 +6,34 @@ use attn_garden::profiles::{PANE_KIND_AGENT, PANE_STATUS_READY};
 use attn_protocol::{AttachSessionMessage, LaunchStep, Session, SpawnSessionMessage};
 use attn_rt::bus::Event;
 use attn_rt::files::{self, Fs};
-use attn_rt::receive::From;
+use attn_rt::receive::{Beside, Denied, From, Recovery, Refusal, Rules, within_profile};
 use attn_rt::{CancelCtx, golang, pausepoint};
 use attn_store::{LaunchIntent, SessionLaunch, SessionPlacementRequest};
 use attn_terminals::ptybackend::SpawnOptions;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::daemon::Daemon;
-use crate::daemon::projections::*;
+use crate::daemon::facts::*;
 use crate::daemon::websocket::WsClient;
+use crate::daemon::{Daemon, Features};
 use crate::pausepoints;
 
 const MAX_PTY_DIM_VALUE: i64 = 65535;
+
+pub fn register(f: &mut Features) {
+    f.commands.app(
+        Daemon::spawn_session,
+        Beside,
+        within_profile(|d: &Daemon, profile, m: &SpawnSessionMessage| {
+            Box::pin(d.allow_spawn(profile, m))
+        }),
+        Recovery::Refused,
+        Rules {
+            refuses: Some(Daemon::refuse_spawn),
+            ..Rules::default()
+        },
+    );
+}
 
 /// What tells the attn commands in a terminal which daemon, data and run they belong to.
 fn run_env(fs: &Fs, lifecycle: &str) -> Vec<String> {
@@ -506,5 +521,32 @@ impl Daemon {
             .await;
         self.record_recent_location(&session).await;
         Ok(())
+    }
+}
+
+impl Daemon {
+    async fn allow_spawn(&self, selected: &str, m: &SpawnSessionMessage) -> Result<(), Denied> {
+        self.require_client_profile(selected, &m.profile_id).await?;
+        self.require_session_in_profile(selected, m.spawned_from.as_deref().unwrap_or_default())
+            .await?;
+        match m
+            .placement
+            .as_ref()
+            .and_then(|placement| placement.desktop_id.as_deref())
+        {
+            Some(desktop) => self.require_desktop_in_profile(selected, desktop).await,
+            None => Ok(()),
+        }
+    }
+
+    fn refuse_spawn(&self, client: &Arc<WsClient>, m: &SpawnSessionMessage, refusal: &Refusal) {
+        match refusal {
+            Refusal::Recovering => {
+                self.send_command_error(client, "spawn_session", refusal.reason())
+            }
+            Refusal::Denied(denied) => {
+                self.send_to_client(client, &json!({"event": "spawn_result", "id": m.id, "success": false, "error": denied.reason}));
+            }
+        }
     }
 }

@@ -607,6 +607,7 @@ dependencies = [
  "attn-garden",
  "attn-git",
  "attn-harness",
+ "attn-links",
  "attn-machine",
  "attn-network",
  "attn-protocol",

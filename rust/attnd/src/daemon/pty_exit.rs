@@ -10,7 +10,7 @@ use attn_terminals::ptybackend::{Error, ExitInfo, Hooks, SharedArtifactRejection
 use serde_json::json;
 
 use super::Daemon;
-use super::projections::*;
+use super::facts::*;
 use crate::pausepoints;
 
 // Go's own numbers: removePTYSession tries 4 more times from 250 ms, each call within 2 s.

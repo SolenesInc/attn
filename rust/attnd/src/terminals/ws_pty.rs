@@ -5,9 +5,11 @@ use std::time::{Duration, Instant};
 use attn_protocol::{
     AttachSessionMessage, DetachSessionMessage, KillSessionMessage, PtyInputMessage,
     PtyResizeMessage, SetTerminalThemeMessage, TerminalFocusMessage,
-    TerminalPointerActivityMessage, TerminalReadTextMessage,
+    TerminalPointerActivityMessage,
 };
-use attn_rt::receive::{From, in_order};
+use attn_rt::receive::{
+    From, Holds, Recovery, Refusal, Rules, Way, everyone, in_order, within_profile,
+};
 use attn_rt::{CancelCtx, pausepoint};
 use attn_terminals::pty::{AttachBlock, KittyPlacement, TerminalTheme};
 use attn_terminals::ptybackend::{AttachInfo, AttachOptions, Error, Kind, OutputEvent, Stream};
@@ -19,14 +21,111 @@ use tokio::sync::mpsc;
 
 use super::pty_size_owner::PtySize;
 use crate::daemon::websocket::{Outbound, WsClient};
-use crate::daemon::{Daemon, projections};
+use crate::daemon::{Daemon, Features, facts};
 use crate::pausepoints;
 
 const BINARY_FRAME_TYPE_PTY_OUTPUT: u8 = 1;
 const MAX_PTY_DIM_VALUE: i64 = 65535;
 const MAX_PTY_PIXEL_VALUE: i64 = 65535;
 const ENDED_STREAM_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
-const TERMINAL_READ_TIMEOUT: Duration = Duration::from_secs(5);
+
+pub fn register(f: &mut Features) {
+    let revives = |_: &Daemon, m: &AttachSessionMessage| {
+        if m.attach_policy.as_deref() == Some("revive") {
+            Way::InOrderBeside(m.id.clone())
+        } else {
+            Way::InOrder(m.id.clone())
+        }
+    };
+    f.commands.app(
+        Daemon::attach_session,
+        revives,
+        within_profile(|d: &Daemon, profile, m: &AttachSessionMessage| {
+            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+        }),
+        Recovery::Refused,
+        Rules {
+            refuses: Some(Daemon::refuse_attach),
+            ..Rules::default()
+        },
+    );
+    f.commands.app(
+        Daemon::detach,
+        |_: &Daemon, m: &DetachSessionMessage| Way::InOrder(m.id.clone()),
+        within_profile(|d: &Daemon, profile, m: &DetachSessionMessage| {
+            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+        }),
+        Recovery::Refused,
+        Rules::default(),
+    );
+    f.commands.app(
+        Daemon::pty_input,
+        Holds,
+        within_profile(|d: &Daemon, profile, m: &PtyInputMessage| {
+            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+        }),
+        Recovery::Refused,
+        Rules {
+            unlogged: true,
+            refuses: Some(|d, client, m, refusal| {
+                d.refuse_terminal(client, "pty_input", &m.id, refusal)
+            }),
+            ..Rules::default()
+        },
+    );
+    f.commands.app(
+        Daemon::pty_resize,
+        Holds,
+        within_profile(|d: &Daemon, profile, m: &PtyResizeMessage| {
+            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+        }),
+        Recovery::Refused,
+        Rules {
+            refuses: Some(|d, client, m, refusal| {
+                d.refuse_terminal(client, "pty_resize", &m.id, refusal)
+            }),
+            ..Rules::default()
+        },
+    );
+    f.commands.app(
+        Daemon::terminal_focus,
+        Holds,
+        within_profile(|d: &Daemon, profile, m: &TerminalFocusMessage| {
+            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+        }),
+        Recovery::Served,
+        Rules {
+            unlogged: true,
+            ..Rules::default()
+        },
+    );
+    f.commands.app(
+        Daemon::terminal_pointer_activity,
+        Holds,
+        within_profile(|d: &Daemon, profile, m: &TerminalPointerActivityMessage| {
+            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+        }),
+        Recovery::Served,
+        Rules {
+            unlogged: true,
+            ..Rules::default()
+        },
+    );
+    f.commands.app(
+        Daemon::set_terminal_theme,
+        Holds,
+        everyone("terminal theme is app/daemon-wide"),
+        Recovery::Served,
+        Rules::default(),
+    );
+    f.client_gone(|d, client| async move { d.detach_all_sessions(&client).await });
+    f.left_profile(|d, client| async move {
+        let terminals: Vec<String> = client.attached.lock().keys().cloned().collect();
+        for terminal in terminals {
+            d.detach_session(&client, &terminal).await;
+        }
+    });
+}
 
 fn trimmed(field: &Option<String>) -> &str {
     field.as_deref().unwrap_or_default().trim()
@@ -504,7 +603,7 @@ impl Daemon {
                 if xpixel > 0 {
                     (geometry["xpixel"], geometry["ypixel"]) = (json!(xpixel), json!(ypixel));
                 }
-                self.publish_fact_with(projections::SESSION_PTY_RESIZED, terminal, &geometry)
+                self.publish_fact_with(facts::SESSION_PTY_RESIZED, terminal, &geometry)
                     .await
             }
             Ok(_) => {}
@@ -550,19 +649,33 @@ impl Daemon {
             }
         }
     }
+}
 
-    pub async fn terminal_read_text(self: Arc<Self>, from: From<Self>, m: TerminalReadTextMessage) {
-        let (ctx, _done) = CancelCtx::background().with_timeout(TERMINAL_READ_TIMEOUT);
-        let mut reply = json!({"event": "terminal_read_text_result", "request_id": m.request_id.unwrap_or_default()});
-        match self
-            .backend
-            .read_text(&ctx, &m.terminal_id, &m.mode, m.lines)
-            .await
-        {
-            Ok(read) => (reply["success"], reply["text"]) = (json!(true), json!(read.text)),
-            Err(err) => (reply["success"], reply["error"]) = (json!(false), json!(err.to_string())),
+impl Daemon {
+    fn refuse_attach(&self, client: &Arc<WsClient>, m: &AttachSessionMessage, refusal: &Refusal) {
+        match refusal {
+            Refusal::Recovering => {
+                self.send_command_error(client, "attach_session", refusal.reason())
+            }
+            Refusal::Denied(denied) => {
+                self.send_to_client(client, &json!({"event": "attach_result", "id": m.id, "success": false, "error": denied.reason}));
+            }
         }
-        self.send_to_client(&from.client, &reply);
+    }
+
+    fn refuse_terminal(
+        &self,
+        client: &Arc<WsClient>,
+        cmd: &str,
+        terminal: &str,
+        refusal: &Refusal,
+    ) {
+        match refusal {
+            Refusal::Recovering => self.send_command_error(client, cmd, refusal.reason()),
+            Refusal::Denied(denied) => {
+                self.send_to_client(client, &json!({"event": "command_error", "cmd": cmd, "error": denied.reason, "terminal_id": terminal}));
+            }
+        }
     }
 }
 

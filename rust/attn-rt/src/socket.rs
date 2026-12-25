@@ -130,16 +130,15 @@ async fn listen_atomically(path: &Path) -> io::Result<UnixListener> {
     Ok(listener)
 }
 
-/// Serves until the lifetime ends. `connections` outlives it, so a command admitted before the stop is answered.
-pub async fn serve<D: Host>(
-    d: &Arc<D>,
-    path: &Path,
-    connections: &Lifetime,
-    limits: Limits,
-) -> Result<(), String> {
-    let listener = listen_atomically(path)
+/// Listens at the path. Who connects before `serve` waits for it.
+pub async fn bind(path: &Path) -> Result<UnixListener, String> {
+    listen_atomically(path)
         .await
-        .map_err(|err| format!("listen on {}: {err}", path.display()))?;
+        .map_err(|err| format!("listen on {}: {err}", path.display()))
+}
+
+/// Serves until the lifetime ends. `connections` outlives it, so a command admitted before the stop is answered.
+pub fn serve<D: Host>(d: &Arc<D>, listener: UnixListener, connections: &Lifetime, limits: Limits) {
     let (serving, connections, limits) = (d.clone(), connections.clone(), Arc::new(limits));
     d.life().go("serveSocket", async move {
         loop {
@@ -162,7 +161,6 @@ pub async fn serve<D: Host>(
             }
         }
     });
-    Ok(())
 }
 
 /// A stop interrupts the read of a command and refuses one read after it. A command it admitted finishes and answers.

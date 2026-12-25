@@ -114,10 +114,10 @@ fn collect_job_rows(
         .doing(|| format!("store: scan job ({what})"))
 }
 
-fn of_kinds(kinds: &[String]) -> Result<(&'static str, Option<String>)> {
-    if kinds.is_empty() {
+fn of_kinds(kinds: Option<&[String]>) -> Result<(&'static str, Option<String>)> {
+    let Some(kinds) = kinds else {
         return Ok(("", None));
-    }
+    };
     let names = golang::json(&kinds)?;
     Ok((" AND kind IN (SELECT value FROM json_each(?))", Some(names)))
 }
@@ -182,17 +182,17 @@ impl Store {
             .await
     }
 
-    /// The jobs that may run at `now`, of the named kinds or of all, the most urgent first.
+    /// The jobs that may run at `now`, of the named kinds or, without them, of all, the most urgent first.
     pub async fn eligible_jobs(
         &self,
         now: SystemTime,
         limit: i64,
-        kinds: &[String],
+        kinds: Option<&[String]>,
     ) -> Result<Vec<JobRecord>> {
-        let kinds = kinds.to_vec();
+        let kinds = kinds.map(<[String]>::to_vec);
         self.0
             .unlocked_read(move |home| {
-                let (filter, names) = of_kinds(&kinds)?;
+                let (filter, names) = of_kinds(kinds.as_deref())?;
                 let mut args = vec![rusqlite::types::Value::from(golang::sortable(now))];
                 args.extend(names.map(rusqlite::types::Value::from));
                 args.push(limit.into());
@@ -207,11 +207,11 @@ impl Store {
             .await
     }
 
-    pub async fn next_scheduled_job(&self, kinds: &[String]) -> Result<Option<SystemTime>> {
-        let kinds = kinds.to_vec();
+    pub async fn next_scheduled_job(&self, kinds: Option<&[String]>) -> Result<Option<SystemTime>> {
+        let kinds = kinds.map(<[String]>::to_vec);
         self.0
             .unlocked_read(move |home| {
-                let (filter, names) = of_kinds(&kinds)?;
+                let (filter, names) = of_kinds(kinds.as_deref())?;
                 let query = format!(
                     "SELECT MIN(scheduled_at) FROM jobs WHERE state IN ('queued', 'failed'){filter}"
                 );

@@ -1,17 +1,41 @@
 use std::sync::Arc;
 
 use attn_foundation::who::{Actor, Party};
-use attn_protocol::{Session, UnregisterMessage};
-use attn_rt::receive::From;
+use attn_protocol::{KillSessionMessage, Session, UnregisterMessage};
+use attn_rt::receive::{From, Holds, Recovery, Refusal, Rules, within_profile};
 use attn_rt::{CancelCtx, KeyedGuard, pausepoint};
 use attn_store::{AgentDriverReportCursor, SessionClose, default_session_label};
 use serde_json::json;
 
-use crate::daemon::Daemon;
-use crate::daemon::projections::*;
+use crate::daemon::facts::*;
 use crate::daemon::websocket::WsClient;
+use crate::daemon::{Daemon, Features};
 use crate::pausepoints;
 use attn_terminals::ptybackend::{Error, Kind};
+
+pub fn register(f: &mut Features) {
+    f.commands.app(
+        Daemon::kill_session,
+        Holds,
+        within_profile(|d: &Daemon, profile, m: &KillSessionMessage| {
+            Box::pin(d.require_session_in_profile(profile, &m.id))
+        }),
+        Recovery::Refused,
+        Rules::default(),
+    );
+    f.commands.app(
+        Daemon::unregister,
+        Holds,
+        within_profile(|d: &Daemon, profile, m: &UnregisterMessage| {
+            Box::pin(d.require_session_in_profile(profile, &m.id))
+        }),
+        Recovery::Refused,
+        Rules {
+            refuses: Some(Daemon::refuse_unregister),
+            ..Rules::default()
+        },
+    );
+}
 
 pub struct SessionTeardown {
     id: String,
@@ -20,6 +44,15 @@ pub struct SessionTeardown {
 }
 
 impl Daemon {
+    fn refuse_unregister(&self, client: &Arc<WsClient>, m: &UnregisterMessage, refusal: &Refusal) {
+        let answered = matches!(refusal, Refusal::Denied(_))
+            && self.answer_command(client, m.request_id.as_deref(), Err(refusal.reason()));
+        if !answered {
+            self.send_command_error(client, "unregister", refusal.reason());
+        }
+        self.answer_session_close(client, &m.id, Some(refusal.reason()));
+    }
+
     pub fn answer_session_close(&self, client: &Arc<WsClient>, id: &str, refusal: Option<&str>) {
         let mut answer = json!({"event": "session_close_result", "session_id": id, "accepted": refusal.is_none()});
         if let Some(refusal) = refusal {

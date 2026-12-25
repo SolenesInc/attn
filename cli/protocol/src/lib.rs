@@ -2,9 +2,12 @@
 mod generated;
 #[rustfmt::skip]
 pub mod go_values;
+#[rustfmt::skip]
+mod placements;
 pub mod session_id;
 
 pub use generated::*;
+pub use placements::*;
 
 impl HarnessAdapter {
     /// Whether a launch may try the adapter: installed, or still being checked.

@@ -17,6 +17,7 @@ attn-foundation = { path = "../attn-foundation" }
 attn-garden = { path = "../attn-garden" }
 attn-git = { path = "../attn-git" }
 attn-harness = { path = "../attn-harness" }
+attn-links = { path = "../attn-links" }
 attn-machine = { path = "../attn-machine" }
 attn-network = { path = "../attn-network" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }

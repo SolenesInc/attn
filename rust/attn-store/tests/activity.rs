@@ -103,6 +103,12 @@ async fn a_saved_job_loads_as_it_was_and_only_the_named_kinds_are_eligible() {
         ["j-1"]
     );
     assert_eq!(jobs.next_scheduled().await, Ok(Some(at(20))));
+    jobs.only_kinds(&[]);
+    assert_eq!(
+        jobs.eligible(at(30), 10).await.map(eligible).unwrap(),
+        [""; 0]
+    );
+    assert_eq!(jobs.next_scheduled().await, Ok(None));
     jobs.delete("j-1").await.unwrap();
     assert_eq!(jobs.list().await.map(eligible).unwrap(), ["j-2"]);
 }

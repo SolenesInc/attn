@@ -8,8 +8,11 @@ use attn_rt::{CancelCtx, pausepoint};
 use attn_store::{SessionClose, SessionLaunch};
 use attn_terminals::ptybackend::Error;
 
-use super::Daemon;
+use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
+
+use super::steps::{self, Step};
 use super::websocket::WsClient;
+use super::{Daemon, Features};
 use crate::pausepoints;
 
 // Go's own numbers, unmeasured there too.
@@ -32,6 +35,8 @@ pub struct PreviousRun {
 pub struct Recovery {
     recovering: bool,
     pub waiting: Vec<Arc<WsClient>>,
+    previous: Option<Arc<PreviousRun>>,
+    settled: CancellationToken,
 }
 
 impl Recovery {
@@ -39,6 +44,8 @@ impl Recovery {
         Recovery {
             recovering: true,
             waiting: Vec::new(),
+            previous: None,
+            settled: CancellationToken::new(),
         }
     }
 
@@ -50,23 +57,67 @@ impl Recovery {
     }
 }
 
+pub fn register(f: &mut Features) {
+    f.step(Step::RememberPreviousRun, |d, _| async move {
+        let previous = d.previous_run().await;
+        d.recovery.lock().previous = Some(Arc::new(previous));
+        Ok(())
+    });
+    f.step(Step::RecoverTerminals, |d, _| d.recover_terminals());
+    f.step(Step::ValidateSharedPtyHost, |d, _| {
+        d.validate_shared_pty_host()
+    });
+    f.step(Step::FinishRecovery, |d, _| d.finish_recovery());
+}
+
 impl Daemon {
     pub fn is_recovering(&self) -> bool {
         self.recovery.lock().recovering
     }
 
-    pub async fn startup_recovery(self: &Arc<Self>, previous: PreviousRun) {
+    /// Returns once recovery is over, whether or not it was when asked.
+    pub fn recovery_settled(&self) -> WaitForCancellationFutureOwned {
+        self.recovery.lock().settled.clone().cancelled_owned()
+    }
+
+    pub async fn startup_recovery(self: &Arc<Self>, home: Option<CancelCtx>) {
         pausepoint::at(pausepoints::DAEMON_STARTUP_RECOVERY).await;
-        self.recover_sessions(Arc::new(previous)).await;
+        let recovered = self.run_steps(steps::RECOVER, home.as_ref()).await;
+        if let Err(err) = recovered {
+            return self.logf(&format!("startup recovery: {err}"));
+        }
+        let after = async {
+            self.recover_home(home.as_ref()).await?;
+            self.run_steps(steps::AFTER_RECOVERY, None).await
+        };
+        if let Err(err) = after.await {
+            self.logf(&format!("startup recovery: {err}"));
+        }
+    }
+
+    async fn recover_terminals(self: Arc<Self>) -> Result<(), String> {
+        let previous = self.recovery.lock().previous.take();
+        if let Some(previous) = previous {
+            self.recover_sessions(previous).await;
+        }
         pausepoint::at(pausepoints::DAEMON_TERMINALS_FOUND).await;
+        Ok(())
+    }
+
+    async fn finish_recovery(self: Arc<Self>) -> Result<(), String> {
         let waiting = {
             let mut recovery = self.recovery.lock();
             recovery.recovering = false;
+            recovery.settled.cancel();
             std::mem::take(&mut recovery.waiting)
         };
         for client in waiting {
             self.send_initial_state(&client).await;
         }
+        Ok(())
+    }
+
+    async fn validate_shared_pty_host(self: Arc<Self>) -> Result<(), String> {
         let d = self.clone();
         self.life
             .go("validateSharedPTYHostAfterRecovery", async move {
@@ -75,6 +126,7 @@ impl Daemon {
                     d.logf(&format!("terminal host: {err}"));
                 }
             });
+        Ok(())
     }
 
     /// A stop does not cancel it: a cancelled probe would read as a terminal that cannot be recovered.
@@ -96,7 +148,7 @@ impl Daemon {
     }
 
     /// What the daemon finds in its store before any client can reach it. A session of another machine is not its to settle.
-    pub async fn previous_run(&self) -> PreviousRun {
+    async fn previous_run(&self) -> PreviousRun {
         let mut sessions = BTreeSet::new();
         for session in self.store.sessions("").await {
             let copied = self.store.session_host(&session.id).await;

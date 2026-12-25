@@ -13,7 +13,7 @@ type Log = Arc<dyn Fn(String) + Send + Sync>;
 
 /// The job queue's store: the store's job rows, and a lock on a folder for the one runner.
 pub struct JobStore {
-    kinds: Vec<String>,
+    kinds: Option<Vec<String>>,
     store: Store,
     lock_dir: String,
     log: Log,
@@ -23,7 +23,7 @@ pub struct JobStore {
 impl JobStore {
     pub fn new(store: Store, lock_dir: &str, log: Log) -> JobStore {
         JobStore {
-            kinds: Vec::new(),
+            kinds: None,
             store,
             lock_dir: lock_dir.to_string(),
             log,
@@ -33,7 +33,7 @@ impl JobStore {
 
     /// Jobs of another kind stay queued.
     pub fn only_kinds(&mut self, kinds: &[String]) {
-        self.kinds = kinds.to_vec();
+        self.kinds = Some(kinds.to_vec());
     }
 
     fn call<T: Send + 'static, F>(
@@ -165,14 +165,14 @@ impl jobs::Store for JobStore {
         let kinds = self.kinds.clone();
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         self.call(move |store| async move {
-            let found = store.eligible_jobs(now, limit, &kinds).await;
+            let found = store.eligible_jobs(now, limit, kinds.as_deref()).await;
             found.map(records_to_jobs)
         })
     }
 
     fn next_scheduled(&self) -> BoxFuture<std::result::Result<Option<SystemTime>, String>> {
         let kinds = self.kinds.clone();
-        self.call(move |store| async move { store.next_scheduled_job(&kinds).await })
+        self.call(move |store| async move { store.next_scheduled_job(kinds.as_deref()).await })
     }
 
     fn trim_done(&self, cutoff: SystemTime) -> BoxFuture<std::result::Result<usize, String>> {

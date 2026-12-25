@@ -1,5 +1,6 @@
 //! Git, worktrees, checkouts and pull requests.
 
+pub mod awaited;
 pub mod branch;
 pub mod checkout_coordinator;
 pub mod checkout_machine;
@@ -19,6 +20,7 @@ pub mod repository_places;
 pub mod repository_resolve;
 pub mod session_pull_request_refresh;
 pub mod session_pull_requests;
+mod unconverted;
 pub mod worktree;
 pub mod worktree_machine;
 pub mod worktree_maintenance;
@@ -37,6 +39,12 @@ pub mod ws_pr;
 use std::sync::Arc;
 
 use attn_git::git::CloneIndex;
+
+use crate::daemon::Features;
+
+pub fn register(f: &mut Features) {
+    f.left_out(&unconverted::UNCONVERTED);
+}
 
 /// What this feature keeps while the daemon runs.
 pub struct Repositories {

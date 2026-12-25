@@ -7,9 +7,29 @@ use attn_protocol::{
 };
 use attn_rt::bus::{self, ConsumerStatus, Producer, Status};
 use attn_rt::golang;
-use attn_rt::receive::From;
+use attn_rt::receive::{Beside, From, Holds, Recovery, Rules, everyone};
 
-use super::Daemon;
+use super::{Daemon, Features};
+
+pub fn register(f: &mut Features) {
+    f.commands.app(
+        Daemon::bus_set_consumer_enabled,
+        Holds,
+        everyone("event bus consumer state is daemon-wide"),
+        Recovery::Served,
+        Rules::default(),
+    );
+    f.commands.app(
+        Daemon::bus_status_get,
+        Beside,
+        everyone("event bus status is daemon-wide"),
+        Recovery::Served,
+        Rules {
+            unlogged: true,
+            ..Rules::default()
+        },
+    );
+}
 
 /// Go says the alarm is off with an age of minus one nanosecond.
 const ALARM_OFF_SECONDS: f64 = -1e-9;

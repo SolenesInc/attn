@@ -1,3 +1,4 @@
+use std::any::Any;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -5,6 +6,7 @@ use attn_protocol::{Command, ResponseField};
 use serde::de::DeserializeOwned;
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
+use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::socket::Conn;
@@ -25,6 +27,13 @@ pub trait Host: Sized + Send + Sync + 'static {
     fn socket_caller<'a>(&'a self, frame: &'a [u8]) -> Borrowed<'a, SocketCaller>;
     /// Go's sessionProfileOwner: the profile of the session, or empty when there is none.
     fn session_profile<'a>(&'a self, session: &'a str) -> Borrowed<'a, String>;
+    /// Whether the command's place is another machine, which then has answered it, or this daemon has refused it.
+    fn forward_socket<'a>(
+        &'a self,
+        cmd: &'a str,
+        frame: &'a [u8],
+        conn: &'a mut Conn,
+    ) -> Borrowed<'a, bool>;
 }
 
 pub trait Client: Send + Sync + 'static {
@@ -342,6 +351,21 @@ trait SocketCommand<D: Host>: Send + Sync {
 struct Socket<D: Host, M> {
     handler: Box<dyn Fn(Arc<D>, SocketCaller, M, Conn) -> BoxFuture<()> + Send + Sync>,
     scope: Scope<D, M>,
+    recovery: Recovery,
+}
+
+pub type PartError = Box<dyn std::error::Error + Send + Sync>;
+
+type RunPart<D, M, R> =
+    Arc<dyn Fn(Arc<D>, CancelCtx, M) -> BoxFuture<Result<R, PartError>> + Send + Sync>;
+type RunFrame<D> =
+    Box<dyn Fn(Arc<D>, CancelCtx, &[u8]) -> BoxFuture<Result<Value, PartError>> + Send + Sync>;
+
+/// What one machine does for the home or for another part of the daemon: the same whether the call came over a bridge.
+struct Part<D> {
+    read_only: bool,
+    typed: Box<dyn Any + Send + Sync>,
+    frame: RunFrame<D>,
 }
 
 /// The one answer of a socket command: its result under the result's own name, or what `E` says beside `ok: false`.
@@ -402,6 +426,9 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> Socket<D, M
                 return refuse_frame(&mut conn, &denied.reason).await;
             }
         }
+        if self.recovery == Recovery::Refused && d.recovering() {
+            return refuse_frame(&mut conn, Refusal::Recovering.reason()).await;
+        }
         (self.handler)(d.clone(), caller, message, conn).await;
     }
 }
@@ -425,6 +452,7 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> SocketComma
 pub struct Commands<D: Host> {
     app: HashMap<&'static str, Box<dyn AppCommand<D>>>,
     socket: HashMap<&'static str, Box<dyn SocketCommand<D>>>,
+    parts: HashMap<&'static str, Part<D>>,
     left_out: HashMap<(Route, &'static str), &'static str>,
 }
 
@@ -433,6 +461,7 @@ impl<D: Host> Default for Commands<D> {
         Commands {
             app: HashMap::new(),
             socket: HashMap::new(),
+            parts: HashMap::new(),
             left_out: HashMap::new(),
         }
     }
@@ -443,8 +472,8 @@ impl<D: Host> Default for Commands<D> {
 pub enum Route {
     App,
     Socket,
-    /// Between a home and its outposts, over neither of the others.
-    BetweenMachines,
+    /// A part of the work that one machine does, for its own daemon or over a bridge.
+    Machine,
 }
 
 #[derive(serde::Deserialize)]
@@ -517,6 +546,7 @@ impl<D: Host> Commands<D> {
         &mut self,
         handler: impl Fn(Arc<D>, SocketCaller, M) -> F + Send + Sync + 'static,
         scope: Scope<D, M>,
+        recovery: Recovery,
     ) where
         M: Command + DeserializeOwned + Send + Sync + 'static,
         A: Serialize + Send + Sync + 'static,
@@ -528,7 +558,7 @@ impl<D: Host> Commands<D> {
                 let _ = conn.send(&handled.await).await;
             }
         };
-        self.socket_conn(answering, scope);
+        self.socket_conn(answering, scope, recovery);
     }
 
     /// For a command whose handler keeps the connection, such as one that answers for as long as the caller listens.
@@ -536,6 +566,7 @@ impl<D: Host> Commands<D> {
         &mut self,
         handler: impl Fn(Arc<D>, SocketCaller, M, Conn) -> F + Send + Sync + 'static,
         scope: Scope<D, M>,
+        recovery: Recovery,
     ) where
         M: Command + DeserializeOwned + Send + Sync + 'static,
         F: Future<Output = ()> + Send + 'static,
@@ -543,15 +574,90 @@ impl<D: Host> Commands<D> {
         let handler = Box::new(move |d, caller, message, conn| {
             Box::pin(handler(d, caller, message, conn)) as BoxFuture<()>
         });
-        let before = self
-            .socket
-            .insert(M::CMD, Box::new(Socket { handler, scope }));
+        let before = self.socket.insert(
+            M::CMD,
+            Box::new(Socket {
+                handler,
+                scope,
+                recovery,
+            }),
+        );
         assert!(
             before.is_none(),
             "{} is registered twice for the socket",
             M::CMD
         );
         self.refuse_left_out_and_served(Route::Socket, M::CMD);
+    }
+
+    /// For the part of a command that runs on the machine it names. A read-only one may be asked again when its bridge ends.
+    pub fn machine<M, R, F>(
+        &mut self,
+        read_only: bool,
+        handler: impl Fn(Arc<D>, CancelCtx, M) -> F + Send + Sync + 'static,
+    ) where
+        M: Command + DeserializeOwned + Send + 'static,
+        R: Serialize + Send + 'static,
+        F: Future<Output = Result<R, PartError>> + Send + 'static,
+    {
+        let run: RunPart<D, M, R> =
+            Arc::new(move |d, ctx, message| Box::pin(handler(d, ctx, message)));
+        let typed = run.clone();
+        let frame: RunFrame<D> = Box::new(move |d, ctx, frame| {
+            let message = parse::<M>(frame);
+            let run = run.clone();
+            Box::pin(async move { Ok(serde_json::to_value(run(d, ctx, message?).await?)?) })
+        });
+        let part = Part {
+            read_only,
+            typed: Box::new(typed),
+            frame,
+        };
+        let before = self.parts.insert(M::CMD, part);
+        assert!(before.is_none(), "{} has two machine parts", M::CMD);
+        self.refuse_left_out_and_served(Route::Machine, M::CMD);
+    }
+
+    /// Runs a machine part here, for a caller in this daemon.
+    pub async fn run_part<M: Command + Send + 'static, R: Send + 'static>(
+        &self,
+        d: &Arc<D>,
+        ctx: CancelCtx,
+        message: M,
+    ) -> Result<R, PartError> {
+        let Some(part) = self.parts.get(M::CMD) else {
+            return Err(self.no_part(M::CMD));
+        };
+        let Some(run) = part.typed.downcast_ref::<RunPart<D, M, R>>() else {
+            return Err(format!("{} answers another type", M::CMD).into());
+        };
+        run(d.clone(), ctx, message).await
+    }
+
+    /// Runs a machine part here, for the machine at the other end of a bridge.
+    pub async fn receive_part(
+        &self,
+        d: &Arc<D>,
+        ctx: CancelCtx,
+        frame: &[u8],
+    ) -> Result<Value, PartError> {
+        let cmd = peek_cmd(frame)?;
+        match self.parts.get(cmd.as_str()) {
+            Some(part) => (part.frame)(d.clone(), ctx, frame).await,
+            None => Err(self.no_part(&cmd)),
+        }
+    }
+
+    /// Whether the command only reads, so that a call whose bridge ended may run again.
+    pub fn part_only_reads(&self, cmd: &str) -> bool {
+        self.parts.get(cmd).is_some_and(|part| part.read_only)
+    }
+
+    fn no_part(&self, cmd: &str) -> PartError {
+        match self.left_out.get(&(Route::Machine, cmd)) {
+            Some(instead) => left_out(cmd, instead).into(),
+            None => format!("no machine part runs {cmd}").into(),
+        }
     }
 
     /// Commands that a package leaves out on a route, refused with what happens in their place.
@@ -567,7 +673,7 @@ impl<D: Host> Commands<D> {
         let served = match route {
             Route::App => self.app.contains_key(cmd),
             Route::Socket => self.socket.contains_key(cmd),
-            Route::BetweenMachines => false,
+            Route::Machine => self.parts.contains_key(cmd),
         };
         assert!(
             !(served && self.left_out.contains_key(&(route, cmd))),
@@ -623,6 +729,9 @@ impl<D: Host> Commands<D> {
             Ok(cmd) => cmd,
             Err(error) => return refuse_frame(&mut conn, &error).await,
         };
+        if d.forward_socket(&cmd, frame, &mut conn).await {
+            return;
+        }
         let Some(command) = self.socket.get(cmd.as_str()) else {
             let refusal = match self.left_out.get(&(Route::Socket, cmd.as_str())) {
                 Some(instead) => left_out(&cmd, instead),

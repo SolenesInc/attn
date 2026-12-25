@@ -4,7 +4,7 @@ use attn_rt::golang::parse_rfc3339;
 use attn_store::{Result, SessionExitWrite, SessionRuntimeBundle, SessionRuntimeState};
 
 use crate::daemon::Daemon;
-use crate::daemon::projections::{SESSION_LIVE_CHANGED, SESSION_STATE_CHANGED};
+use crate::daemon::facts::{SESSION_LIVE_CHANGED, SESSION_STATE_CHANGED};
 
 impl Daemon {
     /// Go's storedMonitorView. What this daemon does not watch is saved again as it is stored.

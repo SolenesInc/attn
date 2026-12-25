@@ -436,7 +436,7 @@ func askCommands(t *testing.T, ask func(string, func(string) string, ...string))
 		})
 		result, err := handler(context.Background(), command.Caller{}, json.RawMessage(raw))
 		return or(fmt.Sprint(result), err)
-	}, "", " ", "null", "{}", `{"bot":"b","description":"","instructions":null,"model":null}`)
+	}, "", " ", "null", "{}", `{"bot":"b","description":"","instructions":null,"model":null}`, `{"bot":"b","colour":"red"}`)
 	ask("command.json_argument", func(raw string) string {
 		handler := command.Typed(func(_ context.Context, _ command.Caller, args command.AutomationRunArgs) (any, error) {
 			return string(args.Input), nil
