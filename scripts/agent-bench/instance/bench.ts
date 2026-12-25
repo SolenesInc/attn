@@ -6,6 +6,7 @@ import { homedir, tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { ASK_TASKS, OUTPOST_ASK_TASKS } from "./asks.ts"
 import { GO_AHEAD_TASKS } from "./go-ahead.ts"
+import { HANDOVER_TASKS } from "./handover.ts"
 import { GRID_PROBES, PROBES } from "./probes.ts"
 import { HARDER_TASKS, SCRIPT_TASKS, UNGROUPED_TASKS, TASKS } from "./tasks.ts"
 import { attnCalls, blockedRuns, type Call, type Check, claudeLatch, claudeNotSent, claudeRequests, claudeThinking, cliRuns, codexRequests, codexRuns, isCommand, metrics, type Metrics, opencodeRequests, opencodeThinking, type Records, type Requests, retryWaitMs, run, shellRuns, takesProfile, type Task, toolOutcomes, unrecorded, type World } from "./world.ts"
@@ -61,7 +62,7 @@ const keep = flag("keep")
 const connectors = arg("connectors") ?? "off"
 if (connectors !== "on" && connectors !== "off") throw new Error(`--connectors takes on or off, not ${connectors}`)
 
-const ALL = [...TASKS, ...HARDER_TASKS, ...UNGROUPED_TASKS, ...SCRIPT_TASKS, ...ASK_TASKS, ...OUTPOST_ASK_TASKS, ...GO_AHEAD_TASKS, ...PROBES]
+const ALL = [...TASKS, ...HARDER_TASKS, ...UNGROUPED_TASKS, ...SCRIPT_TASKS, ...ASK_TASKS, ...OUTPOST_ASK_TASKS, ...GO_AHEAD_TASKS, ...HANDOVER_TASKS, ...PROBES]
 const byId = (ids: string[]) => ids.map((id) => ALL.find((t) => t.id === id)!)
 /** The thirteen tasks of c6-final.md on the plot s-ct56cj, which the four tools are proven on. */
 const C6_FINAL = byId(["progress", "ask", "msg-delegate", "coding", "seed-lifecycle", "plot-order", "open-ask-refusal", "coding-tests", "read-agent", "close-self", "add-crew", "chief-journal", "present-change"])
@@ -69,6 +70,7 @@ const groups: Record<string, Task[]> = {
   probes: PROBES,
   asks: ASK_TASKS,
   "go-ahead": GO_AHEAD_TASKS,
+  handover: HANDOVER_TASKS,
   harder: HARDER_TASKS,
   scripts: SCRIPT_TASKS,
   "c6-final": C6_FINAL,
@@ -342,6 +344,22 @@ const transcript = (session: string): any[] =>
     .map((line) => JSON.parse(line))
 
 const isAnswer = (e: any) => e.role === "assistant" || e.kind === "tool_call" || e.kind === "error"
+/** Types a prompt and waits until the screen shows it and stops changing. A busy machine draws a long prompt late, and a
+ * harness that is still reading it takes an Enter as part of the text. */
+async function typed(session: string, profile: string, prompt: string) {
+  const empty = screen(session)
+  wsctl(["input", "--id", session, "--text", prompt], { profile })
+  const deadline = Date.now() + LAUNCH_DEADLINE_MS
+  let shown = empty
+  while (Date.now() < deadline) {
+    await wait(POLL_MS)
+    const now = screen(session)
+    if (now !== empty && now === shown) return
+    shown = now
+  }
+  throw new Error(`the prompt did not settle on the screen:\n${shown}`)
+}
+
 const atRest = ["idle", "waiting_input", "pending_approval"]
 
 /** Waits until the session is at rest and its transcript holds an answer after the first `before` events, or it closed
@@ -653,6 +671,11 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
       state: {},
       attn: (args, opts = {}) => attnRaw(scoped(args, opts.session), { stdin: opts.stdin, cwd: opts.cwd }),
       instance: (args) => attnRaw(args),
+      prompt: (event, values) => {
+        const r = spawnSync("go", ["run", "./cmd/prompt-editor", "inspect", event, "--json", ...Object.entries(values).flatMap(([k, v]) => ["--set", `${k}=${v}`])], { cwd: product, encoding: "utf8" })
+        if (r.status !== 0) throw new Error(`rendering ${event} failed: ${r.stderr}`)
+        return JSON.parse(r.stdout).result.text
+      },
       attnJson: (args, opts = {}) => json(attnRaw(scoped([...args, "--json"], opts.session), { stdin: opts.stdin })),
       sh: (command, stdin) => {
         const r = remote ? run("ssh", [cell.place.ssh!, `cd '${remote}' && ${command}`], process.env, { stdin }) : run("bash", ["-c", command], process.env, { stdin, cwd: dir })
@@ -688,8 +711,7 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
     const loggedBefore = remote ? 0 : toolLog().length
     if (before > 0) baseline = await steadyUsage(session)
     await declineDialogs(session, profile)
-    wsctl(["input", "--id", session, "--text", prompt], { profile })
-    await wait(500)
+    await typed(session, profile, prompt)
     turn = { at: Date.now(), launchMs: Date.now() - started, turnMs: 0 }
     wsctl(["input", "--id", session, "--enter"], { profile })
     let stopped = ""

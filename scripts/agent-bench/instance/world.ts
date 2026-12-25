@@ -36,6 +36,8 @@ export type World = {
   opened: () => string[]
   /** Waits for the session an accepted delegation starts in `directory`: the delegate tool answers before it exists. */
   delegated: (directory: string, calls: Call[]) => Promise<{ id: string; directory: string }[]>
+  /** The words the measured product gives an agent at a prompt event, such as `delegation/authorization`. */
+  prompt: (event: string, values: Record<string, string>) => string
   /** Whether the app draws a Mermaid source, and the statements it leaves out. Only for a task that sets `mermaid`. */
   mermaid: (source: string) => { drawn: boolean; skipped: string[] }
 }
