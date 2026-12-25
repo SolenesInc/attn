@@ -1752,6 +1752,38 @@ fn a_passage_of_any_block_a_document_or_a_seed_shows_is_marked_in_its_own_block(
 
 const NESTED_PASSAGES: &str = "# Plan\n\nPress `Esc` to close the list.\n\n> [!WARNING]\n> Keep the old table until the copy ends.\n\n<details>\n<summary>Why</summary>\n\nThe copy reads the old table.\n\n</details>\n\nDone in one step.[^1]\n\n[^1]: Measured on the last release.\n";
 
+#[test]
+fn a_passage_marked_past_a_keys_name_in_code_is_saved_to_its_last_word() {
+    let said = "Press Esc to close the list.";
+    for written in ["`Esc`", "**`Esc`**", "<kbd>Esc</kbd>"] {
+        let (mut seed, kept) = start_with(
+            &format!("# Plan\n\nPress {written} to close the list.\n"),
+            Kept {
+                seed: Some(None),
+                ..Kept::default()
+            },
+        );
+        pause(&mut seed);
+        let drawn = seed.runtime().elements();
+        let [x, y, w, h] = drawn
+            .iter()
+            .find(|e| !e.exiting && e.text.as_deref().is_some_and(|t| t.starts_with("Press")))
+            .expect("the paragraph shows")
+            .rect;
+        let line = y + h / 2.0;
+        seed.gesture(|app| {
+            app.drag_from((x + 1.0, line), (x + w - 1.0, line));
+            app.release((x + w - 1.0, line));
+        });
+        seed.settle();
+        click(&mut seed, "toolbar.delete");
+        pause(&mut seed);
+        let saved = marks(&kept);
+        assert_eq!(saved.len(), 1, "{written}");
+        assert_eq!(saved[0]["anchor"]["exact"], said, "{written}");
+    }
+}
+
 /// A mark saved on the words `exact` of a block of [`NESTED_PASSAGES`], which reads `said` and
 /// stands on source lines `lines`.
 fn saved_in(block_id: &str, lines: (i64, i64), said: &str, exact: &str) -> Value {

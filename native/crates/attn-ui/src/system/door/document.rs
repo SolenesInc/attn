@@ -387,6 +387,7 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
         .inline_code_pad(CODE_PAD)
         .inline_code_bg(Color::TRANSPARENT)
         .inline_code_text(inline_code_ink(t))
+        .shortcut_keycaps(false)
         .strong_color(t.text_primary)
         .strong_weight(HEAD_WEIGHT)
         .prose_lines(crate::blocks::DOCUMENT)
