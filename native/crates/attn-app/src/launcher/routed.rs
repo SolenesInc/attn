@@ -11,7 +11,7 @@ use attn_protocol::{
 };
 use rune::{KeyPlatform, TextEdit, Tx};
 
-use super::{Kind, Launcher, Machine, Row, RowId, host_of, outposts, this};
+use super::{Kind, Launcher, Machine, Row, RowId, host_of, outposts, this, this_ref};
 use crate::State;
 use crate::picker::{Which, paths};
 
@@ -29,7 +29,7 @@ pub(crate) enum Reading {
         repositories: Vec<Repository>,
         listing: Vec<String>,
     },
-    Failed,
+    Failed(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,6 +65,13 @@ impl PlaceRow {
             | PlaceRow::Away { spot, .. } => Some(spot),
         }
     }
+
+    fn clone_path(&self) -> Option<&str> {
+        match self {
+            PlaceRow::Clone { path, .. } => Some(path),
+            _ => None,
+        }
+    }
 }
 
 pub(crate) struct Places {
@@ -77,7 +84,14 @@ pub(crate) struct Places {
 
 impl Launcher {
     pub(crate) fn routed(&self) -> bool {
-        !matches!(self.repositories, Reading::Off | Reading::Failed)
+        !matches!(self.repositories, Reading::Off)
+    }
+
+    pub(crate) fn unread_repositories(&self) -> Option<&str> {
+        match &self.repositories {
+            Reading::Failed(why) => Some(why),
+            _ => None,
+        }
     }
 
     pub(crate) fn asking_repositories(&self) -> bool {
@@ -206,6 +220,23 @@ impl Launcher {
     pub(crate) fn place_highlighted_at(&self, state: &State) -> Option<usize> {
         let highlight = self.places.as_ref()?.highlight.as_ref()?;
         self.place_rows(state).iter().position(|r| r == highlight)
+    }
+
+    fn place_after_a_read(&self, state: &State) -> Option<PlaceRow> {
+        let was = self.places.as_ref()?.highlight.as_ref()?;
+        let machine = &was.spot()?.id;
+        let rows = self.place_rows(state);
+        let there = || {
+            rows.iter()
+                .filter(|r| r.spot().is_some_and(|s| s.id == *machine))
+        };
+        there()
+            .find(|r| *r == was)
+            .or_else(|| {
+                there().find(|r| r.clone_path().is_some() && r.clone_path() == was.clone_path())
+            })
+            .or_else(|| there().next())
+            .cloned()
     }
 
     pub(crate) fn place_highlighted(&self, state: &State) -> Option<PlaceRow> {
@@ -380,7 +411,7 @@ pub(crate) fn rows(
     text: &str,
     machine: Option<&Machine>,
 ) -> Vec<Row> {
-    if matches!(launcher.repositories, Reading::Asking) {
+    if matches!(launcher.repositories, Reading::Asking | Reading::Failed(_)) {
         return Vec::new();
     }
     let known = launcher.repositories();
@@ -552,23 +583,32 @@ fn ask(state: &mut State, which: Which, opening: u64, wait: bool, tx: &mut Tx) {
             else {
                 return;
             };
-            let listing = match result.filter(|r| r.success) {
-                Some(result) => {
-                    let listing = result.listing.unwrap_or_default();
+            let read = match result {
+                Some(result) if result.success => {
+                    Ok((result.repositories, result.listing.unwrap_or_default()))
+                }
+                other => Err(other
+                    .and_then(|r| r.error)
+                    .filter(|e| !e.is_empty())
+                    .unwrap_or_else(|| "the home did not answer".into())),
+            };
+            let listing = match (read, &mut launcher.repositories) {
+                (Ok((read, listing)), _) => {
                     launcher.repositories = Reading::Read {
-                        repositories: result.repositories,
+                        repositories: with_known_clones(read, launcher.repositories(), &listing),
                         listing: listing.clone(),
                     };
                     listing
                 }
-                None if wait => {
-                    if let Reading::Read { listing, .. } = &mut launcher.repositories {
-                        listing.clear();
+                (Err(why), Reading::Read { listing, .. }) => {
+                    listing.clear();
+                    if !wait {
+                        launcher.problem = Some(unread(&why).into());
                     }
                     Vec::new()
                 }
-                None => {
-                    launcher.repositories = Reading::Failed;
+                (Err(why), unread) => {
+                    *unread = Reading::Failed(why);
                     Vec::new()
                 }
             };
@@ -576,6 +616,13 @@ fn ask(state: &mut State, which: Which, opening: u64, wait: bool, tx: &mut Tx) {
                 .highlight
                 .take()
                 .map(|h| launcher.successor(h, &outposts));
+            let place = this_ref(state, which, opening).and_then(|l| l.place_after_a_read(state));
+            if let Some(place) = place
+                && let Some(places) =
+                    this(state, which, opening).and_then(|launcher| launcher.places.as_mut())
+            {
+                places.highlight = Some(place);
+            }
             if !wait && !listing.is_empty() {
                 ask(state, which, opening, true, tx);
             }
@@ -583,6 +630,61 @@ fn ask(state: &mut State, which: Which, opening: u64, wait: bool, tx: &mut Tx) {
         },
         tx,
     );
+}
+
+pub(crate) fn unread(why: &str) -> String {
+    format!("attn could not read your repositories: {why}")
+}
+
+pub(crate) fn try_again(state: &mut State, which: Which, tx: &mut Tx) {
+    if let Some(launcher) = state.window.launching.launcher_mut(which) {
+        launcher.problem = None;
+        super::opened(state, which, tx);
+    }
+}
+
+fn with_known_clones(
+    mut read: Vec<Repository>,
+    before: &[Repository],
+    listing: &[String],
+) -> Vec<Repository> {
+    for known in before {
+        let known_on = |place: &RepositoryPlace| {
+            known.places.iter().find(|p| {
+                p.machine == place.machine && p.unanswered.is_none() && listing.contains(&p.name)
+            })
+        };
+        if let Some(repository) = read.iter_mut().find(|r| r.identity == known.identity) {
+            for place in &mut repository.places {
+                if let Some(known) = known_on(place) {
+                    place.checkouts = known.checkouts.clone();
+                    place.opens = place.default_clone.clone().or_else(|| known.opens.clone());
+                    place.unanswered = None;
+                }
+            }
+            continue;
+        }
+        let places: Vec<RepositoryPlace> = known
+            .places
+            .iter()
+            .map(|place| RepositoryPlace {
+                default_clone: None,
+                ..known_on(place).cloned().unwrap_or_else(|| RepositoryPlace {
+                    checkouts: Vec::new(),
+                    opens: None,
+                    ..place.clone()
+                })
+            })
+            .collect();
+        if places.iter().any(|p| !p.checkouts.is_empty()) {
+            read.push(Repository {
+                pinned_to: None,
+                places,
+                ..known.clone()
+            });
+        }
+    }
+    read
 }
 
 impl Launcher {
