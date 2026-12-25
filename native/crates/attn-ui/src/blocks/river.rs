@@ -107,6 +107,9 @@ impl Channel {
         let after = self.ago.partition_point(|&at| at > ago);
         match (after.checked_sub(1), self.ago.get(after)) {
             (Some(before), Some(&next)) => {
+                if next == ago {
+                    return read(after);
+                }
                 let passed = self.ago[before] - next;
                 if passed > self.gap {
                     return 0.0;
@@ -114,8 +117,8 @@ impl Channel {
                 let part = (self.ago[before] - ago) / passed.max(f32::EPSILON);
                 read(before) + (read(after) - read(before)) * eased(part)
             }
-            (Some(before), None) => read(before),
-            (None, _) => read(after),
+            (None, Some(&first)) if first == ago => read(after),
+            _ => 0.0,
         }
     }
 

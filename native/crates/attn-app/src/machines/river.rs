@@ -148,7 +148,7 @@ pub(super) fn channel(machines: &Machines, card: &Card, t: &Tokens) -> Channel {
     let sort = machines.table.sort;
     let (from, to) = (machines.starts(), machines.ends());
     let lost = card.health == Health::Unreachable;
-    let live = (machines.river.until.is_none() && !lost).then_some(card);
+    let live = (!lost).then_some(card);
     let empty = recording::Recording::default();
     let recording = machines.recordings.get(&card.id).unwrap_or(&empty);
     let water = recording.water(sort, [from, to], live);
@@ -226,6 +226,9 @@ pub(super) fn channel(machines: &Machines, card: &Card, t: &Tokens) -> Channel {
 
     let ago: Vec<f32> = water.at.iter().map(|&at| (to - at) as f32).collect();
     let recorded_all = recording.oldest().is_some_and(|oldest| oldest <= from);
+    let last_read = recording
+        .newest()
+        .map(|newest| ((machines.river.now - newest) as f32).max(0.0));
     let mut channel = Channel {
         key: format!("machines.river.{}", card.id),
         label: format!("What each agent used on {}", card.name),
@@ -238,9 +241,9 @@ pub(super) fn channel(machines: &Machines, card: &Card, t: &Tokens) -> Channel {
             _ => t.border,
         },
         cursor: pointed.map(|pointed| pointed.ago),
-        dry: lost.then(|| dry(card, recording.oldest().and(ago.last().copied()))),
+        dry: lost.then(|| dry(card, last_read)),
         before: (!recorded_all && !lost).then(|| {
-            if ago.is_empty() {
+            if recording.oldest().is_none() && ago.is_empty() {
                 format!("Asking {}…", card.name)
             } else {
                 "not recorded".to_owned()

@@ -91,15 +91,23 @@ impl Machines {
         draws
     }
 
-    fn follow_works(&mut self, facts: &Facts) {
+    fn follow_works(&mut self, facts: &Facts) -> bool {
         if (self.recordings.values()).any(recording::Recording::awaited) {
-            return;
+            return false;
         }
         let mut recorded: HashMap<&str, f32> = HashMap::new();
         for (id, cores) in (self.recordings.values()).flat_map(recording::Recording::agents) {
             *recorded.entry(id).or_default() += cores;
         }
         self.works.follow(facts, &recorded);
+        if let Some(Scope::Work(root)) = &self.scope
+            && !self.works.inked().any(|(_, work)| work.root == *root)
+        {
+            self.scope = None;
+            self.revision += 1;
+            return true;
+        }
+        false
     }
 }
 
@@ -452,13 +460,13 @@ pub(crate) fn reading(reply: &Reply) -> bool {
 pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<bool> {
     if processes::heard(reply) {
         let drew = processes::receive(state, reply, tx);
-        state.window.machines.follow_works(&state.facts);
-        return drew;
+        let cleared = drew.is_some() && state.window.machines.follow_works(&state.facts);
+        return drew.map(|drew| drew || cleared);
     }
     if recording::heard(reply) {
         let drew = recording::receive(state, reply, tx);
-        state.window.machines.follow_works(&state.facts);
-        return drew;
+        let cleared = drew.is_some() && state.window.machines.follow_works(&state.facts);
+        return drew.map(|drew| drew || cleared);
     }
     let asking = state.window.machines.asking.as_deref();
     let ours = match reply.event.as_str() {
@@ -498,11 +506,18 @@ pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<b
             if changed {
                 machines.cards = cards;
             }
+            let unscoped = matches!(
+                &machines.scope,
+                Some(Scope::Machine(id)) if !machines.cards.iter().any(|card| card.id == *id)
+            );
+            if unscoped {
+                machines.scope = None;
+            }
             let cleared = machines.refused.take().is_some();
-            if changed || cleared {
+            if changed || unscoped || cleared {
                 machines.revision += 1;
             }
-            return Some(shown || cleared);
+            return Some(shown || unscoped || cleared);
         }
         Some(result) => result
             .error

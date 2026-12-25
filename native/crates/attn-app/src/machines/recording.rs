@@ -147,6 +147,10 @@ impl Recording {
         (!self.at.is_empty()).then(|| self.when(0))
     }
 
+    pub(super) fn newest(&self) -> Option<f64> {
+        (!self.at.is_empty()).then(|| self.when(self.at.len() - 1))
+    }
+
     /// What the machine used at the last reading before `at`, in cores and gigabytes.
     pub(super) fn read_at(&self, at: f64) -> Option<[f32; 2]> {
         let after = (self.at).partition_point(|&read| read + self.offset.unwrap_or_default() <= at);
@@ -174,11 +178,14 @@ impl Recording {
             .take_while(|&i| self.when(i) < from)
             .count()
             .saturating_sub(1);
-        let last = (self.at.len()).min(
-            1 + self
-                .at
-                .partition_point(|&at| at + self.offset.unwrap_or_default() < to),
-        );
+        let at_to = self
+            .at
+            .partition_point(|&at| at + self.offset.unwrap_or_default() <= to);
+        let last = if at_to == 0 {
+            0
+        } else {
+            self.at.len().min(at_to + 1)
+        };
         let range = first.min(last)..last;
         let pick = |of: &'_ Used| match sort {
             Sort::Cpu => (of.cores[range.clone()].to_vec(), of.now[0]),
@@ -190,24 +197,30 @@ impl Recording {
             Sort::Memory => self.memory[range.clone()].to_vec(),
         };
         let mut agents: Vec<(&Used, Vec<f32>)> = Vec::with_capacity(self.agents.len());
-        let head = now.and_then(|card| {
+        let at_tail = at_to == self.at.len();
+        let head = now.filter(|_| at_tail).and_then(|card| {
             let vitals = card.vitals.as_ref()?;
-            let listed_at = self
-                .listed_at
-                .filter(|&listed| at.last().is_none_or(|&l| listed > l));
+            let listed_at = self.listed_at.filter(|&listed| match at.last() {
+                Some(&last) => listed > last && listed - last < GAP && to - last < GAP,
+                None => listed <= to && to - listed < GAP,
+            })?;
             let measure = match sort {
                 Sort::Cpu => vitals.busy_cores as f32,
                 Sort::Memory => (vitals.memory - vitals.memory_available) as f32 / 1e9,
             };
-            listed_at.map(|listed| (listed, measure))
+            Some((listed_at, measure))
         });
-        let runs_on = now.is_some() && at.last().is_some_and(|&last| to - last < GAP);
+        let tail = head
+            .map(|(listed, _)| listed)
+            .or_else(|| at.last().copied());
+        let runs_on =
+            now.is_some() && at_tail && tail.is_some_and(|last| last <= to && to - last < GAP);
         for used in &self.agents {
             let (mut points, listed) = pick(used);
             if head.is_some() {
                 points.push(listed);
             }
-            if head.is_some() || runs_on {
+            if runs_on {
                 points.push(points.last().copied().unwrap_or_default());
             }
             agents.push((used, points));
@@ -216,7 +229,7 @@ impl Recording {
             at.push(listed);
             whole.push(measure);
         }
-        if head.is_some() || runs_on {
+        if runs_on {
             at.push(to);
             whole.push(whole.last().copied().unwrap_or_default());
         }

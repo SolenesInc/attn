@@ -1174,7 +1174,7 @@ fn a_press_on_a_name_unfolds_the_agents_group_with_all_its_processes_and_a_secon
 
 #[test]
 fn agents_that_delegate_share_an_ink_whose_press_narrows_the_list_to_them() {
-    let (mut world, _) = start(typical(), with_tile(), true);
+    let (mut world, served) = start(typical(), with_tile(), true);
     world.advance(Duration::from_secs(2));
     assert!(
         !shows(&world, "machines.work.s-c"),
@@ -1187,6 +1187,201 @@ fn agents_that_delegate_share_an_ink_whose_press_narrows_the_list_to_them() {
     assert!(words(&world, "machines.processes.columns").contains("of Agent a"));
     world.gesture(|app| app.click(Target::key("machines.all")));
     assert!(shows(&world, &rest));
+
+    world.gesture(|app| app.click(Target::key("machines.work.s-a")));
+    assert!(!shows(&world, &rest));
+    world.daemon.on("machine_processes", |_| {
+        json!({
+            "event": "machine_processes_result",
+            "success": true,
+            "processes": {
+                "groups": [{
+                    "cpu_cores": 0.2,
+                    "memory": 500_000_000_i64,
+                    "count": 1,
+                    "processes": [{
+                        "pid": 1204,
+                        "started_at": "2026-12-05T08:00:00Z",
+                        "name": "WindowServer",
+                        "command": "WindowServer",
+                        "user": "_windowserver"
+                    }]
+                }],
+                "total": 1,
+                "cpu_window_ms": 2000
+            }
+        })
+    });
+    world.daemon.on("machine_load", |_| {
+        json!({
+            "event": "machine_load_result",
+            "success": true,
+            "load": {
+                "now_ms": RECORDED_AT + 4_000_000,
+                "at_ms": [],
+                "cpu_cores": [],
+                "memory_mb": [],
+                "owners": [],
+            },
+        })
+    });
+    world.advance(Duration::from_secs(10));
+    assert!(
+        shows(&world, &rest) && !shows(&world, "machines.all"),
+        "a work that lost its ink left the tile scoped without Show all"
+    );
+
+    let home_rest = group_row("home-id", "outside");
+    choose(&mut world, "oma");
+    assert!(!shows(&world, &home_rest));
+    served.lock().unwrap().retain(|card| card.id != "oma");
+    world.advance(Duration::from_secs(2));
+    assert!(
+        shows(&world, &home_rest) && !shows(&world, "machines.all"),
+        "a removed machine left the tile scoped without Show all"
+    );
+}
+
+#[test]
+fn stepping_down_from_an_unfolded_group_reaches_processes_past_the_first_three() {
+    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
+    world.daemon.on("machine_processes", |ask| {
+        let count = if ask["expand"] == "s-b" { 5 } else { 3 };
+        let procs: Vec<Value> = (0..count)
+            .map(|i| {
+                json!({
+                    "pid": 41181 + i,
+                    "started_at": BUILD_STARTED,
+                    "name": format!("worker-{i}"),
+                    "command": format!("worker-{i} --job {i}"),
+                    "user": "me",
+                    "cpu_cores": 0.5,
+                    "memory": 500_000_000_i64,
+                })
+            })
+            .collect();
+        json!({
+            "event": "machine_processes_result",
+            "success": true,
+            "processes": {
+                "groups": [{
+                    "owner": { "kind": "session", "id": "s-b", "name": "Agent b" },
+                    "cpu_cores": 2.5,
+                    "memory": 2_500_000_000_i64,
+                    "count": 5,
+                    "processes": procs,
+                }],
+                "total": 5,
+                "cpu_window_ms": 2000,
+            },
+        })
+    });
+    world.advance(Duration::from_secs(2));
+    assert!(!shows(&world, &process_row("oma", 41185)));
+
+    filter(&mut world);
+    press(&mut world, rune::Key::Down);
+    assert!(
+        shows(&world, &process_row("oma", 41185)),
+        "picking the group unfolded its processes"
+    );
+    for _ in 0..5 {
+        press(&mut world, rune::Key::Down);
+    }
+    let fifth = process_row("oma", 41185);
+    assert!(
+        shows(&world, &format!("{fifth}.details")),
+        "Down arrow collapsed the group before reaching the fifth process"
+    );
+    chord(&mut world, &Action::MachinesKill);
+    let signal = world
+        .daemon
+        .sent_of("machine_signal")
+        .pop()
+        .expect("the kill chord signalled no process");
+    assert_eq!(signal["pid"], 41185);
+}
+
+#[test]
+fn a_river_outside_its_recorded_time_shows_no_future_reading_and_no_negative_age() {
+    let (mut world, served) = start(vec![oma_strained(), sandbox_ok()], with_tile(), true);
+    world.daemon.on("machine_load", |ask| {
+        if ask["host"] == "sandbox" {
+            recorded(ask, 4, 1.0)
+        } else {
+            recorded(ask, HOUR, 1.0)
+        }
+    });
+    world.advance(Duration::from_secs(2));
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "short".into(),
+            name: "Short".into(),
+            current_desktop_id: DESKTOP.into(),
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            profile_id: "short".into(),
+            ..desktop(with_tile())
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    world.advance(Duration::from_secs(2));
+
+    let water = Target::key("machines.river.sandbox.water");
+    let [x, y, _w, h] = world.screen().bounds(water).expect("sandbox river draws");
+    world.gesture(|app| app.move_to((x + 4.0, y + h / 2.0)));
+    let heading = words(&world, "machines.card.sandbox");
+    assert!(
+        heading.contains("0.0"),
+        "hovering over unrecorded time reported a boundary reading: {heading:?}"
+    );
+    let river = words(&world, "machines.river.sandbox");
+    assert!(
+        !river.contains("1.0") && !river.contains("3.1"),
+        "hovering over unrecorded time showed boundary stream values: {river:?}"
+    );
+
+    point_at(&mut world, "machines.filter");
+    world.advance(Duration::from_secs(6));
+    drag_river(&mut world, 6.0);
+    assert!(shows(&world, "machines.now"));
+    let tail_heading = words(&world, "machines.card.oma");
+    assert!(
+        !tail_heading.contains("0.0 of 24"),
+        "scrubbing into the tail since the last load sample dropped oma to 0.0: {tail_heading:?}"
+    );
+    world.gesture(|app| app.click(Target::key("machines.now")));
+
+    filter(&mut world);
+    for _ in 0..6 {
+        press(&mut world, rune::Key::Left);
+    }
+    let past_river = words(&world, "machines.river.sandbox");
+    assert!(
+        past_river.contains("not recorded")
+            && !past_river.contains("Asking")
+            && !past_river.contains("Agent b"),
+        "scrubbing before sandbox's first reading showed future data: {past_river:?}"
+    );
+    let past_heading = words(&world, "machines.card.sandbox");
+    assert!(
+        past_heading.contains("0.0"),
+        "scrubbing before sandbox's first reading reported future CPU: {past_heading:?}"
+    );
+
+    served.lock().unwrap()[0] = MachineReading {
+        id: "oma".into(),
+        name: "oma".into(),
+        ..sandbox_unreachable()
+    };
+    world.advance(Duration::from_secs(2));
+    let dry_oma = words(&world, OMA);
+    assert!(
+        dry_oma.contains("Last reading") && !dry_oma.contains('-'),
+        "scrubbing past an unreachable machine's last reading showed a negative age: {dry_oma:?}"
+    );
 }
 
 #[test]

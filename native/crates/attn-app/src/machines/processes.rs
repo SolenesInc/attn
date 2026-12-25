@@ -136,21 +136,14 @@ pub(super) struct Shown<'a> {
 
 pub(super) fn shown(machines: &Machines) -> Vec<Shown<'_>> {
     let table = &machines.table;
+    let picked = table.picked_owner();
     (table.order.iter())
         .filter_map(|(host, key)| Some((host.as_str(), table.group(host, key)?)))
         .filter(|(host, group)| machines.in_scope(host, &group.owner))
         .map(|(host, group)| {
             let known = group.processes.len();
-            let most = match &table.picked {
-                Some(Pick::Group { host: on, owner })
-                    if on == host && *owner == group.owner.key() =>
-                {
-                    known
-                }
-                Some(Pick::Process { host: on, named }) if on == host => {
-                    let at = group.processes.iter().position(|p| p.named == *named);
-                    at.map_or(EACH, |at| EACH.max(at + 1)).min(known)
-                }
+            let most = match picked {
+                Some((on, owner)) if on == host && *owner == group.owner => known,
                 _ => EACH.min(known),
             };
             Shown {
