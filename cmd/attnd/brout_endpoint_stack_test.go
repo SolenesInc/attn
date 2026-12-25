@@ -168,6 +168,21 @@ func lastTypeSafeKey(typesafe *testworld.SystemOne) string {
 	return calls[len(calls)-1].Authorization
 }
 
+func TestAHomeWithoutCertificatesStartsAndAsksAProviderThatNeedsNone(t *testing.T) {
+	t.Parallel()
+	typesafe := testworld.StartSystemOne(t)
+	home := testworld.NewStack(t, testworld.WithoutAgentKit())
+	nowhere := home.Path("no-certificates")
+	home.Vars = append(home.Vars, "SSL_CERT_FILE="+nowhere, "SSL_CERT_DIR="+nowhere)
+	home.Start()
+	app := home.App()
+	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, "key-of-the-home")))
+	typesafe.Choose(map[string]string{"next": "refund"})
+	if status := askBrout(t, awaitBroutServing(t, app)); status != http.StatusOK {
+		t.Fatalf("a decision by a provider without TLS = %d, want 200", status)
+	}
+}
+
 func TestAnOutpostForwardsBroutsAPIToItsHome(t *testing.T) {
 	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
