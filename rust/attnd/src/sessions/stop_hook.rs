@@ -133,7 +133,7 @@ impl Daemon {
         let bound = self.store.session_conversation(&session.id).await;
         let bound = bound.transcript_path.trim().to_string();
         let there = (!bound.is_empty()).then(|| bound.clone());
-        let found = files::run(move |fs| there.filter(|path| fs.metadata(path).is_ok())).await;
+        let found = files::outside(move |fs| there.filter(|path| fs.metadata(path).is_ok())).await;
         if let Some(found) = found {
             return found;
         }
