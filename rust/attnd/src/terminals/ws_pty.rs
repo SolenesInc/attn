@@ -10,7 +10,8 @@ use attn_protocol::{
     TerminalPointerActivityMessage, TerminalThemeMessage,
 };
 use attn_rt::receive::{
-    From, Holds, PartError, Recovery, Refusal, Rules, Way, everyone, in_order, within_profile,
+    From, Holds, PartError, Recovery, Refusal, Rules, Way, everyone, in_order, in_order_beside,
+    within_profile,
 };
 use attn_rt::{CancelCtx, pausepoint};
 use attn_terminals::pty::{AttachBlock, KittyPlacement, TerminalTheme};
@@ -63,12 +64,15 @@ pub fn register(f: &mut Features) {
     );
     f.commands.app(
         Daemon::get_screen_snapshot,
-        |_: &Daemon, m: &GetScreenSnapshotMessage| Way::InOrder(m.id.clone()),
+        Holds,
         within_profile(|d: &Daemon, profile, m: &GetScreenSnapshotMessage| {
             Box::pin(d.require_terminal_in_profile(profile, &m.id))
         }),
         Recovery::Served,
-        Rules::default(),
+        Rules {
+            refuses: Some(Daemon::refuse_screen_snapshot),
+            ..Rules::default()
+        },
     );
     f.commands.app(
         Daemon::pty_input,
@@ -226,15 +230,19 @@ impl Daemon {
     }
 
     async fn get_screen_snapshot(self: Arc<Self>, from: From<Self>, m: GetScreenSnapshotMessage) {
-        let terminal = m.id.clone();
-        let seen = self.call(&CancelCtx::background(), m).await;
-        let result = seen.unwrap_or_else(|err: PartError| GetScreenSnapshotResultMessage {
-            event: "get_screen_snapshot_result".into(),
-            id: terminal,
-            error: Some(err.to_string()),
-            ..GetScreenSnapshotResultMessage::default()
-        });
-        self.send_to_client(&from.client, &result);
+        let (d, client, terminal) = (self.clone(), from.client.clone(), m.id.clone());
+        let show = async move {
+            let asked = m.id.clone();
+            let seen = d.call(&CancelCtx::background(), m).await;
+            let result = seen.unwrap_or_else(|err: PartError| GetScreenSnapshotResultMessage {
+                event: "get_screen_snapshot_result".into(),
+                id: asked,
+                error: Some(err.to_string()),
+                ..GetScreenSnapshotResultMessage::default()
+            });
+            d.send_to_client(&client, &result);
+        };
+        self.in_terminal_order(&from.client, &terminal, show).await;
     }
 
     pub async fn terminal_focus(self: Arc<Self>, from: From<Self>, m: TerminalFocusMessage) {
@@ -261,7 +269,13 @@ impl Daemon {
         from: From<Self>,
         m: TerminalPointerActivityMessage,
     ) {
-        self.claim_pty_size(from.client.id, &m.id).await;
+        let (d, terminal) = (self.clone(), m.id.clone());
+        self.claim_pty_size(from.client.id, &terminal).await;
+        let note = async move {
+            let noted: Result<Nothing, _> = d.call(d.life.ctx(), m).await;
+            drop(noted);
+        };
+        self.in_terminal_order(&from.client, &terminal, note).await;
     }
 
     pub async fn kill_session(self: Arc<Self>, from: From<Self>, m: KillSessionMessage) {
@@ -640,6 +654,26 @@ impl Daemon {
         self.request_pty_size(client.id, &m.id, size).await;
     }
 
+    async fn on_outpost(&self, terminal: &str) -> bool {
+        let session = self.terminals.owner(terminal).unwrap_or_default();
+        !self.session_host(&session).await.is_empty()
+    }
+
+    /// Runs the work behind the client's earlier work on the terminal. The client's other commands wait for it only when the
+    /// terminal is on this machine, so a slow outpost holds up its own terminals and nothing else.
+    pub async fn in_terminal_order(
+        self: &Arc<Self>,
+        client: &Arc<WsClient>,
+        terminal: &str,
+        work: impl Future<Output = ()> + Send + 'static,
+    ) {
+        if self.on_outpost(terminal).await {
+            in_order_beside(&self.life, client, terminal, work).await;
+        } else {
+            in_order(client, terminal, work).await;
+        }
+    }
+
     async fn apply_pty_size(self: &Arc<Self>, owner: ClientId, terminal: &str) {
         let (d, id) = (self.clone(), terminal.to_string());
         let apply = async move {
@@ -649,9 +683,14 @@ impl Daemon {
                 .await
         };
         if let Some(client) = self.hub.client(owner) {
-            in_order(&client, terminal, apply).await;
+            self.in_terminal_order(&client, terminal, apply).await;
         } else if let Some(phone) = self.phones.conns.with_id(owner) {
-            phone.in_terminal_order(terminal, apply).await;
+            if self.on_outpost(terminal).await {
+                let life = &self.life;
+                phone.beside_in_terminal_order(life, terminal, apply).await;
+            } else {
+                phone.in_terminal_order(terminal, apply).await;
+            }
         } else {
             apply.await;
         }
@@ -675,8 +714,7 @@ impl Daemon {
         let unanswered = err
             .downcast_ref::<bridge::Error>()
             .is_some_and(|err| matches!(err.kind(), bridge::Kind::Unanswered));
-        let session = self.terminals.owner(terminal).unwrap_or_default();
-        if unanswered || self.session_host(&session).await.is_empty() {
+        if unanswered || !self.on_outpost(terminal).await {
             return;
         }
         if let Some(client) = self.hub.client(owner) {
@@ -753,14 +791,8 @@ impl Daemon {
         {
             self.logf(&format!("set_terminal_theme: invalid color field(s) blanked, got fg={:?} bg={:?} cursor={:?} palette_len={}", m.foreground, m.background, m.cursor, m.ansi_palette.len()));
         }
-        let message = TerminalThemeMessage {
-            foreground: theme.foreground,
-            background: theme.background,
-            cursor: theme.cursor,
-            ansi_palette: theme.ansi_palette.to_vec(),
-            ..TerminalThemeMessage::new()
-        };
-        let themed: Result<Nothing, _> = self.call(&CancelCtx::background(), message.clone()).await;
+        let message = theme_message(theme);
+        let themed: Result<Nothing, _> = self.call(&CancelCtx::background(), message).await;
         if let Err(err) = themed {
             self.logf(&format!("set_terminal_theme: {err}"));
         }
@@ -768,9 +800,12 @@ impl Daemon {
             if outpost.reach != "reachable" {
                 continue;
             }
-            let (d, mut message) = (self.clone(), message.clone());
-            message.host = outpost.id;
+            let d = self.clone();
             self.life.go("outpostTheme", async move {
+                let message = TerminalThemeMessage {
+                    host: outpost.id,
+                    ..theme_message(d.terminals.theme.lock().clone())
+                };
                 let themed: Result<Nothing, _> = d.call(d.life.ctx(), message).await;
                 if let Err(err) = themed {
                     d.logf(&format!("outpost theme: {err}"));
@@ -780,7 +815,26 @@ impl Daemon {
     }
 }
 
+fn theme_message(theme: TerminalTheme) -> TerminalThemeMessage {
+    TerminalThemeMessage {
+        foreground: theme.foreground,
+        background: theme.background,
+        cursor: theme.cursor,
+        ansi_palette: theme.ansi_palette.to_vec(),
+        ..TerminalThemeMessage::new()
+    }
+}
+
 impl Daemon {
+    fn refuse_screen_snapshot(
+        &self,
+        client: &Arc<WsClient>,
+        m: &GetScreenSnapshotMessage,
+        refusal: &Refusal,
+    ) {
+        self.send_to_client(client, &json!({"event": "get_screen_snapshot_result", "id": m.id, "success": false, "error": refusal.reason()}));
+    }
+
     fn refuse_attach(&self, client: &Arc<WsClient>, m: &AttachSessionMessage, refusal: &Refusal) {
         match refusal {
             Refusal::Recovering => {
