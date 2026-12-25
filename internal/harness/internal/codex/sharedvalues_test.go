@@ -52,19 +52,20 @@ const alwaysMixed = "ran"
 var trustedHash = regexp.MustCompile("sha256:[0-9a-f]{64}")
 
 type sharedWorld struct {
-	t       *testing.T
-	root    string
-	mu      sync.Mutex
-	lanes   map[string][]any
-	wrote   chan struct{}
-	host    *sharedHost
-	adapter codexHarness
-	servers map[string]*http.Server
-	conns   map[*websocket.Conn]string
-	tuis    map[string]*sharedTUI
-	answers map[string]any
-	held    map[string]chan struct{}
-	waiting map[string]chan any
+	t         *testing.T
+	root      string
+	answering sync.Mutex
+	mu        sync.Mutex
+	lanes     map[string][]any
+	wrote     chan struct{}
+	host      *sharedHost
+	adapter   codexHarness
+	servers   map[string]*http.Server
+	conns     map[*websocket.Conn]string
+	tuis      map[string]*sharedTUI
+	answers   map[string]any
+	held      map[string]chan struct{}
+	waiting   map[string]chan any
 }
 
 type sharedTUI struct {
@@ -704,7 +705,10 @@ func (t sharedTerminals) Info(_ context.Context, id harness.TerminalID) (harness
 	return harness.TerminalInfo{Running: true, Cols: 100, Rows: 40, Executable: executable}, true, nil
 }
 
+// RequireStartable answers once the step under way has its answer, so a restart that the step begins cannot end before it.
 func (t sharedTerminals) RequireStartable(context.Context) error {
+	t.h.w.answering.Lock()
+	defer t.h.w.answering.Unlock()
 	if refusal := t.h.world().Startable; refusal != "" {
 		return errors.New(refusal)
 	}
@@ -1130,7 +1134,9 @@ func (w *sharedWorld) run(steps []object, recorded []sharedStep) []sharedStep {
 			w.waiting[name] = answered
 			go func() { answered <- w.do(real) }()
 		} else {
+			w.answering.Lock()
 			out = w.do(real)
+			w.answering.Unlock()
 		}
 		played := sharedStep{Do: step, Out: out}
 		if len(recorded) > i {

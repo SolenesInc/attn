@@ -66,6 +66,7 @@ struct World {
     next: Mutex<u64>,
     answers: Mutex<Map<String, Value>>,
     held: Mutex<HashMap<String, watch::Sender<()>>>,
+    answering: tokio::sync::Mutex<()>,
 }
 
 #[derive(Clone)]
@@ -1091,8 +1092,10 @@ impl HostTerminals for SharedHost {
         })
     }
 
+    /// Answers once the step under way has its answer, so a restart that the step begins cannot end before it.
     fn require_startable<'a>(&'a self, ctx: &'a CancelCtx) -> BoxFuture<'a, Result<(), Error>> {
         Box::pin(async {
+            let _answered = self.world.answering.lock().await;
             match self.set().startable {
                 refusal if refusal.is_empty() => Ok(()),
                 refusal => Err(refusal.into()),
@@ -1200,6 +1203,7 @@ impl Player {
             next: Mutex::default(),
             answers: Mutex::default(),
             held: Mutex::default(),
+            answering: tokio::sync::Mutex::default(),
         });
         let host = Arc::new(SharedHost {
             world: world.clone(),
@@ -1542,6 +1546,7 @@ async fn replay(scenario: &str) {
                 waiting.insert(name.into(), answer);
                 return Value::Null;
             }
+            let _answering = player.world.answering.lock().await;
             player.play(&does).await
         };
         let out = tokio::time::timeout(HANG_GUARD, playing).await;
