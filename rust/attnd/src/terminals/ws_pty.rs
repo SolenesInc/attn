@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use attn_links::bridge;
 use attn_protocol::{
@@ -9,9 +9,10 @@ use attn_protocol::{
     SetTerminalThemeMessage, TerminalFocusMessage, TerminalKillMessage,
     TerminalPointerActivityMessage, TerminalThemeMessage, TerminalWriteMessage,
 };
+use attn_rt::keyed::Answered;
 use attn_rt::receive::{
-    Client, From, Holds, PartError, Recovery, Refusal, Rules, Way, everyone, in_order,
-    in_order_beside, within_profile,
+    Client, From, Holds, PartError, Recovery, Refusal, Rules, everyone, in_order, in_order_beside,
+    send_in_order, within_profile,
 };
 use attn_rt::{CancelCtx, pausepoint};
 use attn_terminals::pty::{AttachBlock, KittyPlacement, TerminalTheme};
@@ -34,6 +35,9 @@ const BINARY_FRAME_TYPE_PTY_OUTPUT: u8 = 1;
 pub const MAX_PTY_DIM_VALUE: i64 = 65535;
 const MAX_PTY_PIXEL_VALUE: i64 = 65535;
 const ENDED_STREAM_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Held by a send to an outpost until its answer has come.
+pub type Unanswered = Option<Answered<String>>;
 
 fn unanswered(err: &PartError) -> bool {
     let bridged = err.downcast_ref::<bridge::Error>();
@@ -273,11 +277,11 @@ impl Daemon {
     ) {
         let (d, terminal) = (self.clone(), m.id.clone());
         self.claim_pty_size(from.client.id, &terminal).await;
-        let note = async move {
-            let noted: Result<Nothing, _> = d.call(d.life.ctx(), m).await;
-            drop(noted);
+        let note = |unanswered: Unanswered| async move {
+            d.send(m, |_| async move { drop(unanswered) }).await;
         };
-        self.in_terminal_order(&from.client, &terminal, note).await;
+        self.send_in_terminal_order(&from.client, &terminal, note)
+            .await;
     }
 
     pub async fn kill_session(self: Arc<Self>, from: From<Self>, m: KillSessionMessage) {
@@ -610,32 +614,44 @@ impl Daemon {
         }
         let written = self.clock.hold();
         let (d, owner) = (self.clone(), client.clone());
-        let write = async move {
-            d.write_pty_input(&owner, &m).await;
-            drop(written);
+        let write = |unanswered: Unanswered| async move {
+            let (received, received_at) = (Instant::now(), d.clock.wall());
+            let source = trimmed(&m.source);
+            if d.debug_logging {
+                let (id, bytes) = (&m.id, m.data.len());
+                d.logf(&format!("pty_input: id={id} bytes={bytes} source={source}"));
+            }
+            let write = TerminalWriteMessage {
+                terminal_id: m.id.clone(),
+                data: m.data.clone(),
+                source: source.into(),
+                ..TerminalWriteMessage::new()
+            };
+            let (heard, on) = (d.clone(), owner);
+            d.send(write, move |answer| async move {
+                drop(unanswered);
+                let failed = answer.as_ref().err().map(ToString::to_string);
+                pausepoint::done(pausepoints::REMOTE_INPUT_ANSWERED, failed.as_deref()).await;
+                let elapsed = received.elapsed();
+                heard
+                    .pty_input_answered(&on, &m, received_at, elapsed, answer)
+                    .await;
+                drop(written);
+            })
+            .await;
         };
-        self.in_terminal_order(&client, &terminal, write).await;
+        self.send_in_terminal_order(&client, &terminal, write).await;
     }
 
-    async fn write_pty_input(self: &Arc<Self>, client: &Arc<WsClient>, m: &PtyInputMessage) {
+    async fn pty_input_answered(
+        self: &Arc<Self>,
+        client: &Arc<WsClient>,
+        m: &PtyInputMessage,
+        received_at: SystemTime,
+        elapsed: Duration,
+        written: Result<(), PartError>,
+    ) {
         let (terminal, data, source) = (m.id.as_str(), m.data.as_str(), trimmed(&m.source));
-        let (received, received_at) = (Instant::now(), self.clock.wall());
-        if self.debug_logging {
-            self.logf(&format!(
-                "pty_input: id={terminal} bytes={} source={source}",
-                data.len()
-            ));
-        }
-        let write = TerminalWriteMessage {
-            terminal_id: terminal.into(),
-            data: data.into(),
-            source: source.into(),
-            ..TerminalWriteMessage::new()
-        };
-        let written: Result<Nothing, _> = self.call(self.life.ctx(), write).await;
-        let failed = written.as_ref().err().map(ToString::to_string);
-        pausepoint::done(pausepoints::REMOTE_INPUT_ANSWERED, failed.as_deref()).await;
-        let elapsed = received.elapsed();
         let failed = written.as_ref().err().map(|err| error_class(err.as_ref()));
         self.trace_input(m, received_at, elapsed, failed).await;
         if let Err(err) = &written {
@@ -712,24 +728,45 @@ impl Daemon {
         }
     }
 
-    async fn apply_pty_size(self: &Arc<Self>, owner: ClientId, terminal: &str) {
-        let (d, id) = (self.clone(), terminal.to_string());
-        let apply = async move {
-            d.terminals
-                .sizes
-                .apply_if_owner(owner, &id, |size| d.send_pty_size(owner, &id, size))
-                .await
-        };
-        if let Some(client) = self.hub.client(owner) {
-            self.in_terminal_order(&client, terminal, apply).await;
-        } else if let Some(phone) = self.phones.conns.with_id(owner) {
-            self.in_terminal_order(&phone, terminal, apply).await;
+    /// Starts a send in the client's order on the terminal. A send to an outpost does not wait for the answers of those before
+    /// it: `send` drops what it is given once its own answer has come, and other work on the terminal waits for that.
+    pub async fn send_in_terminal_order<C: Client, F: Future<Output = ()> + Send + 'static>(
+        self: &Arc<Self>,
+        client: &Arc<C>,
+        terminal: &str,
+        send: impl FnOnce(Unanswered) -> F + Send + 'static,
+    ) {
+        if self.on_outpost(terminal).await {
+            let send = |answered| send(Some(answered));
+            send_in_order(&self.life, client, terminal, send).await;
         } else {
-            apply.await;
+            in_order(client, terminal, send(None)).await;
         }
     }
 
-    async fn send_pty_size(self: &Arc<Self>, owner: ClientId, terminal: &str, size: PtySize) {
+    async fn apply_pty_size(self: &Arc<Self>, owner: ClientId, terminal: &str) {
+        let (d, id) = (self.clone(), terminal.to_string());
+        let apply = move |unanswered: Unanswered| async move {
+            let sizes = &d.terminals.sizes;
+            let send = |size| d.send_pty_size(owner, &id, size, unanswered);
+            sizes.apply_if_owner(owner, &id, send).await
+        };
+        if let Some(client) = self.hub.client(owner) {
+            self.send_in_terminal_order(&client, terminal, apply).await;
+        } else if let Some(phone) = self.phones.conns.with_id(owner) {
+            self.send_in_terminal_order(&phone, terminal, apply).await;
+        } else {
+            apply(None).await;
+        }
+    }
+
+    async fn send_pty_size(
+        self: &Arc<Self>,
+        owner: ClientId,
+        terminal: &str,
+        size: PtySize,
+        unanswered: Unanswered,
+    ) {
         let resize = PtyResizeMessage {
             id: terminal.into(),
             cols: size.cols.into(),
@@ -738,13 +775,22 @@ impl Daemon {
             ypixel: Some(size.ypixel),
             ..PtyResizeMessage::new()
         };
-        let resized: Result<Nothing, _> = self.call(self.life.ctx(), resize).await;
-        let Err(err) = resized else { return };
-        if no_such_terminal(&err) {
+        let (d, terminal) = (self.clone(), terminal.to_string());
+        self.send(resize, move |resized| async move {
+            drop(unanswered);
+            if let Err(err) = resized {
+                d.pty_size_refused(owner, &terminal, &err).await;
+            }
+        })
+        .await;
+    }
+
+    async fn pty_size_refused(&self, owner: ClientId, terminal: &str, err: &PartError) {
+        if no_such_terminal(err) {
             return;
         }
         self.logf(&format!("pty_resize failed for {terminal}: {err}"));
-        if unanswered(&err) || !self.on_outpost(terminal).await {
+        if unanswered(err) || !self.on_outpost(terminal).await {
             return;
         }
         if let Some(client) = self.hub.client(owner) {

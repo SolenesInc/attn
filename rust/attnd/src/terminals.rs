@@ -23,7 +23,7 @@ pub use pty_size_owner::{ClientId, PtySize};
 pub use registry::{Exiting, Terminals};
 pub use terminal_commands::typed_shell_input;
 pub use terminal_end::{TerminalEnds, gone, no_such_terminal, signal_name};
-pub use ws_pty::MAX_PTY_DIM_VALUE;
+pub use ws_pty::{MAX_PTY_DIM_VALUE, Unanswered};
 
 pub use terminal_start::{MachineLaunch, with_lifecycle_id};
 pub use terminal_stream::TerminalStream;
