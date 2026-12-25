@@ -281,7 +281,10 @@ impl Daemon {
             CloseTarget::Session(named) => named.trim().to_owned(),
             CloseTarget::Seed(seed) => self.tender_to_close(seed, caller).await?,
         };
-        let found = match self.resolve_live_session(&named, "").await {
+        if let Some(session) = self.store.session(&named).await {
+            return Ok(session);
+        }
+        let found = match self.resolve_live_session(&named, &caller.profile_id).await {
             Err(NotOneSession::NotFound) => {
                 self.live_session_named(&named, &caller.profile_id).await
             }

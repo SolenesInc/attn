@@ -121,7 +121,7 @@ impl Daemon {
             let session = store.session(&member.binding_session).await;
             return session.ok_or(NoPeek::Asleep);
         }
-        let found = match self.resolve_live_session(target, "").await {
+        let found = match self.resolve_live_session(target, &profile).await {
             Err(NotOneSession::NotFound) => self.live_session_named(target, &profile).await?,
             found => found?,
         };
