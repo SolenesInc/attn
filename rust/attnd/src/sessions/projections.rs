@@ -77,6 +77,10 @@ pub fn register(f: &mut Features) {
         [SESSION_PULL_REQUEST_CHANGED, SESSION_REREGISTERED],
         |d, event| async move { d.broadcast_session(STATE_CHANGED, &event.subject).await },
     );
+    rules.on([SESSION_ASSISTANT_WINDOW_CHANGED], |d, event| async move {
+        let changed = json!({"event": "session_messages_changed", "session_id": event.subject});
+        d.publish_to_session_owner(&event.subject, &changed).await;
+    });
     rules.on([SESSION_UNREGISTERED], |d, event| async move {
         if let Some(session) = d.decode_fact::<Value>(&event) {
             d.publish_session_message(
