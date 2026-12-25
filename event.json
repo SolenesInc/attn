@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A failed delegation at a seed leaves its new authorization on the seed (Rust)",
+  "at": "2026-12-25T15:17:53.733Z",
+  "detail": "Trigger: delegate or hand over an existing seed with --authorization and the spawn fails. The claim is restored but not the earlier authorization, so words granted for the failed start stay for the next tender.\nFixed on main by e5ea0fe71 before this was recorded.\n"
+}
