@@ -8,7 +8,9 @@ use attn_foundation::protocol::{encode_pty_output_frame, pty_output_frame_header
 use attn_harness::harness::Kind;
 use attn_links::homegateway::*;
 use attn_network::cloudlink::MAX_MESSAGE_BYTES;
-use attn_protocol::{ChatSendMessage, TerminalWriteMessage};
+use attn_protocol::{
+    ChatSendMessage, GetScreenSnapshotMessage, GetScreenSnapshotResultMessage, TerminalWriteMessage,
+};
 use attn_rt::{CancelCtx, pausepoint};
 use attn_session_monitor::{Delivery, Stage};
 use attn_terminals::ptybackend::{AttachOptions, Error, OutputEvent};
@@ -705,34 +707,36 @@ impl Daemon {
     }
 
     async fn send_phone_terminal_screen(
-        &self,
+        self: &Arc<Self>,
         conn: &PhoneConn,
         terminal: &PhoneTerminal,
     ) -> Result<(), Unsent> {
         let asked = terminal.held.lock().screens_asked;
-        let ctx = CancelCtx::background();
-        let shot = self.backend.screen_snapshot(&ctx, &terminal.id).await;
-        pausepoint::at(pausepoints::HOME_GATEWAY_SCREEN_CAPTURED).await;
-        let shot = shot.map_err(|err| Unsent::Screen(err.to_string()))?;
-        let size = |screen: u16, whole: u16| i64::from(if screen > 0 { screen } else { whole });
-        let has_screen = shot.screen.is_some();
-        let (cols, rows, ansi) = match shot.screen {
-            Some(screen) => (screen.cols, screen.rows, screen.payload),
-            None => (0, 0, Vec::new()),
+        let ask = GetScreenSnapshotMessage {
+            id: terminal.id.clone(),
+            ..GetScreenSnapshotMessage::new()
         };
-        self.logf(&format!(
-            "PTY screen snapshot: id={} running={} last_seq={} snapshot_bytes={} screen={cols}x{rows} have_screen={has_screen}",
-            terminal.id,
-            shot.running,
-            shot.last_seq,
-            ansi.len(),
-        ));
+        let shot = self.call(&CancelCtx::background(), ask).await;
+        pausepoint::at(pausepoints::HOME_GATEWAY_SCREEN_CAPTURED).await;
+        let shot: GetScreenSnapshotResultMessage =
+            shot.map_err(|err| Unsent::Screen(err.to_string()))?;
+        if !shot.success {
+            return Err(Unsent::Screen(shot.error.unwrap_or_default()));
+        }
+        let ansi = shot.screen_snapshot.unwrap_or_default();
+        let bytes = BASE64_STANDARD.decode(&ansi);
+        let bytes = bytes.map_err(|err| Unsent::Screen(err.to_string()))?.len();
+        let size = |screen: Option<i64>, terminal: Option<i64>| {
+            let screen = screen.filter(|&size| size > 0);
+            screen.or(terminal).unwrap_or_default()
+        };
+        let last_seq = shot.last_seq.unwrap_or_default();
         let frame = frame_of(&TerminalScreen {
             terminal_id: terminal.id.clone(),
-            cols: size(cols, shot.cols),
-            rows: size(rows, shot.rows),
-            ansi: BASE64_STANDARD.encode(&ansi),
-            seq: shot.last_seq.into(),
+            cols: size(shot.screen_cols, shot.cols),
+            rows: size(shot.screen_rows, shot.rows),
+            ansi,
+            seq: last_seq,
             ..TerminalScreen::new()
         })
         .map_err(Unsent::Screen)?;
@@ -747,7 +751,7 @@ impl Daemon {
             if held.screens_asked != asked {
                 return Ok(());
             }
-            held.cover(shot.last_seq, ansi.len());
+            held.cover(last_seq as u32, bytes);
         }
         let sent = terminal.send(conn, &frame).await;
         sent.map_err(|_| Unsent::Left)
