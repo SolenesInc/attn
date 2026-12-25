@@ -184,7 +184,6 @@ packages = [
   "internal/who",
 ]
 
-  "internal/daemon/ws_plugins.go",
 # Converted in part. The unconverted.rs of each feature in rust/attnd/src, or the crate's own list in its lib.rs or LEFT_OUT.md, names what is left out.
 files = [
   "cmd/attnd/analytics.go",
@@ -487,6 +486,7 @@ files = [
   "internal/daemon/module_surfaces.go",
   "internal/daemon/model_call_spare.go",
   "internal/daemon/model_calls.go",
+  "internal/daemon/model_costs.go",
   "internal/daemon/monitor_apply.go",
   "internal/daemon/monitor_catchup.go",
   "internal/daemon/monitor_conversation.go",
@@ -627,6 +627,7 @@ files = [
   "internal/pty/session.go",
   "internal/pty/shell_startup.go",
   "internal/pty/text.go",
+  "internal/daemon/ws_plugins.go",
   "internal/store/activity.go",
   "internal/store/adapter_terminals.go",
   "internal/store/adoption.go",
