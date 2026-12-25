@@ -14,7 +14,7 @@ pub(super) fn composing(state: &State, drawn: El, key: &TileKey) -> El {
 }
 
 fn place(state: &State, tx: &Tx) -> Option<TileKey> {
-    scripts::holder(state).filter(|place| tx.focus_within(&scripts::key(&place.tile)))
+    scripts::with_keyboard(state).filter(|place| tx.focus_within(&scripts::key(&place.tile)))
 }
 
 pub(crate) fn text(state: &mut State, text: &str, paste: bool, tx: &mut Tx) -> bool {

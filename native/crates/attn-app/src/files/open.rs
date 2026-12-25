@@ -11,6 +11,7 @@ use rune::Tx;
 use super::place::{self, From, Thing};
 use super::player;
 use crate::State;
+use crate::asks::panel::ScreenFile;
 use crate::file_openers::{EDITOR, Openers};
 use crate::machine::Machines;
 use crate::markdown::{gallery, links};
@@ -256,6 +257,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
             say(state, from_copy, tx);
         }
         With::Tile => {
+            let host = place.host;
             let show = move |state: &mut State, path: String, tx: &mut Tx| match state
                 .readings
                 .openers
@@ -263,7 +265,8 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
                 .map(str::to_owned)
             {
                 Some(opener) => {
-                    place::show(state, Thing::ModuleScreen { opener, path }, from, tx);
+                    let file = ScreenFile { opener, host, path };
+                    place::show(state, Thing::ModuleScreen(file), from, tx);
                     say(state, from_copy, tx);
                     Ok(())
                 }

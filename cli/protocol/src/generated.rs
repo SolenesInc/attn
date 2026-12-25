@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "992ff90a86c7";
+pub const PROTOCOL_VERSION: &str = "43a1694bf2cf";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -18995,6 +18995,8 @@ pub struct ModuleResult {
 pub struct ModuleRunTile {
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub desktop_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<serde_json::Value>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub tile_id: String,
 }

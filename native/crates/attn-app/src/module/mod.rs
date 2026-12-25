@@ -578,6 +578,12 @@ fn tile_screen(facts: &Facts, params: &str) -> Result<Screen, String> {
     screen(facts, &named).ok_or_else(|| format!("No module screen {named} in this profile"))
 }
 
+pub(crate) fn file_params(opener: &str, path: &str) -> String {
+    let (module, screen) = opener.split_once('/').unwrap_or((opener, ""));
+    serde_json::json!({ "module": module, "screen": screen, "subject": { "path": path } })
+        .to_string()
+}
+
 /// What the tile with `params` was opened for, when it was opened for something.
 fn tile_subject(params: &str) -> Option<serde_json::Value> {
     let mut named: serde_json::Value = serde_json::from_str(params).ok()?;
@@ -647,17 +653,27 @@ fn above(notices: Vec<Block>, t: &Tokens) -> Option<El> {
 }
 
 pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, t: &Tokens) -> El {
+    let key = TileKey {
+        desktop: desktop.to_owned(),
+        tile: leaf.to_owned(),
+    };
+    body(state, key, params, escape::Last::LeaveTile, t)
+}
+
+pub(crate) fn panel_body(state: &State, place: &TileKey, params: &str, t: &Tokens) -> El {
+    body(state, place.clone(), params, escape::Last::Ask, t)
+}
+
+fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Tokens) -> El {
+    let leaf = key.tile.clone();
+    let leaf = leaf.as_str();
     match tile_screen(&state.facts, params) {
         Ok(screen) => {
-            let key = TileKey {
-                desktop: desktop.to_owned(),
-                tile: leaf.to_owned(),
-            };
             let subject = tile_subject(params).map_or(Data::Nil, |s| crate::scripts::data_of(&s));
             let drawn = screen.draw(state, &key, leaf, subject, t);
             let drawn = typing::composing(state, drawn, &key);
             let tile = Holder {
-                desktop: desktop.to_owned(),
+                desktop: key.desktop.clone(),
                 pane: leaf.to_owned(),
             };
             let notices = (programs::notice(state, &screen.module, leaf, t).into_iter())
@@ -677,7 +693,7 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
                 .min_h(0.0)
                 .fill(t.bg_tile)
                 .children(above(notices, t))
-                .child(escape::order(drawn, key.clone(), escape::Last::LeaveTile));
+                .child(escape::order(drawn, key.clone(), last));
             let body = programs::keys(body, key.clone());
             file_drop::taken(state, body, key, &screen, t)
         }
@@ -751,6 +767,7 @@ pub(crate) fn places(state: &State) -> Vec<TileKey> {
                     .filter(|(_, params)| tile_screen(facts, params).is_ok())
                     .map(|(key, _)| key),
             )
+            .chain(ask_screens(state).map(|(key, _)| key))
             .chain(crate::chat::cards_in_view(state))
             .collect()
     } else {
@@ -761,6 +778,21 @@ pub(crate) fn places(state: &State) -> Vec<TileKey> {
         out.extend(crate::asks::panel::surface_places(state));
     }
     out
+}
+
+fn ask_screens(state: &State) -> impl Iterator<Item = (TileKey, String)> {
+    crate::asks::panel::screen_tabs(state)
+        .map(|(key, file)| (key, file.params()))
+        .filter(|(_, params)| tile_screen(&state.facts, params).is_ok())
+}
+
+fn opened_at(state: &State, key: &TileKey) -> Option<Screen> {
+    if key.desktop == attn_client::ASKS_DESKTOP {
+        let (_, params) = ask_screens(state).find(|(at, _)| at == key)?;
+        return tile_screen(&state.facts, &params).ok();
+    }
+    let (_, params) = module_tiles(&state.facts).find(|(at, _)| at == key)?;
+    tile_screen(&state.facts, params).ok()
 }
 
 /// The key of the card `card` in the chat of `session`, which never holds attn's keyboard.
@@ -806,10 +838,7 @@ pub(crate) fn running_at(state: &State, key: &TileKey) -> Option<(Screen, i64)> 
         SIDEBAR | TITLE_BAR | SHELF => screen(facts, &key.tile)?,
         CHAT => screen(facts, &crate::chat::card_screen_at(state, key)?)
             .filter(|s| s.place == CHAT_PLACE)?,
-        _ => {
-            let (_, params) = module_tiles(facts).find(|(tile, _)| tile == key)?;
-            tile_screen(facts, params).ok()?
-        }
+        _ => opened_at(state, key)?,
     };
     let version = facts.modules.get(&screen.module)?.version;
     Some((screen, version))
@@ -829,6 +858,12 @@ pub(crate) fn shown(state: &State, vis: &crate::visibility::SurfaceVisibility) -
                     .filter(|(_, params)| tile_screen(&state.facts, params).is_ok())
                     .map(|(key, _)| key),
             );
+        }
+        if vis.window_visible
+            && let Some((place, _)) = crate::asks::panel::shown_screen(state)
+            && opened_at(state, &place).is_some()
+        {
+            shown.insert(place);
         }
     }
     if crate::surface::enabled(&state.facts) {
@@ -1746,7 +1781,7 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         }
         return commands::run(state, &tile, &command, &args, outcome, tx);
     }
-    let Some(module) = owner.or_else(|| module_of(&state.facts, &tile)) else {
+    let Some(module) = owner.or_else(|| module_of(state, &tile)) else {
         return outcome.refused(format!(
             "attn.run(\"{command}\"): the screen's module is gone"
         ));
@@ -1758,16 +1793,22 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         },
         command,
         module,
-        tile: (module_tiles(&state.facts))
-            .any(|(at, _)| at == tile)
-            .then(|| ModuleRunTile {
-                desktop_id: tile.desktop.clone(),
-                tile_id: tile.tile.clone(),
-            }),
+        tile: run_tile(state, &tile),
         unprompted: unprompted.then_some(true),
         ..RunModuleCommandMessage::new()
     };
     run_command(state, run, outcome, tx);
+}
+
+fn run_tile(state: &State, place: &TileKey) -> Option<ModuleRunTile> {
+    let beside_an_ask = ask_screens(state).find(|(at, _)| at == place);
+    let subject = beside_an_ask.and_then(|(_, params)| tile_subject(&params));
+    let is_tile = || module_tiles(&state.facts).any(|(at, _)| at == *place);
+    (subject.is_some() || is_tile()).then(|| ModuleRunTile {
+        desktop_id: place.desktop.clone(),
+        tile_id: place.tile.clone(),
+        subject,
+    })
 }
 
 fn show_desktop(state: &mut State, id: &str, tx: &mut Tx) -> Result<(), String> {
@@ -1779,20 +1820,19 @@ fn show_desktop(state: &mut State, id: &str, tx: &mut Tx) -> Result<(), String> 
     Ok(())
 }
 
-fn module_of(facts: &Facts, key: &TileKey) -> Option<String> {
+fn module_of(state: &State, key: &TileKey) -> Option<String> {
     if key.desktop == SIDEBAR || in_title_bar(key) {
         return key
             .tile
             .split_once('/')
             .map(|(module, _)| module.to_owned());
     }
-    let (_, params) = module_tiles(facts).find(|(tile, _)| tile == key)?;
-    tile_screen(facts, params).ok().map(|screen| screen.module)
+    opened_at(state, key).map(|screen| screen.module)
 }
 
-fn is_shipped_builtin(facts: &Facts, key: &TileKey) -> bool {
-    module_of(facts, key)
-        .and_then(|name| facts.modules.get(&name))
+fn is_shipped_builtin(state: &State, key: &TileKey) -> bool {
+    module_of(state, key)
+        .and_then(|name| state.facts.modules.get(&name))
         .is_some_and(|source| source.built_in && source.version == 0)
 }
 
@@ -1812,7 +1852,7 @@ fn show_screen(
     };
     let module = match args.text("module") {
         Some(module) => module,
-        None => match module_of(&state.facts, key) {
+        None => match module_of(state, key) {
             Some(module) => module,
             None => {
                 return outcome.refused(format!(
@@ -1837,7 +1877,7 @@ fn change_data(
     outcome: attn_tile::Outcome,
     tx: &mut Tx,
 ) {
-    let Some(module) = module_of(&state.facts, key) else {
+    let Some(module) = module_of(state, key) else {
         let name = if change.value.is_some() {
             "store.put"
         } else {

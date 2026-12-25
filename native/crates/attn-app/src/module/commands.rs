@@ -252,8 +252,8 @@ pub(super) fn run(
         seen: super::seen(state).contains(tile),
     };
     if let Some(spec) = COMMANDS.iter().find(|c| c.name == command) {
-        let confirms = spec.confirm == Confirm::UnlessBuiltIn
-            && !super::is_shipped_builtin(&state.facts, tile);
+        let confirms =
+            spec.confirm == Confirm::UnlessBuiltIn && !super::is_shipped_builtin(state, tile);
         if !press.seen && (confirms || spec.on.window(&Args(args))) {
             return outcome.refused(OUT_OF_VIEW);
         }

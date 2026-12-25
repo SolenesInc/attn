@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    AskReference, DesktopPane, DesktopTileContentMessage, InitialStateMessage, ModuleScreen,
-    ModuleSourceEvent, Session, SettingsUpdatedMessage,
+    DesktopPane, DesktopTileContentMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
+    Session, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -293,53 +293,6 @@ fn a_csv_a_chat_card_opens_shows_in_its_tile_on_the_desktop() {
     let path = format!("{folder}/cities.csv");
     let opened = json!({"module": "tables", "screen": "grid", "subject": {"path": path}});
     assert_eq!(docked(&world), [("module".to_owned(), opened)]);
-}
-
-#[test]
-fn a_csv_an_ask_links_opens_in_its_tile_and_leaves_a_half_written_answer_in_the_ask() {
-    let (_held, folder) = folder_with(&["cities.csv"]);
-    let path = format!("{folder}/cities.csv");
-    let mut asked = super::asks::ask(
-        "a-1",
-        "api",
-        "Cities",
-        5,
-        vec![
-            super::asks::prose("Read [the cities](cities.csv)."),
-            super::asks::question("q1", "text", "Which city first?", &[]),
-        ],
-    );
-    asked.base_dir = folder.clone();
-    asked.references = Some(vec![AskReference {
-        kind: "file".into(),
-        text: "cities.csv".into(),
-        path: path.clone(),
-        line: 1,
-        ..AskReference::default()
-    }]);
-    let settings = opening("csv", "tables/grid");
-    let settings: Vec<(&str, &str)> = (settings.iter())
-        .map(|(key, value)| (key.as_str(), value.as_str()))
-        .collect();
-    let state = super::queue::one_desktop(vec![super::asks::api_working()]);
-    let mut world = super::asks::start_on(state, vec![asked], &settings);
-    world
-        .daemon
-        .emit(module("tables", &[("grid", BLANK), ("chart", BLANK)]));
-    super::asks::open_sheet(&mut world);
-    super::asks::type_into(&mut world, "asks.q.q1.text.field", "Lund, then");
-
-    world.gesture(|app| app.click(Target::key("cities.csv")));
-    world.settle();
-    let opened = json!({"module": "tables", "screen": "grid", "subject": {"path": path}});
-    assert_eq!(docked(&world), [("module".to_owned(), opened)]);
-    assert!(!super::asks::has(&world, "asks.q.q1.text.field"));
-
-    super::asks::open_sheet(&mut world);
-    assert_eq!(
-        super::asks::field_text(&world, "asks.q.q1.text.field"),
-        "Lund, then"
-    );
 }
 
 /// A screen that opens CSV files, whose one row drags `FOLDER/FILE` out and counts its presses.

@@ -33,6 +33,7 @@ pub(crate) enum Reference {
     Artifact(String),
     Terminal(String),
     Surface { id: String },
+    Screen(ScreenFile),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -43,10 +44,34 @@ pub(crate) struct TextFile {
 
 impl TextFile {
     fn tile(&self, ask: &str) -> String {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        self.hash(&mut hasher);
-        format!("{ask}-text-{:016x}", hasher.finish())
+        format!("{ask}-text-{:016x}", hash_of(self))
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct ScreenFile {
+    pub(crate) opener: String,
+    pub(crate) host: Option<String>,
+    pub(crate) path: String,
+}
+
+impl ScreenFile {
+    fn place(&self, ask: &str) -> TileKey {
+        TileKey {
+            desktop: attn_client::ASKS_DESKTOP.to_owned(),
+            tile: format!("{ask}-screen-{:016x}", hash_of(self)),
+        }
+    }
+
+    pub(crate) fn params(&self) -> String {
+        crate::module::file_params(&self.opener, &self.path)
+    }
+}
+
+fn hash_of(file: &impl Hash) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    file.hash(&mut hasher);
+    hasher.finish()
 }
 
 #[derive(Default)]
@@ -68,7 +93,8 @@ impl Reference {
             | Reference::Text(_)
             | Reference::Video(_)
             | Reference::Web(_)
-            | Reference::Terminal(_) => None,
+            | Reference::Terminal(_)
+            | Reference::Screen(_) => None,
         }
     }
 }
@@ -183,7 +209,8 @@ impl Panels {
                 | Reference::Video(_)
                 | Reference::Web(_)
                 | Reference::Artifact(_)
-                | Reference::Surface { .. } => true,
+                | Reference::Surface { .. }
+                | Reference::Screen(_) => true,
             });
             panel.shown = shown
                 .and_then(|shown| panel.tabs.iter().position(|tab| *tab == shown))
@@ -192,7 +219,7 @@ impl Panels {
                 && shown_ask == Some(ask.as_str())
                 && !matches!(
                     panel.shown(),
-                    Some(Reference::Terminal(_) | Reference::Surface { .. })
+                    Some(Reference::Terminal(_) | Reference::Surface { .. } | Reference::Screen(_))
                 )
             {
                 left_terminal = true;
@@ -227,7 +254,8 @@ impl Panels {
                 | Reference::Web(_)
                 | Reference::Artifact(_)
                 | Reference::Terminal(_)
-                | Reference::Surface { .. } => None,
+                | Reference::Surface { .. }
+                | Reference::Screen(_) => None,
             })
             .collect();
         self.reads.retain(|file, _| read.contains(file));
@@ -285,7 +313,8 @@ pub(crate) fn shown_seed(state: &State) -> Option<String> {
         | Reference::Web(_)
         | Reference::Artifact(_)
         | Reference::Terminal(_)
-        | Reference::Surface { .. } => None,
+        | Reference::Surface { .. }
+        | Reference::Screen(_) => None,
     }
 }
 
@@ -311,7 +340,8 @@ pub(crate) fn shown_web(state: &State) -> Option<String> {
         | Reference::Text(_)
         | Reference::Video(_)
         | Reference::Terminal(_)
-        | Reference::Surface { .. } => None,
+        | Reference::Surface { .. }
+        | Reference::Screen(_) => None,
     }
 }
 
@@ -362,12 +392,47 @@ pub(crate) fn shown_surface(state: &State) -> Option<(TileKey, String)> {
     Some((surface_place(&ask, id), id.clone()))
 }
 
-pub(crate) fn ask_of_surface(state: &State, place: &TileKey) -> Option<String> {
+pub(crate) fn shown_screen(state: &State) -> Option<(TileKey, &ScreenFile)> {
+    let ask = shown_ask(state)?;
+    let Reference::Screen(file) = state.window.asks.panels.of(&ask)?.shown()? else {
+        return None;
+    };
+    Some((file.place(&ask), file))
+}
+
+pub(crate) fn screen_tabs(state: &State) -> impl Iterator<Item = (TileKey, &ScreenFile)> {
+    (state.window.asks.panels.by_ask.iter())
+        .flat_map(|(ask, panel)| panel.tabs.iter().map(move |tab| (ask, tab)))
+        .filter_map(|(ask, tab)| match tab {
+            Reference::Screen(file) => Some((file.place(ask), file)),
+            _ => None,
+        })
+}
+
+fn script_place(ask: &str, tab: &Reference) -> Option<TileKey> {
+    match tab {
+        Reference::Surface { id } => Some(surface_place(ask, id)),
+        Reference::Screen(file) => Some(file.place(ask)),
+        _ => None,
+    }
+}
+
+fn shown_script(state: &State) -> Option<TileKey> {
+    let ask = shown_ask(state)?;
+    script_place(&ask, state.window.asks.panels.of(&ask)?.shown()?)
+}
+
+fn runs(state: &State, place: &TileKey) -> bool {
+    match shown_screen(state) {
+        Some((screen, _)) if screen == *place => crate::module::running_at(state, place).is_some(),
+        _ => crate::surface::enabled(&state.facts),
+    }
+}
+
+pub(crate) fn ask_of_script(state: &State, place: &TileKey) -> Option<String> {
     (state.window.asks.panels.by_ask.iter())
         .find(|(ask, panel)| {
-            panel.tabs.iter().any(
-                |tab| matches!(tab, Reference::Surface { id } if surface_place(ask, id) == *place),
-            )
+            (panel.tabs.iter()).any(|tab| script_place(ask, tab).as_ref() == Some(place))
         })
         .map(|(ask, _)| ask.clone())
 }
@@ -392,57 +457,63 @@ pub(crate) fn surface_places(state: &State) -> Vec<TileKey> {
 }
 
 fn keys_place(state: &State) -> Option<TileKey> {
-    if crate::visibility::covered_layout(state).asks {
+    if crate::visibility::asks_covered_by_attn(state) {
         return None;
     }
-    state.window.ephemeral.focus.asks_surface()?;
-    shown_surface(state).map(|(place, _)| place)
+    state.window.ephemeral.focus.asks_scripted()?;
+    shown_script(state)
 }
 
 pub(crate) fn keys_script(state: &State) -> Option<TileKey> {
-    keys_place(state).filter(|_| crate::surface::enabled(&state.facts))
+    keys_place(state).filter(|place| runs(state, place))
 }
 
-pub(crate) fn open_surface(state: &mut State, ask: &str, id: String, tx: &mut Tx) {
-    open_in(state, ask, Reference::Surface { id }, tx);
-    if shown_ask(state).as_deref() == Some(ask)
-        && let Some((place, _)) = shown_surface(state)
-    {
-        state.window.ephemeral.focus.push_asks_panel(
-            crate::focus::FocusScope::AsksSurface(place.clone()),
-            crate::focus::FocusReturn::None,
-        );
-        let target = if crate::surface::enabled(&state.facts) {
-            let script = crate::scripts::key(&place.tile);
-            state.window.ephemeral.focus.set_scripted_inside(place);
-            script
-        } else {
-            state.window.ephemeral.focus.step_out_scripted();
-            SURFACE_KEYS.to_owned()
-        };
-        tx.focus_when_shown(target, false);
+pub(crate) fn open_script(state: &mut State, ask: &str, tab: Reference, tx: &mut Tx) {
+    open_in(state, ask, tab, tx);
+    if shown_ask(state).as_deref() == Some(ask) {
+        give_script_keys(state, tx);
     }
 }
 
-pub(crate) fn give_surface_keys(state: &mut State, tx: &mut Tx) -> bool {
-    let Some((place, _)) = shown_surface(state) else {
+pub(crate) fn give_script_keys(state: &mut State, tx: &mut Tx) -> bool {
+    let Some(place) = shown_script(state) else {
         return false;
     };
-    let script = crate::surface::enabled(&state.facts).then(|| crate::scripts::key(&place.tile));
-    state.window.ephemeral.focus.push_asks_panel(
-        crate::focus::FocusScope::AsksSurface(place.clone()),
+    let runs = runs(state, &place);
+    let focus = &mut state.window.ephemeral.focus;
+    focus.push_asks_panel(
+        crate::focus::FocusScope::AsksScripted(place.clone()),
         crate::focus::FocusReturn::None,
     );
-    if script.is_some() {
-        state.window.ephemeral.focus.set_scripted_inside(place);
+    let script = crate::scripts::key(&place.tile);
+    if runs {
+        focus.set_scripted_inside(place);
     } else {
-        state.window.ephemeral.focus.step_out_scripted();
+        focus.step_out_scripted();
     }
-    let target = script.as_deref().unwrap_or(SURFACE_KEYS);
-    if !tx.focus_within(target) {
-        tx.focus(target, false);
+    if tx.focused() == Some(SCRIPT_KEYS) {
+        go_inside_once_it_can(state, tx);
+    } else if !runs || !tx.focus_within(&script) {
+        tx.focus_when_shown(SCRIPT_KEYS, false);
     }
     true
+}
+
+fn go_inside_once_it_can(state: &State, tx: &mut Tx) {
+    if tx.focused() == Some(SCRIPT_KEYS)
+        && let Some(place) = keys_script(state)
+        && crate::scripts::inside(state) == Some(place.tile.as_str())
+    {
+        tx.focus_when_shown(crate::scripts::key(&place.tile), false);
+    }
+}
+
+pub(crate) fn step_out(state: &mut State, tx: &mut Tx) -> bool {
+    let left = crate::scripts::step_out(state);
+    if left {
+        tx.focus(SCRIPT_KEYS, false);
+    }
+    left
 }
 
 pub(crate) fn saw(state: &mut State, id: String, version: u32) {
@@ -530,7 +601,7 @@ pub(crate) fn open_artifact(
 
 fn holds_keys(state: &State, tx: &Tx) -> bool {
     state.window.ephemeral.focus.asks_terminal()
-        || state.window.ephemeral.focus.asks_surface().is_some()
+        || state.window.ephemeral.focus.asks_scripted().is_some()
         || view_holds_keys(tx)
 }
 
@@ -538,7 +609,10 @@ pub(super) fn view_holds_keys(tx: &Tx) -> bool {
     tx.focus_within(crate::files::player::PANEL) || tx.focus_within(TEXT)
 }
 
-pub(crate) fn give_view_keys(state: &State, tx: &mut Tx) -> bool {
+pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
+    if shown_screen(state).is_some() {
+        return give_script_keys(state, tx);
+    }
     if let Some(tile) = shown_text(state) {
         if !crate::notebook::focus_text(state, &tile, tx) {
             tx.focus_when_shown(TEXT, false);
@@ -641,7 +715,8 @@ pub(crate) fn open_in(state: &mut State, ask: &str, reference: Reference, tx: &m
         Reference::Video(_)
         | Reference::Web(_)
         | Reference::Artifact(_)
-        | Reference::Surface { .. } => {}
+        | Reference::Surface { .. }
+        | Reference::Screen(_) => {}
         Reference::Terminal(_) => {
             if was_shown != Some(reference) {
                 crate::follow_terminals(state, tx);
@@ -930,6 +1005,7 @@ fn thing_of(state: &State, ask: &str, tab: Reference) -> Option<Thing> {
             id,
         },
         Reference::Surface { id } => Thing::Surface(id),
+        Reference::Screen(file) => Thing::ModuleScreen(file),
         Reference::Terminal(_) => return None,
     })
 }
@@ -1105,6 +1181,7 @@ pub(crate) fn close_tab(state: &mut State, tx: &mut Tx) -> bool {
     panel.shown = panel.shown.min(panel.tabs.len().saturating_sub(1));
     panel.forget_closed_artifacts();
     panels.forget_unread();
+    crate::markdown::keys::follow(state);
     let left_view = state.window.ephemeral.focus.clear_asks_panel() || view_holds_keys(tx);
     crate::garden::follow(state, tx);
     if left_view {
@@ -1212,6 +1289,7 @@ fn icon_of(tab: &Reference) -> &'static rune::Icon {
         Reference::Web(_) | Reference::Artifact(_) => &attn_ui::icon::BROWSER,
         Reference::Terminal(_) => &attn_ui::icon::TERMINAL,
         Reference::Surface { .. } => &attn_ui::icon::BOARD,
+        Reference::Screen(_) => &attn_ui::icon::BOARD,
     }
 }
 
@@ -1391,6 +1469,11 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
                 false => sheet,
             }
         }
+        Reference::Screen(file) => {
+            let body = crate::module::panel_body(state, &file.place(ask), &file.params(), t);
+            let shown = holding_script_keys(tab_name(state, &machines, shown), body);
+            sheet.drawing(shown.w_full().grow(1.0).min_h(0.0))
+        }
     };
     let sheet = match shown {
         Reference::Terminal(_) => sheet,
@@ -1488,19 +1571,21 @@ fn holding_keys(shown: El) -> El {
 pub(crate) const TERMINAL: &str = "asks.panel.terminal";
 
 fn holding_surface_keys(shown: El) -> El {
+    holding_script_keys("Surface".to_owned(), shown).on_key_preview(
+        |state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
+            ev.key == rune::Key::Escape && step_out(state, tx)
+        },
+    )
+}
+
+fn holding_script_keys(name: String, shown: El) -> El {
     col()
-        .key(SURFACE_KEYS)
+        .key(SCRIPT_KEYS)
         .role("group")
-        .label("Surface")
+        .label(name)
         .focusable(true)
         .no_focus_ring()
-        .on_key_preview(|state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
-            if ev.key != rune::Key::Escape || !crate::scripts::step_out(state) {
-                return false;
-            }
-            tx.focus(SURFACE_KEYS, false);
-            true
-        })
+        .on_focus_change(|state: &mut State, _, tx: &mut Tx| go_inside_once_it_can(state, tx))
         .on_key(|state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
             if super::view::panel_key(state, ev, tx) {
                 return true;
@@ -1515,15 +1600,16 @@ fn holding_surface_keys(shown: El) -> El {
                 hand_back(state, tx);
                 return true;
             }
+            go_inside_once_it_can(state, tx);
             !matches!(ev.key, rune::Key::Modifier { .. } | rune::Key::Tab)
         })
         .on_press_within(|state: &mut State, tx: &mut Tx| {
-            give_surface_keys(state, tx);
+            give_script_keys(state, tx);
         })
         .child(shown)
 }
 
-pub(crate) const SURFACE_KEYS: &str = "asks.panel.surface";
+pub(crate) const SCRIPT_KEYS: &str = "asks.panel.script";
 
 fn holding_text_keys(name: String, shown: El) -> El {
     col()
@@ -1587,7 +1673,8 @@ fn tab_name(state: &State, machines: &crate::machine::Machines, tab: &Reference)
             .unwrap_or_else(|| "Terminal".to_owned()),
         Reference::Markdown { host, path }
         | Reference::Text(TextFile { host, path })
-        | Reference::Video(Recording { host, path }) => {
+        | Reference::Video(Recording { host, path })
+        | Reference::Screen(ScreenFile { host, path, .. }) => {
             let name = path.rsplit('/').next().unwrap_or(path).to_owned();
             match machines.away(host.as_deref()) {
                 Some(machine) => format!("{name} · {machine}"),

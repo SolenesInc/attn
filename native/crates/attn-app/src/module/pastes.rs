@@ -60,7 +60,7 @@ fn send(
             crate::scripts::PASTE_LIMIT / (1024 * 1024)
         ));
     }
-    let module = super::module_of(&state.facts, key).ok_or("the screen's module is gone")?;
+    let module = super::module_of(state, key).ok_or("the screen's module is gone")?;
     let id = uuid::Uuid::new_v4().to_string();
     let src = format!("pasted/{id}.png");
     let profile = state.facts.profiles.selected.clone();

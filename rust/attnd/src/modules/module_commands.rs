@@ -433,6 +433,12 @@ impl Daemon {
         from: Option<&ModuleRunTile>,
     ) -> Option<ProgramTile> {
         let from = from?;
+        if let Some(subject) = &from.subject {
+            return Some(ProgramTile {
+                id: format!("{}/{}", from.desktop_id, from.tile_id),
+                subject: kept_json(&subject.to_string()),
+            });
+        }
         let store = self.store.for_profile(profile);
         let desktop = store.get_desktop(&from.desktop_id).await.ok()?;
         let mut leaves = tile_leaves(&desktop.tree).into_iter();

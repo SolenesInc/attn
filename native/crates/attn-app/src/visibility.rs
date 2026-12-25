@@ -297,24 +297,29 @@ fn covered_with(state: &State, window_visible: bool) -> Covered {
     let garden_full = crate::garden::mode(state) == crate::garden::Mode::Full;
     let asks_open = crate::asks::is_open(state);
     let layer = layer_cover(state);
-    let layer_over_asks = match layer {
-        LayerCover::Modal => true,
-        LayerCover::Fullscreen => !asks_open,
-        LayerCover::Desktop | LayerCover::None => false,
-    };
-    let pointer_over = pointer_visual_over_tiles(state);
     let module_popover = crate::module::has_popover(state);
-    let over_tiles = layer_over_asks
+    let over_tiles = layer_over_asks(state)
         || state.window.ephemeral.focus.has_covering_overlay()
-        || pointer_over
+        || pointer_visual_over_tiles(state)
         || module_popover;
-    let over_asks = layer_over_asks
-        || state.window.ephemeral.focus.has_asks_covering_overlay()
-        || pointer_over
-        || module_popover;
+    let over_asks = asks_covered_by_attn(state) || module_popover;
     Covered {
         tiles: over_tiles || garden_full || asks_open || layer == LayerCover::Desktop,
         asks: over_asks,
+    }
+}
+
+pub(crate) fn asks_covered_by_attn(state: &State) -> bool {
+    layer_over_asks(state)
+        || state.window.ephemeral.focus.has_asks_covering_overlay()
+        || pointer_visual_over_tiles(state)
+}
+
+fn layer_over_asks(state: &State) -> bool {
+    match layer_cover(state) {
+        LayerCover::Modal => true,
+        LayerCover::Fullscreen => !crate::asks::is_open(state),
+        LayerCover::Desktop | LayerCover::None => false,
     }
 }
 

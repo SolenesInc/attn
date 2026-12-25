@@ -55,6 +55,7 @@ mod wire {
     mod ask_files;
     mod ask_links;
     mod ask_parts;
+    mod ask_screens;
     mod ask_terminals;
     mod asks;
     mod audio;

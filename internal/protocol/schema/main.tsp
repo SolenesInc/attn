@@ -5309,10 +5309,11 @@ model ModuleCommandRunResult {
   result?: unknown; // What the program answered, of the type the command declares; only with outcome ok
 }
 
-// The desktop tile a run came from.
+// The desktop tile a run came from, or a tab beside an ask, which the home keeps no tile of.
 model ModuleRunTile {
   desktop_id: string;
   tile_id: string;
+  subject?: unknown; // What a tab beside an ask shows. The home reads a desktop tile's from the tile
 }
 
 // An app runs a module's command for the person. A run id names one run: the home runs a record or act command once,

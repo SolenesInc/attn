@@ -12932,6 +12932,9 @@ type ModuleRunTile struct {
 	// DesktopID corresponds to the JSON schema field "desktop_id".
 	DesktopID string `json:"desktop_id"`
 
+	// Subject corresponds to the JSON schema field "subject".
+	Subject interface{} `json:"subject,omitempty,omitzero"`
+
 	// TileID corresponds to the JSON schema field "tile_id".
 	TileID string `json:"tile_id"`
 }

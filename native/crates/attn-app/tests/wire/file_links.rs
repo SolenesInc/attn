@@ -88,7 +88,7 @@ fn chat_saying(daemon: Daemon, words: &str) -> World {
     world
 }
 
-fn outpost() -> OutpostInfo {
+pub(super) fn outpost() -> OutpostInfo {
     OutpostInfo {
         id: "box".into(),
         name: "box".into(),
@@ -546,7 +546,7 @@ fn written(world: &World) -> Option<String> {
         .value
 }
 
-fn to_the_right() -> &'static str {
+pub(super) fn to_the_right() -> &'static str {
     if crate::wire::mac() {
         "mod+alt+right"
     } else {
@@ -554,7 +554,7 @@ fn to_the_right() -> &'static str {
     }
 }
 
-fn to_the_left() -> &'static str {
+pub(super) fn to_the_left() -> &'static str {
     if crate::wire::mac() {
         "mod+alt+left"
     } else {

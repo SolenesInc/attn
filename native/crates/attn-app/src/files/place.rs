@@ -3,7 +3,7 @@ use rune::Tx;
 
 use super::player::{self, Recording};
 use crate::State;
-use crate::asks::panel::{self, Reference, TextFile};
+use crate::asks::panel::{self, Reference, ScreenFile, TextFile};
 use crate::markdown::links;
 use crate::shell::Holder;
 
@@ -30,10 +30,7 @@ pub(crate) enum Thing {
         recording: Recording,
         start: Option<f64>,
     },
-    ModuleScreen {
-        opener: String,
-        path: String,
-    },
+    ModuleScreen(ScreenFile),
     Web(String),
     Artifact {
         id: String,
@@ -48,7 +45,7 @@ impl From {
     }
 
     pub(crate) fn screen(state: &State, tile: &TileKey) -> From {
-        if let Some(ask) = panel::ask_of_surface(state, tile) {
+        if let Some(ask) = panel::ask_of_script(state, tile) {
             return From::Ask(ask);
         }
         if state.facts.desktops.iter().any(|d| d.id == tile.desktop) {
@@ -59,10 +56,11 @@ impl From {
 
     pub(crate) fn terminal(state: &State, tile: &Holder, session: &str) -> From {
         if !tile.desktop.is_empty() {
-            return From::Beside(TileKey {
+            let place = TileKey {
                 desktop: tile.desktop.clone(),
                 tile: tile.pane.clone(),
-            });
+            };
+            return panel::ask_of_script(state, &place).map_or(From::Beside(place), From::Ask);
         }
         (state.facts.held_terminals.iter())
             .find(|held| held.session_id == session)
@@ -105,7 +103,12 @@ fn in_panel(state: &mut State, ask: &str, thing: Thing, tx: &mut Tx) {
     let reference = match thing {
         Thing::Seed(id) => Reference::Seed(id),
         Thing::Markdown { host, path, .. } => Reference::Markdown { host, path },
-        Thing::Surface(id) => return panel::open_surface(state, ask, id, tx),
+        Thing::Surface(id) => {
+            return panel::open_script(state, ask, Reference::Surface { id }, tx);
+        }
+        Thing::ModuleScreen(file) => {
+            return panel::open_script(state, ask, Reference::Screen(file), tx);
+        }
         Thing::Web(url) if hosts_pages => Reference::Web(url),
         Thing::Artifact { id, at } if hosts_pages => {
             return panel::open_artifact(state, ask, id, at, tx);
@@ -116,7 +119,7 @@ fn in_panel(state: &mut State, ask: &str, thing: Thing, tx: &mut Tx) {
         Thing::Text { host, path, line } => {
             return panel::open_text(state, ask, TextFile { host, path }, line, tx);
         }
-        thing @ (Thing::ModuleScreen { .. } | Thing::Web(_) | Thing::Artifact { .. }) => {
+        thing @ (Thing::Web(_) | Thing::Artifact { .. }) => {
             return dock(state, thing, None, tx);
         }
     };
@@ -148,8 +151,8 @@ fn dock(state: &mut State, thing: Thing, beside: Option<TileKey>, tx: &mut Tx) {
             crate::notebook::open_file_tile(state, host, &path, line, tx);
         }
         Thing::Video { recording, start } => player::open(state, recording, start, beside, tx),
-        Thing::ModuleScreen { opener, path } => {
-            crate::file_openers::show(state, &opener, &path, beside.as_ref(), tx)
+        Thing::ModuleScreen(file) => {
+            crate::file_openers::show(state, &file.opener, &file.path, beside.as_ref(), tx)
         }
         Thing::Web(url) => links::open_external(state, &url, false, tx),
         Thing::Artifact { id, at } => match beside {

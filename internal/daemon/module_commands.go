@@ -221,6 +221,14 @@ func (d *Daemon) runTile(profile, module string, from *protocol.ModuleRunTile) *
 	if from == nil {
 		return nil
 	}
+	if from.Subject != nil {
+		subject, err := json.Marshal(from.Subject)
+		if err != nil {
+			return nil
+		}
+		key := desktopTileKey{desktopID: from.DesktopID, tileID: from.TileID}
+		return &programTile{ID: key.fullName(), Subject: subject}
+	}
 	desktop, err := d.profileStore(profile).GetDesktop(from.DesktopID)
 	if err != nil {
 		return nil

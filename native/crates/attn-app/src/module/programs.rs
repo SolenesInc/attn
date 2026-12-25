@@ -167,7 +167,7 @@ fn key(state: &mut State, place: &TileKey, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !plain_r || tx.text_focused() {
         return false;
     }
-    let Some(module) = super::module_of(&state.facts, place) else {
+    let Some(module) = super::module_of(state, place) else {
         return false;
     };
     if !waits(state, &module) {

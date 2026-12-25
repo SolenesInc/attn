@@ -387,7 +387,7 @@ fn an_outpost_session_surface_in_the_asks_panel_reads_pictures_from_its_host_and
     assert!(
         world
             .screen()
-            .descendants(Target::key("asks.panel.surface"))
+            .descendants(Target::key("asks.panel.script"))
             .into_iter()
             .any(|n| n.role == "image"),
         "the outpost picture draws in the asks panel"

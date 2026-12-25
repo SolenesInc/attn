@@ -117,6 +117,7 @@ pub(crate) fn run(
         tile: acted(state, module).map(|acted| ModuleRunTile {
             desktop_id: acted.tile.desktop,
             tile_id: acted.tile.tile,
+            subject: None,
         }),
         module: offer.module,
         command: offer.command,

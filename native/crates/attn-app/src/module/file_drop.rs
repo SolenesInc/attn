@@ -38,7 +38,8 @@ pub(super) fn taken(state: &State, body: El, key: TileKey, screen: &Screen, t: &
         .on_drop_files(move |state: &mut State, paths: &[PathBuf], tx: &mut Tx| {
             state.modules.dragged_over = None;
             for path in paths.iter().filter_map(|path| path.to_str()) {
-                crate::markdown::links::open_path(state, path, From::Beside(key.clone()), tx);
+                let from = From::screen(state, &key);
+                crate::markdown::links::open_path(state, path, from, tx);
             }
         })
 }

@@ -432,6 +432,7 @@ impl Daemon {
             tile: Some(ModuleRunTile {
                 desktop_id: tile.desktop_id.clone(),
                 tile_id: tile.tile_id.clone(),
+                subject: None,
             }),
             unprompted: false,
         };

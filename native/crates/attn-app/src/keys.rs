@@ -33,7 +33,7 @@ pub(crate) fn keyboard_terminal(state: &State, tx: &Tx) -> Option<String> {
         ActiveFocus::HeldShell(_) => crate::held_shell::keys_terminal(state),
         ActiveFocus::AsksTerminal => crate::asks::panel::keys_terminal(state),
         ActiveFocus::Tile(_) => state.window.typing_terminal(&state.facts),
-        ActiveFocus::AsksSurface(_)
+        ActiveFocus::AsksScripted(_)
         | ActiveFocus::WebView(_)
         | ActiveFocus::Field
         | ActiveFocus::Control

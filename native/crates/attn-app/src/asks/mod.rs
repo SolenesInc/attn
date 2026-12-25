@@ -1554,7 +1554,7 @@ fn sync_store(state: &mut State, tx: &mut Tx) -> bool {
         .then(|| state.shown_ask().map(|(id, _)| id))
         .flatten();
     let panel_has_keys = state.window.ephemeral.focus.asks_terminal()
-        || state.window.ephemeral.focus.asks_surface().is_some();
+        || state.window.ephemeral.focus.asks_scripted().is_some();
     let kept =
         state
             .window

@@ -23,7 +23,7 @@ pub(crate) enum FocusScope {
     Overlay(Overlay),
     HeldShell(ShellOwner),
     AsksTerminal,
-    AsksSurface(TileKey),
+    AsksScripted(TileKey),
     WebView(PageId),
     ScriptedTile { place: TileKey, mode: ScriptedMode },
 }
@@ -155,7 +155,7 @@ impl FocusReturn {
 pub(crate) enum ActiveFocus {
     HeldShell(ShellOwner),
     AsksTerminal,
-    AsksSurface(TileKey),
+    AsksScripted(TileKey),
     WebView(PageId),
     Field,
     Control,
@@ -406,9 +406,9 @@ impl FocusStack {
             .any(|e| e.scope == FocusScope::AsksTerminal)
     }
 
-    pub(crate) fn asks_surface(&self) -> Option<&TileKey> {
+    pub(crate) fn asks_scripted(&self) -> Option<&TileKey> {
         self.entries.iter().rev().find_map(|e| match &e.scope {
-            FocusScope::AsksSurface(place) => Some(place),
+            FocusScope::AsksScripted(place) => Some(place),
             _ => None,
         })
     }
@@ -580,7 +580,7 @@ impl FocusStack {
 fn is_asks_panel_scope(scope: &FocusScope) -> bool {
     matches!(
         scope,
-        FocusScope::AsksTerminal | FocusScope::AsksSurface(_) | FocusScope::WebView(PageId::Asks)
+        FocusScope::AsksTerminal | FocusScope::AsksScripted(_) | FocusScope::WebView(PageId::Asks)
     )
 }
 
@@ -719,8 +719,8 @@ pub(crate) fn active(state: &State, tx: &Tx) -> ActiveFocus {
         {
             return ActiveFocus::AsksTerminal;
         }
-        if let Some(place) = state.window.ephemeral.focus.asks_surface() {
-            return ActiveFocus::AsksSurface(place.clone());
+        if let Some(place) = state.window.ephemeral.focus.asks_scripted() {
+            return ActiveFocus::AsksScripted(place.clone());
         }
     }
     if let Some(page) = state.window.ephemeral.focus.webview()
@@ -773,7 +773,7 @@ pub(crate) fn apply_pending_script_focus(state: &mut State, place: &TileKey, tx:
             .window
             .ephemeral
             .focus
-            .asks_surface()
+            .asks_scripted()
             .is_some_and(|p| p == place);
     if active_holder && in_front && !state.window.ephemeral.focus.has_covering_overlay() {
         state.scripts.apply_pending_focus(place, tx);
@@ -781,9 +781,9 @@ pub(crate) fn apply_pending_script_focus(state: &mut State, place: &TileKey, tx:
 }
 
 pub(crate) fn sync_tile_keyboard(state: &mut State, tx: &mut Tx) {
-    let target = crate::asks::panel::keys_script(state).or_else(|| crate::scripts::holder(state));
+    let target = crate::scripts::with_keyboard(state);
     let in_front =
-        state.window.tiles_in_front() || state.window.ephemeral.focus.asks_surface().is_some();
+        state.window.tiles_in_front() || state.window.ephemeral.focus.asks_scripted().is_some();
     let commit = rune::commit_generation();
     let current = state
         .window
@@ -847,7 +847,7 @@ pub(crate) fn return_tile_keyboard(state: &mut State, tx: &mut Tx) -> bool {
 fn tile_keys_free(state: &State, place: &TileKey, tx: &Tx) -> bool {
     match active(state, tx) {
         ActiveFocus::Tile(_) => !crate::visibility::covered(state, tx).tiles,
-        ActiveFocus::AsksSurface(shown) => shown == *place,
+        ActiveFocus::AsksScripted(shown) => shown == *place,
         _ => false,
     }
 }

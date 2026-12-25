@@ -11,6 +11,8 @@ pub(super) enum Last {
     LeaveTile,
     /// The sidebar or the title bar gives the keyboard back to attn.
     GiveBack,
+    /// The screen beside an ask gives the keyboard back to the question.
+    Ask,
     /// A card gives the keyboard to the composer of the chat in this pane.
     Composer(std::rc::Rc<str>),
 }
@@ -54,31 +56,17 @@ fn step(state: &mut State, place: &TileKey, last: Last, ev: &KeyEvent, tx: &mut 
         Escape::LetGo(Some(keys)) => tx.focus(keys, false),
         Escape::LetGo(None) => match last {
             Last::LeaveTile => crate::scripts::keep_unfocused(state, tx),
-            Last::GiveBack => give_back(state, place, tx),
+            Last::GiveBack => tx.blur(),
+            Last::Ask => _ = crate::asks::panel::step_out(state, tx),
             Last::Composer(pane) => tx.focus(crate::chat::composer_key(&pane), false),
         },
         Escape::Leave => match last {
-            Last::GiveBack
-                if !holds_asks(state, place) && state.scripts.on_a_control(place, tx) =>
-            {
-                return false;
-            }
+            Last::GiveBack if state.scripts.on_a_control(place, tx) => return false,
             Last::LeaveTile => crate::scripts::leave_tile(state, tx),
-            Last::GiveBack => give_back(state, place, tx),
+            Last::GiveBack => tx.blur(),
+            Last::Ask => _ = crate::asks::panel::hand_back(state, tx),
             Last::Composer(pane) => tx.focus(crate::chat::composer_key(&pane), false),
         },
     }
     true
-}
-
-fn holds_asks(state: &State, place: &TileKey) -> bool {
-    state.window.ephemeral.focus.asks_surface() == Some(place)
-}
-
-fn give_back(state: &mut State, place: &TileKey, tx: &mut Tx) {
-    if holds_asks(state, place) {
-        tx.focus(crate::asks::panel::SURFACE_KEYS, false);
-    } else {
-        tx.blur();
-    }
 }

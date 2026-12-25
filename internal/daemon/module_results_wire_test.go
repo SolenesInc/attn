@@ -293,11 +293,15 @@ func TestAProgramHearsTheTileARunCameFromOnlyWhenItShowsItsModule(t *testing.T) 
 			t.Fatalf("a run from %s: %s", id, protocol.Deref(ran.Error))
 		}
 	}
+	beside := &protocol.ModuleRunTile{DesktopID: "asks", TileID: "a-1-screen", Subject: map[string]any{"path": "/far/cities.csv"}}
+	if ran := m.fromScreen(protocol.RunModuleCommandMessage{Command: "unread", Tile: beside}); !ran.Success {
+		t.Fatalf("a run from a tab beside an ask: %s", protocol.Deref(ran.Error))
+	}
 	var tiles []string
 	for _, call := range m.heard(t) {
 		tiles = append(tiles, jsonOf(t, call["tile"]))
 	}
-	if got, want := strings.Join(tiles, " "), fmt.Sprintf(`{"id":"%s/tile-mail","subject":{"chat":"12"}} null null`, desktop.ID); got != want {
+	if got, want := strings.Join(tiles, " "), fmt.Sprintf(`{"id":"%s/tile-mail","subject":{"chat":"12"}} null null {"id":"asks/a-1-screen","subject":{"path":"/far/cities.csv"}}`, desktop.ID); got != want {
 		t.Fatalf("the program heard the tiles %s, want %s", got, want)
 	}
 }

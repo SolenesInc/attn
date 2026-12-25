@@ -2623,7 +2623,8 @@ pub(crate) fn panel_surface_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -
     }
     (super::panel::shown_surface(state).is_some() && surface_key(state, ev, tx))
         || ((super::panel::shown_video(state).is_some()
-            || super::panel::shown_text(state).is_some())
+            || super::panel::shown_text(state).is_some()
+            || super::panel::shown_screen(state).is_some())
             && view_key(state, ev, tx))
 }
 
@@ -2698,7 +2699,7 @@ fn surface_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             super::panel::toggle_wide(state);
             true
         }
-        Action::TerminalFocusRight => super::panel::give_surface_keys(state, tx),
+        Action::TerminalFocusRight => super::panel::give_script_keys(state, tx),
         Action::TerminalFocusLeft => {
             super::panel::hand_back(state, tx);
             true

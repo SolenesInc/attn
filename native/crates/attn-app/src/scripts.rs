@@ -87,6 +87,10 @@ pub(crate) fn holder(state: &State) -> Option<TileKey> {
     Some(TileKey { desktop, tile })
 }
 
+pub(crate) fn with_keyboard(state: &State) -> Option<TileKey> {
+    crate::asks::panel::keys_script(state).or_else(|| holder(state))
+}
+
 pub(crate) fn step_out(state: &mut State) -> bool {
     if let Some(tile) = state
         .window
