@@ -4,12 +4,10 @@ use crate::daemon::{Step, Unconverted};
 
 pub const UNCONVERTED: Unconverted = Unconverted {
     catalog: &[
-        "agent attachment",
         "agent close",
         "agent inbox",
         "agent msg",
         "agent msg-status",
-        "agent peek",
         "agent reload",
         "chat place",
         "guide",

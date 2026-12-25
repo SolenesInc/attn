@@ -1,3 +1,6 @@
+use attn_foundation::command::{Caller, HandlerError};
+use attn_rt::CancelCtx;
+use attn_rt::golang::filepath;
 use std::time::SystemTime;
 
 use attn_protocol::Session;
@@ -39,4 +42,24 @@ impl Daemon {
 impl Daemon {
     /// Closes the surfaces that the session showed. None is shown yet.
     pub async fn close_session_surfaces(&self, _: &str) {}
+}
+
+impl Daemon {
+    /// Go's callerPath, which also resolves a path from the folder of the caller. The caller is not asked for it yet, so only
+    /// absolute paths are taken.
+    pub async fn caller_path(
+        &self,
+        _ctx: &CancelCtx,
+        _caller: &Caller,
+        argument: &str,
+        path: String,
+    ) -> Result<String, HandlerError> {
+        let absolute = filepath::is_abs(&path) || path == "~" || path.starts_with("~/");
+        match path.is_empty() || absolute {
+            true => Ok(path),
+            false => Err(format!(
+                "{{{argument}}} {path} cannot be resolved from your folder yet; pass an absolute path"
+            ).into()),
+        }
+    }
 }

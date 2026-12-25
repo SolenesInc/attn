@@ -1,4 +1,6 @@
+mod agent_attachment;
 mod agent_catalog;
+mod agent_peek;
 mod agent_skills;
 mod approval_rules;
 mod attn_stack;
@@ -20,7 +22,9 @@ pub use chat_watch::ChatWatches;
 use crate::daemon::Features;
 
 pub fn register(f: &mut Features) {
+    agent_attachment::register(f);
     agent_catalog::register(f);
+    agent_peek::register(f);
     approval_rules::register(f);
     chat_accounts::register(f);
     chat_agents::register(f);

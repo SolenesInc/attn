@@ -1,0 +1,98 @@
+//! Saves a file that the user sent an agent.
+
+use std::fs::File;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use attn_foundation::command::{AgentAttachmentArgs, Caller, HandlerError, Then};
+use attn_protocol::{AttachmentGetMessage, AttachmentResult};
+use attn_rt::CancelCtx;
+use attn_rt::files;
+use attn_rt::golang::decode_base64;
+use attn_rt::golang::filepath::dir;
+use attn_rt::golang::text::{PathError, os_error};
+use attn_transcript::prompts;
+
+use crate::daemon::{Daemon, Features};
+
+pub fn register(f: &mut Features) {
+    f.catalog("agent attachment", Daemon::run_agent_attachment);
+}
+
+/// A file beside the one the caller asked for, gone when dropped.
+struct Download(PathBuf);
+
+impl Drop for Download {
+    fn drop(&mut self) {
+        let path = std::mem::take(&mut self.0);
+        files::clean_up_outside(move |fs| {
+            let _ = fs.remove_file(path);
+        });
+    }
+}
+
+fn append(mut file: File, path: &Path, data: &[u8]) -> Result<File, PathError> {
+    let written = file.write_all(data);
+    written.map_err(|err| PathError::new("write", &path.to_string_lossy(), err))?;
+    Ok(file)
+}
+
+impl Daemon {
+    async fn run_agent_attachment(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        caller: Caller,
+        args: AgentAttachmentArgs,
+    ) -> Result<Then, HandlerError> {
+        let out = self.caller_path(&ctx, &caller, "out", args.out).await?;
+        let folder = dir(&out);
+        let made = files::outside(move |fs| {
+            let made = fs.create_temp(&folder, ".attn-attachment-");
+            made.map_err(|err| PathError::new("open", &format!("{folder}/.attn-attachment-"), err))
+        });
+        let (mut file, path) = made.await?;
+        let download = Download(path);
+        let mut asked = AttachmentGetMessage {
+            attachment_id: match args.quoted_attachment.is_empty() {
+                true => args.attachment,
+                false => args.quoted_attachment,
+            },
+            source_session_id: Some(caller.session).filter(|session| !session.is_empty()),
+            profile_id: Some(caller.profile).filter(|profile| !profile.is_empty()),
+            ..AttachmentGetMessage::default()
+        };
+        loop {
+            let answer: AttachmentResult = self.call(&ctx, asked.clone()).await?;
+            let chunk = answer.download.ok_or("the home returned no file chunk")?;
+            let data = decode_base64(&chunk.data_base64)?;
+            let stuck = !chunk.eof && data.is_empty();
+            if stuck || chunk.next_offset != asked.offset + data.len() as i64 {
+                return Err("file download offset receipt disagrees with bytes".into());
+            }
+            let path = download.0.clone();
+            file = files::outside(move |_| append(file, &path, &data)).await?;
+            asked.offset = chunk.next_offset;
+            if chunk.eof {
+                break;
+            }
+        }
+        let (held, link) = (download.0.clone(), out.clone());
+        files::outside(move |fs| {
+            let named = held.to_string_lossy();
+            let synced = file.sync_all();
+            synced.map_err(|err| PathError::new("sync", &named, err).to_string())?;
+            let closed = files::close(file);
+            closed.map_err(|err| PathError::new("close", &named, err).to_string())?;
+            let linked = fs.hard_link(&held, &link);
+            linked.map_err(|err| format!("link {named} {link}: {}", os_error(&err)))
+        })
+        .await?;
+        let saved = [("path", &out[..])];
+        Then::answer(&prompts::render_text(
+            "session",
+            "quick-capture-file-saved",
+            &saved,
+        ))
+    }
+}

@@ -52,7 +52,7 @@ pub use runtime_facts::session_runtime_fact;
 use session_cost::CostWindows;
 pub use session_lifecycle::BeginClosing;
 use session_lifecycle::SessionLifecycles;
-pub use session_resolve::{NotOneSession, several_named};
+pub use session_resolve::{NotOneSession, SessionMatch, several_named};
 
 use crate::agents::chats;
 use crate::daemon::Features;

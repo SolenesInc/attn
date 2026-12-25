@@ -79,7 +79,7 @@ impl Daemon {
         }
     }
 
-    async fn live_session_named(
+    pub async fn live_session_named(
         &self,
         name: &str,
         profile: &str,
@@ -146,7 +146,7 @@ impl Daemon {
         }
     }
 
-    async fn resolve_live_session(
+    pub async fn resolve_live_session(
         &self,
         named: &str,
         profile: &str,
