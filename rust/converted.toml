@@ -1,7 +1,7 @@
 # The Go that rust/ is converted from. Every listed file is converted as it stands at this one commit.
 # `go run ./scripts/rust-catchup` shows what main has changed in it since. The catch-up moves the commit
 # forward after porting that. Whoever converts a package adds it here in the landing that converts it.
-commit = "b56992848219c955e7693ff4e6a9f71e19576927"
+commit = "ebd1fb02f1473d3072b000e5a9b8dbeee76805c1"
 
 # Converted whole.
 packages = [
@@ -257,6 +257,7 @@ files = [
   "internal/daemon/agent_tiles.go",
   "internal/daemon/agent_tools.go",
   "internal/daemon/analytics.go",
+  "internal/daemon/analytics_bot_chat.go",
   "internal/daemon/analytics_mirror.go",
   "internal/daemon/analytics_records.go",
   "internal/daemon/analytics_runs.go",
@@ -469,6 +470,7 @@ files = [
   "internal/daemon/livedoc.go",
   "internal/daemon/livedoc_refine.go",
   "internal/daemon/login_env.go",
+  "internal/daemon/machine_load.go",
   "internal/daemon/machine_names.go",
   "internal/daemon/machine_path.go",
   "internal/daemon/machine_pick.go",

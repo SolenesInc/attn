@@ -29,6 +29,10 @@ pub fn register(f: &mut Features) {
         d.life.go("runReleaseCheckLoop", async move {
             checking.run_release_check_loop().await
         });
+        let recording = d.clone();
+        d.life.go("runMachineLoadLoop", async move {
+            recording.run_machine_load_loop().await
+        });
         let bus = d.bus.clone();
         d.life.go("reportLoudProducersAtStart", async move {
             bus.report_loud_producers().await

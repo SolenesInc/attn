@@ -110,7 +110,7 @@ impl Daemon {
         Ok(Nothing {})
     }
 
-    async fn process_roots(&self, ctx: &CancelCtx, profile: &str) -> HashMap<i32, Owner> {
+    pub async fn process_roots(&self, ctx: &CancelCtx, profile: &str) -> HashMap<i32, Owner> {
         let attn = attn_owner();
         let mut roots = HashMap::from([(std::process::id() as i32, attn.clone())]);
         for (key, pid) in self.module_program_processes() {
@@ -240,7 +240,7 @@ impl Daemon {
         Ok(redact(processes, &foreign, &m))
     }
 
-    async fn is_foreign(&self, owner: Option<&MachineProcessOwner>, profile: &str) -> bool {
+    pub async fn is_foreign(&self, owner: Option<&MachineProcessOwner>, profile: &str) -> bool {
         let Some(owner) = owner else { return false };
         let id = owner.id.as_deref().unwrap_or_default();
         let session = match &owner.kind[..] {
@@ -525,7 +525,7 @@ fn in_order(mut groups: Vec<Group>) -> Vec<MachineProcessGroup> {
     groups.into_iter().map(|g| g.group).collect()
 }
 
-fn is_attn(owner: Option<&MachineProcessOwner>) -> bool {
+pub fn is_attn(owner: Option<&MachineProcessOwner>) -> bool {
     owner.is_some_and(|owner| owner.kind == OWNER_ATTN)
 }
 

@@ -5,6 +5,7 @@ pub mod awaited;
 pub mod bridge_session;
 pub mod bridge_socket;
 pub mod forward;
+pub mod machine_load;
 pub mod machine_processes;
 pub mod machine_ws;
 pub mod machines_machine;
@@ -18,7 +19,6 @@ pub mod outpost_update;
 mod outpost_views;
 pub mod outposts;
 pub mod reverse_bridge;
-mod unconverted;
 pub mod ws_outposts;
 
 use std::collections::HashMap;
@@ -63,6 +63,7 @@ pub struct Machines {
     pub bridge_order: outpost_terminal::BridgeOrder,
     vitals: Sampler,
     processes: Processes,
+    load: machine_load::Load,
 }
 
 impl Machines {
@@ -73,6 +74,7 @@ impl Machines {
             bridge_order: Default::default(),
             vitals: Sampler::new(clock.clone()),
             processes: Processes::new(clock.clone()),
+            load: machine_load::Load::new(clock),
         }
     }
 }
@@ -92,6 +94,7 @@ pub fn register(f: &mut Features) {
     app_relay::register(f);
     bridge_socket::register(f);
     forward::register(f);
+    machine_load::register(f);
     machine_processes::register(f);
     machines_machine::register(f);
     outpost_connect_terminal::register(f);
@@ -103,7 +106,6 @@ pub fn register(f: &mut Features) {
     outposts::register(f);
     reverse_bridge::register(f);
     ws_outposts::register(f);
-    f.left_out(&unconverted::UNCONVERTED);
 }
 
 /// Why a machine that is not within reach does not answer.
