@@ -183,18 +183,3 @@ fn agent_name(id: &str, session: &Session, facts: &Facts) -> String {
         .filter(|label| !label.is_empty())
         .unwrap_or_else(|| "an agent above it".to_owned())
 }
-
-pub(crate) fn elsewhere(facts: &Facts) -> Vec<(String, String)> {
-    let global = global(facts);
-    let mut routed: Vec<(String, String)> = facts
-        .sessions
-        .iter()
-        .filter_map(|s| {
-            let to = s.delegates_to.as_ref().filter(|to| to.set_on == s.id)?;
-            let routing = named(facts, &to.routing);
-            (!same(&routing, &named(facts, &global))).then(|| (display_name(s, facts), routing))
-        })
-        .collect();
-    routed.sort();
-    routed
-}

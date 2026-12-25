@@ -213,7 +213,7 @@ pub(crate) fn tile_body(
             page = page.push(Notice::error("machines.refused", why.clone()).build(t));
         }
         if crate::routing::shown(facts) {
-            page = page.push_all(route(facts, keys, t));
+            page = page.push(route(facts, keys, t));
         }
         let chosen = super::chosen(machines);
         if !machines.cards.is_empty() {
@@ -246,7 +246,7 @@ pub(crate) fn route_key(routing: &str) -> String {
     format!("{ROUTE}.{}", routing.to_lowercase())
 }
 
-fn route(facts: &attn_client::Facts, keys: &Keys, t: &Tokens) -> Vec<Block> {
+fn route(facts: &attn_client::Facts, keys: &Keys, t: &Tokens) -> Block {
     let choices = crate::routing::choices(facts);
     let global = crate::routing::global(facts);
     let chosen = crate::routing::choice_of(&choices, &global).map(|c| c.routing.clone());
@@ -277,39 +277,14 @@ fn route(facts: &attn_client::Facts, keys: &Keys, t: &Tokens) -> Vec<Block> {
     if !keys.route.is_empty() {
         said = said.child(words(keys.route.clone(), Type::Small, t.text_dimmed));
     }
-    let mut blocks = vec![Block::custom(
+    Block::custom(
         "machines.route.strip",
         Inline::loose()
             .w_full()
             .items_center()
             .child(said)
             .child(strip),
-    )];
-    let elsewhere = crate::routing::elsewhere(facts);
-    if !elsewhere.is_empty() {
-        let count = elsewhere.len();
-        let named: Vec<String> = elsewhere
-            .into_iter()
-            .map(|(name, routing)| format!("{name} → {routing}"))
-            .collect();
-        let said = format!(
-            "{count} {} {} delegations elsewhere: {}",
-            if count == 1 { "agent" } else { "agents" },
-            if count == 1 {
-                "routes its"
-            } else {
-                "route their"
-            },
-            named.join(", ")
-        );
-        blocks.push(Block::custom(
-            "machines.route.elsewhere",
-            words(said.clone(), Type::Small, t.text_tertiary)
-                .label(said)
-                .wrap(),
-        ));
-    }
-    blocks
+    )
 }
 
 /// Room for a machine row's gauges: a meter, then its value in `Small` ("18.2/24", "12.3 GB"),

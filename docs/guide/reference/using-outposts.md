@@ -404,8 +404,7 @@ The app shows routing once the home has an outpost:
 - The Machines tile's **New delegations →** strip chooses
   `delegation.routing`. ⌥R (Ctrl+Alt+Shift+R on Linux) in the tile's filter,
   where opening the tile puts the keyboard, takes it: ←→ choose, esc goes
-  back to the filter. The line under it names each agent that routes its
-  delegations elsewhere.
+  back to the filter.
 - **Route <agent>'s delegations…** in the command palette sets the routing of
   the agent on screen, as `attn session routing` does. ✓ marks the agent's
   own routing, and **Clear** removes it, so the agent follows the chain above

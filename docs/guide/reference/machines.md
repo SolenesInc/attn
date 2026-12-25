@@ -26,8 +26,9 @@ If the desktop already has one, the chord goes to it.
 - Click a row to choose the machine. Its row unfolds the rest: why it is not
   `ok`, a sparkline of its busy cores since the tile showed, up to the last
   minute, its free disk, how many of its agents are working, its reach and its
-  system. Until you choose, the machine in the worst health is chosen. A home
-  with no outposts shows its one machine's row, unfolded.
+  system. The tile opens on the machine in the worst health and stays on it
+  until you choose another. A home with no outposts shows its one machine's
+  row, unfolded.
 - Under the machines, the chosen machine's processes, grouped by owner as
   `attn machine ps` groups them. An agent's group shows its harness's logo in
   the color of the agent's state, its role, and the agent that delegated it.
@@ -56,7 +57,7 @@ letters filter, every other command in the tile is a chord.
 | **↩** | Go to the agent that owns the chosen row. |
 | **⌘⌫** (**Ctrl+Shift+Backspace** on Linux) | Send the chosen process TERM. Press it again to send KILL. |
 | **⌥S** (**Ctrl+Shift+S** on Linux) | Sort by memory or by CPU, as the **CPU** and **Memory** switch beside the filter does. |
-| **⌥R** (**Ctrl+Alt+Shift+R** on Linux) | Choose where new delegations go in the **New delegations →** strip: **←** **→** choose, **Esc** returns to the filter. The strip, and the line under it naming the agents that route their delegations elsewhere, show only with an outpost added and **Delegation routing** on. See [Run agents on an outpost](using-outposts.md#run-agents-on-an-outpost). |
+| **⌥R** (**Ctrl+Alt+Shift+R** on Linux) | Choose where new delegations go in the **New delegations →** strip: **←** **→** choose, **Esc** returns to the filter. The strip shows only with an outpost added and **Delegation routing** on. See [Run agents on an outpost](using-outposts.md#run-agents-on-an-outpost). |
 
 Hover over a process to show a stop icon at the row's end: clicking it chooses
 the process and sends TERM. **Stop** in a chosen process does the same and then

@@ -382,6 +382,38 @@ fn the_tile_draws_a_row_for_each_machine_redraws_it_as_its_reading_changes_and_u
     );
 }
 
+#[test]
+fn until_one_is_chosen_the_tile_keeps_the_machine_it_opened_on_and_its_processes_as_another_turns_worse()
+ {
+    let (mut world, served) = start(
+        vec![
+            home_busy(),
+            reading("oma", "oma", "ok", "reachable", 3.0, 24),
+        ],
+        with_tile(),
+        true,
+    );
+    world.advance(Duration::from_secs(2));
+    assert!(words(&world, "machines.processes").contains("Agent b"));
+    world.daemon.on("machine_processes", |_| ());
+
+    for turned in [
+        oma_strained(),
+        reading("oma", "oma", "ok", "reachable", 3.0, 24),
+    ] {
+        served.lock().unwrap()[1] = turned;
+        world.advance(Duration::from_secs(2));
+        assert!(
+            words(&world, "machines.vitals").contains("6.2 of 8 cores busy"),
+            "the tile left the home as oma's health changed"
+        );
+        assert!(
+            words(&world, "machines.processes").contains("Agent b"),
+            "the tile dropped the home's processes as oma's health changed"
+        );
+    }
+}
+
 fn tab_to(world: &mut World, key: &str) {
     world.gesture(|app| app.runtime.set_full_keyboard_access(true));
     for _ in 0..80 {

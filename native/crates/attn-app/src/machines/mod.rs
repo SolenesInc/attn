@@ -201,6 +201,10 @@ pub(crate) fn chosen(machines: &Machines) -> Option<&Card> {
         .or_else(|| machines.cards.first())
 }
 
+fn stay_on_chosen(machines: &mut Machines) {
+    machines.chosen = chosen(machines).map(|card| card.id.clone());
+}
+
 pub(crate) fn choose(state: &mut State, id: &str) {
     let machines = &mut state.window.machines;
     machines.chosen = Some(id.to_owned());
@@ -278,6 +282,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
         tx.focus_when_shown(FILTER, true);
         return;
     }
+    state.window.machines.chosen = None;
     let tile_id = format!("machines-tile-{}", uuid::Uuid::new_v4());
     let docked = (desktop_id.clone(), tile_id.clone());
     state.act(
@@ -335,6 +340,9 @@ pub(crate) fn poll(
     tx: &mut Tx,
 ) {
     let every = cadence(state, vis);
+    if every == Some(TILE_EVERY) {
+        stay_on_chosen(&mut state.window.machines);
+    }
     processes::poll(state, now, every.filter(|&every| every == TILE_EVERY), tx);
     read(state, now, every, tx);
 }
