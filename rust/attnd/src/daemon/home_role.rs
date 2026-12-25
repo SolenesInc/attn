@@ -194,7 +194,6 @@ impl Daemon {
     }
 
     /// Takes the role of a changed enrollment. `unchanged` names the steps that this change does not call for.
-    #[expect(dead_code, reason = "joining and leaving a home are not converted")]
     pub async fn apply_enrollment(self: &Arc<Self>, unchanged: &[Step]) -> Result<(), String> {
         let _changing = self.role.changing.lock().await;
         let status = self.enrollment_status();

@@ -1,14 +1,10 @@
 //! What the Go daemon does here and this one does not yet. Converting it removes its line.
 
-use attn_foundation::setting;
-
 use crate::daemon::{Step, Unconverted};
 
 pub const UNCONVERTED: Unconverted = Unconverted {
     app: &[
         "app_performance_result",
-        "brout_apply",
-        "brout_test",
         "clear_analytics_records",
         "decline_update",
         "forget_analytics_install",
@@ -46,24 +42,13 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "update_status",
     ],
     machine: &[
-        "brout_apply",
-        "brout_test",
         "forward_analytics",
         "home_update_notice",
         "supply_outpost_build",
         "update_from_source",
     ],
-    catalog: &[
-        "brout apply",
-        "brout show",
-        "brout test",
-        "home fix",
-        "home paths",
-        "vent",
-        "vent withdraw",
-    ],
+    catalog: &["home fix", "home paths", "vent", "vent withdraw"],
     bridge_channels: &[
-        "brout",
         "home-move-abort",
         "home-move-check",
         "home-move-commit",
@@ -72,10 +57,8 @@ pub const UNCONVERTED: Unconverted = Unconverted {
     steps: &[
         Step::ConfigureAnalytics,
         Step::FailRunOfOtherMachines,
-        Step::InitBrout,
         Step::ReconcileUpdateRun,
         Step::RecordDaemonStart,
-        Step::ReloadBrout,
         Step::ResumeHomeMove,
         Step::SettleEndedMove,
         Step::WithdrawAnalytics,
@@ -87,6 +70,5 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "analytics_ship",
         "vents_prune",
     ],
-    settings: &[&setting::BROUT_LISTEN],
     ..Unconverted::NOTHING
 };

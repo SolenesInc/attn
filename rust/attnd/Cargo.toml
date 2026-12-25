@@ -38,6 +38,7 @@ attn-terminals = { path = "../attn-terminals" }
 attn-transcript = { path = "../attn-transcript" }
 base64 = "0.23.1"
 bstr = "1.14.0"
+brout = { git = "https://github.com/victorarias/brout", rev = "c6acbb7c3b7f7370206697c23ec8cc7d38eed4da" }
 bytes = "1.12.2"
 futures-util = "0.3.34"
 getrandom = "0.4.4"
@@ -48,6 +49,7 @@ hyper-util = { version = "0.1.21", features = ["tokio"] }
 libc = "0.2.191"
 parking_lot = "0.12.5"
 regex = "1.13.2"
+reqwest = { version = "0.13.5", default-features = false }
 rusqlite = "0.42.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.154"

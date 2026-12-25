@@ -29,11 +29,6 @@ impl Daemon {
 
     pub async fn configure_analytics(&self) {}
 
-    /// Whether other programs reach the models of this machine through attn. None does yet.
-    pub fn brout_endpoint_state(&self) -> String {
-        "off: no routing entry".into()
-    }
-
     /// What the settings say about this build and a newer one. Nothing looks for a newer one yet.
     pub fn update_settings(&self) -> [(&'static Setting, String); 7] {
         let build = buildinfo::get();

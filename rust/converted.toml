@@ -36,6 +36,8 @@ packages = [
   "internal/courier",
   "internal/crashpoint",
   "internal/crew",
+  "internal/daemon/brout.go",
+  "internal/daemon/brout_manage.go",
   "internal/daemon/internal/checkout",
   "internal/daemonctl",
   "internal/delegationprefs",

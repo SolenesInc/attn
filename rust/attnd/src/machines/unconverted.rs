@@ -29,7 +29,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
     steps: &[
         Step::ConfigureHomeDial,
         Step::ConfigureOutposts,
-        Step::DropStaleCopy,
         Step::DropStaleCopyBeforeStart,
         Step::ReconcileOutpostCommandTerminals,
         Step::StartBridgeSocket,

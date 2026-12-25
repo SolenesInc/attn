@@ -4,6 +4,7 @@ use std::sync::Arc;
 use attn_foundation::command::{Caller, Refusal, Then};
 use attn_links::bridge::Conn;
 use attn_machine::machinevitals::{Sampler, Vitals};
+use attn_network::enrollment::Status;
 use attn_protocol::{MachineAgents, MachineReading};
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -12,8 +13,8 @@ use attn_rt::receive::PartError;
 use attn_rt::socket;
 use attn_store::Machine as MachineRow;
 
-use crate::daemon::Daemon;
 use crate::daemon::websocket::WsClient;
+use crate::daemon::{Daemon, Features, Step};
 use crate::pausepoints::MACHINE_ANSWERED;
 
 pub const HERE: &str = "here";
@@ -39,15 +40,34 @@ pub fn answered_point(kind: &str, reading: &MachineReading) -> String {
     format!("{MACHINE_ANSWERED}:{kind}:{machine}")
 }
 
+pub fn register(f: &mut Features) {
+    f.step(Step::DropStaleCopy, |d, _| async move {
+        d.drop_stale_copy().await
+    });
+}
+
+pub fn home_name(status: &Status) -> String {
+    match status.home_name.as_str() {
+        "" => status.copied_from().into(),
+        name => name.into(),
+    }
+}
+
 impl Daemon {
+    /// Starts what depends on whether this machine is the home. No copy of another home is dropped yet.
+    async fn drop_stale_copy(self: &Arc<Self>) -> Result<(), String> {
+        self.apply_enrollment(&[Step::ConfigureOutposts]).await
+    }
+
     /// The bridge from this outpost to its home. None is ever open yet.
     pub async fn home_conn(&self) -> Result<Conn, PartError> {
-        let status = self.enrollment_status();
-        let name = match status.home_name.as_str() {
-            "" => status.copied_from(),
-            name => name,
-        };
-        Err(format!("{name} is unreachable; this needs it now").into())
+        let name = home_name(&self.enrollment_status());
+        Err(self.home_unreachable(&name).into())
+    }
+
+    /// Why the home does not answer. No notice of its update arrives yet.
+    pub fn home_unreachable(&self, name: &str) -> String {
+        format!("{name} is unreachable; this needs it now")
     }
 
     /// The bridge from this home to an outpost. None is ever open yet.

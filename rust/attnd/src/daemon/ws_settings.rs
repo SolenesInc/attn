@@ -362,7 +362,7 @@ impl Daemon {
     }
 
     /// Has every feature follow the new value. `committed` when the fact of it is in the log with the value.
-    async fn apply_setting_change(self: &Arc<Self>, key: &str, value: &str, committed: bool) {
+    pub async fn apply_setting_change(self: &Arc<Self>, key: &str, value: &str, committed: bool) {
         if let Some(spec) = setting::lookup(key) {
             let change = SettingChange {
                 key: key.into(),
