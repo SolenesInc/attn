@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The attention supervisor calls Brout stubs instead of the converted Brout",
+  "at": "2026-12-25T09:32:36.694Z",
+  "detail": "- Trigger: Any home daemon with Brout configured (`brout.config`) or a Brout load failure when the attention supervisor evaluates an ambiguous checkpoint.\n- Why it matters: Brout was already converted in `2abca632a7` (`rust/attnd/src/home/brout.rs`, `rust/converted.toml:249`), exposing `BROUT_REQUEST_BUDGET` (`:40`), `BROUT_REQUEST` (`:42`), `retry_failed_brout_load` (`:207`), `brout_unavailable_reason` (`:359`), `brout_decides` (`:378`), `brout_decide` (`:384`), and `brout_error` (`:629`), explicitly tagged `#[expect(dead_code, reason = \"the attention supervisor is not converted\")]` (`:39, 41, 383, 628`). Instead of calling `home/brout.rs`, `decider.rs` calls `rust/attnd/src/monitor/brout.rs` (its sole caller), whose `unasked_brout_*` methods always return `false` / `\"\"` / no-op / `\"brout is not converted\"`. Every ambiguous checkpoint bypasses Brout to slow/costly `ask_headless`, Brout load failures are never retried or surfaced in `verdict.fallback` / `verdict.fallback_reason` (`rust/attn-harness/src/attention/supervisor.rs:56-78`), and `monitor/brout.rs` adds 87 lines of unneeded stub machinery (with a divergent `brout_error` at `:81-86`).\n- What a fix needs: Delete `rust/attnd/src/monitor/brout.rs`, wire `decider.rs` directly to `home/brout.rs` (`brout_decides`, `brout_unavailable_reason`, `retry_failed_brout_load`, `brout_decide`, `brout_error`, `BROUT_REQUEST_BUDGET`, `BROUT_REQUEST`) and `brout::decision` types, and remove the obsolete `#[expect(dead_code, ...)]` attributes in `home/brout.rs`.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/monitor/attention/decider.rs",
+    "line": 107
+  },
+  "culprit": "1ba9bda3466cc07d098a7ccfed2e3d4d5033485b"
+}
