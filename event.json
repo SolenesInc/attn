@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: ask-block and wrapper tests need a bash with bracketed paste on the Mac runner",
+  "at": "2026-12-25T21:35:18.591Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51830653234"
+}
