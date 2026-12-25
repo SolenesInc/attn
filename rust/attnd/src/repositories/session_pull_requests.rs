@@ -4,20 +4,26 @@ use std::sync::Arc;
 use attn_asks::automation;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::RefusedError;
-use attn_foundation::who::Address;
+use attn_foundation::who::{Address, MemberKey, Party};
 use attn_garden::garden::{Seed, closed};
 use attn_git::prreadiness::{
     Mode, REASON_CLOSED, REASON_MERGED, STATE_CLOSED, STATE_MERGED, validate_config,
 };
 use attn_protocol::go_values::REFUSAL_NOT_FOUND;
-use attn_protocol::{PullRequestLinkMessage, PullRequestLinkResult, SessionID, SessionPullRequest};
+use attn_protocol::{
+    PullRequestCreatedMessage, PullRequestLinkMessage, PullRequestLinkResult, Session, SessionID,
+    SessionPullRequest,
+};
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 use attn_rt::golang::quote;
+use attn_rt::receive::{Denied, Recovery, SocketCaller, within_profile};
 use attn_store::{PullRequestWatch, SessionPullRequestRecord, StoreError};
 use serde::Serialize;
+use serde_json::Value;
 
-use crate::daemon::Daemon;
+use super::outcome;
+use crate::daemon::{Daemon, Features};
 
 pub const OPEN: &str = "open";
 pub const MERGED: &str = "merged";
@@ -25,6 +31,33 @@ pub const CLOSED: &str = "closed";
 pub const SESSION_PULL_REQUEST_CHANGED: &str = "session.pull_request.changed";
 
 pub type WatchesByPr = BTreeMap<String, Vec<PullRequestWatch>>;
+
+pub fn register(f: &mut Features) {
+    f.commands.socket(
+        Daemon::pull_request_created,
+        within_profile(|d: &Daemon, profile, m: &PullRequestCreatedMessage| {
+            Box::pin(async move {
+                let terminal = m.terminal_id.as_deref().unwrap_or_default();
+                let session = d.require_session_in_profile(profile, &m.id).await;
+                let both = match session {
+                    Ok(()) => d.require_terminal_in_profile(profile, terminal).await,
+                    refused => refused,
+                };
+                both.map_err(|_| Denied {
+                    reason: format!("unknown session {}", m.id.trim()),
+                })
+            })
+        }),
+        Recovery::Served,
+    );
+}
+
+fn addresses_of(session: &Session) -> Vec<Address> {
+    let member = session.crew_member.as_deref().unwrap_or_default();
+    let member = MemberKey::parse(member).map(|key| Party::member(key).address());
+    let own = Address::session(session.id.clone());
+    std::iter::once(own).chain(member.ok()).collect()
+}
 
 pub fn watches_by_pr(watches: Vec<PullRequestWatch>) -> WatchesByPr {
     let mut by_pr = WatchesByPr::new();
@@ -480,6 +513,39 @@ impl Daemon {
             return Err(format!("unknown session {session}").into());
         }
         Ok(record_of_url(&session, url)?)
+    }
+
+    async fn pull_request_created(
+        self: Arc<Self>,
+        from: SocketCaller,
+        m: PullRequestCreatedMessage,
+    ) -> Value {
+        let session = match &m.terminal_id {
+            Some(terminal) => self.terminals.showing(terminal.trim()).unwrap_or_default(),
+            None => m.id.clone(),
+        };
+        let recorded = async {
+            let rec = self
+                .session_pull_request_identity(&from.session, &session, &m.url)
+                .await?;
+            self.record_session_pull_request(&rec).await
+        };
+        outcome(recorded.await.map_err(|err| err.to_string()))
+    }
+
+    /// Adds to each session what a client is shown of its pull requests.
+    pub async fn show_pull_requests(&self, sessions: &mut [Session]) {
+        let by_pr = watches_by_pr(self.store.pull_request_watches().await);
+        let holders = by_pr.values().flatten().map(|watch| &watch.session_id);
+        let shown = sessions.iter().map(|session| &session.id);
+        let ids = shown.chain(holders).cloned().collect();
+        let by_session = self.store.session_pull_requests_of(ids).await;
+        for session in sessions {
+            let addresses = addresses_of(session);
+            let records = records_of_session(&session.id, &addresses, &by_session, &by_pr);
+            let shown = wire_pull_requests(&records, &addresses, &by_pr);
+            session.pull_requests = Some(shown).filter(|shown| !shown.is_empty());
+        }
     }
 
     pub async fn session_pull_requests_to(

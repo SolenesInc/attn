@@ -5,16 +5,25 @@ use std::time::{Duration, SystemTime};
 use attn_foundation::protocol::{PrId, timestamp};
 use attn_git::Cause;
 use attn_git::github::Client;
-use attn_protocol::PR;
+use attn_protocol::{
+    ApprovePRMessage, CollapseRepoMessage, FetchPRDetailsMessage, FetchPRDetailsResultMessage,
+    InjectTestPRMessage, MergePRMessage, MuteAuthorMessage, MutePRMessage, MuteRepoMessage, PR,
+    PRActionResultMessage, PRVisitedMessage, QueryAuthorsMessage, QueryPRsMessage,
+    QueryReposMessage, RefreshPRsMessage, RefreshPRsResultMessage, WebSocketEvent,
+};
 use attn_rt::bus::Event;
 use attn_rt::golang::{self, rfc3339};
+use attn_rt::receive::{Beside, From, Holds, Recovery, Rules, SocketCaller, everyone};
+use attn_rt::socket::Conn;
 use attn_rt::{CancelCtx, pausepoint};
 use attn_store::PRChanges;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
 
 use super::github_hosts::NOT_AVAILABLE;
+use super::outcome;
 use super::pr_details::fetch_pr_details;
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Features};
 use crate::pausepoints;
 
 pub const PR_APPEARED: &str = "pr.appeared";
@@ -27,10 +36,141 @@ pub const PR_DETAILS_CHANGED: &str = "pr.details.changed";
 pub const REPO_MUTE_CHANGED: &str = "repo.mute.changed";
 pub const AUTHOR_MUTE_CHANGED: &str = "author.mute.changed";
 pub const RATE_LIMITED: &str = "ratelimit.hit";
+const PRS_UPDATED: &str = "prs_updated";
+const REPOS_UPDATED: &str = "repos_updated";
+const AUTHORS_UPDATED: &str = "authors_updated";
+const POLL_TIMER: &str = "daemon-pr-poll";
+// Go's own number.
+const POLL_EVERY: Duration = Duration::from_secs(90);
 const WAITING: &str = "waiting";
 const STOPPING: &str = "the daemon is stopping; retry once it is back";
 /// What a limit without a known end is taken to last.
 pub const UNKNOWN_LIMIT: Duration = Duration::from_mins(1);
+
+pub fn register(f: &mut Features) {
+    const PRS: &str = "GitHub PRs are home-wide";
+    const REPOS: &str = "GitHub repos are home-wide";
+    const AUTHORS: &str = "GitHub authors are home-wide";
+    const SERVED: Recovery = Recovery::Served;
+    let c = &mut f.commands;
+    c.app(
+        Daemon::answer_approve_pr,
+        Beside,
+        everyone(PRS),
+        SERVED,
+        Rules::default(),
+    );
+    c.app(
+        Daemon::answer_merge_pr,
+        Beside,
+        everyone(PRS),
+        SERVED,
+        Rules::default(),
+    );
+    c.app(
+        Daemon::answer_refresh_prs,
+        Beside,
+        everyone(PRS),
+        SERVED,
+        Rules::default(),
+    );
+    c.app(
+        Daemon::answer_fetch_pr_details,
+        Beside,
+        everyone(PRS),
+        SERVED,
+        Rules::default(),
+    );
+    c.app(
+        Daemon::mute_pr,
+        Holds,
+        everyone(PRS),
+        SERVED,
+        Rules::default(),
+    );
+    c.app(
+        Daemon::mute_repo,
+        Holds,
+        everyone(REPOS),
+        SERVED,
+        Rules::default(),
+    );
+    c.app(
+        Daemon::mute_author,
+        Holds,
+        everyone(AUTHORS),
+        SERVED,
+        Rules::default(),
+    );
+    c.app(
+        Daemon::pr_visited,
+        Holds,
+        everyone(PRS),
+        SERVED,
+        Rules::default(),
+    );
+    c.socket(Daemon::query_prs, everyone(PRS), SERVED);
+    c.socket(Daemon::query_repos, everyone(REPOS), SERVED);
+    c.socket(Daemon::query_authors, everyone(AUTHORS), SERVED);
+    c.socket(Daemon::mute_pr_unannounced, everyone(PRS), SERVED);
+    c.socket(Daemon::mute_repo_unannounced, everyone(REPOS), SERVED);
+    c.socket(Daemon::collapse_repo, everyone(REPOS), SERVED);
+    c.socket(Daemon::query_pr_details, everyone(PRS), SERVED);
+    c.socket_conn(Daemon::inject_test_pr, everyone(PRS), SERVED);
+
+    f.snapshot_for_all(PRS_UPDATED, prs_of);
+    f.snapshot_for_all(REPOS_UPDATED, repos_of);
+    f.snapshot_for_all(AUTHORS_UPDATED, authors_of);
+    f.first_screen(|d, _| prs_of(d));
+    f.first_screen(|d, _| repos_of(d));
+    f.first_screen(|d, _| authors_of(d));
+    f.projections.on(["pr.*"], |d, _| async move {
+        d.project_snapshot(PRS_UPDATED).await
+    });
+    f.projections.on([REPO_MUTE_CHANGED], |d, _| async move {
+        d.project_snapshot(REPOS_UPDATED).await
+    });
+    f.projections.on([AUTHOR_MUTE_CHANGED], |d, _| async move {
+        d.project_snapshot(AUTHORS_UPDATED).await
+    });
+    f.projections.on([RATE_LIMITED], |d, event| async move {
+        let Some(window) = d.decode_fact::<RateLimitWindow>(&event) else {
+            return;
+        };
+        let limited = WebSocketEvent {
+            event: "rate_limited".into(),
+            rate_limit_resource: Some(event.subject.clone()),
+            rate_limit_reset_at: Some(window.reset_at),
+            ..WebSocketEvent::default()
+        };
+        for client in d.hub.clients() {
+            d.send_to_client(&client, &limited);
+        }
+    });
+}
+
+/// The field is left out when there is none.
+fn listed<T: Serialize>(field: &str, all: Vec<T>) -> Map<String, Value> {
+    let shown = (!all.is_empty()).then(|| (field.into(), json!(all)));
+    shown.into_iter().collect()
+}
+
+async fn prs_of(d: Arc<Daemon>) -> Result<Map<String, Value>, String> {
+    Ok(listed("prs", d.store.prs("").await))
+}
+
+async fn repos_of(d: Arc<Daemon>) -> Result<Map<String, Value>, String> {
+    Ok(listed("repos", d.store.repo_states().await))
+}
+
+async fn authors_of(d: Arc<Daemon>) -> Result<Map<String, Value>, String> {
+    Ok(listed("authors", d.store.author_states().await))
+}
+
+fn answered(mut fields: Map<String, Value>) -> Value {
+    fields.insert("ok".into(), json!(true));
+    Value::Object(fields)
+}
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -74,7 +214,124 @@ pub fn earliest(resets: impl IntoIterator<Item = SystemTime>) -> Option<SystemTi
 }
 
 impl Daemon {
-    pub async fn approve_pr(self: &Arc<Self>, id: &str) -> Result<(), String> {
+    async fn query_prs(self: Arc<Self>, _: SocketCaller, m: QueryPRsMessage) -> Value {
+        let state = m.filter.unwrap_or_default();
+        answered(listed("prs", self.store.prs(&state).await))
+    }
+
+    async fn query_repos(self: Arc<Self>, _: SocketCaller, _: QueryReposMessage) -> Value {
+        answered(listed("repos", self.store.repo_states().await))
+    }
+
+    async fn query_authors(self: Arc<Self>, _: SocketCaller, _: QueryAuthorsMessage) -> Value {
+        answered(listed("authors", self.store.author_states().await))
+    }
+
+    /// As in Go, the app learns of it with its next list.
+    async fn mute_pr_unannounced(self: Arc<Self>, _: SocketCaller, m: MutePRMessage) -> Value {
+        self.store.toggle_mute_pr(&m.id).await;
+        outcome(Ok(()))
+    }
+
+    async fn mute_repo_unannounced(self: Arc<Self>, _: SocketCaller, m: MuteRepoMessage) -> Value {
+        self.store.toggle_mute_repo(&m.repo).await;
+        outcome(Ok(()))
+    }
+
+    async fn collapse_repo(self: Arc<Self>, _: SocketCaller, m: CollapseRepoMessage) -> Value {
+        self.store.set_repo_collapsed(&m.repo, m.collapsed).await;
+        outcome(Ok(()))
+    }
+
+    async fn query_pr_details(self: Arc<Self>, _: SocketCaller, m: FetchPRDetailsMessage) -> Value {
+        match self.fetch_pr_details_for(&m.id).await {
+            Ok(prs) => answered(listed("prs", prs)),
+            Err(err) => outcome(Err(err)),
+        }
+    }
+
+    async fn inject_test_pr(
+        self: Arc<Self>,
+        _: SocketCaller,
+        mut m: InjectTestPRMessage,
+        mut conn: Conn,
+    ) {
+        if m.pr.id.is_empty() {
+            let refused = outcome(Err("PR ID cannot be empty".into()));
+            let _ = conn.send(&refused).await;
+            return;
+        }
+        let known = self.store.pr(&m.pr.id).await.is_some();
+        self.store.add_pr(&mut m.pr).await;
+        let _ = conn.send(&outcome(Ok(()))).await;
+        drop(conn);
+        let fact = if known { PR_UPDATED } else { PR_APPEARED };
+        self.publish_fact(fact, &m.pr.id).await;
+    }
+
+    async fn answer_pr_action(
+        self: &Arc<Self>,
+        from: &From<Self>,
+        action: &str,
+        id: String,
+        done: Result<(), String>,
+    ) {
+        let result = PRActionResultMessage {
+            action: action.into(),
+            id,
+            success: done.is_ok(),
+            error: done.err(),
+            ..PRActionResultMessage::new()
+        };
+        self.send_to_client(&from.client, &result);
+        self.poll_prs().await;
+    }
+
+    async fn answer_approve_pr(self: Arc<Self>, from: From<Self>, m: ApprovePRMessage) {
+        let approved = self.approve_pr(&m.id).await;
+        self.answer_pr_action(&from, "approve", m.id, approved)
+            .await;
+    }
+
+    async fn answer_merge_pr(self: Arc<Self>, from: From<Self>, m: MergePRMessage) {
+        let merged = self.merge_pr(&m.id, &m.method).await;
+        self.answer_pr_action(&from, "merge", m.id, merged).await;
+    }
+
+    async fn answer_refresh_prs(self: Arc<Self>, from: From<Self>, _: RefreshPRsMessage) {
+        self.logf("Refreshing PRs on request");
+        let refreshed = self.refresh_prs().await;
+        match &refreshed {
+            Ok(()) => self.logf("Refresh PRs succeeded"),
+            Err(err) => self.logf(&format!("Refresh PRs failed: {err}")),
+        }
+        let result = RefreshPRsResultMessage {
+            success: refreshed.is_ok(),
+            error: refreshed.err(),
+            ..RefreshPRsResultMessage::new()
+        };
+        self.send_to_client(&from.client, &result);
+    }
+
+    async fn answer_fetch_pr_details(self: Arc<Self>, from: From<Self>, m: FetchPRDetailsMessage) {
+        self.logf("Fetching PR details");
+        let fetched = self.fetch_pr_details_for(&m.id).await;
+        match &fetched {
+            Ok(_) => self.logf("Fetch PR details succeeded"),
+            Err(err) => self.logf(&format!("Fetch PR details failed: {err}")),
+        }
+        let mut result = FetchPRDetailsResultMessage {
+            success: fetched.is_ok(),
+            ..FetchPRDetailsResultMessage::new()
+        };
+        match fetched {
+            Ok(prs) => result.prs = Some(prs).filter(|prs| !prs.is_empty()),
+            Err(err) => result.error = Some(err),
+        }
+        self.send_to_client(&from.client, &result);
+    }
+
+    async fn approve_pr(self: &Arc<Self>, id: &str) -> Result<(), String> {
         self.logf(&format!("Processing approve for {id}"));
         let approved = async {
             let (client, pr) = self.repositories.github.client_of_pr(id)?;
@@ -91,7 +348,7 @@ impl Daemon {
         Ok(())
     }
 
-    pub async fn merge_pr(&self, id: &str, method: &str) -> Result<(), String> {
+    async fn merge_pr(&self, id: &str, method: &str) -> Result<(), String> {
         let (client, pr) = self.repositories.github.client_of_pr(id)?;
         let merged = client.merge_pr(&pr.repo, pr.number, method).await;
         merged.map_err(|err| err.to_string())
@@ -105,7 +362,8 @@ impl Daemon {
         });
     }
 
-    pub async fn toggle_mute_pr(self: &Arc<Self>, id: &str) {
+    async fn mute_pr(self: Arc<Self>, _: From<Self>, m: MutePRMessage) {
+        let id = &m.id;
         let was_muted = self.store.pr(id).await.is_some_and(|pr| pr.muted);
         self.store.toggle_mute_pr(id).await;
         let mut facts = vec![Event::new(PR_MUTE_CHANGED, id)];
@@ -116,7 +374,8 @@ impl Daemon {
         self.publish_facts(facts).await;
     }
 
-    pub async fn toggle_mute_repo(self: &Arc<Self>, repo: &str) {
+    async fn mute_repo(self: Arc<Self>, _: From<Self>, m: MuteRepoMessage) {
+        let repo = &m.repo;
         let was_muted = self.repo_muted(repo).await;
         self.store.toggle_mute_repo(repo).await;
         let mut facts = Vec::new();
@@ -130,9 +389,9 @@ impl Daemon {
         self.publish_facts(facts).await;
     }
 
-    pub async fn toggle_mute_author(&self, author: &str) {
-        self.store.toggle_mute_author(author).await;
-        self.publish_fact(AUTHOR_MUTE_CHANGED, author).await;
+    async fn mute_author(self: Arc<Self>, _: From<Self>, m: MuteAuthorMessage) {
+        self.store.toggle_mute_author(&m.author).await;
+        self.publish_fact(AUTHOR_MUTE_CHANGED, &m.author).await;
     }
 
     async fn repo_muted(&self, repo: &str) -> bool {
@@ -143,7 +402,8 @@ impl Daemon {
     }
 
     /// Heats every pull request of the visited one's repository.
-    pub async fn pr_visited(self: &Arc<Self>, id: &str) {
+    async fn pr_visited(self: Arc<Self>, _: From<Self>, m: PRVisitedMessage) {
+        let id = &m.id[..];
         self.logf(&format!("Marking PR {id} as visited"));
         self.store.mark_pr_visited(id).await;
         let heated = match PrId::parse(id) {
@@ -178,6 +438,12 @@ impl Daemon {
         };
         self.publish_fact_with(RATE_LIMITED, resource, &window)
             .await;
+    }
+
+    pub async fn keep_polling_prs(self: &Arc<Self>) {
+        self.logf("PR polling loop started (90s interval)");
+        self.poll_prs().await;
+        self.every(POLL_TIMER, POLL_EVERY, || self.poll_prs()).await;
     }
 
     /// Reads the pull requests of every host that is not limited, then the details that are due.
@@ -340,7 +606,7 @@ impl Daemon {
         let Some(home) = self.role.context() else {
             return;
         };
-        if home.wait(github.hosts_known()).await.is_err() || home.err().is_some() {
+        if home.wait(github.hosts_known.cancelled()).await.is_err() || home.err().is_some() {
             return;
         }
         let Some(reading) = github.launch_fetch.begin(self.clock.wall()) else {

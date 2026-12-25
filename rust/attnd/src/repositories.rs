@@ -1,6 +1,5 @@
 //! Git, worktrees, checkouts and pull requests.
 
-pub mod awaited;
 pub mod branch;
 pub mod checkout_coordinator;
 pub mod checkout_machine;
@@ -39,11 +38,26 @@ use std::sync::Arc;
 
 use attn_git::git::CloneIndex;
 
+use serde_json::{Value, json};
+
 use crate::daemon::Features;
 
 pub fn register(f: &mut Features) {
     branch::register(f);
+    ws_pr::register(f);
+    commands_pr::register(f);
+    github_hosts::register(f);
+    session_pull_requests::register(f);
+    session_pull_request_refresh::register(f);
     f.left_out(&unconverted::UNCONVERTED);
+}
+
+/// The answer to a socket command that has nothing to tell but whether it was done.
+fn outcome(done: Result<(), String>) -> Value {
+    match done {
+        Ok(()) => json!({"ok": true}),
+        Err(error) => json!({"ok": false, "error": error}),
+    }
 }
 
 /// What this feature keeps while the daemon runs.
@@ -57,7 +71,7 @@ pub struct Repositories {
     pub checkouts: Arc<checkout_coordinator::CheckoutCoordinator>,
     pub github: github_hosts::GitHub,
     /// Held through a refresh of the sessions' pull requests, so that one runs at a time.
-    session_pull_requests: tokio::sync::Mutex<session_pull_request_refresh::RefreshMemory>,
+    session_pull_requests: session_pull_request_refresh::RefreshMemory,
 }
 
 impl Default for Repositories {

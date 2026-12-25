@@ -10,7 +10,16 @@ use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_store::SessionPullRequestRecord;
 
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Features};
+
+pub fn register(f: &mut Features) {
+    f.catalog("pr record", Daemon::run_pr_record);
+    f.catalog("pr forget", Daemon::run_pr_forget);
+    f.catalog("pr watch", Daemon::run_pr_watch);
+    f.catalog("pr unwatch", Daemon::run_pr_unwatch);
+    f.catalog("pr ls", Daemon::run_pr_ls);
+    f.catalog("pr status", Daemon::run_pr_status);
+}
 
 fn session_of(caller: &Caller) -> Result<SessionID, HandlerError> {
     if caller.session.is_empty() {
@@ -43,7 +52,7 @@ impl Daemon {
             .await
     }
 
-    pub async fn run_pr_record(
+    async fn run_pr_record(
         self: Arc<Self>,
         _: CancelCtx,
         caller: Caller,
@@ -54,7 +63,7 @@ impl Daemon {
         result_of(&rec, "")
     }
 
-    pub async fn run_pr_forget(
+    async fn run_pr_forget(
         self: Arc<Self>,
         _: CancelCtx,
         caller: Caller,
@@ -65,7 +74,7 @@ impl Daemon {
         result_of(&rec, "")
     }
 
-    pub async fn run_pr_watch(
+    async fn run_pr_watch(
         self: Arc<Self>,
         _: CancelCtx,
         caller: Caller,
@@ -94,7 +103,7 @@ impl Daemon {
         })
     }
 
-    pub async fn run_pr_unwatch(
+    async fn run_pr_unwatch(
         self: Arc<Self>,
         _: CancelCtx,
         caller: Caller,
@@ -110,7 +119,7 @@ impl Daemon {
         result_of(&rec, seed)
     }
 
-    pub async fn run_pr_ls(
+    async fn run_pr_ls(
         self: Arc<Self>,
         _: CancelCtx,
         caller: Caller,
@@ -119,7 +128,7 @@ impl Daemon {
         self.pr_list(&caller, &args.seed, |_| true).await
     }
 
-    pub async fn run_pr_status(
+    async fn run_pr_status(
         self: Arc<Self>,
         _: CancelCtx,
         caller: Caller,

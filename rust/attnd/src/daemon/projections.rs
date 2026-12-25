@@ -247,6 +247,10 @@ impl Daemon {
         self.snapshots
             .coalesce(self.send_first_screen(client))
             .await;
+        let d = self.clone();
+        self.life.go("fetchPRDetailsOnConnect", async move {
+            d.fetch_pr_details_on_connect().await;
+        });
     }
 
     async fn send_first_screen(self: &Arc<Self>, client: &Arc<WsClient>) {

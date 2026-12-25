@@ -6,6 +6,7 @@ use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLE
 use attn_foundation::who::MemberKey;
 use attn_garden::crew::Member;
 use attn_protocol::PR;
+use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
 use attn_store::RoutineChat;
@@ -21,6 +22,9 @@ pub const NAMESPACE: (&str, &str) = (
 impl Daemon {
     /// Starts the automations that wait for a review request. None runs yet.
     pub async fn observe_github_review_requests(&self, _: &str, _: &[PR], _: SystemTime) {}
+
+    /// Starts what the automations missed while the home was away. None runs yet.
+    pub async fn recover_automations(&self, _: &CancelCtx) {}
 
     pub fn bots_on(&self) -> bool {
         let needed = [&BOTS_ENABLED, &CHAT_AGENTS_ENABLED, &MODULES_ENABLED];

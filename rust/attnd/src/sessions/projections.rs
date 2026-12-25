@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 use super::wire_launch;
 use crate::daemon::facts::*;
 use crate::daemon::{Daemon, Features};
+use crate::repositories::session_pull_requests::SESSION_PULL_REQUEST_CHANGED;
 use crate::terminals::TERMINAL_BINDINGS_UPDATED;
 
 const SESSIONS_UPDATED: &str = "sessions_updated";
@@ -28,6 +29,7 @@ pub fn register(f: &mut Features) {
             SESSION_TITLE_CHANGED,
             SESSION_TERMINAL_BUILD_CHANGED,
             SESSION_STATE_CHANGED,
+            SESSION_PULL_REQUEST_CHANGED,
         ],
         |d, event| async move {
             d.broadcast_session("session_state_changed", &event.subject)
@@ -98,7 +100,10 @@ async fn sessions_of(d: Arc<Daemon>, profile: String) -> Result<Map<String, Valu
 impl Daemon {
     pub async fn session_for_broadcast(&self, session: Session) -> Session {
         let launch = self.store.session_launch(&session.id).await;
-        self.decorated_session(session, launch).await
+        let mut shown = [self.decorated_session(session, launch).await];
+        self.show_pull_requests(&mut shown).await;
+        let [shown] = shown;
+        shown
     }
 
     pub async fn sessions_for_broadcast(&self, sessions: Vec<Session>) -> Vec<Session> {
@@ -108,6 +113,7 @@ impl Daemon {
             let launch = launches.remove(&session.id);
             shown.push(self.decorated_session(session, launch).await);
         }
+        self.show_pull_requests(&mut shown).await;
         shown
     }
 

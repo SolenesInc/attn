@@ -1,26 +1,16 @@
 //! What the Go daemon does here and this one does not yet. Converting it removes its line.
 
-use attn_foundation::setting;
-
 use crate::daemon::{Step, Unconverted};
 
 pub const UNCONVERTED: Unconverted = Unconverted {
     app: &[
-        "approve_pr",
         "create_worktree",
         "create_worktree_from_branch",
         "delete_worktree",
-        "fetch_pr_details",
         "get_repo_info",
         "kept_conversation_forget",
         "kept_conversation_keep",
         "kept_conversation_list",
-        "merge_pr",
-        "mute_author",
-        "mute_pr",
-        "mute_repo",
-        "pr_visited",
-        "refresh_prs",
         "repositories_read",
         "repository_default_clone",
         "repository_pin",
@@ -34,20 +24,11 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "worktree_sweep_log",
     ],
     socket: &[
-        "collapse_repo",
         "create_worktree",
         "delete_worktree",
-        "fetch_pr_details",
-        "inject_test_pr",
         "kept_conversation_forget",
         "kept_conversation_keep",
         "kept_conversation_list",
-        "mute_pr",
-        "mute_repo",
-        "pull_request_created",
-        "query_authors",
-        "query_prs",
-        "query_repos",
         "worktree_discard",
         "worktree_keep",
         "worktree_list",
@@ -69,28 +50,8 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "worktree_seed_owners",
         "worktree_work",
     ],
-    catalog: &[
-        "pr forget",
-        "pr ls",
-        "pr record",
-        "pr status",
-        "pr unwatch",
-        "pr watch",
-    ],
-    steps: &[
-        Step::AwaitGitHubCli,
-        Step::ClaimLeftoverSaves,
-        Step::RefreshGitHubHosts,
-        Step::RememberGitHubHosts,
-        Step::SettleLeftoverSaves,
-    ],
-    jobs: &[
-        "native_build_cache_prune",
-        "session_pull_request_refresh",
-        "session_pull_request_settle",
-        "worktree_sweep",
-    ],
-    settings: &[&setting::PULL_REQUEST_OWN_COMMENTS],
+    steps: &[Step::ClaimLeftoverSaves, Step::SettleLeftoverSaves],
+    jobs: &["native_build_cache_prune", "worktree_sweep"],
     parts: &[
         (
             "showing the branch that the folder of a session moves to",

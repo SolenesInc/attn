@@ -116,6 +116,10 @@ struct Launch {
 pub struct LaunchRead<'a>(&'a LaunchFetch);
 
 impl LaunchFetch {
+    pub fn forget(&self) {
+        self.0.lock().finished_at = None;
+    }
+
     /// None while one runs or the last one is fresh.
     pub fn begin(&self, now: SystemTime) -> Option<LaunchRead<'_>> {
         let mut launch = self.0.lock();

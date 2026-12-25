@@ -254,10 +254,6 @@ impl Features {
         once(&mut self.steps, step, run);
     }
 
-    #[expect(
-        dead_code,
-        reason = "the first kind of job with a queue entry of its own is not converted"
-    )]
     pub fn job<F>(
         &mut self,
         kind: &'static str,
@@ -433,10 +429,6 @@ impl Features {
     }
 
     /// Forgets what the feature keeps in memory of the home, when this machine stops being it.
-    #[expect(
-        dead_code,
-        reason = "no feature that keeps something of the home in memory is converted"
-    )]
     pub fn home_reset(&mut self, forget: impl Fn(&Daemon) + Send + Sync + 'static) {
         self.home_reset.push(Box::new(forget));
     }

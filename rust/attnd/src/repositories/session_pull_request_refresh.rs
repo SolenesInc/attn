@@ -1,13 +1,15 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use attn_foundation::protocol::*;
+use attn_foundation::{crashpoint, setting};
 use attn_garden::inbox::{self, Item};
 use attn_git::github::{Client, PullRequestSnapshot, ci_status_from_mergeable_state};
 use attn_git::prreadiness::*;
 use attn_git::{Cause, Error};
 use attn_harness::sessionstate::STATE_RECOVERABLE;
-use attn_machine::jobs::{self, EnqueueOptions};
+use attn_machine::jobs::{self, EnqueueOptions, Failure, HandlerConfig, Job};
 use attn_protocol::SessionID;
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
@@ -18,21 +20,61 @@ use attn_store::{
     pull_request_watch_outage_coalesce_key,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use uuid::Uuid;
 
 use super::session_pull_requests::{
     CLOSED, MERGED, OPEN, SESSION_PULL_REQUEST_CHANGED, WatchesByPr, watches_by_pr,
 };
-use super::ws_pr::{RATE_LIMITED, RateLimitWindow, UNKNOWN_LIMIT, earliest};
-use crate::daemon::Daemon;
+use super::ws_pr::{
+    PR_DISAPPEARED, PR_UPDATED, RATE_LIMITED, RateLimitWindow, UNKNOWN_LIMIT, earliest,
+};
+use crate::daemon::{Daemon, Features, Runs};
 
-pub const REFRESH_KIND: &str = "session_pull_request_refresh";
+const REFRESH_KIND: &str = "session_pull_request_refresh";
 pub const SETTLE_KIND: &str = "session_pull_request_settle";
 /// Go's own number.
-pub const REFRESH_TIMEOUT: Duration = Duration::from_mins(2);
-pub const REFRESH_EVERY: Duration = HEAT_HOT_INTERVAL;
+const REFRESH_TIMEOUT: Duration = Duration::from_mins(2);
+const REFRESH_EVERY: Duration = HEAT_HOT_INTERVAL;
 const OWN_COMMENTS_SETTING: &str = "pull_requests.own_comments";
 const HINT: &str = "pull request update";
+const MERGE_PERSISTED: &str = "pull-request-merge-persisted";
+
+pub fn register(f: &mut Features) {
+    let config = HandlerConfig {
+        timeout: REFRESH_TIMEOUT,
+        ..HandlerConfig::default()
+    };
+    f.job(
+        SETTLE_KIND,
+        Runs::AtHome,
+        config,
+        |d, ctx, job| async move {
+            let look: Look = job.decode_payload()?;
+            d.run_pull_request_refresh(&ctx, &look.pr_id).await
+        },
+    );
+    let every = |_: &Daemon| Some(REFRESH_EVERY);
+    f.cron(
+        REFRESH_KIND,
+        Runs::AtHome,
+        every,
+        config,
+        |d, ctx, _: Job| async move { d.run_pull_request_refresh(&ctx, "").await },
+    );
+    f.setting_check(
+        &setting::PULL_REQUEST_OWN_COMMENTS,
+        |_, _, value| async move {
+            parse_own_comments(&value).map_err(|err| err.to_string())?;
+            Ok(())
+        },
+    );
+    f.home_reset(|d| d.repositories.session_pull_requests.forget());
+    f.reactions
+        .on([PR_UPDATED, PR_DISAPPEARED], |d, event| async move {
+            d.reheat_session_pull_request(&event.subject).await
+        });
+}
 
 /// The payload of a job that looks at one pull request.
 #[derive(Default, Serialize, Deserialize)]
@@ -289,6 +331,28 @@ pub fn mailbox_item(
 /// What a refresh remembers of the ones before it. A restart forgets it, and with it the delay before an outage is told.
 #[derive(Default)]
 pub struct RefreshMemory {
+    seen: tokio::sync::Mutex<Seen>,
+    /// The home left this machine. The refresh that is running may still write what it saw, so the next one forgets.
+    home_left: AtomicBool,
+}
+
+impl RefreshMemory {
+    pub fn forget(&self) {
+        self.home_left.store(true, Ordering::Relaxed);
+    }
+
+    /// Held for a whole refresh, so that one runs at a time.
+    async fn lock(&self) -> tokio::sync::MutexGuard<'_, Seen> {
+        let mut seen = self.seen.lock().await;
+        if self.home_left.swap(false, Ordering::Relaxed) {
+            *seen = Seen::default();
+        }
+        seen
+    }
+}
+
+#[derive(Default)]
+struct Seen {
     failing_since: HashMap<String, SystemTime>,
     not_found_since: HashMap<String, SystemTime>,
 }
@@ -307,7 +371,7 @@ fn lasts_a_cold_interval(
     }
 }
 
-impl RefreshMemory {
+impl Seen {
     fn not_found_for_a_cold_interval(&mut self, pr_id: &str, err: &Error, now: SystemTime) -> bool {
         if *err.cause() != Cause::NotOnGitHub {
             self.not_found_since.remove(pr_id);
@@ -347,6 +411,19 @@ impl Limits {
 }
 
 impl Daemon {
+    async fn run_pull_request_refresh(
+        &self,
+        ctx: &CancelCtx,
+        forced: &str,
+    ) -> Result<String, Failure> {
+        let now = self.clock.now();
+        let (fetched, changed) = self.refresh_session_pull_requests(ctx, now, forced).await;
+        match ctx.err() {
+            Some(err) => Err(err.to_string().into()),
+            None => jobs::encode(&json!({"fetched": fetched, "changed": changed})),
+        }
+    }
+
     /// Asks GitHub about each pull request of a session that is due, or that is the forced one. The answer is how many
     /// were read and how many of them changed.
     pub async fn refresh_session_pull_requests(
@@ -507,6 +584,9 @@ impl Daemon {
             if status == group.previous {
                 continue;
             }
+            if status.state == MERGED {
+                crashpoint::at(MERGE_PERSISTED).await;
+            }
             changed += 1;
             let touched = self.store.touch_session_pull_request_activity(pr_id, now);
             if let Err(err) = touched.await {
@@ -621,7 +701,7 @@ impl Daemon {
 
     async fn record_watch_failures(
         &self,
-        memory: &mut RefreshMemory,
+        memory: &mut Seen,
         group: &Group,
         failure: &str,
         now: SystemTime,
@@ -765,8 +845,8 @@ impl Daemon {
         told
     }
 
-    async fn own_comments_of(&self, watch: &PullRequestWatch) -> OwnComments {
-        let profile = match watch.to.as_tender_of() {
+    async fn pull_request_watch_profile(&self, watch: &PullRequestWatch) -> Result<String, String> {
+        match watch.to.as_tender_of() {
             Some(seed) => {
                 let seed = self.read_seed(seed).await;
                 seed.map(|seed| seed.profile_id)
@@ -776,7 +856,25 @@ impl Daemon {
                 let profile = self.store.session_profile_id(&watch.session_id).await;
                 profile.map_err(|err| err.to_string())
             }
-        };
+        }
+    }
+
+    pub async fn pull_request_watch_profiles(&self, pr_id: &str) -> Vec<String> {
+        let mut owners = Vec::new();
+        for watch in self.store.pull_request_watches().await {
+            if watch.pr_id != pr_id {
+                continue;
+            }
+            match self.pull_request_watch_profile(&watch).await {
+                Ok(owner) if !owner.is_empty() && !owners.contains(&owner) => owners.push(owner),
+                _ => {}
+            }
+        }
+        owners
+    }
+
+    async fn own_comments_of(&self, watch: &PullRequestWatch) -> OwnComments {
+        let profile = self.pull_request_watch_profile(watch).await;
         let profile = profile.unwrap_or_else(|err| {
             self.logf(&format!(
                 "pull request watch: profile of {}: {err}",

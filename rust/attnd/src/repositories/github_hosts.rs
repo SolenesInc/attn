@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use attn_foundation::protocol::PrId;
 use attn_git::github::{
@@ -7,28 +8,81 @@ use attn_git::github::{
     upgrade_hint,
 };
 use attn_git::{Cause, Error};
+use attn_protocol::GitHubHostsUpdatedMessage;
 use attn_rt::bus::Event;
 use attn_rt::golang::url::Url;
 use attn_rt::{CancelCtx, pausepoint};
 use parking_lot::Mutex;
-use tokio::sync::watch;
+use serde_json::{Map, Value, json};
+use tokio_util::sync::CancellationToken;
 
 use super::github_polling::{env, mock_url, off_reason};
 use super::pr_details::{LaunchFetch, PrDetailFetches};
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Features, Step, fields_of};
 use crate::pausepoints;
 
 pub const NOT_AVAILABLE: &str = "GitHub client not available";
 const GH_VERSION: &str = "2.81.0";
 const HOST_ADDED: &str = "github.host.added";
 const HOST_REMOVED: &str = "github.host.removed";
+const HOSTS_UPDATED: &str = "github_hosts_updated";
+const HOSTS_TIMER: &str = "daemon-github-hosts";
+// Go's own number.
+const HOSTS_EVERY: Duration = Duration::from_mins(5);
+
+pub fn register(f: &mut Features) {
+    f.step(Step::RefreshGitHubHosts, |d, _| async move {
+        let looking = d.clone();
+        d.life.go("refreshGitHubHosts", async move {
+            looking.look_for_github_hosts().await
+        });
+        Ok(())
+    });
+    f.step(Step::AwaitGitHubCli, |d, _| async move {
+        tokio::select! {
+            biased;
+            () = d.repositories.github.cli_checked.cancelled() => Ok(()),
+            () = d.life.done().cancelled() => Err("the daemon is stopping".into()),
+        }
+    });
+    f.step(Step::RememberGitHubHosts, |d, _| async move {
+        for host in d.repositories.github.clients.hosts() {
+            d.remember_github_host(&host).await;
+        }
+        Ok(())
+    });
+    f.home_reset(|d| d.repositories.github.launch_fetch.forget());
+    f.snapshot_for_all(HOSTS_UPDATED, |d| async move {
+        fields_of(&GitHubHostsUpdatedMessage {
+            github_hosts: d.repositories.github.clients.hosts(),
+            github_polling_off_reason: off_reason(),
+            ..GitHubHostsUpdatedMessage::new()
+        })
+    });
+    f.projections.on(["github.host.*"], |d, _| async move {
+        d.project_snapshot(HOSTS_UPDATED).await
+    });
+    f.first_screen(|d, _| async move {
+        let mut fields = Map::new();
+        let hosts = d.repositories.github.clients.hosts();
+        if !hosts.is_empty() {
+            fields.insert("github_hosts".into(), json!(hosts));
+        }
+        if let Some(reason) = off_reason() {
+            fields.insert("github_polling_off_reason".into(), Value::String(reason));
+        }
+        Ok(fields)
+    });
+}
 
 /// What the daemon keeps of GitHub while it runs.
 #[derive(Default)]
 pub struct GitHub {
     pub clients: ClientRegistry,
-    /// True once the hosts were looked for the first time.
-    hosts_known: watch::Sender<bool>,
+    /// Cancelled once the version of `gh` is known at the start.
+    cli_checked: CancellationToken,
+    /// Cancelled once the hosts were looked for the first time.
+    pub(super) hosts_known: CancellationToken,
     off_logged: Mutex<bool>,
     /// One read of every host's pull requests at a time, until what it found is stored.
     pub(super) refreshing: tokio::sync::Mutex<()>,
@@ -39,16 +93,6 @@ pub struct GitHub {
 impl GitHub {
     pub fn available(&self) -> bool {
         !self.clients.hosts().is_empty()
-    }
-
-    pub fn set_hosts_known(&self) {
-        self.hosts_known.send_replace(true);
-    }
-
-    pub async fn hosts_known(&self) {
-        let mut known = self.hosts_known.subscribe();
-        // The sender lives as long as self.
-        let _ = known.wait_for(|known| *known).await;
     }
 
     pub fn client_of_pr(&self, id: &str) -> Result<(Arc<Client>, PrId), String> {
@@ -77,6 +121,36 @@ fn version_warning(err: &Error) -> (&'static str, String) {
 }
 
 impl Daemon {
+    /// Finds the hosts, then goes on asking them for pull requests and looking for other hosts.
+    async fn look_for_github_hosts(self: &Arc<Self>) {
+        let github = &self.repositories.github;
+        let _known = github.hosts_known.clone().drop_guard();
+        let usable = self.check_github_cli().await;
+        if mock_url().is_none() {
+            github.cli_checked.cancel();
+        }
+        self.discover_github_hosts(self.life.ctx(), usable).await;
+        github.cli_checked.cancel();
+        let (polling, refreshing) = (self.clone(), self.clone());
+        self.life
+            .go("pollPRs", async move { polling.keep_polling_prs().await });
+        self.life.go("refreshGitHubHostsLoop", async move {
+            let refresh = || refreshing.refresh_github_hosts();
+            refreshing.every(HOSTS_TIMER, HOSTS_EVERY, refresh).await;
+        });
+    }
+
+    async fn refresh_github_hosts(self: &Arc<Self>) {
+        let Some(home) = self.role.context() else {
+            return;
+        };
+        let usable = self.check_github_cli().await;
+        self.discover_github_hosts(&home, usable).await;
+        if home.err().is_none() {
+            self.recover_automations(&home).await;
+        }
+    }
+
     pub async fn check_github_cli(self: &Arc<Self>) -> bool {
         if mock_url().is_some() || off_reason().is_some() {
             return true;
@@ -197,12 +271,16 @@ impl Daemon {
         let clients = &self.repositories.github.clients;
         let ensured = clients.ensure(ctx, &logf, host, api_url, token);
         ensured.map_err(|err| err.to_string())?;
-        if self.role.active()
-            && let Err(err) = self.store.home().remember_github_host(host).await
-        {
-            self.logf(&format!("remember GitHub host {host}: {err}"));
+        if self.role.active() {
+            self.remember_github_host(host).await;
         }
         Ok(())
+    }
+
+    async fn remember_github_host(&self, host: &str) {
+        if let Err(err) = self.store.home().remember_github_host(host).await {
+            self.logf(&format!("remember GitHub host {host}: {err}"));
+        }
     }
 
     async fn register_mock_client(self: &Arc<Self>, url: &str) -> Result<(), String> {
