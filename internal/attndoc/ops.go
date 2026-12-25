@@ -474,6 +474,13 @@ func transformOpPair(a, b Op, aFirst bool) ([]Op, []Op) {
 		evacuate := Op{Op: OpMove, BlockID: b.BlockID, ParentID: evacParent, Index: evacIdx}
 		return []Op{evacuate, a}, nil
 	}
+	if a.Op == OpMove && b.Op == OpReplace && movesIntoReplace(a, b) {
+		return transformMoveIntoReplace(a, b)
+	}
+	if a.Op == OpReplace && b.Op == OpMove && movesIntoReplace(b, a) {
+		bAfter, aAfter := transformMoveIntoReplace(b, a)
+		return aAfter, bAfter
+	}
 	if a.Op == OpJoin && removesOneSideOfJoin(b, a) {
 		return nil, removalAfterJoin(b, a)
 	}
@@ -598,6 +605,13 @@ func transformOpPair(a, b Op, aFirst bool) ([]Op, []Op) {
 			return []Op{a}, nil
 		}
 		return nil, []Op{b}
+	}
+
+	if a.Op == OpMove && b.Op == OpSplit && a.BlockID == b.BlockID {
+		return moveBothHalves(a, b), []Op{splitAfterMove(b, a)}
+	}
+	if a.Op == OpSplit && b.Op == OpMove && a.BlockID == b.BlockID {
+		return []Op{splitAfterMove(a, b)}, moveBothHalves(b, a)
 	}
 
 	origA := a
@@ -790,6 +804,35 @@ func transformMoveOutOfReplace(mv, repl Op) ([]Op, []Op) {
 	rest.Block = &root
 	kid.BlockID, kid.Block, kid.OldText = moved.ID, &moved, &old
 	return []Op{mv}, []Op{rest, kid}
+}
+
+func movesIntoReplace(mv, repl Op) bool {
+	inside := func(id string) bool {
+		return idInDeleted(id, repl.BlockID, repl.DeletedIDs) || (repl.Block != nil && id != "" && findBlockPtr(repl.Block.Kids, id) != nil)
+	}
+	return repl.Block != nil && inside(mv.ParentID) && !inside(mv.BlockID)
+}
+
+func transformMoveIntoReplace(mv, repl Op) ([]Op, []Op) {
+	parentID, index := evacuateMoveTarget(mv, repl)
+	moveBack := Op{Op: OpMove, BlockID: mv.BlockID, ParentID: parentID, Index: index}
+	root := *repl.Block
+	root.ID = repl.BlockID
+	parent := findBlockPtr([]Block{root}, mv.ParentID)
+	if parent == nil || validateChildPlacement(parent.T, BlockParagraph) != nil {
+		return nil, []Op{moveBack, repl}
+	}
+	return []Op{mv}, []Op{moveBack, repl, mv}
+}
+
+func splitAfterMove(split, mv Op) Op {
+	split.ParentID, split.Index = mv.ParentID, mv.Index+1
+	return split
+}
+
+func moveBothHalves(mv, split Op) []Op {
+	right := Op{Op: OpMove, BlockID: split.NewID, ParentID: mv.ParentID, Index: mv.Index + 1}
+	return []Op{adjustSiblingIndex(mv, split, false), right}
 }
 
 func transformInlineInsideReplace(c, repl Op, cFirst bool) ([]Op, Op) {

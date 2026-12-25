@@ -1193,6 +1193,203 @@
       "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Older Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]}\n  ]},\n  {\"id\":\"n1\",\"t\":\"p\",\"c\":[\"New line\"]}\n]}\n"
     },
     {
+      "name": "a block moved into a parent and typed in survives a replace of the parent",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]}\n  ]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"After\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n",
+      "client_ops": [
+        {
+          "op": "move",
+          "block_id": "b2",
+          "parent_id": "b1",
+          "index": 2
+        },
+        {
+          "op": "splice",
+          "block_id": "b2",
+          "at": 5,
+          "ins": " typed"
+        }
+      ],
+      "server_ops": [
+        {
+          "op": "replace",
+          "block_id": "b1",
+          "block": {
+            "id": "b1",
+            "t": "h2",
+            "c": [
+              "New title"
+            ],
+            "kids": [
+              {
+                "id": "k1",
+                "t": "p",
+                "c": [
+                  "Kid"
+                ]
+              },
+              {
+                "id": "k2",
+                "t": "p",
+                "c": [
+                  "Two"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"New title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]},\n    {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"After typed\"]}\n  ]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n"
+    },
+    {
+      "name": "a block moved into a parent, split and typed in survives a replace of the parent",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]}\n  ]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"After\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n",
+      "client_ops": [
+        {
+          "op": "move",
+          "block_id": "b2",
+          "parent_id": "b1",
+          "index": 2
+        },
+        {
+          "op": "split",
+          "block_id": "b2",
+          "at": 5,
+          "new_id": "n1",
+          "new_type": "p"
+        },
+        {
+          "op": "splice",
+          "block_id": "n1",
+          "at": 0,
+          "ins": "New line"
+        }
+      ],
+      "server_ops": [
+        {
+          "op": "replace",
+          "block_id": "b1",
+          "block": {
+            "id": "b1",
+            "t": "h2",
+            "c": [
+              "New title"
+            ],
+            "kids": [
+              {
+                "id": "k1",
+                "t": "p",
+                "c": [
+                  "Kid"
+                ]
+              },
+              {
+                "id": "k2",
+                "t": "p",
+                "c": [
+                  "Two"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"New title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]},\n    {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"After\"]},\n    {\"id\":\"n1\",\"t\":\"p\",\"c\":[\"New line\"]}\n  ]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n"
+    },
+    {
+      "name": "a block moved into a parent that becomes a divider returns to its place with the typed text",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]}\n  ]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"After\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n",
+      "client_ops": [
+        {
+          "op": "move",
+          "block_id": "b2",
+          "parent_id": "b1",
+          "index": 2
+        },
+        {
+          "op": "splice",
+          "block_id": "b2",
+          "at": 5,
+          "ins": " typed"
+        }
+      ],
+      "server_ops": [
+        {
+          "op": "replace",
+          "block_id": "b1",
+          "block": {
+            "id": "b1",
+            "t": "divider"
+          }
+        }
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"divider\"},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"After typed\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n"
+    },
+    {
+      "name": "a block moved into a parent and split returns to its place with the new line when the parent is deleted",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]}\n  ]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"After\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n",
+      "client_ops": [
+        {
+          "op": "move",
+          "block_id": "b2",
+          "parent_id": "b1",
+          "index": 2
+        },
+        {
+          "op": "split",
+          "block_id": "b2",
+          "at": 5,
+          "new_id": "n1",
+          "new_type": "p"
+        },
+        {
+          "op": "splice",
+          "block_id": "n1",
+          "at": 0,
+          "ins": "New line"
+        }
+      ],
+      "server_ops": [
+        {
+          "op": "delete",
+          "block_id": "b1"
+        }
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"After\"]},\n  {\"id\":\"n1\",\"t\":\"p\",\"c\":[\"New line\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n"
+    },
+    {
+      "name": "a move of a block takes along the half that a split made",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]}\n  ]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"After\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n",
+      "client_ops": [
+        {
+          "op": "split",
+          "block_id": "b2",
+          "at": 2,
+          "new_id": "n1",
+          "new_type": "p"
+        },
+        {
+          "op": "splice",
+          "block_id": "n1",
+          "at": 0,
+          "ins": "typed"
+        }
+      ],
+      "server_ops": [
+        {
+          "op": "move",
+          "block_id": "b2",
+          "parent_id": "",
+          "index": 2
+        }
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]}\n  ]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"Af\"]},\n  {\"id\":\"n1\",\"t\":\"p\",\"c\":[\"typedter\"]}\n]}\n"
+    },
+    {
       "name": "a kid ticked off and a kid deleted stay so after a replace of their parent",
       "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"todo\",\"attrs\":{\"checked\":false},\"c\":[\"Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]}\n  ]}\n]}\n",
       "client_ops": [
