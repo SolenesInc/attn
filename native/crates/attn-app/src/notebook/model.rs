@@ -14,6 +14,7 @@ pub struct Notebook {
     pub(crate) fullscreen: Option<Surface>,
     pub(crate) tiles: BTreeMap<String, Surface>,
     pub(crate) entering: BTreeMap<String, Option<usize>>,
+    pub(crate) text_beside: Option<String>,
     pub(crate) shelf: Shelf,
     pub(crate) visited: BTreeMap<String, Vec<(String, i64)>>,
     pub(crate) watches: BTreeMap<(String, Option<String>), Option<String>>,
@@ -404,6 +405,10 @@ impl Open {
         }
     }
 
+    pub(crate) fn unsaved(&self) -> bool {
+        self.dirty() || self.save.writing.is_some() || self.save.conflict.is_some()
+    }
+
     pub(crate) fn dirty(&self) -> bool {
         if self.live.is_some() || self.block_ot {
             return false;
@@ -581,6 +586,12 @@ impl Shelf {
     pub(crate) fn remove(&mut self, id: u64) -> Option<Shelved> {
         let at = self.edits.iter().position(|e| e.id == id)?;
         Some(self.edits.remove(at))
+    }
+
+    pub(crate) fn rename(&mut self, from: &str, to: &str) {
+        for shelved in self.edits.iter_mut().filter(|e| e.tile == from) {
+            to.clone_into(&mut shelved.tile);
+        }
     }
 
     pub(crate) fn take_newest(

@@ -511,6 +511,16 @@ pub(super) fn open_in_ask(
     }
 }
 
+pub(crate) fn position_in_ask(state: &State, ask: &str, recording: &Recording) -> Option<f64> {
+    let place = Place::Ask {
+        ask: ask.to_owned(),
+        recording: recording.clone(),
+    };
+    let videos = videos(state);
+    let video = videos.by_place.get(&place)?;
+    Some(video.position(video.ready()?))
+}
+
 pub(super) fn open(
     state: &mut State,
     recording: Recording,

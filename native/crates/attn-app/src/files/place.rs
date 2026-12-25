@@ -123,6 +123,18 @@ fn in_panel(state: &mut State, ask: &str, thing: Thing, tx: &mut Tx) {
     panel::open_in(state, ask, reference, tx);
 }
 
+pub(crate) fn move_out(state: &mut State, thing: Thing, tx: &mut Tx) {
+    crate::shell::uncover_tiles(state, tx);
+    let desktop = state.facts.current_desktop().map(|d| d.id.clone());
+    match (thing, desktop) {
+        (Thing::Web(url), _) => links::open_external(state, &url, true, tx),
+        (Thing::Artifact { id, at }, Some(desktop)) => {
+            crate::artifact::tile::open_beside(state, desktop, None, id, at, tx);
+        }
+        (thing, _) => dock(state, thing, None, tx),
+    }
+}
+
 fn dock(state: &mut State, thing: Thing, beside: Option<TileKey>, tx: &mut Tx) {
     match thing {
         Thing::Seed(id) => crate::desktop::agent_card::open_seed(state, &id, None, tx),

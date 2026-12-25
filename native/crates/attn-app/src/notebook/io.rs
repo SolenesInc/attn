@@ -37,7 +37,7 @@ fn home_of(state: &State, id: &SurfaceId) -> Home {
     }
 }
 
-fn site_of(state: &State, id: &SurfaceId) -> Site {
+pub(super) fn site_of(state: &State, id: &SurfaceId) -> Site {
     if let Some(surface) = state.notebook.surface(id)
         && surface.is_tile_doc()
     {

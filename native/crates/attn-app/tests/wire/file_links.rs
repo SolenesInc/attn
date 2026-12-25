@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use attn_protocol::{
@@ -568,8 +568,14 @@ const MINE: &str = "package main\n\n// mine\nfunc main() {}\n";
 fn code_pressed_in_an_ask_opens_beside_it_at_its_line_saves_where_it_is_and_gives_the_keys_back() {
     for host in [None, Some("box")] {
         let mut world = text_beside(host);
-        world.daemon.on("tile_document_write", |asked| {
-            json!({"event": "tile_document_write_result", "request_id": asked["request_id"], "success": true, "hash": "h-2"})
+        let disk = Arc::new(Mutex::new(MAIN_GO.to_owned()));
+        let read = disk.clone();
+        world.daemon.on("tile_document_read", move |asked| {
+            json!({"event": "tile_document_read_result", "request_id": asked["request_id"], "success": true, "content": *read.lock().unwrap(), "hash": "h-1"})
+        });
+        world.daemon.on("tile_document_write", move |asked| {
+            asked["content"].as_str().unwrap().clone_into(&mut disk.lock().unwrap());
+            json!({"event": "tile_document_write_result", "request_id": asked["request_id"], "success": true, "hash": "h-1"})
         });
         follow(&mut world, Shown::Ask, "main.go:3", 0);
         let tab = super::asks::name(&world, "asks.panel.tab.0");
@@ -596,6 +602,12 @@ fn code_pressed_in_an_ask_opens_beside_it_at_its_line_saves_where_it_is_and_give
         assert_eq!(written(&world), Some(both), "{host:?}");
         assert!(super::asks::has(&world, "asks.panel.tab.0"), "{host:?}");
         assert!(edited(&world).is_empty(), "{host:?} docks no tile");
+
+        world.advance(Duration::from_secs(1));
+        follow(&mut world, Shown::Ask, "main.go:3", 1);
+        world.gesture(|app| app.type_text("// again\n"));
+        let all = MINE.replace("// mine\n", "// again\n// mine\n// and mine\n");
+        assert_eq!(written(&world), Some(all), "{host:?} pressed again");
         world.advance(Duration::from_secs(2));
         world.advance(Duration::from_secs(3));
         super::asks::rest_but_for_ages(&mut world);
@@ -615,7 +627,7 @@ fn text_beside_an_ask_that_could_not_be_saved_is_there_after_a_change_of_tab_of_
 
     follow(&mut world, Shown::Ask, "run.log", 0);
     assert_eq!(written(&world).as_deref(), Some(MAIN_GO));
-    super::asks::click(&mut world, "asks.panel.tab.0");
+    world.gesture(|app| app.press("mod+shift+["));
     assert_eq!(written(&world).as_deref(), Some(MINE), "another tab");
 
     super::asks::click(&mut world, "asks.row.a-2");
@@ -623,16 +635,92 @@ fn text_beside_an_ask_that_could_not_be_saved_is_there_after_a_change_of_tab_of_
     super::asks::click(&mut world, "asks.row.a-1");
     assert_eq!(written(&world).as_deref(), Some(MINE), "another ask");
 
+    world.daemon.on("tile_document_read", |asked| {
+        json!({"event": "tile_document_read_result", "request_id": asked["request_id"], "success": true, "content": "it grew\n", "hash": "h-2"})
+    });
     super::asks::click(&mut world, "asks.panel.close-tab");
-    assert_eq!(written(&world).as_deref(), Some(MAIN_GO), "run.log is left");
+    let left = written(&world);
+    assert_eq!(left.as_deref(), Some("it grew\n"), "run.log, read again");
     follow(&mut world, Shown::Ask, "main.go:3", 0);
+    world.gesture(|app| app.type_text("// more\n"));
     assert_eq!(
-        written(&world).as_deref(),
-        Some(MINE),
+        written(&world),
+        Some(MINE.replace("// mine\n", "// more\n// mine\n")),
         "closed and reopened"
     );
     let answer = super::asks::field_text(&world, "asks.q.q1.text.field");
     assert_eq!(answer, "half a ");
+}
+
+#[test]
+fn unsaved_text_beside_an_ask_moves_to_a_tile_on_the_desktop_and_the_ask_can_still_be_answered() {
+    for host in [None, Some("box")] {
+        let mut world = text_beside(host);
+        dock_tiles(&world);
+        world.daemon.on("tile_document_write", |asked| {
+            json!({"event": "tile_document_write_result", "request_id": asked["request_id"], "success": false, "error": "no space left on device"})
+        });
+        follow(&mut world, Shown::Ask, "main.go:3", 0);
+        world.gesture(|app| app.type_text("// mine\n"));
+        world.advance(Duration::from_secs(2));
+
+        super::asks::click(&mut world, "asks.panel.move");
+        assert!(!super::asks::has(&world, "asks.sheet"), "{host:?}");
+        assert_eq!(written(&world).as_deref(), Some(MINE), "{host:?}");
+        world.daemon.on("tile_document_write", |asked| {
+            json!({"event": "tile_document_write_result", "request_id": asked["request_id"], "success": true, "hash": "h-2"})
+        });
+        world.daemon.on("fs_write", |asked| {
+            json!({"event": "fs_write_result", "request_id": asked["request_id"], "success": true, "result": {"path": asked["path"], "hash": "h-2"}})
+        });
+        let docked = world.daemon.sent_of("desktop_dock_tile").remove(0);
+        let editor = format!(
+            "notebook.tile.{}.editor",
+            docked["tile_id"].as_str().unwrap()
+        );
+        super::asks::click(&mut world, &editor);
+        world.gesture(|app| app.type_text("// more\n"));
+        world.advance(Duration::from_secs(2));
+        let (command, place) = match host {
+            Some(host) => ("tile_document_write", json!([host, null, "/far/main.go"])),
+            None => ("fs_write", json!([null, "/far", "main.go"])),
+        };
+        let saved = world.daemon.sent_of(command);
+        let saved = saved.last().unwrap();
+        assert_eq!(json!([saved["host"], saved["root"], saved["path"]]), place);
+        assert_eq!(saved["base_hash"], "h-1");
+        let content = saved["content"].as_str().unwrap();
+        assert!(content.contains("// mine"), "{host:?}: {content}");
+        assert!(content.contains("// more"), "{host:?}: {content}");
+
+        super::asks::open_sheet(&mut world);
+        super::asks::click(&mut world, "asks.row.a-1");
+        assert!(!super::asks::has(&world, "asks.panel"), "{host:?}");
+        let answer = super::asks::field_text(&world, "asks.q.q1.text.field");
+        assert_eq!(answer, "half a ", "{host:?}");
+    }
+}
+
+#[test]
+fn unsaved_text_whose_tile_the_daemon_refuses_is_back_beside_its_ask() {
+    let mut world = text_beside(None);
+    world.daemon.on("tile_document_write", |asked| {
+        json!({"event": "tile_document_write_result", "request_id": asked["request_id"], "success": false, "error": "no space left on device"})
+    });
+    world.daemon.on("desktop_dock_tile", |asked| {
+        json!({"event": "profile_action_result", "request_id": asked["request_id"], "success": false, "error": "the desktop is gone"})
+    });
+    follow(&mut world, Shown::Ask, "main.go:3", 0);
+    world.gesture(|app| app.type_text("// mine\n"));
+    world.advance(Duration::from_secs(2));
+
+    super::asks::click(&mut world, "asks.panel.move");
+    let said = notice(&world).unwrap_or_default();
+    assert!(said.contains("the desktop is gone"), "{said:?}");
+    super::asks::open_sheet(&mut world);
+    super::asks::click(&mut world, "asks.row.a-1");
+    assert_eq!(super::asks::name(&world, "asks.panel.tab.0"), "main.go");
+    assert_eq!(written(&world).as_deref(), Some(MINE));
 }
 
 const COPIED: &str = "2026-01-02T12:00:00Z";

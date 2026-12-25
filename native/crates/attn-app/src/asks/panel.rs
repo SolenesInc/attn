@@ -615,7 +615,7 @@ pub(crate) fn open_in(state: &mut State, ask: &str, reference: Reference, tx: &m
     }
     match reference {
         Reference::Markdown { host, path } => read(state, host, path, tx),
-        Reference::Text(file) => crate::notebook::refresh_text(state, file.tile(ask), tx),
+        Reference::Text(_) => crate::notebook::read_text_again(state),
         Reference::Seed(_) => crate::garden::follow(state, tx),
         Reference::Video(_)
         | Reference::Web(_)
@@ -863,6 +863,85 @@ fn let_go_shown(state: &mut State) -> Option<(String, Option<Spawn>)> {
 }
 
 pub(crate) fn move_to_desktop(state: &mut State, tx: &mut Tx) {
+    let Some(ask) = shown_ask(state) else {
+        return;
+    };
+    let panel = state.window.asks.panels.of(&ask);
+    let Some(shown) = panel.and_then(Panel::shown).cloned() else {
+        return;
+    };
+    match shown {
+        Reference::Terminal(_) => move_terminal(state, tx),
+        Reference::Text(file) if crate::notebook::unsaved(state, &file.tile(&ask)) => {
+            move_unsaved(state, ask, file, tx);
+        }
+        shown => {
+            let Some(thing) = thing_of(state, &ask, shown) else {
+                return;
+            };
+            close_tab(state, tx);
+            place::move_out(state, thing, tx);
+        }
+    }
+}
+
+fn thing_of(state: &State, ask: &str, tab: Reference) -> Option<Thing> {
+    Some(match tab {
+        Reference::Seed(id) => Thing::Seed(id),
+        Reference::Markdown { host, path } => Thing::Markdown {
+            host,
+            path,
+            session: None,
+        },
+        Reference::Text(TextFile { host, path }) => Thing::Text {
+            host,
+            path,
+            line: None,
+        },
+        Reference::Video(recording) => Thing::Video {
+            start: crate::files::player::position_in_ask(state, ask, &recording),
+            recording,
+        },
+        Reference::Web(url) => Thing::Web(url),
+        Reference::Artifact(id) => Thing::Artifact {
+            at: (state.window.asks.panels.of(ask))
+                .and_then(|panel| panel.artifacts.get(&id)?.state.clone()),
+            id,
+        },
+        Reference::Surface { id } => Thing::Surface(id),
+        Reference::Terminal(_) => return None,
+    })
+}
+
+fn move_unsaved(state: &mut State, ask: String, file: TextFile, tx: &mut Tx) {
+    let Some(desktop) = state.facts.current_desktop().map(|d| d.id.clone()) else {
+        return;
+    };
+    let in_panel = file.tile(&ask);
+    let on_desktop = crate::notebook::new_tile();
+    crate::notebook::hand_over(state, &in_panel, &on_desktop, tx);
+    close_tab(state, tx);
+    crate::shell::uncover_tiles(state, tx);
+    let docked = TileKey {
+        desktop,
+        tile: on_desktop.clone(),
+    };
+    let params = crate::notebook::file_params(file.host.clone(), &file.path);
+    crate::notebook::dock_tile(
+        state,
+        docked,
+        params,
+        move |state, tx| {
+            crate::notebook::hand_over(state, &on_desktop, &in_panel, tx);
+            if !From::Ask(ask.clone()).is_gone(state) {
+                open_in(state, &ask, Reference::Text(file), tx);
+            }
+        },
+        tx,
+    );
+}
+
+fn move_terminal(state: &mut State, tx: &mut Tx) {
     let Some((session, _)) = let_go_shown(state) else {
         return;
     };
@@ -955,7 +1034,6 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     }
     match shown {
         Some(Reference::Markdown { host, path }) => read(state, host, path, tx),
-        Some(Reference::Text(file)) => crate::notebook::refresh_text(state, file.tile(&ask), tx),
         Some(Reference::Terminal(_)) => {
             if after != before {
                 crate::follow_terminals(state, tx);
@@ -1172,14 +1250,7 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
                             .min_w(0.0)
                             .truncate(),
                         )
-                        .child(El::from(
-                            Button::new("Move to desktop")
-                                .size(Size::Compact)
-                                .look(Look::Quiet)
-                                .on_press(move_to_desktop)
-                                .build(t)
-                                .key(MOVE),
-                        )),
+                        .child(move_button(t)),
                 )),
             None => match state.window.asks.panels.spawns.get(session) {
                 Some(Spawn::Refused(why)) => sheet.fill(
@@ -1300,12 +1371,34 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
             }
         }
     };
+    let sheet = match shown {
+        Reference::Terminal(_) => sheet,
+        _ => sheet.footer(Block::custom(
+            "asks.panel.bar.block",
+            Inline::joined()
+                .key("asks.panel.bar")
+                .w_full()
+                .justify_end()
+                .child(move_button(t)),
+        )),
+    };
     Some(
         sheet
             .build(t)
             .role("region")
             .label("References")
             .border_sides([0.0, 0.0, 0.0, 1.0], t.border_subtle),
+    )
+}
+
+fn move_button(t: &Tokens) -> El {
+    El::from(
+        Button::new("Move to desktop")
+            .size(Size::Compact)
+            .look(Look::Quiet)
+            .on_press(move_to_desktop)
+            .build(t)
+            .key(MOVE),
     )
 }
 
@@ -1418,6 +1511,11 @@ fn holding_text_keys(name: String, shown: El) -> El {
         .label(name)
         .focusable(true)
         .no_focus_ring()
+        .on_focus_change(|state: &mut State, focused: bool, tx: &mut Tx| {
+            if focused && let Some(tile) = shown_text(state) {
+                crate::notebook::focus_text(state, &tile, tx);
+            }
+        })
         .on_key(|_: &mut State, ev: &rune::KeyEvent, _: &mut Tx| {
             matches!(ev.key, rune::Key::Text(_)) && !ev.mods.cmd && !ev.mods.ctrl
         })

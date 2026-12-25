@@ -16,7 +16,7 @@ pub(crate) mod review;
 mod root_picker;
 mod view;
 
-use attn_client::Connection;
+use attn_client::{Connection, TileKey};
 use attn_protocol::{
     DesktopDockTileMessage, FsUnwatchMessage, FsWatchMessage, FsWatchResultMessage,
 };
@@ -228,6 +228,33 @@ pub(crate) fn open_tile(state: &mut State, tx: &mut Tx) {
     open_tile_at(state, params, tx);
 }
 
+pub(crate) fn file_params(host: Option<String>, path: &str) -> Params {
+    let (root, name) = path.rsplit_once('/').unwrap_or(("", path));
+    Params {
+        host,
+        root: Some(if root.is_empty() { "/" } else { root }.to_owned()),
+        path: Some(name.to_owned()),
+    }
+}
+
+pub(crate) fn unsaved(state: &State, tile: &str) -> bool {
+    let open = state.notebook.tiles.get(tile).and_then(Surface::open);
+    open.is_some_and(model::Open::unsaved)
+}
+
+pub(crate) fn hand_over(state: &mut State, from: &str, to: &str, tx: &mut Tx) {
+    let id = SurfaceId::Tile(from.to_owned());
+    agent::forget(state, &id, tx);
+    collab::forget(state, &id);
+    state.notebook.after_save.remove(&id);
+    state.notebook.shelf.rename(from, to);
+    if let Some(surface) = state.notebook.tiles.remove(from)
+        && let Doc::Open(open) = surface.doc
+    {
+        shelve(state, to.to_owned(), surface.host, surface.root, *open, tx);
+    }
+}
+
 pub(crate) fn open_file_tile(
     state: &mut State,
     host: Option<String>,
@@ -239,12 +266,7 @@ pub(crate) fn open_file_tile(
         let at = (host.clone(), path.to_owned());
         land_caret(state, at, line.max(1) as usize);
     }
-    let (root, name) = path.rsplit_once('/').unwrap_or(("", path));
-    let params = Params {
-        host,
-        root: Some(if root.is_empty() { "/" } else { root }.to_owned()),
-        path: Some(name.to_owned()),
-    };
+    let params = file_params(host, path);
     let shown = state.facts.current_desktop().and_then(|desktop| {
         let leaf = desktop.leaves().into_iter().find(|leaf| {
             leaf.tile()
@@ -265,9 +287,29 @@ pub(crate) fn open_tile_at(state: &mut State, params: Params, tx: &mut Tx) {
     let Some(desktop) = state.facts.current_desktop().map(|d| d.id.clone()) else {
         return;
     };
-    let tile_id = format!("notebook-tile-{}", uuid::Uuid::new_v4());
-    let docked = (desktop.clone(), tile_id.clone());
-    state.act(
+    let docked = TileKey {
+        desktop,
+        tile: new_tile(),
+    };
+    dock_tile(state, docked, params, |_, _| {}, tx);
+}
+
+pub(crate) fn new_tile() -> String {
+    format!("notebook-tile-{}", uuid::Uuid::new_v4())
+}
+
+pub(crate) fn dock_tile(
+    state: &mut State,
+    docked: TileKey,
+    params: Params,
+    refused: impl FnOnce(&mut State, &mut Tx) + 'static,
+    tx: &mut Tx,
+) {
+    let TileKey {
+        desktop,
+        tile: tile_id,
+    } = docked.clone();
+    state.ask(
         move |request_id| DesktopDockTileMessage {
             request_id,
             desktop_id: desktop,
@@ -280,11 +322,18 @@ pub(crate) fn open_tile_at(state: &mut State, params: Params, tx: &mut Tx) {
             tile_share: Some(TILE_SHARE),
             ..DesktopDockTileMessage::new()
         },
-        Refused::Prefixed("Could not open the notebook"),
-        move |state, _, tx| {
-            let (desktop, tile) = docked;
-            crate::shell::show_desktop(state, tx);
-            crate::desktop::show_leaf(state, &desktop, &tile, tx);
+        move |state, answer, tx| match answer.outcome() {
+            Ok(_) => {
+                crate::shell::show_desktop(state, tx);
+                crate::desktop::show_leaf(state, &docked.desktop, &docked.tile, tx);
+            }
+            Err(why) => {
+                let said = Refused::Prefixed("Could not open the notebook").say(why);
+                if let Some(said) = said {
+                    state.window.notify(said, tx);
+                }
+                refused(state, tx);
+            }
         },
         tx,
     );
@@ -408,8 +457,26 @@ pub(crate) fn focus_text(state: &State, tile: &str, tx: &mut Tx) -> bool {
     read
 }
 
-pub(crate) fn refresh_text(state: &mut State, tile: String, tx: &mut Tx) {
-    io::refresh_tile_document(state, &SurfaceId::Tile(tile), tx);
+pub(crate) fn read_text_again(state: &mut State) {
+    state.notebook.text_beside = None;
+}
+
+fn follow_text_beside(state: &mut State, tx: &mut Tx) {
+    let shown = crate::asks::panel::shown_text(state);
+    if state.notebook.text_beside == shown {
+        return;
+    }
+    state.notebook.text_beside.clone_from(&shown);
+    let Some(tile) = shown else {
+        return;
+    };
+    match state.notebook.tiles.get(&tile).map(|surface| &surface.doc) {
+        Some(Doc::Open(_)) => io::refresh_tile_document(state, &SurfaceId::Tile(tile), tx),
+        Some(Doc::Failed { .. }) => {
+            state.notebook.tiles.remove(&tile);
+        }
+        _ => {}
+    }
 }
 
 fn enter_text(state: &mut State, tx: &mut Tx) -> bool {
@@ -607,6 +674,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         return false;
     }
     let before = state.notebook.revision;
+    follow_text_beside(state, tx);
     let mut changed = place_tiles(state, tx);
     changed |= sync_shared(state, tx);
     changed |= hand_settled_to_shared(state);
@@ -937,10 +1005,10 @@ fn shelve(
     open: model::Open,
     tx: &mut Tx,
 ) {
-    let (writing, conflict) = (open.save.writing.is_some(), open.save.conflict.is_some());
-    if !(open.dirty() || writing || conflict) {
+    if !open.unsaved() {
         return;
     }
+    let (writing, conflict) = (open.save.writing.is_some(), open.save.conflict.is_some());
     let save = open.dirty() && !writing && !conflict;
     let id = state.notebook.shelf.put(tile, host, root, open);
     if save {
@@ -948,7 +1016,10 @@ fn shelve(
     }
 }
 
-fn show_returning(state: &mut State, tile: &str, open: model::Open, tx: &mut Tx) {
+fn show_returning(state: &mut State, tile: &str, mut open: model::Open, tx: &mut Tx) {
+    if !matches!(open.home.site, Site::Notebook(_)) {
+        open.home.site = io::site_of(state, &SurfaceId::Tile(tile.to_owned()));
+    }
     let Some(surface) = state.notebook.tiles.get_mut(tile) else {
         return;
     };

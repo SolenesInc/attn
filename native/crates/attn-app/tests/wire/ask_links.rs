@@ -1,0 +1,134 @@
+use attn_testkit::{Daemon, Target, World};
+use serde_json::{Value, json};
+
+use super::asks::{ask, click, field_text, has, name, open_sheet, prose, question, type_into};
+use super::browser::{daemon_of, initial_state, start_on};
+use crate::wire::mac;
+
+const ARTIFACT: &str = "attn://artifact/art-m0qake#b";
+const SURFACE: &str = "attn://surface/sf-ask001";
+const SEED: &str = "attn://seed/s-cache1";
+const PAGE: &str = "https://example.com/notes";
+const ANSWER: &str = "asks.q.q1.text.field";
+
+fn daemon() -> Daemon {
+    let words = format!(
+        "[the plan](/far/plan.md), [the log](/far/run.log), [the clip](/far/clip.mp4), \
+         [the shot](/far/shot.png), [the seed]({SEED}), [the items]({SURFACE}), \
+         [the layouts]({ARTIFACT}) and [the notes]({PAGE})"
+    );
+    let parts = vec![prose(&words), question("q1", "text", "Ready?", &[])];
+    let mut state = initial_state(
+        attn_testkit::tree::pane("a"),
+        &[
+            ("surfaces_enabled", "true"),
+            ("video_player_enabled", "true"),
+        ],
+    );
+    let mut asked = ask("a-1", "s-a", "First", 5, parts);
+    asked.base_dir = "/far".into();
+    state.asks = Some(vec![asked]);
+    state.seeds = Some(vec![super::garden::seed(
+        "s-cache1",
+        "Cache store migration",
+    )]);
+    let daemon = daemon_of(state);
+    daemon.name_artifact("art-m0qake", "layouts");
+    daemon.publish_artifact("art-m0qake", 1);
+    daemon.on_file_open(|at| {
+        let path = at["path"]["path"].as_str().unwrap_or_default();
+        Ok(match path {
+            "/far/shot.png" => super::chat_pictures::png(4, 3),
+            _ => b"words\n".to_vec(),
+        })
+    });
+    daemon.on("tile_document_read", |asked| {
+        json!({"event": "tile_document_read_result", "request_id": asked["request_id"], "success": true, "content": "words\n", "hash": "h-1"})
+    });
+    daemon.on("desktop_dock_tile", |asked| {
+        json!({"event": "profile_action_result", "request_id": asked["request_id"], "success": true})
+    });
+    daemon
+}
+
+fn half_answered() -> World {
+    let (mut world, _engine) = start_on(daemon());
+    open_sheet(&mut world);
+    type_into(&mut world, ANSWER, "half a ");
+    world
+}
+
+fn press(world: &mut World, link: &str) {
+    world.gesture(|app| app.click(Target::key(link)));
+    world.settle();
+}
+
+fn docked(world: &World) -> Vec<Value> {
+    (world.daemon.sent_of("desktop_dock_tile").into_iter())
+        .map(|sent| sent["tile_kind"].clone())
+        .collect()
+}
+
+fn links() -> Vec<(&'static str, &'static str, &'static str)> {
+    let mut links = vec![
+        ("/far/plan.md", "plan.md", "markdown"),
+        ("/far/run.log", "run.log", "notebook"),
+        (SEED, "Cache store migration", "seed"),
+        (SURFACE, "sf-ask001", "surface"),
+        (ARTIFACT, "layouts", "artifact"),
+        (PAGE, "example.com", "browser"),
+    ];
+    if mac() {
+        links.push(("/far/clip.mp4", "clip.mp4", "video"));
+    }
+    links
+}
+
+#[test]
+fn everything_an_ask_links_opens_as_a_tab_beside_it_and_a_half_written_answer_stays() {
+    let mut world = half_answered();
+    for (at, (link, tab, _)) in links().into_iter().enumerate() {
+        press(&mut world, link);
+        let key = format!("asks.panel.tab.{at}");
+        assert!(has(&world, &key), "{link}:\n{}", world.screen());
+        world.settle_until("the tab says what it shows", |world| {
+            name(world, &key) == tab
+        });
+        assert_eq!(field_text(&world, ANSWER), "half a ", "{link}");
+        assert_eq!(docked(&world), Vec::<Value>::new(), "{link}");
+    }
+
+    press(&mut world, "/far/shot.png");
+    let caption = name(&world, "gallery.caption.0");
+    assert!(caption.contains("shot.png"), "{caption}");
+    world.gesture(|app| app.press("escape"));
+    assert!(!has(&world, "gallery.caption.0"));
+    assert_eq!(field_text(&world, ANSWER), "half a ");
+    assert!(world.opened_links().is_empty());
+}
+
+#[test]
+fn move_to_desktop_makes_a_tile_of_any_tab_and_the_ask_keeps_its_half_written_answer() {
+    for (link, _, kind) in links() {
+        let mut world = half_answered();
+        press(&mut world, link);
+        click(&mut world, "asks.panel.move");
+        assert!(!has(&world, "asks.sheet"), "{link}");
+        match kind {
+            "markdown" => {
+                let sent = world.daemon.sent_of("open_markdown");
+                assert_eq!(sent.len(), 1, "{link}");
+                assert_eq!(sent[0]["path"], link);
+            }
+            "seed" => {
+                let sent = world.daemon.sent_of("open_seed");
+                assert_eq!(sent.len(), 1, "{link}");
+                assert_eq!(sent[0]["seed_id"], "s-cache1");
+            }
+            _ => assert_eq!(docked(&world), [kind], "{link}"),
+        }
+        open_sheet(&mut world);
+        assert!(!has(&world, "asks.panel"), "{link}");
+        assert_eq!(field_text(&world, ANSWER), "half a ", "{link}");
+    }
+}
