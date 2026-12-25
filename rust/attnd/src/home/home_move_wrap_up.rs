@@ -335,7 +335,7 @@ impl Daemon {
     }
 
     /// Cancels the runs that no agent has yet. The new home would deliver them a second time.
-    async fn stop_pending_runs_for_move(&self, id: &str) -> Vec<StoppedRun> {
+    async fn stop_pending_runs_for_move(self: &Arc<Self>, id: &str) -> Vec<StoppedRun> {
         let _held = self.holding_automations().await;
         let pending = match self.store.pending_automation_runs().await {
             Ok(pending) => pending,

@@ -156,6 +156,47 @@ location: {type: directory, path: %q}
 	setAutomationEnabled(t, cli, id, false)
 }
 
+func TestAGuardRunsInTheDaemonsEnvironmentWhenTheLoginShellFails(t *testing.T) {
+	w := &world{World: prepareWorld(t, fakeagent.Claude)}
+	shell := filepath.Join(w.Dir, "failing-login-shell")
+	if err := fakeagent.WriteExecutable(shell, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", shell)
+	w.start()
+	cli := w.Client()
+	id := applyAutomation(t, cli, fmt.Sprintf(`api_version: attn.dev/automations/v1alpha1
+name: Guarded
+trigger:
+  type: scheduled
+  schedule: {cron: "@every 3s", time_zone: UTC}
+  guard: 'test -n "$HOME" && echo found'
+  continuity: singleton
+  catch_up: latest
+prompt: Inspect.
+launch: {driver: claude}
+location: {type: directory, path: %q}
+`, w.Dir)).ID
+	var check protocol.AutomationGuardCheck
+	w.tickSchedulesUntil("the guard's first check", func() bool {
+		result, err := cli.AutomationDefinitions()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, def := range result.Definitions {
+			if def.ID == id && def.GuardCheck != nil {
+				check = *def.GuardCheck
+				return true
+			}
+		}
+		return false
+	})
+	if check.Outcome != "launched" {
+		t.Fatalf("the guard that reads $HOME came to %s: %s, want a run", check.Outcome, protocol.Deref(check.Detail))
+	}
+	setAutomationEnabled(t, cli, id, false)
+}
+
 func TestARunStartedByHandLeavesTheScheduleAlone(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()

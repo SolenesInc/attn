@@ -798,7 +798,6 @@ impl Daemon {
     }
 
     /// Whether a resume can pick the conversation up now. Puts it back where the harness looks for it when it can.
-    #[expect(dead_code, reason = "the harnesses are not started")]
     pub async fn conversation_ready(&self, agent: &str, resume_id: &str) -> bool {
         if resume_id.trim().is_empty() {
             return false;

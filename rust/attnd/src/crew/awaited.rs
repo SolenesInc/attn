@@ -1,11 +1,12 @@
 use std::collections::{HashMap, HashSet};
-use std::time::SystemTime;
+use std::sync::Arc;
 
+use attn_asks::automation::WorkRequest;
 use attn_documents::bot::Bot;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::cli_text;
 use attn_harness::harness::BotTold;
-use attn_protocol::{Ask, PR, SessionID};
+use attn_protocol::{Ask, SessionID};
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
@@ -20,29 +21,29 @@ pub const NAMESPACE: (&str, &str) = (
 );
 
 impl Daemon {
-    /// Writes on the seed of a run how the run ended. No run is started yet, so only one that the Go daemon left has a seed.
-    pub async fn record_automation_outcome(
-        &self,
-        run: &AutomationRun,
-        _comment: &str,
-    ) -> Result<(), HandlerError> {
-        let seed = run.seed_id.trim();
-        if seed.is_empty() {
-            return Ok(());
-        }
-        Err(format!("the outcome of a run is not written on its seed {seed} yet").into())
-    }
-
     /// Starts the chat of a new bot in its folder, and adds the bot with it. This daemon starts no chat yet.
     pub async fn start_bot_chat(&self, _bot: &Bot, _folder: &str) -> Result<(), HandlerError> {
         Err("no chat runs in this daemon yet".into())
     }
 
-    /// Starts the automations that wait for a review request. None runs yet.
-    pub async fn observe_github_review_requests(&self, _: &str, _: &[PR], _: SystemTime) {}
+    /// Starts the chat of a routine's run. This daemon starts no chat yet.
+    pub(super) async fn deliver_routine_run(
+        self: &Arc<Self>,
+        _: &CancelCtx,
+        _: &AutomationRun,
+        _: &WorkRequest,
+    ) -> Result<(), HandlerError> {
+        Err("no chat runs in this daemon yet".into())
+    }
 
-    /// Starts what the automations missed while the home was away. None runs yet.
-    pub async fn recover_automations(&self, _: &CancelCtx) {}
+    /// Tells the bot's chat that a run of its routine could not start. No chat is there to tell yet.
+    pub(super) async fn routine_run_failed_to_start(
+        &self,
+        _: &AutomationRun,
+        _: &str,
+    ) -> Result<(), HandlerError> {
+        Ok(())
+    }
 
     pub async fn routine_chat_of_session(&self, session: &str) -> Option<RoutineChat> {
         let chat = self
@@ -57,7 +58,6 @@ impl Daemon {
         })
     }
 
-    /// Whether the session is the chat of a routine, which outlives its tile while bots are on.
     /// The bots by the sessions of their chats.
     pub async fn bots_by_session(&self) -> HashMap<String, String> {
         let bots = self.store.all_bots().await.unwrap_or_else(|err| {
@@ -68,6 +68,7 @@ impl Daemon {
         chats.collect()
     }
 
+    /// Whether the session is the chat of a routine, which outlives its tile while bots are on.
     pub async fn keeps_routine_chat(&self, session: &str) -> bool {
         self.bots_on() && self.routine_chat_of_session(session).await.is_some()
     }

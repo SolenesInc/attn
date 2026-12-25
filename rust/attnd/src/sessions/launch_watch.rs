@@ -35,12 +35,10 @@ impl LaunchWatch {
         self.0.send_replace(Some(outcome));
     }
 
-    #[expect(dead_code, reason = "no delegation waits for a launch yet")]
     pub fn outcome(&self) -> Option<LaunchOutcome> {
         self.0.borrow().clone()
     }
 
-    #[expect(dead_code, reason = "no delegation waits for a launch yet")]
     pub async fn settled(&self) -> LaunchOutcome {
         let mut outcome = self.0.subscribe();
         let settled = outcome.wait_for(Option::is_some).await;
@@ -62,7 +60,6 @@ impl LaunchWatches {
         LaunchWatch(settled)
     }
 
-    #[expect(dead_code, reason = "no delegation waits for a launch yet")]
     pub fn forget(&self, session: &str, watch: &LaunchWatch) {
         let mut waiting = self.waiting.lock();
         let ours = |settled: &Arc<Settled>| Arc::ptr_eq(settled, &watch.0);

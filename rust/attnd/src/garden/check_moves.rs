@@ -190,7 +190,6 @@ impl Daemon {
     }
 
     /// Names the checks that somebody who tends a seed has to prove.
-    #[expect(dead_code, reason = "delegations and automations are not converted")]
     pub async fn seed_check_ids(&self, profile: &str, seed: &str) -> Result<String> {
         if seed.is_empty() {
             return Ok(String::new());

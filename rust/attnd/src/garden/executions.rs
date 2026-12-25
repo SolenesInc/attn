@@ -217,7 +217,6 @@ impl Daemon {
     }
 
     /// The execution of a session about to be recorded, which may have no row yet.
-    #[expect(dead_code, reason = "delegations are not converted")]
     pub async fn observe_dispatch(self: &Arc<Self>, id: &str, cwd: &str, agent: &str) -> Execution {
         if let Some(session) = self.store.session(id.trim()).await {
             return self.observed_execution(&session).await;
@@ -233,7 +232,6 @@ impl Daemon {
     }
 
     /// Records who sent a session to work, and at which seed.
-    #[expect(dead_code, reason = "delegations are not converted")]
     pub async fn record_dispatch(
         &self,
         id: &str,

@@ -5,20 +5,22 @@ use attn_asks::automation::{ScheduleSpec, Zone};
 use attn_documents::bot::Bot;
 use attn_foundation::command::{
     Caller, HandlerError, Refusal, RoutineLsArgs, RoutineNewArgs, RoutineRemoveArgs,
-    RoutineReportArgs, RoutineRevertArgs, RoutineSetArgs, RoutineShowArgs, Then, refuse, usage,
+    RoutineReportArgs, RoutineRevertArgs, RoutineRunArgs, RoutineSetArgs, RoutineShowArgs, Then,
+    refuse, usage,
 };
 use attn_harness::cause;
 use attn_harness::chatlog::{Batch, Change, NotRunning, Notice, NoticeEvent};
 use attn_protocol::{
     Routine, RoutineListResult, RoutineNewMessage, RoutineRemoveMessage, RoutineReportResult,
-    RoutineRevertMessage, RoutineRun, RoutineSetMessage,
+    RoutineRevertMessage, RoutineRun, RoutineRunMessage, RoutineSetMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::text::equal_fold;
 use attn_rt::receive::{Beside, Denied, From, Recovery, Rules, within_profile};
-use attn_store::{AutomationDefinition, AutomationRun};
+use attn_store::{AUTOMATION_CANCEL_REASON_ROUTINE_CHAT_BUSY, AutomationDefinition, AutomationRun};
 
 use super::automation_states::trigger_words;
+use super::automations::{RunAsked, new_run_id};
 use super::bot_commands::answers_request;
 use super::bots::{BOT_NOT_FOUND, CHAT_LOG_CLOSED};
 use super::filled;
@@ -29,6 +31,8 @@ const NO_BOT: &str = "no_bot";
 const NO_SUCH_BOT: &str = "bot_not_found";
 const NOT_IN_A_RUN: &str = "not_in_a_run";
 const HANDED_AT_END: &str = "handed_at_end";
+const OFF: &str = "off";
+const WORKING: &str = "working";
 
 const RUNS_LISTED: i64 = 1;
 const RUNS_SHOWN: i64 = 10;
@@ -41,6 +45,7 @@ pub fn register(f: &mut Features) {
     f.catalog("routine remove", Daemon::run_routine_remove);
     f.catalog("routine revert", Daemon::run_routine_revert);
     f.catalog("routine report", Daemon::run_routine_report);
+    f.catalog("routine run", Daemon::run_routine_run);
     f.commands.app(
         Daemon::routine_new_app,
         Beside,
@@ -63,6 +68,15 @@ pub fn register(f: &mut Features) {
         Daemon::routine_remove_app,
         Beside,
         within_profile(|d: &Daemon, profile, m: &RoutineRemoveMessage| {
+            Box::pin(d.require_routine_in_profile(profile, m.routine))
+        }),
+        Recovery::Served,
+        answers_request!(),
+    );
+    f.commands.app(
+        Daemon::routine_run_app,
+        Beside,
+        within_profile(|d: &Daemon, profile, m: &RoutineRunMessage| {
             Box::pin(d.require_routine_in_profile(profile, m.routine))
         }),
         Recovery::Served,
@@ -244,6 +258,43 @@ impl Daemon {
         Then::answer(&self.routine_wire(&reverted, 0).await?)
     }
 
+    async fn run_routine_run(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        caller: Caller,
+        args: RoutineRunArgs,
+    ) -> Result<Then, HandlerError> {
+        let asked = self.routine_asked(&caller, &args.bot, &args.routine, false);
+        let (scope, routine) = asked.await?;
+        let run = self.run_routine_now(&ctx, &scope.profile, &routine).await?;
+        Then::answer(&self.routine_run_wire(run, &home_zone().await).await)
+    }
+
+    async fn run_routine_now(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: &str,
+        routine: &AutomationDefinition,
+    ) -> Result<AutomationRun, HandlerError> {
+        let name = &routine.name;
+        if !routine.enabled {
+            return Err(refuse(OFF, format!("the routine {name} is off")).into());
+        }
+        let asked = RunAsked {
+            scope: profile,
+            id: routine.id,
+            request: &new_run_id(),
+            wait: true,
+        };
+        let run = self.run_automation(ctx, asked, "{}").await?;
+        if run.cancel_reason == AUTOMATION_CANCEL_REASON_ROUTINE_CHAT_BUSY {
+            let why =
+                format!("the last run of the routine {name} still works, or was just stopped");
+            return Err(refuse(WORKING, why).into());
+        }
+        Ok(run)
+    }
+
     async fn run_routine_report(
         self: Arc<Self>,
         _: CancelCtx,
@@ -353,6 +404,18 @@ impl Daemon {
         };
         let removed = removed.await.map(drop);
         self.answer_bot_command(&from.client, &m.request_id, removed);
+    }
+
+    async fn routine_run_app(self: Arc<Self>, from: From<Self>, m: RoutineRunMessage) {
+        let profile = from.client.selected_profile();
+        let run = async {
+            self.bots_refusal()?;
+            let routine = self.routine_by_id(&profile, m.routine, false).await?;
+            self.run_routine_now(self.life.ctx(), &profile, &routine)
+                .await
+        };
+        let run = run.await.map(drop);
+        self.answer_bot_command(&from.client, &m.request_id, run);
     }
 
     async fn routine_revert_app(self: Arc<Self>, from: From<Self>, m: RoutineRevertMessage) {
