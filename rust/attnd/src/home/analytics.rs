@@ -450,7 +450,7 @@ impl Daemon {
             ..ForgetAnalyticsInstallResultMessage::new()
         };
         match self.forget_analytics_install().await {
-            Ok(()) => result.success = true,
+            Ok(kept) => (result.success, result.server_copy_kept) = (true, Some(kept)),
             Err(err) => result.error = Some(err),
         }
         self.send_to_client(&from.client, &result);

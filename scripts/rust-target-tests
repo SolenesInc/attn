@@ -851,6 +851,7 @@
 ./internal/daemon TestFilesOfAQuickCaptureGoWithTheOneThatTakesItsPlace
 ./internal/daemon TestFirstEditorAndCLISeedEditsBroadcastCanonicalBlockOps
 ./internal/daemon TestFilingAQueuedVentUnderToolsTakesItOutOfTheUpload
+./internal/daemon TestForgettingAnInstallWhoseTokenFileIsBrokenStartsANewOne
 ./internal/daemon TestForgettingWhileAttnIngestIsUnreachableChangesNothing
 ./internal/daemon TestFsChangedTellsTheAppsWhoChangedAFileUnderWhichRoot
 ./internal/daemon TestFsIndexListsWhatAnEditorWouldOpen
