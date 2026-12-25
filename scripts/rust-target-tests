@@ -941,6 +941,7 @@
 ./internal/daemon TestAttnDocPlumbingWorksAcrossF3SitesWithFlagOff
 ./internal/daemon TestAttnDocTwoProfileIsolation
 ./internal/daemon TestAnotherProfilesSessionDoesNotExistForACommandsCaller
+./internal/daemon TestAnotherProfilesNotebookIsRefusedInAnyLetterCaseItsDiskAccepts
 ./internal/daemon TestAnotherProfilesAutomationIsUnknownToAProfile
 ./internal/daemon TestApplyingAHarnessChangeTurnsTheLetterIntoASessionOnTheNewHarness
 ./internal/daemon TestAttnPicksTheNextFreeCheckIDInThePlotTree
