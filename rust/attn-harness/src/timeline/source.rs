@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use attn_foundation::setting;
 use attn_machine::courier::{self, Load};
 use attn_protocol::{
     ChatBackgroundTask, ChatModelSelection, ChatPermission, ChatQueuedInput, ChatSlashCommand,
@@ -16,7 +17,7 @@ use super::{Options, Timeline, WINDOW_MAX, WINDOW_MIN, change, diff, nonzero, ro
 use crate::Error;
 use crate::chatlog::{
     self, Applied, BackgroundTask, Chat, CompactTrigger, Data, Desired, End, Entry, Input, Notice,
-    NoticeEvent, Outcome, Read, SlashCommands, Usage,
+    NoticeEvent, Outcome, Read, SlashCommands, Texts, Usage,
 };
 use crate::harness::TurnUse;
 
@@ -29,11 +30,15 @@ pub type CompactThreshold = Arc<dyn Fn(&str, &str, i64) -> i64 + Send + Sync>;
 /// From a harness and the mode the person picked to the mode it runs in and those it has.
 pub type Permission = Arc<dyn Fn(&str, &str) -> Option<ChatPermission> + Send + Sync>;
 
+/// Gives bot_chat_shows in a bot's own chat, and nothing in every other chat.
+pub type Shows = Arc<dyn Fn() -> attn_rt::BoxFuture<String> + Send + Sync>;
+
 /// Answers what the timeline shows of a harness and its log does not hold.
 #[derive(Clone, Default)]
 pub struct Harnesses {
     pub compact_threshold: Option<CompactThreshold>,
     pub permission: Option<Permission>,
+    pub shows: Option<Shows>,
 }
 
 /// The chat's timeline as a stream of loads. The context ends the wait for more of the log. A read that has begun runs to
@@ -109,6 +114,7 @@ struct View {
     window_run: RunStart,
     desired: Desired,
     applied: Applied,
+    shows_at_open: String,
     background: Vec<BackgroundTask>,
     commands_harness: String,
     commands: Arc<[ChatSlashCommand]>,
@@ -133,6 +139,9 @@ impl View {
             background: newest.background,
             ..View::default()
         };
+        if let Some(shows) = &view.harnesses.shows {
+            view.shows_at_open = shows().await;
+        }
         for entry in chat.marks(view.newest + 1).await?.entries {
             view.learn(&entry);
         }
@@ -331,8 +340,9 @@ impl View {
         let inputs = chat.stored().await?;
         let options = Options {
             live: true,
-            run: self.window_run,
+            run: self.window_run.clone(),
             hides: Hiding::of(&self.run.speech),
+            tail: Texts::of(&self.applied.shows),
             ..Options::default()
         };
         Ok(Timeline {
@@ -344,12 +354,24 @@ impl View {
         })
     }
 
+    /// The value the chat's agent runs with, or will start with. A log that an older attn wrote holds neither: its agent ran
+    /// as all.
+    fn shows(&self) -> Option<String> {
+        let shows = or(&self.desired.shows, &self.shows_at_open);
+        let shows = match !shows.is_empty() && !self.applied.agent.is_empty() {
+            true => or(&self.applied.shows, setting::BOT_CHAT_SHOWS_ALL),
+            false => shows,
+        };
+        optional(shows)
+    }
+
     fn state(&self, inputs: Vec<Input>) -> ChatState {
         let working = self.run.entry != 0;
         let mut state = ChatState {
             status: "idle".into(),
             tokens: nonzero(self.tokens.values().sum()),
             model: current_model(&self.desired, &self.applied),
+            shows: self.shows(),
             contextWindow: nonzero(self.size),
             compactThreshold: nonzero(self.compacts_at),
             ..ChatState::default()
@@ -400,6 +422,10 @@ impl View {
         state.background = some(tasks.collect());
         state
     }
+}
+
+fn or<'a>(text: &'a str, other: &'a str) -> &'a str {
+    if text.is_empty() { other } else { text }
 }
 
 fn some<T>(list: Vec<T>) -> Option<Vec<T>> {

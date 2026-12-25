@@ -92,11 +92,15 @@ struct AgentState {
     launched: Option<Launched>,
 }
 
+/// What the agent's process was started with. It has no version of the instructions when it took none then.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 struct Launched {
-    instructions_version: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    instructions_version: Option<i64>,
     tools_hash: String,
+    #[serde(skip_serializing_if = "is_default")]
+    shows: String,
 }
 
 /// What a session is opened with, kept on the wait for its answer.
@@ -111,6 +115,8 @@ struct OpenedWith {
     instructions_version: i64,
     #[serde(skip_serializing_if = "is_default")]
     tools_hash: String,
+    #[serde(skip_serializing_if = "is_default")]
+    shows: String,
 }
 
 struct Watch<'a> {
@@ -209,7 +215,8 @@ impl Handler {
         let (agents, chat) = (self.agents(), &self.chat);
         let def = chat.harness().def();
         let executable = agents.executable().await?;
-        let tools = chat.tools().await;
+        let desired = spawning.desired;
+        let tools = chat.tools(&desired.shows).await;
         let in_attn = agents.in_attn(chat.id()).await;
         let mut spawn = Spawn {
             env: agents.env(&executable, in_attn, tools.attn.as_ref()).await,
@@ -220,18 +227,20 @@ impl Handler {
         spawn
             .argv
             .extend(def.args.iter().map(|arg| arg.to_string()));
-        let Some(attn) = tools.attn.as_ref().filter(|_| !def.pi_command.is_empty()) else {
-            return Ok(spawn);
+        let mut launched = Launched {
+            instructions_version: None,
+            tools_hash: desired.tools_hash,
+            shows: desired.shows,
         };
-        let sessions = chat.host().sessions();
-        let instructions = sessions.instructions(chat.id(), true, &tools.launch_map);
-        let (text, version) = instructions.await;
-        spawn.env = agents.with_pi_extension(&spawn.env, attn, &text).await?;
+        if let Some(attn) = tools.attn.as_ref().filter(|_| !def.pi_command.is_empty()) {
+            let sessions = chat.host().sessions();
+            let (map, shows) = (&tools.launch_map, &launched.shows);
+            let (text, version) = sessions.instructions(chat.id(), true, map, shows).await;
+            spawn.env = agents.with_pi_extension(&spawn.env, attn, &text).await?;
+            launched.instructions_version = Some(version);
+        }
         let state = AgentState {
-            launched: Some(Launched {
-                instructions_version: version,
-                tools_hash: spawning.desired.tools_hash,
-            }),
+            launched: Some(launched),
             ..AgentState::default()
         };
         spawn.state = Some(golang::json(&state)?.into_bytes());
@@ -343,11 +352,11 @@ impl Handler {
             && self.reopens()
     }
 
-    async fn instructions(&self, tools: &Tools) -> (String, i64) {
+    async fn instructions(&self, tools: &Tools, shows: &str) -> (String, i64) {
         let sessions = self.chat.host().sessions();
         let has_attn = tools.attn.is_some();
         sessions
-            .instructions(self.chat.id(), has_attn, &tools.launch_map)
+            .instructions(self.chat.id(), has_attn, &tools.launch_map, shows)
             .await
     }
 
@@ -864,8 +873,9 @@ impl<'a> Fx<'a> {
             };
             return self.call(METHOD_SESSION_NEW, &params, "");
         }
-        let tools = self.h.chat.tools().await;
-        let (system_prompt, meta, with) = self.instructions(&tools).await;
+        let started = self.started_with();
+        let tools = self.h.chat.tools(&started.shows).await;
+        let (system_prompt, meta, with) = self.instructions(&tools, started).await;
         let params = NewSessionParams {
             cwd,
             mcp_servers: self.h.servers(tools),
@@ -876,8 +886,9 @@ impl<'a> Fx<'a> {
     }
 
     async fn load_session(&mut self, method: &str) -> Result<(), Error> {
-        let tools = self.h.chat.tools().await;
-        let (system_prompt, meta, with) = self.instructions(&tools).await;
+        let started = self.started_with();
+        let tools = self.h.chat.tools(&started.shows).await;
+        let (system_prompt, meta, with) = self.instructions(&tools, started).await;
         let params = LoadSessionParams {
             session_id: self.session.clone(),
             cwd: self.h.cwd().await,
@@ -888,29 +899,37 @@ impl<'a> Fx<'a> {
         self.call(method, &params, &golang::json(&with)?)
     }
 
+    fn started_with(&self) -> Launched {
+        let desired = &self.st.desired;
+        let now = || Launched {
+            instructions_version: None,
+            tools_hash: desired.tools_hash.clone(),
+            shows: desired.shows.clone(),
+        };
+        self.h.caps.launched.clone().unwrap_or_else(now)
+    }
+
     /// The instructions for a session, in the way that the agent takes them.
     async fn instructions(
         &self,
         tools: &Tools,
+        started: Launched,
     ) -> (Option<SystemPrompt>, BTreeMap<String, Value>, OpenedWith) {
         let mut with = OpenedWith {
             instructions_in_session: self.h.takes_instructions_in_session(),
-            tools_hash: self.st.desired.tools_hash.clone(),
+            tools_hash: started.tools_hash,
+            shows: started.shows,
             ..OpenedWith::default()
         };
-        if let Some(launched) = self.h.caps.launched.clone() {
-            with = OpenedWith {
-                instructed: true,
-                instructions_in_session: true,
-                instructions_version: launched.instructions_version,
-                tools_hash: launched.tools_hash,
-            };
+        if let Some(version) = started.instructions_version {
+            (with.instructed, with.instructions_in_session) = (true, true);
+            with.instructions_version = version;
             return (None, BTreeMap::new(), with);
         }
         if !with.instructions_in_session {
             return (None, BTreeMap::new(), with);
         }
-        let (text, version) = self.h.instructions(tools).await;
+        let (text, version) = self.h.instructions(tools, &with.shows).await;
         (with.instructed, with.instructions_version) = (true, version);
         if text.is_empty() {
             return (None, BTreeMap::new(), with);
@@ -1268,6 +1287,7 @@ impl<'a> Fx<'a> {
             desired_gen: before.desired_gen,
             instructions_in_session: with.instructions_in_session,
             agent_mode: self.config.current(CATEGORY_MODE),
+            shows: with.shows.clone(),
             ..Applied::default()
         };
         if is_new {
@@ -1512,8 +1532,9 @@ impl Pumping for Fx<'_> {
             return Ok(plan);
         }
         if drift.instructions && !owes_restart && has_input && !is_command {
-            let tools = self.h.chat.tools().await;
-            let (text, version) = self.h.instructions(&tools).await;
+            let shows = &self.st.desired.shows;
+            let tools = self.h.chat.tools(shows).await;
+            let (text, version) = self.h.instructions(&tools, shows).await;
             if !text.is_empty() {
                 return Ok(ReconcilePlan {
                     action: Convergence::InjectPrompt,

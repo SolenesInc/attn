@@ -46,24 +46,35 @@ async fn backward(
 
 /// Reads the newest run that ended, or with shown, the newest one that did not end with no reply.
 pub(super) async fn last_run(log: &Log, shown: bool) -> Result<LastRun, Error> {
+    let mut newest = None;
+    backward(log, |entry| match &*entry.data {
+        Data::End(end) if !(shown && end.outcome == Outcome::NO_REPLY) => {
+            newest = Some((entry.clone(), end.clone()));
+            ControlFlow::Break(())
+        }
+        _ => ControlFlow::Continue(()),
+    })
+    .await?;
     let mut run = LastRun::default();
+    let Some((entry, end)) = newest else {
+        return Ok(run);
+    };
+    let texts = log.texts_until(&entry).await?;
+    if texts.folds()
+        && let Some(Data::Assistant(said)) = texts.newest().map(|entry| &*entry.data)
+    {
+        run.said.clone_from(&said.text);
+    }
+    let ended = RunEnd {
+        id: entry.id,
+        seq: entry.seq,
+        end,
+    };
     backward(log, |entry| {
-        let Some(ended) = &run.end else {
-            if let Data::End(end) = &*entry.data
-                && !(shown && end.outcome == Outcome::NO_REPLY)
-            {
-                run.end = Some(RunEnd {
-                    id: entry.id.clone(),
-                    seq: entry.seq,
-                    end: end.clone(),
-                });
-            }
+        if entry.seq >= ended.seq {
             return ControlFlow::Continue(());
-        };
+        }
         match &*entry.data {
-            Data::End(end) if shown && end.outcome == Outcome::NO_REPLY => {
-                return ControlFlow::Break(());
-            }
             Data::End(_) => return ControlFlow::Break(()),
             Data::User(_) | Data::Attn(_) => {
                 run.prompt.push(entry.data.clone());
@@ -71,13 +82,16 @@ pub(super) async fn last_run(log: &Log, shown: bool) -> Result<LastRun, Error> {
                     return ControlFlow::Break(());
                 }
             }
-            Data::Assistant(said) if run.said.is_empty() => run.said = said.text.clone(),
+            Data::Assistant(said) if run.said.is_empty() && texts.message(entry) => {
+                run.said.clone_from(&said.text);
+            }
             Data::Call(call) => run.calls.push((entry.id.clone(), (**call).clone())),
             _ => {}
         }
         ControlFlow::Continue(())
     })
     .await?;
+    run.end = Some(ended);
     run.prompt.reverse();
     run.calls.reverse();
     Ok(run)

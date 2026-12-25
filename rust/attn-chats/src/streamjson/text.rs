@@ -196,7 +196,11 @@ impl Fx<'_> {
     fn reply(&mut self, text: String) {
         if !text.is_empty() {
             let (id, at) = (self.line_id("m"), self.at());
-            let data = Data::Assistant(chatlog::Assistant { text, at });
+            let data = Data::Assistant(chatlog::Assistant {
+                text,
+                at,
+                ..chatlog::Assistant::default()
+            });
             self.st.change(Change::Add(Add { id, data }));
         }
     }

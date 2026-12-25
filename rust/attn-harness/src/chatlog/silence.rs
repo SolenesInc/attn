@@ -1,9 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use attn_foundation::statemarker;
-
-use super::{Card, Chat, Data, Entry, NoticeEvent, Outcome};
+use super::{Card, Chat, Data, Entry, NoticeEvent, Outcome, has_words};
 use crate::Error;
 
 const LAST_SAID_PAGE: i64 = 64;
@@ -90,10 +88,11 @@ impl Speech {
 }
 
 impl Chat {
-    /// The newest entry with words for the person: a reply, or a card whose key speaks. A run that showed nothing has no
-    /// reply.
+    /// The newest entry with words for the person: a text that is a message, or a card whose key speaks. A run that
+    /// showed nothing has neither.
     pub async fn last_said(&self, speaks: impl Fn(&str) -> bool) -> Result<Option<Entry>, Error> {
-        let mut silent = self.speech().await?.holds_words();
+        let mut held = self.speech().await?.holds_words();
+        let mut texts = self.open_texts().await?;
         let mut before = 0;
         loop {
             let read = self.page(before, LAST_SAID_PAGE).await?;
@@ -103,13 +102,14 @@ impl Chat {
             before = oldest.seq;
             for entry in read.entries.into_iter().rev() {
                 let says = match &*entry.data {
-                    Data::End(end) => {
-                        silent = end.outcome == Outcome::NO_REPLY;
+                    Data::End(_) => {
+                        held = false;
+                        texts = self.texts_until(&entry).await?;
                         false
                     }
                     Data::Card(_) => speaks(entry.id.strip_prefix(CARD_ENTRY).unwrap_or(&entry.id)),
                     Data::Assistant(said) => {
-                        !silent && !statemarker::strip(&said.text).trim().is_empty()
+                        !held && has_words(&said.text) && texts.message(&entry)
                     }
                     _ => false,
                 };

@@ -132,7 +132,8 @@ impl Talk {
 /// What was said in the bot's chat after `since`, as far as a run's prompt takes it.
 async fn newest_talk(bot_chat: &Chat, since: i64) -> Result<Talk, HandlerError> {
     let mut talk = Talk::default();
-    let mut unsaid = bot_chat.speech().await?.holds_words();
+    let mut held = bot_chat.speech().await?.holds_words();
+    let mut texts = bot_chat.open_texts().await?;
     let (mut room, mut before) = (EXCERPT_CHARS, NEWEST);
     loop {
         let page = bot_chat.page(before, TALK_PAGE).await?;
@@ -144,11 +145,13 @@ async fn newest_talk(bot_chat: &Chat, since: i64) -> Result<Talk, HandlerError> 
             if let Some(version) = instructions_version(&entry.data) {
                 talk.instructions.insert(version, entry.seq);
             }
-            if let Data::End(end) = &*entry.data {
-                unsaid = end.outcome == Outcome::NO_REPLY;
+            if let Data::End(_) = &*entry.data {
+                held = false;
+                texts = bot_chat.texts_until(entry).await?;
             }
             let text = talk_line(&entry.data);
-            if text.is_empty() || unsaid && matches!(*entry.data, Data::Assistant(_)) {
+            let folds = held || !texts.message(entry);
+            if text.is_empty() || folds && matches!(*entry.data, Data::Assistant(_)) {
                 continue;
             }
             let size = text.chars().count() + 1;

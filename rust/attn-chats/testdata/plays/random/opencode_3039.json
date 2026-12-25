@@ -22,7 +22,7 @@
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
     "rows": [
-      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=281 | out_seq=1 | desired.harness=opencode | desired.instructions_version=1 | desired.tools_hash=bccb519d8864e6744440a0b0a440c205 | desired_gen=1",
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=281 | out_seq=1 | journal_state.launched.tools_hash=bccb519d8864e6744440a0b0a440c205 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=opencode | desired.instructions_version=1 | desired.tools_hash=bccb519d8864e6744440a0b0a440c205 | desired_gen=1",
       "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
     ],
     "at": [
@@ -36,7 +36,7 @@
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]}]}}"
     ],
     "rows": [
-      "chat chat: position=7 | journal_offset=1129 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true",
+      "chat chat: position=7 | journal_offset=1129 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
       "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input.tools_hash=bccb519d8864e6744440a0b0a440c205",
       "gone waiting chat 1"
     ],
@@ -196,7 +196,7 @@
       "[\"left\",\"chat\",{\"harness\":\"pi\"}]"
     ],
     "rows": [
-      "chat chat: position=22 | agent_session= | journal_host= | journal_offset= | agent_config= | harness= | journal_state.loadSession= | journal_state.mcpCapabilities.http= | journal_state.mcpCapabilities.sse= | journal_state.promptCapabilities.audio= | journal_state.promptCapabilities.embeddedContext= | journal_state.promptCapabilities.image= | journal_state.sessionCapabilities.resume= | journal_state.steering= | applied.agent= | applied.agent_mode= | applied.desired_gen= | applied.effort= | applied.harness= | applied.instructed= | applied.instructions_sent= | applied.instructions_version= | applied.model= | applied.tools_hash=",
+      "chat chat: position=22 | agent_session= | journal_host= | journal_offset= | agent_config= | harness= | journal_state.launched.tools_hash= | journal_state.loadSession= | journal_state.mcpCapabilities.http= | journal_state.mcpCapabilities.sse= | journal_state.promptCapabilities.audio= | journal_state.promptCapabilities.embeddedContext= | journal_state.promptCapabilities.image= | journal_state.sessionCapabilities.resume= | journal_state.steering= | applied.agent= | applied.agent_mode= | applied.desired_gen= | applied.effort= | applied.harness= | applied.instructed= | applied.instructions_sent= | applied.instructions_version= | applied.model= | applied.tools_hash=",
       "new table=entry | chat=chat | seq=9 | id=end/<agent1>/6131 | kind=end | data.at=<time> | data.harness=opencode | data.model=opencode/big-pickle | data.outcome=answered | data.stop_reason=end_turn | changed=20",
       "new table=harness_session | chat=chat | harness=opencode | session=@session@ | config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode/big-pickle\",\"options\":[{\"value\":\"opencode/big-pickle\",\"name\":\"OpenCode / Big Pickle\"},{\"value\":\"opencode/deepseek-v4.1-flash-free\",\"name\":\"OpenCode / DeepSeek V4.1 Flash Free\"},{\"value\":\"opencode/flint-40b-free\",\"name\":\"OpenCode / Flint 40B Free\"}]},{\"id\":\"reasoning_effort\",\"name\":\"Effort\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"medium\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"}]}] | seen=9 | applied.harness=opencode | applied.instructed=true | applied.instructions_version=1",
       "gone waiting chat 3"
@@ -261,7 +261,7 @@
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
     "rows": [
-      "new table=chat | id=chat | position=5 | journal_host=<host>/<agent2> | journal_offset=281 | out_seq=1 | harness=opencode | desired.harness=opencode | desired.instructions_version=1 | desired.tools_hash=bccb519d8864e6744440a0b0a440c205 | desired_gen=1",
+      "new table=chat | id=chat | position=5 | journal_host=<host>/<agent2> | journal_offset=281 | out_seq=1 | harness=opencode | journal_state.launched.tools_hash=bccb519d8864e6744440a0b0a440c205 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=opencode | desired.instructions_version=1 | desired.tools_hash=bccb519d8864e6744440a0b0a440c205 | desired_gen=1",
       "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
     ],
     "at": [
@@ -278,7 +278,7 @@
       "[\"left\",\"chat\",{\"effort\":\"high\",\"harness\":\"pi\",\"model\":\"opencode/big-pickle\"}]"
     ],
     "rows": [
-      "chat chat: position=8 | leaving_for.effort=high | leaving_for.harness=pi | leaving_for.model=opencode/big-pickle | desired.effort=high | desired.harness=pi | desired.model=opencode/big-pickle | desired_gen=2 | journal_host= | journal_offset= | harness= | desired.tools_hash=",
+      "chat chat: position=8 | leaving_for.effort=high | leaving_for.harness=pi | leaving_for.model=opencode/big-pickle | desired.effort=high | desired.harness=pi | desired.model=opencode/big-pickle | desired_gen=2 | journal_host= | journal_offset= | harness= | journal_state.launched.tools_hash= | journal_state.loadSession= | journal_state.mcpCapabilities.http= | journal_state.mcpCapabilities.sse= | journal_state.promptCapabilities.audio= | journal_state.promptCapabilities.embeddedContext= | journal_state.promptCapabilities.image= | journal_state.sessionCapabilities= | desired.tools_hash=",
       "new table=entry | chat=chat | seq=1 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=high | data.model.harness=pi | data.model.id=opencode/big-pickle | data.text=Ada switched from OpenCode to Pi · opencode/big-pickle · high | changed=6",
       "new table=harness_session | chat=chat | harness=opencode | session= | config= | seen=1 | applied.harness=opencode",
       "gone waiting chat 1"
@@ -729,7 +729,7 @@
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
     "rows": [
-      "chat chat: position=56 | journal_host=<host>/<agent5> | journal_offset=283 | out_seq=12 | harness=agy | owed=0 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=5 | leaving_for.harness=",
+      "chat chat: position=56 | journal_host=<host>/<agent5> | journal_offset=283 | out_seq=12 | harness=agy | owed=0 | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=5 | leaving_for.harness=",
       "new table=waiting | chat=chat | rpc_id=12 | method=initialize | input="
     ],
     "at": [
@@ -758,7 +758,7 @@
       "{\"id\":13,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
     ],
     "rows": [
-      "chat chat: position=59 | journal_offset=1003 | out_seq=13 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true",
+      "chat chat: position=59 | journal_offset=1003 | out_seq=13 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
       "new table=waiting | chat=chat | rpc_id=13 | method=session/new | input=",
       "gone waiting chat 12"
     ],
@@ -911,7 +911,7 @@
       "[\"left\",\"chat\",{\"harness\":\"codex\",\"model\":\"opencode/deepseek-v4.1-flash-free\"}]"
     ],
     "rows": [
-      "chat chat: position=72 | agent_session= | journal_host= | journal_offset= | harness= | journal_state.loadSession= | journal_state.mcpCapabilities.http= | journal_state.mcpCapabilities.sse= | journal_state.promptCapabilities.audio= | journal_state.promptCapabilities.embeddedContext= | journal_state.promptCapabilities.image= | journal_state.sessionCapabilities.resume= | journal_state.steering= | applied.agent= | applied.agent_mode= | applied.desired_gen= | applied.harness= | applied.instructed= | applied.instructions_in_session= | applied.instructions_version= | applied.tools_hash=",
+      "chat chat: position=72 | agent_session= | journal_host= | journal_offset= | harness= | journal_state.launched.tools_hash= | journal_state.loadSession= | journal_state.mcpCapabilities.http= | journal_state.mcpCapabilities.sse= | journal_state.promptCapabilities.audio= | journal_state.promptCapabilities.embeddedContext= | journal_state.promptCapabilities.image= | journal_state.sessionCapabilities.resume= | journal_state.steering= | applied.agent= | applied.agent_mode= | applied.desired_gen= | applied.harness= | applied.instructed= | applied.instructions_in_session= | applied.instructions_version= | applied.tools_hash=",
       "new table=entry | chat=chat | seq=26 | id=end/<agent5>/63287 | kind=end | data.at=<time> | data.harness=agy | data.outcome=answered | data.stop_reason=end_turn | changed=70",
       "new table=harness_session | chat=chat | harness=agy | session=@session@ | config= | seen=26 | applied.harness=agy | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1",
       "gone waiting chat 16"
@@ -985,7 +985,7 @@
       "[\"turn\",\"chat\",true,1,78,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=79 | journal_host=<host>/<agent6> | journal_offset=283 | out_seq=17 | harness=codex | owed=0 | desired.tools_hash=320528009f1955be33273b09f98555d6 | desired_gen=8 | leaving_for.harness= | leaving_for.model=",
+      "chat chat: position=79 | journal_host=<host>/<agent6> | journal_offset=283 | out_seq=17 | harness=codex | owed=0 | journal_state.launched.tools_hash=320528009f1955be33273b09f98555d6 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.tools_hash=320528009f1955be33273b09f98555d6 | desired_gen=8 | leaving_for.harness= | leaving_for.model=",
       "new table=waiting | chat=chat | rpc_id=17 | method=initialize | input="
     ],
     "at": [
@@ -1011,7 +1011,7 @@
       "{\"id\":18,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
     ],
     "rows": [
-      "chat chat: position=82 | journal_offset=1003 | out_seq=18 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true",
+      "chat chat: position=82 | journal_offset=1003 | out_seq=18 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
       "new table=waiting | chat=chat | rpc_id=18 | method=session/new | input.tools_hash=320528009f1955be33273b09f98555d6",
       "gone waiting chat 17"
     ],

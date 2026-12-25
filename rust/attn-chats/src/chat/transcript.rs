@@ -2,7 +2,8 @@ use std::collections::VecDeque;
 
 use attn_foundation::statemarker;
 use attn_harness::chatlog::{
-    Call, CallStatus, Chat as Log, Data, End, Entry, NoticeEvent, Outcome, without_silent_runs,
+    Call, CallStatus, Chat as Log, Data, End, Entry, Kind, NoticeEvent, Outcome,
+    without_silent_runs,
 };
 use attn_harness::harness::{AssistantWindow, ConversationRef, TranscriptUnavailable};
 use attn_harness::timeline::compaction_line;
@@ -17,6 +18,22 @@ use attn_transcript::transcript::{
 use serde::Serialize;
 
 use super::{Harness, PAGE_SIZE, at_millis, written};
+
+/// Takes the newest entries of the chat.
+async fn without_folded_texts(log: &Log, entries: Vec<Entry>) -> Result<Vec<Entry>, Error> {
+    let mut texts = log.open_texts().await?;
+    let mut kept = Vec::with_capacity(entries.len());
+    for entry in entries.into_iter().rev() {
+        if entry.data.kind() == Kind::End {
+            texts = log.texts_until(&entry).await?;
+        }
+        if entry.data.kind() != Kind::Assistant || texts.message(&entry) {
+            kept.push(entry);
+        }
+    }
+    kept.reverse();
+    Ok(kept)
+}
 
 /// A place in a chat's transcript: after that many events of the entry.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -455,6 +472,7 @@ impl Harness {
         }
         let newest = entries.last().map_or(0, |entry| entry.seq);
         let (entries, _) = without_silent_runs(&entries);
+        let entries = without_folded_texts(&log, entries).await.ok()?;
         for entry in &entries {
             let (events, _) = entry_events(&log, entry, entry.seq == newest, false);
             window.apply(&events);

@@ -1,4 +1,5 @@
 mod analytics;
+mod analytics_bot_chat;
 mod analytics_ingest;
 mod analytics_mirror;
 mod analytics_records;

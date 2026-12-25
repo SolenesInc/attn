@@ -164,6 +164,9 @@ pub struct Attn {
 #[serde(default)]
 pub struct Assistant {
     pub text: String,
+    /// The bot sent it with a tool that messages the person.
+    #[serde(skip_serializing_if = "is_default")]
+    pub sent: bool,
     pub at: i64,
 }
 
@@ -461,6 +464,9 @@ pub struct End {
     pub model: String,
     #[serde(skip_serializing_if = "is_default")]
     pub harness: String,
+    /// The shows of the agent that ran it. Empty reads as all.
+    #[serde(skip_serializing_if = "is_default")]
+    pub shows: String,
     pub at: i64,
 }
 

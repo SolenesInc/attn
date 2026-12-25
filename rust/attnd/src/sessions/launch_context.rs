@@ -22,6 +22,7 @@ struct InstructionSnapshot {
     crew_notebook_root: Option<String>,
     crew_charter: String,
     bot: Option<(Bot, String)>,
+    bot_chat_shows: String,
 }
 
 pub struct LaunchContext {
@@ -91,6 +92,9 @@ impl InstructionSnapshot {
             field("bot.instructions", &bot.instructions);
             field("bot.cleared", flag(cleared(bot)));
         }
+        if !self.bot_chat_shows.is_empty() {
+            field("bot_chat_shows", &self.bot_chat_shows);
+        }
         let mut hash = Sha256::new();
         for (key, value) in fields {
             hash.update(format!("{key}={}:{value}\n", value.len()));
@@ -109,6 +113,7 @@ pub fn is_instruction_setting(key: &str) -> bool {
         &setting::ANALYTICS_ENABLED,
         &setting::ANALYTICS_TOOL_VENTS,
         &setting::NOTEBOOK_ROOT,
+        &setting::BOT_CHAT_SHOWS,
     ];
     settings.iter().any(|setting| setting.key == key) || hint_settings().contains(&key)
 }
@@ -147,8 +152,10 @@ impl Daemon {
         session: &str,
         self_report_pull_requests: bool,
         agent_tools: bool,
+        shows: &str,
     ) -> Result<LaunchContext, Error> {
         let mut snapshot = self.base_instructions(session).await;
+        snapshot.bot_chat_shows = shows.into();
         let (_, kind, _) = self.store.session_lifetime(session).await;
         let mut launch = Launch {
             garden: true,
@@ -185,7 +192,7 @@ impl Daemon {
                 instructions: bot.instructions.clone(),
                 cleared: cleared(&bot),
                 in_bot_chat: self.bot_of_session(session).await.is_some(),
-                ..LaunchBot::default()
+                shows: shows.into(),
             };
             snapshot.bot = Some((bot, folder));
         }
@@ -196,8 +203,17 @@ impl Daemon {
         })
     }
 
-    pub async fn instructions_version(&self, session: &str) -> i64 {
+    /// The value of bot_chat_shows for a bot's own chat, and empty for every other session.
+    pub async fn bot_chat_shows(&self, session: &str) -> String {
+        match self.bot_of_session(session).await {
+            Some(_) => self.setting(&setting::BOT_CHAT_SHOWS),
+            None => String::new(),
+        }
+    }
+
+    pub async fn instructions_version(&self, session: &str, shows: &str) -> i64 {
         let mut snapshot = self.base_instructions(session).await;
+        snapshot.bot_chat_shows = shows.into();
         snapshot.member = self.crew_member_for_session(session).await;
         if let Some(member) = &snapshot.member {
             snapshot.crew_charter = self.crew_charter_text(member).await;

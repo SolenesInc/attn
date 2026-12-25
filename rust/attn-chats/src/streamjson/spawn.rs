@@ -58,6 +58,7 @@ impl Mapper {
             tools_hash: spawning.desired.tools_hash,
             desired_gen: spawning.desired_gen,
             agent_mode: agent_mode.unwrap_or_default(),
+            shows: spawning.desired.shows,
             ..Applied::default()
         };
         let state = Saved::new(core, runs).encode()?;
@@ -97,7 +98,7 @@ impl Mapper {
         let def = chat.harness().def();
         let executable = host.executable(def.id(), Kind::Chat, &def.executable, "");
         let executable = executable.await?;
-        let tools = chat.tools().await;
+        let tools = chat.tools(&spawning.desired.shows).await;
         let offered = tools.attn.is_some();
         let mut options = Options::default();
         options.path_to_claude_code_executable = Some(executable);
@@ -113,7 +114,12 @@ impl Mapper {
         options.permission_mode = Some(mode.into());
         let sessions = host.sessions();
         let (text, instructions_version) = sessions
-            .instructions(chat.id(), offered, &tools.launch_map)
+            .instructions(
+                chat.id(),
+                offered,
+                &tools.launch_map,
+                &spawning.desired.shows,
+            )
             .await;
         options.system_prompt = Some(SystemPrompt {
             prompt_type: SYSTEM_PROMPT_PRESET.into(),

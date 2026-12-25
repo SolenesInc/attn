@@ -158,11 +158,11 @@ impl Fields {
 }
 
 impl Chat {
-    pub(super) async fn tools_hash(&self) -> String {
+    pub(super) async fn tools_hash(&self, shows: &str) -> String {
         let named = CHAT_EXECUTABLE.named(self.h.id());
         let executable = self.host().setting(&named).await;
         let executable = executable.trim();
-        let tools = self.tools().await;
+        let tools = self.tools(shows).await;
         let extra_env = self.h.extra_env(tools.attn.as_ref()).await;
         if executable.is_empty()
             && extra_env.is_empty()
@@ -180,6 +180,7 @@ impl Chat {
 
     pub(super) async fn desired_from(&self, head: &Head) -> Desired {
         let mut desired = head.desired.clone();
+        desired.shows = self.shows().await;
         if self.leaves_for(head).is_some() {
             return desired;
         }
@@ -188,8 +189,8 @@ impl Chat {
             desired.harness = id.clone();
         }
         if desired.harness == *id {
-            desired.instructions_version = self.instructions_version().await;
-            desired.tools_hash = self.tools_hash().await;
+            desired.instructions_version = self.instructions_version(&desired.shows).await;
+            desired.tools_hash = self.tools_hash(&desired.shows).await;
         }
         desired
     }

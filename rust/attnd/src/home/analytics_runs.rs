@@ -8,6 +8,7 @@ use attn_session_monitor::{Run, RunUsage};
 use attn_transcript::sessioncost::{Ledger, LedgerKey, PURPOSE_AGENT, Price, Usage, price};
 use serde::Serialize;
 
+use super::analytics_bot_chat::BotChatProps;
 use crate::daemon::Daemon;
 
 #[derive(Default, Serialize)]
@@ -59,6 +60,8 @@ pub(super) struct RunProps {
     pub usd: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     session: Option<SessionTraits>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bot_chat: Option<BotChatProps>,
 }
 
 /// Negative when `to` came first.
@@ -94,6 +97,7 @@ impl Daemon {
     }
 
     async fn run_props(&self, session: &str, run: Run) -> RunProps {
+        let bot_chat = self.bot_chat_props(session, &run).await;
         let notice = run.notice.unwrap_or_default();
         let mut props = RunProps {
             started_by: run.started_by.as_str(),
@@ -121,6 +125,7 @@ impl Daemon {
                     state: String::new(),
                     ..traits
                 }),
+            bot_chat,
         };
         if run.usage != RunUsage::Known {
             return props;

@@ -199,21 +199,25 @@ type rowsAsked struct {
 }
 
 // chatStep is one thing done to a chat. A pull reads the next load of the screen that has watched the chat from the
-// scenario's start, and reopen begins a new screen.
+// scenario's start, and reopen begins a new screen. Shows is the bot_chat_shows that a screen reads as it opens.
 type chatStep struct {
 	Commit *batchAsked `json:"commit,omitempty"`
 	Hold   string      `json:"hold,omitempty"`
 	Park   string      `json:"park,omitempty"`
 	Pull   bool        `json:"pull,omitempty"`
+	Shows  string      `json:"shows,omitempty"`
 	Reopen bool        `json:"reopen,omitempty"`
 	Rows   *rowsAsked  `json:"rows,omitempty"`
 	Read   *int64      `json:"read,omitempty"`
 }
 
 func askChats(t *testing.T, ask func(string, func(string) string, ...string)) {
-	scenarios := []string{aSilentRunPastTheWindow(), anAgentHidesItsWordsAndReports(), anAnsweredRunPastTheWindow(), aProgramLeavesTheWindow(), aChatChangesHarness(), aChatThatNeverStartedChangesHarness(), longWords(), rowsChangeBehindANewOne(), compactingAndCommands()}
+	scenarios := []string{aSilentRunPastTheWindow(), anAgentHidesItsWordsAndReports(), anAnsweredRunPastTheWindow(), aProgramLeavesTheWindow(), aChatChangesHarness(), aChatThatNeverStartedChangesHarness(), longWords(), rowsChangeBehindANewOne(), compactingAndCommands(), theWorkOfAHeldRunOpens()}
 	for seed := range uint64(6) {
-		scenarios = append(scenarios, madeUpChat(seed))
+		scenarios = append(scenarios, madeUpChat(seed, false))
+	}
+	for seed := range uint64(6) {
+		scenarios = append(scenarios, madeUpChat(seed+100, true))
 	}
 	ask("chats", func(question string) string { return playChat(t, read[[]chatStep](question)) }, scenarios...)
 	ask("chatlog.schema", func(string) string {
@@ -282,6 +286,7 @@ func playChat(t *testing.T, steps []chatStep) string {
 	}
 	defer log.Close()
 	chat := log.Chat("c")
+	shows := ""
 	screen := func() courier.Source {
 		return timeline.Source(chat, "c", timeline.Harnesses{
 			CompactThreshold: func(id, model string, size int64) int64 { return size - int64(len(id)+len(model)) },
@@ -291,6 +296,7 @@ func playChat(t *testing.T, steps []chatStep) string {
 				}
 				return &protocol.ChatPermission{Mode: picked, Modes: []protocol.ChatPermissionMode{"accept_edits", "auto"}}
 			},
+			Shows: func() string { return shows },
 		})
 	}
 	watching := screen()
@@ -317,6 +323,9 @@ func playChat(t *testing.T, steps []chatStep) string {
 			}
 			load, fresh, err := watching(ctx)
 			say(fmt.Sprintf("%v %s", fresh, load), err)
+		case step.Shows != "":
+			shows = step.Shows
+			say(shows, nil)
 		case step.Rows != nil:
 			q := step.Rows
 			page, err := timeline.ReadRows(ctx, chat, timeline.Query{From: q.From, To: q.To, Limit: q.Limit, Work: q.Work, Waiting: q.Waiting})
@@ -567,6 +576,15 @@ func longWords() string {
 	return jsonOf(append(steps, chatStep{Pull: true}, commits(adds("a", chatlog.Assistant{Text: "Done & <dusted>\xe2\x80\xa8\x01"})), chatStep{Pull: true}, commits(adds("e", chatlog.End{Outcome: chatlog.CutShort, Calls: []string{"c6"}, At: 50})), chatStep{Pull: true}, chatStep{Rows: &rowsAsked{From: 2, To: 10, Work: "w2"}}))
 }
 
+func theWorkOfAHeldRunOpens() string {
+	return jsonOf([]chatStep{
+		commits(adds("m1", chatlog.Notice{Event: chatlog.NoticeContinued, ByAttn: true, At: 1}), adds("u/i1", chatlog.Attn{Input: "i1", From: lead, Text: "You have mail.", Held: true, At: 2}),
+			adds("c1", aCall(chatlog.ToolRead, "a.go", chatlog.CallDone, 3)), adds("a1", chatlog.Assistant{Text: "Nothing for you.", At: 4}), adds("c2", aCall(chatlog.ToolRead, "b.go", chatlog.CallDone, 5)),
+			adds("u/i2", chatlog.Attn{Input: "i2", From: lead, Text: "More mail.", At: 6})),
+		{Pull: true}, {Rows: &rowsAsked{}}, {Rows: &rowsAsked{From: 3, To: 5, Work: "w3"}},
+	})
+}
+
 func compactingAndCommands() string {
 	compacting := func(c chatlog.Compaction) chatlog.Notice {
 		return chatlog.Notice{Event: chatlog.NoticeCompacting, Compaction: &c, At: 3}
@@ -606,11 +624,18 @@ func rowsChangeBehindANewOne() string {
 	})
 }
 
-// madeUpChat is a chat in which anything follows anything, some of it wrong.
-func madeUpChat(seed uint64) string {
+// madeUpChat is a chat in which anything follows anything, some of it wrong. A bot's chat also has what bot_chat_shows
+// changes.
+func madeUpChat(seed uint64, bots bool) string {
 	r := rand.New(rand.NewPCG(seed, 9))
 	one := func(in int) bool { return r.IntN(in) == 0 }
 	of := func(texts ...string) string { return texts[r.IntN(len(texts))] }
+	shows := func() string {
+		if !bots {
+			return ""
+		}
+		return of("last", "last", "sent", "sent", "all", "")
+	}
 	at := int64(1_795_989_762_000)
 	now := func() int64 { at += int64(r.IntN(900)); return at }
 	made := 0
@@ -647,7 +672,7 @@ func madeUpChat(seed uint64) string {
 		case 4, 5, 6:
 			id := next("a")
 			texts, ids = append(texts, id), append(ids, id)
-			return []changeAsked{adds(id, chatlog.Assistant{Text: of("", " \n", "Working on it.", "Nothing for you.", "[[STATE: idle]]", "é"), At: now()})}
+			return []changeAsked{adds(id, chatlog.Assistant{Text: of("", " \n", "Working on it.", "Nothing for you.", "[[STATE: idle]]", "é"), Sent: bots && one(4), At: now()})}
 		case 7:
 			id := next("r")
 			texts = append(texts, id)
@@ -679,7 +704,7 @@ func madeUpChat(seed uint64) string {
 			}
 			return []changeAsked{{Append: &[2]string{texts[len(texts)-1-r.IntN(min(2, len(texts)))], of(" more", "é", "", "\n")}}}
 		case 13:
-			end := chatlog.End{Outcome: []chatlog.Outcome{chatlog.Answered, chatlog.Answered, chatlog.Answered, chatlog.Interrupted, chatlog.Failed, chatlog.CutShort}[r.IntN(6)], At: now(), Harness: of("", "claude"), Model: of("", "opus")}
+			end := chatlog.End{Outcome: []chatlog.Outcome{chatlog.Answered, chatlog.Answered, chatlog.Answered, chatlog.Interrupted, chatlog.Failed, chatlog.CutShort}[r.IntN(6)], At: now(), Harness: of("", "claude"), Model: of("", "opus"), Shows: shows()}
 			if one(2) {
 				end.Usage = &chatlog.Usage{Input: int64(r.IntN(500)), Output: 10, CachedRead: 3}
 				end.Context = &chatlog.Context{Used: int64(r.IntN(900)), Size: int64(r.IntN(2) * 1000)}
@@ -697,7 +722,11 @@ func madeUpChat(seed uint64) string {
 				id = "card/speaks"
 			}
 			made++
-			return []changeAsked{{Place: anEntry(id, chatlog.Card{Module: "notes", Screen: "s", Text: "Pinned", At: now()})}}
+			card := chatlog.Card{Module: "notes", Screen: "s", Text: "Pinned", At: now()}
+			if bots {
+				card.Run = of("", "run")
+			}
+			return []changeAsked{{Place: anEntry(id, card)}}
 		}
 		if one(3) {
 			return []changeAsked{notes([]chatlog.NoticeEvent{chatlog.NoticeHidden, chatlog.NoticeReported}[r.IntN(2)], "All green.", now())}
@@ -784,10 +813,13 @@ func madeUpChat(seed uint64) string {
 			b.State, b.StoppedAt = protocol.Ptr(of("", "rev 1", "rev 2")), protocol.Ptr(int64(r.IntN(3)))
 		}
 		if one(6) {
-			b.Desired = &chatlog.Desired{Harness: of("", "claude", "codex"), Model: of("", "opus"), PermissionMode: protocol.ChatPermissionMode(of("", "auto"))}
+			b.Desired = &chatlog.Desired{Harness: of("", "claude", "codex"), Model: of("", "opus"), PermissionMode: protocol.ChatPermissionMode(of("", "auto")), Shows: shows()}
 		}
 		if one(6) {
-			b.Applied = &chatlog.Applied{Harness: of("", "claude", "codex"), Model: of("", "haiku"), Effort: of("", "low"), DesiredGen: int64(r.IntN(3))}
+			b.Applied = &chatlog.Applied{Harness: of("", "claude", "codex"), Model: of("", "haiku"), Effort: of("", "low"), DesiredGen: int64(r.IntN(3)), Shows: shows()}
+			if bots {
+				b.Applied.Agent = of("", "agent-1")
+			}
 		}
 		if len(ids) > 0 && one(15) {
 			wrong := ids[r.IntN(len(ids))]
@@ -799,6 +831,9 @@ func madeUpChat(seed uint64) string {
 		return b
 	}
 	var steps []chatStep
+	if bots {
+		steps = append(steps, chatStep{Shows: of("last", "sent", "all")}, chatStep{Reopen: true})
+	}
 	for range 45 {
 		steps = append(steps, chatStep{Commit: batch()})
 		if one(2) {

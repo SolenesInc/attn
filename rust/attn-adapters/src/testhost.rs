@@ -244,7 +244,7 @@ impl Host for TestHost {
         unimplemented!()
     }
 
-    fn chat_tools<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Option<AgentTools>> {
+    fn chat_tools<'a>(&'a self, session: &'a str, _: &'a str) -> BoxFuture<'a, Option<AgentTools>> {
         unimplemented!()
     }
 
@@ -638,16 +638,21 @@ impl HostSessions for TestSessions {
         })
     }
 
+    fn bot_chat_shows<'a>(&'a self, _: &'a str) -> BoxFuture<'a, String> {
+        Box::pin(async { String::new() })
+    }
+
     fn instructions<'a>(
         &'a self,
         id: &'a str,
         agent_tools: bool,
         launch_map: &'a str,
+        _: &'a str,
     ) -> BoxFuture<'a, (String, i64)> {
         unimplemented!()
     }
 
-    fn instructions_version<'a>(&'a self, id: &'a str) -> BoxFuture<'a, i64> {
+    fn instructions_version<'a>(&'a self, id: &'a str, _: &'a str) -> BoxFuture<'a, i64> {
         unimplemented!()
     }
 

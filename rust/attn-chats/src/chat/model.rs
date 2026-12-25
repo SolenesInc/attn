@@ -84,12 +84,14 @@ impl Chat {
             self.sync_desired().await?;
             return Ok(());
         }
+        let shows = self.shows().await;
         let desired = Desired {
             harness: self.h.id().clone(),
             model: req.options.model.clone(),
             effort: req.options.effort.clone(),
-            instructions_version: self.instructions_version().await,
-            tools_hash: self.tools_hash().await,
+            instructions_version: self.instructions_version(&shows).await,
+            tools_hash: self.tools_hash(&shows).await,
+            shows,
             ..Desired::default()
         };
         let batch = Batch {
@@ -146,13 +148,15 @@ impl Harness {
         if !stays && same {
             return Ok(model);
         }
+        let shows = chat.shows().await;
         let next = Desired {
             harness: id.clone(),
             model: model.clone(),
             effort: effort.into(),
-            instructions_version: chat.instructions_version().await,
-            tools_hash: chat.tools_hash().await,
+            instructions_version: chat.instructions_version(&shows).await,
+            tools_hash: chat.tools_hash(&shows).await,
             permission_mode: desired.permission_mode.clone(),
+            shows,
         };
         let picked = Model {
             harness: id.clone(),
