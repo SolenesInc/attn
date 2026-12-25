@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Rust daemon counted no CPU for ended processes",
+  "at": "2026-12-25T15:13:34.569Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51797434501",
+  "repairs": "7b23a0412"
+}
