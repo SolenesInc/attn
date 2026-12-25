@@ -156,57 +156,6 @@ func masters() (said []master) {
 	return said
 }
 
-// fillMessage gives every field a value, or with whole false only the lists that the schema requires.
-func fillMessage(value reflect.Value, whole bool) {
-	switch value.Kind() {
-	case reflect.Struct:
-		if value.Type() == reflect.TypeFor[time.Time]() {
-			value.Set(reflect.ValueOf(time.Date(2026, 1, 2, 3, 4, 5, 60, time.UTC)))
-			return
-		}
-		for i := range value.NumField() {
-			if whole || !strings.Contains(value.Type().Field(i).Tag.Get("json"), "omit") {
-				fillMessage(value.Field(i), whole)
-			}
-		}
-	case reflect.Pointer:
-		value.Set(reflect.New(value.Type().Elem()))
-		fillMessage(value.Elem(), whole)
-	case reflect.Slice:
-		value.Set(reflect.MakeSlice(value.Type(), 0, 1))
-		if whole {
-			item := reflect.New(value.Type().Elem()).Elem()
-			fillMessage(item, true)
-			value.Set(reflect.Append(value, item))
-		}
-	case reflect.Map:
-		value.Set(reflect.MakeMap(value.Type()))
-		if whole {
-			item := reflect.New(value.Type().Elem()).Elem()
-			fillMessage(item, true)
-			value.SetMapIndex(reflect.ValueOf("<k>").Convert(value.Type().Key()), item)
-		}
-	case reflect.Interface:
-		value.Set(reflect.ValueOf(map[string]any{"b": []any{nil, true}, "a": "<&>"}))
-	case reflect.String:
-		if whole {
-			value.SetString("a <b> & é" + string(rune(0x2028)))
-		}
-	case reflect.Int, reflect.Int64, reflect.Int32:
-		if whole {
-			value.SetInt(-7)
-		}
-	case reflect.Float64:
-		if whole {
-			value.SetFloat(1.5e-7)
-		}
-	case reflect.Bool:
-		value.SetBool(whole)
-	default:
-		panic("no value for a " + value.Kind().String())
-	}
-}
-
 func messages(t *testing.T) map[string][2]string {
 	file, err := parser.ParseFile(token.NewFileSet(), "../protocol/homegateway/generated.go", nil, 0)
 	if err != nil {
@@ -230,7 +179,7 @@ func messages(t *testing.T) map[string][2]string {
 		var both [2]string
 		for i, whole := range []bool{true, false} {
 			value := reflect.New(of).Elem()
-			fillMessage(value, whole)
+			Fill(value, whole, map[string]any{"b": []any{nil, true}, "a": "<&>"})
 			text, err := json.Marshal(value.Interface())
 			if err != nil {
 				t.Fatal(err)

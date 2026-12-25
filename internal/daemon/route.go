@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/victorarias/attn/internal/bridge"
@@ -23,6 +24,7 @@ import (
 
 type machinePart struct {
 	readOnly bool
+	answers  reflect.Type
 	run      func(context.Context, protocol.Placed) (any, error)
 	decode   func([]byte) (protocol.Placed, error)
 }
@@ -364,6 +366,7 @@ func runs[M protocol.Placed, R any](parts map[string]machinePart, readOnly bool,
 	var command M
 	parts[command.CommandName()] = machinePart{
 		readOnly: readOnly,
+		answers:  reflect.TypeFor[R](),
 		run: func(ctx context.Context, msg protocol.Placed) (any, error) {
 			typed, ok := msg.(M)
 			if !ok {

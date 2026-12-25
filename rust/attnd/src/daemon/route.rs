@@ -129,6 +129,23 @@ impl Daemon {
         self.outpost_conn(&host).await.map(Some)
     }
 
+    /// The way to the outpost that runs the message's terminal. A terminal that no machine is known to run is this machine's,
+    /// which answers that there is none.
+    async fn terminal_bridge(
+        &self,
+        cmd: &str,
+        message: &Value,
+    ) -> Result<Option<bridge::Conn>, PartError> {
+        let (_, terminal) =
+            placement(cmd, message).ok_or_else(|| format!("{cmd} declares no placement"))?;
+        let session = self.terminals.owner(&terminal).unwrap_or_default();
+        let host = self.session_host(&session).await;
+        if host.is_empty() {
+            return Ok(None);
+        }
+        self.outpost_conn(&host).await.map(Some)
+    }
+
     /// Runs the part of a command that belongs to one machine, there or here.
     pub async fn call<M, R>(self: &Arc<Self>, ctx: &CancelCtx, message: M) -> Result<R, PartError>
     where
@@ -161,7 +178,7 @@ impl Daemon {
         F: Future<Output = ()> + Send + 'static,
     {
         let bridge = match serde_json::to_value(&message) {
-            Ok(fields) => self.bridge(M::CMD, &fields).await,
+            Ok(fields) => self.terminal_bridge(M::CMD, &fields).await,
             Err(err) => Err(err.into()),
         };
         let conn = match bridge {
@@ -182,7 +199,7 @@ impl Daemon {
             let answer = told
                 .await
                 .unwrap_or_else(|_| Err(bridge::Error::unanswered()));
-            answered(answer.map_err(Into::into)).await;
+            answered(answer.map_err(terminal_bridge_error)).await;
         });
         pausepoint::at(BRIDGE_SEND_QUEUED).await;
     }

@@ -31,7 +31,7 @@ const COPIED_AT_ONCE: usize = 32 << 10;
 gojson::from_json! {
     /// Who makes the call on the machine it comes from.
     #[derive(Serialize)]
-    struct ForwardRequest {
+    pub struct ForwardRequest {
         caller: String,
         #[serde(skip_serializing_if = "String::is_empty")]
         caller_profile: String,

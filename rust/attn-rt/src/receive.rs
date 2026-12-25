@@ -422,9 +422,13 @@ type RunPart<D, M, R> =
 type RunFrame<D> =
     Box<dyn Fn(Arc<D>, CancelCtx, &[u8]) -> BoxFuture<Result<Value, PartError>> + Send + Sync>;
 
+/// Reads a call and its answer as this build does, and gives both as it writes them.
+type Reread = fn(&str, &str) -> Result<(Value, Value), serde_json::Error>;
+
 /// What one machine does for the home or for another part of the daemon: the same whether the call came over a bridge.
 struct Part<D> {
     read_only: bool,
+    reread: Reread,
     typed: Box<dyn Any + Send + Sync>,
     frame: RunFrame<D>,
 }
@@ -669,8 +673,8 @@ impl<D: Host> Commands<D> {
         read_only: bool,
         handler: impl Fn(Arc<D>, CancelCtx, M) -> F + Send + Sync + 'static,
     ) where
-        M: Command + DeserializeOwned + Send + 'static,
-        R: Serialize + Send + 'static,
+        M: Command + Serialize + DeserializeOwned + Send + 'static,
+        R: Serialize + DeserializeOwned + Send + 'static,
         F: Future<Output = Result<R, PartError>> + Send + 'static,
     {
         let run: RunPart<D, M, R> =
@@ -683,12 +687,32 @@ impl<D: Host> Commands<D> {
         });
         let part = Part {
             read_only,
+            reread: |call, answer| {
+                let call: M = serde_json::from_str(call)?;
+                let answer: R = serde_json::from_str(answer)?;
+                Ok((serde_json::to_value(call)?, serde_json::to_value(answer)?))
+            },
             typed: Box::new(typed),
             frame,
         };
         let before = self.parts.insert(M::CMD, part);
         assert!(before.is_none(), "{} has two machine parts", M::CMD);
         self.refuse_left_out_and_served(Route::Machine, M::CMD);
+    }
+
+    pub fn parts(&self) -> impl Iterator<Item = &'static str> {
+        self.parts.keys().copied()
+    }
+
+    /// The call and the answer of a machine part that another build wrote, as this build writes them again.
+    pub fn reread_part(
+        &self,
+        cmd: &str,
+        call: &str,
+        answer: &str,
+    ) -> Result<(Value, Value), PartError> {
+        let part = self.parts.get(cmd).ok_or_else(|| self.no_part(cmd))?;
+        Ok((part.reread)(call, answer)?)
     }
 
     /// Runs a machine part here, for a caller in this daemon.
