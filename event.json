@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Two conversations proposed to a fresh monitor both go in place and take over the first session's monitor (Rust)",
+  "at": "2026-12-25T21:07:32.197Z",
+  "detail": "Trigger: a fresh session S1 on terminal T has monitor M with no conversation. Conversation A is proposed on M for T without settling first (a server-confirmed shared move in OpenCode or Codex, an outpost home round trip, or back-to-back hooks); before A settles, conversation B is proposed on T. takes_in_place(\"B\") is still true because M.conversation is empty, so A and B are both queued with candidate = M and moves = false. rebuild_candidates (conversation.rs:537) repeats it for saved pending entries after a restart.\n\nWhy it matters: A settles on S1; B then opens successor S2 and bind_monitor_candidate starts S2's monitor from S1's candidate, which overwrites M in place. S2 gets S1's state, evidence, cost and title, and unbind_moved leaves the still-open S1 with no monitor.\n\nFix: takes_in_place returns false while another native id is pending in place on the monitor, so line 319 creates a candidate with moves = true; apply the same rule in rebuild_candidates; regression test for concurrent, sequential and rebuilt proposals.\n\nConfirmed by the reviewer and a fresh verifier with reproduction tests at 11d43e37d; still on origin/main 23ee52de3c and origin/rust-daemon-train 87e625f4d9.\n"
+}
