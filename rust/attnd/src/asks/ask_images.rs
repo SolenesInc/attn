@@ -153,6 +153,46 @@ impl ImagesFolder {
         Ok(())
     }
 
+    /// Answers the files that the ask did not hold before.
+    fn add_all(&self, fs: &Fs, images: &[AskImage]) -> Result<Vec<PathBuf>, HandlerError> {
+        let mut added = Vec::new();
+        for image in images {
+            let file = self.file(&image.path);
+            let held = is_there(fs, &file);
+            if let Err(err) = self.write(fs, image) {
+                return Err(match self.remove_added(fs, &added) {
+                    Ok(()) => err,
+                    Err(also) => format!("{err}\n{also}").into(),
+                });
+            }
+            if !held {
+                added.push(file);
+            }
+        }
+        Ok(added)
+    }
+
+    fn remove_added(&self, fs: &Fs, added: &[PathBuf]) -> Result<(), HandlerError> {
+        let mut failures = Vec::new();
+        for file in added {
+            match fs.remove_file(file) {
+                Err(err) if err.kind() != ErrorKind::NotFound => {
+                    failures.push(failed("remove", file)(err).to_string());
+                }
+                _ => {}
+            }
+        }
+        if fs.read_dir(&self.path).is_ok_and(|left| left.is_empty())
+            && let Err(err) = fs.remove_dir(&self.path)
+        {
+            failures.push(failed("remove", &self.path)(err).to_string());
+        }
+        match failures.is_empty() {
+            true => Ok(()),
+            false => Err(failures.join("\n").into()),
+        }
+    }
+
     fn write(&self, fs: &Fs, image: &AskImage) -> Result<(), HandlerError> {
         mkdir_all(fs, &self.path.to_string_lossy(), 0o700)?;
         let (mut staged, path) = fs
@@ -208,14 +248,23 @@ impl Daemon {
         &self,
         ask: &str,
         images: Vec<AskImage>,
-    ) -> Result<Result<(), HandlerError>, HandlerError> {
+    ) -> Result<Result<Vec<PathBuf>, HandlerError>, HandlerError> {
         let folder = self.ask_images(ask);
         files::run(move |fs| {
             folder.refuse_images_that_replace_saved_ones(fs, &images)?;
             folder.refuse_images_past_the_asks_limit(fs, &images)?;
-            Ok(images.iter().try_for_each(|image| folder.write(fs, image)))
+            Ok(folder.add_all(fs, &images))
         })
         .await
+    }
+
+    pub(super) async fn remove_added_ask_images(
+        &self,
+        ask: &str,
+        added: Vec<PathBuf>,
+    ) -> Result<(), HandlerError> {
+        let folder = self.ask_images(ask);
+        files::run(move |fs| folder.remove_added(fs, &added)).await
     }
 
     pub(super) async fn forget_ask_images(&self, asks: &[String]) {

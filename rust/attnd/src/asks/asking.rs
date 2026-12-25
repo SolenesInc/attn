@@ -14,6 +14,7 @@ use attn_protocol::go_values::{
 use attn_protocol::{AskAmendMessage, AskOpenMessage, AskThread, Response, Session};
 use attn_rt::bus::Event;
 use attn_rt::golang::rfc3339_nano;
+use attn_rt::pausepoint;
 use attn_rt::receive::{Recovery, within_profile};
 use attn_store::{Ask, AskAmendment, Kind};
 
@@ -23,6 +24,7 @@ use super::ask_images::parse_ask_images;
 use super::reach::Reach;
 use crate::daemon::facts::{ASK_AMENDED, ASK_OPENED};
 use crate::daemon::{Daemon, Features};
+use crate::pausepoints::ASK_AMENDMENT_IMAGES_WRITTEN;
 
 pub fn register(f: &mut Features) {
     f.commands.socket(
@@ -329,9 +331,9 @@ impl Daemon {
             .ask_references("", &m.markdown, place, &m.base_dir, id)
             .await?;
         let images = parse_ask_images(m.images.as_deref().unwrap_or_default())?;
-        self.add_ask_images(id, images)
-            .await?
+        let added = (self.add_ask_images(id, images).await?)
             .map_err(|err| format!("keep the amendment's images: {err}"))?;
+        pausepoint::at(ASK_AMENDMENT_IMAGES_WRITTEN).await;
         let store = self.store.for_profile(&shown.profile);
         let amendment = AskAmendment {
             markdown: m.markdown,
@@ -341,7 +343,11 @@ impl Daemon {
         let fact = Event::new(ASK_AMENDED, id);
         match store.amend_ask(id, amendment, vec![fact]).await {
             Err(err) if err.is(Kind::AskNotOpen) => {
-                self.forget_ask_images(std::slice::from_ref(id)).await;
+                if let Err(err) = self.remove_added_ask_images(id, added).await {
+                    self.logf(&format!(
+                        "asks: removing the images of an amendment that {id} no longer takes: {err}"
+                    ));
+                }
                 return Err(ASK_GONE.into());
             }
             amended => amended?,

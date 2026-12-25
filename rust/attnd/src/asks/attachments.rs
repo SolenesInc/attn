@@ -437,7 +437,7 @@ impl Daemon {
             self.finish_cut_install(&mut held, &places).await?;
         }
         let all_here = held.state != ATTACHMENT_STAGED;
-        let end = m.offset + data.len() as i64;
+        let sent = data.len() as i64;
         let path = match all_here {
             true => places.file.clone(),
             false => places.stage.clone(),
@@ -462,6 +462,7 @@ impl Daemon {
                 attachment: None,
             });
         }
+        let end = m.offset + sent;
         if end != size {
             return Err(format!("final chunk ends at {end}, next_offset={size}").into());
         }
