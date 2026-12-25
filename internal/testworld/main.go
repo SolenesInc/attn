@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"testing"
@@ -54,7 +55,12 @@ func serveIngest() {
 	os.Exit(0)
 }
 
+// Update tests read the Rust attnd, 236 MB, into 56 GB of garbage. Without a limit the process took 5.3 to 7.3 GB, and
+// with this one 2.3 GB in the same time (oma and landing-runner, 2026-12-25).
+const testProcessMemory = 2 << 30
+
 func Main(m *testing.M, env ...string) int {
+	debug.SetMemoryLimit(testProcessMemory)
 	startEnv = os.Environ()
 	fakessh.Main()
 	serveScript()
