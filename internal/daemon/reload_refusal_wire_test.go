@@ -45,6 +45,7 @@ func TestAReloadedShellIsShownWithoutTheExitOfItsLastRun(t *testing.T) {
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool {
 		return protocol.Deref(s.StateReason) == "process_exited" && s.TerminalExit != nil && s.TerminalExit.Code == 42
 	})
+	w.settle()
 
 	mark := len(app.Log())
 	reloadRespawned(t, app, session)
