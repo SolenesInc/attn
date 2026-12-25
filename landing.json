@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "0318baa8d6c5fec4e04afc7cd3317f94efe49f99",
+  "head": "a1a0077683723c4cf4997fd4437c2a6687d3fbc2",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 2101.269,
+    "ranOn": "734ded343636c15c643c02c7d7e8de3861ca2f6e"
+  },
+  "noMediaReason": "the change has no look: a strike's count and a test's clock",
+  "recordings": []
+}
