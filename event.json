@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Stop hook stats external transcript paths on the pool the store shares",
+  "at": "2026-12-25T09:30:54.101Z",
+  "detail": "rust/attnd/src/sessions/stop_hook.rs:136 — P1 — stop_transcript_path stats external transcript paths on the 16-thread shared files::run pool\n- Trigger: Any agent stop hook (StopMessage over the socket or HostSessions::stop_hook_reported) for a session whose bound transcript_path lives outside attn's data dir (e.g. ~/.claude/projects/... or a plugin transcript path on an unresponsive network/FUSE mount).\n- Why it matters: files::run executes on Tokio's shared blocking pool capped at MAX_BLOCKING_THREADS = 16 (rust/attnd/src/main.rs:34,67), which also serves ~/.attn and SQLite operations. A stalled external mount can pin those 16 threads and wedge the daemon; every other transcript stat/read uses files::outside (e.g. rust/attn-session-monitor/src/transcript.rs:130).\n- What a fix needs: Replace files::run with files::outside at rust/attnd/src/sessions/stop_hook.rs:136.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/sessions/stop_hook.rs",
+    "line": 136
+  },
+  "culprit": "1ba9bda3466cc07d098a7ccfed2e3d4d5033485b"
+}
