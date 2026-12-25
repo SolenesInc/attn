@@ -1507,8 +1507,10 @@ func TestR1RegressionFailClosedSocketAndBroadcastIsolation(t *testing.T) {
 			}
 		}
 
+		w.awaitArmed(daemon.MachineLoadTimer)
 		setSetting(t, appA, "machines_enabled", "true")
 		endEachWindow(w, machinevitals.ProcessWindowTimer)
+		endEachWindow(w, machinevitals.WindowTimer)
 		procRes := testworld.Request(appA, protocol.MachineProcessesMessage{
 			Cmd: protocol.CmdMachineProcesses, RequestID: protocol.Ptr("proc-home"),
 			Host: "", Limit: 100, Sort: protocol.MachineProcessSortMemory,
@@ -1522,6 +1524,16 @@ func TestR1RegressionFailClosedSocketAndBroadcastIsolation(t *testing.T) {
 			if group.Owner != nil && protocol.Deref(group.Owner.ID) == sessB {
 				t.Errorf("Profile A machine_processes leaked Profile B session owner: %+v", group.Owner)
 			}
+		}
+
+		w.clock.Advance(10 * time.Second)
+		w.awaitTimer(daemon.MachineLoadTimer)
+		load := recordedLoad(t, appA, 0)
+		if len(sessionLoad(load, sessA).MemoryMb) != 1 {
+			t.Errorf("Profile A machine_load has no reading of its own session %s: %+v", sessA, load)
+		}
+		if leaked := sessionLoad(load, sessB); leaked.Owner != nil {
+			t.Errorf("Profile A machine_load leaked Profile B session owner: %+v", leaked.Owner)
 		}
 
 		charterB := sendSocketRaw(t, w.World, struct {

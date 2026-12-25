@@ -155,6 +155,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"launch_desktop_get":             {Placement{LocatorHome, ""}},
 		"launch_desktop_set":             {Placement{LocatorHome, ""}},
 		"link_rename":                    {Placement{LocatorSession, "session_id"}},
+		"machine_load":                   {Placement{LocatorMachine, "host"}},
 		"machine_processes":              {Placement{LocatorMachine, "host"}},
 		"machine_signal":                 {Placement{LocatorMachine, "host"}},
 		"machine_vitals":                 {Placement{LocatorMachine, "host"}},
@@ -1853,6 +1854,18 @@ func (m LinkRenameMessage) Placement() Placement {
 
 func (m LinkRenameMessage) Locate() string {
 	return string(m.SessionID)
+}
+
+func (MachineLoadMessage) CommandName() string {
+	return "machine_load"
+}
+
+func (m MachineLoadMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m MachineLoadMessage) Locate() string {
+	return string(m.Host)
 }
 
 func (MachineProcessesMessage) CommandName() string {

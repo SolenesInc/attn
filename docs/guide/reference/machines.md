@@ -5,8 +5,7 @@ Each machine of your home is the home's own computer or an
 once and derives one health word for each. You see the answer in the Machines
 tile, in the title bar's Machines button, on each row of **Settings → Machines**, and
 from `attn machine ls`. The tile and `attn machine ps` list one machine's processes,
-grouped by the agent they descend from, and the tile stops one. Nothing samples a machine while nobody
-asks.
+grouped by the agent they descend from, and the tile stops one.
 
 Machine health is experimental and off by default. Turn it on in
 **Settings → Experimental → Machine health**, or run
@@ -179,7 +178,11 @@ nothing waiting.
   desktop or popped out into its own window, every 10 seconds while only the
   title bar is, and not at all while its window is hidden. An answer that
   changes nothing on screen draws nothing.
-- A machine samples itself only while it answers. Its vitals average busy
+- While machine health is on, each machine also records its own load every 10
+  seconds: its busy cores and used memory, and the part of each agent. It keeps
+  the last hour in memory, so a restart of its daemon starts the hour again. One
+  recording costs about 20 ms of CPU, 0.2% of one core.
+- Everything else a machine samples only when asked. Its vitals average busy
   cores since its last answer, over at least 250 ms and at most 20 seconds. A
   machine asked every few seconds answers at once. The first answer after 20
   seconds without one waits 250 ms, and an answer within 250 ms of the last

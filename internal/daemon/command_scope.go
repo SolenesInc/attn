@@ -104,6 +104,7 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdMachinesRead:             globalScope("enrolled machines and vitals are home-wide"),
 		protocol.CmdSetMachineGroups:         globalScope("machine groups are home-wide"),
 		protocol.CmdMachineProcesses:         profileHandlerScoped(),
+		protocol.CmdMachineLoad:              profileHandlerScoped(),
 		protocol.CmdMachineSignal:            globalScope("OS process signal is machine-wide"),
 		protocol.CmdRepositoriesRead:         globalScope("discovered repositories on disk are machine-wide"),
 		protocol.CmdRepositoryResolve:        globalScope("repository resolution on disk is machine-wide"),

@@ -1,15 +1,19 @@
 package main_test
 
 import (
+	"context"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -98,7 +102,9 @@ func TestMachinePsListsAnOutpostShellsProcessUnderItsSession(t *testing.T) {
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
 	app := pair.App
-	defer outpost.FireTimers(machinevitals.ProcessWindowTimer)()
+	for _, window := range []stepclock.Name{machinevitals.ProcessWindowTimer, machinevitals.WindowTimer} {
+		go outpost.Clock().FireEach(t.Context(), window)
+	}
 
 	if off := home.Attn("machine", "ps", "outpost"); off.Code == 0 || !strings.Contains(off.Stderr, "machines_enabled") {
 		t.Fatalf("attn machine ps with the feature off = %+v; want a refusal that names machines_enabled", off)
@@ -133,6 +139,20 @@ func TestMachinePsListsAnOutpostShellsProcessUnderItsSession(t *testing.T) {
 		t.Fatalf("attn machine ps outpost --filter 31339 printed (exit %d):\n%s%s\nwant the session's line and the sleep under it", shown.Code, shown.Stdout, shown.Stderr)
 	}
 	t.Logf("attn machine ps outpost --filter 31339:\n%s", shown.Stdout)
+
+	ctx, cancel := context.WithTimeout(t.Context(), fakeagent.HangGuard)
+	defer cancel()
+	armings := outpost.Clock().Armings()
+	outpost.Advance(10 * time.Second)
+	if !outpost.Clock().AwaitArmedSince(ctx, daemon.MachineLoadTimer, armings) {
+		t.Fatalf("the outpost took no reading of its load within %s", fakeagent.HangGuard)
+	}
+	recorded := testworld.Request(app, protocol.MachineLoadMessage{Cmd: protocol.CmdMachineLoad, Host: pair.Host, RequestID: protocol.Ptr("load")}, protocol.EventMachineLoadResult, func(m protocol.MachineLoadResultMessage) bool { return m.RequestID == "load" })
+	if !slices.ContainsFunc(protocol.Deref(recorded.Load).Owners, func(o protocol.MachineOwnerLoad) bool {
+		return o.Owner != nil && protocol.Deref(o.Owner.ID) == session && o.MemoryMb[0] > 0
+	}) {
+		t.Errorf("machine_load of the outpost after a reading = %+v (%s); want the session %s with its memory", recorded, protocol.Deref(recorded.Error), session)
+	}
 }
 
 func fmtCores(machine protocol.MachineReading) string {

@@ -232,6 +232,7 @@ type Daemon struct {
 	clock               *stepclock.Clock
 	vitals              *machinevitals.Sampler
 	processes           *machinevitals.Processes
+	load                *machineLoad
 	rootWatchers        map[fsWatchKey]*notebook.Watcher
 	fsMu                sync.Mutex
 	fsStores            map[string]*fsdoc.Store
@@ -461,6 +462,7 @@ func New(socketPath string) *Daemon {
 		clock:               stepclock.Process(),
 		vitals:              machinevitals.New(stepclock.Process()),
 		processes:           machinevitals.NewProcesses(stepclock.Process()),
+		load:                newMachineLoad(stepclock.Process()),
 		recentFilePruneGate: make(chan struct{}, 1),
 		ptyRecovered:        make(chan struct{}),
 		socketPath:          socketPath,

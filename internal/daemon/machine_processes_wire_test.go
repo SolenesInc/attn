@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
@@ -118,6 +120,76 @@ func TestAMachineListsAShellsProcessUnderItsSessionAndSignalsAProcessOnlyByItsPi
 	if err := sleep.Wait(); !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGTERM {
 		t.Fatalf("the sleep ended with %v; want SIGTERM", err)
 	}
+}
+
+func TestAMachineRecordsItsLoadPerSessionEveryTenSecondsWhileMachinesAreOn(t *testing.T) {
+	shell := fakeagent.Harness(protocol.SessionAgentShell)
+	w := newWorld(t, shell)
+	app := w.App()
+	endEachWindow(w, machinevitals.WindowTimer)
+	endEachWindow(w, machinevitals.ProcessWindowTimer)
+	record := func() {
+		w.clock.Advance(10 * time.Second)
+		w.awaitTimer(daemon.MachineLoadTimer)
+	}
+
+	w.awaitArmed(daemon.MachineLoadTimer)
+	if off := readLoad(app, 0); off.Success || !strings.Contains(protocol.Deref(off.Error), "machines_enabled") {
+		t.Fatalf("machine_load with the feature off = %+v; want a refusal that names machines_enabled", off)
+	}
+	setSetting(t, app, "machines_enabled", "true")
+	session := w.Spawn(app, shell, w.Path("shop"))
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	record()
+	app.TypeLine(session, "sh -c 'i=0; while [ $i -lt 300000 ]; do i=$((i+1)); done'; echo burned-$((1+1))")
+	app.AwaitScreen(session, "burned-2")
+	record()
+
+	load := recordedLoad(t, app, 0)
+	if len(load.AtMs) != 2 || load.AtMs[1]-load.AtMs[0] != 10_000 || load.NowMs != load.AtMs[1] {
+		t.Fatalf("after two readings 10 s apart machine_load answers readings at %v, now %d; want both, the last one now", load.AtMs, load.NowMs)
+	}
+	owned := sessionLoad(load, session)
+	if len(owned.CpuCores) != 2 || owned.CpuCores[1] <= owned.CpuCores[0] || len(owned.MemoryMb) != 2 || owned.MemoryMb[1] <= 0 {
+		t.Errorf("the session that ran a command before the second reading has %+v; want more CPU in the second and its memory", owned)
+	}
+	if later := recordedLoad(t, app, load.AtMs[0]); !slices.Equal(later.AtMs, load.AtMs[1:]) || len(sessionLoad(later, session).CpuCores) != 1 {
+		t.Errorf("machine_load since the first reading answers readings at %v; want only the second", later.AtMs)
+	}
+
+	setSetting(t, app, "machines_enabled", "false")
+	record()
+	setSetting(t, app, "machines_enabled", "true")
+	if load := recordedLoad(t, app, 0); len(load.AtMs) != 0 {
+		t.Errorf("after machines_enabled was off for a reading machine_load answers readings at %v; want none kept", load.AtMs)
+	}
+}
+
+func readLoad(app *testworld.Peer, since int) protocol.MachineLoadResultMessage {
+	request := uuid.NewString()
+	msg := protocol.MachineLoadMessage{Cmd: protocol.CmdMachineLoad, RequestID: protocol.Ptr(request)}
+	if since > 0 {
+		msg.SinceMs = protocol.Ptr(since)
+	}
+	return testworld.Request(app, msg, protocol.EventMachineLoadResult, func(m protocol.MachineLoadResultMessage) bool { return m.RequestID == request })
+}
+
+func recordedLoad(t *testing.T, app *testworld.Peer, since int) protocol.MachineLoad {
+	t.Helper()
+	answer := readLoad(app, since)
+	if !answer.Success || answer.Load == nil {
+		t.Fatalf("machine_load since %d = %+v; want the recorded load", since, answer)
+	}
+	return *answer.Load
+}
+
+func sessionLoad(load protocol.MachineLoad, session string) protocol.MachineOwnerLoad {
+	for _, owned := range load.Owners {
+		if owned.Owner != nil && protocol.Deref(owned.Owner.ID) == session {
+			return owned
+		}
+	}
+	return protocol.MachineOwnerLoad{}
 }
 
 // endEachWindow ends each window named timer as soon as the daemon opens it, until the test ends: a stepped clock

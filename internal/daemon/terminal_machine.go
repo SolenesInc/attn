@@ -69,6 +69,7 @@ func (d *Daemon) machineParts() map[string]machinePart {
 	runs(parts, false, d.cloneRepositoryHere)
 	runs(parts, true, d.vitalsHere)
 	runs(parts, true, d.processesHere)
+	runs(parts, true, d.loadHere)
 	runs(parts, false, d.signalHere)
 	runs(parts, true, d.inspectReopenHere)
 	runs(parts, false, d.recreateReopenHere)

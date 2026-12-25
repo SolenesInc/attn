@@ -137,6 +137,7 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("launch_desktop_get", &[(Locator::Home, "")]),
     ("launch_desktop_set", &[(Locator::Home, "")]),
     ("link_rename", &[(Locator::Session, "session_id")]),
+    ("machine_load", &[(Locator::Machine, "host")]),
     ("machine_processes", &[(Locator::Machine, "host")]),
     ("machine_signal", &[(Locator::Machine, "host")]),
     ("machine_vitals", &[(Locator::Machine, "host")]),

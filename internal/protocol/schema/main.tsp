@@ -1648,6 +1648,14 @@ model MachineProcessesResultMessage {
   processes?: MachineProcesses;
 }
 
+model MachineLoadResultMessage {
+  event: "machine_load_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+  load?: MachineLoad;
+}
+
 model MachineSignalResultMessage {
   event: "machine_signal_result";
   request_id: string;
@@ -4945,7 +4953,7 @@ model MachineProcessOwner {
 // One owner's processes. The totals count every process of the owner the filter kept; processes holds those among
 // the limit.
 model MachineProcessGroup {
-  owner?: MachineProcessOwner; // Absent: not started by attn
+  owner?: MachineProcessOwner; // Absent: not started by attn, and a module's program counts as attn
   cpu_cores: float64; // Of its processes, with ended_cpu_cores
   ended_cpu_cores?: float64; // Of processes that ended within the window; absent when none did, or the filter left the owner out
   memory: safeint;
@@ -4957,6 +4965,31 @@ model MachineProcesses {
   groups: MachineProcessGroup[]; // By the sort's total, largest first
   total: int32; // The processes the filter kept
   cpu_window_ms: int32; // The span cpu_cores averages over
+}
+
+// Reads what the machine host names recorded of its own load while machines_enabled is on: a reading every 10 s,
+// for the last hour or since its daemon started.
+@extension("x-on", #{ machine: "host" })
+model MachineLoadMessage {
+  cmd: "machine_load";
+  host: string;
+  request_id?: string;
+  since_ms?: safeint; // Answers only the readings after this at_ms of the same machine
+}
+
+// One owner's load. Its lists hold one value for each at_ms.
+model MachineOwnerLoad {
+  owner?: MachineProcessOwner; // Absent: not started by attn, and a module's program counts as attn
+  cpu_cores: float64[]; // With the processes that ended before the reading
+  memory_mb: int32[];
+}
+
+model MachineLoad {
+  now_ms: safeint; // The machine's clock as it answers, for a reader whose own clock differs
+  at_ms: safeint[]; // When each reading was taken, by the machine's clock, oldest first
+  cpu_cores: float64[]; // Of the whole machine, so more than its owners' together
+  memory_mb: int32[]; // Of the whole machine: its memory less what is available
+  owners: MachineOwnerLoad[]; // By CPU over the readings, largest first
 }
 
 enum ModulePlace { tile, sidebar, title_bar: "title-bar", chat }
@@ -12806,6 +12839,7 @@ alias DaemonEvent =
   | RepositoryChoiceResultMessage
   | MachineProcessesResultMessage
   | MachineSignalResultMessage
+  | MachineLoadResultMessage
   | AgentCatalogResultMessage
   | SettingsUpdatedMessage
   | GitHubHostsUpdatedMessage

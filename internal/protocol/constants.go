@@ -384,6 +384,7 @@ const (
 	CmdMachineVitals          = "machine_vitals"
 	CmdMachineProcesses       = "machine_processes"
 	CmdMachineSignal          = "machine_signal"
+	CmdMachineLoad            = "machine_load"
 	CmdReopenInspect          = "reopen_inspect"
 	CmdReopenWorktree         = "reopen_worktree"
 	CmdAgentLaunchClose       = "agent_launch_close"
@@ -725,6 +726,7 @@ const (
 	EventRepositoryChoiceResult       = "repository_choice_result"
 	EventRoutingResult                = "routing_result"
 	EventMachineProcessesResult       = "machine_processes_result"
+	EventMachineLoadResult            = "machine_load_result"
 	EventMachineSignalResult          = "machine_signal_result"
 	EventAgentCatalogResult           = "agent_catalog_result"
 )

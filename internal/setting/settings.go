@@ -117,7 +117,7 @@ var (
 		Since:   "2026-11-30",
 		Search:  "resolver state replay fast run missed turn doorbell mail flicker",
 	})
-	MachinesEnabled = feature("machines_enabled", "Let each machine of this home report its capacity, its vitals, one health word and its processes when asked, and add attn machine: true or false. Experimental; off by default.", Info{
+	MachinesEnabled = feature("machines_enabled", "Let each machine of this home report its capacity, its vitals, one health word and its processes when asked, keep the last hour of its load in memory, and add attn machine: true or false. Experimental; off by default.", Info{
 		Name:    "Machine health",
 		Summary: "Show each machine's capacity, vitals and health with attn machine ls, and its processes with attn machine ps.",
 		Group:   Connections,

@@ -11586,11 +11586,70 @@ const MachineHealthOk MachineHealth = "ok"
 const MachineHealthStrained MachineHealth = "strained"
 const MachineHealthUnreachable MachineHealth = "unreachable"
 
+type MachineLoad struct {
+	// AtMs corresponds to the JSON schema field "at_ms".
+	AtMs []int `json:"at_ms"`
+
+	// CpuCores corresponds to the JSON schema field "cpu_cores".
+	CpuCores []float64 `json:"cpu_cores"`
+
+	// MemoryMb corresponds to the JSON schema field "memory_mb".
+	MemoryMb []int `json:"memory_mb"`
+
+	// NowMs corresponds to the JSON schema field "now_ms".
+	NowMs int `json:"now_ms"`
+
+	// Owners corresponds to the JSON schema field "owners".
+	Owners []MachineOwnerLoad `json:"owners"`
+}
+
+type MachineLoadMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// SinceMs corresponds to the JSON schema field "since_ms".
+	SinceMs *int `json:"since_ms,omitempty,omitzero"`
+}
+
+type MachineLoadResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Load corresponds to the JSON schema field "load".
+	Load *MachineLoad `json:"load,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type MachineMemoryLevel string
 
 const MachineMemoryLevelCritical MachineMemoryLevel = "critical"
 const MachineMemoryLevelNormal MachineMemoryLevel = "normal"
 const MachineMemoryLevelWarn MachineMemoryLevel = "warn"
+
+type MachineOwnerLoad struct {
+	// CpuCores corresponds to the JSON schema field "cpu_cores".
+	CpuCores []float64 `json:"cpu_cores"`
+
+	// MemoryMb corresponds to the JSON schema field "memory_mb".
+	MemoryMb []int `json:"memory_mb"`
+
+	// Owner corresponds to the JSON schema field "owner".
+	Owner *MachineProcessOwner `json:"owner,omitempty,omitzero"`
+}
 
 type MachinePressure struct {
 	// Cpu corresponds to the JSON schema field "cpu".

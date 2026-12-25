@@ -4,8 +4,7 @@ Each machine of the home—the home's own computer and each outpost—has one
 health word derived from the vitals it answers with. People watch machine health
 in the Machines tile, the title bar's Machines button, and Settings → Machines.
 Agents inspect it with `attn machine ls` to choose a machine for work and
-`attn machine ps` to see what runs on one and which session started it. Nothing
-samples a machine while nobody asks. Behind the experimental `machines_enabled`
+`attn machine ps` to see what runs on one and which session started it. Behind the experimental `machines_enabled`
 setting (off by default): while off, the app hides all machine health UI and
 `attn machine` refuses while naming the setting.
 
@@ -13,6 +12,7 @@ setting (off by default): while off, the app hides all machine health UI and
 
 - `machine-ls`: read every machine's capacity, vitals, health, reason, agents, and reach on demand.
 - `machine-ps`: list one machine's processes grouped by owner (session, terminal, attn, or outside) with filtering, sorting, limits, and group totals that include the CPU of processes that ended since the last reading.
+- `machine-load`: while the setting is on, each machine records its load per owner every 10 s and keeps the last hour in memory (`internal/daemon/machine_load.go`); the app command `machine_load` reads it. Nothing shows it yet.
 - `machines-tile`: a pop-out-capable tile listing each machine's health and CPU/memory meters, expanding the chosen machine's reason, CPU sparkline, disk, agents, reach, and system info.
 - `process-table`: filterable, CPU/Memory-sortable process list grouped by owner under the chosen machine, with expandable process/agent details, jump-to-agent, and TERM/KILL stop actions.
 - `machines-button`: fixed-width title bar button showing per-machine health bars with a hover/focus card of unhealthy machines that opens the Machines tile on click.
@@ -42,7 +42,7 @@ setting (off by default): while off, the app hides all machine health UI and
 
 ### Triggers
 
-- None. Every reading answers a request from the app or the CLI.
+- Every 10 s each machine records its own load (timer `machine-load`). Every other reading answers a request from the app or the CLI.
 
 ## Driving it
 
@@ -68,7 +68,7 @@ Preconditions:
 - **Linux**: `machines.open` is Ctrl+Alt+Shift+M (Ctrl+Alt+M is Arrange), `machines.kill` is Ctrl+Shift+Backspace, `machines.sort` is Ctrl+Shift+S, and `machines.route` is Ctrl+Alt+Shift+R. Vitals come from `/proc`.
 - **macOS**: vitals come from the kernel, and memory pressure is reported as a level rather than stall percentages. Record the tile in the macOS VM ([macOS VM](../../../../docs/internal/macos-vm.md)).
 - **Outposts**: each outpost answers over its bridge; a disconnected outpost or one that does not answer within 3 s shows as `unreachable` while keeping its agent count.
-- **Performance and idle cost**: nothing samples a machine when nobody asks or while the window is hidden. Polling runs every 2 s with the tile visible and every 10 s for the title bar button alone, redrawing only when displayed values change.
+- **Performance and idle cost**: with the setting on, each machine takes one reading of its load every 10 s, whoever watches; nothing else samples a machine when nobody asks or while the window is hidden. Polling runs every 2 s with the tile visible and every 10 s for the title bar button alone, redrawing only when displayed values change.
 - **Popped-out tile**: a Machines tile in its own window polls at the tile rate while visible on any desktop without redrawing the main window.
 
 ## Tests

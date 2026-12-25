@@ -209,6 +209,7 @@ func (d *Daemon) registerMachineCommands(commands *commandRegistry) {
 	onAppCall(commands, protocol.CmdAgentCatalog, besideClient, servedInRecovery, d.handleAgentCatalogWS)
 	onApp(commands, protocol.CmdMachinesRead, besideClient, servedInRecovery, d.handleMachinesRead).quiet()
 	onApp(commands, protocol.CmdMachineProcesses, besideClient, servedInRecovery, d.handleMachineProcesses).quiet()
+	onApp(commands, protocol.CmdMachineLoad, besideClient, servedInRecovery, d.handleMachineLoad).quiet()
 	onApp(commands, protocol.CmdMachineSignal, besideClient, servedInRecovery, d.handleMachineSignal)
 	onApp(commands, protocol.CmdHarnessLogo, holdsClient, servedInRecovery, d.handleHarnessLogo).quiet()
 	onApp(commands, protocol.CmdHarnessModels, besideClient, servedInRecovery, d.handleHarnessModels).quiet()
