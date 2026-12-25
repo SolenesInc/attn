@@ -257,6 +257,7 @@ files = [
   "internal/daemon/conversation_ledger.go",
   "internal/daemon/commands_vent.go",
   "internal/daemon/current_state.go",
+  "internal/daemon/crash_point.go",
   "internal/daemon/crew.go",
   "internal/daemon/crew_apply.go",
   "internal/daemon/crew_close.go",
