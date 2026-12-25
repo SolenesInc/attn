@@ -28,7 +28,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
     bridge_channels: &["attach"],
     steps: &[
         Step::NoticeCommandsCutByRestart,
-        Step::ReviveRecoverableAgents,
         Step::SettleAskTerminals,
         Step::UpgradeStaleTerminals,
     ],

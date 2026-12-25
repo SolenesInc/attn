@@ -1,4 +1,5 @@
 mod adapter_terminals;
+mod adopt_terminal;
 mod agent_close_machine;
 mod agent_conversation;
 mod agent_machine;
@@ -19,6 +20,7 @@ mod no_harness;
 pub mod projections;
 mod recovered_evidence;
 mod reload;
+mod revival;
 mod runtime_facts;
 mod session_close;
 mod session_close_guard;
@@ -37,10 +39,12 @@ mod stop_terminality;
 mod succession;
 mod turn;
 mod unconverted;
+mod wait_session;
 mod ws_session;
 
 use std::sync::Arc;
 
+pub use adopt_terminal::Adoption;
 pub use agent_conversation::ConversationTransition;
 pub use agent_machine::{AgentLaunch, decode_agent_launch, reviewer_in_loop};
 use app_server_host::AdapterHost;
@@ -124,5 +128,7 @@ pub fn register(f: &mut Features) {
     ws_session::register(f);
     projections::register(f);
     reload::register(f);
+    revival::register(f);
+    wait_session::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

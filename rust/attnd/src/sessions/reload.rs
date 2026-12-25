@@ -7,13 +7,13 @@ use attn_foundation::launchcontract::ApprovalRoute;
 use attn_harness::Error;
 use attn_harness::harness::{Kind, LaunchRequest, Lifetime, Reason};
 use attn_protocol::{
-    ReloadSessionMessage, ReloadSessionResultMessage, Session, TerminalLaunchMessage,
+    Command, ReloadSessionMessage, ReloadSessionResultMessage, Session, TerminalLaunchMessage,
     TerminalLaunchResult, TerminalRestartMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::equal_fold;
-use attn_rt::receive::{Beside, From, Recovery, Rules, within_profile};
+use attn_rt::receive::{From, Holds, Recovery, Refusal, Rules, within_profile};
 use attn_terminals::ptybackend::{SessionLaunchParams, SpawnOptions};
 use serde::Serialize;
 
@@ -25,6 +25,7 @@ use super::session_lifetime::is_chat;
 use super::session_profile::LaunchCompletion;
 use super::spawn_pipeline::deref;
 use crate::daemon::facts::SESSION_RESPAWNED;
+use crate::daemon::websocket::WsClient;
 use crate::daemon::{COMMANDS_INSTEAD, Daemon, Features, Nothing};
 use crate::terminals::with_lifecycle_id;
 
@@ -36,12 +37,15 @@ const DEFAULT_ROWS: u16 = 24;
 pub fn register(f: &mut Features) {
     f.commands.app(
         Daemon::reload_session_of_app,
-        Beside,
+        Holds,
         within_profile(|d: &Daemon, profile, m: &ReloadSessionMessage| {
             Box::pin(d.require_session_in_profile(profile, &m.id))
         }),
         Recovery::Refused,
-        Rules::default(),
+        Rules {
+            refuses: Some(Daemon::refuse_reload),
+            ..Rules::default()
+        },
     );
 }
 
@@ -69,18 +73,44 @@ fn recorded_legacy_executable(agent: &str, params: &SessionLaunchParams) -> Stri
 }
 
 impl Daemon {
+    /// The client goes on meanwhile. What it asks of a terminal on an outpost waits for the reload.
     async fn reload_session_of_app(self: Arc<Self>, from: From<Self>, m: ReloadSessionMessage) {
-        let reloaded = self.reload_session(&m.id, m.cols, m.rows).await;
-        let refusal = reloaded.err().map(|err| err.to_string());
+        let (d, client, id) = (self.clone(), from.client.clone(), m.id.clone());
+        let work = async move {
+            let reloaded = d.reload_session(&m.id, m.cols, m.rows).await;
+            let refused = reloaded.err().map(|err| err.to_string());
+            d.answer_reload(&client, &m, refused.as_deref());
+        };
+        if self.session_host(&id).await.is_empty() {
+            self.life.go(ReloadSessionMessage::CMD, work);
+        } else {
+            self.beside_in_order_of(&from.client, &id, work).await;
+        }
+    }
+
+    fn answer_reload(
+        &self,
+        client: &Arc<WsClient>,
+        m: &ReloadSessionMessage,
+        refused: Option<&str>,
+    ) {
         let answer = ReloadSessionResultMessage {
-            success: refusal.is_none(),
-            id: m.id,
-            error: refusal.clone(),
+            success: refused.is_none(),
+            id: m.id.clone(),
+            error: refused.map(str::to_string),
             ..ReloadSessionResultMessage::new()
         };
-        self.send_to_client(&from.client, &answer);
-        let outcome = refusal.as_deref().map_or(Ok(()), Err);
-        self.answer_command(&from.client, m.request_id.as_deref(), outcome);
+        self.send_to_client(client, &answer);
+        self.answer_command(client, m.request_id.as_deref(), refused.map_or(Ok(()), Err));
+    }
+
+    fn refuse_reload(&self, client: &Arc<WsClient>, m: &ReloadSessionMessage, refusal: &Refusal) {
+        match refusal {
+            Refusal::Recovering => {
+                self.send_command_error(client, ReloadSessionMessage::CMD, refusal.reason())
+            }
+            Refusal::Denied(denied) => self.answer_reload(client, m, Some(&denied.reason)),
+        }
     }
 
     pub async fn reload_session(

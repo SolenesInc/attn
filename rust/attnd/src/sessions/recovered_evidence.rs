@@ -33,7 +33,7 @@ fn state_since(session: &Session) -> Option<SystemTime> {
 }
 
 /// The state that the running terminal itself says. None when it says nothing that counts.
-fn recovered_state(info: &SessionInfo, signals: &Signals) -> Option<&'static str> {
+pub fn recovered_state(info: &SessionInfo, signals: &Signals) -> Option<&'static str> {
     if !info.running {
         return Some(STATE_IDLE);
     }

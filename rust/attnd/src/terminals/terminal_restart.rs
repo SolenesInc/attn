@@ -18,7 +18,7 @@ use crate::sessions::{decode_agent_launch, reviewer_in_loop};
 
 pub fn register(f: &mut Features) {
     f.commands.machine(false, Daemon::restart_terminal);
-    f.commands.machine(false, Daemon::read_terminal_launch);
+    f.commands.machine(true, Daemon::read_terminal_launch);
 }
 
 /// Held while the program of a terminal is replaced. The end of the one before means nothing for the session.
