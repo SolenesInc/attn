@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Failed chat reopen test red: reopen now refused in preparation",
+  "at": "2026-12-25T13:17:30.802Z",
+  "fixesBug": "db07dfe5985ee319398c5bd0643940581fa17b23"
+}
