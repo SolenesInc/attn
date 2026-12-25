@@ -82,6 +82,7 @@ impl Reconciled {
     /// How many sessions need a later pass.
     fn unsettled(&self) -> usize {
         self.count(Settling::LivenessUnknown)
+            + self.count(Settling::LikelyAlive)
             + self.count(Settling::MissingMetadata)
             + self.count(Settling::UpdatedSince)
             + self.count(Settling::HostIncomplete)
@@ -392,6 +393,9 @@ impl Daemon {
                 ),
                 false => format!("PTY recovery retry {attempt} {}", retry.shortfall()),
             });
+        }
+        if !complete {
+            pausepoint::at(pausepoints::DAEMON_TERMINAL_HOST_SILENT).await;
         }
         let reconciled = self.reconcile_sessions(&previous, complete, complete).await;
         if reconciled.found_something() {

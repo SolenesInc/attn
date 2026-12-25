@@ -7,7 +7,7 @@ use attn_protocol::{
     AttachSessionMessage, DetachSessionMessage, GetScreenSnapshotMessage,
     GetScreenSnapshotResultMessage, KillSessionMessage, PtyInputMessage, PtyResizeMessage,
     SetTerminalThemeMessage, TerminalFocusMessage, TerminalKillMessage,
-    TerminalPointerActivityMessage, TerminalThemeMessage,
+    TerminalPointerActivityMessage, TerminalThemeMessage, TerminalWriteMessage,
 };
 use attn_rt::receive::{
     From, Holds, PartError, Recovery, Refusal, Rules, Way, everyone, in_order, in_order_beside,
@@ -27,11 +27,17 @@ use super::terminal_end::{no_such_terminal, signal_name};
 use crate::daemon::websocket::{Outbound, WsClient};
 use crate::daemon::{Daemon, Features, Nothing, facts};
 use crate::pausepoints;
+use crate::phones::PhoneConn;
 
 const BINARY_FRAME_TYPE_PTY_OUTPUT: u8 = 1;
 pub const MAX_PTY_DIM_VALUE: i64 = 65535;
 const MAX_PTY_PIXEL_VALUE: i64 = 65535;
 const ENDED_STREAM_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+
+fn unanswered(err: &PartError) -> bool {
+    let bridged = err.downcast_ref::<bridge::Error>();
+    bridged.is_some_and(|err| matches!(err.kind(), bridge::Kind::Unanswered))
+}
 
 pub fn register(f: &mut Features) {
     let revives = |_: &Daemon, m: &AttachSessionMessage| {
@@ -589,7 +595,7 @@ impl Daemon {
         in_order(&client, &terminal, write).await;
     }
 
-    async fn write_pty_input(&self, client: &Arc<WsClient>, m: &PtyInputMessage) {
+    async fn write_pty_input(self: &Arc<Self>, client: &Arc<WsClient>, m: &PtyInputMessage) {
         let (terminal, data, source) = (m.id.as_str(), m.data.as_str(), trimmed(&m.source));
         let received = Instant::now();
         if self.debug_logging {
@@ -598,16 +604,23 @@ impl Daemon {
                 data.len()
             ));
         }
-        let written = self
-            .backend
-            .input(self.life.ctx(), terminal, data.as_bytes())
-            .await;
+        let write = TerminalWriteMessage {
+            terminal_id: terminal.into(),
+            data: data.into(),
+            source: source.into(),
+            ..TerminalWriteMessage::new()
+        };
+        let written: Result<Nothing, _> = self.call(self.life.ctx(), write).await;
+        let failed = written.as_ref().err().map(ToString::to_string);
+        pausepoint::done(pausepoints::REMOTE_INPUT_ANSWERED, failed.as_deref()).await;
         let elapsed = received.elapsed();
         if let Err(err) = &written {
-            if !err.is(Kind::SessionNotFound) {
-                if is_user_keystroke_source(source) {
-                    self.send_to_client(client, &json!({"event": "command_error", "cmd": "pty_input", "error": err.to_string(), "terminal_id": terminal}));
-                }
+            let missing = no_such_terminal(err);
+            let refuses = !unanswered(err) && (!missing || self.on_outpost(terminal).await);
+            if refuses && is_user_keystroke_source(source) {
+                self.send_to_client(client, &json!({"event": "command_error", "cmd": "pty_input", "error": err.to_string(), "terminal_id": terminal}));
+            }
+            if !missing {
                 self.logf(&format!("pty_input failed for {terminal}: {err}"));
             }
         } else if self.debug_logging {
@@ -675,6 +688,21 @@ impl Daemon {
         }
     }
 
+    /// The same for a phone.
+    pub async fn phone_in_terminal_order(
+        self: &Arc<Self>,
+        phone: &PhoneConn,
+        terminal: &str,
+        work: impl Future<Output = ()> + Send + 'static,
+    ) {
+        if self.on_outpost(terminal).await {
+            let life = &self.life;
+            phone.beside_in_terminal_order(life, terminal, work).await;
+        } else {
+            phone.in_terminal_order(terminal, work).await;
+        }
+    }
+
     async fn apply_pty_size(self: &Arc<Self>, owner: ClientId, terminal: &str) {
         let (d, id) = (self.clone(), terminal.to_string());
         let apply = async move {
@@ -686,12 +714,7 @@ impl Daemon {
         if let Some(client) = self.hub.client(owner) {
             self.in_terminal_order(&client, terminal, apply).await;
         } else if let Some(phone) = self.phones.conns.with_id(owner) {
-            if self.on_outpost(terminal).await {
-                let life = &self.life;
-                phone.beside_in_terminal_order(life, terminal, apply).await;
-            } else {
-                phone.in_terminal_order(terminal, apply).await;
-            }
+            self.phone_in_terminal_order(&phone, terminal, apply).await;
         } else {
             apply.await;
         }
@@ -712,10 +735,7 @@ impl Daemon {
             return;
         }
         self.logf(&format!("pty_resize failed for {terminal}: {err}"));
-        let unanswered = err
-            .downcast_ref::<bridge::Error>()
-            .is_some_and(|err| matches!(err.kind(), bridge::Kind::Unanswered));
-        if unanswered || !self.on_outpost(terminal).await {
+        if unanswered(&err) || !self.on_outpost(terminal).await {
             return;
         }
         if let Some(client) = self.hub.client(owner) {

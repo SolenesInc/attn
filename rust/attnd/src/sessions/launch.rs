@@ -252,6 +252,7 @@ impl Daemon {
         let policy = SpawnPolicy {
             user_started: true,
             requester: Some(client.clone()),
+            opener: Some(client.id),
             ..SpawnPolicy::default()
         };
         let given = |text: String| (!text.is_empty()).then_some(text);
@@ -1089,14 +1090,13 @@ impl Daemon {
         }
         self.require_session_in_profile(selected, m.spawned_from.as_deref().unwrap_or_default())
             .await?;
-        match m
-            .placement
-            .as_ref()
-            .and_then(|placement| placement.desktop_id.as_deref())
-        {
-            Some(desktop) => self.require_desktop_in_profile(selected, desktop).await,
-            None => Ok(()),
-        }
+        let Some(placement) = &m.placement else {
+            return Ok(());
+        };
+        self.require_desktop_in_profile(selected, deref(&placement.desktop_id))
+            .await?;
+        self.require_ask_in_profile(selected, deref(&placement.ask_id))
+            .await
     }
 
     fn refuse_retry_launch(

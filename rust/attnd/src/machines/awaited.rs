@@ -10,7 +10,7 @@ use attn_links::outpostssh::{Client, control_path};
 use attn_machine::machinevitals::Vitals;
 use attn_machine::{GO_ARCH, GO_OS};
 use attn_network::enrollment::{Home, Status};
-use attn_protocol::Response;
+use attn_protocol::{CopyRow, Response};
 use attn_rt::golang::quote;
 use attn_rt::receive::{PartError, SocketCaller};
 use attn_rt::{CancelCtx, socket};
@@ -352,6 +352,16 @@ impl Daemon {
 
     pub fn bridge_answered(&self, err: &Error) -> bool {
         err.downcast_ref().is_some_and(refused_by_machine)
+    }
+
+    /// Takes the rows of a home into the copy of it. No copy of a home is kept yet.
+    pub async fn apply_outpost_copy(
+        &self,
+        _: &CancelCtx,
+        _home: &str,
+        _rows: Vec<CopyRow>,
+    ) -> Result<(), Error> {
+        Err("the copy of a home is not converted".into())
     }
 
     pub async fn copied_session(&self, session: &str) -> bool {

@@ -3,17 +3,15 @@
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    app: &["install_codex_update", "restart_shared_codex"],
-    socket: &[
-        "codex_machine",
-        "codex_machines",
-        "codex_status",
-        "restart_shared_codex",
+    parts: &[
+        (
+            "running Codex's update in a terminal tile, for the Install button of its notification",
+            "no tile opens, and the answer says that the daemon runs only the commands it has converted",
+        ),
+        (
+            "chats",
+            "the start is refused, and its error names what is not converted",
+        ),
     ],
-    machine: &["adopt_server_conversation"],
-    parts: &[(
-        "chats, and starts with a command, with text typed for the user (as the app starts the shell of a failed move check), or in an ask or a chat sign-in",
-        "the start is refused, and its error names what is not converted",
-    )],
     ..Unconverted::NOTHING
 };

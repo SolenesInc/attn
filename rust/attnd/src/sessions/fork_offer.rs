@@ -9,6 +9,8 @@ use attn_rt::receive::{From, Holds, Recovery, Rules, within_profile};
 use attn_store::{Kind, StoreError};
 use parking_lot::Mutex;
 
+use super::LaunchPlacement;
+use super::server_adopt::kind_behind;
 use crate::daemon::facts::SESSION_REREGISTERED;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features, ProfileActionOutcome, ProfileActionResult};
@@ -85,8 +87,8 @@ impl Daemon {
         let Some(original) = self.sessions.fork_offers.of(fork) else {
             return Ok(ProfileActionOutcome::default());
         };
+        let beside = self.placement_beside(fork).await;
         if store.session(&original).await.is_some() {
-            let beside = self.placement_beside(fork).await;
             let shown = self.show_session(client, &original, beside).await?;
             return Ok(self.ending_offer(fork, shown).await);
         }
@@ -98,10 +100,11 @@ impl Daemon {
         }
         let (d, client, fork) = (self.clone(), client.clone(), fork.to_string());
         let reopen = async move {
-            d.reopen_beside(&original, &fork).await.map_err(|err| {
-                StoreError::new(format!(
-                    "reopen {original}, which {fork} was forked from: {err}"
-                ))
+            let beside = beside.map(LaunchPlacement::focused_beside);
+            let reopened = d.reopen_session(&original, "", beside).await;
+            reopened.map_err(|err| {
+                let failed = format!("reopen {original}, which {fork} was forked from: {err}");
+                StoreError::of(kind_behind(&*err), failed)
             })?;
             let shown = d.show_session(&client, &original, None).await?;
             Ok(d.ending_offer(&fork, shown).await)

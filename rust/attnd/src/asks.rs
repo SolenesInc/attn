@@ -15,6 +15,7 @@ mod reach;
 mod reading;
 pub mod seed_asks;
 
+pub use ask_command_runs::AskCommandOpen;
 pub use attachments::{failed, failed_between, is_chat};
 pub use drafts::{DRAFTS_UPDATED, FOR_CHAT};
 pub use projections::ASKS_UPDATED;
