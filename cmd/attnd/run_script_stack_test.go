@@ -345,8 +345,8 @@ func TestAScriptsChildExitsWhenItsPipeCloses(t *testing.T) {
 	}
 }
 
+// Not parallel: it finds the child to kill as the only one of this process.
 func TestAKilledScriptFailsItsRunAndNoMore(t *testing.T) {
-	t.Parallel()
 	var calls []string
 	job := script.Job{Source: "seed_note({text: 'x'});\nseed_show({});\nreturn 'done'", Functions: []string{"seed_note", "seed_show"}, Limits: script.DefaultLimits}
 	out := script.Run(context.Background(), job, func(name string, _ json.RawMessage) script.Answer {
