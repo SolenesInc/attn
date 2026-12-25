@@ -18,13 +18,14 @@ use attn_protocol::{
     SessionID,
 };
 use attn_rt::CancelGuard;
-use attn_rt::receive::{Denied, From, Reply, SocketCaller};
+use attn_rt::receive::{Denied, From, Reply, SocketCaller, in_order_beside};
 use attn_rt::socket::Conn;
 use serde::Serialize;
 use serde_json::json;
 
 use super::beds::BedPatch;
 use super::error::{Error, Result, failure};
+use super::harvest_when::harvest_when_requested;
 use super::notes::{NewNote, linked_document};
 use super::places::Asker;
 use super::scope::Scope;
@@ -244,6 +245,18 @@ impl Daemon {
         from: From<Self>,
         m: SeedTransitionMessage,
     ) {
+        let session = m.source_session_id.as_deref().unwrap_or_default();
+        let session = session.trim().to_string();
+        if !harvest_when_requested(&m) || self.session_place(&session).await.outpost().is_empty() {
+            return self.answer_seed_transition(from, m).await;
+        }
+        let order = self.session_order(&session);
+        let (life, client) = (self.life.clone(), from.client.clone());
+        let work = async move { self.answer_seed_transition(from, m).await };
+        in_order_beside(&life, &client, &order, work).await;
+    }
+
+    async fn answer_seed_transition(self: &Arc<Self>, from: From<Self>, m: SeedTransitionMessage) {
         let Some(m) = self.scoped_for_app(&from, m, false).await else {
             return;
         };
