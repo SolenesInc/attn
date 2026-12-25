@@ -289,6 +289,7 @@ impl Daemon {
     pub async fn restore_claim_of_dropped_delegate(
         &self,
         session: &SessionID,
+        replaced_words: &str,
     ) -> Result<(), HandlerError> {
         if session.is_empty() || self.store.session(session).await.is_some() {
             return Ok(());
@@ -310,7 +311,14 @@ impl Daemon {
             .into());
         }
         let previous = SessionID::from(prior.last_execution_id.trim());
-        let restored = prior.restore(seed.clone());
+        let earlier = prior.authorization.clone();
+        let mut restored = prior.restore(seed.clone());
+        if let Some(now) = &seed.authorization
+            && !replaced_words.is_empty()
+            && now.text == replaced_words
+        {
+            restored.authorization = earlier;
+        }
         let dispatched = Execution {
             crown: String::new(),
             prior_claim: None,

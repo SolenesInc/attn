@@ -21,6 +21,15 @@ pub enum Handover {
 }
 
 impl Daemon {
+    /// Whether an earlier run of the operation sent the session to the seed.
+    pub async fn sent_to_seed(&self, operation_id: &str, session: &str, seed_id: &str) -> bool {
+        let sent = self.garden_dispatch(session).await;
+        sent.is_some_and(|dispatch| {
+            dispatch.operation_id.trim() == operation_id.trim()
+                && active_crown(&dispatch) == seed_id.trim()
+        })
+    }
+
     /// Whether an earlier run of the operation gave the seed to the session.
     pub async fn handover_already_bound(
         &self,
@@ -28,12 +37,7 @@ impl Daemon {
         session: &str,
         seed_id: &str,
     ) -> bool {
-        let Some(dispatch) = self.garden_dispatch(session).await else {
-            return false;
-        };
-        if dispatch.operation_id.trim() != operation_id.trim()
-            || active_crown(&dispatch) != seed_id.trim()
-        {
+        if !self.sent_to_seed(operation_id, session, seed_id).await {
             return false;
         }
         let seed = self.read_seed(seed_id).await;

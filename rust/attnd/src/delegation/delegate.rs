@@ -562,7 +562,12 @@ impl Daemon {
         let worker = self
             .resolve_worker(ctx, &launch, caller, resolved.is_some())
             .await?;
-        if handover.is_none() && !launch.is_new() {
+        if handover.is_none()
+            && !launch.is_new()
+            && !self
+                .sent_to_seed(operation_id, session_id, &launch.seed_id)
+                .await
+        {
             self.check_seed_is_free(&launch).await?;
         }
         let launch = Arc::new(launch);

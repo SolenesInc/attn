@@ -664,7 +664,12 @@ impl Daemon {
             Err(err) => return untold(&err),
         };
         let operation = record.operation;
-        let restored = self.restore_claim_of_dropped_delegate(&operation.session_id);
+        let replaced_words = match &*request.assignment.kind {
+            SEED => said(&request.authorization),
+            _ => "",
+        };
+        let restored =
+            self.restore_claim_of_dropped_delegate(&operation.session_id, replaced_words);
         if let Err(err) = restored.await {
             self.logf(&format!("delegate operation {id} failed; {err}"));
         }
