@@ -398,7 +398,7 @@ impl Daemon {
         Ok(member)
     }
 
-    async fn commit_crew_update(
+    pub(super) async fn commit_crew_update(
         &self,
         key: &str,
         mut change: impl FnMut(&mut Member) -> bool,

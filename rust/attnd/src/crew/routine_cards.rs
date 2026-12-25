@@ -1,16 +1,40 @@
-use attn_documents::bot::{Bot, Maker};
+use std::sync::Arc;
+
+use attn_documents::bot::{self, Bot, Maker};
 use attn_foundation::command::HandlerError;
+use attn_harness::chatlog::{CARD_ENTRY, Data, Kind, NEWEST, Outcome};
 use attn_protocol::ChatPlaceMessage;
-use attn_store::AutomationDefinition;
-use serde_json::{Value, json};
+use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
+use attn_rt::gojson;
+use attn_session_monitor::{Cause, Change, Origin, STATE_SOURCE_LINK};
+use attn_store::{AutomationDefinition, AutomationRun};
+use serde_json::{Map, Value, json};
 
 use super::automations_definitions::AutomationChange;
-use super::bots::{BOT_CHANGE_SCREEN, BOTS_MODULE};
-use super::routines::spec_of;
+use super::bots::{BOT_CHANGE_SCREEN, BOT_RUN_SCREEN, BOTS_MODULE, CHAT_LOG_CLOSED};
+use super::failed;
+use super::routines::{home_zone, spec_of};
 use crate::daemon::Daemon;
 
 const ROUTINE_CHANGE: &str = "routine";
-const ROUTINE_CHANGE_CARDS: &str = "routine/";
+pub(super) const ROUTINE_CHANGE_CARDS: &str = "routine/";
+pub(super) const ROUTINE_RUN_CARDS: &str = "run/";
+pub(super) const UNSTARTED_RUN_CARDS: &str = "run-not-started/";
+const STARTED_THE_WAIT: &str = "started_the_wait";
+
+pub(super) fn routine_change_cards_of(routine: i64) -> String {
+    format!("{ROUTINE_CHANGE_CARDS}{routine}/")
+}
+
+/// Why a run has no result.
+pub(super) enum RunFailure {
+    NotStarted(String),
+    CouldNotFinish(String),
+}
+
+pub(super) fn could_not_finish(outcome: &Outcome) -> bool {
+    *outcome == Outcome::FAILED || *outcome == Outcome::CUT_SHORT
+}
 
 /// A card that the module of the bots draws in a bot's chat.
 pub(super) struct BotCard {
@@ -63,7 +87,7 @@ impl Daemon {
             let by = self.change_author_of(&bot, &made.by).await;
             let card = BotCard {
                 screen: BOT_CHANGE_SCREEN,
-                key: format!("{ROUTINE_CHANGE_CARDS}{}/{}", after.id, after.revision),
+                key: format!("{}{}", routine_change_cards_of(after.id), after.revision),
                 subject: json!({
                     "bot": bot.id, "what": ROUTINE_CHANGE, "routine": after.id, "name": after.name,
                     "change": change, "version": after.revision, "by": by.as_str(),
@@ -96,5 +120,158 @@ impl Daemon {
             ..ChatPlaceMessage::new()
         })
         .await
+    }
+
+    /// Tells the bot's chat that a run of its routine could not start.
+    pub(super) async fn routine_run_failed_to_start(
+        self: &Arc<Self>,
+        run: &AutomationRun,
+        why: &str,
+    ) -> Result<(), HandlerError> {
+        let definition = self
+            .store
+            .automation_definition_including_deleted(run.definition_id)
+            .await?;
+        let Some(definition) = definition.filter(|_| self.bots_on()) else {
+            return Ok(());
+        };
+        let bot = spec_of(&definition.spec_json).bot;
+        let Some(bot) = self.bot_with_id(&bot).await? else {
+            return Ok(());
+        };
+        let Some(current) = self.store.automation_run(&run.id).await? else {
+            return Ok(());
+        };
+        self.announce_failed_run(
+            &bot,
+            &definition,
+            &current,
+            RunFailure::NotStarted(why.into()),
+        )
+        .await
+    }
+
+    pub(super) async fn announce_failed_run(
+        self: &Arc<Self>,
+        bot: &Bot,
+        definition: &AutomationDefinition,
+        run: &AutomationRun,
+        failure: RunFailure,
+    ) -> Result<(), HandlerError> {
+        let session = &bot.session_id;
+        let (due, home) = (self.routine_run_due(run).await, home_zone().await);
+        let (id, name) = (&run.id, &definition.name);
+        let mut subject = json!({
+            "bot": bot.id, "routine": definition.id, "name": name, "run": id, "at": home.rfc3339(due),
+        });
+        let not_started = matches!(failure, RunFailure::NotStarted(_));
+        let (cards, line) = match failure {
+            RunFailure::NotStarted(why) => {
+                let view = self.session_runtime_view(session).await;
+                let rested = view.is_some_and(|view| view.state.state == STATE_IDLE);
+                subject["not_started"] = true.into();
+                subject[STARTED_THE_WAIT] = rested.into();
+                let line = format!("did not start: {}", bot::first_line(&why).text);
+                subject["error"] = why.into();
+                (UNSTARTED_RUN_CARDS, line)
+            }
+            RunFailure::CouldNotFinish(why) => {
+                subject["line"] = why.clone().into();
+                if self.store.session(&run.session_id).await.is_some() {
+                    subject["session"] = run.session_id.clone().into();
+                }
+                (ROUTINE_RUN_CARDS, why)
+            }
+        };
+        let card = BotCard {
+            screen: BOT_RUN_SCREEN,
+            key: format!("{cards}{id}"),
+            subject,
+            text: format!("{name} · {} · {line}", home.clock(due)),
+        };
+        self.place_bot_card(bot, card)
+            .await
+            .map_err(|err| failed(&format!("place the card of the failed run {id}"), err))?;
+        self.show_bot_last_line(bot).await;
+        if not_started
+            && self
+                .show_routine_start(session, STATE_WAITING_INPUT, id)
+                .await
+        {
+            return Ok(());
+        }
+        if let Err(err) = self.monitor_command(session, "surface", None, "").await {
+            let name = &bot.name;
+            self.logf(&format!(
+                "routines: open the turn of {name} for the failed run {id}: {err}"
+            ));
+        }
+        Ok(())
+    }
+
+    async fn show_routine_start(
+        self: &Arc<Self>,
+        bot_chat: &str,
+        state: &str,
+        detail: &str,
+    ) -> bool {
+        let change = Change {
+            origin: Origin {
+                source: STATE_SOURCE_LINK.into(),
+                detail: detail.into(),
+                ..Origin::default()
+            },
+            ..Change::new(state, Cause::RoutineStart)
+        };
+        self.apply_state(bot_chat, change).await
+    }
+
+    /// Rests the bot that waits for the user since a run did not start.
+    pub(super) async fn routine_agent_started(self: &Arc<Self>, routine_chat: &str) {
+        let Some(bot) = self.bot_running(routine_chat).await else {
+            return;
+        };
+        let session = &bot.session_id;
+        let view = self.session_runtime_view(session).await;
+        if !view.is_some_and(|view| view.state.state == STATE_WAITING_INPUT) {
+            return;
+        }
+        match self.waits_since_unstarted_run(session).await {
+            Ok(true) => {
+                self.show_routine_start(session, STATE_IDLE, routine_chat)
+                    .await;
+            }
+            Ok(false) => {}
+            Err(err) => {
+                let name = &bot.name;
+                self.logf(&format!("routines: read why {name} waits: {err}"));
+            }
+        }
+    }
+
+    async fn waits_since_unstarted_run(&self, session: &str) -> Result<bool, HandlerError> {
+        let chat = self.chat_log().ok_or(CHAT_LOG_CLOSED)?.chat(session);
+        let cards = format!("{CARD_ENTRY}{UNSTARTED_RUN_CARDS}");
+        let cards = chat.entries_with_prefix(&cards).await?.entries;
+        for entry in cards.iter().rev() {
+            let Data::Card(card) = &*entry.data else {
+                continue;
+            };
+            let subject: Map<String, Value> = gojson::parse(card.subject.text().as_bytes())
+                .map_err(|err| failed(&format!("read the card {}", entry.id), err.into()))?;
+            if subject.get(STARTED_THE_WAIT) != Some(&Value::Bool(true)) {
+                continue;
+            }
+            let talk = [Kind::User, Kind::Attn, Kind::Assistant, Kind::Call];
+            if chat.count(entry.seq, NEWEST, &talk).await? > 0 {
+                return Ok(false);
+            }
+            let ends = chat.ends(entry.seq).await?.entries;
+            let failed = ends.iter().any(
+                |ended| matches!(&*ended.data, Data::End(end) if could_not_finish(&end.outcome)),
+            );
+            return Ok(!failed);
+        }
+        Ok(false)
     }
 }
