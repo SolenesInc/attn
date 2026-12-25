@@ -1068,6 +1068,108 @@ fn click(window: &mut Window, pt: (f32, f32)) {
     window.frames(2);
 }
 
+const POST: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local taken = {}
+local notify = false
+local own = "own unpressed"
+
+local function take(event)
+	table.insert(taken, { values = event.values, title = attn.text("title") })
+end
+
+local function told(i, one)
+	local held = {}
+	for key, value in one.values do
+		table.insert(held, `{key}={typeof(value)}:{value}`)
+	end
+	table.sort(held)
+	return ui.text(`{attn.drawing()} {i} {table.concat(held, ",")} read {one.title}`, { key = "told" .. i })
+end
+
+local function check(item)
+	return ui.check({ key = item.key, label = "Notify", checked = notify, onChange = function(event)
+		notify = event.checked
+	end })
+end
+
+return {
+	render = function()
+		local lines = {}
+		for i, one in taken do
+			lines[i] = told(i, one)
+		end
+		return ui.col({ grow = 1 }, {
+			ui.field({ key = "loose" }),
+			ui.form({ key = "post", submit = "Save", onSubmit = take }, {
+				ui.col({}, ui.each({ { key = "notify", on = tostring(notify) } }, "key", "on", check)),
+				ui.button({ key = "own", label = "Own", onPress = function(event)
+					own = `own {typeof(event.values)}`
+				end }),
+				ui.row({}, { ui.col({ grow = 1 }, { ui.field({ key = "note" }), ui.field({ key = "title" }) }) }),
+			}),
+			ui.form({ key = "reply", submit = "Reply", onSubmit = take }, { ui.field({ key = "body" }) }),
+			ui.text(own, {}),
+			ui.col({}, lines),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn a_scripts_form_hands_its_submit_what_the_inputs_inside_it_hold_at_the_press() {
+    let _turn = pointer();
+    let screens = [("left", POST), ("right", POST)];
+    let mut window = Window::module_screens("post", &screens, (500.0, 600.0), |world| {
+        world.scripts.show_surfaces(true);
+        world.scripts.keep_fields(fields);
+    });
+    window.frames(3);
+    let part = attn_tile::part_key;
+
+    press_at(&mut window, &part("left", "title.input"));
+    type_text(&mut window, "Trip to Rome");
+    press_at(&mut window, "post.submit");
+    let first =
+        "left 1 note=string:,notify=boolean:false,title=string:Trip to Rome read Trip to Rome";
+    assert!(said(&window).contains(first), "{}", said(&window));
+
+    press_at(&mut window, &part("left", "title.input"));
+    end_of_line(&mut window);
+    type_text(&mut window, "!");
+    press_at(&mut window, "notify");
+    assert!(said(&window).contains(first), "{}", said(&window));
+    press_at(&mut window, "post.submit");
+    let second =
+        "left 2 note=string:,notify=boolean:true,title=string:Trip to Rome! read Trip to Rome!";
+    assert!(said(&window).contains(first), "{}", said(&window));
+    assert!(said(&window).contains(second), "{}", said(&window));
+    assert!(!said(&window).contains("left 3"), "{}", said(&window));
+
+    press_at(&mut window, "reply.submit");
+    assert!(
+        said(&window).contains("left 3 body=string: read"),
+        "{}",
+        said(&window)
+    );
+
+    press_at(&mut window, &part("left", "own"));
+    assert!(said(&window).contains("own nil"), "{}", said(&window));
+    assert!(!said(&window).contains("left 4"), "{}", said(&window));
+
+    press_at(&mut window, &part("right", "title.input"));
+    type_text(&mut window, "Paris");
+    window.rt.key(KeyEvent {
+        key: Key::Tab,
+        mods: Mods::default(),
+    });
+    window.frames(2);
+    type_text(&mut window, " ");
+    let beside = "right 1 note=string:,notify=boolean:false,title=string:Paris read Paris";
+    assert!(said(&window).contains(beside), "{}", said(&window));
+}
+
 #[test]
 fn a_form_collects_choice_field_and_local_check_values_on_submit() {
     let _turn = pointer();

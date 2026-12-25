@@ -15,6 +15,7 @@ use rune_luau::{Data, HostNode, NodeArgs, Press};
 use crate::asks::AsksOf;
 use crate::doors::SharedDoors;
 use crate::fields::{FieldsOf, Paste};
+use crate::form::Input;
 use crate::host::Hooks;
 use crate::pictures::Shown;
 use crate::screen::{Screen, Shows};
@@ -757,6 +758,7 @@ fn field<S: 'static>(
             .string("key")
             .ok_or("ui.field needs key = a name for the field, its own on the screen")?
             .to_owned();
+        let answer = Input::Field { key: key.clone() };
         let shown_as = doors.borrow().part(&key);
         let name = doors.borrow().name.clone();
         let focus_of = (name.clone(), key.clone());
@@ -884,7 +886,7 @@ fn field<S: 'static>(
             Editor::Line(line) => attn_ui::system::line_box(line, state, &t).into(),
             Editor::Lines(lines) => attn_ui::system::area_box(lines, state, &t).into(),
         };
-        Ok(field.key(shown_as))
+        Ok(answer.mark(field.key(shown_as)))
     })
     .props(|n| {
         matches!(

@@ -18,6 +18,7 @@ use rune_kit::markdown::Markdown;
 use rune_luau::{Data, HostNode, NodeArgs};
 
 use crate::doors::SharedDoors;
+use crate::form::{self, Input};
 use crate::pictures::Shown as MediaShown;
 pub(crate) use catalog_generated as catalog;
 
@@ -747,6 +748,15 @@ fn luau_on<S: 'static>(args: &NodeArgs, event: &str) -> Option<On<S>> {
     }))
 }
 
+/// `on`, hearing as `values` what each of a form's `inputs` holds when it runs.
+fn with_values<S: 'static>(on: On<S>, inputs: Rc<Vec<Input>>, doors: SharedDoors) -> On<S> {
+    Rc::new(move |s: &mut S, tx: &mut Tx, mut fields| {
+        let values = form::values(&inputs, &doors.borrow().fields);
+        fields.push(("values", values));
+        on(s, tx, fields);
+    })
+}
+
 fn known(spec: &'static catalog::KindSpec) -> impl Fn(&str) -> bool + 'static {
     move |name| {
         spec.props.contains(&name)
@@ -768,8 +778,17 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
                 let children = std::mem::take(&mut args.children);
                 let args = &*args;
                 let key = args.string("key").unwrap_or(spec.name).to_owned();
-                let on = |event: &str| luau_on::<S>(args, event);
-                build::<S>(
+                let submits = (spec.name == "form").then(|| Rc::new(form::inputs(&children)));
+                let on = |event: &str| {
+                    let on = luau_on::<S>(args, event)?;
+                    Some(match &submits {
+                        Some(inputs) if event == "submit" => {
+                            with_values(on, inputs.clone(), doors.clone())
+                        }
+                        _ => on,
+                    })
+                };
+                let el = build::<S>(
                     spec.name,
                     Node {
                         key,
@@ -785,7 +804,15 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
                         media: None,
                         doors: &doors,
                     },
-                )
+                )?;
+                Ok(match args.string("key") {
+                    Some(key) if spec.name == "check" => Input::Check {
+                        key: key.to_owned(),
+                        checked: args.flag("checked"),
+                    }
+                    .mark(el),
+                    _ => el,
+                })
             })
             .props(known(spec))
         })

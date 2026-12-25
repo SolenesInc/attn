@@ -514,6 +514,20 @@ declare ui: {
 	refusal: (text: string, props: Props) -> any, -- { key }: why attn refused what a control holds, on the line under it
 	errorBox: (text: string, props: Props) -> any, -- { key }: an error as it came, its lines kept, in the box of attn's launch card; a long one scrolls
 	field: (props: Props) -> any, -- { key, label, placeholder, lines, look, clears, failed, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n; look = "search" draws the one that filters a list, and failed = true, which that one does not take, marks a field whose text was refused
+	-- A mark that stays as checked says. To let the person change it, store event.checked in onChange and pass
+	-- it back as checked. Needs surfaces_enabled.
+	check: (props: { key: string, label: string?, checked: boolean?, onChange: ((event: { checked: boolean }) -> ())?, [string]: any }) -> any,
+	-- Its children, one under another, over a button that submit labels. onSubmit hears event.values: by key,
+	-- the string in each ui.field and the boolean of each ui.check inside the form at any depth, except in a
+	-- ui.list, ui.virtualList or ui.popover, as they are at the press. A ui.button inside keeps its own onPress, which
+	-- hears no values. Needs surfaces_enabled.
+	form: (props: {
+		key: string,
+		submit: string?,
+		gap: string?, -- "none", "small", "normal" or "large"
+		onSubmit: ((event: { values: { [string]: any } }) -> ())?,
+		[string]: any,
+	}, children: { Child }?) -> any,
 	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size = "small", color }: disclose-open and disclose-closed mark what folds; others include file, folder, search, refresh, copy, pencil, trash, plus, check, play, stop, star, pin, bell, eye, chevron-down and arrow-up; a delegation role's is role-search, role-diamond, role-code, role-arrow, role-list, role-bug, role-spark, role-circle, role-layers or role-chain
 	well: (props: Props, children: { Child }?) -> any, -- { key }: attn's tonal well
 	-- The parts of attn's lists. Each needs its key, except gap.
