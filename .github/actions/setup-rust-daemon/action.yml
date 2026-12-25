@@ -16,6 +16,11 @@ runs:
         go-cache: 'false'
         zig: ${{ runner.os == 'Linux' }}
 
+    - name: Install a bash with bracketed paste, which the bash 3.2 of macOS lacks
+      if: runner.os == 'macOS'
+      shell: bash
+      run: brew install bash
+
     - name: Resolve Go cache paths
       id: go-cache-paths
       shell: bash

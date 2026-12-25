@@ -22,7 +22,7 @@ if [ -n "${ATTN_SHELL_INIT_DIR-}" ]; then
     printf 'held-before-the-first-prompt\n'
     IFS= read -r release
 fi
-exec /bin/bash "$@"
+exec bash "$@"
 `
 	if err := fakeagent.WriteExecutable(bash, []byte(heldUntilEnter), 0o755); err != nil {
 		t.Fatal(err)
