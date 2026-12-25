@@ -2,9 +2,9 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
-use attn_foundation::protocol::{ERROR_CODE_QUICK_CAPTURE_NOT_FOUND, RefusedError};
+use attn_foundation::protocol::ERROR_CODE_QUICK_CAPTURE_NOT_FOUND;
 use attn_foundation::who::{Address, Party};
-use attn_protocol::go_values::{ERROR_CODE_UNAUTHORIZED_CLIENT, REFUSAL_NOT_FOUND};
+use attn_protocol::go_values::ERROR_CODE_UNAUTHORIZED_CLIENT;
 use attn_protocol::{
     AttachmentDiscardMessage, AttachmentGetMessage, AttachmentPutMessage, AttachmentResult,
     AttachmentResultMessage, QuickCaptureGetMessage, QuickCaptureListMessage,
@@ -391,13 +391,7 @@ impl Daemon {
                 if named.trim().is_empty() {
                     return Err("crew mailbox requires member_id".into());
                 }
-                let member = self.crew_member(named).await.ok_or_else(|| {
-                    let named = quote(named);
-                    RefusedError::new(
-REFUSAL_NOT_FOUND,
-                        format!("no crew member has the key {named}; {{attn crew list}} names the roster"),
-                    )
-                })?;
+                let member = self.crew_member(named).await?;
                 if member.profile_id != profile {
                     let named = quote(named);
                     return Err(format!("crew member {named} not found in this profile").into());

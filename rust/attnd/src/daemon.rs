@@ -52,6 +52,7 @@ pub use settings_registry::{
     canonicalize_for_comparison, check_bounded_int, in_data_folder, normalize_external_root,
 };
 pub use steps::Step;
+pub use ws_settings::setting_shapes_crew_launch;
 
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, Write};
@@ -81,6 +82,7 @@ use tokio::net::UnixListener;
 use crate::agents::Agents;
 use crate::asks::Asks;
 use crate::conversations::Conversations;
+use crate::crew::Crew;
 use crate::delegation::Delegation;
 use crate::desktops_files::DesktopsFiles;
 use crate::monitor::Monitors;
@@ -123,6 +125,7 @@ pub struct Daemon {
     pub sessions: Sessions,
     pub asks: Asks,
     pub conversations: Conversations,
+    pub crew: Crew,
     pub monitors: Monitors,
     pub repositories: Repositories,
     pub delegation: Delegation,
@@ -534,6 +537,7 @@ impl Daemon {
             monitors: Monitors::new(d.clone(), life.clone(), clock::process(), log.clone()),
             asks: Asks::default(),
             conversations: Conversations::default(),
+            crew: Crew::default(),
             repositories: Repositories::default(),
             delegation: Delegation::default(),
             login_env: login_env::LoginEnv::new(life.clone(), run_logf),

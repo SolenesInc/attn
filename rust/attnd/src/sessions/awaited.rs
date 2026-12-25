@@ -3,7 +3,8 @@ use std::sync::Arc;
 use attn_foundation::launchenv::{look_path, merge_environment};
 use attn_foundation::protocol::cli_text;
 use attn_foundation::who::Actor;
-use attn_garden::profiles::Placement;
+use attn_garden::crew::Member;
+use attn_garden::profiles::{self, Code, Desktop, Placement, Profile};
 use attn_harness::Error;
 use attn_harness::harness::{Adapter, Kind, ResolvedCaller, environ};
 use attn_rt::files::{self, Fs};
@@ -13,6 +14,7 @@ use attn_store::{SessionClose, StoreError, StoredBot};
 use attn_terminals::pty::resolve_command_path;
 
 use super::session_close::SessionTeardown;
+use crate::crew::undeclared;
 use crate::daemon::Daemon;
 use crate::daemon::websocket::WsClient;
 
@@ -41,9 +43,72 @@ impl Daemon {
         false
     }
 
-    /// Why the session may not close: it is the chat of a bot or of a routine. Go protects the members of the crew too,
-    /// once their collection is declared, and this daemon does not declare it yet.
+    pub async fn live_launch_profile(&self, profile: &str) -> Result<Profile, StoreError> {
+        let profile = profile.trim();
+        if profile.is_empty() {
+            let refusal = "missing profile_id: every agent belongs to a profile";
+            return Err(StoreError::new(refusal));
+        }
+        self.store.live_profile(profile).await
+    }
+
+    /// The desktop of the profile that a digit, a name or an id means.
+    pub async fn resolve_desktop_ref(
+        &self,
+        profile: &Profile,
+        reference: &str,
+    ) -> Result<Desktop, StoreError> {
+        let name = quote(&profile.name);
+        let (_, desktops) = self
+            .store
+            .profile_arrangement(&profile.id)
+            .await
+            .map_err(|err| err.context(format!("read the desktops of profile {name}")))?;
+        let refusal = match profiles::resolve_desktop_ref(profile, &desktops, reference) {
+            Ok(desktop) => return Ok(desktop.clone()),
+            Err(refusal) => refusal.into(),
+        };
+        let elsewhere = match self.store.get_desktop(reference.trim()).await {
+            Ok(desktop) if desktop.profile_id != profile.id => desktop,
+            _ => return Err(refusal),
+        };
+        let Ok(owner) = self.store.get_profile(&elsewhere.profile_id).await else {
+            return Err(refusal);
+        };
+        let message = format!(
+            "desktop {} belongs to profile {}, not profile {name}; {}",
+            elsewhere.id,
+            quote(&owner.name),
+            profiles::desktop_directory(profile, &desktops)
+        );
+        Err(profiles::Error::new(Code::CrossProfile, message).into())
+    }
+
+    /// Why the session may not close: it is the chat of a bot or of a routine, or a member of the crew is in it.
     pub async fn session_close_error(&self, session: &str) -> Result<(), String> {
+        self.bot_or_routine_chat_close_error(session).await?;
+        let members = match self.read_crew_members().await {
+            Ok(roster) => roster.members,
+            Err(err) if undeclared(&err) => return Ok(()),
+            Err(err) => {
+                self.logf(&format!(
+                    "refusing to close session {session} because its crew identity could not be read: {err}"
+                ));
+                return Err(
+                    "crew roster is unavailable; try again before closing this session".into(),
+                );
+            }
+        };
+        let mut members = members.into_iter();
+        match members.find(|member| member.binding_session == session) {
+            Some(Member { name, .. }) => Err(format!(
+                "{name} is protected from closing; ask {name} to close first"
+            )),
+            None => Ok(()),
+        }
+    }
+
+    async fn bot_or_routine_chat_close_error(&self, session: &str) -> Result<(), String> {
         if !self.bots_on() {
             return Ok(());
         }

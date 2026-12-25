@@ -536,7 +536,7 @@ impl Daemon {
         let root = self.data_root.to_string_lossy();
         if let Some(in_homes) = path_under(&filepath::join(&[&root, HOMES_DIR_NAME]), path) {
             let (id, in_home) = in_homes.split_once('/').unwrap_or((&in_homes, ""));
-            if let Some(member) = self.crew_member(id).await
+            if let Ok(member) = self.crew_member(id).await
                 && member.profile_id == profile
                 && member.in_data_dir()
             {

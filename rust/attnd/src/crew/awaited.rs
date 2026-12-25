@@ -1,15 +1,13 @@
 use std::time::SystemTime;
 
-use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::cli_text;
 use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, parse_bool};
-use attn_foundation::who::{MemberKey, Party};
 use attn_garden::crew::{COLLECTION_MEMBERS, Member, validate_id};
 use attn_protocol::PR;
 use attn_rt::CancelCtx;
 use attn_rt::docstore::DocError;
-use attn_rt::files::{self, Fs};
-use attn_rt::golang::{parse_rfc3339, quote};
+use attn_rt::files;
+use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
 use attn_store::{RoutineChat, StoreError};
 
@@ -23,30 +21,6 @@ pub const NAMESPACE: (&str, &str) = (
 
 /// Held while a step must not run beside an automation. None runs yet, so it holds nothing.
 pub struct AutomationsHeld;
-
-const NO_CREW: &str = "this daemon does not read the crew yet";
-
-pub fn validate_crew_letter_path(_: &Fs, _: &str, _: &Member, _: &str) -> Result<(), String> {
-    Err(NO_CREW.into())
-}
-
-/// When the letter with that name was filed.
-pub fn crew_handoff_time(filename: &str) -> Result<SystemTime, String> {
-    const LAYOUT: &str = "2006-01-02T15-04Z";
-    let stamp = filename
-        .split_at_checked(LAYOUT.len())
-        .filter(|(_, rest)| rest.starts_with('-') && rest.ends_with(".md"));
-    let Some((stamp, _)) = stamp else {
-        return Err(format!(
-            "handoff filename {} does not carry a {LAYOUT} UTC date",
-            quote(filename)
-        ));
-    };
-    let (minute, zone) = stamp.split_at(LAYOUT.len() - 1);
-    let (hour, minutes) = minute.rsplit_once('-').unwrap_or_default();
-    parse_rfc3339(&format!("{hour}:{minutes}:00{zone}"))
-        .ok_or_else(|| format!("handoff filename {} has an invalid date", quote(filename)))
-}
 
 impl Daemon {
     pub async fn holding_automations(&self) -> AutomationsHeld {
@@ -138,50 +112,19 @@ impl Daemon {
         self.bots_on() && self.routine_chat_of_session(session).await.is_some()
     }
 
-    /// The member with this key. No crew is read yet.
-    /// The session that the party runs in now. No member runs in one yet.
-    pub async fn live_session_of(&self, party: &Party) -> Option<String> {
-        let session = party.as_session()?;
-        self.store.session(session).await?;
-        Some(session.to_owned())
-    }
-
-    pub async fn crew_member(&self, _key: &str) -> Option<Member> {
-        None
-    }
-
-    /// The crew of every profile. No home of a member is read yet. A daemon that has members says so, because what nobody
-    /// in the crew points at is deleted.
-    pub async fn read_crew_members(&self) -> Result<Vec<Member>, String> {
-        let known = self.store.crew_identities().await;
-        match known.map_err(|err| err.to_string())?.is_empty() {
-            true => Ok(Vec::new()),
-            false => Err(NO_CREW.into()),
-        }
-    }
-
-    pub async fn validate_crew_handoffs_dir(&self, _: &Member) -> Result<String, String> {
-        Err(NO_CREW.into())
-    }
-
-    pub async fn crew_member_in(
+    /// Go's requireCrewRequestInProfile: refuses a request that names another profile, a session of one, or a member of one.
+    pub async fn require_crew_request(
         &self,
-        _profile: &str,
-        _named: &str,
-    ) -> Result<Option<Member>, HandlerError> {
-        Ok(None)
-    }
-
-    pub async fn crew_member_keyed(&self, _named: &str) -> Option<Member> {
-        None
-    }
-
-    pub async fn crew_profile_id(&self, key: &MemberKey) -> String {
-        let profile = self.store.crew_profile(key.as_str()).await;
-        profile.unwrap_or_else(|err| {
-            self.logf(&format!("crew: reading the profile of {key}: {err}"));
-            String::new()
-        })
+        selected: &str,
+        profile: Option<&str>,
+        session: Option<&str>,
+        named: &str,
+    ) -> Result<(), Denied> {
+        self.require_client_profile(selected, profile.unwrap_or_default())
+            .await?;
+        self.require_session_in_profile(selected, session.unwrap_or_default())
+            .await?;
+        self.require_crew_request_in_profile(selected, named).await
     }
 
     /// A member of no profile is refused by the command itself.

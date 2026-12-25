@@ -3,7 +3,6 @@ use std::io::ErrorKind;
 use std::sync::Arc;
 
 use attn_foundation::command::Caller;
-use attn_foundation::protocol::cli_text;
 use attn_garden::crew::HANDOFFS_DIR_NAME;
 use attn_harness::harness::ConversationRef;
 use attn_protocol::{
@@ -513,13 +512,10 @@ impl Daemon {
     }
 
     async fn unlink_crew_letter(&self, letter: &KeptConversationCrewLetter) -> Result<(), String> {
-        let member = self.crew_member(&letter.member).await.ok_or_else(|| {
-            let refusal = format!(
-                "no crew member has the key {}; {{attn crew list}} names the roster",
-                quote(&letter.member)
-            );
-            cli_text(&refusal).into_owned()
-        })?;
+        let member = self
+            .crew_member(&letter.member)
+            .await
+            .map_err(|err| err.to_string())?;
         let home = member.home_dir(&self.data_root.to_string_lossy());
         let file = format!("{}.json", letter.filename);
         let path = filepath::join(&[&home, HANDOFFS_DIR_NAME, &file]);

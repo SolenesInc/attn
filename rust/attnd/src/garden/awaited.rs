@@ -267,6 +267,15 @@ impl Daemon {
         Err("no garden is declared".into())
     }
 
+    /// Runs a change of who a member or a session is, while no seed's bell is decided from it. No garden is declared, so no
+    /// bell is.
+    pub async fn changing_garden_roles<T>(&self, change: impl Future<Output = T>) -> T {
+        change.await
+    }
+
+    /// Takes the bells of seeds from who is no longer to hear them. No seed has a bell yet.
+    pub async fn invalidate_garden_seed_parties(&self, _reason: &str) {}
+
     pub async fn publish_wait_view_changed(&self, of: &Address) {
         if let Some(seed) = of.as_tender_of() {
             self.publish_fact("seed.wait_view.changed", seed).await;

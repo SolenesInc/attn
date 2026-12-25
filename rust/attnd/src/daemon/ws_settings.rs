@@ -574,12 +574,10 @@ impl Daemon {
         settings
     }
 
-    #[expect(dead_code, reason = "no launch of an agent is converted")]
     pub fn default_terminal_model(&self, agent: &str) -> String {
         self.setting_of_agent(&setting::DEFAULT_TERMINAL_MODEL, agent)
     }
 
-    #[expect(dead_code, reason = "no launch of an agent is converted")]
     pub fn default_terminal_effort(&self, agent: &str) -> String {
         self.setting_of_agent(&setting::DEFAULT_TERMINAL_EFFORT, agent)
     }
@@ -629,7 +627,6 @@ fn context_window_cap(stored: &str) -> i64 {
     cap.unwrap_or(headless::DEFAULT_CONTEXT_WINDOW_CAP)
 }
 
-#[expect(dead_code, reason = "the crew that follows them is not converted")]
 pub fn setting_shapes_crew_launch(key: &str) -> bool {
     setting::DEFAULT_TERMINAL_MODEL.matches(key) || setting::DEFAULT_TERMINAL_EFFORT.matches(key)
 }

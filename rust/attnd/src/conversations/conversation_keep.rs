@@ -27,7 +27,7 @@ use sha2::{Digest, Sha256};
 use archive::Archive;
 pub use archive::path_of;
 
-use crate::crew::{crew_handoff_time, validate_crew_letter_path};
+use crate::crew::{crew_handoff_time, validate_crew_handoffs_dir, validate_crew_letter_path};
 use crate::daemon::facts::NOTIFICATION_CREATED;
 use crate::daemon::{Daemon, Features, Runs, Step};
 use crate::repositories::worktree_maintenance::CLEANUP_PREEMPTED;
@@ -157,9 +157,12 @@ fn letters_in(
     fs: &files::Fs,
     data_root: &str,
     member: &Member,
-    dir: &str,
 ) -> (Vec<Letter>, Result<(), String>) {
     let mut letters = Vec::new();
+    let dir = &match validate_crew_handoffs_dir(fs, data_root, member) {
+        Err(err) => return (letters, Err(err)),
+        Ok(dir) => dir,
+    };
     let entries = match fs.read_dir(dir) {
         Err(err) if err.kind() == ErrorKind::NotFound => return (letters, Ok(())),
         Err(err) => {
@@ -358,7 +361,11 @@ impl Daemon {
     pub async fn crew_letter_references(&self) -> Result<CrewLetters, String> {
         let mut referenced = LetterReferences::new();
         let mut unreadable = Vec::new();
-        for member in self.read_crew_members().await? {
+        let roster = self
+            .read_crew_members()
+            .await
+            .map_err(|err| err.to_string())?;
+        for member in roster.members {
             let added = self.add_crew_letter_references(&mut referenced, member);
             if let Err(err) = added.await {
                 unreadable.push(err);
@@ -375,10 +382,9 @@ impl Daemon {
         referenced: &mut LetterReferences,
         member: Member,
     ) -> Result<(), String> {
-        let dir = self.validate_crew_handoffs_dir(&member).await?;
         let data_root = self.data_root.to_string_lossy().into_owned();
         let id = member.id.clone();
-        let read = files::outside(move |fs| letters_in(fs, &data_root, &member, &dir));
+        let read = files::outside(move |fs| letters_in(fs, &data_root, &member));
         let (letters, whole) = read.await;
         for letter in letters {
             let entry = self.store.session_ledger_entry(&letter.session).await;

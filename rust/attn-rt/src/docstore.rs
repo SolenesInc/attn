@@ -15,7 +15,8 @@ pub use rows::{
     collection_in, create_collection_table, document_in,
 };
 pub use schema::{
-    Field, FieldType, Schema, column as field_column, validate_body, validate_document_id,
+    CREATED_AT, Field, FieldType, Schema, column as field_column, validate_body,
+    validate_document_id,
 };
 pub use text::{TextMatch, TextQuote};
 pub use words::{index_text, original_spans, words};
