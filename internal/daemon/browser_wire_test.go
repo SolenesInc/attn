@@ -112,6 +112,44 @@ func TestBrowserControlIsBrokeredToTheHostThatWasAsked(t *testing.T) {
 	exitShells(app, string(shop.ID), string(docs.ID))
 }
 
+func TestABrowserCommandGoesToTheWindowThatShowsTheProfileOfItsCaller(t *testing.T) {
+	t.Setenv("ATTN_BROWSER_HOST_TOKEN", browserHostToken)
+	w := newWorld(t)
+	app := w.App()
+	home, side := app.SelectedProfile(), createProfile(app, "Side")
+	first := browserHostPeer(w, "", browserHostToken)
+	selectProfile(first, side.ID)
+	newest := browserHostPeer(w, "", browserHostToken)
+	selectProfile(newest, home)
+	cli := w.Client().WithGardenProfile(side.ID, "")
+
+	answer := func(window *testworld.Peer, mark int, action string) {
+		t.Helper()
+		asked := testworld.AwaitSince(window, mark, protocol.EventBrowserControlRequest, func(r protocol.BrowserControlRequestMessage) bool { return r.Action == action })
+		if asked.DesktopID != side.CurrentDesktopID {
+			t.Errorf("a command from profile Side asked to %s on desktop %s, want its own %s", action, asked.DesktopID, side.CurrentDesktopID)
+		}
+		window.Send(protocol.BrowserControlResultMessage{Cmd: protocol.CmdBrowserControlResult, RequestID: asked.RequestID, Success: true, Data: protocol.Ptr("done")})
+	}
+	run := func(command func() error, window *testworld.Peer, action string) {
+		t.Helper()
+		mark, ran := len(window.Log()), make(chan error, 1)
+		go func() { ran <- command() }()
+		answer(window, mark, action)
+		if err := <-ran; err != nil {
+			t.Fatalf("%s from profile Side: %v", action, err)
+		}
+	}
+	look := func() error {
+		_, err := cli.BrowserCommand("snapshot", "", "")
+		return err
+	}
+	run(func() error { return cli.OpenBrowser("http://localhost:3000", "") }, first, "get_url")
+	run(look, first, "snapshot")
+	selectProfile(first, home)
+	run(look, newest, "snapshot")
+}
+
 func TestOnlyTheAppWithTheHostTokenAndNoWebOriginBecomesTheBrowserHost(t *testing.T) {
 	t.Setenv("ATTN_BROWSER_HOST_TOKEN", browserHostToken)
 	w := newWorld(t)

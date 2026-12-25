@@ -15,10 +15,6 @@ type agentLocation struct {
 	paneID    string
 }
 
-func (d *Daemon) currentAgent(callerSessionID protocol.SessionID) (agentLocation, error) {
-	return d.currentAgentInProfile(callerSessionID, "")
-}
-
 func (d *Daemon) currentAgentInProfile(callerSessionID protocol.SessionID, selectedProfile string) (agentLocation, error) {
 	if sessionID := protocol.TrimID(callerSessionID); sessionID != "" {
 		location, err := d.agentLocation(sessionID)

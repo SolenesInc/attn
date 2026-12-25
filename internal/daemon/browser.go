@@ -53,9 +53,15 @@ func browserControlTimeout(params map[string]any) (time.Duration, error) {
 	return timeout, nil
 }
 
-func (d *Daemon) browserHost() *wsClient {
+func (d *Daemon) browserHostFor(profileID string) *wsClient {
 	if d.wsHub == nil {
 		return nil
+	}
+	showing := d.wsHub.NewestClientMatching(func(client *wsClient) bool {
+		return client.IsBrowserHost() && client.selectedProfile() == profileID
+	})
+	if showing != nil {
+		return showing
 	}
 	return d.wsHub.NewestClientMatching(func(client *wsClient) bool {
 		return client.IsBrowserHost()
@@ -92,9 +98,16 @@ func validateBrowserURL(raw string) (string, error) {
 	return parsed.String(), nil
 }
 
-func (d *Daemon) browserTargetFor(sessionID protocol.SessionID) (browserTarget, error) {
-	sessionID = protocol.TrimID(sessionID)
-	location, err := d.currentAgent(sessionID)
+func (d *Daemon) browserTargetFor(c command.Caller) (browserTarget, error) {
+	profileID := ""
+	if c.Profile != "" {
+		profile, err := d.resolveGardenProfile(c.Session, c.Profile, "")
+		if err != nil {
+			return browserTarget{}, err
+		}
+		profileID = profile.ID
+	}
+	location, err := d.currentAgentInProfile(c.Session, profileID)
 	if err != nil {
 		return browserTarget{}, err
 	}
@@ -140,19 +153,19 @@ func (d *Daemon) namedBrowserTarget(c command.Caller, name string) (*browserTarg
 	}, nil
 }
 
-func (d *Daemon) browserTargetOf(session protocol.SessionID, named *browserTarget) (browserTarget, error) {
+func (d *Daemon) browserTargetOf(c command.Caller, named *browserTarget) (browserTarget, error) {
 	if named != nil {
 		return *named, nil
 	}
-	return d.browserTargetFor(session)
+	return d.browserTargetFor(c)
 }
 
-func (d *Daemon) openBrowser(rawURL string, session protocol.SessionID, named *browserTarget) error {
+func (d *Daemon) openBrowser(rawURL string, c command.Caller, named *browserTarget) error {
 	targetURL, err := validateBrowserURL(rawURL)
 	if err != nil {
 		return err
 	}
-	target, err := d.browserTargetOf(session, named)
+	target, err := d.browserTargetOf(c, named)
 	if err != nil {
 		return err
 	}
@@ -183,7 +196,7 @@ type browserControl struct {
 	params   *string
 	selector *string
 	text     *string
-	session  protocol.SessionID
+	caller   command.Caller
 	tile     string
 	named    *browserTarget
 }
@@ -200,7 +213,7 @@ func (d *Daemon) sendBrowserNavigation(target browserTarget, targetURL string) {
 		Action:    "navigate",
 		Text:      protocol.Ptr(targetURL),
 	}
-	d.sendBrowserHostRequest(d.browserHost(), request)
+	d.sendBrowserHostRequest(d.browserHostFor(target.location.profileID), request)
 }
 
 func (target browserTarget) open() bool {
@@ -280,7 +293,7 @@ func (d *Daemon) runBrowserControl(msg *browserControl) browserControlResult {
 		}
 	}
 
-	target, err := d.browserTargetOf(msg.session, msg.named)
+	target, err := d.browserTargetOf(msg.caller, msg.named)
 	if err != nil {
 		return browserControlResult{err: err.Error()}
 	}
@@ -301,7 +314,7 @@ func (d *Daemon) runLocalBrowserControl(
 	msg *browserControl,
 	controlTimeout time.Duration,
 ) browserControlResult {
-	host := d.browserHost()
+	host := d.browserHostFor(target.location.profileID)
 	if host == nil {
 		return browserControlResult{err: "no in-app browser host is connected"}
 	}

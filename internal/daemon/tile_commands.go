@@ -425,10 +425,13 @@ func (d *Daemon) pictureOf(tile placedTile) (protocol.TileResultMessage, error) 
 	if !tile.rules().browserPage {
 		return d.askPlacedTiles(tile.profileID, tile.name, []placedTile{tile}, protocol.TileRequestMessage{Action: protocol.TileActionShot})
 	}
-	if d.browserHost() == nil {
+	if d.browserHostFor(tile.profileID) == nil {
 		return protocol.TileResultMessage{}, command.Refuse(command.CodeAppUnavailable, "the attn app is not open, so no page can be pictured")
 	}
-	page := browserTarget{desktopID: tile.key.desktopID, tileID: tile.key.tileID}
+	page := browserTarget{
+		desktopID: tile.key.desktopID, tileID: tile.key.tileID,
+		location: agentLocation{profileID: tile.profileID, desktopID: tile.key.desktopID},
+	}
 	taken := d.runLocalBrowserControl(page, "screenshot", "", &browserControl{}, browserControlDefaultTimeout)
 	if taken.err != "" {
 		return protocol.TileResultMessage{}, command.Refuse(command.CodeRefused, "%s", taken.err)

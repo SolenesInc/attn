@@ -63,7 +63,7 @@ func (d *Daemon) runBrowserOpen(ctx context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, err
 	}
-	if err := d.openBrowser(a.URL, c.Session, named); err != nil {
+	if err := d.openBrowser(a.URL, c, named); err != nil {
 		return nil, fmt.Errorf("open_browser: %w", err)
 	}
 	return protocol.BrowserOpenResult{URL: a.URL}, nil
@@ -77,7 +77,7 @@ func (d *Daemon) control(ctx context.Context, c command.Caller, ctl browserContr
 	if err != nil {
 		return "", err
 	}
-	ctl.session, ctl.named = c.Session, named
+	ctl.caller, ctl.named = c, named
 	result := d.runBrowserControl(&ctl)
 	if result.err != "" {
 		return "", fmt.Errorf("browser_control: %s", result.err)
