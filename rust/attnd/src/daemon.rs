@@ -161,7 +161,7 @@ pub struct Daemon {
     unserved_socket: Mutex<Option<UnixListener>>,
     started: AtomicBool,
     log: Arc<Logger>,
-    _pid_file: File,
+    pub pid_file: File,
 }
 
 // Go's own numbers and receipts. A gone daemon's child keeps the lock only until its exec closes the inherited descriptor:
@@ -604,7 +604,7 @@ impl Daemon {
             unserved_socket: Mutex::default(),
             started: AtomicBool::new(false),
             log,
-            _pid_file: pid_file,
+            pid_file,
         });
         let home = match d.run_start_steps().await {
             Ok(home) => home,

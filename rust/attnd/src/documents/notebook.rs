@@ -78,13 +78,7 @@ impl Daemon {
     pub async fn notebook_root(&self, profile_id: &str) -> Result<String, String> {
         let status = self.enrollment_status();
         if status.is_outpost() {
-            let home = match status.home_name.as_str() {
-                "" => status.copied_from(),
-                name => name,
-            };
-            return Err(format!(
-                "{home} has not sent the Notebook folder for profile {profile_id} yet"
-            ));
+            return self.outpost_notebook_root(&status, profile_id);
         }
         let configured = self.profile_notebook_root(profile_id).await;
         files::outside(move |fs| home_notebook_root(fs, &configured)).await
@@ -102,7 +96,7 @@ impl Daemon {
 
     pub async fn notebook_roots(&self) -> HashSet<String> {
         if self.enrollment_status().is_outpost() {
-            return HashSet::new();
+            return self.outpost_notebook_roots().into_iter().collect();
         }
         match self.profile_notebooks().await {
             Ok(notebooks) => notebooks
@@ -132,6 +126,9 @@ impl Daemon {
             self.notify_open_local_live_docs(root, paths).await;
         }
         self.broadcast_fs_changed(root, "external", paths).await;
+        if in_notebook {
+            self.open_documents.sync.tell_changed();
+        }
         if in_notebook && self.role.active() {
             self.seed_files_changed(paths).await;
         }

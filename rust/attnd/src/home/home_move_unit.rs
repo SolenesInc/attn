@@ -21,13 +21,13 @@ pub(super) fn is_there(fs: &Fs, path: &str) -> bool {
     fs.symlink_metadata(path).is_ok()
 }
 
-pub(super) fn at(op: &'static str, path: &str) -> impl FnOnce(std::io::Error) -> String {
+pub fn at(op: &'static str, path: &str) -> impl FnOnce(std::io::Error) -> String {
     let path = path.to_string();
     move |err| PathError::new(op, &path, err).to_string()
 }
 
 /// Writes the file for its owner alone, or fills the one that is there.
-pub(super) fn write_private(fs: &Fs, path: &str, content: &[u8]) -> Result<(), String> {
+pub fn write_private(fs: &Fs, path: &str, content: &[u8]) -> Result<(), String> {
     let mut how = OpenOptions::new();
     how.create(true).write(true).truncate(true).mode(0o600);
     let mut file = fs.open(&how, path).map_err(at("open", path))?;

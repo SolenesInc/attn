@@ -31,7 +31,7 @@ mod empty_desktops;
 mod file_bring;
 mod file_copies;
 mod file_openers;
-mod files;
+pub mod files;
 mod fs;
 mod fs_index;
 mod fs_watch;

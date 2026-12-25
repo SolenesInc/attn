@@ -26,7 +26,7 @@ use super::spawn_pipeline::{SpawnPolicy, SpawnRequest, deref, expand_home, names
 use crate::crew::failed;
 use crate::daemon::facts::*;
 use crate::daemon::websocket::WsClient;
-use crate::daemon::{COMMANDS_INSTEAD, Daemon, Features, Step as StartStep};
+use crate::daemon::{Daemon, Features, Step as StartStep};
 use crate::pausepoints;
 use crate::repositories::checkout_coordinator::LeaseKind;
 use crate::repositories::launch_worktree::{
@@ -591,9 +591,7 @@ impl Daemon {
                 self.require_catalog_agent(ctx, host, agent, req.kind, explicit, req.starts_new)
                     .await
             }
-            StepRun::Notebook => {
-                Err(format!("a Notebook on an outpost is not converted: {COMMANDS_INSTEAD}").into())
-            }
+            StepRun::Notebook => Ok(self.notebook_ready(req.host(), &req.profile.id).await?),
             StepRun::Repository => {
                 self.find_launch_repository(ctx, req, index).await?;
                 let read = WorktreeStep::ReadRepository;

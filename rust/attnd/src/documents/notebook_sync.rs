@@ -1,0 +1,709 @@
+//! Keeps the Notebook folders of the home and its outposts the same. The engine that does the copying is a program of its
+//! own, in `sync_engine`; what is copied, with whom, and what the user hears of it is decided here.
+
+mod conflicts;
+mod copies;
+mod folder_list;
+mod progress;
+mod state;
+mod streams;
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::os::fd::AsFd;
+use std::sync::{Arc, Weak};
+use std::time::{Duration, SystemTime};
+
+use attn_foundation::{config, setting};
+use attn_network::enrollment::Status;
+use attn_protocol::OutpostNotebook;
+use attn_rt::CancelCtx;
+use attn_rt::clock::FuncTimer;
+use attn_rt::golang::{self, filepath};
+use parking_lot::Mutex;
+use tokio::sync::{Notify, oneshot, watch};
+
+pub use progress::Shown;
+pub use state::NotebookState;
+
+use super::notebook_folders::NotebookFolder;
+use super::sync_engine::{EngineConfig, FolderSpec, Shared, SyncEngine};
+use crate::daemon::facts::{OUTPOST_CHANGED, SETTING_CHANGED};
+use crate::daemon::{Daemon, Features, Step};
+use crate::machines::bridge_session::BridgeSession;
+use attn_rt::bus::Event;
+use state::{FolderState, Report};
+
+const TRASH_DAYS: u32 = 30;
+const REPORT_EVERY: Duration = Duration::from_millis(500);
+const RESTART_TIMER: &str = "notebook-sync-restart";
+const FIRST_RESTART: Duration = Duration::from_secs(2);
+const LONGEST_RESTART: Duration = Duration::from_secs(5 * 60);
+
+type Folders = BTreeMap<String, String>;
+
+struct Stream {
+    id: u64,
+    error: String,
+}
+
+/// The engine as it runs now, and what it and the outposts said.
+struct Run {
+    engine: Arc<SyncEngine>,
+    refresh: Arc<Notify>,
+    home: String,
+    is_home: bool,
+    peers: Vec<String>,
+    /// The folders that sync, by id, and where they are.
+    folders: Folders,
+    /// The folders that cannot sync, and why.
+    failed: Folders,
+    streams: HashMap<String, Stream>,
+    opened: u64,
+    reports: HashMap<String, Report>,
+    conflicts: BTreeMap<String, BTreeSet<String>>,
+}
+
+#[derive(Default)]
+struct Known {
+    state: Option<NotebookState>,
+    /// The folders of the home, once they are listed.
+    folders: Option<Vec<NotebookFolder>>,
+    run: Option<Run>,
+    error: String,
+    /// The outposts that refused the list of folders, and why.
+    rejections: HashMap<String, String>,
+    reporting: Weak<BridgeSession>,
+    home_verdict: OutpostNotebook,
+    shown: (String, String),
+    restart: Option<FuncTimer>,
+    restart_after: Option<Duration>,
+}
+
+impl Known {
+    fn state_of(&self, home: &str) -> Option<&NotebookState> {
+        self.state.as_ref().filter(|state| state.home == home)
+    }
+
+    fn folder(&self, id: &str) -> Option<&FolderState> {
+        self.state.as_ref()?.folder(id)
+    }
+
+    fn run_of(&mut self, engine: &Arc<SyncEngine>) -> Option<&mut Run> {
+        self.run
+            .as_mut()
+            .filter(|run| Arc::ptr_eq(&run.engine, engine))
+    }
+}
+
+pub struct NotebookSync {
+    /// One change of what the engine syncs at a time.
+    configuring: tokio::sync::Mutex<()>,
+    /// Held from the read of the state to the end of its write, so that no two changes start from the same one.
+    saving: Arc<tokio::sync::Mutex<()>>,
+    known: Mutex<Known>,
+    changed: watch::Sender<()>,
+    folders_changed: watch::Sender<()>,
+}
+
+impl Default for NotebookSync {
+    fn default() -> NotebookSync {
+        NotebookSync {
+            configuring: Default::default(),
+            saving: Default::default(),
+            known: Default::default(),
+            changed: watch::Sender::new(()),
+            folders_changed: watch::Sender::new(()),
+        }
+    }
+}
+
+impl NotebookSync {
+    pub fn tell_changed(&self) {
+        self.changed.send_replace(());
+    }
+
+    fn engine(&self) -> Option<Arc<SyncEngine>> {
+        self.known.lock().run.as_ref().map(|run| run.engine.clone())
+    }
+}
+
+/// What this machine should sync now.
+struct Wanted {
+    home: String,
+    is_home: bool,
+    peers: Vec<String>,
+    listed: Vec<NotebookFolder>,
+}
+
+#[derive(Default)]
+struct FolderStates {
+    prepared: Folders,
+    unprepared: BTreeMap<String, FolderState>,
+    leaving: Folders,
+}
+
+pub fn register(f: &mut Features) {
+    f.step(Step::ConfigureNotebookSync, |d, _| async move {
+        d.configure_notebook_sync().await;
+        Ok(())
+    });
+    folder_list::register(f);
+    streams::register(f);
+}
+
+/// A duration that a test sets, or the usual one.
+fn harness_duration(name: &str, usual: Duration) -> Duration {
+    if config::env("ATTN_HARNESS_DATA_DIR").is_empty() {
+        return usual;
+    }
+    let asked = golang::parse_duration(&config::env(name));
+    asked.filter(|asked| !asked.is_zero()).unwrap_or(usual)
+}
+
+fn watch_delay_seconds() -> f64 {
+    const SHORTEST: Duration = Duration::from_millis(10);
+    let asked = harness_duration("ATTN_HARNESS_NOTEBOOK_WATCH_DELAY", Duration::ZERO);
+    match asked.is_zero() {
+        true => 0.0,
+        false => asked.max(SHORTEST).as_secs_f64(),
+    }
+}
+
+fn shared(peers: &[String], folders: &Folders, paused: &Folders) -> Shared {
+    let spec = |paused| {
+        move |(id, root): (&String, &String)| FolderSpec {
+            id: id.clone(),
+            root: root.clone(),
+            paused,
+        }
+    };
+    Shared {
+        peers: peers.to_vec(),
+        folders: (folders.iter().map(spec(false)))
+            .chain(paused.iter().map(spec(true)))
+            .collect(),
+    }
+}
+
+/// Takes the folders of the home into the state. One that no profile uses any more leaves the sync.
+fn list_home_folders(state: &mut NotebookState, listed: &[NotebookFolder], epoch: &str) {
+    let folders = state.folders_mut();
+    for entry in folders.values_mut() {
+        entry.profiles.clear();
+    }
+    for folder in listed {
+        let entry = folders
+            .entry(folder.id.clone())
+            .or_insert_with(|| FolderState {
+                root: folder.home_path.clone(),
+                epoch: epoch.into(),
+                ..FolderState::default()
+            });
+        entry.profiles = folder.profiles.clone();
+    }
+}
+
+fn unix_nanos(at: SystemTime) -> u128 {
+    at.duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos()
+}
+
+impl Daemon {
+    fn notebook_home(&self, status: &Status) -> String {
+        match status.is_home() {
+            true => status.home_id.clone(),
+            false => status.copied_from().into(),
+        }
+    }
+
+    async fn notebook_home_device(&self, status: &Status) -> String {
+        if status.awaits_home_id() {
+            return status.home_daemon_id.clone();
+        }
+        if let Some(conn) = self.home_bridge() {
+            return conn.peer().daemon_id.clone();
+        }
+        let kept = self.kept_notebook_state().await.ok().flatten();
+        kept.map(|kept| kept.home_device).unwrap_or_default()
+    }
+
+    /// None when there is no machine to sync with.
+    async fn wanted_notebook_sync(&self) -> Result<Option<Wanted>, String> {
+        let status = self.enrollment_status();
+        let (home, is_home) = (self.notebook_home(&status), status.is_home());
+        let (mut peers, mut listed) = (Vec::new(), Vec::new());
+        if is_home {
+            if !self.role.active() {
+                return Ok(None);
+            }
+            let rows = self
+                .store
+                .list_outposts()
+                .await
+                .map_err(|err| err.to_string())?;
+            peers.extend(
+                rows.into_iter()
+                    .map(|row| row.daemon_id)
+                    .filter(|id| !id.is_empty()),
+            );
+            peers.sort();
+            listed = self.notebook_folders().await?;
+        } else {
+            let device = self.notebook_home_device(&status).await;
+            if !home.is_empty() && !device.is_empty() {
+                peers.push(device);
+            }
+        }
+        Ok((!peers.is_empty()).then_some(Wanted {
+            home,
+            is_home,
+            peers,
+            listed,
+        }))
+    }
+
+    /// Syncs the Notebook with the machines that this one is paired with now.
+    pub async fn configure_notebook_sync(self: &Arc<Self>) {
+        let (d, (tell, done)) = (self.clone(), oneshot::channel());
+        let started = self.life.go("configureNotebookSync", async move {
+            d.configure_notebook_sync_now().await;
+            let _ = tell.send(());
+        });
+        if started {
+            let _ = done.await;
+        }
+    }
+
+    async fn configure_notebook_sync_now(self: &Arc<Self>) {
+        let sync = self.notebook_sync();
+        let _configuring = sync.configuring.lock().await;
+        let waiting = sync.known.lock().restart.take();
+        drop(waiting);
+        let applied = self.apply_notebook_sync().await;
+        {
+            let mut known = sync.known.lock();
+            match &applied {
+                Err(err) => known.error = err.clone(),
+                Ok(None) => known.error.clear(),
+                Ok(Some(engine)) => {
+                    if let Some(run) = known.run_of(engine) {
+                        run.refresh.notify_one();
+                        known.error.clear();
+                    }
+                }
+            }
+        }
+        sync.tell_changed();
+        if let Err(err) = applied {
+            self.logf(&format!("Notebook sync: {err}"));
+            self.restart_notebook_sync_later();
+        }
+        self.refresh_notebook_rows().await;
+        self.publish_notebook_sync_settings().await;
+    }
+
+    async fn apply_notebook_sync(self: &Arc<Self>) -> Result<Option<Arc<SyncEngine>>, String> {
+        let sync = self.notebook_sync();
+        let wanted = self.wanted_notebook_sync().await;
+        let running = {
+            let known = sync.known.lock();
+            known
+                .run
+                .as_ref()
+                .map(|run| (run.engine.clone(), run.home.clone()))
+        };
+        let mut engine = None;
+        if let Some((running, home)) = running {
+            let fits = |wanted: &Wanted| wanted.home == home && running.ctx().err().is_none();
+            if matches!(&wanted, Ok(Some(wanted)) if fits(wanted)) {
+                engine = Some(running);
+            } else {
+                self.stop_notebook_engine(&running).await;
+            }
+        }
+        let Some(wanted) = wanted?.filter(|_| !self.life.ended()) else {
+            return Ok(None);
+        };
+        self.load_notebook_state(&wanted.home).await?;
+        self.take_in_notebook_folders(&wanted).await?;
+        let states = self.notebook_folder_states();
+        let peers = &wanted.peers;
+        let engine = match engine {
+            None => match self.start_notebook_sync(&wanted, &states).await? {
+                Some(engine) => engine,
+                None => return Ok(None),
+            },
+            Some(engine) => engine,
+        };
+        if !states.unprepared.is_empty() || !states.leaving.is_empty() {
+            self.sync_these_folders(&engine, peers, &states.prepared)
+                .await?;
+        }
+        let (ready, failed) = self.prepare_notebook_folders(&states).await;
+        let changed = {
+            let mut known = sync.known.lock();
+            known
+                .run_of(&engine)
+                .is_some_and(|run| run.peers != *peers || run.folders != ready)
+        };
+        if changed {
+            self.sync_these_folders(&engine, peers, &ready).await?;
+        }
+        if let Some(run) = sync.known.lock().run_of(&engine) {
+            run.conflicts.retain(|id, _| ready.contains_key(id));
+            run.failed = failed;
+        }
+        let leaving = states.leaving;
+        if !leaving.is_empty() {
+            let leave = move |_: &Known, state: &mut NotebookState| {
+                let folders = state.folders_mut();
+                folders.retain(|id, entry| !leaving.contains_key(id) || !entry.profiles.is_empty());
+                Ok(())
+            };
+            self.change_notebook_state(leave).await?;
+        }
+        for root in ready.values() {
+            self.ensure_notebook_watcher(root).await;
+        }
+        Ok(Some(engine))
+    }
+
+    async fn sync_these_folders(
+        &self,
+        engine: &Arc<SyncEngine>,
+        peers: &[String],
+        folders: &Folders,
+    ) -> Result<(), String> {
+        engine
+            .set_folders(shared(peers, folders, &Folders::new()))
+            .await?;
+        if let Some(run) = self.notebook_sync().known.lock().run_of(engine) {
+            (run.peers, run.folders) = (peers.to_vec(), folders.clone());
+        }
+        Ok(())
+    }
+
+    /// Keeps which folders the home has, or at an outpost which daemon its home is.
+    async fn take_in_notebook_folders(&self, wanted: &Wanted) -> Result<(), String> {
+        if !wanted.is_home {
+            let device = wanted.peers[0].clone();
+            let change = move |_: &Known, state: &mut NotebookState| {
+                state.home_device = device;
+                Ok(())
+            };
+            return self.change_notebook_state(change).await;
+        }
+        let (epoch, listed) = (
+            unix_nanos(self.clock.wall()).to_string(),
+            wanted.listed.clone(),
+        );
+        let change = move |_: &Known, state: &mut NotebookState| {
+            list_home_folders(state, &listed, &epoch);
+            Ok(())
+        };
+        self.change_notebook_state(change).await?;
+        self.set_home_notebook_folders(&wanted.listed);
+        Ok(())
+    }
+
+    fn notebook_folder_states(&self) -> FolderStates {
+        let known = self.notebook_sync().known.lock();
+        let mut states = FolderStates::default();
+        for (id, entry) in known.state.iter().flat_map(NotebookState::folders) {
+            let (id, root) = (id.clone(), entry.root.clone());
+            if entry.profiles.is_empty() {
+                states.leaving.insert(id, root);
+            } else if entry.initialized {
+                states.prepared.insert(id, root);
+            } else {
+                states.unprepared.insert(id, entry.clone());
+            }
+        }
+        states
+    }
+
+    /// The folders that can sync, and why the others cannot.
+    async fn prepare_notebook_folders(&self, states: &FolderStates) -> (Folders, Folders) {
+        let (mut ready, mut failed) = (states.prepared.clone(), Folders::new());
+        for (id, entry) in &states.unprepared {
+            match self.prepare_notebook_folder(id, entry).await {
+                Ok(()) => {
+                    ready.insert(id.clone(), entry.root.clone());
+                }
+                Err(err) => {
+                    self.logf(&format!("Notebook sync: prepare {}: {err}", entry.root));
+                    failed.insert(id.clone(), err);
+                }
+            }
+        }
+        (ready, failed)
+    }
+
+    async fn start_notebook_sync(
+        self: &Arc<Self>,
+        wanted: &Wanted,
+        states: &FolderStates,
+    ) -> Result<Option<Arc<SyncEngine>>, String> {
+        let parent = match wanted.is_home {
+            true => self.role.context(),
+            false => Some(self.life.ctx().clone()),
+        };
+        let Some(parent) = parent else {
+            return Ok(None);
+        };
+        let mut unindexed = states.leaving.clone();
+        let unprepared = states.unprepared.iter();
+        unindexed.extend(unprepared.map(|(id, entry)| (id.clone(), entry.root.clone())));
+        let root = self.data_root.to_string_lossy().into_owned();
+        let every = harness_duration("ATTN_HARNESS_NOTEBOOK_PROGRESS_INTERVAL", REPORT_EVERY);
+        let config = EngineConfig {
+            index: filepath::join(&[&self.notebook_sync_dir(), "index"]),
+            device: self.daemon_instance_id.clone(),
+            trash: filepath::join(&[&root, "notebook-trash"]),
+            trash_days: TRASH_DAYS,
+            report_every_ms: every.as_millis().try_into().unwrap_or(u64::MAX),
+            watch_delay_s: watch_delay_seconds(),
+            shared: shared(&wanted.peers, &states.prepared, &unindexed),
+        };
+        let d = Arc::downgrade(self);
+        let logf = move |line: &str| {
+            if let Some(d) = d.upgrade() {
+                d.logf(line);
+            }
+        };
+        let opening = SyncEngine::open(&self.life, logf, &root, self.pid_file.as_fd(), &config);
+        let engine = parent
+            .wait(opening)
+            .await
+            .map_err(|err| err.to_string())??;
+        let refresh = Arc::new(Notify::new());
+        self.notebook_sync().known.lock().run = Some(Run {
+            engine: engine.clone(),
+            refresh: refresh.clone(),
+            home: wanted.home.clone(),
+            is_home: wanted.is_home,
+            peers: wanted.peers.clone(),
+            folders: states.prepared.clone(),
+            failed: Folders::new(),
+            streams: HashMap::new(),
+            opened: 0,
+            reports: HashMap::new(),
+            conflicts: BTreeMap::new(),
+        });
+        let (d, followed) = (self.clone(), engine.clone());
+        let follows = self.life.go("notebookSync", async move {
+            d.follow_notebook_engine(&parent, &followed, &refresh).await;
+        });
+        if !follows {
+            self.stop_notebook_engine(&engine).await;
+            return Err(crate::daemon::STOPPING.into());
+        }
+        Ok(Some(engine))
+    }
+
+    /// Lets the engine end, and returns once its program is gone.
+    async fn stop_notebook_engine(&self, engine: &Arc<SyncEngine>) {
+        engine.stop().await;
+        self.forget_notebook_engine(engine);
+    }
+
+    fn forget_notebook_engine(&self, engine: &Arc<SyncEngine>) {
+        let sync = self.notebook_sync();
+        let mut known = sync.known.lock();
+        if known.run_of(engine).is_some() {
+            known.run = None;
+            sync.tell_changed();
+        }
+    }
+
+    /// Takes in what the engine says until it ends or `parent` does. An engine that ends by itself starts again.
+    async fn follow_notebook_engine(
+        self: &Arc<Self>,
+        parent: &CancelCtx,
+        engine: &Arc<SyncEngine>,
+        refresh: &Notify,
+    ) {
+        self.refresh_notebook_conflicts(engine).await;
+        loop {
+            tokio::select! {
+                _ = parent.done() => break engine.stop().await,
+                () = refresh.notified() => self.refresh_notebook_conflicts(engine).await,
+                news = engine.news() => {
+                    let Some(news) = news else {
+                        break engine.gone().await;
+                    };
+                    if news.missed {
+                        self.logf("Notebook sync event overflow; refreshing conflicts and health");
+                        self.refresh_notebook_conflicts(engine).await;
+                    } else {
+                        for (folder, paths) in &news.conflicts {
+                            self.update_notebook_conflicts(engine, folder, paths).await;
+                        }
+                    }
+                    if news.status {
+                        self.notebook_status_changed(engine);
+                    }
+                }
+            }
+            self.refresh_notebook_rows().await;
+            self.publish_notebook_sync_settings().await;
+        }
+        let failure = engine.failure();
+        if let Some(failure) = &failure {
+            let mut known = self.notebook_sync().known.lock();
+            if known.run_of(engine).is_some() {
+                known.error = format!("sync engine stopped: {failure}");
+            }
+        }
+        self.forget_notebook_engine(engine);
+        if let Some(failure) = failure {
+            self.logf(&format!("Notebook sync: {failure}"));
+            self.restart_notebook_sync_later();
+        }
+        self.refresh_notebook_rows().await;
+        self.publish_notebook_sync_settings().await;
+    }
+
+    fn notebook_status_changed(&self, engine: &Arc<SyncEngine>) {
+        let sync = self.notebook_sync();
+        let mut known = sync.known.lock();
+        let Some(run) = known.run_of(engine) else {
+            return;
+        };
+        let scanned = |id: &String| {
+            let mut peers = run.peers.iter();
+            peers.any(|peer| engine.status(id, peer).scan_complete)
+        };
+        if run.folders.keys().any(scanned) {
+            known.restart_after = None;
+        }
+        sync.tell_changed();
+    }
+
+    /// Tries again after a pause, which doubles until a folder has been scanned.
+    fn restart_notebook_sync_later(self: &Arc<Self>) {
+        let mut known = self.notebook_sync().known.lock();
+        if known.restart.is_some() {
+            return;
+        }
+        let after = known.restart_after.unwrap_or(FIRST_RESTART);
+        known.restart_after = Some((after * 2).min(LONGEST_RESTART));
+        let d = self.clone();
+        let restart = move || -> attn_rt::BoxFuture<()> {
+            Box::pin(async move { d.configure_notebook_sync().await })
+        };
+        known.restart = Some(
+            self.life
+                .after_func(&self.clock, RESTART_TIMER, after, restart),
+        );
+    }
+
+    pub(super) async fn publish_notebook_sync_settings(&self) {
+        let shown = self.notebook_sync_settings();
+        let before = std::mem::replace(&mut self.notebook_sync().known.lock().shown, shown.clone());
+        let mut facts = Vec::new();
+        if before.0 != shown.0 {
+            facts.push(Event::new(
+                SETTING_CHANGED,
+                &setting::NOTEBOOK_SYNC_STATE.key,
+            ));
+        }
+        if before.1 != shown.1 {
+            facts.push(Event::new(
+                SETTING_CHANGED,
+                &setting::NOTEBOOK_SYNC_LAST_ERROR.key,
+            ));
+        }
+        if !facts.is_empty() {
+            self.publish_facts(facts).await;
+        }
+    }
+
+    /// Keys what is kept for a home on the id that it has now.
+    pub async fn adopt_notebook_sync_home(&self, from: &str, to: &str) -> Result<bool, String> {
+        let sync = self.notebook_sync();
+        let _configuring = sync.configuring.lock().await;
+        let kept = self.kept_notebook_state().await?;
+        if kept.is_none_or(|kept| kept.home != from) {
+            return Ok(false);
+        }
+        self.load_notebook_state(from).await?;
+        if let Some(run) = &mut sync.known.lock().run
+            && run.home == from
+        {
+            run.home = to.into();
+        }
+        let is_other = from != self.daemon_instance_id;
+        let (from, to) = (from.to_owned(), to.to_owned());
+        let adopt = move |_: &Known, state: &mut NotebookState| {
+            state.home = to;
+            if is_other && state.home_device.is_empty() {
+                state.home_device = from;
+            }
+            Ok(())
+        };
+        self.change_notebook_state(adopt).await?;
+        Ok(true)
+    }
+
+    /// Stops the sync with another home, and forgets what was kept for it.
+    pub async fn drop_notebook_sync_from_other_home(&self) -> Result<(), String> {
+        let sync = self.notebook_sync();
+        let home = self.notebook_home(&self.enrollment_status());
+        let _configuring = sync.configuring.lock().await;
+        let other = {
+            let known = sync.known.lock();
+            let run = known.run.as_ref().filter(|run| run.home != home);
+            run.map(|run| run.engine.clone())
+        };
+        if let Some(engine) = other {
+            self.stop_notebook_engine(&engine).await;
+        }
+        self.load_notebook_state(&home).await
+    }
+
+    pub async fn forget_notebook_sync_peer(&self, peer: &str) {
+        let sync = self.notebook_sync();
+        let _configuring = sync.configuring.lock().await;
+        let runs = {
+            let mut known = sync.known.lock();
+            known.rejections.remove(peer);
+            if let Some(run) = &mut known.run {
+                run.reports.remove(peer);
+                run.streams.remove(peer);
+            }
+            known.run.is_some()
+        };
+        if runs {
+            let peer = peer.to_owned();
+            let forget = move |_: &Known, state: &mut NotebookState| {
+                for entry in state.folders_mut().values_mut() {
+                    entry.completed.remove(&peer);
+                    entry.copies.remove(&peer);
+                }
+                Ok(())
+            };
+            if let Err(err) = self.change_notebook_state(forget).await {
+                self.logf(&format!("forget Notebook peer: {err}"));
+            }
+            return;
+        }
+        if self
+            .store
+            .list_outposts()
+            .await
+            .is_ok_and(|rows| rows.is_empty())
+            && let Err(err) = self.remove_notebook_state().await
+        {
+            self.logf(&format!("remove Notebook sync index: {err}"));
+        }
+    }
+
+    pub(super) async fn tell_of_outposts(&self, changed: Vec<String>) {
+        if !changed.is_empty() {
+            let facts = changed.iter().map(|id| Event::new(OUTPOST_CHANGED, id));
+            self.publish_facts(facts.collect()).await;
+        }
+    }
+}

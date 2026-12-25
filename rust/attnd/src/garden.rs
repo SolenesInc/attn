@@ -13,7 +13,7 @@ mod edit_commands;
 mod error;
 mod evidence;
 mod executions;
-mod file_transfers;
+pub mod file_transfers;
 mod harvest_when;
 mod links;
 mod listing;

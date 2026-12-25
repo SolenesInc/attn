@@ -94,7 +94,8 @@ load_recipe() {
       roots=(rust/Cargo.toml rust/Cargo.lock rust/clippy.toml cli/Cargo.toml cli/attn cli/protocol internal/store internal/colors/schemes
         internal/attnskill/retired_attn_skill_blobs.txt internal/chatlog/migrations internal/prompts docs/guide internal/catalog/content
         internal/modules/{attn.d.luau,builtin,guide.md,luau.md,programs.md,surface.md} internal/surface/{guide.md,reference.md}
-        internal/daemon/agent_tools_generated.json internal/daemon/artifact_page internal/claudemod/mod internal/harness/internal/acp/pi internal/harness/internal/marks internal/harness/internal/opencode/observer internal/script/prelude.js)
+        internal/daemon/agent_tools_generated.json internal/daemon/artifact_page internal/claudemod/mod internal/harness/internal/acp/pi internal/harness/internal/marks internal/harness/internal/opencode/observer internal/script/prelude.js
+        cmd/attn-notebook-sync go.mod go.sum scripts/build-notebook-sync.sh)
       while IFS= read -r crate; do roots+=("$crate"); done < <(cd "$repo" && compgen -G 'rust/attn*')
       declared=("ATTN_PTY_HOST_SNAPSHOT_FORMAT=$(bash "$repo/scripts/snapshot-format.sh")")
       ;;
@@ -153,6 +154,12 @@ set_link_vars() {
     "AR_$triple_env=$repo/scripts/rust-zig-ar.sh"
     "CARGO_TARGET_${upper}_LINKER=$repo/scripts/rust-zig-linker.sh"
   )
+}
+
+build_notebook_sync() {
+  local program="$target_dir/notebook-sync/$triple/attn-notebook-sync"
+  bash "$repo/scripts/build-notebook-sync.sh" "$program" ${link_target:+--target "$triple"} >&2
+  link_vars+=("ATTN_NOTEBOOK_SYNC_PROGRAM=$program")
 }
 
 cargo_build() {
@@ -321,6 +328,7 @@ provide() {
     return
   fi
   set_link_vars
+  [[ "$recipe" != rust-attnd ]] || build_notebook_sync
   mkdir -p "$store"
   messages="$(mktemp "$store/.cargo-messages.XXXXXX")"
   trap 'rm -f "$messages"' EXIT
