@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A restarting outpost skips recovery of live copied sessions",
+  "at": "2026-12-25T09:35:37.598Z",
+  "detail": "- **Trigger:** An outpost daemon restarts while a copied session's terminal continues running in the shared PTY host.\n   - **Why it matters:** `previous_run()` (`recovery.rs:189-196`) excludes copied sessions, and `recover_live_terminal` (`recovery.rs:436-441`) returns early when `!previous.sessions.contains(session)` before calling `recover_live_session` -> `resume_monitor` (`rust/attnd/src/sessions/recovered_evidence.rs:90-129`). Unlike Go's `recoverMachine` (`internal/daemon/daemon.go:1237-1259`), which runs `resumeMonitor` for every live terminal with a store row and restricts `previousRunSessions` to `recoverMissingSession`, live copied sessions on a restarting outpost skip state reconciliation from `SessionInfo`, `seed_recovered_evidence`, folder-trust prompt resume, and `report_terminal_title`. (`Step::StartSessionMonitors` already bound a monitor without `SessionInfo` before PTY recovery, so `resume_copied_terminal` at `monitor/conversation.rs:229` also returns early.)\n   - **What a fix needs:** Remove the `!previous.sessions.contains(session)` early return from `recover_live_terminal` (or check only `store.session(id).is_some()` and not closing/launching, as `recover_live_session` already does), keeping `previous.sessions` scoped to `recover_missing_session`.\n"
+}
