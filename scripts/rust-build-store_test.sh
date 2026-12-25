@@ -150,4 +150,24 @@ if grep -q 'Compiling attn-low' "$work/attnd.log"; then
   exit 1
 fi
 [[ ! -e "$work/repo/rust/target" && ! -e "$work/third/rust/target" ]] || { echo "a release build of attnd left a build folder in its worktree" >&2; exit 1; }
+
+printf 'pub fn greeting() -> &'"'"'static str { "%s" }\n' first > "$work/second/cli/attn/src/lib.rs"
+git -C "$work/repo" config attn.rustStore "$store"
+runs_before="$(cargo_runs)"
+copied="$(XDG_CACHE_HOME="$work/other-machine" bash "$work/second/scripts/lib/rust-build-store.sh" provide attn)"
+[[ "$("$copied")" == first ]]
+[[ "$(cargo_runs)" == "$runs_before" ]] || { echo 'cargo ran for a build that attn.rustStore already held' >&2; exit 1; }
+printf 'pub fn greeting() -> &'"'"'static str { "%s" }\n' fourth > "$work/second/cli/attn/src/lib.rs"
+built="$(XDG_CACHE_HOME="$work/other-machine" bash "$work/second/scripts/lib/rust-build-store.sh" provide attn 2>"$work/not-shared.log")"
+[[ "$("$built")" == fourth ]] || { cat "$work/not-shared.log"; exit 1; }
+[[ "$(cargo_runs)" == "$((runs_before + 1))" ]]
+
+mkdir "$work/checkout"
+git -C "$root" archive HEAD rust cli cmd internal docs scripts go.mod go.sum rust-toolchain.toml .tool-versions ghostty-vt-native.lock ghostty-vt-wasm.lock | tar -x -C "$work/checkout"
+cp "$root/scripts/lib/rust-build-store.sh" "$work/checkout/scripts/lib/"
+daemon_key() { bash "$work/checkout/scripts/lib/rust-build-store.sh" key rust-attnd; }
+key_before="$(daemon_key)"
+mkdir -p "$work/checkout/rust/attnd-linked/target"
+printf 'built\n' > "$work/checkout/rust/attnd-linked/target/output"
+[[ "$(daemon_key)" == "$key_before" ]] || { echo "a checkout that built attnd-linked fingerprints the daemon differently from one that did not" >&2; exit 1; }
 echo 'rust build store: OK'

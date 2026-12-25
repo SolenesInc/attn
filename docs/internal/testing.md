@@ -117,3 +117,12 @@ gh workflow run rust.yml --ref rust-probe/<seed> -f os=macos-15
 gh run watch "$(gh run list --workflow rust.yml --branch rust-probe/<seed> --limit 1 --json databaseId --jq '.[0].databaseId')"
 git push origin --delete rust-probe/<seed>
 ```
+
+Until the switch to the Rust daemon, `scripts/rust-train.mjs` does this work on
+another machine, so that nobody compiles on a shared one: run it without
+arguments for its commands. Its `judge` checks each new tip of
+`rust-daemon-train` there with `make check-rust`, the comparer on made-up data
+and the whole list, and tells a red commit's author.
+`git config attn.rustStore <ssh target>:rust-train-judge/cache/attn/rust-builds`
+names the machine, and the build store then copies a build of the same source
+from it before it compiles one.
