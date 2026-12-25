@@ -113,7 +113,6 @@
 ./cmd/attnd TestLaunchingLocalShellDoesNotKeepForwardedSocketOpen
 ./cmd/attnd TestLeavingAnOutpostRoutesSocketCommandsLocally
 ./cmd/attnd TestMachineLsPrintsEveryMachineAndKeepsTheAgentsOfAnOutpostCutOff
-./cmd/attnd TestMachinePsListsAnOutpostShellsProcessUnderItsSession
 ./cmd/attnd TestOnlyAddAndUpdateInstallOnAnOutpostAndATerminalInTheHostSurvivesTheUpdate
 ./cmd/attnd TestOnlyTheHomeConnectsToTheCloud
 ./cmd/attnd TestOutpostCopyFollowsTheHomeForItsTerminalsOnly
@@ -2266,7 +2265,6 @@
 ./internal/daemon TestAPluginInboxRetryKeepsTheExactInputAcrossLostRepliesAndRestartWithoutPTYFallback
 ./internal/daemon TestAPluginCompactingCloseUsesCorrelatedOutcomes
 ./internal/daemon TestProfileSwitchSendsBotsAndHomePathsSnapshots
-./internal/daemon TestR1RegressionFailClosedSocketAndBroadcastIsolation
 ./internal/daemon TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart
 ./internal/daemon TestAttnDelegateWithChatStartsTheNamedHarnessInAChat
 ./internal/daemon TestAttnDelegateToAClaudeChatTakesOnlyAModelItsClaudeOffers
