@@ -114,21 +114,22 @@ func TestABotsAgentReadsAndReachesTheBotChatShowsItsRunsCarry(t *testing.T) {
 }
 
 func TestACodexBotWhoseSettingChangesWhileItsAgentOpensItsSessionRunsWithWhatAnAgentStartedWith(t *testing.T) {
-	b := newChangedBot(t, acpChatFake(fakeagent.Codex))
-	session := b.bot.SessionID
-	release := b.HoldACPSessionNew()
-	mark := sendToChat(t, b.app, string(session), "words-1", "hello")
-	b.AwaitACPRead("session/new")
-	setSetting(t, b.app, botChatShows, "last")
+	w := newWorld(t, fakeagent.Codex)
+	release := w.HoldACPSessionNew()
+	app, _, bot := idleBot(t, w, fakeagent.Codex)
+	session := bot.SessionID
+	mark := sendToChat(t, app, string(session), "words-1", "hello")
+	w.AwaitACPRead("session/new")
+	setSetting(t, app, botChatShows, "last")
 	release()
-	turnEnded(b.app, string(session), mark)
-	resumed := b.AwaitACPRead("session/resume")
+	turnEnded(app, string(session), mark)
+	resumed := w.AwaitACPRead("session/resume")
 	for _, server := range resumed.Servers {
 		if server.Name == "attn" && !strings.HasSuffix(server.URL, "shows=last") {
 			t.Errorf("the agent that ran the words reaches attn's tools at %s, want shows=last", server.URL)
 		}
 	}
-	requireEnded(t, b.world, session, "after the run", "last")
+	requireEnded(t, w, session, "after the run", "last")
 }
 
 func TestABotOnAnACPAgentThatCannotTakeItsSessionUpKeepsItsBotChatShowsUntilItNextStarts(t *testing.T) {
