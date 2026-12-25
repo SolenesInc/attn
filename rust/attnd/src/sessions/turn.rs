@@ -16,7 +16,6 @@ use attn_rt::receive::{
 };
 use serde_json::{Value, json};
 
-use crate::daemon::facts::SESSION_STATE_CHANGED;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
 
@@ -271,7 +270,7 @@ impl Daemon {
                 format!("cannot set priority for session {id}: no open session updated").into(),
             );
         }
-        self.publish_fact(SESSION_STATE_CHANGED, id).await;
+        self.broadcast_session_state_changed(id).await;
         Ok(())
     }
 

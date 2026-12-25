@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_harness::Error;
 use attn_protocol::{Command, WaitSessionMessage};
 use attn_rt::CancelCtx;
-use attn_rt::golang::{parse_rfc3339, quote, rfc3339_local};
+use attn_rt::golang::{parse_rfc3339, quote, rfc3339, rfc3339_local};
 use attn_rt::receive::{From, Recovery, Rules, Way, within_profile};
 use attn_session_monitor::{Delivery, Stage};
 use attn_transcript::prompts::render_text;
@@ -57,7 +57,7 @@ impl Daemon {
         let until = parse_rfc3339(&asked.until)
             .ok_or_else(|| format!("{} is no time to wait until", quote(&asked.until)))?;
         if until <= self.clock.wall() {
-            let asked = &asked.until;
+            let asked = rfc3339(until);
             return Err(format!(
                 "session {id}: a wait until {asked} is in the past; choose a future time"
             )

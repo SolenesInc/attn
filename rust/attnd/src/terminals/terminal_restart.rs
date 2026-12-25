@@ -34,6 +34,13 @@ impl Drop for Replacing {
     }
 }
 
+/// A program that did not take the place of the one before.
+struct Failed {
+    ended: ExitInfo,
+    /// Whether it ran before it failed.
+    spawned: bool,
+}
+
 impl Daemon {
     async fn replace_runtime(self: &Arc<Self>, session: &str, terminal: &str) -> Replacing {
         let ends = self.lock_terminal_ends(session).await;
@@ -76,37 +83,45 @@ impl Daemon {
                     true,
                 )
                 .await?;
-                Box::pin(self.restart_prepared_terminal(&ctx, &m, options)).await
+                Box::pin(self.restart_prepared_terminal(&ctx, &m, options, None)).await
             };
             checkout::with_ready(&cwd, ready).await
         }
         .await;
-        if !started {
-            self.abort_launch(&m.session_id).await;
+        match restarted {
+            Err(unready) if !started => {
+                self.restart_prepared_terminal(&ctx, &m, options, Some(unready))
+                    .await?
+            }
+            restarted => restarted?,
         }
-        restarted.map(|()| Nothing {})
+        Ok(Nothing {})
     }
 
+    /// `unready` is why the folder cannot take the program. The one before ends then, and none takes its place.
     async fn restart_prepared_terminal(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         m: &TerminalRestartMessage,
         options: SpawnOptions,
+        unready: Option<Error>,
     ) -> Result<(), Error> {
         let mut activated = false;
-        let mut ended = None;
+        let mut failed = None;
         let restarted = self
-            .replace_program(ctx, m, options, &mut activated, &mut ended)
+            .replace_program(ctx, m, options, unready, &mut activated, &mut failed)
             .await;
         if !activated {
             self.abort_launch(&m.session_id).await;
         }
-        if let Some(ended) = ended {
-            self.end_run(&m.session_id, RunEndReason::ReloadFailed, None, "")
-                .await;
+        if let Some(failed) = failed {
+            if failed.spawned {
+                self.end_run(&m.session_id, RunEndReason::ReloadFailed, None, "")
+                    .await;
+            }
             let d = self.clone();
             self.life.go("handleFailedTerminalRestart", async move {
-                d.handle_pty_exit(ended).await;
+                d.handle_pty_exit(failed.ended).await;
             });
         }
         restarted
@@ -117,8 +132,9 @@ impl Daemon {
         ctx: &CancelCtx,
         m: &TerminalRestartMessage,
         mut options: SpawnOptions,
+        unready: Option<Error>,
         activated: &mut bool,
-        failed: &mut Option<ExitInfo>,
+        failed: &mut Option<Failed>,
     ) -> Result<(), Error> {
         let (terminal, id) = (&*m.terminal_id, &*m.session_id);
         options.login_shell_env = self.launch_env(ctx).await?;
@@ -156,13 +172,20 @@ impl Daemon {
             ..ExitInfo::default()
         };
         let in_loop = reviewer_in_loop(&options);
-        if let Err(err) = self.spawn_terminal(ctx, options).await {
+        let spawned = match unready {
+            Some(unready) => Err(unready),
+            None => self.spawn_terminal(ctx, options).await.map_err(Error::from),
+        };
+        if let Err(err) = spawned {
             drop(replacing);
             self.logf(&format!(
                 "reload: respawn failed for {id}: {err}; finalizing as exited"
             ));
             self.note_relaunch_failed(id, &err.to_string());
-            *failed = Some(ended);
+            *failed = Some(Failed {
+                ended,
+                spawned: false,
+            });
             return Err(format!("respawn failed for {id}: {err}").into());
         }
         let monitor = self.session_monitor(id);
@@ -178,7 +201,10 @@ impl Daemon {
                 _ = self.backend.kill(ctx, terminal, libc::SIGTERM).await;
                 _ = self.backend.remove(ctx, terminal).await;
                 drop(replacing);
-                *failed = Some(ended);
+                *failed = Some(Failed {
+                    ended,
+                    spawned: true,
+                });
                 return Err(format!("activate the reloaded run for {id}: {err}").into());
             }
         };
