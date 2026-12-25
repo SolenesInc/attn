@@ -102,10 +102,16 @@ func unitStarts(t *testing.T, s *testworld.Stack) <-chan string {
 	return starts
 }
 
+// homeUnits says whether attn runs a home under a systemd unit here, which it does only on Linux.
+const homeUnits = runtime.GOOS == "linux"
+
 // forgetEnabled has systemd on s forget that attn.service is enabled, as an install stopped between writing the unit
 // and enabling it leaves it.
 func forgetEnabled(t *testing.T, s *testworld.Stack) {
 	t.Helper()
+	if !homeUnits {
+		return
+	}
 	log, err := os.OpenFile(filepath.Join(s.Dir, "systemctl.log"), os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +125,7 @@ func forgetEnabled(t *testing.T, s *testworld.Stack) {
 // requireUnitEnabled fails unless the last systemctl call on s that enabled or disabled attn.service enabled it.
 func requireUnitEnabled(t *testing.T, s *testworld.Stack) {
 	t.Helper()
-	if last, calls := lastEnablement(s); last != "enable" {
+	if last, calls := lastEnablement(s); homeUnits && last != "enable" {
 		t.Fatalf("the new home's unit is not enabled; systemctl calls:\n%s", calls)
 	}
 }
@@ -317,7 +323,7 @@ func TestHomeMoveKeepsTerminalsAndClosedSessionsAndMovesBack(t *testing.T) {
 		t.Fatalf("rollback on the new home: exit %d\n%s%s", refused.Code, refused.Stdout, refused.Stderr)
 	}
 	unit := filepath.Join(outpost.Path("xdg-config"), "systemd", "user", "attn.service")
-	if _, err := os.Stat(unit); err != nil {
+	if _, err := os.Stat(unit); homeUnits && err != nil {
 		t.Fatalf("the new home's unit: %v", err)
 	}
 
@@ -373,7 +379,7 @@ func TestHomeMoveKeepsTerminalsAndClosedSessionsAndMovesBack(t *testing.T) {
 	if _, err := os.Stat(unit); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the unit that started the home is still installed once the home moved back: %v", err)
 	}
-	if last, calls := lastEnablement(outpost); last != "disable" {
+	if last, calls := lastEnablement(outpost); homeUnits && last != "disable" {
 		t.Fatalf("systemctl calls on the machine the home left:\n%s", calls)
 	}
 	m.Disconnect()
@@ -1268,7 +1274,7 @@ func requireRefusedBy(t *testing.T, move protocol.HomeMove, name, cause string) 
 
 func requireLingerCheck(t *testing.T) {
 	t.Helper()
-	if runtime.GOOS != "linux" {
+	if !homeUnits {
 		t.Skip("only a Linux target has the linger check")
 	}
 }
