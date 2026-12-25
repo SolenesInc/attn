@@ -68,6 +68,8 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         Some(_) => note_hints(launcher, t),
         None => hints(state, launcher, terminal, listed_ref, t),
     };
+    let only_unread = unread(launcher, listed_ref).is_some()
+        && listed_ref.is_some_and(|(rows, _)| rows.is_empty());
     let mut notices = Vec::new();
     if let Some(problem) = &launcher.problem {
         notices.push(Notice::error(format!("{w}.error"), problem.message.clone()).build(t));
@@ -114,7 +116,7 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
             (launcher.choosing.is_none() && super::tips_shown()).then(|| tips(state, launcher, t)),
         )
         .child(header(state, launcher, terminal, listed_ref, t))
-        .children(unread(launcher, listed_ref).is_none().then_some(body))
+        .children((!only_unread).then_some(body))
         .children((!notices.is_empty()).then(|| finder::notices(notices)))
         .child(footer)
 }
