@@ -852,13 +852,15 @@ pub enum Error {
     Refused(Refusal),
     /// The check was stopped, so nothing is known about the folder.
     Canceled,
+    /// A refusal, and what was being done when it came.
+    While(String, Refusal),
     Other(String),
 }
 
 impl Error {
     pub fn refusal(&self) -> Option<&Refusal> {
         match self {
-            Error::Refused(refusal) => Some(refusal),
+            Error::Refused(refusal) | Error::While(_, refusal) => Some(refusal),
             _ => None,
         }
     }
@@ -869,6 +871,7 @@ impl fmt::Display for Error {
         match self {
             Error::Refused(refusal) => to.write_str(&refusal.message),
             Error::Canceled => to.write_str("context canceled"),
+            Error::While(doing, refusal) => write!(to, "{doing}: {}", refusal.message),
             Error::Other(message) => to.write_str(message),
         }
     }

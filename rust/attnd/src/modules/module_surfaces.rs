@@ -13,22 +13,22 @@ use crate::daemon::Daemon;
 
 /// The kinds that this attn draws, none while surfaces are off, so the program falls back for each kind it lacks.
 #[derive(Serialize)]
-struct HelloReply {
-    hello: i64,
-    version: i64,
-    kinds: &'static [&'static str],
+pub(super) struct HelloReply {
+    pub hello: i64,
+    pub version: i64,
+    pub kinds: &'static [&'static str],
 }
 
 #[derive(Serialize)]
-struct Refused<'a> {
-    refused: SurfaceRefusal<'a>,
+pub(super) struct Refused<'a> {
+    pub refused: SurfaceRefusal<'a>,
 }
 
 #[derive(Serialize)]
-struct SurfaceRefusal<'a> {
-    surface: &'a str,
+pub(super) struct SurfaceRefusal<'a> {
+    pub surface: &'a str,
     #[serde(flatten)]
-    refusal: &'a Refusal,
+    pub refusal: &'a Refusal,
 }
 
 #[derive(Serialize)]

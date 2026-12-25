@@ -359,8 +359,6 @@ impl Daemon {
         if queued {
             sent.into_iter().for_each(|sent| sent());
         }
-        self.send_module_sources(client);
-        let selected = client.selected_profile();
         self.send_module_sources(client).await;
         self.send_harness_catalog(client);
     }

@@ -56,7 +56,7 @@ const STOP_GRACE: Duration = Duration::from_secs(3);
 // Go's own number and receipt: Glance's telegram program writes the longest lines, its first put of every chat it shows:
 // 4.3 KB on its fake's four chats, and 2.0 MB on ten chats of fifteen messages each at its own limits (300 four-byte
 // characters, five 2 KB links and six reactions a message).
-const LINE_MAX: usize = 16 << 20;
+pub(super) const LINE_MAX: usize = 16 << 20;
 
 const STOP_TIMER: &str = "module-program-stop";
 const EVERY_TIMER: &str = "module-program-every";
@@ -287,7 +287,7 @@ gojson::from_json! {
     struct ProgramLine {
         put: Option<Vec<String>> as "zeroed_list",
         remove: Option<Vec<String>> as "zeroed_list",
-        changes: Option<Vec<ProgramChange>> as "zeroed_list",
+        changes: Option<Vec<Raw>>,
         run: String,
         outcome: String,
         reason: String,
@@ -348,7 +348,8 @@ impl Daemon {
             true => Ok(named),
             false => look_path(fs, &named).ok_or_else(|| why_no_executable(fs, &named)),
         });
-        let mut command = process::command(found.await?);
+        let found = found.await?;
+        let mut command = process::command(&found);
         command.arg0(&name).args(program.run.iter().skip(1));
         command.current_dir(dir).env_clear().process_group(0);
         command.envs(env.iter().filter_map(|set| set.split_once('=')));
@@ -361,14 +362,21 @@ impl Daemon {
             .stdout(Stdio::piped())
             .stderr(errors);
         let started = process::spawn(START_DEADLINE, command).await;
-        let mut child = started.map_err(|err| start_error(&name, &err))?;
+        let mut child = started.map_err(|err| start_error(&found, &err))?;
         let pid = child.id().and_then(|pid| i32::try_from(pid).ok());
         let (Some(pid), Some(stdin), Some(out)) = (pid, child.stdin.take(), child.stdout.take())
         else {
             return Err(format!("{name} started without its pipes"));
         };
         let stdin = stdin.into_owned_fd().and_then(pipe::Sender::from_owned_fd);
-        let stdin = stdin.map_err(|err| os_error(&err))?;
+        let stdin = match stdin {
+            Ok(stdin) => stdin,
+            Err(err) => {
+                process::kill_group(&child);
+                let _ = process::reap_group(&mut child).await;
+                return Err(os_error(&err));
+            }
+        };
         let records = self.modules.store.process_records();
         let record = filepath::join(&[&records, &format!("{}-{pid}.json", key.child())]);
         let (at, id, args) = (record.clone(), key.child(), program.run.clone());
@@ -448,6 +456,7 @@ impl Daemon {
                 () = p.kill.notified() => process::kill_group(&child),
             }
         };
+        p.stdin.close();
         let exit = exit_of(&ended);
         p.read.cancelled().await;
         let record = p.record.clone();
@@ -460,7 +469,6 @@ impl Daemon {
         }
         let now = rfc3339_local(self.clock.now());
         p.write_log(format!("=== {now} ended: {exit} ===\n")).await;
-        p.stdin.close();
         {
             let mut state = self.modules.programs.state.lock();
             let current = state.processes.get(&p.key);
@@ -524,12 +532,10 @@ impl Daemon {
     }
 
     async fn program_said(self: &Arc<Self>, p: &Arc<ProgramProcess>, said: &str) {
-        let line: ProgramLine = match gojson::parse::<Option<ProgramLine>>(said.as_bytes()) {
-            Ok(line) => line.unwrap_or_default(),
-            Err(err) => {
-                let why = format!("a line that is not a JSON object: {err}");
-                return self.complain(p, &why).await;
-            }
+        let not_an_object = |err| format!("a line that is not a JSON object: {err}");
+        let line: ProgramLine = match gojson::parse_in_any_case(said.as_bytes()) {
+            Ok(line) => line,
+            Err(err) => return self.complain(p, &not_an_object(err)).await,
         };
         if !line.run.is_empty() {
             let answer = (line.outcome.as_str(), line.reason, line.result);
@@ -551,7 +557,12 @@ impl Daemon {
         }
         if let Some(entries) = line.changes {
             let mut changes = Vec::with_capacity(entries.len());
-            for (i, entry) in entries.into_iter().enumerate() {
+            for (i, entry) in entries.iter().enumerate() {
+                let entry: ProgramChange = match gojson::parse_in_any_case(entry.text().as_bytes())
+                {
+                    Ok(entry) => entry,
+                    Err(err) => return self.complain(p, &not_an_object(err)).await,
+                };
                 match change_of(entry.put, entry.remove, &entry.value) {
                     Ok(change) => changes.push(change),
                     Err(err) => {

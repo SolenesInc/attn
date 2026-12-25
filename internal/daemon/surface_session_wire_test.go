@@ -504,6 +504,9 @@ func TestOwnerlessSurfaceSubmitRefusesWhenNoStreamOrSessionListens(t *testing.T)
 	if err := json.Unmarshal([]byte(ackLine), &ack); err != nil || !ack.OK {
 		t.Fatalf("ack failed: %q (%v)", ackLine, err)
 	}
+	if desktop := jsonOf(t, currentDesktop(t, w)); !strings.Contains(desktop, ack.Surface) || strings.Contains(desktop, "tile_session_id") {
+		t.Fatalf("the desktop %s, want the surface's tile on it tied to no session", desktop)
+	}
 
 	mark := len(app.Log())
 	if _, err := io.WriteString(conn, "{\"nodes\":[{\"id\":\"f\",\"k\":\"form\",\"p\":{\"submit\":\"Send\"},\"c\":[{\"id\":\"t\",\"k\":\"field\",\"p\":{\"label\":\"Note\"}}]}]}\n"); err != nil {

@@ -46,6 +46,11 @@ impl Conn {
         }
     }
 
+    /// The two sides, for a command that reads and writes at the same time. It ends its writes at a stop itself.
+    pub fn into_halves(self) -> (BufReader<OwnedReadHalf>, OwnedWriteHalf) {
+        (self.reader, self.writer)
+    }
+
     /// Returns once the caller has closed its side, dropping whatever it still sends.
     pub async fn hung_up(&mut self) {
         let _ = tokio::io::copy(&mut self.reader, &mut tokio::io::sink()).await;

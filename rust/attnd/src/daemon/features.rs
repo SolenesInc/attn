@@ -706,8 +706,8 @@ pub fn all() -> Features {
     crate::garden::register(&mut f);
     crate::asks::register(&mut f);
     crate::documents::register(&mut f);
-    crate::desktops_files::register(&mut f);
     crate::modules::register(&mut f);
+    crate::desktops_files::register(&mut f);
     crate::crew::register(&mut f);
     crate::delegation::register(&mut f);
     crate::phones::register(&mut f);

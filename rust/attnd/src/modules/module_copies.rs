@@ -7,7 +7,7 @@ use attn_foundation::command::{Caller, HandlerError, Then, refuse};
 use attn_foundation::command::{ModuleOpenArgs, ModulePullArgs, ModulePushArgs};
 use attn_foundation::config;
 use attn_garden::layouttree::{self, Node, TILE_KIND_MODULE, TileLeaf};
-use attn_garden::profiles::{Code, resolve_desktop_ref};
+use attn_garden::profiles::Code;
 use attn_modules::modules::{
     self, Copy, Error, Pulled, Start, codes, part_of_module, read_copy, record_pull, write_copy,
 };
@@ -19,7 +19,7 @@ use attn_protocol::{
 use attn_rt::golang::{self, filepath};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, files, gojson};
-use attn_store::StoreError;
+use attn_store::{Kind, StoreError};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
@@ -90,8 +90,7 @@ fn module_copy(files: Vec<ModuleFile>) -> Result<Copy, Error> {
                 problems: Vec::new(),
             }));
         }
-        let content = BASE64.decode(content);
-        let content = content.map_err(|err| Error::Other(err.to_string()))?;
+        let content = golang::decode_base64(&content).map_err(Error::Other)?;
         if executable {
             copy.executables.insert(path.clone());
         }
@@ -209,7 +208,7 @@ impl Daemon {
         let started = self.started_programs(&key).await;
         let (of, by, now) = (key.clone(), maker_of(caller), self.clock.wall());
         let check = self.module_check().await;
-        let push = self.modules.on_disk(move |store, fs| {
+        let push = self.modules.checking(move |store, fs| {
             store.push(fs, &of.profile, &of.module, &copy, by, &*check, now)
         });
         let (pushed, result) = push.await;
@@ -394,13 +393,12 @@ impl Daemon {
         let profile = self.store.get_profile(&id).await?;
         let mut desktop = profile.current_desktop_id.clone();
         if !a.desktop.is_empty() {
-            let (_, desktops) = self.store.for_profile(&id).arrangement().await?;
-            desktop = match resolve_desktop_ref(&profile, &desktops, &a.desktop) {
-                Ok(desktop) => desktop.id.clone(),
-                Err(err) if err.code == Code::NotFound => {
+            desktop = match self.desktop_named(&profile, &a.desktop).await {
+                Ok(desktop) => desktop.id,
+                Err(err) if err.is(Kind::Profile(Code::NotFound)) => {
                     return Err(refuse(CODE_NOT_FOUND, err.to_string()).into());
                 }
-                Err(err) => return Err(StoreError::from(err).into()),
+                Err(err) => return Err(err.into()),
             };
         }
         let opened = self.open_module_screen(&id, &desktop, &a.module, &a.screen);

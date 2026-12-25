@@ -313,9 +313,17 @@ func TestModulesOpenAScreenOnTheCurrentDesktopOnce(t *testing.T) {
 
 		elsewhere := createDesktop(app, app.SelectedProfile())
 		switchDesktop(app, app.SelectedProfile(), here.ID)
-		other := open(command.ModuleOpenArgs{Module: "two", Screen: "left", Desktop: elsewhere.ID})
-		if !other.Added || other.DesktopID != elsewhere.ID || currentDesktop(t, w).ID != here.ID {
-			t.Fatalf("module open two left on another desktop = %+v, want it on %s with %s still current", other, elsewhere.ID, here.ID)
+		away := open(command.ModuleOpenArgs{Module: "two", Screen: "left", Desktop: elsewhere.ID})
+		if !away.Added || away.DesktopID != elsewhere.ID || currentDesktop(t, w).ID != here.ID {
+			t.Fatalf("module open two left on another desktop = %+v, want it on %s with %s still current", away, elsewhere.ID, here.ID)
+		}
+
+		ours, other := app.SelectedProfile(), createProfile(app, "Other")
+		selectProfile(app, other.ID)
+		theirs := createDesktop(app, other.ID)
+		selectProfile(app, ours)
+		if _, message := refusedModule(t, cli, "module open", command.ModuleOpenArgs{Module: "two", Screen: "left", Desktop: theirs.ID}); !strings.Contains(message, `belongs to profile "Other"`) {
+			t.Fatalf("module open on a desktop of another profile: %q, want it refused with that profile's name", message)
 		}
 
 		var encoded bytes.Buffer

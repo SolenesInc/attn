@@ -1,6 +1,5 @@
 //! Modules: what adds screens, data and programs to attn, one profile at a time.
 
-mod awaited;
 mod module_commands;
 mod module_copies;
 mod module_data;
@@ -9,6 +8,9 @@ mod module_programs;
 mod module_screen_reports;
 mod module_source;
 mod module_surfaces;
+mod surface_commands;
+mod surface_session;
+mod surface_stream;
 mod unconverted;
 
 use std::path::Path;
@@ -23,9 +25,9 @@ use attn_rt::Clock;
 use attn_rt::files::{self, Fs};
 
 use crate::daemon::{Daemon, Features};
-pub use awaited::parse_surface_tile_params;
 pub use module_commands::ModuleCall;
 pub use module_source::{module_tile_of, parse_module_screen};
+pub use surface_session::parse_surface_tile_params;
 
 pub struct Modules {
     store: Arc<Store>,
@@ -34,6 +36,7 @@ pub struct Modules {
     folders: module_folders::ModuleFolders,
     screen_reports: module_screen_reports::ModuleScreenReports,
     programs: module_programs::Programs,
+    surfaces: Arc<surface_session::SessionSurfaces>,
     /// A run that started before it has no daemon that watches it.
     opened_at: SystemTime,
 }
@@ -52,6 +55,7 @@ impl Modules {
             data: Arc::default(),
             folders: Default::default(),
             screen_reports: Default::default(),
+            surfaces: Arc::default(),
             opened_at: clock.now(),
             programs: module_programs::Programs::new(d, clock),
         }
@@ -63,6 +67,16 @@ impl Modules {
     ) -> T {
         let store = self.store.clone();
         files::run(move |fs| work(&store, fs)).await
+    }
+
+    /// `on_disk` for work that has the module's scripts checked, and so waits for another program. It holds no thread that
+    /// the rest of the daemon needs.
+    async fn checking<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Store, &Fs) -> T + Send + 'static,
+    ) -> T {
+        let store = self.store.clone();
+        files::outside(move |fs| work(&store, fs)).await
     }
 }
 
@@ -81,13 +95,14 @@ fn needs<const N: usize>(d: &Weak<Daemon>, settings: [&'static Setting; N]) -> G
 }
 
 impl Daemon {
-    async fn remove_profile_modules(self: Arc<Self>, profile: String) {
+    /// Ends the programs of a profile that is gone, and removes its modules with their files.
+    pub async fn remove_modules_of_profile(self: &Arc<Self>, profile: &str) {
         let of_profile = |key: &module_data::ModuleKey| key.profile == profile;
         self.modules.folders.forget(of_profile).await;
         self.stop_module_programs(|key| key.profile == profile)
             .await;
-        self.drop_profile_module_data(&profile).await;
-        let of = profile.clone();
+        self.drop_profile_module_data(profile).await;
+        let of = profile.to_owned();
         let removed = self
             .modules
             .on_disk(move |store, fs| store.remove_profile(fs, &of));
@@ -107,6 +122,8 @@ pub fn register(f: &mut Features) {
     module_programs::register(f);
     module_screen_reports::register(f);
     module_source::register(f);
-    f.profile_deleted(|d, profile| async move { d.remove_profile_modules(profile).await });
+    surface_commands::register(f);
+    surface_session::register(f);
+    surface_stream::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

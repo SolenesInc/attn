@@ -246,6 +246,7 @@ impl Daemon {
         self.publish_fact_with(SESSION_UNREGISTERED, id, &session)
             .await;
         self.release_crew_binding_if_session(id).await;
+        self.close_session_surfaces(id).await;
         self.announce_unplacement(id, placed_in).await;
         if let Some(client) = client {
             for terminal in &teardown.terminals {

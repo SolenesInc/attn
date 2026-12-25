@@ -139,10 +139,11 @@ impl Store {
                 Err(err) => return Err(err.into()),
             };
             let value = decode_value(&content).map_err(|err| {
-                Error::Other(format!(
-                    "saved data {} of {}: {err}",
-                    data.name, manifest.name
-                ))
+                let doing = format!("saved data {} of {}", data.name, manifest.name);
+                match err {
+                    Error::Refused(refusal) => Error::While(doing, refusal),
+                    err => Error::Other(format!("{doing}: {err}")),
+                }
             })?;
             tree.0.insert(data.name.clone(), value);
         }

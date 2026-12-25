@@ -34,6 +34,8 @@ pub struct ModuleFolders {
 struct Known {
     saved: HashSet<ModuleKey>,
     set_up: HashSet<ModuleKey>,
+    /// Set up, and its programs were started.
+    started: HashSet<ModuleKey>,
     watches: HashMap<ModuleKey, Arc<ModuleWatch>>,
     taken: HashSet<ModuleKey>,
 }
@@ -92,6 +94,7 @@ impl ModuleFolders {
         let ended: Vec<Arc<ModuleWatch>> = {
             let mut known = self.known.lock();
             known.set_up.retain(|key| !which(key));
+            known.started.retain(|key| !which(key));
             known.taken.retain(|key| !which(key));
             let ended = known.watches.extract_if(|key, _| which(key));
             ended.map(|(_, watch)| watch).collect()
@@ -179,7 +182,7 @@ impl Daemon {
         }
         let (watch, taken) = {
             let known = self.modules.folders.known.lock();
-            if !known.set_up.contains(key) {
+            if !known.started.contains(key) {
                 return false;
             }
             let watch = known.watches.get(key).cloned();
@@ -255,7 +258,7 @@ impl Daemon {
         let (of, now) = (key.clone(), self.clock.wall());
         let take = self
             .modules
-            .on_disk(move |store, fs| store.take(fs, &of.profile, &of.module, by, &*check, now));
+            .checking(move |store, fs| store.take(fs, &of.profile, &of.module, by, &*check, now));
         let (taken, result) = take.await;
         {
             let mut known = folders.known.lock();
@@ -270,6 +273,12 @@ impl Daemon {
             self.module_version_changed(&key.profile, &key.module).await;
         } else if is_first {
             self.start_module_programs(key).await;
+        }
+        {
+            let mut known = folders.known.lock();
+            if known.set_up.contains(key) {
+                known.started.insert(key.clone());
+            }
         }
         if is_first && result.is_ok() || taken.problems_changed {
             self.to_profile_clients(&key.profile, &self.module_folder_event(key));

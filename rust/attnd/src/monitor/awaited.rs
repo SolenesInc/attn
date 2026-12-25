@@ -20,6 +20,9 @@ pub const SESSION_ACTIVITY_KIND: &str = "session_activity";
 pub const SESSION_TITLE_KIND: &str = "session_title";
 pub const MODEL_CALLS_RUNNING_TRIPWIRE: usize = 8;
 
+/// The state of a session that waits for the user to allow what it asked.
+pub const PENDING_APPROVAL: &str = "pending_approval";
+
 pub struct AdmittedModelCall;
 
 pub struct HeadlessCall;
@@ -167,6 +170,9 @@ impl Daemon {
 }
 
 impl Daemon {
+    /// Gives the turn back to the agent after the user answered it. No turn is kept yet.
+    pub async fn hand_back_turn(&self, _session: &str) {}
+
     /// Watches the agent of a session from what it was registered with. No agent is watched yet.
     pub async fn start_session_monitor_seeded(&self, _seed: &Session, _fresh: Evidence) {}
 }

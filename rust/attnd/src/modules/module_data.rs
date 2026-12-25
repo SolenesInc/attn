@@ -57,14 +57,14 @@ impl Trees {
 }
 
 #[derive(Serialize)]
-struct DataChange {
-    path: Vec<String>,
+pub(super) struct DataChange {
+    pub path: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    value: Option<Box<RawValue>>,
+    pub value: Option<Box<RawValue>>,
 }
 
 #[derive(Serialize)]
-struct DataChanged<'a> {
+pub(super) struct DataChanged<'a> {
     event: &'static str,
     profile_id: &'a str,
     module: &'a str,
@@ -79,7 +79,7 @@ struct DataResult {
     value: Option<Box<RawValue>>,
 }
 
-fn data_changed<'a>(
+pub(super) fn data_changed<'a>(
     profile: &'a str,
     module: &'a str,
     changes: Vec<DataChange>,
@@ -467,6 +467,22 @@ pub fn register(f: &mut Features) {
             Box::pin(d.require_client_profile(profile, &m.profile_id))
         }),
         Recovery::Served,
-        Rules::default(),
+        Rules {
+            refuses: Some(|d, client, m, refusal| {
+                let refused = attn_protocol::ChangeModuleDataResultEvent {
+                    request_id: m.request_id.clone(),
+                    error: Some(refusal.reason().into()),
+                    ..Default::default()
+                };
+                d.send_to_client(client, &refused);
+            }),
+            ..Rules::default()
+        },
     );
+    f.home_reset(|d| {
+        let data = d.modules.data.clone();
+        d.life.go("forgetModuleData", async move {
+            data.lock().await.0.clear();
+        });
+    });
 }

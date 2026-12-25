@@ -393,6 +393,7 @@ func TestAProgramsChangesLineAppliesAllAsOneEventOrNone(t *testing.T) {
 	newBoardModule(t, app, cli, map[string]string{
 		"batch": `{"changes": [{"put": ["kept", "c2"], "value": {"title": "Ship the board"}}, {"remove": ["kept", "c1"]}]}`,
 		"half":  `{"changes": [{"put": ["kept", "c3"], "value": {"title": "Tag it"}}, {"put": ["nowhere", "c4"], "value": 1}]}`,
+		"cased": `{"Changes": [{"PUT": ["kept", "c5"], "value": {"title": "Old"}, "Value": {"title": "New"}}]}`,
 	})
 	mark := len(app.Log())
 	asPerson[protocol.ModuleDataChangeResult](t, cli, "module data put", command.ModuleDataPutArgs{Module: "board", Path: json.RawMessage(`["kept","c1"]`), Value: `{"title": "Write the changelog"}`})
@@ -422,6 +423,12 @@ func TestAProgramsChangesLineAppliesAllAsOneEventOrNone(t *testing.T) {
 	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "board", Path: json.RawMessage(`["kept"]`)})
 	if fmt.Sprint(got.Value) != "map[c2:map[title:Ship the board]]" {
 		t.Fatalf("module data get kept = %v, want only the batch's card", got.Value)
+	}
+
+	play(t, app, cli, "cased")
+	got = asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "board", Path: json.RawMessage(`["kept","c5"]`)})
+	if fmt.Sprint(got.Value) != "map[title:New]" {
+		t.Fatalf("a line with its names in another case, one of them twice, wrote %v, want the last value", got.Value)
 	}
 }
 

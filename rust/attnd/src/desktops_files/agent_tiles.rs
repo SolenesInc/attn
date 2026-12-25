@@ -90,6 +90,17 @@ impl Daemon {
         Ok(location)
     }
 
+    /// `open_agent_tile` for a caller that holds nothing.
+    pub async fn open_tile_beside_agent(
+        &self,
+        location: AgentLocation,
+        tile: &AgentTile,
+        focus: bool,
+    ) -> Result<(Desktop, String), StoreError> {
+        let _opening = self.desktops_files.opening_tiles.lock().await;
+        self.open_agent_tile(location, tile, focus).await
+    }
+
     /// Opens the tile beside the agent, or shows the one that has the same content. The caller holds `opening_tiles`.
     pub(super) async fn open_agent_tile(
         &self,

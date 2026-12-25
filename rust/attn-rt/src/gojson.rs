@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::panic::resume_unwind;
 use std::thread;
 
@@ -6,6 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::Error};
 use serde_json::Value;
 use serde_json::value::RawValue;
 
+use crate::golang::text::equal_fold;
 use crate::golang::tolerant_json;
 
 /// A float64 as Go's json.Marshal spells it.
@@ -85,6 +87,70 @@ pub fn parse<T: DeserializeOwned>(text: &[u8]) -> serde_json::Result<T> {
     serde_json::from_str(&text)
 }
 
+/// What `from_json` calls the fields of a struct.
+pub trait Named {
+    const NAMES: &'static [&'static str];
+}
+
+/// `parse` for an object that somebody else's program wrote. As in Go, a name may be in any case, and the last of one
+/// that is there twice counts. A null is no object, and reads as the zero value.
+pub fn parse_in_any_case<T: DeserializeOwned + Named + Default>(
+    text: &[u8],
+) -> serde_json::Result<T> {
+    let text = tolerant_json(text);
+    refuse_too_deep(&text)?;
+    if !text.trim_start().starts_with('{') {
+        return Ok(serde_json::from_str::<Option<T>>(&text)?.unwrap_or_default());
+    }
+    let Fields(fields) = serde_json::from_str(&text)?;
+    let known = |name: &str| {
+        let is_exact = T::NAMES.iter().find(|known| **known == name);
+        is_exact.or_else(|| T::NAMES.iter().find(|known| equal_fold(known, name)))
+    };
+    let mut last = BTreeMap::new();
+    let mut is_plain = true;
+    for (name, value) in &fields {
+        if let Some(known) = known(name) {
+            is_plain &= *known == name && last.insert(*known, value).is_none();
+            last.insert(*known, value);
+        }
+    }
+    match is_plain {
+        true => serde_json::from_str(&text),
+        false => serde_json::from_str(&serde_json::to_string(&last)?),
+    }
+}
+
+/// The fields of an object as they are written, with every one of a name.
+struct Fields<'a>(Vec<(String, &'a RawValue)>);
+
+impl<'de> Deserialize<'de> for Fields<'de> {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Fields<'de>, D::Error> {
+        struct Object;
+
+        impl<'de> serde::de::Visitor<'de> for Object {
+            type Value = Fields<'de>;
+
+            fn expecting(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                to.write_str("an object")
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<Fields<'de>, A::Error> {
+                let mut fields = Vec::new();
+                while let Some(field) = map.next_entry()? {
+                    fields.push(field);
+                }
+                Ok(Fields(fields))
+            }
+        }
+
+        from.deserialize_map(Object)
+    }
+}
+
 /// `parse` for a type that can hold itself, to Go's depth. The type has to take more stack for its levels.
 pub fn parse_nested<T: DeserializeOwned>(text: &[u8]) -> serde_json::Result<T> {
     let text = tolerant_json(text);
@@ -144,6 +210,7 @@ impl Raw {
 macro_rules! from_json {
     ($($(#[$on:meta])* $seen:vis struct $name:ident { $($fields:tt)* })*) => {$(
         $crate::from_json_fields! { { $(#[$on])* $seen struct $name } {} $($fields)* }
+        $crate::from_json_names! { $name {} $($fields)* }
 
         impl<'de> serde::Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(from: D) -> std::result::Result<$name, D::Error> {
@@ -196,6 +263,25 @@ macro_rules! from_json_fields {
             $($read)*
             #[serde(deserialize_with = "attn_rt::golang::zero_if_null")] $(#[$of])* $seen $field: $kind,
         } $($rest)* }
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! from_json_names {
+    ($name:ident { $($found:ident)* } $(| $($(#[$of:meta])* $seen:vis $raw:ident,)*)?) => {
+        impl $crate::gojson::Named for $name {
+            const NAMES: &'static [&'static str] =
+                &[$(stringify!($found),)* $($(stringify!($raw),)*)?];
+        }
+    };
+    ($name:ident { $($found:ident)* }
+        $(#[$of:meta])* $seen:vis $field:ident: $kind:ty as $reader:literal, $($rest:tt)*) => {
+        $crate::from_json_names! { $name { $($found)* $field } $($rest)* }
+    };
+    ($name:ident { $($found:ident)* }
+        $(#[$of:meta])* $seen:vis $field:ident: $kind:ty, $($rest:tt)*) => {
+        $crate::from_json_names! { $name { $($found)* $field } $($rest)* }
     };
 }
 

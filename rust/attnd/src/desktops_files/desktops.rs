@@ -7,8 +7,11 @@ use attn_foundation::who::Actor;
 use attn_garden::layouttree::{
     DIRECTION_HORIZONTAL, DIRECTION_VERTICAL, TILE_KIND_SURFACE, TileWindow,
 };
-use attn_garden::profiles::{Code, Desktop, Pane, Profile};
+use attn_garden::profiles::{
+    self, Code, Desktop, Pane, Profile, desktop_directory, resolve_desktop_ref,
+};
 use attn_protocol::*;
+use attn_rt::golang::quote;
 use attn_rt::receive::{From, in_order_beside};
 use attn_store::{LeafMoveRequest, ProfileStore, SessionClose, StoreError};
 use tokio::sync::oneshot;
@@ -517,6 +520,40 @@ impl Daemon {
             Ok(self.desktop_changed(desktop))
         })
         .await;
+    }
+
+    /// The desktop that a text names in the profile. An id of another profile's desktop is refused with that profile's name.
+    pub async fn desktop_named(
+        &self,
+        profile: &Profile,
+        named: &str,
+    ) -> Result<Desktop, StoreError> {
+        let read = self.store.for_profile(&profile.id).arrangement().await;
+        let (_, desktops) = read.map_err(|err| {
+            let name = quote(&profile.name);
+            err.context(format!("read the desktops of profile {name}"))
+        })?;
+        let refused = match resolve_desktop_ref(profile, &desktops, named) {
+            Ok(desktop) => return Ok(desktop.clone()),
+            Err(refused) => refused,
+        };
+        let Ok(elsewhere) = self.store.get_desktop(named.trim()).await else {
+            return Err(refused.into());
+        };
+        if elsewhere.profile_id == profile.id {
+            return Err(refused.into());
+        }
+        let Ok(owner) = self.store.get_profile(&elsewhere.profile_id).await else {
+            return Err(refused.into());
+        };
+        let reason = format!(
+            "desktop {} belongs to profile {}, not profile {}; {}",
+            elsewhere.id,
+            quote(&owner.name),
+            quote(&profile.name),
+            desktop_directory(profile, &desktops)
+        );
+        Err(profiles::Error::new(Code::CrossProfile, reason).into())
     }
 
     /// Takes a tile off its desktop. A session that a terminal tile showed goes on without one.

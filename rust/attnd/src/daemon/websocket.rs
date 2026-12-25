@@ -348,6 +348,11 @@ fn is_app_result(data: &str) -> bool {
     })
 }
 
+/// How long a caller may take to accept a message.
+pub fn ws_write_timeout() -> Duration {
+    harness_duration("ATTN_HARNESS_WS_WRITE_TIMEOUT", DEFAULT_WS_WRITE_TIMEOUT)
+}
+
 fn harness_duration(name: &str, fallback: Duration) -> Duration {
     if std::env::var("ATTN_HARNESS_DATA_DIR")
         .unwrap_or_default()
@@ -704,8 +709,7 @@ impl Daemon {
         mut pinging: mpsc::Receiver<Bytes>,
         gone: &CancellationToken,
     ) {
-        let write_timeout =
-            harness_duration("ATTN_HARNESS_WS_WRITE_TIMEOUT", DEFAULT_WS_WRITE_TIMEOUT);
+        let write_timeout = ws_write_timeout();
         let mut stalled = false;
         let mut broken = false;
         loop {

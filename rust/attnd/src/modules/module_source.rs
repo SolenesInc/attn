@@ -79,8 +79,7 @@ impl ModuleTile {
 
 /// What the tile of a module shows, or None when its params are not a module's.
 pub fn module_tile_of(params: &str) -> Option<ModuleTile> {
-    let tile: Option<Option<ModuleTile>> = gojson::read(params.as_bytes());
-    tile.map(Option::unwrap_or_default)
+    gojson::parse_in_any_case(params.as_bytes()).ok()
 }
 
 pub fn refused_module(err: Error) -> HandlerError {
@@ -670,7 +669,7 @@ impl Daemon {
         let (of, now) = (key.clone(), self.clock.wall());
         let undo = self
             .modules
-            .on_disk(move |store, fs| store.undo(fs, &of.profile, &of.module, to, &*check, now));
+            .checking(move |store, fs| store.undo(fs, &of.profile, &of.module, to, &*check, now));
         let (undone, result) = undo.await;
         if undone.ran {
             self.module_version_changed(&key.profile, module).await;
@@ -741,6 +740,7 @@ impl Daemon {
 
     /// The modules that the client's profile shows, with what is wrong with the folder of each.
     pub async fn send_module_sources(self: &Arc<Self>, client: &Arc<WsClient>) {
+        self.send_session_surfaces(client);
         let profile = client.selected_profile();
         if profile.is_empty() {
             return;
@@ -896,8 +896,7 @@ impl Daemon {
         self.needs_on("module", &MODULES_ENABLED)?;
         let invalid =
             |reason: String| StoreError::from(profiles::Error::new(Code::Invalid, reason));
-        let tile: Option<Option<ModuleTile>> = gojson::read(params.as_bytes());
-        let tile = tile.ok_or_else(|| {
+        let tile = module_tile_of(params).ok_or_else(|| {
             invalid(format!(
                 "module tile_params {params} are not {{\"module\", \"screen\"}}"
             ))
@@ -906,10 +905,10 @@ impl Daemon {
             module,
             screen,
             subject,
-        } = tile.unwrap_or_default();
-        let named = format!("{module}/{screen}");
-        let (module, screen) = parse_module_screen(&named).map_err(invalid)?;
-        let mut kept = format!(r#"{{"module":"{module}","screen":"{screen}""#);
+        } = tile;
+        parse_module_screen(&format!("{module}/{screen}")).map_err(invalid)?;
+        let (module, screen) = (golang::json(&module)?, golang::json(&screen)?);
+        let mut kept = format!(r#"{{"module":{module},"screen":{screen}"#);
         if let Some(subject) = canonical_module_subject(subject.text()).map_err(invalid)? {
             kept.push_str(r#","subject":"#);
             kept.push_str(&subject);
@@ -939,6 +938,7 @@ pub fn register(f: &mut Features) {
     f.setting_changed([&SURFACES_ENABLED], |d, _| async move {
         d.sync_surface_modules(d.on(&SURFACES_ENABLED)).await;
         d.restart_surface_programs().await;
+        d.surfaces_setting_changed(d.on(&SURFACES_ENABLED)).await;
     });
     f.setting_changed([&BOTS_ENABLED, &CHAT_AGENTS_ENABLED], |d, _| async move {
         d.built_in_module_changed("bots").await;

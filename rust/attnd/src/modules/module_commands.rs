@@ -164,6 +164,18 @@ struct RunAnswer {
     result: Option<RunResult>,
 }
 
+impl RunAnswer {
+    fn new(request_id: Option<String>, ran: Result<RunResult, String>) -> RunAnswer {
+        RunAnswer {
+            event: "run_module_command_result",
+            request_id,
+            success: ran.is_ok(),
+            error: ran.as_ref().err().cloned(),
+            result: ran.ok(),
+        }
+    }
+}
+
 impl Daemon {
     async fn run_module_run(
         self: Arc<Self>,
@@ -195,15 +207,8 @@ impl Daemon {
         };
         let request_id = msg.request_id.clone();
         let ran = self.run_command_of_app(&person, msg).await;
-        let (success, error) = (ran.is_ok(), ran.as_ref().err().map(ToString::to_string));
-        let event = RunAnswer {
-            event: "run_module_command_result",
-            request_id,
-            success,
-            error,
-            result: ran.ok(),
-        };
-        self.send_to_client(&from.client, &event);
+        let ran = ran.map_err(|err| err.to_string());
+        self.send_to_client(&from.client, &RunAnswer::new(request_id, ran));
     }
 
     async fn run_command_of_app(
@@ -601,7 +606,13 @@ pub fn register(f: &mut Features) {
             Box::pin(d.require_client_profile(profile, &m.profile_id))
         }),
         Recovery::Served,
-        Rules::default(),
+        Rules {
+            refuses: Some(|d, client, m, refusal| {
+                let refused = RunAnswer::new(m.request_id.clone(), Err(refusal.reason().into()));
+                d.send_to_client(client, &refused);
+            }),
+            ..Rules::default()
+        },
     );
     f.step(Step::EndRunningModuleCommandRuns, |d, _| async move {
         let before = d.modules.opened_at;

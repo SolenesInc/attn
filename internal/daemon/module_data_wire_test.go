@@ -102,6 +102,11 @@ func TestModulesLetAScreenChangeItsModulesDataAsThePerson(t *testing.T) {
 			t.Errorf("module data remove with bad path %s = %q, want bad_path", bad, code)
 		}
 	}
+
+	profile = createProfile(app, "Other").ID
+	if refused, _ := change([]string{"done", "milk"}, true); refused.Success || protocol.Deref(refused.Error) == "" {
+		t.Fatalf("a screen writing to a profile that its app does not show = %+v, want its request refused", refused)
+	}
 }
 
 func TestModulesTellAnAppWhichDataItKeepsAndTheHomeHoldsNoneOfIt(t *testing.T) {
