@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::{Display, Formatter};
 
 use attn_rt::golang::text::os_error;
-use attn_rt::{CancelCtx, CtxError};
+use attn_rt::{CancelCtx, CtxError, pausepoint};
 use parking_lot::Mutex;
 use serde::Serialize;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -14,6 +14,7 @@ use crate::json::{self, Raw, record};
 const MAX_MESSAGE_BYTES: usize = 64 << 20;
 
 const VERSION: &str = "2.0";
+const OUTBOX_WRITING: &str = "codenav-outbox-writing";
 
 record! {
     Message {
@@ -51,6 +52,7 @@ impl Display for CallError {
 struct Outgoing {
     message: String,
     written: oneshot::Sender<Result<(), String>>,
+    skippable: bool,
 }
 
 /// One conversation with a language server. The server's task writes each message whole, so a caller that stops waiting
@@ -145,13 +147,17 @@ impl Conn {
     }
 
     /// Sends what `make` gives once the pipe takes a message. Nothing waits between the two, so what `make` records as sent
-    /// is sent.
-    async fn send(&self, make: impl FnOnce() -> Message) -> Result<(), String> {
+    /// is sent unless `skippable` lets a dropped caller cancel it before it reaches the pipe.
+    async fn send(&self, skippable: bool, make: impl FnOnce() -> Message) -> Result<(), String> {
         let gone = || "write to the language server: file already closed".to_string();
         let place = self.out.reserve().await.map_err(|_| gone())?;
         let message = json::write(&make())?;
         let (written, waiting) = oneshot::channel();
-        place.send(Outgoing { message, written });
+        place.send(Outgoing {
+            message,
+            written,
+            skippable,
+        });
         waiting.await.map_err(|_| gone())?
     }
 
@@ -179,7 +185,7 @@ impl Conn {
         method: &str,
         params: impl FnOnce() -> Raw,
     ) -> Result<(), String> {
-        self.send(|| Message {
+        self.send(false, || Message {
             jsonrpc: VERSION.into(),
             method: method.into(),
             params: params(),
@@ -217,7 +223,7 @@ impl Conn {
             params: Raw::of(params),
             ..Message::default()
         };
-        match ctx.wait(self.send(|| asked)).await {
+        match ctx.wait(self.send(true, || asked)).await {
             Ok(sent) => sent.map_err(CallError::Failed)?,
             Err(ended) => {
                 self.send_cancel(id);
@@ -242,12 +248,19 @@ impl Outbox {
     /// Writes until the pipe refuses a message. The server's exit drops it.
     pub async fn write_to(&mut self, mut to: impl AsyncWrite + Unpin) {
         loop {
-            let (message, written) = tokio::select! {
-                Some(message) = self.unawaited.recv() => (message, None),
-                Some(Outgoing { message, written }) = self.awaited.recv() => (message, Some(written)),
+            let (message, written, skippable) = tokio::select! {
+                Some(message) = self.unawaited.recv() => (message, None, false),
+                Some(Outgoing {
+                    message,
+                    written,
+                    skippable,
+                }) = self.awaited.recv() => (message, Some(written), skippable),
                 else => return,
             };
-            if written.as_ref().is_some_and(oneshot::Sender::is_closed) {
+            if written.is_some() {
+                pausepoint::at(OUTBOX_WRITING).await;
+            }
+            if skippable && written.as_ref().is_some_and(oneshot::Sender::is_closed) {
                 continue;
             }
             let framed = format!("Content-Length: {}\r\n\r\n{message}", message.len());
