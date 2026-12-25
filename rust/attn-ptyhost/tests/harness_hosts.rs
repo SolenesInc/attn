@@ -28,7 +28,7 @@ const END_HOSTS: &str = r#"read -r _
 for entry in "$1"/harness-hosts/*/hosts/*.json; do
   pid=$(sed -n 's/.*"host_pid": *\([0-9][0-9]*\).*/\1/p' "$entry" 2>/dev/null)
   [ -n "$pid" ] && ps -ww -o args= -p "$pid" | grep -qF -- "$entry" || continue
-  for agent in $(pgrep -P "$pid"); do kill -KILL -- "-$agent"; done
+  for agent in $(pgrep -P "$pid"); do kill -KILL "-$agent"; done
   kill "$pid"
 done"#;
 
