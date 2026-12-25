@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A refused retry_launch never sends its result",
+  "at": "2026-12-25T10:21:39.130Z",
+  "detail": "- **Trigger**: A WebSocket client sends `retry_launch` with a `request_id` and either a `session_id` belonging to another profile or no selected profile. `retry_launch` is registered with `within_profile(...)`, `Recovery::Refused`, and `Rules::default()` (`refuses: None` at `rust/attnd/src/sessions/launch.rs:70`).\n  - **Why it matters**: Because `Rules::default()` has no `refuses` handler, `App::refuse` (`rust/attn-rt/src/receive.rs:256-264`) falls back to `send_command_error`, emitting `{\"event\":\"command_error\",\"cmd\":\"retry_launch\",...}` with no `request_id` instead of `retry_launch_result` carrying `m.request_id` (breaking the Go wire contract at `internal/daemon/command_scope.go:1824-1825`). Callers awaiting `retry_launch_result` by `request_id` hang; in the native app (`native/crates/attn-app/src/launch_tile.rs:349-376`, `requests.rs:128-132`, `app_store.rs:354-395`), because `retry_launch` runs `Beside`, a concurrent refusal mis-correlates to the oldest in-flight `retry_launch` and from a pop-out window leaks `request_owners` and routes the error to the main window first. (Note: s-3mygx2 note n-mmrhb8 indicates the author later caught and fixed this on rust-daemon-train, but the defect is present at head 2df27a81c3.)\n  - **What a fix needs**: Add a `refuses` handler to `retry_launch` in `rust/attnd/src/sessions/launch.rs:63-71` matching `refuse_spawn` (`launch.rs:1067-1076`) and Go's `sendWSProfileRefusal` (`command_scope.go:1824-1825`): keep `send_command_error` on `Refusal::Recovering`, and on `Refusal::Denied(denied)` send `RetryLaunchResultMessage { request_id: m.request_id.clone(), success: false, error: Some(denied.reason.clone()), ..RetryLaunchResultMessage::default() }`.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/sessions/launch.rs",
+    "line": 63
+  },
+  "culprit": "1ba9bda3466cc07d098a7ccfed2e3d4d5033485b"
+}
