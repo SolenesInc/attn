@@ -6,10 +6,7 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-missing="$(awk '!/^#/ && NF >= 2' scripts/rust-target-tests | while read -r package name _; do
-  grep -qE "^func $name\(" "$package"/*_test.go || echo "$package $name"
-done)"
-[ -z "$missing" ] || { printf 'scripts/rust-target-tests names tests that do not exist:\n%s\n' "$missing" >&2; exit 1; }
+scripts/check-rust-target-tests
 work="$(mktemp -d "${TMPDIR:-/tmp}/attn-rust-target-tests.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/go"

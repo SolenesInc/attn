@@ -200,6 +200,8 @@ printf 'baseline\n' >README.md
 cp "$root/scripts/landing-tests" scripts/landing-tests
 cp "$root/scripts/check-cloud-relay-privacy" scripts/check-cloud-relay-privacy
 cp "$root/scripts/check-agent-docs" scripts/check-agent-docs
+cp "$root/scripts/check-rust-target-tests" scripts/check-rust-target-tests
+: >scripts/rust-target-tests
 cp "$root/scripts/native-wire-as-linux" scripts/native-wire-as-linux
 cat >scripts/native-clippy-on-linux <<EOF
 #!/usr/bin/env bash
@@ -348,6 +350,17 @@ expect_checks 'check-go GO_PACKAGES=./internal/example' "${go_choice[@]}" sync
 git rm -q internal/example/other.go internal/removed/removed.go
 gate 'Go deletions'
 expect_checks 'check-go GO_PACKAGES=./internal/example' "${go_choice[@]}" sync
+
+printf './internal/example TestListed\n' >scripts/rust-target-tests
+printf 'package example\n\nfunc TestListed(t *testing.T) {}\n' >internal/example/listed_test.go
+gate 'A test that the Rust daemon is judged by'
+sed -i.bak 's/TestListed/TestRenamed/' internal/example/listed_test.go && rm internal/example/listed_test.go.bak
+if gate 'That test renamed, its old name still listed' 2>/dev/null; then
+  echo 'the gate let a landing rename a test that scripts/rust-target-tests names' >&2
+  exit 1
+fi
+expect_output './internal/example TestListed'
+git reset -q --hard origin/main
 
 mkdir -p internal/example/testdata/fixture
 printf 'package fixture\n' >internal/example/testdata/fixture/fixture_test.go

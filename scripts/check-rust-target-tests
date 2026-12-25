@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Fails when scripts/rust-target-tests names a Go test that does not exist, such as one that was renamed.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+missing="$(comm -23 \
+  <(awk '!/^#/ && NF >= 2 { print $1, $2 }' scripts/rust-target-tests | sort -u) \
+  <(awk '!/^#/ && NF >= 2 && !seen[$1]++ { print $1 }' scripts/rust-target-tests | while read -r package; do
+    sed -nE "s|^func (Test[A-Za-z0-9_]*)\(.*|$package \1|p" "$package"/*_test.go
+  done | sort -u))"
+[ -z "$missing" ] || { printf 'scripts/rust-target-tests names tests that do not exist:\n%s\n' "$missing" >&2; exit 1; }
