@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: terminal views listed out of save order",
+  "at": "2026-12-25T11:10:06.158Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51751288542",
+  "repairs": "f578e1d41"
+}
