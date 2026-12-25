@@ -5,8 +5,6 @@ use attn_protocol::SessionID;
 use crate::daemon::Daemon;
 
 impl Daemon {
-    pub fn kick_ask_terminal_settling(&self) {}
-
     pub async fn live_sessions(&self) -> HashSet<SessionID> {
         let live = self.backend.terminal_ids().into_iter();
         live.filter_map(|terminal| self.terminals.showing(&terminal))

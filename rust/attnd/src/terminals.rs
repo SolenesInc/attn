@@ -1,6 +1,7 @@
 pub mod awaited;
 mod bindings;
 mod commands_terminal;
+mod held_terminals;
 mod kitty;
 mod live_terminals;
 mod pty_size_owner;
@@ -31,6 +32,7 @@ use crate::daemon::Features;
 pub fn register(f: &mut Features) {
     bindings::register(f);
     commands_terminal::register(f);
+    held_terminals::register(f);
     kitty::register(f);
     support_snapshot::register(f);
     terminal_build::register(f);

@@ -413,6 +413,7 @@ files = [
   "internal/daemon/harness_executable.go",
   "internal/daemon/harnesses.go",
   "internal/daemon/headless.go",
+  "internal/daemon/held_terminals.go",
   "internal/daemon/held_work.go",
   "internal/daemon/home_desktop.go",
   "internal/daemon/home_gateway.go",
