@@ -427,7 +427,9 @@ impl Daemon {
         let login_shell_env = self.launch_env(ctx).await?;
         self.restart_session_monitor(id, terminal, &session.directory)
             .await;
-        self.terminals.expect(terminal, id);
+        if self.terminals.showing(terminal).is_none() {
+            self.terminals.expect(terminal, id, false);
+        }
         pausepoint::at(pausepoints::AGENT_LAUNCH_ACTIVATING).await;
         let lifecycle_id = uuid::Uuid::new_v4().to_string();
         let options = SpawnOptions {

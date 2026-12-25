@@ -39,25 +39,16 @@ impl Daemon {
 
     /// What holds a terminal is told only to the profile of its session.
     async fn terminal_bindings_shown_in(&self, profile_id: &str) -> Vec<TerminalBinding> {
-        let mut shown = Vec::new();
-        for binding in self.terminals.bindings() {
-            let mut wire = TerminalBinding {
-                terminal_id: binding.terminal_id,
-                session_id: binding.session_id,
-                move_check: Some(binding.move_check).filter(|id| !id.is_empty()),
-                ..TerminalBinding::default()
-            };
-            let ask_id = Some(binding.ask_id).filter(|id| !id.is_empty());
-            let chat_sign_in = Some(binding.chat_sign_in).filter(|place| !place.agent.is_empty());
-            if ask_id.is_some() || chat_sign_in.is_some() {
-                let session = self.store.session(&wire.session_id).await;
-                if session.is_some_and(|session| {
-                    !profile_id.is_empty() && session.profile_id == profile_id
-                }) {
-                    (wire.ask_id, wire.chat_sign_in) = (ask_id, chat_sign_in);
-                }
+        let mut shown = self.terminals.bindings();
+        for binding in &mut shown {
+            if binding.ask_id.is_none() && binding.chat_sign_in.is_none() {
+                continue;
             }
-            shown.push(wire);
+            let session = self.store.session(&binding.session_id).await;
+            let theirs = |profile: String| !profile_id.is_empty() && profile == profile_id;
+            if !session.is_some_and(|session| theirs(session.profile_id)) {
+                (binding.ask_id, binding.chat_sign_in) = (None, None);
+            }
         }
         shown
     }
