@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Daemon-lifetime startup steps get the cancellable home context",
+  "at": "2026-12-25T01:35:15.243Z",
+  "detail": "## Trigger\nThe daemon starts as an active home, so steps::START, RECOVER, AFTER_START and RECONCILE_HOME are run with a home context. A later hold_home or enrollment demotion cancels it.\n\n## Why it matters\n`run_steps_but` hands `home.unwrap_or(self.life.ctx())` to every step, whatever its When. Always, OnHomeMachine and NotIdle steps that use ctx are cancelled with the home. In Go such steps (StartHarnesses, TileDocumentsHere, RecoverHarnessMonitors) run under the daemon's lifetime and survive Home.Hold. This is the frame that later conversions build on.\n\n## What a fix needs\nPass the home context only to When::AtHome steps, and self.life.ctx() to all others.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/daemon/steps.rs",
+    "line": 340
+  },
+  "culprit": "e05a2508016040d0c3db5f3b6e2ea5b281aef0a4"
+}
