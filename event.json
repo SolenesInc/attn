@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed bug b835798",
+  "at": "2026-12-25T15:18:11.973Z",
+  "fixesBug": "b835798"
+}
