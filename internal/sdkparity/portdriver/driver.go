@@ -222,8 +222,8 @@ func (d *driver) query(spec sdkparity.QuerySpec) error {
 		r.finish()
 		return nil
 	}
-	for _, step := range steps {
-		if err := r.step(step); err != nil {
+	for _, group := range together(steps) {
+		if err := r.step(group); err != nil {
 			r.abandon()
 			return err
 		}
@@ -233,10 +233,25 @@ func (d *driver) query(spec sdkparity.QuerySpec) error {
 	return nil
 }
 
+// together groups each run of consecutive send steps, which the reference's driver queues in one turn of its event
+// loop, so its SDK finds them all ready. Every other step is a group of its own.
+func together(steps []sdkparity.StepSpec) [][]sdkparity.StepSpec {
+	var groups [][]sdkparity.StepSpec
+	for i, s := range steps {
+		if i > 0 && s.Send != nil && steps[i-1].Send != nil {
+			last := len(groups) - 1
+			groups[last] = append(groups[last], s)
+			continue
+		}
+		groups = append(groups, []sdkparity.StepSpec{s})
+	}
+	return groups
+}
+
 type inputItem struct {
-	message claudesdk.UserMessage
-	throw   bool
-	sent    chan struct{}
+	messages []claudesdk.UserMessage
+	throw    bool
+	sent     chan struct{}
 }
 
 // run is one query and the reader of its messages.
@@ -279,13 +294,13 @@ type run struct {
 	unrecorded int
 }
 
-func (r *run) stream(yield func(claudesdk.UserMessage, error) bool) {
+func (r *run) stream(yield func([]claudesdk.UserMessage, error) bool) {
 	for item := range r.input {
 		if item.throw {
-			yield(claudesdk.UserMessage{}, errors.New("the prompt stream threw"))
+			yield(nil, errors.New("the prompt stream threw"))
 			return
 		}
-		more := yield(item.message, nil)
+		more := yield(item.messages, nil)
 		close(item.sent)
 		if !more {
 			return
@@ -533,14 +548,19 @@ func (r *run) isReturned() bool {
 	return r.returned
 }
 
-func (r *run) step(s sdkparity.StepSpec) error {
+func (r *run) step(group []sdkparity.StepSpec) error {
+	s := group[0]
 	switch {
 	case s.Send != nil:
 		if r.input == nil || r.ended {
 			return errors.New("a send step after the prompt stream ended")
 		}
 		sent := make(chan struct{})
-		r.input <- inputItem{message: UserMessage(*s.Send), sent: sent}
+		messages := make([]claudesdk.UserMessage, len(group))
+		for i, s := range group {
+			messages[i] = UserMessage(*s.Send)
+		}
+		r.input <- inputItem{messages: messages, sent: sent}
 		<-sent
 	case s.Await != "":
 		r.await(s.Await)

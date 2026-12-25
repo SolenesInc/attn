@@ -123,7 +123,8 @@ func (d *driver) prewarm(spec sdkparity.QuerySpec) error {
 	if !slices.ContainsFunc(steps, func(s sdkparity.StepSpec) bool { return s.Spare != "" }) {
 		r.claim(spare, prompt, claim)
 	}
-	for _, step := range steps {
+	for _, group := range together(steps) {
+		step := group[0]
 		switch {
 		case step.Spare == sdkparity.SpareClaim:
 			r.claim(spare, prompt, claim)
@@ -134,7 +135,7 @@ func (d *driver) prewarm(spec sdkparity.QuerySpec) error {
 				return err
 			}
 		default:
-			if err := r.step(step); err != nil {
+			if err := r.step(group); err != nil {
 				r.abandon()
 				return err
 			}

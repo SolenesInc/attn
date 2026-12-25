@@ -126,8 +126,8 @@ func (r *run) call(s sdkparity.StepSpec) error {
 
 func IsThrows(arg json.RawMessage) bool { return string(bytes.TrimSpace(arg)) == `"$throws"` }
 
-func throwsAtFirstRead(yield func(claudesdk.UserMessage, error) bool) {
-	yield(claudesdk.UserMessage{}, errors.New("the scenario's iterable threw at its first read"))
+func throwsAtFirstRead(yield func([]claudesdk.UserMessage, error) bool) {
+	yield(nil, errors.New("the scenario's iterable threw at its first read"))
 }
 
 func goName(method string) string {

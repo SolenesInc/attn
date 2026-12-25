@@ -82,8 +82,14 @@ pub async fn drive(sc: Scenario, host: Host) -> (Channels, Result<(), String>) {
     (out, driven)
 }
 
+/// Groups each run of consecutive send steps, which the reference's driver queues in one turn of its event loop, so its
+/// SDK finds them all ready. Every other step is a group of its own.
+pub fn together(steps: &[Step]) -> impl Iterator<Item = &[Step]> {
+    steps.chunk_by(|a, b| a.send.is_some() && b.send.is_some())
+}
+
 pub enum InputItem {
-    Message(UserMessage, oneshot::Sender<()>),
+    Messages(Vec<UserMessage>, oneshot::Sender<()>),
     Throw,
 }
 
@@ -99,9 +105,9 @@ impl query::PromptStream for Input {
                 let _ = sent.send(());
             }
             match self.items.recv().await? {
-                InputItem::Message(message, sent) => {
+                InputItem::Messages(messages, sent) => {
                     self.sent = Some(sent);
-                    Some(Ok(message))
+                    Some(Ok(messages))
                 }
                 InputItem::Throw => Some(Err("the prompt stream threw".to_string())),
             }
@@ -556,8 +562,8 @@ impl Driver {
             steps.finish().await;
             return Ok(());
         }
-        for step in scripted {
-            if let Err(error) = steps.step(step).await {
+        for group in together(scripted) {
+            if let Err(error) = steps.step(group).await {
                 steps.abandon().await;
                 return Err(error);
             }
@@ -796,13 +802,16 @@ impl Steps {
         self.r.unpark();
     }
 
-    async fn step(&mut self, s: &Step) -> Result<(), String> {
-        if let Some(send) = &s.send {
+    async fn step(&mut self, group: &[Step]) -> Result<(), String> {
+        let s = &group[0];
+        if s.send.is_some() {
             let Some(input) = &self.input else {
                 return Err("a send step after the prompt stream ended".to_string());
             };
             let (sent, taken) = oneshot::channel();
-            let item = InputItem::Message(user_message(send.get()), sent);
+            let sends = group.iter().filter_map(|s| s.send.as_ref());
+            let messages = sends.map(|send| user_message(send.get())).collect();
+            let item = InputItem::Messages(messages, sent);
             if input.send(item).await.is_err() || taken.await.is_err() {
                 return Err("the prompt stream is no longer read".to_string());
             }
@@ -825,8 +834,8 @@ impl Steps {
         Ok(())
     }
 
-    pub async fn run_step(&mut self, s: &Step) -> Result<(), String> {
-        self.step(s).await
+    pub async fn run_step(&mut self, group: &[Step]) -> Result<(), String> {
+        self.step(group).await
     }
 
     async fn end(&mut self, kind: &str) {

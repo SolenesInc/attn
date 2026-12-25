@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::driver::{Channel, Driver, Run, Steps, error_line, send_text};
+use crate::driver::{Channel, Driver, Run, Steps, error_line, send_text, together};
 use crate::scenario::{QuerySpec, Step};
 
 struct ThrowsAtFirstRead;
@@ -404,7 +404,8 @@ impl Driver {
         if !scripted.iter().any(|s| s.spare.is_some()) {
             take(&mut steps);
         }
-        for step in scripted {
+        for group in together(scripted) {
+            let step = &group[0];
             if let Some(action) = &step.spare {
                 if action == "claim" {
                     take(&mut steps);
@@ -413,7 +414,7 @@ impl Driver {
                 }
             } else if let Some(signal) = &step.kill {
                 self.kill(signal)?;
-            } else if let Err(error) = steps.run_step(step).await {
+            } else if let Err(error) = steps.run_step(group).await {
                 steps.abandon().await;
                 return Err(error);
             }

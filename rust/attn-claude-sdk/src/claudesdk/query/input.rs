@@ -12,8 +12,10 @@ pub trait PromptStream: Send {
     fn next(&mut self) -> Next<'_>;
 }
 
-/// The next message of a stream, None at its end.
-pub type Next<'a> = Pin<Box<dyn Future<Output = Option<Result<UserMessage, String>>> + Send + 'a>>;
+/// The next messages of a stream, None at its end. They are the ones that are ready together: the query takes them with
+/// no line of the CLI between them, as the SDK does in one turn of its event loop (turns/control-item-in-prompt-stream).
+pub type Next<'a> =
+    Pin<Box<dyn Future<Output = Option<Result<Vec<UserMessage>, String>>> + Send + 'a>>;
 
 /// What a query sends the CLI: one string, or a stream of user messages.
 pub enum Prompt {
@@ -21,17 +23,17 @@ pub enum Prompt {
     Stream(Box<dyn PromptStream>),
 }
 
-struct Listed(std::vec::IntoIter<UserMessage>);
+struct Listed(Option<Vec<UserMessage>>);
 
 impl PromptStream for Listed {
     fn next(&mut self) -> Next<'_> {
-        Box::pin(std::future::ready(self.0.next().map(Ok)))
+        Box::pin(std::future::ready(self.0.take().map(Ok)))
     }
 }
 
 impl Prompt {
     pub fn list(messages: Vec<UserMessage>) -> Prompt {
-        Prompt::Stream(Box::new(Listed(messages.into_iter())))
+        Prompt::Stream(Box::new(Listed(Some(messages))))
     }
 
     /// A stream that ends when every sender is dropped.
@@ -55,7 +57,11 @@ struct Received(mpsc::Receiver<UserMessage>);
 
 impl PromptStream for Received {
     fn next(&mut self) -> Next<'_> {
-        Box::pin(async move { self.0.recv().await.map(Ok) })
+        Box::pin(async move {
+            let mut ready = Vec::new();
+            let most = self.0.max_capacity();
+            (self.0.recv_many(&mut ready, most).await > 0).then_some(Ok(ready))
+        })
     }
 }
 
@@ -95,10 +101,12 @@ impl Query {
         let stop = self.inner.life.ctx().clone();
         loop {
             match stop.wait(stream.next()).await {
-                Ok(Some(Ok(message))) => self.step(Event::Send {
-                    at: self.now(),
-                    message,
-                }),
+                Ok(Some(Ok(ready))) => {
+                    self.step_together(ready.into_iter().map(|message| Event::Send {
+                        at: self.now(),
+                        message,
+                    }));
+                }
                 Ok(Some(Err(_))) => return self.abort(),
                 Ok(None) => break,
                 Err(_) => return,
@@ -112,18 +120,17 @@ impl Query {
 
     pub async fn stream_input(&self, p: Prompt) -> Result<(), Error> {
         let mut stream = match p {
-            Prompt::Text(text) => {
-                Box::new(Listed(vec![UserMessage::string_prompt(&text)].into_iter()))
-            }
+            Prompt::Text(text) => Box::new(Listed(Some(vec![UserMessage::string_prompt(&text)]))),
             Prompt::Stream(stream) => stream,
         };
-        while let Some(message) = stream.next().await {
-            let message = message.map_err(Error::Other)?;
-            if check_stream_item(&message)? {
-                self.step(Event::Send {
-                    at: self.now(),
-                    message,
-                });
+        while let Some(ready) = stream.next().await {
+            for message in ready.map_err(Error::Other)? {
+                if check_stream_item(&message)? {
+                    self.step(Event::Send {
+                        at: self.now(),
+                        message,
+                    });
+                }
             }
         }
         self.call("streamInput", &[]).await?;
