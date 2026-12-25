@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A title-bar screen whose root is ui.waitingPill or ui.runsChip opens no hover list",
+  "at": "2026-12-25T01:49:48.831Z",
+  "detail": "## Trigger\nA custom module's title-bar screen returns ui.waitingPill or ui.runsChip directly as its root (no wrapping ui.row/ui.col), and the person hovers that part.\n\n## Why it matters\nsurface() (native/crates/attn-tile/src/host.rs:1736-1752) overwrites the root element's key with rendered(tile name) and keeps the original in doors.root. Scripts::part_drawn_as (host.rs:468-473) only remaps ui.list rows, so bar_peek::view (native/crates/attn-app/src/sidebar/bar_peek.rs:64-70,244) anchors to a key that is not in the tree. Rune suppresses the overlay (\"anchored overlay `window/queue-bar.peek` could not resolve anchor\") and the list never opens. Reproduced with a wire test.\n\n## What a fix needs\nIn part_drawn_as, when doors.root is the drawn key, return rendered(tile name), as flush_doors_focus does (host.rs:1824-1828). Add a wire test with a root-level part.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/src/host.rs",
+    "line": 468
+  },
+  "culprit": "77fb499d527d171ff1c914c441b958315c890317"
+}
