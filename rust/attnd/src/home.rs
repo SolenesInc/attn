@@ -10,9 +10,13 @@ pub mod brout;
 mod brout_manage;
 mod command_usage;
 mod commands_vent;
+mod home_update;
 mod notice_runs;
 mod notifications;
 mod unconverted;
+mod update_outposts;
+mod update_run;
+mod update_status;
 mod vents;
 mod ws_tasks;
 
@@ -29,6 +33,7 @@ use crate::daemon::Features;
 pub struct Home {
     pub brout: brout::Brout,
     pub analytics: analytics::Analytics,
+    pub updates: update_run::Updates,
 }
 
 pub fn register(f: &mut Features) {
@@ -41,6 +46,9 @@ pub fn register(f: &mut Features) {
     notifications::register(f);
     vents::register(f);
     commands_vent::register(f);
+    home_update::register(f);
+    update_outposts::register(f);
+    update_run::register(f);
     ws_tasks::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

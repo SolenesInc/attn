@@ -12,7 +12,7 @@ pub async fn listen(d: &Arc<Daemon>) {
     let Some(address) = config::pprof_addr() else {
         return;
     };
-    match listener(&address, "ATTN_HARNESS_DIAG_LISTENER_FD").await {
+    match listener(&address, &d.harness_listeners.diagnostics).await {
         Ok(listener) => {
             d.logf(&format!(
                 "diagnostics endpoint listening on http://{address}/ (/debug/vars)"

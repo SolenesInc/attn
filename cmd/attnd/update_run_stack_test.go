@@ -126,8 +126,15 @@ func newSourceInstall(t *testing.T, vars ...string) *sourceInstall {
 	writeFixtureFile(t, profilePath, profile.String(), 0o644)
 	shell := filepath.Join(stack.Dir, "login-shell")
 	writeFixtureFile(t, shell, "#!/bin/sh\n. '"+profilePath+"'\nexec /bin/sh \"$@\"\n", 0o755)
-	stack.Vars = append(stack.Vars, "XDG_DATA_HOME="+dataHome, "SHELL="+shell)
+	stack.Vars = append(stack.Vars, scratchHome(t), "XDG_DATA_HOME="+dataHome, "SHELL="+shell)
 	return install
+}
+
+// scratchHome keeps an update of the default instance away from the app and data that instance has under the real home. It
+// lies outside the stack, whose daemon refuses a folder that holds its home's own data folder.
+func scratchHome(t *testing.T) string {
+	t.Helper()
+	return "HOME=" + t.TempDir()
 }
 
 func (i *sourceInstall) expectRestart() {

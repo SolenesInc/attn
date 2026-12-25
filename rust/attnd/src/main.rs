@@ -45,6 +45,7 @@ fn run_daemon() -> i32 {
         }
     };
     let by_home_unit = daemonctl::take_home_unit_start();
+    let listeners = daemonctl::take_harness_listeners();
     if let Err(err) = unsafe { faultpoint::connect() } {
         signal.fail(&err);
         errprintln!("{err}");
@@ -73,7 +74,7 @@ fn run_daemon() -> i32 {
         }
     };
     let code = runtime.block_on(async {
-        let d = match daemon::Daemon::start(&mut signal, by_home_unit).await {
+        let d = match daemon::Daemon::start(&mut signal, by_home_unit, listeners).await {
             Ok(d) => d,
             Err(err) => {
                 match err {

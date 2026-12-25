@@ -20,6 +20,7 @@ pub const PROFILE_RENAMED: &str = "profile.renamed";
 pub const PROFILE_DELETED: &str = "profile.deleted";
 pub const PROFILE_ARRANGEMENT_CHANGED: &str = "profile.arrangement.changed";
 pub const OUTPOST_CHANGED: &str = "outpost.changed";
+pub const UPDATE_CHANGED: &str = "update.changed";
 pub const ASK_OPENED: &str = "ask.opened";
 pub const ASK_AMENDED: &str = "ask.amended";
 pub const ASK_CLOSED: &str = "ask.closed";

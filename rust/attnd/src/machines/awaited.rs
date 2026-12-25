@@ -1,20 +1,26 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use attn_foundation::command::{Caller, HandlerError, Refusal, Then};
+use attn_foundation::config;
 use attn_git::Cause;
-use attn_links::bridge::{self, Conn};
+use attn_links::bridge::{self, Build, Conn};
+use attn_links::outpostssh::{Client, control_path};
 use attn_machine::machinevitals::Vitals;
+use attn_machine::{GO_ARCH, GO_OS};
 use attn_network::enrollment::{Home, Status};
 use attn_protocol::Response;
 use attn_rt::golang::quote;
-use attn_rt::receive::PartError;
+use attn_rt::receive::{PartError, SocketCaller};
 use attn_rt::{CancelCtx, socket};
 use attn_store::Machine;
+use futures_util::future::join_all;
 use serde::Serialize;
 
 pub use super::outposts::{REACHABLE, UNREACHABLE};
 pub use super::{HERE, answered_point, unanswered_reason};
 
+use super::outpost_update::held_binaries;
 use super::outposts;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features, Step};
@@ -60,6 +66,7 @@ pub fn home_name(status: &Status) -> String {
 impl Daemon {
     /// Starts what depends on whether this machine is the home. No copy of another home is dropped yet.
     async fn drop_stale_copy(self: &Arc<Self>) -> Result<(), String> {
+        self.forget_shared_build_of_former_home().await;
         self.apply_enrollment(&[Step::ConfigureOutposts]).await
     }
 
@@ -104,13 +111,116 @@ impl Daemon {
         if let Some(session) = self.machines.outpost.home() {
             return Ok(session.conn().clone());
         }
-        let name = home_name(&self.enrollment_status());
-        Err(self.home_unreachable(&name).into())
+        Err(self.home_unreachable().into())
     }
 
-    /// Why the home does not answer. No notice of its update arrives yet.
-    pub fn home_unreachable(&self, name: &str) -> String {
-        format!("{name} is unreachable; this needs it now")
+    /// Why the home does not answer.
+    pub fn home_unreachable(&self) -> Refusal {
+        let name = home_name(&self.enrollment_status());
+        Refusal {
+            code: "home_unreachable".into(),
+            message: match self.home_update_notice_text(&name) {
+                Some(notice) => format!("{notice}; this call did not run"),
+                None => format!("{name} is unreachable; this needs it now"),
+            },
+            fix: format!("Nothing ran. Make the same call again once {name} is reachable."),
+            arguments: false,
+        }
+    }
+
+    /// The open bridge to the home.
+    pub fn home_bridge(&self) -> Option<Conn> {
+        let session = self.machines.outpost.home()?;
+        Some(session.conn().clone())
+    }
+
+    pub fn dials_home(&self) -> bool {
+        let status = self.enrollment_status();
+        status.is_outpost() && !status.dial.is_empty()
+    }
+
+    /// Dials the home at once instead of after the wait.
+    pub fn redial_home(&self) {
+        if let Some(dial) = self.machines.outpost.dial() {
+            dial.kick();
+        }
+    }
+
+    pub fn home_ssh(&self, destination: &str) -> Client {
+        let instance = config::instance_label();
+        let control = control_path(&instance, &self.daemon_instance_id);
+        Client {
+            home: true,
+            ..Client::new(destination, &control, &instance)
+        }
+    }
+
+    /// The outpost that sent a socket command through its bridge. No outpost forwards one here yet.
+    pub fn asking_outpost(&self, _: &SocketCaller) -> Option<String> {
+        None
+    }
+
+    /// What this home and the outposts that it dials run on, this machine's own first.
+    pub async fn fleet_platforms(&self) -> Vec<String> {
+        let machines = self.store.list_outposts().await.unwrap_or_default();
+        let dialed = machines.iter().filter(|machine| !machine.reverse());
+        let platforms: BTreeSet<String> = dialed
+            .map(|machine| self.machines.outposts.platform(machine))
+            .filter(|platform| !platform.is_empty())
+            .collect();
+        let own = format!("{GO_OS}/{GO_ARCH}");
+        std::iter::once(own).chain(platforms).collect()
+    }
+
+    /// The platforms of the outposts that this home has no programs of the build for.
+    pub async fn missing_outpost_platforms(
+        &self,
+        ctx: &CancelCtx,
+        build: &Build,
+        without: &[String],
+        app_machine: &str,
+    ) -> Vec<String> {
+        if !self.enrollment_status().is_home() {
+            return Vec::new();
+        }
+        let machines = self.store.list_outposts().await.unwrap_or_default();
+        let wanted = machines.iter().filter(|machine| {
+            machine.id != app_machine
+                && !without.contains(&machine.id)
+                && !without.contains(&machine.name)
+                && !machine.host_key.is_empty()
+                && !machine.reverse()
+        });
+        let platforms = join_all(wanted.map(|machine| async move {
+            let known = self.machines.outposts.platform(machine);
+            if !known.is_empty() {
+                return known;
+            }
+            let work = format!("probeOutpostPlatform:{}", machine.id);
+            let probed = self.life.run(&work, self.probe_platform(ctx, machine));
+            probed.await.unwrap_or_default()
+        }));
+        let platforms: BTreeSet<String> = platforms.await.into_iter().collect();
+        let mut missing = Vec::new();
+        for platform in platforms {
+            if !platform.is_empty() && held_binaries(build, &platform).await.is_none() {
+                missing.push(platform);
+            }
+        }
+        missing
+    }
+
+    async fn probe_platform(&self, ctx: &CancelCtx, machine: &Machine) -> String {
+        let remote = self.outpost_ssh(machine);
+        if remote.ensure_master(ctx).await.is_err() {
+            return String::new();
+        }
+        let platform = match remote.probe(ctx).await {
+            Ok(probe) => probe.platform,
+            Err(_) => return String::new(),
+        };
+        self.note_outpost_platform(&machine.id, &platform).await;
+        platform
     }
 
     /// The bridge from this home to an outpost.
@@ -142,17 +252,7 @@ impl Daemon {
         _name: &str,
         _args: &str,
     ) -> Result<Then, Refusal> {
-        let status = self.enrollment_status();
-        let home = match status.home_name.as_str() {
-            "" => status.copied_from(),
-            name => name,
-        };
-        Err(Refusal {
-            code: "home_unreachable".into(),
-            message: format!("{home} is unreachable; this needs it now"),
-            fix: format!("Nothing ran. Make the same call again once {home} is reachable."),
-            arguments: false,
-        })
+        Err(self.home_unreachable())
     }
 
     /// The outpost whose app the client is, empty for this machine's. No outpost relays its app here yet.
