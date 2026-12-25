@@ -18,7 +18,6 @@ use attn_terminals::ptybackend::SpawnOptions;
 
 use crate::daemon::{COMMANDS_INSTEAD, Daemon, Features, Nothing};
 use crate::pausepoints;
-use crate::repositories::git_executor::{GitTask, GitTaskKind};
 use crate::sessions::{AgentLaunch, decode_agent_launch};
 
 pub fn register(f: &mut Features) {
@@ -206,15 +205,7 @@ impl Daemon {
         agent: Option<&AgentLaunch>,
         dir: &Ready,
     ) -> Result<(), Error> {
-        let identity = GitTask::interactive(GitTaskKind::SessionIdentity);
-        let info = self
-            .read_branch_info(ctx, identity, &session.directory)
-            .await;
-        if let Ok(mut info) = info {
-            if !info.repository.is_empty() {
-                let git = &self.repositories.git;
-                info.origin = git.repository_origin(identity, &info.repository).await;
-            }
+        if let Ok(info) = self.branch_at_launch(ctx, &session.directory).await {
             apply_branch_info(session, info);
         }
         self.seed_agent_monitor(session, &options, agent).await;

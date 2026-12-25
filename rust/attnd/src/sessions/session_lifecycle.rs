@@ -1,8 +1,3 @@
-#![expect(
-    dead_code,
-    reason = "reload, turns and the end of an agent, which use the rest, are not converted"
-)]
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -521,20 +516,6 @@ impl SessionLifecycles {
         if let Some(done) = done {
             done.cancelled().await;
         }
-    }
-
-    fn those(&self, are: impl Fn(&Entry) -> bool) -> HashSet<String> {
-        let entries = self.entries.lock();
-        let found = entries.by_id.iter().filter(|(_, entry)| are(entry));
-        found.map(|(id, _)| id.clone()).collect()
-    }
-
-    pub fn tearing_down(&self) -> HashSet<String> {
-        self.those(|entry| entry.tearing_down.is_some())
-    }
-
-    pub fn launching(&self) -> HashSet<String> {
-        self.those(|entry| entry.phase == Launching)
     }
 
     pub fn begin_release(&self, id: &str) -> Releasing {

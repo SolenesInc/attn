@@ -240,6 +240,10 @@ impl GitExecutor {
         Ok((Place { of: self, id, lane }, admitted))
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the daemon exits without closing its parts")
+    )]
     pub fn close(&self, cause: CtxError) {
         let mut queues = self.queues.lock();
         if queues.closed.is_some() {

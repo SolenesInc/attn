@@ -27,9 +27,10 @@ use attn_transcript::prompts::Launch;
 use serde::{Deserialize, Serialize};
 
 use super::runtime_facts::moment;
-use crate::daemon::{COMMANDS_INSTEAD, Daemon, Features, Nothing};
+use crate::daemon::{Daemon, Features, Nothing};
 use crate::monitor::with_seed;
 use crate::pausepoints;
+use crate::plugins::harness_models::ModelScope;
 use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
 pub fn register(f: &mut Features) {
@@ -508,19 +509,26 @@ impl Daemon {
 impl Daemon {
     async fn read_agent_catalog(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         m: AgentCatalogMessage,
     ) -> Result<AgentCatalogResult, PartError> {
-        if m.models_for.is_some_and(|agent| !agent.is_empty()) {
-            return Err(
-                format!("the models of a harness are not converted: {COMMANDS_INSTEAD}").into(),
-            );
-        }
-        Ok(AgentCatalogResult {
+        let mut result = AgentCatalogResult {
             machine: hostname(),
             harnesses: self.delegation_harnesses().await,
             ..AgentCatalogResult::default()
-        })
+        };
+        if let Some(harness) = m.models_for.filter(|harness| !harness.is_empty()) {
+            let kind = m.models_kind.filter(|kind| !kind.is_empty());
+            let scope = ModelScope {
+                profile: m.profile_id.unwrap_or_default(),
+                harness,
+                kind: kind.unwrap_or_else(|| Kind::Terminal.as_str().into()),
+            };
+            let refresh = m.refresh_models.unwrap_or_default();
+            let catalog = self.models_of_harness(&ctx, &scope, refresh).await?;
+            result.models = Some(catalog.models).filter(|models| !models.is_empty());
+        }
+        Ok(result)
     }
 
     /// Asks the session's machine whether it can start the agent. One that it does not list may still go on with a

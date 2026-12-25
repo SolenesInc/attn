@@ -1411,7 +1411,6 @@ impl Daemon {
     }
 
     /// Rings a session that reached a state in which it may take its mail.
-    #[expect(dead_code, reason = "no monitor of an agent is converted")]
     pub fn kick_session_inbox(&self, session: &str, state: &str) {
         if phase_allows(Placement::WhenWorkingOrPromptReady, state) {
             self.kick_doorbell(session);

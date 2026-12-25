@@ -17,7 +17,6 @@ mod monitor;
 mod pausepoints;
 mod phones;
 mod plugins;
-#[expect(dead_code)]
 mod repositories;
 mod sessions;
 mod terminals;
