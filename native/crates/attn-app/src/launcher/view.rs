@@ -1188,6 +1188,8 @@ fn hints(
         hints.push(Hint::keys("", "Esc", " back").at_end());
     } else {
         let place = launcher.place.as_ref();
+        let reads_again = unread(launcher, listed).is_some()
+            && listed.is_some_and(|(rows, _)| launcher.selected(rows).is_none());
         if place.is_some() {
             hints.push(Hint::plain("type to name it"));
         }
@@ -1199,9 +1201,7 @@ fn hints(
         hints.push(Hint::keys(
             "",
             "Enter",
-            if unread(launcher, listed).is_some()
-                && listed.is_some_and(|(rows, _)| launcher.selected(rows).is_none())
-            {
+            if reads_again {
                 " try again"
             } else if place.is_none() && terminal {
                 " open terminal"
@@ -1230,7 +1230,7 @@ fn hints(
                 ));
             }
         }
-        if place.is_some() || !terminal {
+        if !reads_again && (place.is_some() || !terminal) {
             hints.push(Hint::keys("", &accel("Enter"), " terminal here"));
         }
         if place.is_none() && !outposts(state).is_empty() {
