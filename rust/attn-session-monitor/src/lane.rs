@@ -457,12 +457,12 @@ impl Monitor {
         .await
     }
 
-    /// The monitor's lock, once no placement is under way and no text of a replaced lane waits for its Enter. The pause point
+    /// The monitor's lock, once no placement is under way, on a replaced lane neither. The pause point
     /// is where a caller that must wait stops first.
     pub(crate) async fn await_placement(self: &Arc<Self>, waits: &'static str) -> Locked<'_> {
         let placing = |locked: &Locked<'_>| {
             let own = locked.input.placing.then_some(&locked.input);
-            let lane = own.or_else(|| locked.submitting_lane());
+            let lane = own.or_else(|| locked.replaced_inputs.first());
             lane.map(|lane| lane.changed.clone())
         };
         self.lane_when(placing, Some(waits)).await

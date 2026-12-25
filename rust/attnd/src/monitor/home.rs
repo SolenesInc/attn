@@ -78,7 +78,7 @@ impl Home for MonitorHome {
                     pausepoint::at(pausepoints::CONVERSATION_DECISION).await;
                 }
             }
-            if monitor.pending_conversation().unwrap_or_default() != *pending {
+            if !monitor.still_proposes(pending) {
                 return undecided;
             }
             let outcome = d
