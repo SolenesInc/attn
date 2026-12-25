@@ -80,7 +80,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
     steps: &[
         Step::AwaitGitHubCli,
         Step::ClaimLeftoverSaves,
-        Step::MonitorBranches,
         Step::RefreshGitHubHosts,
         Step::RememberGitHubHosts,
         Step::SettleLeftoverSaves,
@@ -92,9 +91,15 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "worktree_sweep",
     ],
     settings: &[&setting::PULL_REQUEST_OWN_COMMENTS],
-    parts: &[(
-        "removing the native build caches of checkouts that are gone",
-        "they stay until the Go daemon runs",
-    )],
+    parts: &[
+        (
+            "showing the branch that the folder of a session moves to",
+            "a session keeps the branch it had",
+        ),
+        (
+            "removing the native build caches of checkouts that are gone",
+            "they stay until the Go daemon runs",
+        ),
+    ],
     ..Unconverted::NOTHING
 };

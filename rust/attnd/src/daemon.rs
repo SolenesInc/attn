@@ -306,6 +306,25 @@ pub fn register(f: &mut Features) {
 }
 
 impl Daemon {
+    /// Runs `tick` each time the interval has passed since the one before it ended, until the daemon stops.
+    pub async fn every<F: Future<Output = ()> + Send>(
+        &self,
+        timer: &str,
+        interval: Duration,
+        tick: impl Fn() -> F + Send,
+    ) {
+        let mut timer = self.clock.new_timer(timer, interval);
+        loop {
+            tokio::select! {
+                biased;
+                () = self.life.done().cancelled() => return,
+                _ = timer.fired() => {}
+            }
+            tick().await;
+            timer.reset(interval);
+        }
+    }
+
     pub async fn start(signal: &mut StartupSignal) -> Result<Arc<Daemon>, StartError> {
         let root = PathBuf::from(config::data_dir());
         let log = files::run(move |fs| open_log(fs, &root)).await?;

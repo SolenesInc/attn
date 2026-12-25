@@ -63,6 +63,10 @@ impl Monitors {
         self.known.lock().get(session).cloned()
     }
 
+    pub fn each(&self) -> Vec<Arc<Monitor>> {
+        self.known.lock().values().cloned().collect()
+    }
+
     /// Why the session is in the state that the store has. Empty when its monitor has not said.
     pub fn reason(&self, session: &str, state: &str) -> String {
         let seen = self.of(session).map(|monitor| monitor.snapshot().state);
