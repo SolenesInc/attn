@@ -12,14 +12,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
             "a phone's terminal on an outpost that went away",
             "no terminal of an outpost can be shown yet: the feature that converts them opens it again once the outpost answers",
         ),
-        (
-            "pushes about a bot's chat",
-            "no chat can be watched yet, so bot_chat_seen says that nobody looks at one",
-        ),
-        (
-            "the harnesses of plugins in a card's data",
-            "harness_catalog lists no harness yet, so a card names those built in; it is to read harness_catalog once that lists them",
-        ),
     ],
     ..Unconverted::NOTHING
 };

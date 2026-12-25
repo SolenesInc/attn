@@ -4,7 +4,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use attn_adapters::builtinfacts;
 use attn_foundation::setting::WHATS_NEW_DISMISSED;
 use attn_garden::garden::live_window;
 use attn_garden::layouttree::tile_leaves;
@@ -16,7 +15,7 @@ use serde::Serialize;
 use serde_json::value::{RawValue, to_raw_value};
 use serde_json::{Map, Value, json};
 
-use super::module_facts::{ModuleFacts, display_name, open_wait, to_upper, wait_conditions};
+use super::module_facts::{ModuleFacts, open_wait, to_upper, wait_conditions};
 use super::whatsnew;
 use crate::crew::versions_wire;
 use crate::daemon::Daemon;
@@ -149,8 +148,8 @@ const ROLE_ICONS: [&str; 10] = [
     "search", "diamond", "code", "arrow", "list", "bug", "spark", "circle", "layers", "chain",
 ];
 
-fn chain(session: &Session) -> Value {
-    let label = format!("Show delegation chain for {}", display_name(session));
+fn chain(session: &Session, name: &str) -> Value {
+    let label = format!("Show delegation chain for {name}");
     let Some(role) = &session.delegation_role else {
         return json!({"label": label, "mark": {"icon": "role-chain"}});
     };
@@ -268,7 +267,11 @@ impl ModuleFacts {
                 data.put("runs", id, json!({"automation": run.definition_name, "definition": run.definition_id, "superseded": superseded}));
             }
             if is_dispatched(session) || chained.contains(id) {
-                data.put("chains", id, chain(session));
+                data.put(
+                    "chains",
+                    id,
+                    chain(session, &self.harnesses.display_name(session)),
+                );
             }
         }
     }
@@ -432,6 +435,7 @@ impl Daemon {
         let asks = self.asks_shown_in(profile).await.into_iter();
         let facts = ModuleFacts {
             profile: profile.into(),
+            harnesses: self.harness_names(),
             sessions: self.sessions_for_broadcast(sessions).await,
             crew: self.crew_for_profile(profile).await,
             asks: asks.filter(|ask| ask.reply.is_none()).collect(),
@@ -464,10 +468,8 @@ impl Daemon {
         for (key, value) in &settings {
             data.put("settings", key, value);
         }
-        for id in builtinfacts::ids() {
-            if let Some(harness) = builtinfacts::harness(&id) {
-                data.put("harnesses", &id, json!({"name": harness.display_name}));
-            }
+        for (id, name) in &facts.harnesses.0 {
+            data.put("harnesses", id, json!({"name": name}));
         }
         for phone in self.phones_snapshot(profile).await.pairings {
             let shown = json!({"name": phone.name, "connected": phone.connected});
