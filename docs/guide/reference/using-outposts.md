@@ -401,10 +401,10 @@ on one agent and on every agent it delegates to, and `--clear` removes it.
 
 The app shows routing once the home has an outpost:
 
-- The Machines tile's **New delegations →** strip chooses
+- The Machines tile's **New delegations →** menu, at its foot, chooses
   `delegation.routing`. ⌥R (Ctrl+Alt+Shift+R on Linux) in the tile's filter,
-  where opening the tile puts the keyboard, takes it: ←→ choose, esc goes
-  back to the filter.
+  where opening the tile puts the keyboard, opens it. **Send new agents here**,
+  on the card of a machine you clicked in the tile, chooses that machine.
 - **Route <agent>'s delegations…** in the command palette sets the routing of
   the agent on screen, as `attn session routing` does. ✓ marks the agent's
   own routing, and **Clear** removes it, so the agent follows the chain above

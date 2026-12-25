@@ -5,14 +5,15 @@ use rune::{Cx, El, Playground, Story, Tx, col, el, row};
 
 use crate::Tokens;
 use crate::blocks::{
-    Bar, Block, Byline, Card, Entry, Figure, Head, Hints, Inline, KeyFit, KeyLine, Lane, Pane,
-    PlayerFrame, Prose, Reader, Remark, Room, Section, Stack, Standing, Surface, Toolbar, Trail,
-    Tray, Voice, board, entries, key_hint, key_tab, lanes, place, rail,
+    Bar, Block, Byline, Card, Channel, Entry, Figure, Head, Heading, Hints, Inline, KeyFit,
+    KeyLine, Lane, List, Monitor, Pane, PlayerFrame, Prose, Reader, Remark, River, Room, Section,
+    Stack, Standing, Stream, Surface, Tint, Toolbar, Trail, Tray, Voice, board, entries, key_hint,
+    key_tab, lanes, place, rail, times, tints,
 };
-use crate::colors::scheme_for;
+use crate::colors::{scheme_for, stream_inks};
 use crate::system::{
-    Button, IconSize, Join, Link, Look, Size, Space, Tone, Type, door, dot_on_line, icon_button,
-    keys_hint, meter, sparkline, split, tag, words,
+    Button, IconSize, Join, Link, ListRow, Look, Size, Space, Tone, Type, door, dot_on_line,
+    icon_button, keys_hint, meter, sparkline, split, tag, words,
 };
 
 /// What a reading story shows: the state its variant sets.
@@ -24,6 +25,7 @@ pub struct Reading {
     pub lit: bool,
     pub faded: bool,
     pub off: Off,
+    pub dry: bool,
 }
 
 /// Which of a split control's halves can't act.
@@ -81,6 +83,8 @@ pub const READING_SUBJECTS: &[(&str, &[&str], &[&str])] = &[
     ("Blocks/Toolbar", &["toolbar"], &[]),
     ("Blocks/Split", &["split"], &["Disabled", "Disabled menu"]),
     ("Blocks/Tray", &["tray"], &[]),
+    ("Blocks/River", &["river"], &["Faded", "Dry"]),
+    ("Blocks/Monitor", &["monitor"], &["Faded", "Dry"]),
 ];
 
 const LONG_TITLE: &str = "Move the reading surfaces onto blocks so the garden, the review reader and the markdown reader share one system";
@@ -96,6 +100,7 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
             let story = extra.iter().fold(story, |story, &variant| match variant {
                 "Lit" => story.variant("Lit", |s| s.lit = true),
                 "Faded" => story.variant("Faded", |s| s.faded = true),
+                "Dry" => story.variant("Dry", |s| s.dry = true),
                 "Disabled" => story.variant("Disabled", |s| s.off = Off::Both),
                 "Disabled menu" => story.variant("Disabled menu", |s| s.off = Off::Menu),
                 _ => story,
@@ -122,6 +127,8 @@ fn view_of(name: &str) -> View {
         "Blocks/Toolbar" => toolbar_story,
         "Blocks/Split" => split_story,
         "Blocks/Tray" => tray_story,
+        "Blocks/River" => river_story,
+        "Blocks/Monitor" => monitor_story,
         _ => board_story,
     }
 }
@@ -244,6 +251,169 @@ fn facts_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
             .build("facts.page", Room::Narrow, &t),
     )
 }
+
+fn river(s: &Reading, t: &Tokens) -> River<Reading> {
+    let inks = stream_inks(t);
+    let wave = |size: f32, pace: f32, from: usize| {
+        (0..RIVER_READINGS)
+            .map(|i| {
+                let flows = if i < from { 0.0 } else { 1.0 };
+                flows * size * (1.2 + (i as f32 * pace).sin())
+            })
+            .collect::<Vec<f32>>()
+    };
+    let stream = |key: &str, name: &str, ink, points: Vec<f32>, quiet, picked| Stream {
+        key: key.into(),
+        name: name.into(),
+        ink,
+        value: points.last().map(|now| format!("{now:.1}")),
+        quiet,
+        picked: picked && s.faded,
+        faded: !picked && s.faded,
+        points,
+    };
+    let channel = Channel {
+        key: "river".into(),
+        label: "What each agent used on oma".into(),
+        whole: 24.0,
+        span: 300.0,
+        ago: (0..RIVER_READINGS)
+            .map(|i| (RIVER_READINGS - 1 - i) as f32 * 10.0 + if i < 6 { 90.0 } else { 0.0 })
+            .collect(),
+        gap: 25.0,
+        streams: vec![
+            stream(
+                "types",
+                title(s, "Fix wire types"),
+                inks[0],
+                wave(2.2, 0.4, 0),
+                false,
+                false,
+            ),
+            stream(
+                "builds",
+                "Rust builds",
+                inks[1],
+                wave(3.0, 0.7, 9),
+                false,
+                true,
+            ),
+            stream(
+                "rest",
+                "Everything else",
+                t.border,
+                wave(2.6, 0.2, 0),
+                true,
+                false,
+            ),
+        ],
+        bank: t.border,
+        cursor: s.faded.then_some(80.0),
+        dry: s
+            .dry
+            .then(|| vec!["Last reading".into(), "2 min ago".into()]),
+        before: None,
+    };
+    River::new(channel, 132.0)
+}
+
+fn river_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
+    let t = tokens(cx);
+    stage(s, cx, &t, river(s, &t).build(&t))
+}
+
+fn monitor_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
+    let t = tokens(cx);
+    let size = [s.width.points(), 620.0];
+    let lay = Monitor::lay(size);
+    let names = River::<Reading>::names_room(Monitor::picture_room(size)[0]);
+    let inks = stream_inks(&t);
+    let tint = |key: &str, name: &'static str, ink| Tint {
+        key: format!("monitor.tint.{key}"),
+        name: title(s, name).to_owned(),
+        ink,
+        faded: s.faded && key != "builds",
+    };
+    let works = tints(
+        "monitor.tints",
+        vec![
+            tint("types", "Fix wire types", inks[0]),
+            tint("builds", "Rust builds", inks[1]),
+        ],
+        Some(tint("others", "Other agents", t.text_dimmed)),
+        |_: &mut Reading, _, _| {},
+        &t,
+    );
+    let heading = Heading {
+        key: "monitor.heading".into(),
+        name: title(s, "oma").to_owned(),
+        ink: if s.dry { t.error } else { t.success },
+        state: s.dry.then(|| "unreachable".to_owned()),
+        used: (!s.dry).then(|| ("10.4".to_owned(), "of 24 cores".to_owned())),
+        left: Some(if s.dry {
+            ("the bridge is down".to_owned(), t.error)
+        } else {
+            ("31 GB free".to_owned(), t.text_tertiary)
+        }),
+        picked: s.faded,
+    };
+    let back = s.faded.then(|| {
+        El::from(
+            Button::new("Back to now")
+                .size(Size::Compact)
+                .on_press(|_: &mut Reading, _: &mut Tx| {})
+                .build(&t)
+                .key("monitor.now"),
+        )
+    });
+    let picture = col()
+        .w_full()
+        .child(heading.build(names, |_: &mut Reading, _| {}, &t))
+        .child(river(s, &t).names_in(names).build(&t))
+        .child(times(
+            "5 min ago".into(),
+            ("80 s ago".into(), s.faded),
+            back,
+            names,
+            &t,
+        ));
+    let rows = (0..12).fold(
+        List::new("monitor.list", "Processes").unruled(),
+        |list, i| {
+            let name = title(s, "rustc --crate-name attn_app");
+            list.row(
+                ListRow::new(format!("monitor.row.{i}"), name)
+                    .title(name)
+                    .compact()
+                    .build(&t),
+            )
+        },
+    );
+    let monitor = Monitor {
+        key: "monitor".into(),
+        scroll: "monitor.scroll".into(),
+        controls: vec![Block::part(works)],
+        picture,
+        over: s
+            .faded
+            .then(|| words("On oma", Type::Small, t.text_secondary)),
+        columns: ListRow::new("monitor.head", "Columns")
+            .compact()
+            .still()
+            .title("Processes")
+            .build(&t),
+        list: rows.build(&t),
+        foot: words("↑↓ choose", Type::Small, t.text_tertiary).key("monitor.foot"),
+    };
+    let tile = col()
+        .w(size[0])
+        .h(size[1])
+        .fill(t.bg_tile)
+        .child(monitor.build(lay, &t));
+    stage(s, cx, &t, tile)
+}
+
+const RIVER_READINGS: usize = 24;
 
 fn entries_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
     let t = tokens(cx);

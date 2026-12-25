@@ -11746,6 +11746,12 @@ type MachineProcessesMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// Each corresponds to the JSON schema field "each".
+	Each *int `json:"each,omitempty,omitzero"`
+
+	// Expand corresponds to the JSON schema field "expand".
+	Expand *string `json:"expand,omitempty,omitzero"`
+
 	// Filter corresponds to the JSON schema field "filter".
 	Filter *string `json:"filter,omitempty,omitzero"`
 

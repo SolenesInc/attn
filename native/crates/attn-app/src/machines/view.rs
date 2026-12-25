@@ -1,20 +1,22 @@
-use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Inline, List, Notice, Popover, Reader, Room, Stack};
-use attn_ui::system::{
-    DotShape, DotSize, IconSize, ListRow, TextInput, Tone, Type, bar_stack, dot, dot_on_line,
-    drawn_icon_button, meter_of, search_field, sparkline, tag, words,
-};
-use rune::{Align, Color, El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, row};
-use rune_kit::ScrollBar;
-
+use attn_client::Facts;
 use attn_protocol::Session;
-use attn_ui::system::{Button, Look, Segment, Segmented, Size, glyph, icon, icon_button, marked};
+use attn_ui::Tokens;
+use attn_ui::blocks::{
+    Block, Heading, Inline, List, Monitor, MonitorLay, Notice, Popover, Reader, River, Room, Stack,
+    TIMES_HIGH, Tint, times, tints,
+};
+use attn_ui::system::{
+    Button, DotShape, DotSize, IconSize, ListRow, Look, Menu, Segment, Segmented, Size, TextInput,
+    Tone, Type, bar_stack, dot, dot_on_line, drawn_icon_button, icon_button, marked, meter_of,
+    search_field, tag, words,
+};
+use rune::{Align, Color, El, Side, Tx, col, el, row};
+use rune_kit::{MenuItem, Placement};
 
-use super::processes::{self, Group, Mark as Mark_, Owner, Pick, Process, Signal, Sort};
-use super::{Card, Health, Machines, TileReads, Vitals};
+use super::processes::{self, Mark, Owner, Pick, Process, Shown, Signal, Sort};
+use super::{Card, Health, Machines, Scope, Vitals, river};
 use crate::State;
 use crate::action::Action;
-use crate::desktop::role_icon::Mark;
 use crate::keymap::Keymap;
 use crate::sidebar::model::AgentState;
 
@@ -188,336 +190,58 @@ impl Keys {
 }
 
 pub(crate) fn tile_body(
-    reads: TileReads<'_>,
-    facts: &attn_client::Facts,
+    machines: &Machines,
+    facts: &Facts,
     keys: &Keys,
     now_ms: i64,
     t: &Tokens,
 ) -> El {
-    let machines = reads.machines;
-    let owners = Owners {
-        facts,
-        logos: reads.logos,
-    };
-    let mut page = Reader::new();
-    if !super::enabled(facts) {
-        page = page.push(
-            Notice::info(
-                "machines.off",
-                "Machine health is off. Turn it on in Settings → Experimental.",
-            )
-            .build(t),
-        );
-    } else {
-        if let Some(why) = &machines.refused {
-            page = page.push(Notice::error("machines.refused", why.clone()).build(t));
-        }
-        if crate::routing::shown(facts) {
-            page = page.push(route(facts, keys, t));
-        }
-        let chosen = super::chosen(machines);
-        if !machines.cards.is_empty() {
-            page = page.push(machine_list(machines, chosen.map(|c| c.id.as_str()), t));
-        }
-        page = match chosen {
-            Some(card) => page.push_all(table(machines, card, keys, &owners, now_ms, t)),
-            None if machines.refused.is_none() => page.push(Block::custom(
-                "machines.waiting",
-                words("Asking the home…", Type::Small, t.text_tertiary),
-            )),
-            None => page,
-        };
-    }
-    col()
-        .key("machines.scroll")
+    let frame = col()
+        .key("machines.tile")
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .child(page.build("machines.tile", Room::Narrow, t))
-        .scroll_bar_styled(attn_ui::scroll_bar(t))
-}
-
-pub(crate) const ROUTE: &str = "machines.route";
-
-pub(crate) fn route_key(routing: &str) -> String {
-    format!("{ROUTE}.{}", routing.to_lowercase())
-}
-
-fn route(facts: &attn_client::Facts, keys: &Keys, t: &Tokens) -> Block {
-    let choices = crate::routing::choices(facts);
-    let global = crate::routing::global(facts);
-    let chosen = crate::routing::choice_of(&choices, &global).map(|c| c.routing.clone());
-    let options = choices.into_iter().map(|choice| {
-        let routing = choice.routing.clone();
-        Segment::new(route_key(&choice.routing), choice.routing.clone())
-            .chosen(chosen.as_deref() == Some(choice.routing.as_str()))
-            .help(choice.detail)
-            .shortcut(keys.route.clone())
-            .on_press(move |state: &mut State, tx: &mut Tx| {
-                super::route(state, &routing, tx);
-            })
-    });
-    let strip = El::from(
-        Segmented::new(ROUTE, "Where new delegations go")
-            .options(options)
-            .build(t),
-    )
-    .on_key(|_: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-        if ev.key != Key::Escape {
-            return false;
-        }
-        tx.focus(processes::FILTER, false);
-        true
-    });
-    let mut said =
-        Inline::joined().child(words("New delegations →", Type::Small, t.text_secondary));
-    if !keys.route.is_empty() {
-        said = said.child(words(keys.route.clone(), Type::Small, t.text_dimmed));
-    }
-    Block::custom(
-        "machines.route.strip",
-        Inline::loose()
-            .w_full()
-            .items_center()
-            .child(said)
-            .child(strip),
-    )
-}
-
-/// Room for a machine row's gauges: a meter, then its value in `Small` ("18.2/24", "12.3 GB"),
-/// and the agents it runs ("12").
-const MACHINE_METER: f32 = 44.0;
-const GAUGE_VALUE: f32 = 52.0;
-const AGENTS_COLUMN: f32 = 44.0;
-
-fn machine_list(machines: &Machines, chosen: Option<&str>, t: &Tokens) -> Block {
-    let mut list = List::new("machines.cards", "Machines")
-        .listbox()
-        .unruled()
-        .row(machine_columns(t));
-    for card in &machines.cards {
-        let picked = chosen == Some(card.id.as_str());
-        list = list.row(machine_row(card, picked, t));
-        if picked {
-            list = list.row(vitals(card, t));
-        }
-    }
-    list.build(t)
-}
-
-fn machine_columns(t: &Tokens) -> El {
-    let gauge = MACHINE_METER + GAUGE_VALUE + Inline::joined_gap();
-    ListRow::new("machines.cards.columns", "Columns")
-        .compact()
-        .still()
-        .lead(el())
-        .title_el(words("Machine", Type::Small, t.text_dimmed))
-        .aside(number("CPU".to_owned(), gauge, t.text_dimmed))
-        .aside(number("Free memory".to_owned(), gauge, t.text_dimmed))
-        .aside(number("Agents".to_owned(), AGENTS_COLUMN, t.text_dimmed))
-        .asides_give_way()
-        .build(t)
-}
-
-fn machine_row(card: &Card, picked: bool, t: &Tokens) -> El {
-    let key = format!("machines.card.{}", card.id);
-    let health = ink(&card.health, t);
-    let mut line = ListRow::new(
-        key.clone(),
-        format!("{}, {}", card.name, card.health.word()),
-    )
-    .lead(dot(health, DotShape::Filled, DotSize::Small))
-    .title_el(words(card.name.clone(), Type::Name, t.text_primary))
-    .selected(picked)
-    .asides_give_way();
-    if card.health != Health::Ok {
-        line = line.tag(
-            words(card.health.word().to_owned(), Type::Small, health).key(format!("{key}.health")),
+        .on_layout_tx(|state: &mut State, [_, _, w, h], tx: &mut Tx| {
+            let machines = &mut state.window.machines;
+            if machines.size == [w, h] {
+                tx.live_only();
+                return;
+            }
+            machines.size = [w, h];
+            machines.revision += 1;
+        });
+    if !super::enabled(facts) {
+        let off = "Machine health is off. Turn it on in Settings → Experimental.";
+        let notice = Notice::info("machines.off", off).build(t);
+        return frame.child(
+            Reader::new()
+                .push(notice)
+                .build("machines.page", Room::Narrow, t),
         );
     }
-    line = match &card.vitals {
-        Some(vitals) => {
-            let (cpu, memory) = shares(vitals);
-            let cpu_ink = if card.health == Health::Busy {
-                health
-            } else {
-                t.text_tertiary
-            };
-            line.aside(gauge(
-                cpu,
-                cpu_ink,
-                format!("{:.1}/{}", vitals.busy_cores, vitals.cores),
-                t,
-            ))
-            .aside(gauge(
-                memory,
-                t.text_tertiary,
-                bytes(vitals.memory_available),
-                t,
-            ))
+    let lay = Monitor::lay(machines.size);
+    frame.child(
+        Monitor {
+            key: "machines.page".to_owned(),
+            scroll: "machines.scroll".to_owned(),
+            controls: controls(machines, keys, t),
+            picture: rivers(machines, lay, t),
+            over: scoped_card(machines).map(|card| machine_card(machines, card, facts, t)),
+            columns: columns(machines, t),
+            list: list(machines, facts, keys, now_ms, t),
+            foot: foot(facts, keys, t),
         }
-        None => line.aside(
-            row()
-                .w(2.0 * (MACHINE_METER + GAUGE_VALUE + Inline::joined_gap()))
-                .child(
-                    words(
-                        card.reason
-                            .clone()
-                            .unwrap_or_else(|| "no vitals yet".to_owned()),
-                        Type::Small,
-                        health,
-                    )
-                    .key(format!("{key}.reason"))
-                    .single_line()
-                    .truncate(),
-                ),
-        ),
-    };
-    let agents_ink = if card.working > 0 {
-        t.text_primary
-    } else {
-        t.text_tertiary
-    };
-    let id = card.id.clone();
-    line.aside(number(card.live.to_string(), AGENTS_COLUMN, agents_ink))
-        .on_press(move |state: &mut State, _: &mut Tx| super::choose(state, &id))
-        .build(t)
-}
-
-fn shares(vitals: &Vitals) -> (f64, f64) {
-    let share = |part: f64, whole: f64| {
-        if whole > 0.0 {
-            (part / whole).clamp(0.0, 1.0)
-        } else {
-            0.0
-        }
-    };
-    (
-        share(vitals.busy_cores, vitals.cores as f64),
-        share(
-            (vitals.memory - vitals.memory_available) as f64,
-            vitals.memory as f64,
-        ),
+        .build(lay, t),
     )
 }
 
-fn gauge(share: f64, ink: Color, said: String, t: &Tokens) -> El {
-    let value = if ink == t.text_tertiary {
-        t.text_secondary
-    } else {
-        ink
-    };
-    let share = share as f32;
-    Inline::joined()
-        .child(meter_of(
-            MACHINE_METER,
-            [(share, ink), (1.0 - share, t.border)],
-        ))
-        .child(number(said, GAUGE_VALUE, value))
-}
-
-fn vitals(card: &Card, t: &Tokens) -> El {
-    let health = ink(&card.health, t);
-    let mut said: Vec<El> = Vec::new();
-    if let Some(reason) = &card.reason
-        && card.vitals.is_some()
-    {
-        said.push(words(reason.clone(), Type::Small, health).key("machines.vitals.reason"));
-    }
-    if let Some(vitals) = &card.vitals {
-        said.push(spark(card, vitals, health).key("machines.vitals.cpu"));
-        if let Some((free, total)) = vitals.disk {
-            said.push(small(
-                format!("{} disk free of {} GB", bytes(free), whole_gigabytes(total)),
-                t,
-            ));
-        }
-    }
-    said.push(small(
-        format!("{} of {} agents working", card.working, card.live),
-        t,
-    ));
-    if card.health != Health::Unreachable {
-        said.push(words(card.reach.clone(), Type::Small, t.text_tertiary));
-    }
-    match &card.vitals {
-        Some(vitals) => said.push(words(
-            format!("{} · {}", vitals.os, vitals.arch),
-            Type::Small,
-            t.text_dimmed,
-        )),
-        None => said.push(words(
-            "no vitals until it answers",
-            Type::Small,
-            t.text_tertiary,
-        )),
-    }
-    details("machines.vitals".to_owned(), dotted(said, t), t)
-}
-
-fn small(said: String, t: &Tokens) -> El {
-    words(said, Type::Small, t.text_secondary)
-}
-
-fn spark(card: &Card, vitals: &Vitals, ink: Color) -> El {
-    sparkline(card.samples.iter().copied(), vitals.cores as f32, ink)
-}
-
-fn bytes(value: i64) -> String {
-    let gigabytes = value as f64 / 1e9;
-    if gigabytes < 10.0 {
-        format!("{gigabytes:.1} GB")
-    } else {
-        format!("{gigabytes:.0} GB")
-    }
-}
-
-fn whole_gigabytes(value: i64) -> String {
-    format!("{:.0}", value as f64 / 1e9)
-}
-
-/// Room for the process table's number columns: busy cores and resident memory, each as wide as
-/// its widest value in \`Small\` ("12.3", "12.3 GB").
-const CORES_COLUMN: f32 = 40.0;
-const MEMORY_COLUMN: f32 = 64.0;
-/// Below this many busy cores a value reads as idle and steps back; at or above a whole core, or
-/// a gigabyte resident, it steps forward.
-const IDLE_CORES: f64 = 0.05;
-const HOT_CORES: f64 = 0.95;
-const HOT_MEMORY: i64 = 1_000_000_000;
-
-struct Owners<'a> {
-    facts: &'a attn_client::Facts,
-    logos: &'a crate::harness::logo::Logos,
-}
-
-impl Owners<'_> {
-    fn session(&self, id: &str) -> Option<&Session> {
-        self.facts.sessions.iter().find(|s| s.id == id)
-    }
-
-    fn name(&self, session: &Session) -> String {
-        crate::sidebar::model::display_name(session, &self.facts.harnesses)
-    }
-}
-
-fn table(
-    machines: &Machines,
-    card: &Card,
-    keys: &Keys,
-    owners: &Owners<'_>,
-    now_ms: i64,
-    t: &Tokens,
-) -> Vec<Block> {
+fn controls(machines: &Machines, keys: &Keys, t: &Tokens) -> Vec<Block> {
     let table = &machines.table;
     let field = El::from(search_field(
         TextInput::new(&table.filter)
             .key(processes::FILTER)
-            .label(format!("Filter the processes of {}", card.name))
-            .placeholder("Filter processes")
+            .label("Find an agent or a process")
+            .placeholder("Find an agent or a process")
             .spellcheck(false)
             .on_edit(processes::filter)
             .on_change(processes::edited)
@@ -534,154 +258,410 @@ fn table(
                 processes::sort_by(state, sort, tx);
             })
     };
-    let sorts = Segmented::new("machines.sort", "Sort the processes by")
-        .option(sort(Sort::Cpu, "machines.sort.cpu", "CPU"))
-        .option(sort(Sort::Memory, "machines.sort.memory", "Memory"))
-        .build(t);
-    let mut blocks = vec![Block::custom(
-        "machines.find",
-        Inline::loose()
-            .w_full()
-            .items_center()
-            .child(field)
-            .child(El::from(sorts)),
-    )];
-    if let Some(why) = &table.refused {
-        blocks.push(Notice::error("machines.processes.refused", why.clone()).build(t));
-    }
-    let Some(listing) = &table.listing else {
-        if table.refused.is_none() {
-            blocks.push(Block::custom(
-                "machines.processes.waiting",
-                words(
-                    format!("Asking {} for its processes…", card.name),
-                    Type::Small,
-                    t.text_tertiary,
-                ),
-            ));
-        }
-        return blocks;
+    let sorts = Segmented::new(
+        "machines.sort",
+        "What the river and the processes show first",
+    )
+    .option(sort(Sort::Cpu, "machines.sort.cpu", "CPU"))
+    .option(sort(Sort::Memory, "machines.sort.memory", "Memory"))
+    .build(t);
+    let find = Inline::loose()
+        .w_full()
+        .items_center()
+        .child(field)
+        .child(El::from(sorts));
+    let mut controls = vec![Block::custom("machines.find", find)];
+    let scoped = match &machines.scope {
+        Some(Scope::Work(root)) => Some(root),
+        _ => None,
     };
-    let mut list = List::new("machines.processes", format!("Processes of {}", card.name))
-        .listbox()
-        .unruled()
-        .row(columns(table.sort, t));
-    for (i, group) in listing.groups.iter().enumerate() {
-        if i > 0 {
-            list = list.row(el().h(ListRow::group_gap()));
-        }
-        let picked_group = table.picked == Some(Pick::Group(group.owner.key()));
-        list = list.row(group_row(group, picked_group, owners, t));
-        if picked_group && let Owner::Session { id, .. } = &group.owner {
-            list = list.row(agent_details(id, owners, t));
-        }
-        for process in &group.processes {
-            let picked = table.picked == Some(Pick::Process(process.named.clone()));
-            let mark = table.marks.get(&process.named);
-            list = list.row(process_row(process, picked, mark, t));
-            if picked {
-                list = list.row(process_details(process, group, mark, keys, now_ms, t));
-            }
-        }
-        let more = group.count - group.processes.len() as i64;
-        if more > 0 {
-            list = list.row(beside_rows(
-                format!("machines.group.{}.more", group.owner.key()),
-                words(format!("+ {more} more"), Type::Small, t.text_dimmed),
-                t,
-            ));
-        }
-    }
-    if listing.groups.is_empty() {
-        let filter = table.filter.text.trim();
-        let said = if filter.is_empty() {
-            "No processes".to_owned()
-        } else {
-            format!("No process holds “{filter}”")
-        };
-        list = list.empty("machines.processes.none", said, None);
-    }
-    blocks.push(list.build(t).map(|rows| {
-        rows.on_hover_change(|state: &mut State, inside, _: &mut Tx| {
-            processes::point(state, inside);
+    let inks = attn_ui::colors::stream_inks(t);
+    let works: Vec<Tint> = (machines.works.inked())
+        .map(|(ink, work)| Tint {
+            key: format!("machines.work.{}", work.root),
+            name: work.name.clone(),
+            ink: inks[ink],
+            faded: scoped.is_some_and(|root| *root != work.root),
         })
-    }));
-    let window = listing.window_ms as f64 / 1000.0;
-    blocks.push(Block::custom(
-        "machines.processes.foot",
-        words(
-            format!(
-                "{} processes · CPU over the last {window:.0} s",
-                listing.total
-            ),
-            Type::Small,
-            t.text_dimmed,
-        ),
-    ));
-    blocks
-}
-
-fn beside_rows(key: String, said: El, t: &Tokens) -> El {
-    ListRow::new(key, String::new())
-        .compact()
-        .still()
-        .wrap()
-        .lead(el())
-        .title_el(said)
-        .build(t)
-}
-
-fn columns(sort: Sort, t: &Tokens) -> El {
-    let head = |said: &str, sorted: bool, width: f32| {
-        let said = if sorted {
-            format!("{said} ↓")
-        } else {
-            said.to_owned()
+        .collect();
+    if !works.is_empty() {
+        let others = Tint {
+            key: "machines.work.others".to_owned(),
+            name: "Other agents".to_owned(),
+            ink: t.text_dimmed,
+            faded: scoped.is_some(),
         };
-        let ink = if sorted {
-            t.text_secondary
+        let shown = tints(
+            "machines.works",
+            works,
+            Some(others),
+            |state: &mut State, key, tx: &mut Tx| {
+                if let Some(root) = key.strip_prefix("machines.work.") {
+                    super::scope(state, Scope::Work(root.to_owned()), tx);
+                }
+            },
+            t,
+        );
+        controls.push(Block::part(shown));
+    }
+    let failed = (machines
+        .refused
+        .iter()
+        .map(|why| ("machines".to_owned(), why.clone())))
+    .chain((table.refusals()).map(|(host, why)| {
+        let card = machines.cards.iter().find(|card| card.id == host);
+        let name = card.map_or(host, |card| card.name.as_str());
+        (host.to_owned(), format!("{name}: {why}"))
+    }));
+    controls.extend(
+        failed.map(|(key, why)| Notice::error(format!("machines.refused.{key}"), why).build(t)),
+    );
+    controls
+}
+
+/// The least a machine's channel is high, room for two names, and the most, past which its streams
+/// end far from their names.
+const CHANNEL: [f32; 2] = [44.0, 400.0];
+
+fn rivers(machines: &Machines, lay: MonitorLay, t: &Tokens) -> El {
+    let names = river::names(machines.size);
+    let high = Monitor::picture_room(machines.size)[1];
+    let sort = machines.table.sort;
+    let count = machines.cards.len() as f32;
+    let whole: f32 = machines.cards.iter().map(|c| river::whole(c, sort)).sum();
+    let gaps = count * (Heading::HIGH + Stack::apart_gap()) + TIMES_HIGH;
+    let scale = (high - gaps).max(0.0) / whole.max(1.0);
+    let channels = machines.cards.iter().map(|card| {
+        let channel = river::channel(machines, card, t);
+        let high = (river::whole(card, sort) * scale).clamp(CHANNEL[0], CHANNEL[1]);
+        let heading = heading(machines, card, river::used(&channel), t);
+        let id = card.id.clone();
+        let scoped = move |state: &mut State, tx: &mut Tx| {
+            super::scope(state, Scope::Machine(id.clone()), tx);
+        };
+        let (pointed, chosen) = (card.id.clone(), card.id.clone());
+        let water = River::<State>::new(channel, high)
+            .names_in(names)
+            .on_point(move |state, spot, _| river::point(state, &pointed, spot))
+            .on_move(|state, seconds, starts, _| river::drag(state, seconds, starts))
+            .on_choose(move |state, stream, tx| {
+                processes::press_stream(state, &chosen, stream, tx);
+            })
+            .build(t);
+        col()
+            .w_full()
+            .child(heading.build(names, scoped, t))
+            .child(water)
+    });
+    let ago = |at: f64| {
+        let seconds = (machines.river.now - at) as f32;
+        if seconds < 1.0 {
+            "now".to_owned()
         } else {
-            t.text_dimmed
+            format!("{} ago", river::long(seconds))
+        }
+    };
+    let pointed = machines.river.pointed.as_ref().map(|p| f64::from(p.ago));
+    let back = machines.river.until.map(|_| {
+        El::from(
+            Button::new("Back to now")
+                .size(Size::Compact)
+                .on_press(river::back_to_now)
+                .build(t)
+                .key("machines.now"),
+        )
+    });
+    let times = times(
+        ago(machines.starts()),
+        (
+            ago(machines.ends() - pointed.unwrap_or(0.0)),
+            pointed.is_some(),
+        ),
+        back,
+        names,
+        t,
+    )
+    .key("machines.times");
+    let rivers = Stack::apart()
+        .key("machines.river")
+        .w_full()
+        .children(channels)
+        .child(times);
+    match lay {
+        MonitorLay::Beside => rivers.h_full(),
+        _ => rivers,
+    }
+}
+
+fn heading(machines: &Machines, card: &Card, used: f32, t: &Tokens) -> Heading {
+    let sort = machines.table.sort;
+    let vitals = card.vitals.as_ref();
+    let earlier = river::earlier(machines, card);
+    let free = |now: f64| earlier.unwrap_or(now).max(0.0);
+    let narrow = river::names(machines.size) < River::<State>::names_room(f32::INFINITY);
+    Heading {
+        key: format!("machines.card.{}", card.id),
+        name: card.name.clone(),
+        ink: ink(&card.health, t),
+        state: (card.health != Health::Ok).then(|| card.health.word().to_owned()),
+        used: vitals.map(|v| match sort {
+            Sort::Cpu => (
+                format!("{used:.1}"),
+                format!("of {}{}", v.cores, if narrow { "" } else { " cores" }),
+            ),
+            Sort::Memory => (
+                format!("{used:.0}"),
+                format!("of {} GB", whole_gigabytes(v.memory)),
+            ),
+        }),
+        left: match (vitals, sort) {
+            (Some(v), Sort::Cpu) => Some((
+                format!("{} free", bytes(free(v.memory_available as f64) as i64)),
+                if earlier.is_none() && card.health == Health::Strained {
+                    ink(&card.health, t)
+                } else {
+                    t.text_tertiary
+                },
+            )),
+            (Some(v), Sort::Memory) => Some((
+                format!("{:.1} cores free", free(v.cores as f64 - v.busy_cores)),
+                t.text_tertiary,
+            )),
+            (None, _) => Some((
+                (card.reason.clone()).unwrap_or_else(|| "no vitals yet".to_owned()),
+                ink(&card.health, t),
+            )),
+        },
+        picked: machines.scope == Some(Scope::Machine(card.id.clone())),
+    }
+}
+
+/// The machine the reader narrowed the tile to.
+fn scoped_card(machines: &Machines) -> Option<&Card> {
+    let Some(Scope::Machine(id)) = &machines.scope else {
+        return None;
+    };
+    machines.cards.iter().find(|card| card.id == *id)
+}
+
+fn columns(machines: &Machines, t: &Tokens) -> El {
+    let table = &machines.table;
+    let on = match &machines.scope {
+        Some(Scope::Work(root)) => (machines.works.inked())
+            .find(|(_, work)| work.root == *root)
+            .map(|(_, work)| format!("of {}", work.name)),
+        _ => scoped_card(machines).map(|card| format!("on {}", card.name)),
+    };
+    let mut title =
+        Inline::joined().child(words("Processes", Type::Control, t.text_primary).single_line());
+    if let Some(said) = on {
+        title = title
+            .child(
+                words(said, Type::Small, t.text_tertiary)
+                    .single_line()
+                    .truncate(),
+            )
+            .child(El::from(
+                Button::new("Show all")
+                    .look(Look::Quiet)
+                    .size(Size::Compact)
+                    .on_press(super::show_all)
+                    .build(t)
+                    .key("machines.all"),
+            ));
+    }
+    let head = |said: &str, sort: Sort, width: f32| {
+        let (said, ink) = if table.sort == sort {
+            (format!("{said} ↓"), t.text_secondary)
+        } else {
+            (said.to_owned(), t.text_dimmed)
         };
         number(said, width, ink)
     };
     ListRow::new("machines.processes.columns", "Columns")
         .compact()
         .still()
-        .lead(el())
-        .title_el(words("Process", Type::Small, t.text_dimmed))
-        .aside(head("CPU", sort == Sort::Cpu, CORES_COLUMN))
-        .aside(head("Memory", sort == Sort::Memory, MEMORY_COLUMN))
+        .title_el(title)
+        .aside(head("CPU", Sort::Cpu, CORES_COLUMN))
+        .aside(head("Memory", Sort::Memory, MEMORY_COLUMN))
         .build(t)
 }
 
-fn group_row(group: &Group, picked: bool, owners: &Owners<'_>, t: &Tokens) -> El {
-    let key = group.owner.key();
-    let session = match &group.owner {
-        Owner::Session { id, .. } => owners.session(id),
-        _ => None,
+fn machine_card(machines: &Machines, card: &Card, facts: &Facts, t: &Tokens) -> El {
+    let health = ink(&card.health, t);
+    let fact = |label: &str, value: String| {
+        Inline::joined()
+            .child(words(label.to_owned(), Type::Small, t.text_tertiary))
+            .child(words(value, Type::Small, t.text_secondary))
     };
-    let lead = match (&group.owner, session) {
-        (Owner::Session { .. }, Some(session)) => icon(
-            owners.logos.of(&owners.facts.harnesses, &session.agent),
-            IconSize::Regular,
-            AgentState::parse(&session.state).ink(t),
-        ),
-        (Owner::Terminal { .. }, _) => {
-            glyph(&attn_ui::icon::TERMINAL, IconSize::Regular, t.text_tertiary)
+    let mut lines = Vec::new();
+    if let Some(reason) = &card.reason {
+        lines.push(words(reason.clone(), Type::Small, health).key("machines.vitals.reason"));
+    }
+    let mut facts_of = Inline::loose();
+    if let Some(vitals) = &card.vitals {
+        let (_, share) = shares(vitals);
+        let share = share as f32;
+        let used = (vitals.memory - vitals.memory_available).max(0);
+        let bar = if card.health == Health::Strained {
+            health
+        } else {
+            t.text_tertiary
+        };
+        let memory = format!(
+            "{} of {} GB",
+            whole_gigabytes(used),
+            whole_gigabytes(vitals.memory)
+        );
+        facts_of = facts_of.child(fact("Memory", memory)).child(meter_of(
+            MEMORY_METER,
+            [(share, bar), (1.0 - share, t.border)],
+        ));
+        if let Some((free, total)) = vitals.disk {
+            let disk = format!("{} free of {} GB", bytes(free), whole_gigabytes(total));
+            facts_of = facts_of.child(fact("Disk", disk));
         }
-        (Owner::Outside, _) => dot(t.text_dimmed, DotShape::Hollow, DotSize::Small),
-        _ => dot(t.text_tertiary, DotShape::Filled, DotSize::Small),
+    }
+    let agents = if card.health == Health::Unreachable {
+        card.live.to_string()
+    } else {
+        format!("{} of {} working", card.working, card.live)
     };
-    let name_ink = match group.owner {
-        Owner::Outside => t.text_tertiary,
-        _ => t.text_primary,
-    };
-    let name = group.owner.name().to_owned();
-    let mut row = ListRow::new(Pick::Group(key.clone()).row_key(), name.clone())
+    facts_of = facts_of.child(fact("Agents", agents));
+    if let Some(vitals) = &card.vitals {
+        facts_of = facts_of.child(words(
+            format!("{} · {}", vitals.os, vitals.arch),
+            Type::Small,
+            t.text_dimmed,
+        ));
+    }
+    lines.push(facts_of);
+    if card.health != Health::Unreachable
+        && machines.cards.len() > 1
+        && crate::routing::shown(facts)
+    {
+        let routed = crate::routing::named(facts, &crate::routing::global(facts));
+        let here = crate::routing::same(&routed, &card.name);
+        let (said, to) = if here {
+            (
+                "Stop sending new agents here",
+                crate::routing::AUTO.to_owned(),
+            )
+        } else {
+            ("Send new agents here", card.name.clone())
+        };
+        lines.push(El::from(
+            Button::new(said)
+                .size(Size::Compact)
+                .on_press(move |state: &mut State, tx: &mut Tx| super::route(state, &to, tx))
+                .build(t)
+                .key("machines.vitals.route"),
+        ));
+    }
+    Stack::tight()
+        .key("machines.vitals")
+        .w_full()
+        .child(el().h(ListRow::group_gap()))
+        .children(lines)
+}
+
+const MEMORY_METER: f32 = 72.0;
+
+fn list(machines: &Machines, facts: &Facts, keys: &Keys, now_ms: i64, t: &Tokens) -> Block {
+    let table = &machines.table;
+    let groups = processes::shown(machines);
+    let mut list = List::new("machines.processes", "Processes")
+        .listbox()
+        .unruled();
+    let named_machine =
+        machines.cards.len() > 1 && !matches!(machines.scope, Some(Scope::Machine(_)));
+    for (i, shown) in groups.iter().enumerate() {
+        if i > 0 {
+            list = list.row(el().h(ListRow::group_gap()));
+        }
+        let machine = (named_machine)
+            .then(|| machines.cards.iter().find(|card| card.id == shown.host))
+            .flatten();
+        let pick = Pick::Group {
+            host: shown.host.to_owned(),
+            owner: shown.group.owner.key(),
+        };
+        let picked = table.picked.as_ref() == Some(&pick);
+        let ink = river::ink_of(machines, &shown.group.owner, t);
+        list = list.row(group_row(shown, &pick, picked, machine, ink, t));
+        if picked && let Owner::Session { id, .. } = &shown.group.owner {
+            list = list.row(agent_details(&pick, id, machines, facts, t));
+        }
+        for process in shown.processes {
+            let named = (shown.host.to_owned(), process.named.clone());
+            let mark = table.marks.get(&named);
+            let pick = Pick::Process {
+                host: named.0,
+                named: named.1,
+            };
+            let picked = table.picked.as_ref() == Some(&pick);
+            list = list.row(process_row(process, &pick, picked, mark, t));
+            if picked {
+                list = list.row(process_details(process, &pick, mark, keys, now_ms, t));
+            }
+        }
+        if shown.more > 0 {
+            list = list.row(more_row(shown.more, pick, t));
+        }
+    }
+    if groups.is_empty() {
+        let filter = table.filter.text.trim();
+        let said = if !filter.is_empty() {
+            format!("No agent or process holds “{filter}”")
+        } else if machines.cards.is_empty() {
+            "Asking the home…".to_owned()
+        } else {
+            "No processes to show".to_owned()
+        };
+        list = list.empty("machines.processes.none", said, None);
+    }
+    list.build(t).map(|rows| {
+        rows.on_hover_change(|state: &mut State, inside, _: &mut Tx| {
+            processes::point(state, inside);
+        })
+    })
+}
+
+fn more_row(more: i64, group: Pick, t: &Tokens) -> El {
+    ListRow::new(format!("{}.more", group.row_key()), format!("{more} more"))
         .compact()
-        .lead(lead)
-        .title_el(words(name, Type::Name, name_ink))
+        .lead(el())
+        .title_el(words(format!("+ {more} more"), Type::Small, t.text_dimmed))
+        .on_press(move |state: &mut State, tx: &mut Tx| {
+            processes::pick(state, Some(group.clone()), tx);
+        })
+        .build(t)
+}
+
+fn group_row(
+    shown: &Shown<'_>,
+    pick: &Pick,
+    picked: bool,
+    machine: Option<&Card>,
+    ink: Color,
+    t: &Tokens,
+) -> El {
+    let group = shown.group;
+    let name = group.owner.name().to_owned();
+    let mut title = Inline::joined().shrink().child(
+        words(name.clone(), Type::Name, t.text_primary)
+            .single_line()
+            .truncate()
+            .shrink(),
+    );
+    if let Some(card) = machine {
+        title = title.child(words(card.name.clone(), Type::Small, t.text_tertiary).single_line());
+    }
+    let pressed = pick.clone();
+    ListRow::new(pick.row_key(), name)
+        .compact()
+        .lead(dot(ink, DotShape::Square, DotSize::Regular))
+        .title_el(title)
         .selected(picked)
         .aside(number(busy(Some(group.cpu)), CORES_COLUMN, t.text_primary))
         .aside(number(
@@ -690,42 +670,20 @@ fn group_row(group: &Group, picked: bool, owners: &Owners<'_>, t: &Tokens) -> El
             t.text_primary,
         ))
         .on_press(move |state: &mut State, tx: &mut Tx| {
-            processes::pick(state, Pick::Group(key.clone()), tx);
-        });
-    if let Some(session) = session {
-        if let Some(role) = session.delegation_role.as_ref() {
-            row = row.tag(
-                Inline::joined()
-                    .child(glyph(
-                        Mark::of(Some(role)).glyph(),
-                        IconSize::Small,
-                        t.text_tertiary,
-                    ))
-                    .child(words(role.name.clone(), Type::Small, t.text_tertiary)),
-            );
-        }
-        if let Some(from) = dispatcher(session, owners) {
-            row = row.tag(
-                Inline::joined()
-                    .child(glyph(Mark::Chain.glyph(), IconSize::Small, t.text_dimmed))
-                    .child(words(from, Type::Small, t.text_tertiary)),
-            );
-        }
-    }
-    row.build(t)
+            processes::press(state, pressed.clone(), tx);
+        })
+        .build(t)
 }
 
-fn dispatcher(session: &Session, owners: &Owners<'_>) -> Option<String> {
-    let id = session.dispatcher_session_id.as_deref()?;
-    owners
-        .session(id)
-        .map(|from| owners.name(from))
-        .or_else(|| session.dispatcher.as_ref().map(|actor| actor.name.clone()))
-}
-
-fn process_row(process: &Process, picked: bool, mark: Option<&Mark_>, t: &Tokens) -> El {
-    let named = process.named.clone();
-    let key = Pick::Process(named.clone()).row_key();
+fn process_row(
+    process: &Process,
+    pick: &Pick,
+    picked: bool,
+    mark: Option<&Mark>,
+    t: &Tokens,
+) -> El {
+    let key = pick.row_key();
+    let program = &process.line[..process.program];
     let title = match mark {
         None => marked(
             &process.line,
@@ -737,16 +695,15 @@ fn process_row(process: &Process, picked: bool, mark: Option<&Mark_>, t: &Tokens
         .single_line()
         .truncate(),
         Some(mark) => {
-            let (said, ink) = signalled(mark, &process.line[..process.program], t);
+            let (said, ink) = signalled(mark, program, t);
             words(said, Type::Small, ink).key(format!("{key}.mark"))
         }
     };
-    let program = &process.line[..process.program];
     let stop = match processes::next_signal(mark) {
         Signal::Term => format!("Stop {program}"),
         Signal::Kill => format!("Force kill {program}"),
     };
-    let target = named.clone();
+    let (stopped, pressed) = (pick.clone(), pick.clone());
     let mut row = ListRow::new(key.clone(), process.line.clone())
         .compact()
         .lead(el())
@@ -760,7 +717,7 @@ fn process_row(process: &Process, picked: bool, mark: Option<&Mark_>, t: &Tokens
         )
         .ink(t.error)
         .on_press(move |state: &mut State, tx: &mut Tx| {
-            processes::stop_row(state, target.clone(), tx);
+            processes::stop_row(state, stopped.clone(), tx);
         })]);
     if process.cpu.is_none() {
         row = row.tag(words(process.user.clone(), Type::Small, t.text_dimmed));
@@ -776,43 +733,21 @@ fn process_row(process: &Process, picked: bool, mark: Option<&Mark_>, t: &Tokens
         memory_ink(process.memory, t),
     ))
     .on_press(move |state: &mut State, tx: &mut Tx| {
-        processes::pick(state, Pick::Process(named.clone()), tx);
+        processes::press(state, pressed.clone(), tx);
     })
     .build(t)
 }
 
 fn process_details(
     process: &Process,
-    group: &Group,
-    mark: Option<&Mark_>,
+    pick: &Pick,
+    mark: Option<&Mark>,
     keys: &Keys,
     now_ms: i64,
     t: &Tokens,
 ) -> El {
-    let key = format!("{}.details", Pick::Process(process.named.clone()).row_key());
+    let key = format!("{}.details", pick.row_key());
     let command = process.command.clone();
-    let copy = El::from(
-        icon_button(
-            format!("{key}.copy"),
-            "Copy the command",
-            &attn_ui::icon::COPY,
-            IconSize::Small,
-        )
-        .on_press(move |_: &mut State, tx: &mut Tx| tx.copy(command.clone()))
-        .build(t),
-    );
-    let line = row()
-        .w_full()
-        .items_start()
-        .child(
-            words(process.command.clone(), Type::Mono, t.text_secondary)
-                .key(format!("{key}.command"))
-                .selectable(true)
-                .wrap()
-                .grow(1.0)
-                .min_w(0.0),
-        )
-        .child(copy);
     let fact = |label: &str, value: String, value_key: &str| {
         Inline::joined()
             .child(words(label.to_owned(), Type::Small, t.text_tertiary))
@@ -833,21 +768,31 @@ fn process_details(
         Signal::Term => "Stop",
         Signal::Kill => "Force kill",
     };
-    let mut acts = Inline::tight().child(El::from(
-        Button::new(stop)
-            .look(Look::Danger)
-            .size(Size::Compact)
-            .keycap(keys.kill.clone())
-            .on_press(processes::stop)
-            .build(t)
-            .key(format!("{key}.stop")),
-    ));
-    if let Owner::Session { name, .. } = &group.owner {
-        acts = acts.child(go_to(name, &key, t));
-    }
+    let mut acts = Inline::loose()
+        .child(El::from(
+            Button::new("Copy command")
+                .size(Size::Compact)
+                .on_press(move |_: &mut State, tx: &mut Tx| tx.copy(command.clone()))
+                .build(t)
+                .key(format!("{key}.copy")),
+        ))
+        .child(El::from(
+            Button::new(stop)
+                .look(Look::Danger)
+                .size(Size::Compact)
+                .keycap(keys.kill.clone())
+                .on_press(processes::stop)
+                .build(t)
+                .key(format!("{key}.stop")),
+        ));
     if let Some(why) = mark.and_then(|m| m.refused.as_ref()) {
         acts = acts.child(words(why.clone(), Type::Small, t.error).wrap());
     }
+    let line = words(process.command.clone(), Type::Mono, t.text_secondary)
+        .key(format!("{key}.command"))
+        .selectable(true)
+        .wrap()
+        .w_full();
     details(
         key,
         Stack::tight().w_full().child(line).child(facts).child(acts),
@@ -855,67 +800,170 @@ fn process_details(
     )
 }
 
-fn agent_details(id: &str, owners: &Owners<'_>, t: &Tokens) -> El {
-    let key = format!("{}.details", Pick::Group(format!("session-{id}")).row_key());
-    let Some(session) = owners.session(id) else {
-        return details(
-            key,
-            words("This agent is not open here", Type::Small, t.text_tertiary),
-            t,
-        );
+fn agent_details(pick: &Pick, id: &str, machines: &Machines, facts: &Facts, t: &Tokens) -> El {
+    let key = format!("{}.details", pick.row_key());
+    let Some(session) = facts.sessions.iter().find(|s| s.id == id) else {
+        let gone = words("This agent is not open here", Type::Small, t.text_tertiary);
+        return details(key, gone, t);
     };
     let standing = AgentState::parse(&session.state);
+    let harness = crate::sidebar::model::harness_label(&facts.harnesses, &session.agent);
+    let who = match session.delegation_role.as_ref() {
+        Some(role) => format!("{harness} · {}", role.name),
+        None => harness,
+    };
     let mut about = vec![
-        words(
-            crate::sidebar::model::harness_label(&owners.facts.harnesses, &session.agent),
-            Type::Small,
-            t.text_secondary,
-        ),
         words(standing.spoken().to_owned(), Type::Small, standing.ink(t)),
+        words(who, Type::Small, t.text_secondary),
     ];
-    if let Some(role) = session.delegation_role.as_ref() {
-        about.push(words(role.name.clone(), Type::Small, t.text_secondary));
+    if let Some(root) = (machines.works.root_of(id)).filter(|root| *root != id)
+        && let Some(first) = facts.sessions.iter().find(|s| s.id == root)
+    {
+        let name = name_of(first, facts);
+        about.push(words(format!("for {name}"), Type::Small, t.text_tertiary));
     }
-    if let Some(from) = dispatcher(session, owners) {
-        about.push(words(
-            format!("delegated by {from}"),
-            Type::Small,
-            t.text_tertiary,
-        ));
-    }
-    let mut place = Vec::new();
-    if let Some(seed) = session.seed_id.as_deref().and_then(|seed| {
-        owners
-            .facts
-            .garden
-            .of(&owners.facts.profiles.selected)
-            .iter()
-            .find(|s| s.id == seed)
-    }) {
-        place.push(
-            words(seed.title.clone(), Type::Small, t.text_secondary)
-                .key(format!("{key}.seed"))
-                .selectable(true),
-        );
-    }
-    place.push(
-        words(session.directory.clone(), Type::Mono, t.text_tertiary)
-            .key(format!("{key}.folder"))
-            .selectable(true),
+    let doing = (session.activity.as_deref().map(str::trim))
+        .filter(|activity| !activity.is_empty())
+        .map(|activity| words(activity.to_owned(), Type::Small, t.text_secondary).wrap());
+    let go = El::from(
+        Button::new("Go to agent")
+            .size(Size::Compact)
+            .keycap("↩")
+            .on_press(processes::go_to_owner)
+            .build(t)
+            .key(format!("{key}.go")),
     );
-    if let Some(branch) = session.branch.as_deref().filter(|b| !b.is_empty()) {
-        place.push(words(branch.to_owned(), Type::Mono, t.text_tertiary).selectable(true));
-    }
-    let go = Inline::tight().child(go_to(&owners.name(session), &key, t));
     details(
         key,
         Stack::tight()
             .w_full()
+            .children(doing)
             .child(dotted(about, t))
-            .child(dotted(place, t))
-            .child(go),
+            .child(Inline::tight().child(go)),
         t,
     )
+}
+
+fn name_of(session: &Session, facts: &Facts) -> String {
+    crate::sidebar::model::display_name(session, &facts.harnesses)
+}
+
+const ROUTE: &str = "machines.route";
+
+fn foot(facts: &Facts, keys: &Keys, t: &Tokens) -> El {
+    let hint = |keys: &str, said: &str| {
+        Inline::joined()
+            .child(words(keys.to_owned(), Type::Small, t.text_dimmed))
+            .child(words(said.to_owned(), Type::Small, t.text_tertiary))
+    };
+    let mut foot = Inline::loose().w_full().items_center();
+    if crate::routing::shown(facts) {
+        let to = crate::routing::named(facts, &crate::routing::global(facts));
+        foot = foot.child(El::from(
+            Button::new(format!("New delegations → {to}"))
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .keycap(keys.route.clone())
+                .on_press(|state: &mut State, _: &mut Tx| {
+                    super::take_route(state);
+                })
+                .build(t)
+                .key(ROUTE),
+        ));
+    }
+    foot.child(el().grow(1.0))
+        .child(hint("↑↓", "choose"))
+        .child(hint("←→", "time"))
+}
+
+/// The menu of where new delegations go, over the foot of the tile.
+pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
+    let machines = &state.window.machines;
+    if !machines.choosing_route {
+        return;
+    }
+    let facts = &state.facts;
+    let choices = crate::routing::choices(facts);
+    let global = crate::routing::global(facts);
+    let chosen = crate::routing::choice_of(&choices, &global).map(|c| c.routing.clone());
+    let menu = Menu::new(format!("{ROUTE}.menu"), t)
+        .label("Where new delegations go")
+        .anchor(ROUTE)
+        .placement(Placement::TopStart)
+        .open(true)
+        .on_close(super::leave_route);
+    choices
+        .into_iter()
+        .fold(menu, |menu, choice| {
+            let free = (machines.cards.iter())
+                .find(|card| crate::routing::same(&card.name, &choice.routing))
+                .and_then(|card| card.vitals.as_ref())
+                .map(|v| format!("{:.1} cores free", (v.cores as f64 - v.busy_cores).max(0.0)));
+            let routing = choice.routing.clone();
+            menu.item(
+                MenuItem::new(choice.routing.clone())
+                    .key(format!("{ROUTE}.{}", routing.to_lowercase()))
+                    .radio(chosen.as_deref() == Some(choice.routing.as_str()))
+                    .description(match free {
+                        Some(free) => format!("{} · {free}", choice.detail),
+                        None => choice.detail,
+                    })
+                    .on_select_tx(move |state: &mut State, tx: &mut Tx| {
+                        super::route(state, &routing, tx);
+                    }),
+            )
+        })
+        .build(layers);
+}
+
+fn shares(vitals: &Vitals) -> (f64, f64) {
+    let share = |part: f64, whole: f64| {
+        if whole > 0.0 {
+            (part / whole).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
+    (
+        share(vitals.busy_cores, vitals.cores as f64),
+        share(
+            (vitals.memory - vitals.memory_available) as f64,
+            vitals.memory as f64,
+        ),
+    )
+}
+
+fn bytes(value: i64) -> String {
+    let gigabytes = value as f64 / 1e9;
+    if gigabytes < 10.0 {
+        format!("{gigabytes:.1} GB")
+    } else {
+        format!("{gigabytes:.0} GB")
+    }
+}
+
+fn whole_gigabytes(value: i64) -> String {
+    format!("{:.0}", value as f64 / 1e9)
+}
+
+/// Room for the process table's number columns: busy cores and resident memory, each as wide as
+/// its widest value in `Small` ("12.3", "12.3 GB").
+const CORES_COLUMN: f32 = 40.0;
+const MEMORY_COLUMN: f32 = 64.0;
+/// Below this many busy cores a value reads as idle and steps back; at or above a whole core, or
+/// a gigabyte resident, it steps forward.
+const IDLE_CORES: f64 = 0.05;
+const HOT_CORES: f64 = 0.95;
+const HOT_MEMORY: i64 = 1_000_000_000;
+
+fn beside_rows(key: String, said: El, t: &Tokens) -> El {
+    ListRow::new(key, String::new())
+        .compact()
+        .still()
+        .wrap()
+        .lead(el())
+        .title_el(said)
+        .build(t)
 }
 
 fn dotted(parts: Vec<El>, t: &Tokens) -> El {
@@ -941,18 +989,7 @@ fn details(key: String, shown: El, t: &Tokens) -> El {
     )
 }
 
-fn go_to(name: &str, key: &str, t: &Tokens) -> El {
-    El::from(
-        Button::new(format!("Go to {name}"))
-            .size(Size::Compact)
-            .keycap("↩")
-            .on_press(processes::go_to_owner)
-            .build(t)
-            .key(format!("{key}.go")),
-    )
-}
-
-fn signalled(mark: &Mark_, name: &str, t: &Tokens) -> (String, Color) {
+fn signalled(mark: &Mark, name: &str, t: &Tokens) -> (String, Color) {
     match (&mark.refused, mark.sent) {
         (Some(why), _) => (why.clone(), t.error),
         (None, Signal::Term) => (format!("Stopping {name} · TERM sent"), t.warning),
@@ -988,7 +1025,7 @@ fn busy(value: Option<f64>) -> String {
     value.map_or_else(|| "—".to_owned(), |cores| format!("{cores:.1}"))
 }
 
-fn resident(value: Option<i64>) -> String {
+pub(super) fn resident(value: Option<i64>) -> String {
     match value {
         None => "—".to_owned(),
         Some(value) if value < 1_000_000_000 => format!("{:.0} MB", value as f64 / 1e6),

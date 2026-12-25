@@ -4922,6 +4922,8 @@ model MachineProcessesMessage {
   filter?: string;
   sort: MachineProcessSort;
   limit: int32;
+  each?: int32; // Lists this many of every group instead of limit over all, so no group is left out
+  expand?: string; // With each: the group listed up to limit, by its owner's id, attn or outside
 }
 
 model MachineProcess {

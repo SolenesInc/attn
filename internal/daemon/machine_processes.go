@@ -144,8 +144,13 @@ func arrangeProcesses(table machinevitals.ProcessTable, roots map[int]*protocol.
 	slices.SortFunc(kept, func(a, b machinevitals.Process) int {
 		return cmp.Or(cmp.Compare(rank(b), rank(a)), cmp.Compare(a.PID, b.PID))
 	})
-	for _, p := range kept[:min(max(msg.Limit, 0), len(kept))] {
-		g := groups[ownerOf(p.PID)]
+	room := newProcessRoom(msg)
+	for _, p := range kept {
+		owner := ownerOf(p.PID)
+		if !room.takes(owner) {
+			continue
+		}
+		g := groups[owner]
 		process := protocol.MachineProcess{
 			Pid: p.PID, StartedAt: p.Started.UTC().Format(time.RFC3339Nano), Name: p.Name, Command: shortCommand(p.Command), User: p.User,
 		}
@@ -168,6 +173,38 @@ func arrangeProcesses(table machinevitals.ProcessTable, roots map[int]*protocol.
 		out.Groups[i] = g.group
 	}
 	return out
+}
+
+type processRoom struct {
+	msg    protocol.MachineProcessesMessage
+	listed map[string]int
+}
+
+func newProcessRoom(msg protocol.MachineProcessesMessage) processRoom {
+	return processRoom{msg: msg, listed: map[string]int{}}
+}
+
+func (r processRoom) takes(owner *protocol.MachineProcessOwner) bool {
+	group, most := "", r.msg.Limit
+	if r.msg.Each != nil {
+		group = processGroupID(owner)
+		if group != protocol.Deref(r.msg.Expand) {
+			most = *r.msg.Each
+		}
+	}
+	r.listed[group]++
+	return r.listed[group] <= most
+}
+
+func processGroupID(owner *protocol.MachineProcessOwner) string {
+	switch {
+	case owner == nil:
+		return "outside"
+	case owner.Kind == protocol.MachineProcessOwnerKindAttn:
+		return "attn"
+	default:
+		return protocol.Deref(owner.ID)
+	}
 }
 
 func addEnded(group *protocol.MachineProcessGroup, cores float64) {
@@ -249,13 +286,16 @@ func (d *Daemon) readProcesses(ctx context.Context, msg protocol.MachineProcesse
 	if msg.Limit < 1 {
 		return protocol.MachineProcesses{}, protocol.Refuse(protocol.RefusalInvalidInput, "limit is %d; list at least 1 process", msg.Limit)
 	}
+	if protocol.Deref(msg.Each) < 1 && msg.Each != nil {
+		return protocol.MachineProcesses{}, protocol.Refuse(protocol.RefusalInvalidInput, "each is %d; list at least 1 process of each group", *msg.Each)
+	}
 	if d.machineFor(msg.Host).IsLocal() {
 		return d.processesHereForProfile(ctx, msg, profileID)
 	}
 	remoteMsg := msg
 	if profileID != "" && strings.TrimSpace(protocol.Deref(msg.Filter)) != "" {
 		remoteMsg.Filter = nil
-		remoteMsg.Limit = math.MaxInt32
+		remoteMsg.Limit, remoteMsg.Each, remoteMsg.Expand = math.MaxInt32, nil, nil
 	}
 	processes, err := callMachine[protocol.MachineProcesses](d, ctx, remoteMsg)
 	if err != nil || profileID == "" {
@@ -353,6 +393,10 @@ func (d *Daemon) redactForeignProcessOwners(processes protocol.MachineProcesses,
 		slices.SortFunc(groups[attnIdx].Processes, func(a, b protocol.MachineProcess) int {
 			return cmp.Or(cmp.Compare(wireProcessRank(b, msg.Sort), wireProcessRank(a, msg.Sort)), cmp.Compare(a.Pid, b.Pid))
 		})
+		if msg.Each != nil {
+			room := newProcessRoom(msg)
+			groups[attnIdx].Processes = slices.DeleteFunc(groups[attnIdx].Processes, func(protocol.MachineProcess) bool { return !room.takes(attnOwner) })
+		}
 	}
 	slices.SortFunc(groups, func(a, b protocol.MachineProcessGroup) int {
 		return cmp.Or(cmp.Compare(wireGroupRank(b, msg.Sort), wireGroupRank(a, msg.Sort)), cmp.Compare(firstGroupPID(a), firstGroupPID(b)))
@@ -412,7 +456,11 @@ func (d *Daemon) filterRedactedProcesses(processes protocol.MachineProcesses, pr
 	slices.SortFunc(kept, func(a, b keptProcess) int {
 		return cmp.Or(cmp.Compare(wireProcessRank(b.process, msg.Sort), wireProcessRank(a.process, msg.Sort)), cmp.Compare(a.process.Pid, b.process.Pid))
 	})
-	for _, item := range kept[:min(max(msg.Limit, 0), len(kept))] {
+	room := newProcessRoom(msg)
+	for _, item := range kept {
+		if !room.takes(item.group.group.Owner) {
+			continue
+		}
 		item.group.group.Processes = append(item.group.group.Processes, item.process)
 	}
 	shown := make([]*processGroup, 0, len(groups))

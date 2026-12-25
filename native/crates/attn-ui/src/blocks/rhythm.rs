@@ -88,6 +88,11 @@ impl Stack {
         door::gap(col(), Space::S12)
     }
 
+    /// The room between the parts of [`Self::apart`], for a part that is sized by what is left.
+    pub fn apart_gap() -> f32 {
+        Space::S12.pt()
+    }
+
     /// One under another, `apart`.
     pub fn spaced(apart: Apart) -> El {
         door::gap(col(), apart.space())

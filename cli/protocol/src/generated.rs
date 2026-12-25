@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "b3d73ad80327";
+pub const PROTOCOL_VERSION: &str = "992ff90a86c7";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -17490,6 +17490,10 @@ pub struct MachineProcessesMessage {
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub each: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expand: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<String>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub host: String,
@@ -17505,6 +17509,8 @@ impl Default for MachineProcessesMessage {
     fn default() -> Self {
         Self {
             cmd: "machine_processes".to_string(),
+            each: Default::default(),
+            expand: Default::default(),
             filter: Default::default(),
             host: Default::default(),
             limit: Default::default(),

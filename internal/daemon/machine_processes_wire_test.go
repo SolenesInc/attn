@@ -93,6 +93,23 @@ func TestAMachineListsAShellsProcessUnderItsSessionAndSignalsAProcessOnlyByItsPi
 		t.Fatalf("machine_processes with limit 1 lists %d of %+v; want 1 process of the same total %d", listedRows(top), top.Processes, byOwner.Processes.Total)
 	}
 
+	unfolded := listEachGroup(app, 1, session)
+	for _, group := range unfolded.Processes.Groups {
+		most := 1
+		if group.Owner != nil && protocol.Deref(group.Owner.ID) == session {
+			most = group.Count
+		}
+		if len(group.Processes) != min(most, group.Count) {
+			t.Errorf("machine_processes with each 1 that unfolds the session lists %d of the %d processes of %+v; want %d", len(group.Processes), group.Count, group.Owner, most)
+		}
+	}
+	if sessionGroup(unfolded, session).Count < 2 || len(unfolded.Processes.Groups) < 2 {
+		t.Errorf("machine_processes with each 1 answers %d groups, the session's with %d processes; want the session's shell and sleep, and the groups beside it", len(unfolded.Processes.Groups), sessionGroup(unfolded, session).Count)
+	}
+	if none := listEachGroup(app, 0, session); none.Success || !strings.Contains(protocol.Deref(none.Error), "each is 0") {
+		t.Errorf("machine_processes with each 0 = %+v; want a refusal that names each", none)
+	}
+
 	byFilter := listProcesses(app, "31338", 100000)
 	_, process, ok := groupOf(byFilter, sleep.Process.Pid)
 	if !ok {
@@ -237,6 +254,12 @@ func listProcesses(app *testworld.Peer, filter string, limit int) protocol.Machi
 	if filter != "" {
 		msg.Filter = protocol.Ptr(filter)
 	}
+	return testworld.Request(app, msg, protocol.EventMachineProcessesResult, func(m protocol.MachineProcessesResultMessage) bool { return m.RequestID == request })
+}
+
+func listEachGroup(app *testworld.Peer, each int, expand string) protocol.MachineProcessesResultMessage {
+	request := uuid.NewString()
+	msg := protocol.MachineProcessesMessage{Cmd: protocol.CmdMachineProcesses, RequestID: protocol.Ptr(request), Sort: protocol.MachineProcessSortMemory, Limit: 100000, Each: protocol.Ptr(each), Expand: protocol.Ptr(expand)}
 	return testworld.Request(app, msg, protocol.EventMachineProcessesResult, func(m protocol.MachineProcessesResultMessage) bool { return m.RequestID == request })
 }
 

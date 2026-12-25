@@ -242,10 +242,10 @@ fn rest(world: &mut World) {
     assert!(world.runtime_rests_for(Duration::from_secs(30)));
 }
 
-fn strip(world: &World) -> Vec<(String, bool)> {
+fn menu(world: &World) -> Vec<(String, bool)> {
     world
         .screen()
-        .children(Target::key("machines.route"))
+        .all(Target::role("menu-item-radio"))
         .into_iter()
         .map(|n| (n.name.clone().unwrap_or_default(), n.is("checked")))
         .collect()
@@ -265,8 +265,9 @@ fn routings_set(world: &World) -> Vec<String> {
 fn the_machines_tile_offers_here_auto_each_machine_and_each_group_and_a_choice_routes_new_delegations()
  {
     let mut world = start(with_tile(home("auto")));
+    world.gesture(|app| app.click(Target::key("machines.route")));
     assert_eq!(
-        strip(&world),
+        menu(&world),
         [
             ("here".to_owned(), false),
             ("auto".to_owned(), true),
@@ -284,25 +285,26 @@ fn the_machines_tile_offers_here_auto_each_machine_and_each_group_and_a_choice_r
 }
 
 #[test]
-fn the_route_chord_takes_the_strip_on_the_global_choice_an_arrow_chooses_the_next_and_escape_leaves()
+fn the_route_chord_opens_the_menu_whose_keys_choose_and_escape_gives_the_keyboard_back_to_the_filter()
  {
     let mut world = start(with_tile(home("oma")));
     world.gesture(|app| app.click(Target::key(FILTER)));
     world.gesture(|app| app.key(chord(Action::MachinesRoute)));
-    assert_eq!(
-        world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some("machines.route.oma")
-    );
-    assert!(routings_set(&world).is_empty(), "taking the strip chooses");
-    press(&mut world, Key::Right);
-    assert_eq!(routings_set(&world), ["ai-sandbox"]);
-
+    assert!(!menu(&world).is_empty(), "the chord opened no menu");
+    assert!(routings_set(&world).is_empty(), "opening the menu chooses");
     press(&mut world, Key::Escape);
+    assert!(menu(&world).is_empty());
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
         Some(FILTER),
         "escape gives the keyboard back to the filter"
     );
+
+    world.gesture(|app| app.key(chord(Action::MachinesRoute)));
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Enter);
+    assert_eq!(routings_set(&world).len(), 1);
+    assert!(menu(&world).is_empty(), "choosing leaves the menu open");
 }
 
 #[test]
@@ -324,7 +326,7 @@ fn the_route_chord_leaves_its_key_to_a_field_or_a_terminal_beside_the_tile() {
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
         Some("session.rename.field"),
-        "the strip took the key from a field"
+        "the menu took the key from a field"
     );
     assert!(routings_set(&world).is_empty());
 }

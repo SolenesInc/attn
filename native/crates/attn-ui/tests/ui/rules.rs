@@ -352,3 +352,65 @@ fn a_players_controls_stand_as_tall_under_its_picture_as_over_it_and_never_cut_a
         }
     }
 }
+
+#[test]
+fn a_monitor_lists_beside_its_picture_when_wide_and_under_it_when_narrow_and_cuts_neither() {
+    for (variant, beside) in [
+        ("Rest", true),
+        ("Dry", true),
+        ("Narrow", false),
+        ("Narrow long", false),
+    ] {
+        let rt = story(true, "Blocks/Monitor", variant);
+        let place = |key: &str| {
+            let [x, y, w, h] = element(&rt, key).rect;
+            (x, y, x + w, y + h)
+        };
+        let (left, top, right, bottom) = place("monitor");
+        for key in ["monitor.tints", "monitor.heading", "river", "monitor.foot"] {
+            let (x, y, end, foot) = place(key);
+            assert!(
+                x >= left && y >= top && end <= right && foot <= bottom,
+                "{variant}: {key} leaves the monitor: {:?}",
+                (x, y, end, foot)
+            );
+        }
+        let (river, head, rows) = (
+            place("river"),
+            place("monitor.head"),
+            place("monitor.scroll"),
+        );
+        if beside {
+            assert!(head.0 >= river.2, "{variant}: {head:?} {river:?}");
+        } else {
+            assert!(head.1 >= river.3, "{variant}: {head:?} {river:?}");
+        }
+        assert!(
+            rows.1 >= head.3,
+            "{variant}: the rows scroll over their heading"
+        );
+        assert!(rows.3 - rows.1 >= 160.0, "{variant}: {rows:?}");
+        assert!(rows.3 <= place("monitor.foot").1, "{variant}: {rows:?}");
+
+        let mut names: Vec<_> = (rt.elements().into_iter())
+            .filter(|e| {
+                e.key
+                    .as_deref()
+                    .is_some_and(|k| k.starts_with("river.name."))
+            })
+            .map(|e| (e.rect[1], e.rect[1] + e.rect[3]))
+            .collect();
+        names.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert_eq!(
+            names.len(),
+            if variant == "Dry" { 0 } else { 3 },
+            "{variant}"
+        );
+        for pair in names.windows(2) {
+            assert!(
+                pair[0].1 <= pair[1].0,
+                "{variant}: names overlap: {names:?}"
+            );
+        }
+    }
+}

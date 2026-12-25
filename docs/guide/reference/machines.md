@@ -4,8 +4,9 @@ Each machine of your home is the home's own computer or an
 [outpost](using-outposts.md). The home asks every machine for its vitals at
 once and derives one health word for each. You see the answer in the Machines
 tile, in the title bar's Machines button, on each row of **Settings → Machines**, and
-from `attn machine ls`. The tile and `attn machine ps` list one machine's processes,
-grouped by the agent they descend from, and the tile stops one.
+from `attn machine ls`. The tile draws the last hour of every machine, agent by
+agent, and lists what runs on all of them. `attn machine ps` lists one machine's
+processes, grouped by the agent they descend from. The tile can stop a process.
 
 Machine health is experimental and off by default. Turn it on in
 **Settings → Experimental → Machine health**, or run
@@ -18,45 +19,58 @@ Press **⇧⌘M** (**Ctrl+Alt+Shift+M** on Linux), or choose **Open Machines** i
 the palette, to open the Machines tile beside the tiles of the current desktop.
 If the desktop already has one, the chord goes to it.
 
-- Each machine has a row: its health, its busy cores and its free memory, each
-  as a meter and a number, and its agents. A machine that is not `ok` names its
-  health beside its name, and a `busy` machine's CPU takes the health's color.
-  An unreachable machine keeps its row, with why and its agents.
-- Click a row to choose the machine. Its row unfolds the rest: why it is not
-  `ok`, a sparkline of its busy cores since the tile showed, up to the last
-  minute, its free disk, how many of its agents are working, its reach and its
-  system. The tile opens on the machine in the worst health and stays on it
-  until you choose another. A home with no outposts shows its one machine's
-  row, unfolded.
-- Under the machines, the chosen machine's processes, grouped by owner as
-  `attn machine ps` groups them. An agent's group shows its harness's logo in
-  the color of the agent's state, its role, and the agent that delegated it.
-  Each group totals its processes, and `+ N more` counts the ones that do not
-  show. A process shows its program in bold, then its arguments.
+The top of the tile is a river for each machine, on one time axis. Time runs
+left to right and ends now.
+
+- A river's full height is the machine: all its cores, or all its memory. Each
+  stream is one agent, as thick as what it used, and **Everything else** is
+  attn, terminals and programs no agent started. The empty part is free.
+- Agents that work together, one having delegated to the other, share a color.
+  Five groups have one, first those that used the most, and each keeps its color
+  while it stays busy. Every other agent is gray. The names over the river say
+  which color is whose; click one to show only that work.
+- The heading of each machine says what it uses now and what is free, and names
+  its health when that is not `ok`. An unreachable machine keeps its river as
+  last read, with why. Click the heading to show only that machine, with its
+  memory, its fullest disk, its agents and its system. **Show all**, or **Esc**,
+  goes back.
+- Hover over a river to read any moment: the headings and names say what each
+  used then. Drag it, or press **←** **→** while the filter is empty, to go
+  back up to an hour. **Back to now** returns.
+- Click a stream, or its name, to choose the agent in the list below.
+
+Below the river, or beside it in a wide tile, one list shows what runs on every
+machine, the busiest first.
+
+- Each agent leads with its color and names its machine, then its three busiest
+  processes. `+ N more` lists the rest, up to 50. attn itself, each terminal,
+  and the programs attn did not start have groups too.
 - Click a row, or choose it with **↑** **↓**, to unfold it. A process unfolds
-  its whole command line with a button that copies it, its PID, its user and
-  how long ago it started, all selectable, with **Stop** and **Go to** its
-  agent. An agent's group unfolds its harness, state, role, who delegated it,
-  its seed, its folder and its branch.
-- The rows keep their order while the pointer is on them or a row is chosen,
-  so nothing moves while you read or aim. A new sort or filter orders them
-  again.
+  its whole command line, its PID, its user and how long ago it started, all
+  selectable, with **Copy command** and **Stop**. An agent unfolds what it is
+  doing, its state, harness and role, the agent the work started from, and
+  **Go to agent**.
+- The groups change places at most every 10 seconds, and never while the
+  pointer is on them or a row is chosen, so nothing moves while you read or
+  aim. A new sort or filter orders them again at once.
 
 ### Find and stop a process
 
 The tile's filter holds the keyboard while the tile does, so typing filters at
-once: each keystroke asks the machine again, and the machine keeps the
-processes whose name, command line or owner's name holds the text. Because
-letters filter, every other command in the tile is a chord.
+once: each keystroke asks every machine again, and each keeps the processes
+whose name, command line or owner's name holds the text. The streams of agents
+with none step back. Because letters filter, every other command in the tile is
+a chord.
 
 | Keys | What they do |
 | --- | --- |
-| Type | Filter the processes. **Esc** clears the filter, then the chosen row. |
+| Type | Filter the processes. **Esc** clears the filter, then lets go of the chosen row, then shows every machine again, then returns to now. |
 | **↑** **↓** | Choose a row: a group or a process. |
+| **←** **→** | Go back and forward in time, while the filter is empty. |
 | **↩** | Go to the agent that owns the chosen row. |
 | **⌘⌫** (**Ctrl+Shift+Backspace** on Linux) | Send the chosen process TERM. Press it again to send KILL. |
-| **⌥S** (**Ctrl+Shift+S** on Linux) | Sort by memory or by CPU, as the **CPU** and **Memory** switch beside the filter does. |
-| **⌥R** (**Ctrl+Alt+Shift+R** on Linux) | Choose where new delegations go in the **New delegations →** strip: **←** **→** choose, **Esc** returns to the filter. The strip shows only with an outpost added and **Delegation routing** on. See [Run agents on an outpost](using-outposts.md#run-agents-on-an-outpost). |
+| **⌥S** (**Ctrl+Shift+S** on Linux) | Show CPU or memory, in the river and in the list, as the **CPU** and **Memory** switch beside the filter does. |
+| **⌥R** (**Ctrl+Alt+Shift+R** on Linux) | Choose where new delegations go from the **New delegations →** menu at the tile's foot. A machine's own card has **Send new agents here**. Both show only with an outpost added and **Delegation routing** on. See [Run agents on an outpost](using-outposts.md#run-agents-on-an-outpost). |
 
 Hover over a process to show a stop icon at the row's end: clicking it chooses
 the process and sends TERM. **Stop** in a chosen process does the same and then
@@ -176,12 +190,15 @@ nothing waiting.
 
 - The app asks every 2 seconds while a Machines tile is on screen, in its
   desktop or popped out into its own window, every 10 seconds while only the
-  title bar is, and not at all while its window is hidden. An answer that
-  changes nothing on screen draws nothing.
+  title bar is, and not at all while its window is hidden. Each machine's answer
+  moves its river on and draws the tile once; nothing moves in between. An
+  answer draws nothing where it changes nothing on screen: beside the title
+  bar's button, or while the river stands in the past.
 - While machine health is on, each machine also records its own load every 10
   seconds: its busy cores and used memory, and the part of each agent. It keeps
   the last hour in memory, so a restart of its daemon starts the hour again. One
-  recording costs about 20 ms of CPU, 0.2% of one core.
+  recording costs about 20 ms of CPU, 0.2% of one core. The tile reads the hour
+  once when it opens and then only what is new.
 - Everything else a machine samples only when asked. Its vitals average busy
   cores since its last answer, over at least 250 ms and at most 20 seconds. A
   machine asked every few seconds answers at once. The first answer after 20

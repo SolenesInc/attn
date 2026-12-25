@@ -5,7 +5,7 @@ pub(crate) const SETTING: &str = "delegation.routing";
 const FEATURE: &str = "delegation_routing_enabled";
 const RESOLVER: &str = "repository_resolver_enabled";
 pub(crate) const HERE: &str = "here";
-const AUTO: &str = "auto";
+pub(crate) const AUTO: &str = "auto";
 const HOME: &str = "home";
 
 pub(crate) fn shown(facts: &Facts) -> bool {

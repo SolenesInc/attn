@@ -1,7 +1,10 @@
 mod processes;
+mod recording;
+mod river;
 mod view;
+mod works;
 
-use std::collections::VecDeque;
+use std::collections::HashMap;
 
 use attn_client::{Connection, Facts, Reply};
 use attn_protocol::{
@@ -14,20 +17,13 @@ use crate::State;
 use crate::requests::Refused;
 
 pub(crate) use processes::{FILTER, run};
-pub(crate) use view::Keys;
-
-#[derive(Clone, Copy)]
-pub(crate) struct TileReads<'a> {
-    pub(crate) machines: &'a Machines,
-    pub(crate) logos: &'a crate::harness::logo::Logos,
-}
-pub(crate) use view::{button, card, health_tag, ink, tile_body};
+pub(crate) use view::{Keys, button, card, health_tag, ink, overlay, tile_body};
 
 pub(crate) const KIND: &str = "machines";
 const SETTING: &str = "machines_enabled";
 
 /// How often the window asks while a Machines tile is on screen: the fastest rate a person reads
-/// a sparkline at (D10 of s-q3a6rm). Measured on s-3g1644: one frame per answer while the tile
+/// a moving line at (D10 of s-q3a6rm). Measured on s-3g1644: one frame per answer while the tile
 /// shows, and none for an answer the Machines button shows no change in.
 const TILE_EVERY: f64 = 2.0;
 /// How often the window asks while only the Machines button is on screen: the kernel averages
@@ -36,22 +32,75 @@ const BUTTON_EVERY: f64 = 10.0;
 /// The most machines the Machines button draws a bar for: the prototype on s-btczyh drew five in
 /// its 16 point icon before the bars blurred together (D20 of s-q3a6rm).
 const BARS: usize = 5;
-/// Samples a sparkline keeps: one minute at the tile's rate.
-const HISTORY: usize = 30;
 /// The tile's share of the row when it docks, as an editor tile docks.
 const TILE_SHARE: f64 = 0.4;
 
 #[derive(Default)]
 pub struct Machines {
+    profile: String,
     pub(crate) cards: Vec<Card>,
-    pub(crate) chosen: Option<String>,
     pub(crate) refused: Option<String>,
     asked_at: Option<f64>,
     asking: Option<String>,
-    pub(crate) table: processes::Table,
+    table: processes::Table,
+    recordings: HashMap<String, recording::Recording>,
+    works: works::Works,
+    river: river::Flow,
+    scope: Option<Scope>,
+    size: [f32; 2],
+    choosing_route: bool,
     revision: u64,
     pub(crate) hovered: bool,
     pub(crate) focused: bool,
+}
+
+/// What the reader narrowed the tile to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Scope {
+    Machine(String),
+    /// The work whose first agent this is.
+    Work(String),
+}
+
+impl Machines {
+    fn in_scope(&self, host: &str, owner: &processes::Owner) -> bool {
+        match &self.scope {
+            None => true,
+            Some(Scope::Machine(id)) => host == id,
+            Some(Scope::Work(root)) => match owner {
+                processes::Owner::Session { id, .. } => {
+                    self.works.root_of(id) == Some(root.as_str())
+                }
+                _ => false,
+            },
+        }
+    }
+
+    fn scope_to(&mut self, scope: Scope) {
+        self.scope = (self.scope.as_ref() != Some(&scope)).then_some(scope);
+        self.table.picked = None;
+        self.revision += 1;
+    }
+
+    /// The river flows on to `now`, as an answer came that `changed` something else or not. One
+    /// that stands in the past stays still.
+    fn flows(&mut self, now: f64, changed: bool) -> bool {
+        self.river.now = now;
+        let draws = changed || self.river.until.is_none();
+        self.revision += u64::from(draws);
+        draws
+    }
+
+    fn follow_works(&mut self, facts: &Facts) {
+        if (self.recordings.values()).any(recording::Recording::awaited) {
+            return;
+        }
+        let mut recorded: HashMap<&str, f32> = HashMap::new();
+        for (id, cores) in (self.recordings.values()).flat_map(recording::Recording::agents) {
+            *recorded.entry(id).or_default() += cores;
+        }
+        self.works.follow(facts, &recorded);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -65,7 +114,6 @@ pub(crate) struct Card {
     pub(crate) working: i64,
     pub(crate) vitals: Option<Vitals>,
     pub(crate) clones: Option<Clones>,
-    pub(crate) samples: VecDeque<Option<f32>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -165,9 +213,24 @@ impl Card {
                 took_ms: c.took_ms,
                 slow: c.slow,
             }),
-            samples: VecDeque::new(),
         }
     }
+}
+
+/// What the agents of a profile used, and their names, stay behind when the window leaves it.
+fn hold_selected_profile(state: &mut State) {
+    let selected = &state.facts.profiles.selected;
+    let machines = &mut state.window.machines;
+    if machines.profile == *selected {
+        return;
+    }
+    *machines = Machines {
+        profile: selected.clone(),
+        cards: std::mem::take(&mut machines.cards),
+        size: machines.size,
+        revision: machines.revision + 1,
+        ..Machines::default()
+    };
 }
 
 pub(crate) fn enabled(facts: &Facts) -> bool {
@@ -192,27 +255,7 @@ fn button_face(cards: &[Card]) -> Vec<(&str, &Health)> {
     cards.iter().map(|c| (c.name.as_str(), &c.health)).collect()
 }
 
-pub(crate) fn chosen(machines: &Machines) -> Option<&Card> {
-    machines
-        .chosen
-        .as_deref()
-        .and_then(|id| machines.cards.iter().find(|c| c.id == id))
-        .or_else(|| troubled(&machines.cards).first().copied())
-        .or_else(|| machines.cards.first())
-}
-
-fn stay_on_chosen(machines: &mut Machines) {
-    machines.chosen = chosen(machines).map(|card| card.id.clone());
-}
-
-pub(crate) fn choose(state: &mut State, id: &str) {
-    let machines = &mut state.window.machines;
-    machines.chosen = Some(id.to_owned());
-    machines.revision += 1;
-    processes::follow(state);
-}
-
-pub(crate) fn reads(state: &State) -> (u64, bool, [usize; 3], u64) {
+pub(crate) fn reads(state: &State) -> (u64, bool, [usize; 3]) {
     let facts = &state.facts;
     (
         state.window.machines.revision,
@@ -222,24 +265,40 @@ pub(crate) fn reads(state: &State) -> (u64, bool, [usize; 3], u64) {
             std::sync::Arc::as_ptr(&facts.settings) as usize,
             std::sync::Arc::as_ptr(&facts.outposts) as usize,
         ],
-        state.logos.revision(),
     )
 }
 
-fn take_route(state: &mut State, tx: &mut Tx) -> bool {
+fn scope(state: &mut State, scope: Scope, tx: &mut Tx) {
+    state.window.machines.scope_to(scope);
+    tx.focus(FILTER, false);
+}
+
+fn show_all(state: &mut State, tx: &mut Tx) {
+    let machines = &mut state.window.machines;
+    machines.scope = None;
+    machines.revision += 1;
+    tx.focus(FILTER, false);
+}
+
+fn take_route(state: &mut State) -> bool {
     let facts = &state.facts;
     if !enabled(facts) || !crate::routing::shown(facts) || !tile_on_screen(state) {
         return false;
     }
-    let choices = crate::routing::choices(facts);
-    match crate::routing::choice_of(&choices, &crate::routing::global(facts)) {
-        Some(choice) => tx.focus(view::route_key(&choice.routing), true),
-        None => tx.focus(view::ROUTE, true),
-    }
+    let machines = &mut state.window.machines;
+    machines.choosing_route = true;
+    machines.revision += 1;
     true
 }
 
+fn leave_route(state: &mut State) {
+    let machines = &mut state.window.machines;
+    machines.choosing_route = false;
+    machines.revision += 1;
+}
+
 pub(crate) fn route(state: &mut State, routing: &str, tx: &mut Tx) {
+    leave_route(state);
     let value = routing.to_owned();
     state.act(
         move |request_id| SetSettingMessage {
@@ -282,7 +341,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
         tx.focus_when_shown(FILTER, true);
         return;
     }
-    state.window.machines.chosen = None;
+    state.window.machines.scope = None;
     let tile_id = format!("machines-tile-{}", uuid::Uuid::new_v4());
     let docked = (desktop_id.clone(), tile_id.clone());
     state.act(
@@ -324,6 +383,7 @@ fn cadence(state: &State, vis: &crate::visibility::SurfaceVisibility) -> Option<
 }
 
 pub(crate) fn follow(state: &mut State) {
+    hold_selected_profile(state);
     if !enabled(&state.facts) || state.facts.connection != Connection::Connected {
         state.window.machines.hovered = false;
         state.window.machines.focused = false;
@@ -340,11 +400,13 @@ pub(crate) fn poll(
     tx: &mut Tx,
 ) {
     let every = cadence(state, vis);
-    if every == Some(TILE_EVERY) {
-        stay_on_chosen(&mut state.window.machines);
+    let tile = every.filter(|&every| every == TILE_EVERY);
+    if tile.is_none() {
+        state.window.machines.choosing_route = false;
     }
-    processes::poll(state, now, every.filter(|&every| every == TILE_EVERY), tx);
     read(state, now, every, tx);
+    processes::poll(state, now, tile, tx);
+    recording::poll(state, now, tile.is_some());
 }
 
 pub(crate) fn loading(state: &State) -> bool {
@@ -354,12 +416,6 @@ pub(crate) fn loading(state: &State) -> bool {
 
 fn read(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
     let machines = &mut state.window.machines;
-    if every != Some(TILE_EVERY) && machines.cards.iter().any(|card| !card.samples.is_empty()) {
-        for card in &mut machines.cards {
-            card.samples.clear();
-        }
-        machines.revision += 1;
-    }
     let Some(every) = every else {
         machines.asking = None;
         return;
@@ -389,12 +445,20 @@ fn read(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
 pub(crate) fn reading(reply: &Reply) -> bool {
     reply.event == "machines_read_result"
         || (reply.event == "command_error" && reply.body["cmd"] == "machines_read")
-        || processes::listing(reply)
+        || processes::heard(reply)
+        || recording::heard(reply)
 }
 
 pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<bool> {
-    if processes::listing(reply) {
-        return processes::receive(state, reply);
+    if processes::heard(reply) {
+        let drew = processes::receive(state, reply, tx);
+        state.window.machines.follow_works(&state.facts);
+        return drew;
+    }
+    if recording::heard(reply) {
+        let drew = recording::receive(state, reply, tx);
+        state.window.machines.follow_works(&state.facts);
+        return drew;
     }
     let asking = state.window.machines.asking.as_deref();
     let ours = match reply.event.as_str() {
@@ -419,24 +483,7 @@ pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<b
     }
     let refused = match reply.parse::<MachinesReadResultMessage>() {
         Some(result) if result.success => {
-            let cards: Vec<Card> = result
-                .machines
-                .iter()
-                .map(|reading| {
-                    let mut card = Card::of(reading);
-                    if whole {
-                        if let Some(earlier) = machines.cards.iter().find(|c| c.id == reading.id) {
-                            card.samples = earlier.samples.clone();
-                        }
-                        if card.samples.len() == HISTORY {
-                            card.samples.pop_front();
-                        }
-                        card.samples
-                            .push_back(card.vitals.as_ref().map(|v| v.busy_cores as f32));
-                    }
-                    card
-                })
-                .collect();
+            let cards: Vec<Card> = result.machines.iter().map(Card::of).collect();
             let shown = if whole {
                 cards != machines.cards
             } else if rows {

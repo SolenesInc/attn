@@ -572,6 +572,7 @@ pub(crate) fn follow_tile_window(state: &mut State, tx: &mut Tx) {
     desktop::follow_window_title(state, tx);
     state.tick_tile_window(tx);
     harness::logo::follow(state, tx);
+    machines::follow(state);
     garden::sync_profile(state);
     sync_shared_domains(state, tx.clock());
     garden::follow(state, tx);

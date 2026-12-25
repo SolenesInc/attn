@@ -1039,6 +1039,7 @@ fn over_tiles(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
         Some(Layer::Overview | Layer::Arrange) => {}
     }
     crate::garden::overlay(state, t, &mut layers);
+    crate::machines::overlay(state, t, &mut layers);
     layers.extend(crate::home::pull_requests::merge_confirmation(state, t));
     layers.extend(crate::module::confirmation(state, t));
     crate::notebook::root_picker_overlay(state, t, &mut layers);

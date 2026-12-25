@@ -254,10 +254,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                     (&state.drafts, &state.readings),
                     (
                         state.window.ephemeral.hints.shown(),
-                        crate::machines::TileReads {
-                            machines: &state.window.machines,
-                            logos: &state.logos,
-                        },
+                        &state.window.machines,
                         &crate::chat::chips(state),
                     ),
                 ),
@@ -660,10 +657,7 @@ pub(super) fn lone(
         outposts: &state.facts.outposts,
         pictures: &state.pictures,
         notebook: &state.notebook,
-        machines: crate::machines::TileReads {
-            machines: &state.window.machines,
-            logos: &state.logos,
-        },
+        machines: &state.window.machines,
         acting: &leaf.id,
         facts: &state.facts,
         marks: (&state.drafts, &state.readings),
@@ -711,7 +705,7 @@ type Stores<'a> = (
     (&'a crate::markdown::Drafts, &'a crate::markdown::Readings),
     (
         Option<&'a crate::hints::Shown>,
-        crate::machines::TileReads<'a>,
+        &'a crate::machines::Machines,
         &'a [crate::chat::Chip],
     ),
 );
@@ -890,7 +884,7 @@ struct TileCx<'a> {
     outposts: &'a [attn_protocol::OutpostInfo],
     pictures: &'a crate::markdown::Pictures,
     notebook: &'a crate::notebook::Notebook,
-    machines: crate::machines::TileReads<'a>,
+    machines: &'a crate::machines::Machines,
     acting: &'a str,
     facts: &'a attn_client::Facts,
     marks: (&'a crate::markdown::Drafts, &'a crate::markdown::Readings),

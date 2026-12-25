@@ -217,3 +217,93 @@ fn the_edge_of_a_code_block_can_be_seen() {
         assert!(edge >= VISIBLE_EDGE, "dark {dark}: {edge}");
     }
 }
+
+const RIVER: [f32; 2] = [700.0, 160.0];
+const RIVER_WHOLE: f32 = 10.0;
+/// How far soft edges and the lines between streams put a stream's height off: 2.6 px at most,
+/// where a fill that spilled over its neighbours was 28 px off.
+const SOFT_EDGES: f32 = 4.0;
+
+fn river_channel() -> attn_ui::blocks::Channel {
+    let stream = |key: &str, ink, points: [f32; 14]| attn_ui::blocks::Stream {
+        key: key.into(),
+        name: key.into(),
+        ink,
+        value: None,
+        quiet: false,
+        picked: false,
+        faded: false,
+        points: points.into(),
+    };
+    let [red, blue] =
+        [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]].map(|[r, g, b]| rune::Color { r, g, b, a: 1.0 });
+    attn_ui::blocks::Channel {
+        key: "river".into(),
+        label: "What each agent used".into(),
+        whole: RIVER_WHOLE,
+        span: 130.0,
+        ago: (0..14).rev().map(|i| i as f32 * 10.0).collect(),
+        gap: 25.0,
+        streams: vec![
+            stream(
+                "builds",
+                red,
+                [0., 3., 2., 0., 0., 3., 0., 1., 3., 0., 0., 0., 2., 3.],
+            ),
+            stream(
+                "checks",
+                blue,
+                [4., 0., 1., 5., 2., 0., 4., 0., 0., 5., 1., 4., 0., 2.],
+            ),
+        ],
+        bank: rune::Color::WHITE,
+        cursor: None,
+        dry: None,
+        before: None,
+    }
+}
+
+fn river_view(state: &Reading, _: &mut rune::Cx<Reading>) -> rune::El {
+    let t = attn_ui::colors::scheme_for(None).colors(state.dark).ui;
+    attn_ui::blocks::River::<Reading>::new(river_channel(), RIVER[1]).build(&t)
+}
+
+#[test]
+fn a_stream_that_stops_and_starts_again_covers_only_what_it_measured() {
+    crate::no_system_fonts();
+    let mut rt = Runtime::new(
+        Reading { dark: true },
+        river_view,
+        (RIVER[0], RIVER[1]),
+        Env::new(true, 1.0),
+    );
+    while rt.frame(1.0 / 60.0) {}
+    let water = (rt.elements().into_iter())
+        .find(|e| e.key.as_deref() == Some("river.water"))
+        .expect("the river has water");
+    let (width, high) = (water.rect[2], water.rect[3]);
+    let (across, _, pixels) = rt
+        .capture_subtree_pixels("river.water")
+        .and_then(|pixels| pixels.to_rgba().ok_or("no pixels".to_owned()))
+        .unwrap();
+    let channel = river_channel();
+    for x in (0..width as usize).step_by(3) {
+        let ago = (1.0 - (x as f32 + 0.5) / width) * channel.span;
+        for (stream, (ink, other)) in channel.streams.iter().zip([(0, 2), (2, 0)]) {
+            let covered = (pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .skip(x)
+                .step_by(across as usize))
+            .filter(|p| p[ink] > 60 && p[ink] > p[other].saturating_mul(2))
+            .count() as f32;
+            let measured = channel.measure(stream, ago) / channel.whole * high;
+            assert!(
+                (covered - measured).abs() <= SOFT_EDGES,
+                "{} covers {covered} px at {ago:.0} s, and measured {measured:.0}",
+                stream.key
+            );
+        }
+    }
+}

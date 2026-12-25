@@ -1482,60 +1482,410 @@ fn reading(
     }
 }
 
+/// One agent of the tour's river: the machine it runs on, who delegated it, and about how many
+/// cores and gigabytes it uses.
+struct Flowing {
+    id: &'static str,
+    name: &'static str,
+    on: &'static str,
+    under: Option<&'static str>,
+    cores: f64,
+    gigabytes: f64,
+}
+
+const fn flowing(
+    id: &'static str,
+    name: &'static str,
+    on: &'static str,
+    under: Option<&'static str>,
+    cores: f64,
+    gigabytes: f64,
+) -> Flowing {
+    Flowing {
+        id,
+        name,
+        on,
+        under,
+        cores,
+        gigabytes,
+    }
+}
+
+const FLOWING: [Flowing; 14] = [
+    flowing("chief", "Chief", "home-id", None, 0.2, 0.6),
+    flowing(
+        "proof",
+        "Proof: attn on small screens",
+        "home-id",
+        Some("tour"),
+        1.6,
+        2.1,
+    ),
+    flowing("tour", "Screenshot tour", "home-id", None, 0.4, 1.1),
+    flowing(
+        "types",
+        "Rust base fixes",
+        "sandbox",
+        Some("daemon"),
+        2.7,
+        4.2,
+    ),
+    flowing("rows", "Garden rows", "sandbox", Some("daemon"), 1.1, 1.9),
+    flowing(
+        "sync",
+        "Build attnsync with continuous checks",
+        "sandbox",
+        Some("syncs"),
+        2.7,
+        3.0,
+    ),
+    flowing("syncs", "Sync between machines", "sandbox", None, 0.5, 0.8),
+    flowing("bar", "The title bar gives way", "sandbox", None, 0.9, 1.2),
+    flowing(
+        "daemon",
+        "Convert the daemon to Rust",
+        "oma",
+        None,
+        0.4,
+        0.9,
+    ),
+    flowing(
+        "frames",
+        "Daemon frame answers",
+        "oma",
+        Some("daemon"),
+        1.4,
+        3.4,
+    ),
+    flowing(
+        "files",
+        "Desktops and files",
+        "oma",
+        Some("daemon"),
+        1.9,
+        2.8,
+    ),
+    flowing(
+        "documents",
+        "Documents in Rust",
+        "oma",
+        Some("daemon"),
+        1.2,
+        2.2,
+    ),
+    flowing("builds", "Rust builds", "oma", Some("chief"), 4.4, 4.0),
+    flowing("words", "Release notes", "oma", None, 0.7, 0.9),
+];
+
+const RIVER_NOW: i64 = 1_800_000_000_000;
+
+/// What `agent` used at the `at`th reading, in cores: it swells and ebbs, and stops at times.
+fn swell(agent: &Flowing, at: i64) -> f64 {
+    let turn = agent.id.bytes().map(f64::from).sum::<f64>();
+    let at = at as f64;
+    let slow = (at * 0.09 + turn).sin();
+    let fast = (at * 0.31 + turn * 1.7).sin();
+    (agent.cores * (1.0 + 0.7 * slow + 0.3 * fast)).max(0.0)
+}
+
+fn machine_load(on: &str, readings: std::ops::Range<i64>) -> Value {
+    let agents: Vec<&Flowing> = FLOWING.iter().filter(|a| a.on == on).collect();
+    let rest = |at: i64| (3.0 + (at as f64 * 0.05).sin()) * if on == "home-id" { 0.4 } else { 2.2 };
+    let per = |of: &dyn Fn(i64) -> f64| readings.clone().map(of).collect::<Vec<f64>>();
+    let owners: Vec<Value> = agents
+        .iter()
+        .map(|a| {
+            json!({
+                "owner": { "kind": "session", "id": a.id, "name": a.name },
+                "cpu_cores": per(&|at| swell(a, at)),
+                "memory_mb": per(&|_| (a.gigabytes * 1000.0).round())
+                    .iter().map(|&m| m as i64).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let used: f64 = agents.iter().map(|a| a.gigabytes).sum::<f64>() + 7.0;
+    json!({
+        "event": "machine_load_result",
+        "success": true,
+        "load": {
+            "now_ms": RIVER_NOW + (readings.end - 1) * 10_000,
+            "at_ms": readings.clone().map(|at| RIVER_NOW + at * 10_000).collect::<Vec<_>>(),
+            "cpu_cores": per(&|at| rest(at) + agents.iter().map(|a| swell(a, at)).sum::<f64>()),
+            "memory_mb": readings.clone().map(|_| (used * 1000.0) as i64).collect::<Vec<_>>(),
+            "owners": owners,
+        },
+    })
+}
+
+fn machine_processes(on: &str, filter: Option<&str>) -> Value {
+    let process = |pid: i64, command: &str, cpu: f64, memory: f64| {
+        json!({
+            "pid": pid,
+            "started_at": "2026-12-05T14:02:00Z",
+            "name": command.split(' ').next().unwrap_or_default(),
+            "command": command,
+            "user": "victor",
+            "cpu_cores": cpu,
+            "memory": (memory * 1e9) as i64,
+        })
+    };
+    let holds = |command: &str| filter.is_none_or(|filter| command.contains(filter));
+    let group = |owner: Value, cpu: f64, memory: f64, count: i64, of: Vec<Value>| {
+        let shown: Vec<Value> = (of.into_iter())
+            .filter(|p| holds(p["command"].as_str().unwrap_or_default()))
+            .collect();
+        let count = if filter.is_some() {
+            shown.len() as i64
+        } else {
+            count
+        };
+        (count > 0).then(|| {
+            let mut group = json!({
+                "cpu_cores": cpu,
+                "memory": (memory * 1e9) as i64,
+                "count": count,
+                "processes": shown,
+            });
+            if !owner.is_null() {
+                group["owner"] = owner;
+            }
+            group
+        })
+    };
+    let mut groups: Vec<Value> = (FLOWING.iter().enumerate())
+        .filter(|(_, a)| a.on == on)
+        .filter_map(|(n, a)| {
+            let (pid, cores) = (41_000 + n as i64 * 100, swell(a, 359));
+            let rustc = |name: &str, share: f64, at: i64| {
+                process(
+                    pid + at,
+                    &format!("rustc --crate-name {name} --edition=2024 crates/{name}/src/lib.rs"),
+                    cores * share,
+                    a.gigabytes * share,
+                )
+            };
+            group(
+                json!({ "kind": "session", "id": a.id, "name": a.name }),
+                cores,
+                a.gigabytes,
+                9 + n as i64,
+                vec![
+                    rustc("attn_store", 0.45, 1),
+                    rustc("attn_app", 0.3, 2),
+                    rustc("attn_term", 0.15, 3),
+                    process(pid + 4, "claude --session-id 483cc9a8", 0.0, 0.23),
+                ],
+            )
+        })
+        .collect();
+    groups.extend(group(
+        json!({ "kind": "attn", "name": "attn" }),
+        0.4,
+        0.6,
+        4,
+        vec![process(72_141, "attnd daemon", 0.3, 0.05)],
+    ));
+    groups.extend(group(
+        Value::Null,
+        1.2,
+        6.4,
+        212,
+        vec![
+            process(1204, "firefox --profile work", 0.9, 3.0),
+            process(1377, "Xwayland :0 -rootless", 0.2, 0.3),
+        ],
+    ));
+    json!({
+        "event": "machine_processes_result",
+        "success": true,
+        "processes": { "groups": groups, "total": 400, "cpu_window_ms": 2000 },
+    })
+}
+
+fn machine(
+    id: &str,
+    name: &str,
+    health: &str,
+    reach: &str,
+    (cores, memory): (i64, i64),
+) -> MachineReading {
+    let agents: Vec<&Flowing> = FLOWING.iter().filter(|a| a.on == id).collect();
+    let used: f64 = agents.iter().map(|a| a.gigabytes).sum::<f64>() + 7.0;
+    let mut machine = reading(id, name, health, reach, 0.0, cores);
+    if let Some(vitals) = machine.vitals.as_mut() {
+        vitals.capacity.memory = memory * GB;
+        vitals.memory_available = memory * GB - (used * 1e9) as i64;
+    }
+    machine.agents = MachineAgents {
+        live: agents.len() as i64,
+        working: agents.len() as i64 - 1,
+    };
+    machine
+}
+
 fn machines_typical() -> Vec<MachineReading> {
     vec![
+        machine("home-id", "home", "ok", "here", (10, 24)),
         MachineReading {
-            reason: Some("6.2 of 8 cores busy".into()),
-            ..reading("home-id", "home", "busy", "here", 6.2, 8)
+            reason: Some("17.4 of 22 cores busy".into()),
+            ..machine("sandbox", "ai-sandbox", "busy", "reachable", (22, 64))
         },
-        MachineReading {
-            reason: Some("1.1 GB memory available".into()),
-            agents: MachineAgents {
-                live: 9,
-                working: 7,
-            },
-            vitals: reading("oma", "oma", "strained", "reachable", 18.2, 24)
-                .vitals
-                .map(|v| MachineVitals {
-                    memory_available: 1_100_000_000,
-                    ..v
-                }),
-            ..reading("oma", "oma", "strained", "reachable", 18.2, 24)
-        },
-        reading("sandbox", "ai-sandbox", "ok", "reachable", 2.1, 16),
+        machine("oma", "oma", "ok", "reachable", (24, 64)),
     ]
+}
+
+fn machines_low() -> Vec<MachineReading> {
+    let mut machines = machines_typical();
+    machines[2].health = "strained".into();
+    machines[2].reason = Some("1.1 GB memory available".into());
+    if let Some(vitals) = machines[2].vitals.as_mut() {
+        vitals.memory_available = 1_100_000_000;
+    }
+    machines
 }
 
 fn machines_unreachable() -> Vec<MachineReading> {
     let mut machines = machines_typical();
-    machines[2] = MachineReading {
-        reason: Some("the bridge is down".into()),
-        agents: MachineAgents {
-            live: 2,
-            working: 0,
-        },
-        vitals: None,
-        ..reading(
-            "sandbox",
-            "ai-sandbox",
-            "unreachable",
-            "unreachable",
-            0.0,
-            16,
-        )
-    };
+    machines[1].health = "unreachable".into();
+    machines[1].reach = "unreachable".into();
+    machines[1].reason = Some("the bridge is down".into());
+    machines[1].vitals = None;
     machines
 }
 
-fn machines_tile(dark: bool, name: &str, machines: Vec<MachineReading>, width: f32) {
-    let mut world = machines_world(dark, machines, width);
+/// How the tour's machines stand before the picture.
+#[derive(Clone, Copy, PartialEq)]
+enum Recorded {
+    /// For the last hour.
+    Hour,
+    /// Since attn started, 40 seconds ago.
+    Started,
+}
+
+/// The tile docked at two fifths of the window, or alone in it where `width` says so.
+fn machines_world(
+    dark: bool,
+    machines: Vec<MachineReading>,
+    alone: Option<f32>,
+    recorded: Recorded,
+    home: impl FnOnce(&mut InitialStateMessage),
+) -> World {
+    let tile = json!({"type": "tile", "tile_id": "machines", "tile_kind": "machines"});
+    let mut state = initial(dark, tile.clone(), Vec::new());
+    if let Some(desktops) = state.desktops.as_mut() {
+        let mut docked = row(vec![pane("a"), tile.clone()]);
+        docked["ratio"] = json!(0.6);
+        desktops[0].tree_json = if alone.is_some() { tile } else { docked }.to_string();
+    }
+    if let Some(sessions) = state.sessions.as_mut() {
+        sessions.extend(FLOWING.iter().map(|a| Session {
+            label: a.name.into(),
+            activity: Some(
+                "Timing the workspace's builds and checking what the cache reuses".into(),
+            ),
+            dispatcher_session_id: a.under.map(Into::into),
+            delegation_role: a.under.map(|_| attn_protocol::SessionDelegationRole {
+                name: "Builder".into(),
+                ..Default::default()
+            }),
+            ..session(a.id, "working")
+        }));
+    }
+    if let Some(settings) = state.settings.as_mut() {
+        settings.insert("machines_enabled".into(), "true".into());
+    }
+    home(&mut state);
+    let daemon = scripted().state(state);
+    daemon.on("machines_read", move |_: &Request| {
+        let machines = (machines.iter().cloned())
+            .map(|mut m| {
+                let agents = FLOWING.iter().filter(|a| a.on == m.id);
+                if let Some(v) = m.vitals.as_mut() {
+                    v.cpu_busy_cores = agents.map(|a| swell(a, 359)).sum::<f64>() + 1.6;
+                }
+                m
+            })
+            .collect();
+        message(MachinesReadResultMessage {
+            success: true,
+            machines,
+            ..MachinesReadResultMessage::new()
+        })
+    });
+    daemon.on("machine_processes", |r: &Request| {
+        machine_processes(r["host"].as_str().unwrap_or_default(), r["filter"].as_str())
+    });
+    daemon.on("machine_load", move |r: &Request| {
+        let next = r["since_ms"]
+            .as_i64()
+            .map(|since| (since - RIVER_NOW) / 10_000 + 1);
+        let from = next.unwrap_or(match recorded {
+            Recorded::Hour => 0,
+            Recorded::Started => 356,
+        });
+        machine_load(
+            r["host"].as_str().unwrap_or_default(),
+            from..next.map_or(360, |n| n + 1),
+        )
+    });
+    daemon.on(
+        "machine_signal",
+        |_: &Request| json!({ "event": "machine_signal_result", "success": true }),
+    );
+    let mut world = World::start_sized(daemon, (alone.unwrap_or(window().0), window().1));
+    world.open_desktop();
+    for _ in 0..2 {
+        world.advance(std::time::Duration::from_secs(2));
+    }
+    world
+}
+
+fn machines_tile(dark: bool, name: &str, machines: Vec<MachineReading>, alone: Option<f32>) {
+    let mut world = machines_world(dark, machines, alone, Recorded::Hour, |_| {});
     snap(&mut world, name, dark);
 }
 
-fn machines_processes(dark: bool) {
-    let mut world = machines_world(dark, machines_typical(), window().0);
+fn machines_started(dark: bool) {
+    let mut world = machines_world(dark, machines_typical(), None, Recorded::Started, |_| {});
+    snap(&mut world, "machines-started", dark);
+}
+
+fn machines_agent(dark: bool) {
+    let mut world = machines_world(dark, machines_typical(), None, Recorded::Hour, |_| {});
+    click(
+        &mut world,
+        Target::key("machines.river.oma.name.session-builds"),
+    );
+    snap(&mut world, "machines-agent", dark);
+}
+
+fn machines_machine(dark: bool) {
+    let mut world = machines_world(dark, machines_low(), None, Recorded::Hour, |_| {});
+    click(&mut world, Target::key("machines.card.oma"));
+    snap(&mut world, "machines-machine", dark);
+}
+
+fn machines_earlier(dark: bool) {
+    let mut world = machines_world(dark, machines_typical(), None, Recorded::Hour, |_| {});
     world.gesture(|app| app.click(Target::key("machines.filter")));
-    world.gesture(|app| app.type_text("rust"));
+    for _ in 0..4 {
+        world.gesture(|app| {
+            app.key(KeyEvent {
+                key: Key::Left,
+                mods: Mods::default(),
+            });
+        });
+    }
+    let water = Target::key("machines.river.sandbox.water");
+    let [x, y, w, h] = world.screen().bounds(water).expect("the river draws");
+    world.gesture(|app| app.move_to((x + w * 0.6, y + h * 0.2)));
+    snap(&mut world, "machines-earlier", dark);
+}
+
+fn machines_processes(dark: bool) {
+    let mut world = machines_world(dark, machines_typical(), None, Recorded::Hour, |_| {});
+    world.gesture(|app| app.click(Target::key("machines.filter")));
+    world.gesture(|app| app.type_text("rustc"));
     for _ in 0..2 {
         world.gesture(|app| {
             app.key(KeyEvent {
@@ -1553,88 +1903,8 @@ fn machines_processes(dark: bool) {
     snap(&mut world, "machines-processes", dark);
 }
 
-fn machines_processes_agent(dark: bool) {
-    let mut world = machines_world(dark, machines_typical(), window().0);
-    world.gesture(|app| app.click(Target::key("machines.filter")));
-    world.gesture(|app| {
-        app.key(KeyEvent {
-            key: Key::Down,
-            mods: Mods::default(),
-        });
-    });
-    snap(&mut world, "machines-processes-agent", dark);
-}
-
-fn machine_processes() -> Value {
-    let process = |pid: i64, command: &str, cpu: f64, memory: i64| {
-        json!({
-            "pid": pid,
-            "started_at": "2026-12-05T14:02:00Z",
-            "name": command.split(' ').next().unwrap_or_default(),
-            "command": command,
-            "user": "victor",
-            "cpu_cores": cpu,
-            "memory": memory,
-        })
-    };
-    json!({
-        "event": "machine_processes_result",
-        "success": true,
-        "processes": {
-            "groups": [
-                {
-                    "owner": { "kind": "session", "id": "s2", "name": "pending_approval agent" },
-                    "cpu_cores": 3.2,
-                    "memory": 6_200_000_000_i64,
-                    "count": 14,
-                    "processes": [
-                        process(41188, "rustc --crate-name attn_term --edition=2024 crates/attn-term/src/lib.rs", 1.0, 2_100_000_000),
-                        process(41190, "rustc --crate-name attn_app --edition=2024 crates/attn-app/src/lib.rs", 0.9, 1_600_000_000),
-                        process(41022, "cargo test -p attn-app --test wire", 0.4, 300_000_000),
-                    ],
-                },
-                {
-                    "owner": { "kind": "session", "id": "s1", "name": "waiting_input agent" },
-                    "cpu_cores": 0.3,
-                    "memory": 660_000_000,
-                    "count": 5,
-                    "processes": [
-                        process(38811, "codex --model gpt-5.5", 0.3, 450_000_000),
-                        process(38840, "node mcp-server.js --stdio", 0.0, 210_000_000),
-                    ],
-                },
-                {
-                    "owner": { "kind": "terminal", "id": "t-web", "name": "~/projects/website" },
-                    "cpu_cores": 0.4,
-                    "memory": 380_000_000,
-                    "count": 1,
-                    "processes": [process(52010, "node vite --port 4310", 0.4, 380_000_000)],
-                },
-                {
-                    "owner": { "kind": "attn", "name": "attn" },
-                    "cpu_cores": 0.1,
-                    "memory": 60_000_000,
-                    "count": 2,
-                    "processes": [process(72141, "/home/victor/.local/bin/attnd daemon", 0.1, 53_000_000)],
-                },
-                {
-                    "cpu_cores": 0.2,
-                    "memory": 3_000_000_000_i64,
-                    "count": 2,
-                    "processes": [
-                        process(1204, "/usr/lib/firefox/firefox", 0.2, 3_000_000_000),
-                        {"pid": 88, "started_at": "2026-12-05T08:00:00Z", "name": "WindowServer", "command": "WindowServer", "user": "_windowserver"},
-                    ],
-                },
-            ],
-            "total": 19,
-            "cpu_window_ms": 2000,
-        },
-    })
-}
-
 fn machines_routing(dark: bool) {
-    let mut world = machines_world_with(dark, machines_typical(), window().0, |state| {
+    let route = |state: &mut InitialStateMessage| {
         if let Some(settings) = state.settings.as_mut() {
             for key in ["delegation_routing_enabled", "repository_resolver_enabled"] {
                 settings.insert(key.into(), "true".into());
@@ -1662,63 +1932,10 @@ fn machines_routing(dark: bool) {
                 set_on: sessions[1].id.clone(),
             });
         }
-    });
+    };
+    let mut world = machines_world(dark, machines_typical(), None, Recorded::Hour, route);
+    click(&mut world, Target::key("machines.route"));
     snap(&mut world, "machines-routing", dark);
-}
-
-fn machines_world(dark: bool, machines: Vec<MachineReading>, width: f32) -> World {
-    machines_world_with(dark, machines, width, |_| {})
-}
-
-fn machines_world_with(
-    dark: bool,
-    machines: Vec<MachineReading>,
-    width: f32,
-    home: impl FnOnce(&mut InitialStateMessage),
-) -> World {
-    let tile = json!({"type": "tile", "tile_id": "machines", "tile_kind": "machines"});
-    let mut state = initial(dark, tile.clone(), Vec::new());
-    if width < window().0
-        && let Some(desktops) = state.desktops.as_mut()
-    {
-        desktops[0].tree_json = tile.to_string();
-    }
-    if let Some(settings) = state.settings.as_mut() {
-        settings.insert("machines_enabled".into(), "true".into());
-    }
-    home(&mut state);
-    let daemon = scripted().state(state);
-    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    daemon.on("machines_read", move |_: &Request| {
-        let n = asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let wander = [0.55, 0.7, 0.9, 1.0, 0.8, 0.6, 0.75, 0.95, 1.0, 0.85][n % 10];
-        let machines: Vec<MachineReading> = machines
-            .iter()
-            .cloned()
-            .map(|mut m| {
-                if let Some(v) = m.vitals.as_mut() {
-                    v.cpu_busy_cores = (v.cpu_busy_cores * wander * 10.0).round() / 10.0;
-                }
-                m
-            })
-            .collect();
-        message(MachinesReadResultMessage {
-            success: true,
-            machines,
-            ..MachinesReadResultMessage::new()
-        })
-    });
-    daemon.on("machine_processes", |_: &Request| machine_processes());
-    daemon.on(
-        "machine_signal",
-        |_: &Request| json!({ "event": "machine_signal_result", "success": true }),
-    );
-    let mut world = World::start_sized(daemon, (width, window().1));
-    world.open_desktop();
-    for _ in 0..30 {
-        world.advance(std::time::Duration::from_secs(2));
-    }
-    world
 }
 
 /// The prototype's six machines, three of them not ok.
@@ -12218,30 +12435,22 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("sidebar_automations", || sidebar_automations(dark));
         scene("tile_headers", || tile_headers(dark, false));
         scene("browser_tile", || browser_tile(dark));
-        scene("machines_tile", || {
-            machines_tile(dark, "machines-typical", machines_typical(), window().0)
-        });
-        scene("machines_tile", || {
-            machines_tile(
-                dark,
-                "machines-unreachable",
-                machines_unreachable(),
-                window().0,
-            )
-        });
-        scene("machines_tile", || {
-            machines_tile(
-                dark,
-                "machines-single",
-                machines_typical()[..1].to_vec(),
-                window().0,
-            )
-        });
-        scene("machines_tile", || {
-            machines_tile(dark, "machines-narrow", machines_typical(), 960.0)
-        });
+        for (name, machines, alone) in [
+            ("machines-typical", machines_typical(), None),
+            ("machines-unreachable", machines_unreachable(), None),
+            ("machines-single", machines_typical()[2..].to_vec(), None),
+            ("machines-wide", machines_typical(), Some(window().0)),
+            ("machines-narrow", machines_typical(), Some(800.0)),
+        ] {
+            scene("machines_tile", || {
+                machines_tile(dark, name, machines, alone)
+            });
+        }
+        scene("machines_tile", || machines_started(dark));
+        scene("machines_tile", || machines_agent(dark));
+        scene("machines_tile", || machines_machine(dark));
+        scene("machines_tile", || machines_earlier(dark));
         scene("machines_tile", || machines_processes(dark));
-        scene("machines_tile", || machines_processes_agent(dark));
         scene("machines_tile", || machines_routing(dark));
         scene("settings_machines_health", || {
             settings_machines_health(dark)

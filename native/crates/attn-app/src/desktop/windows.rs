@@ -572,6 +572,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
         .children(super::header_pop::words_anchor(state));
     let mut layers = Vec::new();
     crate::garden::overlay(state, &t, &mut layers);
+    crate::machines::overlay(state, &t, &mut layers);
     crate::settings::route_overlay(state, &t, cx.env().scale, &mut layers);
     crate::chat::overlays(state, &t, &mut layers);
     if state.window.layer() == Some(crate::shell::Layer::RemoveBot) {

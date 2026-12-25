@@ -1,16 +1,17 @@
-//! The Machines tile's process table: the chosen machine's processes grouped by owner, as the
-//! machine filters, sorts and limits them (D11 of s-q3a6rm), and the signals the tile sends to
-//! one of them (D12).
+//! The Machines tile's process list: what runs on every machine, grouped by owner, as each
+//! machine filters, sorts and limits it (D11 of s-q3a6rm), and the signals the tile sends to one
+//! process (D12).
 
 use std::collections::HashMap;
 
 use attn_client::Reply;
 use attn_protocol::{
-    MachineProcessGroup, MachineProcessesMessage, MachineProcessesResultMessage,
+    MachineProcessOwner, MachineProcessesMessage, MachineProcessesResultMessage,
     MachineSignalMessage,
 };
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
+use super::{Health, Machines, recording};
 use crate::State;
 use crate::action::Action;
 use crate::keymap::Press;
@@ -18,15 +19,20 @@ use crate::keymap::Press;
 /// The filter field, which holds the keyboard while the tile has it.
 pub(crate) const FILTER: &str = "machines.filter";
 
-/// The processes the tile asks for: a tile as tall as a 1440-point display holds about 50 rows of
-/// 26 points under its cards, and a process further down is one the filter finds.
+/// The processes the tile asks for in the group it unfolds: more than a 1440-point display is
+/// tall, and a process further down is one the filter finds.
 const LIMIT: i64 = 50;
+/// The processes each other group shows: Victor saw the list with three on ask a-34ptar.
+const EACH: usize = 3;
+/// How long the groups stand still before the busiest rises again, so a row can be read and
+/// pressed: five answers.
+const SETTLED: f64 = 10.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Sort {
     #[default]
-    Memory,
     Cpu,
+    Memory,
 }
 
 impl Sort {
@@ -38,18 +44,26 @@ impl Sort {
     }
 }
 
+/// What one machine last answered.
+#[derive(Default)]
+pub(crate) struct Host {
+    latest: Option<String>,
+    asked_at: Option<f64>,
+    listing: Option<Listing>,
+    refused: Option<String>,
+}
+
 #[derive(Default)]
 pub(crate) struct Table {
     pub(crate) filter: TextEdit,
     pub(crate) sort: Sort,
-    host: Option<String>,
-    latest: Option<String>,
-    asked_at: Option<f64>,
-    pub(crate) listing: Option<Listing>,
-    pub(crate) refused: Option<String>,
+    hosts: HashMap<String, Host>,
     pub(crate) picked: Option<Pick>,
-    pub(crate) marks: HashMap<Named, Mark>,
+    pub(crate) marks: HashMap<(String, Named), Mark>,
     pointed: bool,
+    order: Vec<(String, String)>,
+    ordered_at: Option<f64>,
+    resorts: bool,
     reorders: bool,
 }
 
@@ -57,13 +71,118 @@ impl Table {
     fn holds_order(&self) -> bool {
         self.picked.is_some() || self.pointed
     }
+
+    pub(super) fn listing(&self, host: &str) -> Option<&Listing> {
+        self.hosts.get(host)?.listing.as_ref()
+    }
+
+    pub(super) fn refusals(&self) -> impl Iterator<Item = (&str, &str)> {
+        (self.hosts.iter())
+            .filter_map(|(host, said)| Some((host.as_str(), said.refused.as_deref()?)))
+    }
+
+    fn group(&self, host: &str, key: &str) -> Option<&Group> {
+        let listing = self.listing(host)?;
+        listing.groups.iter().find(|g| g.owner.key() == key)
+    }
+
+    /// The machine and the owner the reader picked, or picked a process of.
+    pub(super) fn picked_owner(&self) -> Option<(&str, &Owner)> {
+        let picked = self.picked.as_ref()?;
+        let listing = self.listing(picked.host())?;
+        Some((picked.host(), listing.owner_of(picked)?))
+    }
+
+    fn settle(&mut self, now: f64) {
+        let mut listed: Vec<(f64, i64, (String, String))> = (self.hosts.iter())
+            .flat_map(|(host, said)| {
+                (said.listing.iter().flat_map(|l| &l.groups))
+                    .map(move |g| (g.cpu, g.memory, (host.clone(), g.owner.key())))
+            })
+            .collect();
+        let settles = self.resorts || (self.reorders && !self.holds_order());
+        if settles {
+            listed.sort_by(|a, b| {
+                let by = match self.sort {
+                    Sort::Cpu => b.0.total_cmp(&a.0),
+                    Sort::Memory => b.1.cmp(&a.1),
+                };
+                by.then_with(|| a.2.cmp(&b.2))
+            });
+            self.order = listed.into_iter().map(|(_, _, row)| row).collect();
+            self.ordered_at = Some(now);
+        } else {
+            let listed: Vec<(String, String)> = listed.into_iter().map(|(_, _, row)| row).collect();
+            self.order.retain(|row| listed.contains(row));
+            let new: Vec<(String, String)> = (listed.into_iter())
+                .filter(|row| !self.order.contains(row))
+                .collect();
+            self.order.extend(new);
+        }
+        if self.hosts.values().all(|host| host.latest.is_none()) {
+            self.resorts = false;
+            self.reorders = false;
+        }
+    }
+}
+
+/// A group as the list shows it: the first of its processes, or all it knows of once picked.
+pub(super) struct Shown<'a> {
+    pub(super) host: &'a str,
+    pub(super) group: &'a Group,
+    pub(super) processes: &'a [Process],
+    pub(super) more: i64,
+}
+
+pub(super) fn shown(machines: &Machines) -> Vec<Shown<'_>> {
+    let table = &machines.table;
+    (table.order.iter())
+        .filter_map(|(host, key)| Some((host.as_str(), table.group(host, key)?)))
+        .filter(|(host, group)| machines.in_scope(host, &group.owner))
+        .map(|(host, group)| {
+            let known = group.processes.len();
+            let most = match &table.picked {
+                Some(Pick::Group { host: on, owner })
+                    if on == host && *owner == group.owner.key() =>
+                {
+                    known
+                }
+                Some(Pick::Process { host: on, named }) if on == host => {
+                    let at = group.processes.iter().position(|p| p.named == *named);
+                    at.map_or(EACH, |at| EACH.max(at + 1)).min(known)
+                }
+                _ => EACH.min(known),
+            };
+            Shown {
+                host,
+                group,
+                processes: &group.processes[..most],
+                more: group.count - most as i64,
+            }
+        })
+        .collect()
+}
+
+fn picks(machines: &Machines) -> Vec<Pick> {
+    shown(machines)
+        .into_iter()
+        .flat_map(|shown| {
+            let host = shown.host.to_owned();
+            let group = Pick::Group {
+                host: host.clone(),
+                owner: shown.group.owner.key(),
+            };
+            std::iter::once(group).chain(shown.processes.iter().map(move |p| Pick::Process {
+                host: host.clone(),
+                named: p.named.clone(),
+            }))
+        })
+        .collect()
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Listing {
     pub(crate) groups: Vec<Group>,
-    pub(crate) total: i64,
-    pub(crate) window_ms: i64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,13 +198,14 @@ pub(crate) struct Group {
 pub(crate) enum Owner {
     Session { id: String, name: String },
     Terminal { id: String, name: String },
+    Program { id: String, name: String },
     Attn,
     Outside,
 }
 
 impl Owner {
-    fn of(group: &MachineProcessGroup) -> Owner {
-        let Some(owner) = &group.owner else {
+    pub(super) fn named(owner: Option<&MachineProcessOwner>) -> Owner {
+        let Some(owner) = owner else {
             return Owner::Outside;
         };
         let id = owner.id.clone().unwrap_or_default();
@@ -93,24 +213,42 @@ impl Owner {
         match owner.kind.as_str() {
             "session" => Owner::Session { id, name },
             "terminal" => Owner::Terminal { id, name },
+            "program" => Owner::Program { id, name },
             _ => Owner::Attn,
         }
     }
 
+    pub(super) fn session_key(id: &str) -> String {
+        format!("session-{id}")
+    }
+
     pub(crate) fn key(&self) -> String {
         match self {
-            Owner::Session { id, .. } => format!("session-{id}"),
+            Owner::Session { id, .. } => Owner::session_key(id),
             Owner::Terminal { id, .. } => format!("terminal-{id}"),
+            Owner::Program { id, .. } => format!("program-{id}"),
             Owner::Attn => "attn".into(),
             Owner::Outside => "outside".into(),
         }
     }
 
+    /// As `machine_processes` names a group to unfold.
+    fn expand(&self) -> String {
+        match self {
+            Owner::Session { id, .. } | Owner::Terminal { id, .. } | Owner::Program { id, .. } => {
+                id.clone()
+            }
+            Owner::Attn | Owner::Outside => self.key(),
+        }
+    }
+
     pub(crate) fn name(&self) -> &str {
         match self {
-            Owner::Session { name, .. } | Owner::Terminal { name, .. } => name,
+            Owner::Session { name, .. }
+            | Owner::Terminal { name, .. }
+            | Owner::Program { name, .. } => name,
             Owner::Attn => "attn",
-            Owner::Outside => "not started by attn",
+            Owner::Outside => "Not started by attn",
         }
     }
 }
@@ -134,15 +272,21 @@ pub(crate) struct Named {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Pick {
-    Group(String),
-    Process(Named),
+    Group { host: String, owner: String },
+    Process { host: String, named: Named },
 }
 
 impl Pick {
     pub(crate) fn row_key(&self) -> String {
         match self {
-            Pick::Group(owner) => format!("machines.group.{owner}"),
-            Pick::Process(named) => format!("machines.process.{}", named.pid),
+            Pick::Group { host, owner } => format!("machines.group.{host}.{owner}"),
+            Pick::Process { host, named } => format!("machines.process.{host}.{}", named.pid),
+        }
+    }
+
+    fn host(&self) -> &str {
+        match self {
+            Pick::Group { host, .. } | Pick::Process { host, .. } => host,
         }
     }
 }
@@ -192,7 +336,7 @@ impl Listing {
                 .groups
                 .iter()
                 .map(|group| Group {
-                    owner: Owner::of(group),
+                    owner: Owner::named(group.owner.as_ref()),
                     cpu: group.cpu_cores,
                     memory: group.memory,
                     count: group.count,
@@ -217,41 +361,23 @@ impl Listing {
                         .collect(),
                 })
                 .collect(),
-            total: answer.total,
-            window_ms: answer.cpu_window_ms,
         }
-    }
-
-    pub(crate) fn picks(&self) -> Vec<Pick> {
-        self.groups
-            .iter()
-            .flat_map(|group| {
-                std::iter::once(Pick::Group(group.owner.key())).chain(
-                    group
-                        .processes
-                        .iter()
-                        .map(|p| Pick::Process(p.named.clone())),
-                )
-            })
-            .collect()
     }
 
     fn owner_of(&self, pick: &Pick) -> Option<&Owner> {
         self.groups
             .iter()
             .find(|group| match pick {
-                Pick::Group(key) => group.owner.key() == *key,
-                Pick::Process(named) => group.processes.iter().any(|p| p.named == *named),
+                Pick::Group { owner, .. } => group.owner.key() == *owner,
+                Pick::Process { named, .. } => group.processes.iter().any(|p| p.named == *named),
             })
             .map(|group| &group.owner)
     }
 
+    /// Its processes in the order `shown` has them, those it does not have last.
     fn ordered_as(mut self, shown: &Listing) -> Listing {
-        let at = |key: &str| shown.groups.iter().position(|g| g.owner.key() == key);
-        self.groups
-            .sort_by_key(|group| at(&group.owner.key()).unwrap_or(usize::MAX));
         for group in &mut self.groups {
-            let Some(before) = at(&group.owner.key()).map(|i| &shown.groups[i]) else {
+            let Some(before) = shown.groups.iter().find(|g| g.owner == group.owner) else {
                 continue;
             };
             group.processes.sort_by_key(|process| {
@@ -264,69 +390,88 @@ impl Listing {
         }
         self
     }
-
-    fn holds(&self, named: &Named) -> bool {
-        self.groups
-            .iter()
-            .any(|group| group.processes.iter().any(|p| p.named == *named))
-    }
 }
 
-pub(crate) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
-    follow(state);
-    let Some(every) = every else {
-        state.window.machines.table.latest = None;
-        return;
-    };
-    let table = &state.window.machines.table;
-    if table.host.is_none() || table.latest.is_some() {
-        return;
-    }
-    let due = table.asked_at.map_or(now, |at| at + every);
-    if now < due {
-        tx.wake_at(due);
-        return;
-    }
-    ask(state, now, false);
-    tx.wake_at(now + every);
-}
-
-pub(crate) fn follow(state: &mut State) {
+pub(super) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
     let machines = &mut state.window.machines;
-    let host = super::chosen(machines).map(|card| card.id.clone());
-    if host == machines.table.host {
+    let Some(every) = every else {
+        for host in machines.table.hosts.values_mut() {
+            host.latest = None;
+        }
         return;
-    }
-    machines.table = Table {
-        filter: std::mem::take(&mut machines.table.filter),
-        sort: machines.table.sort,
-        host,
-        ..Table::default()
     };
-    machines.revision += 1;
+    follow(machines);
+    let table = &mut machines.table;
+    table.resorts |= table.order.is_empty();
+    table.reorders |= table.ordered_at.is_none_or(|at| now - at >= SETTLED);
+    let mut due: Vec<String> = Vec::new();
+    for (host, said) in &table.hosts {
+        if said.latest.is_some() {
+            continue;
+        }
+        let at = said.asked_at.map_or(now, |at| at + every);
+        if now < at {
+            tx.wake_at(at);
+        } else {
+            due.push(host.clone());
+            tx.wake_at(now + every);
+        }
+    }
+    for host in due {
+        ask(state, &host, now);
+    }
 }
 
-fn ask(state: &mut State, now: f64, reorders: bool) {
-    follow(state);
-    let Some(host) = state.window.machines.table.host.clone() else {
-        return;
+/// Keeps a listing for each machine that can answer.
+pub(super) fn follow(machines: &mut Machines) {
+    let answers = |id: &str| {
+        let card = machines.cards.iter().find(|card| card.id == id);
+        card.is_some_and(|card| card.health != Health::Unreachable)
     };
+    let table = &mut machines.table;
+    table.hosts.retain(|host, _| answers(host));
+    for card in &machines.cards {
+        if answers(&card.id) {
+            table.hosts.entry(card.id.clone()).or_default();
+        }
+    }
+    if let Some(picked) = &table.picked
+        && !table.hosts.contains_key(picked.host())
+    {
+        table.picked = None;
+    }
+}
+
+fn ask(state: &mut State, host: &str, now: f64) {
     let request_id = state.next_request_id();
     state.claim_request(&request_id);
     let table = &state.window.machines.table;
     let filter = table.filter.text.trim().to_owned();
+    let expand = (table.picked_owner())
+        .filter(|(on, _)| *on == host)
+        .map(|(_, owner)| owner.expand());
     let sent = state.daemon.send(&MachineProcessesMessage {
         request_id: Some(request_id.clone()),
-        host: host.clone(),
+        host: host.to_owned(),
         filter: (!filter.is_empty()).then_some(filter),
         sort: table.sort.wire().into(),
         limit: LIMIT,
+        each: Some(EACH as i64),
+        expand,
         ..MachineProcessesMessage::new()
     });
-    let table = &mut state.window.machines.table;
-    table.reorders = reorders || (table.latest.is_some() && table.reorders);
-    table.asked_at = Some(now);
-    table.latest = sent.is_ok().then_some(request_id);
+    if let Some(said) = state.window.machines.table.hosts.get_mut(host) {
+        said.asked_at = Some(now);
+        said.latest = sent.is_ok().then_some(request_id);
+    }
+}
+
+fn ask_all(state: &mut State, now: f64) {
+    state.window.machines.table.resorts = true;
+    let hosts: Vec<String> = state.window.machines.table.hosts.keys().cloned().collect();
+    for host in hosts {
+        ask(state, &host, now);
+    }
 }
 
 pub(crate) fn filter(state: &mut State) -> &mut TextEdit {
@@ -335,79 +480,56 @@ pub(crate) fn filter(state: &mut State) -> &mut TextEdit {
 }
 
 pub(crate) fn edited(state: &mut State, tx: &mut Tx) {
-    ask(state, tx.clock(), true);
+    ask_all(state, tx.clock());
 }
 
-pub(crate) fn listing(reply: &Reply) -> bool {
+pub(super) fn heard(reply: &Reply) -> bool {
     reply.event == "machine_processes_result"
         || (reply.event == "command_error" && reply.body["cmd"] == "machine_processes")
 }
 
-pub(crate) fn receive(state: &mut State, reply: &Reply) -> Option<bool> {
+pub(super) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<bool> {
+    let now = tx.clock();
     let machines = &mut state.window.machines;
     let table = &mut machines.table;
-    let latest = table.latest.as_deref();
-    let ours = match reply.event.as_str() {
-        "machine_processes_result" => latest == Some(reply.request_id.as_str()),
-        _ => latest.is_some() && listing(reply),
-    };
-    if !ours {
-        return None;
-    }
-    table.latest = None;
-    let held = (table.holds_order() && !table.reorders)
-        .then_some(table.listing.as_ref())
-        .flatten();
-    let (listing, refused) = match reply.parse::<MachineProcessesResultMessage>() {
-        Some(result) if result.success => (
-            result
-                .processes
-                .as_ref()
-                .map(|answer| match held {
-                    Some(shown) => Listing::of(answer).ordered_as(shown),
-                    None => Listing::of(answer),
-                })
-                .or(Some(Listing {
-                    groups: Vec::new(),
-                    total: 0,
-                    window_ms: 0,
-                })),
-            None,
-        ),
-        Some(result) => (
-            table.listing.clone(),
-            Some(
-                result
-                    .error
-                    .unwrap_or_else(|| "the machine did not list its processes".into()),
-            ),
-        ),
-        None => (
-            table.listing.clone(),
-            Some(
-                reply.body["error"]
-                    .as_str()
-                    .unwrap_or("the machine did not list its processes")
-                    .to_owned(),
-            ),
-        ),
-    };
-    let changed = listing != table.listing || refused != table.refused;
-    if !changed {
-        return Some(false);
-    }
-    if let Some(listing) = &listing {
-        table.marks.retain(|named, _| listing.holds(named));
-        if let Some(picked) = &table.picked
-            && !listing.picks().contains(picked)
-        {
-            table.picked = None;
+    let unfiltered = table.filter.text.trim().is_empty();
+    let holds = !table.resorts && (table.holds_order() || !table.reorders);
+    let (host, said) = table.hosts.iter_mut().find(|(_, said)| {
+        said.latest
+            .as_ref()
+            .is_some_and(|latest| reply.event == "command_error" || *latest == reply.request_id)
+    })?;
+    said.latest = None;
+    let mut changed = true;
+    match reply.parse::<MachineProcessesResultMessage>() {
+        Some(result) if result.success => {
+            let listing = Listing::of(&result.processes.unwrap_or_default());
+            if unfiltered && let Some(recording) = machines.recordings.get_mut(host) {
+                recording.listed(&listing, now);
+            }
+            let listing = Some(match said.listing.as_ref().filter(|_| holds) {
+                Some(shown) => listing.ordered_as(shown),
+                None => listing,
+            });
+            changed = said.refused.take().is_some() || said.listing != listing;
+            said.listing = listing;
+        }
+        answer => {
+            said.refused = Some(
+                (answer.and_then(|result| result.error))
+                    .or_else(|| reply.body["error"].as_str().map(str::to_owned))
+                    .unwrap_or_else(|| "the machine did not list its processes".to_owned()),
+            );
         }
     }
-    table.listing = listing;
-    table.refused = refused;
-    machines.revision += 1;
-    Some(true)
+    let order = table.order.clone();
+    table.settle(now);
+    changed |= table.order != order;
+    if table.picked.is_some() && table.picked_owner().is_none() {
+        table.picked = None;
+        changed = true;
+    }
+    Some(machines.flows(now, changed))
 }
 
 pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -415,7 +537,7 @@ pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match state.keymap.resolve(ev, tx, &ctx) {
         Press::Action(Action::MachinesKill) => return tx.key_repeat() || kill(state, tx),
         Press::Action(Action::MachinesSort) => return tx.key_repeat() || sort(state, tx),
-        Press::Action(Action::MachinesRoute) => return super::take_route(state, tx),
+        Press::Action(Action::MachinesRoute) => return super::take_route(state),
         _ => {}
     }
     let m = ev.mods;
@@ -425,6 +547,8 @@ pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         Key::Down => step(state, 1, tx),
         Key::Up => step(state, -1, tx),
+        Key::Left => super::river::step(state, 1.0),
+        Key::Right => super::river::step(state, -1.0),
         Key::Enter => open_owner(state, tx),
         Key::Escape => escape(state, tx),
         _ => false,
@@ -432,43 +556,78 @@ pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
-    let machines = &mut state.window.machines;
-    let table = &mut machines.table;
-    let Some(picks) = table.listing.as_ref().map(Listing::picks) else {
-        return false;
-    };
+    let picks = picks(&state.window.machines);
     if picks.is_empty() {
         return false;
     }
-    let at = table
-        .picked
-        .as_ref()
-        .and_then(|picked| picks.iter().position(|p| p == picked));
+    let picked = state.window.machines.table.picked.as_ref();
+    let at = picked.and_then(|picked| picks.iter().position(|p| p == picked));
     let next = match at {
+        None if by < 0 => picks.len() - 1,
         None => 0,
         Some(at) => at.saturating_add_signed(by).min(picks.len() - 1),
     };
-    tx.scroll_into_view(picks[next].row_key());
-    table.picked = Some(picks[next].clone());
-    machines.revision += 1;
+    pick(state, Some(picks[next].clone()), tx);
     true
 }
 
-pub(crate) fn pick(state: &mut State, pick: Pick, tx: &mut Tx) {
+/// Picks a row, whose group then lists all its machine tells of it, or lets the picked one go.
+pub(super) fn pick(state: &mut State, pick: Option<Pick>, tx: &mut Tx) {
     let machines = &mut state.window.machines;
-    machines.table.picked = Some(pick);
+    let owner = |table: &Table| {
+        (table.picked_owner()).map(|(host, owner)| (host.to_owned(), owner.clone()))
+    };
+    let before = owner(&machines.table);
+    machines.table.picked = pick;
+    let now = owner(&machines.table);
+    if let Some((host, owner)) = &now
+        && !machines.in_scope(host, owner)
+    {
+        machines.scope = None;
+    }
     machines.revision += 1;
+    if let Some(picked) = &machines.table.picked {
+        tx.scroll_into_view(picked.row_key());
+    }
     tx.focus(FILTER, false);
+    if let Some((host, _)) = now.filter(|now| before.as_ref() != Some(now)) {
+        ask(state, &host, tx.clock());
+    }
+}
+
+/// Picks the row, or lets it go when it is the picked one.
+pub(super) fn press(state: &mut State, pressed: Pick, tx: &mut Tx) {
+    let picked = state.window.machines.table.picked.as_ref() == Some(&pressed);
+    pick(state, (!picked).then_some(pressed), tx);
+}
+
+/// Picks what a stream of `host`'s river stands for: the agent, or the busiest of the rest.
+pub(super) fn press_stream(state: &mut State, host: &str, stream: &str, tx: &mut Tx) {
+    let table = &state.window.machines.table;
+    let owner = if stream == recording::REST {
+        let rest = (table.listing(host).into_iter())
+            .flat_map(|listing| &listing.groups)
+            .filter(|group| !matches!(group.owner, Owner::Session { .. }));
+        rest.max_by(|a, b| a.cpu.total_cmp(&b.cpu))
+            .map(|g| g.owner.key())
+    } else {
+        table.group(host, stream).map(|group| group.owner.key())
+    };
+    let Some(owner) = owner else {
+        return;
+    };
+    let same =
+        (table.picked_owner()).is_some_and(|(on, picked)| on == host && picked.key() == owner);
+    let group = Pick::Group {
+        host: host.to_owned(),
+        owner,
+    };
+    pick(state, (!same).then_some(group), tx);
 }
 
 fn open_owner(state: &mut State, tx: &mut Tx) -> bool {
-    let table = &state.window.machines.table;
-    let owner = table
-        .picked
-        .as_ref()
-        .zip(table.listing.as_ref())
-        .and_then(|(picked, listing)| listing.owner_of(picked));
-    let Some(Owner::Session { id, .. }) = owner else {
+    let owner = state.window.machines.table.picked_owner();
+    let Some((_, Owner::Session { id, .. })) = owner else {
         return false;
     };
     let session = id.clone();
@@ -481,21 +640,21 @@ fn escape(state: &mut State, tx: &mut Tx) -> bool {
     if !machines.table.filter.text.is_empty() {
         machines.table.filter = TextEdit::default();
         machines.revision += 1;
-        ask(state, tx.clock(), true);
+        ask_all(state, tx.clock());
         return true;
     }
-    if machines.table.picked.take().is_some() {
-        machines.revision += 1;
-        return true;
-    }
-    false
+    let left = machines.table.picked.take().is_some()
+        || machines.scope.take().is_some()
+        || machines.river.until.take().is_some();
+    machines.revision += u64::from(left);
+    left
 }
 
 pub(crate) fn run(state: &mut State, action: &Action, tx: &mut Tx) -> Option<bool> {
     let ran = match action {
         Action::MachinesKill => tx.focused() == Some(FILTER) && kill(state, tx),
         Action::MachinesSort => tx.focused() == Some(FILTER) && sort(state, tx),
-        Action::MachinesRoute => tx.focused() == Some(FILTER) && super::take_route(state, tx),
+        Action::MachinesRoute => tx.focused() == Some(FILTER) && super::take_route(state),
         _ => return None,
     };
     Some(ran)
@@ -514,7 +673,7 @@ pub(crate) fn sort_by(state: &mut State, sort: Sort, tx: &mut Tx) {
     let machines = &mut state.window.machines;
     machines.table.sort = sort;
     machines.revision += 1;
-    ask(state, tx.clock(), true);
+    ask_all(state, tx.clock());
     tx.focus(FILTER, false);
 }
 
@@ -523,8 +682,8 @@ pub(crate) fn stop(state: &mut State, tx: &mut Tx) {
     tx.focus(FILTER, false);
 }
 
-pub(crate) fn stop_row(state: &mut State, named: Named, tx: &mut Tx) {
-    pick(state, Pick::Process(named), tx);
+pub(super) fn stop_row(state: &mut State, process: Pick, tx: &mut Tx) {
+    pick(state, Some(process), tx);
     kill(state, tx);
 }
 
@@ -544,22 +703,18 @@ pub(crate) fn next_signal(mark: Option<&Mark>) -> Signal {
 }
 
 fn kill(state: &mut State, tx: &mut Tx) -> bool {
-    let table = &state.window.machines.table;
-    let (Some(Pick::Process(named)), Some(host)) = (table.picked.clone(), table.host.clone())
-    else {
+    let machines = &mut state.window.machines;
+    let Some(Pick::Process { host, named }) = machines.table.picked.clone() else {
         return false;
     };
-    let signal = next_signal(table.marks.get(&named));
-    let machines = &mut state.window.machines;
-    machines.table.marks.insert(
-        named.clone(),
-        Mark {
-            sent: signal,
-            refused: None,
-        },
-    );
+    let target = (host.clone(), named.clone());
+    let signal = next_signal(machines.table.marks.get(&target));
+    let mark = Mark {
+        sent: signal,
+        refused: None,
+    };
+    machines.table.marks.insert(target.clone(), mark);
     machines.revision += 1;
-    let target = named.clone();
     state.ask(
         move |request_id| MachineSignalMessage {
             request_id: Some(request_id),
@@ -574,7 +729,7 @@ fn kill(state: &mut State, tx: &mut Tx) -> bool {
             ..MachineSignalMessage::new()
         },
         move |state, answer, tx| match answer.outcome() {
-            Ok(_) => ask(state, tx.clock(), false),
+            Ok(_) => ask(state, &target.0, tx.clock()),
             Err(reason) => {
                 let machines = &mut state.window.machines;
                 if let Some(mark) = machines.table.marks.get_mut(&target) {

@@ -5,8 +5,8 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Desktop, DesktopPane, InitialStateMessage, MachineAgents, MachineCapacity, MachineDisk,
-    MachinePressure, MachineReading, MachineVitals, MachinesReadResultMessage, Profile, Session,
-    SessionDelegationRole,
+    MachinePressure, MachineReading, MachineVitals, MachinesReadResultMessage, Profile,
+    ProfileArrangementChangedMessage, Session, SessionDelegationRole,
 };
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Answer, Daemon, Target, World, key_event, message};
@@ -241,6 +241,21 @@ fn start_at_home(
                 }),
                 ..Session::default()
             },
+            Session {
+                id: "s-c".into(),
+                label: "Agent c".into(),
+                directory: "/work/c".into(),
+                profile_id: "work".into(),
+                ..Session::default()
+            },
+            Session {
+                id: "s-d".into(),
+                label: "Agent d".into(),
+                directory: "/work/c".into(),
+                profile_id: "work".into(),
+                dispatcher_session_id: Some("s-c".into()),
+                ..Session::default()
+            },
         ]),
         desktops: Some(desktops),
         ..InitialStateMessage::new()
@@ -257,6 +272,7 @@ fn start_at_home(
     daemon.on("machine_processes", |_| {
         listing("rustc --crate-name attn_app")
     });
+    daemon.on("machine_load", |ask| recorded(ask, HOUR, 1.0));
     daemon.on(
         "machine_signal",
         |_| json!({ "event": "machine_signal_result", "success": true }),
@@ -268,6 +284,44 @@ fn start_at_home(
         );
     }
     (World::start_sized(daemon, (1600.0, 900.0)), served)
+}
+
+/// The machine's clock at its last reading, and how many readings an hour holds.
+const RECORDED_AT: i64 = 1_800_000_000_000;
+const HOUR: i64 = 360;
+
+/// What a machine recorded of itself, a reading every 10 s: agent b used `cores` all along, with
+/// the home's agent a beside it for the last ten readings.
+fn recorded(ask: &attn_testkit::Request, readings: i64, cores: f64) -> Value {
+    let since = ask["since_ms"].as_i64();
+    let at: Vec<i64> = (0..readings)
+        .rev()
+        .map(|n| RECORDED_AT - n * 10_000)
+        .filter(|&at| since.is_none_or(|since| at > since))
+        .collect();
+    let each = |of: &dyn Fn(i64) -> f64| at.iter().map(|&at| of(at)).collect::<Vec<f64>>();
+    let late = |at: i64| if at > RECORDED_AT - 100_000 { 2.0 } else { 0.0 };
+    let agent = |id: &str, name: &str, cores: Vec<f64>| {
+        json!({
+            "owner": { "kind": "session", "id": id, "name": name },
+            "memory_mb": cores.iter().map(|c| (c * 1000.0) as i64).collect::<Vec<_>>(),
+            "cpu_cores": cores,
+        })
+    };
+    json!({
+        "event": "machine_load_result",
+        "success": true,
+        "load": {
+            "now_ms": RECORDED_AT,
+            "at_ms": at,
+            "cpu_cores": each(&|_| 6.0),
+            "memory_mb": vec![20_000; at.len()],
+            "owners": [
+                agent("s-b", "Agent b", each(&|_| cores)),
+                agent("s-a", "Agent a", each(&late)),
+            ],
+        },
+    })
 }
 
 fn asked(world: &World) -> usize {
@@ -297,7 +351,7 @@ fn choose(world: &mut World, id: &str) {
 }
 
 #[test]
-fn the_tile_draws_a_row_for_each_machine_redraws_it_as_its_reading_changes_and_unfolds_the_chosen_machines_vitals()
+fn the_tile_heads_each_machines_river_redraws_it_as_its_reading_changes_and_a_press_shows_the_machines_vitals()
  {
     let (mut world, served) = start(
         vec![home_busy(), oma_strained(), sandbox_unreachable()],
@@ -305,66 +359,60 @@ fn the_tile_draws_a_row_for_each_machine_redraws_it_as_its_reading_changes_and_u
         true,
     );
 
-    let home = words(&world, "machines.card.home-id");
-    for said in ["home", "busy", "6.2/8", "9.8 GB", "4"] {
-        assert!(
-            home.contains(said),
-            "the home's card says {home:?}, not {said:?}"
-        );
+    for (id, says) in [
+        ("home-id", vec!["home", "busy", "of 8", "9.8 GB free"]),
+        ("oma", vec!["oma", "strained", "of 24", "1.1 GB free"]),
+        (
+            "sandbox",
+            vec!["ai-sandbox", "unreachable", "the bridge is down"],
+        ),
+    ] {
+        let heading = words(&world, &format!("machines.card.{id}"));
+        for said in says {
+            assert!(
+                heading.contains(said),
+                "{id} says {heading:?}, not {said:?}"
+            );
+        }
     }
-    let oma = words(&world, "machines.card.oma");
-    for said in ["oma", "strained", "18.2/24", "1.1 GB", "9"] {
-        assert!(oma.contains(said), "oma's row says {oma:?}, not {said:?}");
-    }
-    let sandbox = words(&world, "machines.card.sandbox");
-    for said in ["ai-sandbox", "unreachable", "the bridge is down", "2"] {
-        assert!(
-            sandbox.contains(said),
-            "the unreachable row says {sandbox:?}, not {said:?}"
-        );
-    }
+    let lost = words(&world, "machines.river.sandbox");
     assert!(
-        !sandbox.contains("GB"),
-        "an unreachable row shows vitals: {sandbox:?}"
+        lost.contains("2 agents there"),
+        "the unreachable machine's river says {lost:?}"
     );
     assert_eq!(
         button(&world).as_deref(),
         Some("Machines: ai-sandbox unreachable, oma strained, home busy")
     );
-    let vitals = words(&world, "machines.vitals");
-    for said in ["0 of 2 agents working", "no vitals until it answers"] {
-        assert!(
-            vitals.contains(said),
-            "the worst machine's vitals say {vitals:?}, not {said:?}"
-        );
-    }
+    assert!(
+        world
+            .screen()
+            .find(Target::key("machines.vitals"))
+            .is_none()
+    );
 
-    choose(&mut world, "oma");
-    let vitals = words(&world, "machines.vitals");
-    for said in [
-        "1.1 GB memory available",
-        "7 of 9 agents working",
-        "reachable",
+    for (id, says) in [
+        ("sandbox", vec!["the bridge is down", "Agents 2"]),
+        ("oma", vec!["1.1 GB memory available", "7 of 9 working"]),
+        (
+            "home-id",
+            vec![
+                "6.2 of 8 cores busy",
+                "22 of 32 GB",
+                "212 GB free of 994 GB",
+                "1 of 4 working",
+                "linux · x86_64",
+            ],
+        ),
     ] {
-        assert!(
-            vitals.contains(said),
-            "oma's vitals say {vitals:?}, not {said:?}"
-        );
-    }
-
-    choose(&mut world, "home-id");
-    let vitals = words(&world, "machines.vitals");
-    for said in [
-        "6.2 of 8 cores busy",
-        "212 GB disk free of 994 GB",
-        "1 of 4 agents working",
-        "here",
-        "linux · x86_64",
-    ] {
-        assert!(
-            vitals.contains(said),
-            "the home's vitals say {vitals:?}, not {said:?}"
-        );
+        choose(&mut world, id);
+        let vitals = words(&world, "machines.vitals");
+        for said in says {
+            assert!(
+                vitals.contains(said),
+                "{id}'s vitals say {vitals:?}, not {said:?}"
+            );
+        }
     }
 
     served.lock().unwrap()[1] = reading("oma", "oma", "ok", "reachable", 3.0, 24);
@@ -372,46 +420,56 @@ fn the_tile_draws_a_row_for_each_machine_redraws_it_as_its_reading_changes_and_u
     world.advance(Duration::from_secs(2));
     assert_eq!(asked(&world), before + 1);
     let oma = words(&world, "machines.card.oma");
-    assert!(
-        oma.contains("3.0/24") && !oma.contains("strained"),
-        "{oma:?}"
-    );
+    assert!(!oma.contains("strained"), "{oma:?}");
     assert_eq!(
         button(&world).as_deref(),
         Some("Machines: ai-sandbox unreachable, home busy")
     );
 }
 
-#[test]
-fn until_one_is_chosen_the_tile_keeps_the_machine_it_opened_on_and_its_processes_as_another_turns_worse()
- {
-    let (mut world, served) = start(
-        vec![
-            home_busy(),
-            reading("oma", "oma", "ok", "reachable", 3.0, 24),
-        ],
-        with_tile(),
-        true,
-    );
-    world.advance(Duration::from_secs(2));
-    assert!(words(&world, "machines.processes").contains("Agent b"));
-    world.daemon.on("machine_processes", |_| ());
+/// The key of a group's row, and of a process's, on `host`.
+fn group_row(host: &str, owner: &str) -> String {
+    format!("machines.group.{host}.{owner}")
+}
 
-    for turned in [
-        oma_strained(),
-        reading("oma", "oma", "ok", "reachable", 3.0, 24),
-    ] {
-        served.lock().unwrap()[1] = turned;
-        world.advance(Duration::from_secs(2));
-        assert!(
-            words(&world, "machines.vitals").contains("6.2 of 8 cores busy"),
-            "the tile left the home as oma's health changed"
-        );
-        assert!(
-            words(&world, "machines.processes").contains("Agent b"),
-            "the tile dropped the home's processes as oma's health changed"
-        );
-    }
+fn process_row(host: &str, pid: i64) -> String {
+    format!("machines.process.{host}.{pid}")
+}
+
+fn shows(world: &World, key: &str) -> bool {
+    world.screen().find(Target::key(key)).is_some()
+}
+
+#[test]
+fn a_press_on_a_machine_narrows_the_list_to_it_until_escape_and_one_that_turns_unreachable_drops_its_rows()
+ {
+    let (mut world, served) = start(typical(), with_tile(), true);
+    world.advance(Duration::from_secs(2));
+    let (home, oma) = (
+        group_row("home-id", "session-s-b"),
+        group_row("oma", "session-s-b"),
+    );
+    assert!(shows(&world, &home) && shows(&world, &oma));
+
+    world.gesture(|app| app.click(Target::key(process_row("home-id", 41188))));
+    choose(&mut world, "oma");
+    assert!(!shows(&world, &home) && shows(&world, &oma));
+    chord(&mut world, &Action::MachinesKill);
+    assert!(
+        world.daemon.sent_of("machine_signal").is_empty(),
+        "the kill chord reached a process the list no longer shows"
+    );
+    press(&mut world, rune::Key::Escape);
+    assert!(shows(&world, &home) && shows(&world, &oma));
+
+    let gone = MachineReading {
+        id: "oma".into(),
+        name: "oma".into(),
+        ..sandbox_unreachable()
+    };
+    served.lock().unwrap()[1] = gone;
+    world.advance(Duration::from_secs(4));
+    assert!(shows(&world, &home) && !shows(&world, &oma));
 }
 
 fn tab_to(world: &mut World, key: &str) {
@@ -503,16 +561,23 @@ fn the_window_asks_every_ten_seconds_for_the_button_and_every_two_while_the_tile
     assert_eq!(asked(&world) - first, 5, "the tile did not ask every 2 s");
 }
 
+fn load_asks(world: &World, host: &str) -> Vec<Option<i64>> {
+    (world.daemon.sent_of("machine_load").iter())
+        .filter(|ask| ask["host"] == host)
+        .map(|ask| ask["since_ms"].as_i64())
+        .collect()
+}
+
 #[test]
-fn a_covered_window_stops_asking_and_asks_again_with_a_fresh_cpu_sparkline_when_it_shows() {
+fn a_covered_window_stops_asking_and_once_it_shows_asks_only_for_what_the_machines_recorded_since()
+{
     let (mut world, _) = start(typical(), with_tile(), true);
     world.advance(Duration::from_secs(2));
-    let one_sample = world.rect("machines.vitals.cpu")[2];
-    assert!(one_sample > 0.0);
-    for _ in 0..6 {
-        world.advance(Duration::from_secs(2));
-    }
-    assert!(world.rect("machines.vitals.cpu")[2] > one_sample);
+    assert_eq!(
+        load_asks(&world, "oma"),
+        [None],
+        "the tile asks once for the whole hour"
+    );
 
     world.cover(true);
     let before = asked(&world);
@@ -520,6 +585,8 @@ fn a_covered_window_stops_asking_and_asks_again_with_a_fresh_cpu_sparkline_when_
         world.advance(Duration::from_secs(10));
     }
     assert_eq!(asked(&world), before, "a covered window went on asking");
+    assert_eq!(load_asks(&world, "oma").len(), 1);
+
     world.cover(false);
     world.settle();
     assert_eq!(
@@ -527,7 +594,7 @@ fn a_covered_window_stops_asking_and_asks_again_with_a_fresh_cpu_sparkline_when_
         before + 1,
         "the window did not ask once it showed"
     );
-    assert_eq!(world.rect("machines.vitals.cpu")[2], one_sample);
+    assert_eq!(load_asks(&world, "oma"), [None, Some(RECORDED_AT)]);
 }
 
 #[test]
@@ -551,7 +618,7 @@ fn with_only_the_button_on_screen_vitals_that_move_run_no_view_until_a_health_wo
 }
 
 #[test]
-fn a_tile_popped_out_of_another_desktop_asks_at_its_rate_until_covered_and_draws_nothing_for_answers_that_repeat()
+fn a_tile_popped_out_of_another_desktop_asks_at_its_rate_until_covered_and_never_draws_the_main_window()
  {
     let (mut world, _) = start_on(
         typical(),
@@ -564,7 +631,6 @@ fn a_tile_popped_out_of_another_desktop_asks_at_its_rate_until_covered_and_draws
         world.advance(Duration::from_secs(1));
     }
     let main = world.runtime().stats.commits;
-    let tile = world.tile_runtime(&window).stats.commits;
     let asks = asked(&world);
     for _ in 0..20 {
         world.advance(Duration::from_secs(1));
@@ -578,11 +644,6 @@ fn a_tile_popped_out_of_another_desktop_asks_at_its_rate_until_covered_and_draws
         world.runtime().stats.commits,
         main,
         "the main window ran its view for the tile window's answers"
-    );
-    assert_eq!(
-        world.tile_runtime(&window).stats.commits,
-        tile,
-        "the tile window ran its view for answers that changed nothing"
     );
     let oma = world
         .tile_screen(&window)
@@ -675,23 +736,21 @@ fn press(world: &mut World, key: rune::Key) {
 }
 
 #[test]
-fn each_keystroke_in_the_filter_asks_the_chosen_machine_with_the_whole_filter() {
+fn each_keystroke_in_the_filter_asks_every_machine_with_the_whole_filter() {
     let (mut world, _) = start(typical(), with_tile(), true);
     filter(&mut world);
     let before = asks_for_processes(&world).len();
     world.gesture(|app| app.type_text("rus"));
 
     let asks = asks_for_processes(&world);
-    let filters: Vec<Value> = asks[before..].iter().map(|a| a["filter"].clone()).collect();
-    assert_eq!(
-        filters,
-        ["r", "ru", "rus"],
-        "each keystroke asks with the filter"
-    );
-    for ask in &asks[before..] {
-        assert_eq!(ask["host"], "oma", "the table asks the chosen machine");
-        assert_eq!(ask["sort"], "memory");
+    for host in ["home-id", "oma", "sandbox"] {
+        let filters: Vec<Value> = (asks[before..].iter())
+            .filter(|ask| ask["host"] == host)
+            .map(|ask| ask["filter"].clone())
+            .collect();
+        assert_eq!(filters, ["r", "ru", "rus"], "each keystroke asks {host}");
     }
+    assert!(asks[before..].iter().all(|ask| ask["sort"] == "cpu"));
     let table = words(&world, "machines.processes");
     for said in [
         "Agent b",
@@ -699,14 +758,15 @@ fn each_keystroke_in_the_filter_asks_the_chosen_machine_with_the_whole_filter() 
         "+ 13 more",
         "rustc --crate-name attn_app",
         "2.1 GB",
-        "not started by attn",
+        "Not started by attn",
+        "oma",
     ] {
         assert!(
             table.contains(said),
             "the table says {table:?}, not {said:?}"
         );
     }
-    let unreadable = words(&world, "machines.process.1204");
+    let unreadable = words(&world, &process_row("oma", 1204));
     assert!(
         unreadable.contains('—'),
         "a process the machine cannot read says {unreadable:?}"
@@ -716,24 +776,26 @@ fn each_keystroke_in_the_filter_asks_the_chosen_machine_with_the_whole_filter() 
     let sorted = asks_for_processes(&world)
         .pop()
         .expect("sorting asked nothing");
-    assert_eq!(sorted["sort"], "cpu");
+    assert_eq!(sorted["sort"], "memory");
     assert_eq!(sorted["filter"], "rus", "sorting dropped the filter");
-    assert!(checked(&world, "machines.sort.cpu"), "the switch shows CPU");
+    assert!(
+        checked(&world, "machines.sort.memory"),
+        "the switch shows memory"
+    );
 
-    world.gesture(|app| app.click(Target::key("machines.sort.memory")));
+    world.gesture(|app| app.click(Target::key("machines.sort.cpu")));
     let sorted = asks_for_processes(&world)
         .pop()
         .expect("the switch asked nothing");
-    assert_eq!(sorted["sort"], "memory");
+    assert_eq!(sorted["sort"], "cpu");
     assert_eq!(sorted["filter"], "rus", "the switch dropped the filter");
 }
 
-/// The machine's answer with its groups the other way round, as a re-sort would list them.
-fn reordered(mut answer: Value) -> Value {
-    answer["processes"]["groups"]
-        .as_array_mut()
-        .expect("the answer lists groups")
-        .reverse();
+/// The machine's answer once what attn did not start is the busiest, and the largest.
+fn turned(mut answer: Value) -> Value {
+    let rest = &mut answer["processes"]["groups"][1];
+    rest["cpu_cores"] = json!(5.0);
+    rest["memory"] = json!(9_000_000_000_i64);
     answer
 }
 
@@ -744,7 +806,7 @@ fn agent_b_first(world: &World) -> bool {
         rows.find(said)
             .unwrap_or_else(|| panic!("{said:?} is not in {rows:?}"))
     };
-    at("Agent b") < at("not started by attn")
+    at("Agent b") < at("Not started by attn")
 }
 
 fn point_at(world: &mut World, key: &str) {
@@ -753,35 +815,43 @@ fn point_at(world: &mut World, key: &str) {
 }
 
 #[test]
-fn the_rows_keep_their_order_while_the_pointer_is_on_them_or_one_is_picked_until_a_new_sort() {
-    let (mut world, _) = start(typical(), with_tile(), true);
-    world.advance(Duration::from_secs(2));
-    point_at(&mut world, PROCESS);
+fn the_rows_move_at_most_every_ten_seconds_and_never_under_the_pointer_or_a_picked_row() {
+    let one = vec![reading("oma", "oma", "ok", "reachable", 3.0, 24)];
+    let (mut world, _) = start(one, with_tile(), true);
+    let wait = |world: &mut World, times: usize| {
+        for _ in 0..times {
+            world.advance(Duration::from_secs(2));
+        }
+    };
+    wait(&mut world, 1);
     world.daemon.on("machine_processes", |_| {
-        reordered(listing("rustc --crate-name attn_app"))
+        turned(listing("rustc --crate-name attn_app"))
     });
-    world.advance(Duration::from_secs(2));
+    wait(&mut world, 2);
+    assert!(agent_b_first(&world), "the rows moved within ten seconds");
+    point_at(&mut world, PROCESS);
+    wait(&mut world, 6);
     assert!(agent_b_first(&world), "the rows moved under the pointer");
 
     world.gesture(|app| app.click(Target::key(PROCESS)));
     point_at(&mut world, "machines.filter");
-    world.advance(Duration::from_secs(2));
+    wait(&mut world, 6);
     assert!(agent_b_first(&world), "the rows moved under the picked one");
 
-    world.gesture(|app| app.click(Target::key("machines.sort.cpu")));
+    world.gesture(|app| app.click(Target::key("machines.sort.memory")));
     assert!(!agent_b_first(&world), "the new sort kept the old order");
 
     world.daemon.on("machine_processes", |_| {
         listing("rustc --crate-name attn_app")
     });
-    world.advance(Duration::from_secs(2));
+    wait(&mut world, 6);
     assert!(
         !agent_b_first(&world),
         "the rows moved under the picked one after the sort"
     );
 
     press(&mut world, rune::Key::Escape);
-    world.advance(Duration::from_secs(2));
+    wait(&mut world, 6);
     assert!(
         agent_b_first(&world),
         "the rows kept their order once none was picked"
@@ -797,17 +867,18 @@ fn checked(world: &World, key: &str) -> bool {
         .any(|s| s == "checked")
 }
 
-const PROCESS: &str = "machines.process.41188";
+const PROCESS: &str = "machines.process.oma.41188";
 
 #[test]
 fn an_answer_older_than_the_latest_ask_is_dropped() {
     let (mut world, _) = start(typical(), with_tile(), true);
     world
         .daemon
-        .answer_in_turn("machine_processes", (0..8).map(|_| Answer::Hold));
+        .answer_in_turn("machine_processes", (0..16).map(|_| Answer::Hold));
     filter(&mut world);
     world.gesture(|app| app.type_text("ca"));
-    let asks = asks_for_processes(&world);
+    let mut asks = asks_for_processes(&world);
+    asks.retain(|ask| ask["host"] == "oma");
     let (older, newer) = (&asks[asks.len() - 2], &asks[asks.len() - 1]);
     assert_eq!(
         (&older["filter"], &newer["filter"]),
@@ -831,13 +902,13 @@ fn an_answer_older_than_the_latest_ask_is_dropped() {
 
 #[test]
 fn the_kill_chord_sends_term_then_kill_to_the_same_pid_and_start_time() {
-    let (mut world, _) = start(typical(), with_tile(), true);
+    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
     filter(&mut world);
     press(&mut world, rune::Key::Down);
     press(&mut world, rune::Key::Down);
 
     chord(&mut world, &Action::MachinesKill);
-    let mark = words(&world, "machines.process.41188");
+    let mark = words(&world, PROCESS);
     assert!(mark.contains("TERM sent"), "the marked row says {mark:?}");
     chord(&mut world, &Action::MachinesKill);
 
@@ -863,13 +934,13 @@ fn the_kill_chord_sends_term_then_kill_to_the_same_pid_and_start_time() {
         )
     };
     assert_eq!(signals, [named("term"), named("kill")]);
-    assert!(words(&world, "machines.process.41188").contains("KILL sent"));
+    assert!(words(&world, PROCESS).contains("KILL sent"));
 }
 
 #[test]
 fn after_a_refused_signal_the_row_shows_the_machines_words_and_both_stop_controls_still_say_force_kill_as_a_press_sends_kill()
  {
-    let (mut world, _) = start(typical(), with_tile(), true);
+    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
     world.daemon.on("machine_signal", |_| {
         json!({
             "event": "machine_signal_result",
@@ -907,7 +978,7 @@ fn after_a_refused_signal_the_row_shows_the_machines_words_and_both_stop_control
 
 #[test]
 fn the_kill_chord_signals_nothing_once_the_keyboard_left_the_filter() {
-    let (mut world, _) = start(typical(), with_tile(), true);
+    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
     filter(&mut world);
     press(&mut world, rune::Key::Down);
     press(&mut world, rune::Key::Down);
@@ -915,30 +986,9 @@ fn the_kill_chord_signals_nothing_once_the_keyboard_left_the_filter() {
     chord(&mut world, &Action::MachinesKill);
     assert!(world.daemon.sent_of("machine_signal").is_empty());
     assert!(
-        !words(&world, "machines.process.41188").contains("TERM"),
+        !words(&world, PROCESS).contains("TERM"),
         "the row was marked"
     );
-}
-
-#[test]
-fn choosing_another_machine_while_reconnecting_drops_the_rows_of_the_one_before() {
-    let (mut world, _) = start(typical(), with_tile(), true);
-    filter(&mut world);
-    press(&mut world, rune::Key::Down);
-    press(&mut world, rune::Key::Down);
-    assert!(words(&world, "machines.processes").contains("41188"));
-
-    world.daemon.disconnect();
-    world.settle();
-    world.gesture(|app| app.click(Target::key("machines.card.sandbox")));
-
-    let tile = words(&world, "machines.tile");
-    assert!(
-        !tile.contains("41188") && !tile.contains("Agent b"),
-        "sandbox's tile shows oma's rows: {tile:?}"
-    );
-    chord(&mut world, &Action::MachinesKill);
-    assert!(world.daemon.sent_of("machine_signal").is_empty());
 }
 
 #[test]
@@ -1042,4 +1092,149 @@ fn fullscreen_layers_pause_machines_tile_polling_and_hiding_the_window_rests() {
         "a hidden window with a machines tile must stay at rest"
     );
     assert_eq!(asked(&world), reads_before);
+}
+
+const OMA: &str = "machines.river.oma";
+
+fn drag_river(world: &mut World, by: f32) {
+    let water = Target::key(format!("{OMA}.water"));
+    let [x, y, w, h] = world.screen().bounds(water).expect("the river draws");
+    let from = (x + w / 2.0, y + h / 2.0);
+    world.gesture(|app| app.drag_from(from, (from.0 + by, from.1)));
+}
+
+#[test]
+fn the_river_names_who_uses_a_machine_and_an_arrow_or_a_drag_goes_back_to_who_did() {
+    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
+    world.advance(Duration::from_secs(2));
+    let names = |world: &World| words(world, OMA);
+    let now = names(&world);
+    for said in ["Agent b", "3.1", "Everything else"] {
+        assert!(now.contains(said), "the river says {now:?}, not {said:?}");
+    }
+    assert!(words(&world, "machines.times").contains("now"));
+    assert!(!shows(&world, "machines.now"));
+
+    filter(&mut world);
+    for _ in 0..6 {
+        press(&mut world, rune::Key::Left);
+    }
+    let before = names(&world);
+    assert!(
+        before.contains("Agent b") && before.contains("1.0") && !before.contains("Agent a"),
+        "a span back the river says {before:?}"
+    );
+    press(&mut world, rune::Key::Escape);
+    assert!(!shows(&world, "machines.now"), "escape comes back to now");
+    assert!(names(&world).contains("3.1"));
+
+    drag_river(&mut world, 200.0);
+    assert!(
+        shows(&world, "machines.now"),
+        "a drag right goes back in time"
+    );
+    world.gesture(|app| app.click(Target::key("machines.now")));
+    assert!(!shows(&world, "machines.now"));
+}
+
+#[test]
+fn a_press_on_a_name_unfolds_the_agents_group_with_all_its_processes_and_a_second_folds_it() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    world.advance(Duration::from_secs(2));
+    let name = format!("{OMA}.name.session-s-b");
+    world.gesture(|app| app.click(Target::key(name.as_str())));
+    let row = group_row("oma", "session-s-b");
+    let details = words(&world, &format!("{row}.details"));
+    for said in ["working", "Builder", "for Agent a", "Go to agent"] {
+        assert!(
+            details.contains(said),
+            "the group says {details:?}, not {said:?}"
+        );
+    }
+    let ask = asks_for_processes(&world)
+        .pop()
+        .expect("the press asked nothing");
+    assert_eq!(
+        (&ask["host"], &ask["expand"]),
+        (&json!("oma"), &json!("s-b"))
+    );
+
+    world.gesture(|app| app.click(Target::key(name.as_str())));
+    assert!(!shows(&world, &format!("{row}.details")));
+
+    world.gesture(|app| app.click(Target::key(format!("{OMA}.name.rest"))));
+    let ask = asks_for_processes(&world)
+        .pop()
+        .expect("the press asked nothing");
+    assert_eq!(
+        ask["expand"], "outside",
+        "everything else opens its busiest group"
+    );
+}
+
+#[test]
+fn agents_that_delegate_share_an_ink_whose_press_narrows_the_list_to_them() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    world.advance(Duration::from_secs(2));
+    assert!(
+        !shows(&world, "machines.work.s-c"),
+        "agents that used nothing have an ink"
+    );
+    let rest = group_row("oma", "outside");
+    assert!(shows(&world, &rest));
+    world.gesture(|app| app.click(Target::key("machines.work.s-a")));
+    assert!(shows(&world, &group_row("oma", "session-s-b")) && !shows(&world, &rest));
+    assert!(words(&world, "machines.processes.columns").contains("of Agent a"));
+    world.gesture(|app| app.click(Target::key("machines.all")));
+    assert!(shows(&world, &rest));
+}
+
+#[test]
+fn a_window_that_moves_to_another_profile_keeps_no_agent_of_the_one_it_left() {
+    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
+    world.advance(Duration::from_secs(2));
+    assert!(words(&world, "machines.tile").contains("Agent b"));
+
+    world.daemon.on("machine_load", |ask| recorded(ask, 0, 0.0));
+    world.daemon.on("machine_processes", |_| {
+        json!({
+            "event": "machine_processes_result",
+            "success": true,
+            "processes": { "groups": [], "total": 0, "cpu_window_ms": 2000 },
+        })
+    });
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "side".into(),
+            name: "Side".into(),
+            current_desktop_id: DESKTOP.into(),
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            profile_id: "side".into(),
+            ..desktop(with_tile())
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    world.advance(Duration::from_secs(12));
+    let tile = words(&world, "machines.tile");
+    assert!(
+        tile.contains("oma") && !tile.contains("Agent"),
+        "the tile says {tile:?}"
+    );
+}
+
+#[test]
+fn a_tile_that_stands_in_the_past_draws_nothing_for_an_answer_that_changes_nothing() {
+    let (mut world, _) = start(vec![oma_strained()], with_tile(), true);
+    world.advance(Duration::from_secs(12));
+    drag_river(&mut world, 200.0);
+    world.gesture(|app| app.click(Target::key("terminal.r-a")));
+    world.advance(Duration::from_secs(12));
+    let commits = world.runtime().stats.commits;
+    let asked = asks_for_processes(&world).len();
+    world.advance(Duration::from_secs(6));
+    assert!(asks_for_processes(&world).len() > asked);
+    assert_eq!(world.runtime().stats.commits, commits);
 }

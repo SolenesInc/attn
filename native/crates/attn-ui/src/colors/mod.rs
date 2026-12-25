@@ -293,6 +293,18 @@ pub fn mix_srgb(a: Color, b: Color, t: f32) -> Color {
     }
 }
 
+/// The inks that tell a river's streams apart, in the order they are given out. Chosen on
+/// s-6gfarz so that neighbours differ to an eye with any of the common color deficiencies and
+/// each stands 3:1 off a tile's ground.
+pub fn stream_inks(t: &Tokens) -> [Color; 5] {
+    let inks = if t.bg_app.luminance() < t.text_primary.luminance() {
+        ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b"]
+    } else {
+        ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]
+    };
+    inks.map(c)
+}
+
 /// The ink of a seed's drawing in `status`.
 pub fn seed_state(status: &str, t: &Tokens) -> Color {
     match status {
