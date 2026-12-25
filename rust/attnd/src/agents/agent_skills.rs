@@ -10,7 +10,7 @@ use crate::daemon::Daemon;
 
 impl Daemon {
     pub async fn ensure_available_agent_skills(&self) {
-        match files::run(attnskill::replace_retired_attn_skill_with_pointer).await {
+        match files::outside(attnskill::replace_retired_attn_skill_with_pointer).await {
             Err(err) => self.logf(&format!(
                 "failed to replace the retired attn skill with its pointer: {err}"
             )),
@@ -43,7 +43,7 @@ impl Daemon {
         let desired = self.enabled_plugin_skills();
         let sync =
             move |fs: &files::Fs| attnskill::sync_plugin_skills(fs, &data_root, dirs, &desired);
-        match files::run(sync).await {
+        match files::outside(sync).await {
             Err(err) => self.logf(&format!("failed to sync plugin skills: {err}")),
             Ok(false) => self.logf(&format!(
                 "skipping user-global plugin skill sync for instance {}",

@@ -23,9 +23,22 @@ pub fn register(f: &mut Features) {
 /// A file beside the one the caller asked for, gone when dropped.
 struct Download(PathBuf);
 
+impl Download {
+    async fn remove(mut self) {
+        let path = std::mem::take(&mut self.0);
+        files::outside(move |fs| {
+            let _ = fs.remove_file(path);
+        })
+        .await;
+    }
+}
+
 impl Drop for Download {
     fn drop(&mut self) {
         let path = std::mem::take(&mut self.0);
+        if path.as_os_str().is_empty() {
+            return;
+        }
         files::clean_up_outside(move |fs| {
             let _ = fs.remove_file(path);
         });
@@ -51,9 +64,9 @@ impl Daemon {
             let made = fs.create_temp(&folder, ".attn-attachment-");
             made.map_err(|err| PathError::new("open", &format!("{folder}/.attn-attachment-"), err))
         });
-        let (mut file, path) = made.await?;
+        let (file, path) = made.await?;
         let download = Download(path);
-        let mut asked = AttachmentGetMessage {
+        let asked = AttachmentGetMessage {
             attachment_id: match args.quoted_attachment.is_empty() {
                 true => args.attachment,
                 false => args.quoted_attachment,
@@ -62,22 +75,43 @@ impl Daemon {
             profile_id: Some(caller.profile).filter(|profile| !profile.is_empty()),
             ..AttachmentGetMessage::default()
         };
+        let saved = self
+            .save_attachment(&ctx, asked, file, &download.0, &out)
+            .await;
+        download.remove().await;
+        saved?;
+        let saved = [("path", &out[..])];
+        Then::answer(&prompts::render_text(
+            "session",
+            "quick-capture-file-saved",
+            &saved,
+        ))
+    }
+
+    async fn save_attachment(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        mut asked: AttachmentGetMessage,
+        mut file: File,
+        held: &Path,
+        out: &str,
+    ) -> Result<(), HandlerError> {
         loop {
-            let answer: AttachmentResult = self.call(&ctx, asked.clone()).await?;
+            let answer: AttachmentResult = self.call(ctx, asked.clone()).await?;
             let chunk = answer.download.ok_or("the home returned no file chunk")?;
             let data = decode_base64(&chunk.data_base64)?;
             let stuck = !chunk.eof && data.is_empty();
             if stuck || chunk.next_offset != asked.offset + data.len() as i64 {
                 return Err("file download offset receipt disagrees with bytes".into());
             }
-            let path = download.0.clone();
+            let path = held.to_path_buf();
             file = files::outside(move |_| append(file, &path, &data)).await?;
             asked.offset = chunk.next_offset;
             if chunk.eof {
                 break;
             }
         }
-        let (held, link) = (download.0.clone(), out.clone());
+        let (held, link) = (held.to_path_buf(), out.to_string());
         files::outside(move |fs| {
             let named = held.to_string_lossy();
             let synced = file.sync_all();
@@ -88,11 +122,6 @@ impl Daemon {
             linked.map_err(|err| format!("link {named} {link}: {}", os_error(&err)))
         })
         .await?;
-        let saved = [("path", &out[..])];
-        Then::answer(&prompts::render_text(
-            "session",
-            "quick-capture-file-saved",
-            &saved,
-        ))
+        Ok(())
     }
 }

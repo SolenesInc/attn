@@ -40,7 +40,7 @@ impl Daemon {
             }
             Installs::Stack { on } => attnskill::sync_attn_stack(fs, dirs, on),
         };
-        let (synced, done) = files::run(sync).await;
+        let (synced, done) = files::outside(sync).await;
         for left in &synced.uncleaned {
             self.logf(&format!(
                 "could not remove the Attn Stack's skills from {}: {}",
