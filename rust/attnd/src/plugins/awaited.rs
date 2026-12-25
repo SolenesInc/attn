@@ -1,9 +1,13 @@
 use std::sync::Arc;
 
+use attn_harness::harness::{Kind, McpServer, PluginDriver, PluginHealth, PluginHost};
+use attn_harness::{Error, RawJson};
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_store::{PluginSetup, SavedCheckout, SetupPlugins, Worktree};
+use futures_util::future::BoxFuture;
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::daemon::Daemon;
 use crate::daemon::websocket::{Outbound, WsClient};
@@ -194,4 +198,41 @@ impl Daemon {
     ) -> attn_git::Result<bool> {
         Ok(false)
     }
+}
+
+/// The agents that plugins register. No plugin is connected yet.
+pub struct NoPlugins;
+
+impl PluginHost for NoPlugins {
+    fn drivers(&self) -> Vec<PluginDriver> {
+        Vec::new()
+    }
+
+    fn driver(&self, _: &str) -> Option<PluginDriver> {
+        None
+    }
+
+    fn health(&self, _: &str) -> PluginHealth {
+        PluginHealth::default()
+    }
+
+    fn call<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        plugin: &'a str,
+        _method: &'a str,
+        _params: Value,
+    ) -> BoxFuture<'a, Result<RawJson, Error>> {
+        let refusal = format!("plugin {} is not connected", quote(plugin));
+        Box::pin(async move { Err(refusal.into()) })
+    }
+}
+
+impl Daemon {
+    pub fn enabled_plugin_mcp_servers(&self) -> Vec<McpServer> {
+        Vec::new()
+    }
+
+    /// Forgets the models of one kind of a harness, or of every kind. The catalog keeps none yet.
+    pub async fn invalidate_harness_models_for(&self, _id: &str, _: Option<Kind>, _profile: &str) {}
 }

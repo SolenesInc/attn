@@ -604,6 +604,7 @@ version = "0.0.0"
 dependencies = [
  "attn-adapters",
  "attn-asks",
+ "attn-documents",
  "attn-foundation",
  "attn-garden",
  "attn-git",
@@ -618,6 +619,7 @@ dependencies = [
  "attn-session-monitor",
  "attn-store",
  "attn-terminals",
+ "attn-transcript",
  "base64 0.23.1",
  "bstr",
  "bytes",

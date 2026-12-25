@@ -11,7 +11,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "get_screen_snapshot",
         "get_settings",
         "pty_resize",
-        "read_secret",
         "set_setting",
         "terminal_exited",
         "terminal_kill",

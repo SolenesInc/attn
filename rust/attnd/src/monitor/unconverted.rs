@@ -17,7 +17,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
     ],
     machine: &[
         "chat_link_path",
-        "claude_mod_reach",
         "claude_mod_reach_report",
         "compacting_close_begin",
         "compacting_close_check",

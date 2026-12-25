@@ -175,3 +175,25 @@ impl Daemon {
         }
     }
 }
+
+impl Daemon {
+    /// The names of a profile's beds, as an agent reads them when it starts. None is read yet.
+    pub async fn bed_names(&self, _profile: &str) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The profile that a command about the garden is for.
+    pub async fn resolve_garden_profile(
+        &self,
+        caller: &str,
+        requested: &str,
+    ) -> Result<Profile, HandlerError> {
+        match requested.trim() {
+            "" => {
+                self.requested_profile(&self.session_profile_owner(caller).await)
+                    .await
+            }
+            requested => self.requested_profile(requested).await,
+        }
+    }
+}

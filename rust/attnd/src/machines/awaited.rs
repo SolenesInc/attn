@@ -41,3 +41,10 @@ impl Daemon {
         host.into()
     }
 }
+
+impl Daemon {
+    /// Whether the session is a copy of the home's while no bridge to the home is up. No session is copied yet.
+    pub fn away_from_home(&self, _session: &str) -> bool {
+        false
+    }
+}

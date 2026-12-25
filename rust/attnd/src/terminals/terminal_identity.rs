@@ -1,0 +1,34 @@
+use attn_harness::harness::{Kind, chat_of_anchor};
+
+use crate::daemon::Daemon;
+
+impl Daemon {
+    /// The session that a terminal, a caller or a chat's anchor stands for. Empty when there is none.
+    pub async fn session_in_terminal(&self, terminal: &str) -> String {
+        self.terminal_identity(terminal).await.0
+    }
+
+    /// The session and its profile.
+    pub async fn terminal_identity(&self, terminal: &str) -> (String, String) {
+        if let Some(caller) = self.resolve_caller(terminal).await {
+            let profile = match caller.profile.is_empty() {
+                true => self.session_profile_owner(&caller.session).await,
+                false => caller.profile,
+            };
+            return (caller.session, profile);
+        }
+        let terminal = terminal.trim();
+        let session = match chat_of_anchor(terminal) {
+            Some(session) => {
+                let row = self.store.session(&session).await;
+                if row.is_none_or(|row| row.kind != Kind::Chat.as_str()) {
+                    return Default::default();
+                }
+                session
+            }
+            None => self.terminals.showing(terminal).unwrap_or_default(),
+        };
+        let profile = self.session_profile_owner(&session).await;
+        (session, profile)
+    }
+}

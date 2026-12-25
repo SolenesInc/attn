@@ -3,11 +3,13 @@ use std::sync::Arc;
 use attn_foundation::protocol::cli_text;
 use attn_foundation::who::Actor;
 use attn_garden::profiles::Placement;
+use attn_harness::harness::{Adoption, Receipt};
 use attn_store::{SessionClose, StoreError, StoredBot};
 
+use super::harness_events::refused;
 use super::session_close::SessionTeardown;
-use crate::daemon::Daemon;
 use crate::daemon::websocket::WsClient;
+use crate::daemon::{COMMANDS_INSTEAD, Daemon};
 
 impl Daemon {
     /// Why the session may not close: it is the chat of a bot or of a routine. Go protects the members of the crew too,
@@ -113,4 +115,18 @@ impl Daemon {
     pub async fn harness_checking(&self, _: &str) -> Option<bool> {
         None
     }
+}
+
+impl Daemon {
+    /// Takes in a conversation that the harness's server started beside one of a session.
+    pub async fn adopt_server_conversation(&self, adoption: &Adoption) -> Option<Receipt> {
+        let refusal = format!(
+            "adopting conversation {} is not converted: {COMMANDS_INSTEAD}",
+            adoption.conversation
+        );
+        Some(refused(refusal.into()))
+    }
+
+    /// Gives a linked harness the session's new name.
+    pub async fn link_renamed(&self, _session: &str, _label: &str) {}
 }

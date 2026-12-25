@@ -3,12 +3,14 @@ use std::sync::Arc;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_foundation::who::{Address, MemberKey};
+use attn_harness::Error;
 use attn_harness::chatlog::Log;
-use attn_protocol::Session;
+use attn_harness::harness::{AgentTools, Compaction, TurnUse};
+use attn_protocol::{InboxRingRecord, PeerTurn, Session};
 use attn_rt::golang::text::equal_fold;
 use attn_store::SeedWait;
 
-use crate::daemon::Daemon;
+use crate::daemon::{COMMANDS_INSTEAD, Daemon};
 
 /// Whether inbox items are typed into the session.
 pub fn reads_inbox_doorbells(session: &Session) -> bool {
@@ -74,4 +76,48 @@ impl Daemon {
     pub async fn tender_resume_blocked_by(&self, _: &str, wait: &SeedWait) -> String {
         wait.resume_blocked.clone()
     }
+}
+
+/// What attn's own agents and mailboxes add to a harness. None of it is converted.
+impl Daemon {
+    pub async fn tools_of_server(&self, _: &str) -> Option<AgentTools> {
+        None
+    }
+
+    pub async fn tools_of_terminal(&self, _: &str) -> Option<AgentTools> {
+        None
+    }
+
+    pub async fn tools_of_chat(&self, _: &str) -> Option<AgentTools> {
+        None
+    }
+
+    /// Refuses when attn has no key to run its own agent with.
+    pub async fn check_agent_key(&self) -> Result<(), Error> {
+        Err(format!("attn's own agent is not converted: {COMMANDS_INSTEAD}").into())
+    }
+
+    pub async fn compaction_reported(&self, _: &str, _: Compaction) {}
+
+    /// Takes back an input that a harness could not place.
+    pub async fn return_input(&self, _: &str, _: &str, _: &str, _: TurnUse) {}
+
+    pub async fn place_returned(&self, _: &str) {}
+
+    /// Closes the session when a compact was all that its close waited for.
+    pub async fn kick_compacting_close(&self, _: &str) {}
+
+    pub async fn inbox_ring_settled(
+        &self,
+        _delivery: &str,
+        _: InboxRingRecord,
+        _placed: bool,
+        _taken_as: Option<PeerTurn>,
+        done: Box<dyn FnOnce() + Send>,
+    ) {
+        done();
+    }
+
+    /// Tells the home that a session's channel came or went, or why its first poll was missed.
+    pub async fn report_channel_reach(&self, _: &str, _missed: Option<&String>) {}
 }

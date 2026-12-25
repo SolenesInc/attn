@@ -35,7 +35,7 @@ pub mod websocket;
 mod ws_bus;
 mod ws_hello;
 
-pub use features::{Features, Runs, Unconverted};
+pub use features::{COMMANDS_INSTEAD, Features, Runs, Unconverted};
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
 pub use steps::Step;
 
@@ -49,14 +49,14 @@ use std::time::{Duration, SystemTime};
 
 use attn_foundation::command::Layer;
 use attn_foundation::logging::Logger;
-use attn_foundation::setting::Setting;
+use attn_foundation::setting::{self, Setting};
 use attn_foundation::{buildinfo, config};
 use attn_rt::bus::{Bus, Logf, Subscription};
 use attn_rt::docstore::DocStore;
 use attn_rt::files::{self, Fs};
 use attn_rt::snapshots::Snapshots;
 use attn_rt::{Clock, Lifetime, clock, golang, pausepoint, socket};
-use attn_store::Store;
+use attn_store::{Secrets, Store};
 use attn_terminals::ptybackend::{WorkerBackend, WorkerBackendConfig};
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -68,18 +68,19 @@ use crate::desktops_files::DesktopsFiles;
 use crate::monitor::Monitors;
 use crate::pausepoints;
 use crate::repositories::Repositories;
-use crate::sessions::Sessions;
+use crate::sessions::{HostParts, Sessions, spawn_routing_env};
 use crate::terminals::Terminals;
 use attn_machine::daemonctl::StartupSignal;
 use attn_network::enrollment::{Status, ensure_daemon_id};
 
-const STOPPING: &str = "the daemon is stopping; retry once it is back";
+pub const STOPPING: &str = "the daemon is stopping; retry once it is back";
 
 pub struct Daemon {
     pub data_root: PathBuf,
     pub clock: Clock,
     pub life: Lifetime,
     pub store: Store,
+    pub secrets: Secrets,
     pub home_name: String,
     pub bus: Arc<Bus>,
     pub documents: Arc<DocStore>,
@@ -407,6 +408,7 @@ impl Daemon {
             .map_err(|err| format!("terminal host: {err}"))?;
         let life = Lifetime::new();
         let ws_port = files::run(config::ws_port).await;
+        let routing_env = files::run(spawn_routing_env).await;
         let mut features = features::all();
         let d = Arc::new_cyclic(|d| Daemon {
             catalog: features
@@ -421,6 +423,7 @@ impl Daemon {
             data_root,
             clock: clock::process(),
             life: life.clone(),
+            secrets: Secrets::new(store.clone(), &daemon_instance_id),
             store,
             home_name,
             bus,
@@ -433,7 +436,16 @@ impl Daemon {
             debug_logging: log.debug_enabled(),
             hub: websocket::WsHub::default(),
             terminals: Default::default(),
-            sessions: Default::default(),
+            sessions: Sessions::new(HostParts {
+                daemon: d.clone(),
+                life: life.clone(),
+                clock: clock::process(),
+                log: log.clone(),
+                data_dir: config::data_dir(),
+                socket: config::socket_path(),
+                routing_env,
+                registered: Arc::default(),
+            }),
             monitors: Monitors::new(d.clone(), life.clone(), clock::process(), log.clone()),
             asks: Asks::default(),
             repositories: Repositories::default(),
@@ -483,6 +495,10 @@ impl Daemon {
     pub fn setting(&self, setting: &Setting) -> String {
         let set = self.store.setting(&setting.key);
         setting.with_default(&set).to_string()
+    }
+
+    pub fn on(&self, setting: &Setting) -> bool {
+        setting::parse_bool(&self.setting(setting))
     }
 
     pub fn logf(&self, message: &str) {

@@ -9,6 +9,7 @@ pub const SESSION_TITLE_CHANGED: &str = "session.title.changed";
 pub const SESSION_TERMINAL_BUILD_CHANGED: &str = "session.terminal_build.changed";
 pub const SESSION_STATE_CHANGED: &str = "session.state.changed";
 pub const SESSION_LIVE_CHANGED: &str = "session.live.changed";
+pub const SESSION_ASSISTANT_WINDOW_CHANGED: &str = "session.assistant_window.changed";
 pub const SESSION_PTY_EXITED: &str = "session.pty.exited";
 pub const SESSION_RESPAWNED: &str = "session.respawned";
 pub const SESSION_PTY_RESIZED: &str = "session.pty.resized";

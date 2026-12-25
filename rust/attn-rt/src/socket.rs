@@ -114,7 +114,7 @@ async fn read_frame(reader: &mut BufReader<OwnedReadHalf>, limit: usize) -> io::
 }
 
 /// The socket appears at its path already listening, so whoever sees the file can connect.
-async fn listen_atomically(path: &Path) -> io::Result<UnixListener> {
+pub async fn listen_atomically(path: &Path) -> io::Result<UnixListener> {
     let staging = std::path::PathBuf::from(format!("{}.listen", path.display()));
     let (binding, target) = (staging.clone(), path.to_path_buf());
     files::run(move |fs| fs.remove_file(&binding)).await.ok();

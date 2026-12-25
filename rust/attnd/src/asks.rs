@@ -5,6 +5,7 @@ mod drafts;
 mod projections;
 mod quick_captures;
 mod reading;
+pub mod awaited;
 mod unconverted;
 
 use attn_foundation::setting;

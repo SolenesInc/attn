@@ -16,7 +16,7 @@ use attn_rt::golang::{self, filepath};
 use attn_rt::{BoxFuture, CancelCtx, Clock, Lifetime, files};
 use tokio::sync::{Mutex, Notify, watch};
 
-pub use exec::{exit_of, start_command};
+pub use exec::{describe, exit_of, start_command};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DesiredState {

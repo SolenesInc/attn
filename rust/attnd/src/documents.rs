@@ -1,3 +1,4 @@
+pub mod awaited;
 mod store_commands;
 mod unconverted;
 

@@ -1,16 +1,21 @@
 use std::time::SystemTime;
 
+use attn_documents::bot::Bot;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::cli_text;
 use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, parse_bool};
 use attn_foundation::who::MemberKey;
 use attn_garden::crew::Member;
+use attn_harness::Error;
+use attn_harness::harness::BotTold;
 use attn_protocol::PR;
+use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
 use attn_store::RoutineChat;
 
 use crate::daemon::Daemon;
+use crate::sessions::CrewPriming;
 
 /// The namespace of the crew's documents, and what a caller is told to use instead.
 pub const NAMESPACE: (&str, &str) = (
@@ -103,5 +108,50 @@ impl Daemon {
             ))
             .into_owned(),
         })
+    }
+}
+
+/// The members and bots of a session. None is started yet, so a session has none.
+impl Daemon {
+    pub async fn bot_of_session(&self, _: &str) -> Option<Bot> {
+        None
+    }
+
+    /// The bot that the session runs, as its own chat or for one of its routines.
+    pub async fn bot_running(&self, session: &str) -> Option<Bot> {
+        self.bot_of_session(session).await
+    }
+
+    pub async fn routine_of_session(&self, _: &str) -> Option<i64> {
+        None
+    }
+
+    pub async fn bot_folder(&self, _: &Bot) -> String {
+        String::new()
+    }
+
+    pub async fn bot_notes(
+        &self,
+        _: &CancelCtx,
+        _session: &str,
+        told: BotTold,
+    ) -> (Vec<String>, BotTold) {
+        (Vec::new(), told)
+    }
+
+    pub async fn crew_member_for_session(&self, _: &str) -> Option<Member> {
+        None
+    }
+
+    pub async fn crew_charter_text(&self, _: &Member) -> String {
+        String::new()
+    }
+
+    pub async fn crew_prime_for_session(
+        &self,
+        _session: &str,
+        _agent_tools: bool,
+    ) -> Result<Option<CrewPriming>, Error> {
+        Ok(None)
     }
 }

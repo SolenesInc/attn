@@ -1,0 +1,131 @@
+//! Who waits for the first turn of an agent that was just started.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use attn_session_monitor::Exit;
+use attn_store::SessionExitScreen;
+use parking_lot::Mutex;
+use tokio::sync::watch;
+
+use crate::daemon::Daemon;
+
+/// How a start that somebody waits for went.
+#[derive(Clone, Debug)]
+pub enum LaunchOutcome {
+    Started(SystemTime),
+    Exited(SessionExitScreen),
+    /// The agent's terminal could not be started again.
+    RelaunchFailed {
+        exit: SessionExitScreen,
+        why: String,
+    },
+    /// The agent is up, but said nothing.
+    Unconfirmed(String),
+}
+
+type Settled = watch::Sender<Option<LaunchOutcome>>;
+
+pub struct LaunchWatch(Arc<Settled>);
+
+impl LaunchWatch {
+    pub fn outcome(&self) -> Option<LaunchOutcome> {
+        self.0.borrow().clone()
+    }
+
+    pub async fn settled(&self) -> LaunchOutcome {
+        let mut outcome = self.0.subscribe();
+        let settled = outcome.wait_for(Option::is_some).await;
+        let settled = settled.expect("the watch holds the sender").clone();
+        settled.expect("the outcome was waited for")
+    }
+}
+
+#[derive(Default)]
+pub struct LaunchWatches {
+    waiting: Mutex<HashMap<String, Arc<Settled>>>,
+    recovered: Mutex<HashMap<String, LaunchWatch>>,
+}
+
+impl LaunchWatches {
+    pub fn watch(&self, session: &str) -> LaunchWatch {
+        let settled = Arc::new(watch::Sender::new(None));
+        self.waiting.lock().insert(session.into(), settled.clone());
+        LaunchWatch(settled)
+    }
+
+    pub fn forget(&self, session: &str, watch: &LaunchWatch) {
+        let mut waiting = self.waiting.lock();
+        let ours = |settled: &Arc<Settled>| Arc::ptr_eq(settled, &watch.0);
+        if waiting.get(session).is_some_and(ours) {
+            waiting.remove(session);
+        }
+    }
+
+    pub fn resolve(&self, session: &str, outcome: LaunchOutcome) {
+        let settled = self.waiting.lock().remove(session);
+        if let Some(settled) = settled {
+            settled.send_replace(Some(outcome));
+        }
+    }
+
+    pub fn keep_recovered(&self, session: &str) {
+        let watch = self.watch(session);
+        self.recovered.lock().insert(session.into(), watch);
+    }
+
+    pub fn take_recovered(&self, session: &str) -> Option<LaunchWatch> {
+        self.recovered.lock().remove(session)
+    }
+}
+
+impl Daemon {
+    pub fn note_launch_started(&self, session: &str) {
+        let started = LaunchOutcome::Started(self.clock.wall());
+        self.sessions.launch_watches().resolve(session, started);
+    }
+
+    pub async fn note_launch_exited(&self, session: &str, exit: &Exit) {
+        let saved = self.store.session_exit_screen(session).await;
+        let bare = || SessionExitScreen {
+            session_id: session.into(),
+            exit_code: exit.code,
+            exit_signal: exit.signal.clone(),
+            ..SessionExitScreen::default()
+        };
+        let exited = LaunchOutcome::Exited(saved.unwrap_or_else(bare));
+        self.sessions.launch_watches().resolve(session, exited);
+    }
+
+    pub fn note_relaunch_failed(&self, session: &str, cause: &str) {
+        let failed = LaunchOutcome::RelaunchFailed {
+            exit: SessionExitScreen {
+                session_id: session.into(),
+                exit_code: 1,
+                ..SessionExitScreen::default()
+            },
+            why: format!("could not relaunch the agent's terminal: {cause}"),
+        };
+        self.sessions.launch_watches().resolve(session, failed);
+    }
+
+    pub fn launch_unconfirmed(&self, session: &str, reason: &str) {
+        let unconfirmed = LaunchOutcome::Unconfirmed(reason.into());
+        self.sessions.launch_watches().resolve(session, unconfirmed);
+    }
+
+    /// Lets who waited for a delegate's first turn before a restart go on waiting.
+    pub async fn watch_recovered_launches(&self) {
+        let pending = match self.store.pending_delegation_operations().await {
+            Ok(pending) => pending,
+            Err(err) => return self.logf(&format!("load pending delegation launches: {err}")),
+        };
+        for record in pending {
+            let session = record.operation.session_id;
+            if self.store.session(&session).await.is_some() {
+                self.sessions.launch_watches().keep_recovered(&session);
+            }
+        }
+    }
+}

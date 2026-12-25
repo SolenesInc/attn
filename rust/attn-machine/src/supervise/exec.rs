@@ -71,7 +71,7 @@ pub fn exit_of(ended: &std::io::Result<ExitStatus>) -> Exit {
 }
 
 /// Empty for a command that succeeded.
-fn describe(status: ExitStatus) -> String {
+pub fn describe(status: ExitStatus) -> String {
     match (status.code(), status.signal()) {
         (Some(0), _) => String::new(),
         (Some(code), _) => format!("exit status {code}"),
