@@ -171,7 +171,7 @@ async fn deliver(
             }
             acknowledged.notified().await;
         }
-        write_line(channel, &bytes).await?;
+        let _ = write_line(channel, &bytes).await;
         if last {
             return Ok(());
         }

@@ -90,6 +90,45 @@ func TestBridgeAttachWaitsForAppCreditAndEndsOnSubscriberOverflow(t *testing.T) 
 		}
 	})
 }
+
+func TestAttachDeliversAllOutputOfATerminalThatEndedBeforeItsReaderCaughtUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := pair(t)
+		source := newTerminalOutput()
+		w.cfg.Handlers = bridge.Handlers{bridge.AttachChannel: func(conn *bridge.Conn, incoming bridge.NewChannel) {
+			go conn.ServeAttach(w.ctx, incoming, func(bridge.AttachRequest) (ptybackend.AttachInfo, ptybackend.Stream, error) {
+				return ptybackend.AttachInfo{}, source, nil
+			})
+		}}
+		w.start()
+		client, _ := bridged(t, w, nil)
+		_, stream, err := client.Attach(w.ctx, bridge.AttachRequest{Terminal: "shell"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stream.Close()
+		go func() {
+			defer close(source.events)
+			for seq := uint32(1); seq <= 3; seq++ {
+				source.write(ptybackend.OutputEvent{Kind: ptybackend.OutputEventKindOutput, Data: []byte("last words"), Seq: seq})
+			}
+		}()
+		synctest.Wait()
+		seen := uint32(0)
+		for event := range stream.Events() {
+			seen++
+			if event.Seq != seen || string(event.Data) != "last words" {
+				t.Errorf("event %d arrived as %+v", seen, event)
+			}
+			synctest.Wait()
+			ack(stream)
+		}
+		if seen != 3 {
+			t.Errorf("%d of 3 outputs arrived before the stream ended", seen)
+		}
+	})
+}
+
 func TestHeldAttachLeavesCreditForAnotherTerminal(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		data := bytes.Repeat([]byte("x"), pty.OutputEventMaxBytes)

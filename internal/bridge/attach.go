@@ -81,9 +81,7 @@ func (c *Conn) Attach(ctx context.Context, request AttachRequest) (ptybackend.At
 			case <-stream.done:
 				return
 			}
-			if err := enc.Encode(encodedBytes); err != nil {
-				return
-			}
+			_ = enc.Encode(encodedBytes)
 			if event.Kind == ptybackend.OutputEventKindDesync {
 				return
 			}

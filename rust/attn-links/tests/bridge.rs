@@ -7,11 +7,13 @@ use std::sync::Arc;
 use std::task::Poll;
 
 use attn_links::bridge::{
-    Build, BulkStream, Conn, CourierHold, CourierRequest, DialConfig, Handler, Handlers, Identity,
-    Raw, ServerConfig, dial, serve_conn, serve_input,
+    ATTACH_CHANNEL, AttachRequest, Build, BulkStream, Conn, CourierHold, CourierRequest,
+    DialConfig, Handler, Handlers, Identity, Opened, Raw, ServerConfig, dial, serve_conn,
+    serve_input,
 };
 use attn_machine::courier::{Message, Screen};
 use attn_rt::{Clock, Lifetime};
+use attn_terminals::ptybackend::{AttachInfo, OutputEvent};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -184,6 +186,47 @@ async fn a_write_that_was_given_up_neither_counts_for_the_next_nor_goes_twice() 
     let mut arrived = String::new();
     far.read_to_string(&mut arrived).await.unwrap();
     assert_eq!(arrived, "given up, then one three end");
+    pair.end().await;
+}
+
+#[tokio::test]
+async fn a_terminal_that_ended_before_its_reader_caught_up_arrives_whole() {
+    let (tell, mut ended) = mpsc::unbounded_channel();
+    let handler: Handler = Arc::new(move |conn, incoming| {
+        let tell = tell.clone();
+        Box::pin(async move {
+            let ctx = conn.ctx().clone();
+            let shown = conn.serve_attach(&ctx, incoming, async |_| {
+                let (events, received) = mpsc::channel(3);
+                for seq in 1..=3 {
+                    let data = b"last words".to_vec();
+                    events
+                        .send(OutputEvent::Output { data, seq })
+                        .await
+                        .unwrap();
+                }
+                Ok(Opened {
+                    info: AttachInfo::default(),
+                    events: received,
+                    close: Box::pin(async move { tell.send(()).unwrap() }),
+                })
+            });
+            shown.await.unwrap();
+        })
+    });
+    let pair = joined(ATTACH_CHANNEL, handler).await;
+    let ctx = pair.home.ctx();
+    let attached = pair.home.attach(ctx, AttachRequest::default()).await;
+    let mut attached = attached.unwrap();
+    ended.recv().await.unwrap();
+    let after_the_end = pair.home.open(ctx, "nobody serves this", b"").await;
+    assert!(after_the_end.is_err());
+    let mut seen = Vec::new();
+    while let Some(event) = attached.events.recv().await {
+        seen.push(event.seq());
+        attached.stream.acknowledge();
+    }
+    assert_eq!(seen, [1, 2, 3]);
     pair.end().await;
 }
 
