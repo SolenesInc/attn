@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use super::facts::{
     PROFILE_ARRANGEMENT_CHANGED, PROFILE_CREATED, PROFILE_DELETED, PROFILE_RENAMED,
 };
-use super::websocket::{Arrangements, Outbound, WsClient};
+use super::websocket::{Arrangements, Outbound, Stages, WsClient};
 use super::{Daemon, Features};
 use crate::asks::{ASKS_UPDATED, DRAFTS_UPDATED};
 use crate::desktops_files::DocumentTile;
@@ -297,9 +297,14 @@ impl Daemon {
         done
     }
 
-    pub async fn send_initial_state(self: &Arc<Self>, client: &Arc<WsClient>) {
+    /// The stages are those of the hello that asks. A client that waited for recovery has none to tell of.
+    pub async fn send_initial_state(
+        self: &Arc<Self>,
+        client: &Arc<WsClient>,
+        stages: Option<&Stages>,
+    ) {
         self.snapshots
-            .coalesce(self.send_first_screen(client))
+            .coalesce(self.send_first_screen(client, stages))
             .await;
         self.nudge_desktop_tile_content();
         let d = self.clone();
@@ -308,7 +313,12 @@ impl Daemon {
         });
     }
 
-    async fn send_first_screen(self: &Arc<Self>, client: &Arc<WsClient>) {
+    async fn send_first_screen(self: &Arc<Self>, client: &Arc<WsClient>, stages: Option<&Stages>) {
+        let finish = |stage| {
+            if let Some(stages) = stages {
+                stages.finish(stage);
+            }
+        };
         let selected = client.selected_profile();
         let settings = self.settings_snapshot(&selected).await;
         let (mut state, sent) = self.features.first_screen_fields(self, client).await;
@@ -327,7 +337,7 @@ impl Daemon {
             state.insert(field.into(), value);
         }
         pausepoint::at(pausepoints::DAEMON_INITIAL_STATE_BUILT).await;
-        client.finish_stage("build_initial_state");
+        finish("build_initial_state");
         let queued = loop {
             let Some(arrangement) = self.arrangement_message(&selected).await else {
                 self.logf("initial state: the client starts on no profile");
@@ -336,13 +346,16 @@ impl Daemon {
             };
             state.insert("selected_profile_id".into(), json!(selected));
             state.insert("desktops".into(), arrangement.message["desktops"].clone());
+            finish("build_arrangement_and_garden");
+            let encoded = serde_json::to_string(&state).expect("a map of JSON values encodes");
+            finish("encode_initial_state");
             let mut known = client.arrangements.lock();
             if arrangement.cursor.seq > known.cursor.seq {
                 (known.cursor, known.shown) = (arrangement.cursor, arrangement.shown);
-                break self.send_to_client(client, &state);
+                break self.send_outbound(client, Outbound::Text(encoded));
             }
         };
-        client.finish_stage("enqueue_initial_state");
+        finish("enqueue_initial_state");
         if queued {
             sent.into_iter().for_each(|sent| sent());
         }

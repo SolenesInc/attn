@@ -187,7 +187,7 @@ fn is_there(fs: &Fs, path: &Path) -> bool {
 
 impl Daemon {
     fn ask_images(&self, ask: &str) -> ImagesFolder {
-        let asks = self.data_root.join("asks");
+        let asks = self.data_dir.join("asks");
         ImagesFolder {
             ask: ask.into(),
             path: join(&[&asks.to_string_lossy(), ask]).into(),

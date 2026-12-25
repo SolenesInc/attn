@@ -141,8 +141,31 @@ pub struct WsClient {
     /// Cancelled once nothing more is read from the client.
     pub gone: CancellationToken,
     pub garden: ClientGarden,
-    /// The parts of the command that runs, with the end of each, for the log of one that took long.
-    stages: Mutex<Vec<(&'static str, Instant)>>,
+    pub stages: Stages,
+}
+
+/// The parts of the command that runs, with the end of each, for the log of one that took long.
+#[derive(Default)]
+pub struct Stages(Mutex<Vec<(&'static str, Instant)>>);
+
+impl Stages {
+    pub fn finish(&self, name: &'static str) {
+        self.0.lock().push((name, Instant::now()));
+    }
+
+    fn begin(&self) {
+        self.0.lock().clear();
+    }
+
+    /// How long each part took, for a command that began then.
+    fn told(&self, mut began: Instant) -> String {
+        let mut told = String::new();
+        for (name, end) in self.0.lock().drain(..) {
+            let _ = write!(told, " {name}={}ms", (end - began).as_millis());
+            began = end;
+        }
+        told
+    }
 }
 
 impl WsClient {
@@ -153,10 +176,6 @@ impl WsClient {
 
     pub fn has_capability(&self, name: &str) -> bool {
         self.identity.lock().capabilities.contains(name)
-    }
-
-    pub fn finish_stage(&self, name: &'static str) {
-        self.stages.lock().push((name, Instant::now()));
     }
 
     pub fn selected_profile(&self) -> String {
@@ -659,7 +678,7 @@ impl Daemon {
             arrangements: Mutex::default(),
             gone: CancellationToken::new(),
             garden: ClientGarden::default(),
-            stages: Mutex::default(),
+            stages: Stages::default(),
         });
         self.hub.track(&client);
         self.logf("WebSocket connection accepted, awaiting client_hello");
@@ -892,7 +911,7 @@ impl Daemon {
                 client.queue.await_control_room(&client.written).await;
             }
             let started = Instant::now();
-            client.stages.lock().clear();
+            client.stages.begin();
             let cmd = self
                 .features
                 .commands
@@ -900,12 +919,7 @@ impl Daemon {
                 .await;
             let (waited, ran) = (started - arrived, started.elapsed());
             if waited >= HELD_COMMAND_TRIPWIRE || ran >= HELD_COMMAND_TRIPWIRE {
-                let mut began = started;
-                let mut stages = String::new();
-                for (name, end) in client.stages.lock().drain(..) {
-                    let _ = write!(stages, " {name}={}ms", (end - began).as_millis());
-                    began = end;
-                }
+                let stages = client.stages.told(started);
                 self.logf(&format!(
                     "WebSocket command {cmd} held: waited {} ms for room among the client's answers ({} of {CONTROL_QUEUE_SLOTS} unsent), ran {} ms, {} commands queued behind it{stages}",
                     waited.as_millis(), client.queue.control_queued(), ran.as_millis(), receiving.len()
@@ -959,6 +973,17 @@ impl Daemon {
             client,
             &json!({"event": "command_error", "cmd": cmd, "success": false, "error": error}),
         );
+    }
+
+    /// Tells of a session of the profile. An outpost's clients hear of every session.
+    pub fn publish_session_message(&self, profile_id: &str, message: &Value) {
+        if !self.enrollment_status().is_outpost() {
+            return self.publish_to_profile(profile_id, message);
+        }
+        let text = message.to_string();
+        for client in self.hub.clients() {
+            self.send_outbound(&client, Outbound::Text(text.clone()));
+        }
     }
 
     pub fn publish_to_profile(&self, profile_id: &str, message: &Value) {

@@ -220,7 +220,7 @@ impl Daemon {
 
     /// Ends the programs of a profile that is gone, and removes the modules with their files. No program runs yet.
     pub async fn remove_modules_of_profile(&self, profile: &str) {
-        let folder = self.data_root.join("modules").join(profile);
+        let folder = self.data_dir.join("modules").join(profile);
         let removed = files::run(move |fs| fs.remove_dir_all(folder)).await;
         if let Err(err) = removed
             && err.kind() != ErrorKind::NotFound
@@ -234,7 +234,7 @@ impl Daemon {
 
     /// Where the module's programs keep their own files, across versions and restarts.
     pub fn module_files_folder(&self, profile: &str, name: &str) -> PathBuf {
-        let modules = self.data_root.join("modules");
+        let modules = self.data_dir.join("modules");
         modules.join(profile).join(".files").join(name)
     }
 
@@ -249,7 +249,7 @@ impl Daemon {
 
     /// The folder that a person edits the module in. Without a name it is the folder of all of the profile's modules.
     pub fn module_folder(&self, profile: &str, name: &str) -> String {
-        let modules = self.data_root.join("modules");
+        let modules = self.data_dir.join("modules");
         join(&[&modules.to_string_lossy(), profile, name])
     }
 

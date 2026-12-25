@@ -124,7 +124,7 @@ impl Daemon {
             std::mem::take(&mut recovery.waiting)
         };
         for client in waiting {
-            self.send_initial_state(&client).await;
+            self.send_initial_state(&client, None).await;
         }
         Ok(())
     }

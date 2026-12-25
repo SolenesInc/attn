@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use attn_foundation::command::{Caller, HandlerError};
-use attn_foundation::config;
 use attn_harness::harness::{Adapter, AgentTools};
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::text::PathError;
@@ -177,7 +176,7 @@ impl Agents {
 impl Daemon {
     async fn agent_key(&self) -> std::result::Result<&AgentKey, String> {
         let load = || async {
-            let dir = config::data_dir();
+            let dir = self.data_root.to_string_lossy().into_owned();
             let loaded = files::run(move |fs| load_agent_key(fs, &dir)).await;
             let (key, replaced) =
                 loaded.map_err(|err| format!("attn cannot read its key for agent tools: {err}"))?;

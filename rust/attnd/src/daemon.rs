@@ -98,7 +98,10 @@ pub const STOPPING: &str = "the daemon is stopping; retry once it is back";
 pub use bus::COMPACTABLE;
 
 pub struct Daemon {
+    /// The folder of the socket, and of what belongs to the daemon that serves it.
     pub data_root: PathBuf,
+    /// attn's data folder. ATTN_SOCKET_PATH can put the socket, and so data_root, in another.
+    pub data_dir: PathBuf,
     pub clock: Clock,
     pub life: Lifetime,
     pub store: Store,
@@ -526,6 +529,7 @@ impl Daemon {
             pin_episodes: Default::default(),
             warnings: Default::default(),
             data_root,
+            data_dir: config::data_dir().into(),
             clock: clock::process(),
             life: life.clone(),
             secrets: Secrets::new(store.clone(), &daemon_instance_id),

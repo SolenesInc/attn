@@ -37,8 +37,7 @@ pub fn register(f: &mut Features) {
 }
 
 /// What tells the attn commands in a terminal which daemon, data and run they belong to.
-fn run_env(fs: &Fs, lifecycle: &str) -> Vec<String> {
-    let data_dir = config::data_dir();
+fn run_env(fs: &Fs, data_dir: &str, lifecycle: &str) -> Vec<String> {
     let routes = [
         ("ATTN_INSTANCE", config::instance()),
         ("ATTN_DB_PATH", config::db_path()),
@@ -48,7 +47,7 @@ fn run_env(fs: &Fs, lifecycle: &str) -> Vec<String> {
         ("ATTN_PLUGIN_DIR", config::plugin_dir()),
         ("ATTN_RUNTIME_LIFECYCLE", lifecycle.into()),
     ];
-    let mut env = config::session_marker_env(fs, &data_dir).to_vec();
+    let mut env = config::session_marker_env(fs, data_dir).to_vec();
     env.push(format!("ATTN_DATA_DIR={data_dir}"));
     env.extend(routes.map(|(name, value)| format!("{name}={value}")));
     env
@@ -406,7 +405,8 @@ impl Daemon {
 
     async fn run_env(&self, lifecycle: &str) -> Vec<String> {
         let lifecycle = lifecycle.to_string();
-        files::run(move |fs| run_env(fs, &lifecycle)).await
+        let data_dir = self.data_root.to_string_lossy().into_owned();
+        files::run(move |fs| run_env(fs, &data_dir, &lifecycle)).await
     }
 
     async fn start_on_machine(

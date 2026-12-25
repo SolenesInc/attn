@@ -41,7 +41,7 @@ pub fn register(f: &mut Features) {
     });
     rules.on([SESSION_CLOSED], |d, event| async move {
         if let Some(entry) = d.decode_fact::<Value>(&event) {
-            d.publish_to_profile(
+            d.publish_session_message(
                 entry["profile_id"].as_str().unwrap_or_default(),
                 &json!({"event": "session_closed", "session_ledger_entry": entry}),
             );
@@ -50,7 +50,7 @@ pub fn register(f: &mut Features) {
     });
     rules.on([SESSION_UNREGISTERED], |d, event| async move {
         if let Some(session) = d.decode_fact::<Value>(&event) {
-            d.publish_to_profile(
+            d.publish_session_message(
                 session["profile_id"].as_str().unwrap_or_default(),
                 &json!({"event": "session_unregistered", "session": session}),
             );
@@ -156,7 +156,7 @@ impl Daemon {
 
     async fn publish_to_session_owner(&self, session: &str, message: &Value) {
         match self.store.session_profile_id(session).await {
-            Ok(owner) => self.publish_to_profile(&owner, message),
+            Ok(owner) => self.publish_session_message(&owner, message),
             Err(err) => self.logf(&format!("the profile of session {session}: {err}")),
         }
     }
@@ -164,7 +164,7 @@ impl Daemon {
     async fn broadcast_session(&self, event: &str, id: &str) {
         if let Some(session) = self.store.session(id).await {
             let session = self.session_for_broadcast(session).await;
-            self.publish_to_profile(
+            self.publish_session_message(
                 &session.profile_id,
                 &json!({"event": event, "session": session}),
             );
