@@ -478,8 +478,10 @@ declare ui: {
 	each: (items: { any }, key: string, version: string, build: (item: any) -> any) -> { any }, -- one child per item, rebuilt when its version field changes
 	hex: (color: string) -> any, -- a colour outside the palette, "#rrggbb"
 	live: (...number) -> any, -- a value for offset (x, y) or scale, rotate or opacity (n); v:set(...) moves it at the next paint
-	keys: (props: Props, children: { Child }?) -> any, -- { key, keys = { { "Down", "next row" }, ... }, onKey = fn({ name, shift }), onText, onPaste, autofocus }: the screen's own keys, each its name and what it does. A name is Up, Down, Left, Right, Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Space or one character, in lower case
-	button: (props: Props) -> any, -- { label, look, disabled, onPress }, or { icon, key, label } for an icon button
+	keys: (props: Props, children: { Child }?) -> any, -- { key, keys = { { "Down", "next row" }, { { "Left", "Right" }, "5 s" }, ... }, onKey = fn({ name, shift }), onText, onPaste, autofocus }: the screen's own keys, each its name, or the names of several, and what it does. A name is Up, Down, Left, Right, Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Space or one character, in lower case
+	keyHints: (props: Props) -> any, -- { key, keys }: what the keys of a ui.keys do, from the same list, on one line. A hint that does not fit is left out whole, and an entry without words shows no hint
+	spinner: (props: Props) -> any, -- { key }: attn's spinner, as tall as a line of text
+	button: (props: Props) -> any, -- { label, look, disabled, onPress }, or { icon, key, label, size, disabled, onPress } for an icon button; size = "large" makes the icon larger and gives it the text colour, as in attn's video player
 	switch: (props: Props) -> any, -- { label, hideLabel, on, onToggle, name, disabled }; with hideLabel, only assistive technology reads the label
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
 	canvas: (props: Props) -> any, -- { key, onPointer }: shows the drawing of attn.canvas(key)

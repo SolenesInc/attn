@@ -10,7 +10,7 @@ use super::module_screens::{in_a_tile_beside_an_agent, says, with_modules};
 use super::queue::one_desktop;
 use super::sidebar::session;
 
-fn module(name: &str, source: &str) -> ModuleSourceEvent {
+pub(super) fn module(name: &str, source: &str) -> ModuleSourceEvent {
     placed(name, source, "tile")
 }
 

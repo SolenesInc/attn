@@ -3666,6 +3666,16 @@ fn a_part_says_what_it_needs_and_what_its_props_take() {
             r#"ui.field({ key = "f", look = "search", lines = 3 })"#,
             "has one line",
         ),
+        (
+            r#"ui.button({ key = "b", icon = "play", label = "Play", size = "small" })"#,
+            "size is \"large\"",
+        ),
+        (
+            r#"ui.button({ label = "Play", size = "large" })"#,
+            "only a button with an icon takes size",
+        ),
+        (r#"ui.keyHints({ keys = {} })"#, "needs key"),
+        (r#"ui.spinner({})"#, "needs key"),
         (r#"ui.dot({})"#, "needs its state"),
         (r#"ui.askMark({ count = -1 })"#, "count is a whole number"),
         (

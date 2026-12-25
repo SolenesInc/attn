@@ -2,9 +2,10 @@ use std::rc::Rc;
 
 use attn_ui::Frame;
 use attn_ui::blocks::snooze::{self, Choice, SnoozeDoes, SnoozeMenu};
-use attn_ui::blocks::{self, Actions, Block, NameCard, Stack};
+use attn_ui::blocks::{self, Actions, Block, NameCard, PlayerFrame, Stack};
 use attn_ui::system::{
-    Beside, Button, FieldState, IconSize, ListRow, Look, Menu, TextArea, TextInput, Type, switch,
+    Beside, Button, FieldState, IconSize, ListRow, Look, Menu, TextArea, TextInput, Type,
+    keys_hint, switch,
 };
 use rune::{
     Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with_live, col, el, row,
@@ -140,6 +141,8 @@ pub(crate) fn nodes<S: 'static>(
     } = hooks;
     let mut nodes = vec![
         keys::<S>(doors.clone()),
+        key_hints(doors.clone()),
+        spinner(doors.clone()),
         drag::<S>(doors.clone()),
         canvas::<S>(doors.clone()),
         button::<S>(doors.clone()),
@@ -1286,19 +1289,90 @@ impl TileKeys {
     }
 }
 
-/// The key names a `keys` list binds, `{ { "Up", "previous" }, ... }`, or a list of names,
-/// `{ "Backspace" }`, lowercased.
-fn bound(keys: Option<Data>) -> Vec<String> {
+/// One entry of a `keys` list: `"Up"`, `{ "Up", "previous" }` or `{ { "Up", "Down" }, "move" }`.
+struct KeyEntry {
+    names: Vec<String>,
+    does: Option<String>,
+}
+
+fn key_entries(keys: Option<Data>) -> Vec<KeyEntry> {
     let Some(Data::List(list)) = keys else {
         return Vec::new();
     };
-    (list.iter())
-        .filter_map(|k| match k {
-            Data::List(pair) => pair.first().and_then(Data::as_str),
-            name => name.as_str(),
+    let text = |data: Data| data.as_str().map(str::to_owned);
+    (list.into_iter())
+        .map(|entry| {
+            let (names, does) = match entry {
+                Data::List(pair) => {
+                    let mut pair = pair.into_iter();
+                    (pair.next(), pair.next())
+                }
+                name => (Some(name), None),
+            };
+            let names = match names {
+                Some(Data::List(names)) => names,
+                name => name.into_iter().collect(),
+            };
+            KeyEntry {
+                names: names.into_iter().filter_map(text).collect(),
+                does: does.and_then(text).filter(|does| !does.is_empty()),
+            }
         })
-        .map(str::to_lowercase)
         .collect()
+}
+
+/// The key names a `keys` list binds, lowercased.
+fn bound(keys: Option<Data>) -> Vec<String> {
+    (key_entries(keys).iter())
+        .flat_map(|entry| &entry.names)
+        .map(|name| name.to_lowercase())
+        .collect()
+}
+
+/// The key `name` as attn's hints write it on a cap.
+fn cap(name: String) -> String {
+    match name.to_lowercase().as_str() {
+        "up" => "↑",
+        "down" => "↓",
+        "left" => "←",
+        "right" => "→",
+        "enter" => "↵",
+        "escape" => "esc",
+        "space" => "space",
+        _ => return name,
+    }
+    .to_owned()
+}
+
+/// A script's `ui.keyHints({ key, keys })`: what the keys of a `ui.keys` list do, on one line that
+/// leaves out whole the last hints that do not fit. An entry that does not say what it does has no
+/// hint.
+fn key_hints(doors: SharedDoors) -> HostNode {
+    attn_part("keyHints", &[], move |args| {
+        let key = doors.borrow().part(&parts::key_of(args)?);
+        let t = parts::tokens(args, &doors);
+        let hints = (key_entries(args.data("keys")).into_iter())
+            .filter_map(|KeyEntry { names, does }| Some((names, does?)))
+            .map(|(names, does)| keys_hint(names.into_iter().map(cap), does, &t));
+        Ok(PlayerFrame::hints(key, hints))
+    })
+    .props(|n| matches!(n, "key" | "keys"))
+}
+
+/// How large a spinner stands in a line of controls, as in the video player's.
+const SPINNER: f32 = 14.0;
+
+/// A script's `ui.spinner({ key })`: attn's spinner, for work that goes on.
+fn spinner(doors: SharedDoors) -> HostNode {
+    attn_part("spinner", &[], move |args| {
+        let key = doors.borrow().part(&parts::key_of(args)?);
+        let t = parts::tokens(args, &doors);
+        Ok(rune_kit::Spinner::new()
+            .size(SPINNER)
+            .build(attn_ui::kit(&t))
+            .key(key))
+    })
+    .props(|n| n == "key")
 }
 
 fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
@@ -1469,7 +1543,7 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
 }
 
 fn button<S: 'static>(doors: SharedDoors) -> HostNode {
-    attn_part("button", &[], move |args| {
+    attn_part("button", &["size"], move |args| {
         let t = doors.borrow().tokens(args.dark());
         let label = args
             .content()
@@ -1481,13 +1555,21 @@ fn button<S: 'static>(doors: SharedDoors) -> HostNode {
                 .string("key")
                 .ok_or("ui.button with an icon needs key, as attn's own icon buttons have")?;
             let key = doors.borrow().part(key);
-            let mut b =
-                attn_ui::system::icon_button(key, label, glyph_named(name)?, IconSize::Regular)
-                    .ink(t.text_tertiary);
+            let (size, ink) = match args.data("size") {
+                None => (IconSize::Regular, t.text_tertiary),
+                Some(Data::String(size)) if size == "large" => (IconSize::Large, t.text_primary),
+                Some(_) => return Err("size is \"large\", or left out".into()),
+            };
+            let mut b = attn_ui::system::icon_button(key, label, glyph_named(name)?, size)
+                .ink(ink)
+                .disabled(args.flag("disabled"));
             if let Some(p) = args.press_later("onPress") {
                 b = b.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
             }
             return Ok(b.build(&t).into());
+        }
+        if args.get("size").is_some() {
+            return Err("only a button with an icon takes size".into());
         }
         let look = match args.string("look") {
             Some("primary") => Look::Primary,
@@ -1503,7 +1585,12 @@ fn button<S: 'static>(doors: SharedDoors) -> HostNode {
         }
         Ok(b.build(&t).into())
     })
-    .props(|n| matches!(n, "label" | "look" | "disabled" | "onPress" | "icon"))
+    .props(|n| {
+        matches!(
+            n,
+            "label" | "look" | "disabled" | "onPress" | "icon" | "size"
+        )
+    })
 }
 
 fn toggle<S: 'static>(doors: SharedDoors) -> HostNode {

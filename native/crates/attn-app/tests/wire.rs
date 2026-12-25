@@ -116,6 +116,7 @@ mod wire {
     mod module_about;
     mod module_agent_presses;
     mod module_commands;
+    mod module_controls;
     mod module_data;
     mod module_drops;
     mod module_escape;
