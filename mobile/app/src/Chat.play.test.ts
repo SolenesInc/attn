@@ -159,6 +159,42 @@ describe('a live chat', () => {
     ),
   )
 
+  it.effect('draws a bot’s messages and work in the home’s order, and its folded texts once opened', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const work = (id: string, more: object): ChatRow => ({
+          _tag: 'work',
+          id,
+          from: 1,
+          to: 3,
+          calls: {},
+          files: 0,
+          ...more,
+        })
+        const rows = [
+          asked('u', 'Did the rent go out?'),
+          work('w1', { ms: 3000 }),
+          said('a', 'Checking the bank.'),
+          work('w2', { ms: 10_000, calls: { read: 2 } }),
+          said('b', 'The rent is paid.'),
+          work('w3', {}),
+          settled('t'),
+        ]
+        const state = { status: 'idle', shows: 'sent' } as const
+        yield* shows(w, chatOf(rows, { state }))
+        yield* sees(w, 'Checking the bank.')
+        yield* sees(w, 'The rent is paid.')
+        const groups = (yield* w.all(testId('chat-group'))).map((node) => Locator.textOf(node))
+        assert.deepStrictEqual(groups, ['Worked for 3s', 'Worked for 10s · read 2 files', 'Worked'])
+        yield* w.press(nth(testId('chat-group'), 0))
+        assert.deepStrictEqual(w.chats()[0]!.told, ['unfold w1'])
+        const unfolded = new Map([['w1', { rows: [said('n', 'Noted for myself.')], reading: false }]])
+        yield* w.showChat(chatOf(rows, { state, unfolded }))
+        yield* sees(w, 'Noted for myself.')
+      }),
+    ),
+  )
+
   it.effect('copies the user’s words and each settled answer, and offers no copy of a streaming one', () =>
     opened((w) =>
       Effect.gen(function* () {

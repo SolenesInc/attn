@@ -13,10 +13,11 @@ import {
   clockTime,
   dayName,
   endedWithout,
+  groupSaid,
   heldBack,
   took,
   waitingFor,
-  workDone,
+  workedFor,
   type Agent,
 } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
@@ -283,9 +284,7 @@ const Worked = (h: H, palette: ChatPalette, item: Extract<ChatItem, { readonly k
       borderBottomColor: palette.line,
     })
     .children(
-      h.text
-        .style({ fontSize: 14, color: palette.muted, ...numbers })
-        .children(item.ms === undefined ? 'Worked' : `Worked for ${took(item.ms)}`),
+      h.text.style({ fontSize: 14, color: palette.muted, ...numbers }).children(workedFor(item.ms)),
       Chevron(h, palette, item.open),
     )
 
@@ -298,7 +297,7 @@ const Group = (h: H, palette: ChatPalette, item: Extract<ChatItem, { readonly ki
     .children(
       h.text
         .style({ flexShrink: 1, fontSize: 14, color: palette.muted, ...numbers })
-        .children(workDone(item.works)),
+        .children(groupSaid(item.works, item.ms)),
       Chevron(h, palette, item.open),
     )
 

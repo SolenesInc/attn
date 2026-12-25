@@ -79,8 +79,10 @@ members with its other agents and shows no members between sessions.
 ## Read and drive a chat
 
 An agent that you started as a chat opens on the phone as a conversation, not a
-terminal. Each turn's work folds into one line above its answer. Tap the line to
-read the steps, and tap a step to read what it did.
+terminal. Each turn's work folds into one line above its answer. In a bot's own
+chat, messages and lines of folded work keep the order they have on your
+computer, so a turn can show several of each. Tap a line to read the steps, and
+tap a step to read what it did.
 
 The button beside the message field changes with the chat:
 

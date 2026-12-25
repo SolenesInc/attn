@@ -115,6 +115,14 @@ export const workDone = (works: ReadonlyArray<Pick<ChatWorkRow, 'calls' | 'files
     .join(' · ')
 }
 
+export const workedFor = (ms: number | undefined): string =>
+  ms === undefined ? 'Worked' : `Worked for ${took(ms)}`
+
+export const groupSaid = (
+  works: ReadonlyArray<Pick<ChatWorkRow, 'calls' | 'files'>>,
+  ms: number | undefined,
+): string => [ms !== undefined && workedFor(ms), workDone(works)].filter(Boolean).join(' · ') || workedFor(ms)
+
 export const tokensShort = (tokens: number): string =>
   tokens >= 1_000_000 ? `${Number((tokens / 1_000_000).toFixed(1))}m` : `${Math.round(tokens / 1000)}k`
 

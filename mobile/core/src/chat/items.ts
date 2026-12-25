@@ -29,6 +29,7 @@ export type ChatItem = { readonly key: string } & (
   | {
       readonly kind: 'group'
       readonly works: ReadonlyArray<ChatWorkRow>
+      readonly ms?: number
       readonly open: boolean
       readonly depth: number
     }
@@ -67,23 +68,25 @@ export const isCompaction = (row: ChatNoticeRow): boolean =>
 const says = (row: ChatRow | undefined): row is ChatAssistantRow =>
   row?._tag === 'assistant' && row.text.trim() !== ''
 
-const runOf = (rows: ReadonlyArray<ChatRow>, boundary: Boundary | undefined): Run => {
+type RunRows = { readonly rows: ReadonlyArray<ChatRow>; readonly boundary: Boundary | undefined }
+
+const withoutRepeats = (rows: ReadonlyArray<ChatRow>): ReadonlyArray<ChatRow> => {
   const continued = new Set(
     rows.flatMap((row) => (row._tag === 'notice' && row.event === 'continued' ? [`u/${row.id}`] : [])),
   )
+  const byAttn = (row: ChatRow) =>
+    (row._tag === 'user' && row.author?.id === 'attn') || (row._tag === 'attn' && row.from.kind === 'attn')
+  return rows.filter((row) => !(byAttn(row) && continued.has(row.id)))
+}
+
+const foldedRun = ({ rows, boundary }: RunRows): Run => {
   const before: Array<ChatUserRow | ChatAttnRow | ChatNoticeRow | ChatCardRow> = []
   const work: Array<StepRow | ChatWorkRow> = []
   const compactions: Array<ChatNoticeRow> = []
-  for (const row of rows) {
+  for (const row of withoutRepeats(rows)) {
     switch (row._tag) {
       case 'user':
-        if (row.author?.id === 'attn' && continued.has(row.id)) break
-        before.push(row)
-        break
       case 'attn':
-        if (row.from.kind === 'attn' && continued.has(row.id)) break
-        before.push(row)
-        break
       case 'card':
         before.push(row)
         break
@@ -109,17 +112,20 @@ const runOf = (rows: ReadonlyArray<ChatRow>, boundary: Boundary | undefined): Ru
     : { before, work, compactions, answer: undefined, boundary }
 }
 
-const runsOf = (rows: ReadonlyArray<ChatRow>): ReadonlyArray<Run> => {
-  const runs: Array<Run> = []
+const runsOf = (rows: ReadonlyArray<ChatRow>): ReadonlyArray<RunRows> => {
+  const runs: Array<RunRows> = []
   let from = 0
   rows.forEach((row, index) => {
     if (row._tag !== 'turn' && row._tag !== 'end') return
-    runs.push(runOf(rows.slice(from, index), row))
+    runs.push({ rows: rows.slice(from, index), boundary: row })
     from = index + 1
   })
-  if (from < rows.length) runs.push(runOf(rows.slice(from), undefined))
+  if (from < rows.length) runs.push({ rows: rows.slice(from), boundary: undefined })
   return runs
 }
+
+const isWithin = (row: FoldedRow, inner: ChatRow): boolean =>
+  row._tag !== 'work' || (firstEntry(inner) ?? row.from) <= row.to
 
 const foldedItems = (
   rows: ReadonlyArray<FoldedRow>,
@@ -135,7 +141,8 @@ const foldedItems = (
         : unfolded === undefined || (unfolded.reading && unfolded.rows.length === 0)
           ? [{ kind: 'reading', key: `${row.id}/reading`, rowId: row.id, depth }]
           : []
-    return [...stepItems(unfolded?.rows ?? [], shown, opened, depth, false), ...reading]
+    const rows = (unfolded?.rows ?? []).filter((inner) => isWithin(row, inner))
+    return [...stepItems(rows, shown, opened, depth, false), ...reading]
   })
 
 const stepItems = (
@@ -180,23 +187,37 @@ const stepItems = (
   return items
 }
 
-const runStart = ({ before }: Run): number | undefined =>
-  before.find((row) => row._tag !== 'card' && row.at !== undefined)?.at
+const openingItem = (
+  row: ChatUserRow | ChatAttnRow | ChatNoticeRow | ChatCardRow,
+  opened: ReadonlySet<string>,
+): ChatItem => {
+  if (row._tag === 'user') return { kind: 'user', key: row.id, row }
+  if (row._tag === 'attn') return { kind: 'handed', key: row.id, row, open: opened.has(row.id) }
+  if (row._tag === 'card') return { kind: 'card', key: row.id, row }
+  return isCompaction(row)
+    ? { kind: 'compaction', key: row.id, row, inTurn: false }
+    : { kind: 'notice', key: row.id, row }
+}
 
-const runItems = (run: Run, shown: Shown, opened: ReadonlySet<string>): ReadonlyArray<ChatItem> => {
-  const { before, work, compactions, answer, boundary } = run
+const runsNow = ({ boundary }: RunRows, shown: Shown, hasSteps: boolean): boolean => {
   const status = shown.state?.status ?? 'idle'
-  const live =
-    !boundary && !worksUnseen(shown) && (status === 'working' || (status === 'compacting' && work.length > 0))
+  return !boundary && !worksUnseen(shown) && (status === 'working' || (status === 'compacting' && hasSteps))
+}
+
+const startOf = (rows: ReadonlyArray<ChatRow>): number | undefined => {
+  for (const row of rows)
+    if (row._tag !== 'card' && row._tag !== 'work' && row._tag !== 'call' && row.at !== undefined)
+      return row.at
+  return undefined
+}
+
+type DrawnRun = { readonly items: ReadonlyArray<ChatItem>; readonly start: number | undefined }
+
+const foldedRunItems = (run: RunRows, shown: Shown, opened: ReadonlySet<string>): DrawnRun => {
+  const { before, work, compactions, answer, boundary } = foldedRun(run)
+  const live = runsNow(run, shown, work.length > 0)
   const key = boundary?.id ?? 'live'
-  const items: Array<ChatItem> = before.map((row) => {
-    if (row._tag === 'user') return { kind: 'user', key: row.id, row }
-    if (row._tag === 'attn') return { kind: 'handed', key: row.id, row, open: opened.has(row.id) }
-    if (row._tag === 'card') return { kind: 'card', key: row.id, row }
-    return isCompaction(row)
-      ? { kind: 'compaction', key: row.id, row, inTurn: false }
-      : { kind: 'notice', key: row.id, row }
-  })
+  const items: Array<ChatItem> = before.map((row) => openingItem(row, opened))
   if (live) items.push({ kind: 'working', key: `${key}/working` })
   else if (work.length > 0)
     items.push({
@@ -217,8 +238,77 @@ const runItems = (run: Run, shown: Shown, opened: ReadonlySet<string>): Readonly
     })
   if (boundary?._tag === 'end') items.push({ kind: 'end', key: boundary.id, row: boundary })
   if (boundary || live || work.length > 0 || answer) items.push({ kind: 'turnEnd', key: `${key}/turnEnd` })
-  return items
+  return { items, start: startOf(before) }
 }
+
+const isStep = (row: ChatRow): boolean =>
+  says(row) || row._tag === 'reasoning' || row._tag === 'call' || row._tag === 'work'
+
+const placedRunItems = (run: RunRows, shown: Shown, opened: ReadonlySet<string>): DrawnRun => {
+  const { boundary } = run
+  const rows = withoutRepeats(run.rows)
+  const firstStep = rows.findIndex(isStep)
+  const opening = firstStep < 0 ? rows.length : firstStep
+  const live = runsNow(run, shown, firstStep >= 0)
+  const key = boundary?.id ?? 'live'
+  const drawn = (row: ChatRow, index: number): ReadonlyArray<ChatItem> => {
+    switch (row._tag) {
+      case 'user':
+      case 'attn':
+      case 'card':
+        return [openingItem(row, opened)]
+      case 'notice':
+        if (row.event === 'interrupted') return []
+        if (index < opening) return [openingItem(row, opened)]
+        return isCompaction(row)
+          ? [{ kind: 'compaction', key: row.id, row, inTurn: true }]
+          : stepItems([row], shown, opened, 0, false)
+      case 'assistant':
+        if (!says(row)) return []
+        return [
+          {
+            kind: 'answer',
+            key: row.id,
+            row,
+            ...(row.streaming ? {} : { settled: row.at === undefined ? {} : { at: row.at } }),
+          },
+        ]
+      case 'work': {
+        const open = opened.has(row.id)
+        return [
+          {
+            kind: 'group',
+            key: row.id,
+            works: [row],
+            ...(row.ms === undefined ? {} : { ms: row.ms }),
+            open,
+            depth: 0,
+          },
+          ...(open ? foldedItems([row], shown, opened, 1) : []),
+        ]
+      }
+      case 'reasoning':
+      case 'call':
+        return stepItems([row], shown, opened, 0, live && index === rows.length - 1)
+      case 'turn':
+      case 'end':
+        return []
+    }
+  }
+  const items = rows.map(drawn)
+  return {
+    items: [
+      ...items.slice(0, opening).flat(),
+      ...(live ? [{ kind: 'working', key: `${key}/working` } as const] : []),
+      ...items.slice(opening).flat(),
+      ...(boundary?._tag === 'end' ? [{ kind: 'end', key: boundary.id, row: boundary } as const] : []),
+      ...(boundary || live || firstStep >= 0 ? [{ kind: 'turnEnd', key: `${key}/turnEnd` } as const] : []),
+    ],
+    start: startOf(rows),
+  }
+}
+
+const isBotsOwn = ({ state }: Shown): boolean => state?.shows !== undefined
 
 export const foldKey = (item: Extract<ChatItem, { readonly kind: 'worked' }>): string =>
   item.key.slice(0, -'/worked'.length)
@@ -227,9 +317,10 @@ export const chatItems = (shown: Shown, opened: ReadonlySet<string>): ReadonlyAr
   const items: Array<ChatItem> = []
   let day: number | undefined
   const runs = runsOf(shown.rows)
+  const runItems = isBotsOwn(shown) ? placedRunItems : foldedRunItems
   for (const run of runs) {
-    const drawn = runItems(run, shown, opened)
-    const at = runStart(run) ?? run.boundary?.at
+    const { items: drawn, start } = runItems(run, shown, opened)
+    const at = start ?? run.boundary?.at
     if (at !== undefined && drawn.length > 0) {
       const opens = day === undefined ? !shown.older.more : !sameDay(day, at)
       if (opens) items.push({ kind: 'day', key: `day/${drawn[0]!.key}`, at })
