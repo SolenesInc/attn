@@ -56,6 +56,7 @@ import {
 } from 'attn-phone-core/queue'
 import {
   draftAfter,
+  draftUndone,
   draftWithout,
   drafted,
   draftedIds,
@@ -532,6 +533,7 @@ export class RunSurfaceAction extends Command.Service<RunSurfaceAction>()('attn/
     pairingId: Schema.String,
     surfaceId: Schema.String,
     nodeId: Schema.String,
+    run: Schema.Finite,
     action: Schema.String,
     args: Schema.Record(Schema.String, Schema.Unknown),
   },
@@ -540,9 +542,9 @@ export class RunSurfaceAction extends Command.Service<RunSurfaceAction>()('attn/
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ pairingId, surfaceId, nodeId, action, args }) => {
+      return ({ pairingId, surfaceId, nodeId, run, action, args }) => {
         const settled = (failure: string) =>
-          OwnerMessage.SettledSurfaceAction({ pairingId, surfaceId, nodeId, failure })
+          OwnerMessage.SettledSurfaceAction({ pairingId, surfaceId, nodeId, run, failure })
         const run_id = crypto.randomUUID()
         const ofCard = cardSurface(surfaceId)
         return phone
@@ -1024,13 +1026,18 @@ export const unsentIn = (model: OwnerModel, pairingId: string, ask: PhoneAsk): R
 const settledSurface = (
   { draft, runs, unsent }: SurfaceWork,
   nodeId: string,
+  settled: number,
   failure: string,
 ): SurfaceWork => {
   const run = runs[nodeId]
-  if (run?.status !== 'busy') return { draft, runs, unsent }
-  const setsItself = run.takes.checked[nodeId] !== undefined
+  if (run?.status !== 'busy' || run.run !== settled) return { draft, runs, unsent }
   return {
-    draft: failure === '' || setsItself ? draftAfter(draft, run.takes) : draft,
+    draft:
+      failure === ''
+        ? draftAfter(draft, run.takes)
+        : run.undo === null
+          ? draft
+          : draftUndone(draft, nodeId, run.undo),
     runs: withKey(
       runs,
       nodeId,
@@ -1364,6 +1371,7 @@ export const initialModel: OwnerModel = {
   images: {},
   diagrams: {},
   surfaces: {},
+  surfaceRuns: 0,
   seedNotes: {},
   seedChanges: {},
   gardenChanges: {},
@@ -1750,17 +1758,21 @@ export const Owner = Native.component({
         })),
       })
     },
-    RanSurfaceAction: ($, { pairingId, surfaceId, nodeId, action, args, takes, move, gives }) => {
+    RanSurfaceAction: ($, { pairingId, surfaceId, nodeId, action, args, takes, undo, move, gives }) => {
       const key = surfaceKey(pairingId, surfaceId)
       if ($.model.surfaces[key]?.runs[nodeId]?.status === 'busy') return $.model
+      const run = $.model.surfaceRuns + 1
       return $.evolve({
+        surfaceRuns: run,
         surfaces: withSurface($.model, key, ({ draft, runs, unsent }) => ({
           draft: drafted(draft, takes),
           runs: {
             ...runs,
             [nodeId]: {
               status: 'busy',
+              run,
               takes,
+              undo,
               move,
               gives,
               sending: entriesWhere(unsent, (_, { within }) => within === gives),
@@ -1768,12 +1780,12 @@ export const Owner = Native.component({
           },
           unsent: entriesWhere(unsent, (_, { within }) => within !== gives),
         })),
-      }).run(RunSurfaceAction.make({ pairingId, surfaceId, nodeId, action, args }))
+      }).run(RunSurfaceAction.make({ pairingId, surfaceId, nodeId, run, action, args }))
     },
-    SettledSurfaceAction: ($, { pairingId, surfaceId, nodeId, failure }) =>
+    SettledSurfaceAction: ($, { pairingId, surfaceId, nodeId, run, failure }) =>
       $.evolve({
         surfaces: withSurface($.model, surfaceKey(pairingId, surfaceId), (work) =>
-          settledSurface(work, nodeId, failure),
+          settledSurface(work, nodeId, run, failure),
         ),
       }),
     LostSurfaceNodes: ($, { pairingId, surfaceId, ids }) => {

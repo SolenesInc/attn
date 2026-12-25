@@ -957,8 +957,8 @@ export const Surface = Native.component({
         }),
       )
     }
-    const act = (id: string, event: SurfaceEvent, drafted = work.draft, move: SurfaceMove | null = null) => {
-      const sends = tree === null ? null : sendOf(tree, drafted, id, event)
+    const act = (id: string, event: SurfaceEvent, move: SurfaceMove | null = null) => {
+      const sends = tree === null ? null : sendOf(tree, work.draft, id, event)
       if (sends === null) return null
       return AppMessage.RanSurfaceAction({ pairingId, surfaceId, ...sends, move })
     }
@@ -994,12 +994,9 @@ export const Surface = Native.component({
           ? draft(message.id, checking(message.id, message.checked))
           : run(act(message.id, { on: 'check', checked: message.checked }))
       case 'PickedInSurface': {
+        if (work.runs[message.id]?.status === 'busy') return $.model
         const change = picking(work.draft, node(message.id)!, message.option)
-        const sent = act(
-          message.id,
-          { on: 'pick' },
-          { ...work.draft, picked: { ...work.draft.picked, ...change.picked } },
-        )
+        const sent = act(message.id, { on: 'pick', option: message.option })
         return sent !== null && isOwnerMessage(sent)
           ? draft(message.id, change).send(Owner, sent)
           : draft(message.id, change)
@@ -1045,10 +1042,14 @@ export const Surface = Native.component({
         const drop = dropOf($.model)
         const letGo = $.evolve({ lift: null, places: null })
         if (lift === null || drop === null) return letGo
-        const sent = act(drop.target, { on: 'drop', dragged: lift.id, before: drop.before }, work.draft, {
-          dragged: lift.id,
-          ...drop,
-        })
+        const sent = act(
+          drop.target,
+          { on: 'drop', dragged: lift.id, before: drop.before },
+          {
+            dragged: lift.id,
+            ...drop,
+          },
+        )
         return sent !== null && isOwnerMessage(sent) ? letGo.send(Owner, sent) : letGo
       }
       default: {

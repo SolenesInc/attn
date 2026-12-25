@@ -102,7 +102,7 @@ export type SurfaceEvent =
   | { readonly on: 'press' }
   | { readonly on: 'submit' }
   | { readonly on: 'check'; readonly checked: boolean }
-  | { readonly on: 'pick' }
+  | { readonly on: 'pick'; readonly option: string }
   | { readonly on: 'drop'; readonly dragged: string; readonly before: string | null }
 export type SurfaceSend = {
   readonly nodeId: string
@@ -110,6 +110,9 @@ export type SurfaceSend = {
   readonly args: Readonly<Record<string, unknown>>
   /** What the program's own tree answers for once this action is ok. The rest stays as the person left it. */
   readonly takes: Draft
+  /** What the person had set in the node before this change, for when the program does not take the change.
+   * Null when they keep what they set either way. */
+  readonly undo: Draft | null
   /** The form or steps whose answers this action carries. */
   readonly gives: string | null
 }
@@ -130,6 +133,10 @@ const draftWhere = (
 /** The draft without what an action took, except what the person changed after they sent it. */
 export const draftAfter = (draft: Draft, taken: Draft): Draft =>
   draftWhere(draft, (part, id, value) => !same(taken[part][id], value))
+
+/** The draft with `undo` in place of what it holds for the node `id`. */
+export const draftUndone = (draft: Draft, id: string, undo: Draft): Draft =>
+  drafted(draftWithout(draft, new Set([id])), undo)
 
 /** The ids of the nodes that the draft holds something for. */
 export const draftedIds = (draft: Draft): ReadonlyArray<string> => Object.values(draft).flatMap(Object.keys)
@@ -160,8 +167,12 @@ export const sendOf = (
   const send = (
     action: string | undefined,
     args: Readonly<Record<string, unknown>>,
-    { takes = emptyDraft, gives = null }: Partial<Pick<SurfaceSend, 'takes' | 'gives'>> = {},
-  ): SurfaceSend | null => (action === undefined ? null : { nodeId: id, action, args, takes, gives })
+    {
+      takes = emptyDraft,
+      undo = null,
+      gives = null,
+    }: Partial<Pick<SurfaceSend, 'takes' | 'undo' | 'gives'>> = {},
+  ): SurfaceSend | null => (action === undefined ? null : { nodeId: id, action, args, takes, undo, gives })
   switch (event.on) {
     case 'press': {
       const form = node.kind === 'button' ? formAround(tree, id) : undefined
@@ -205,13 +216,14 @@ export const sendOf = (
       return send(
         actionOf(node, 'change'),
         { checked: event.checked },
-        { takes: checking(id, event.checked) },
+        { takes: checking(id, event.checked), undo: emptyDraft },
       )
     case 'pick': {
-      const picked = pickedIn(draft, node)
+      const picked = pickedIn(picking(draft, node, event.option), node)
       return send(
         actionOf(node, 'change'),
         node.props['multiple'] === true ? { values: picked } : { value: picked[0] },
+        { undo: { ...emptyDraft, picked: entriesOf(draft.picked, (choice) => choice === id) } },
       )
     }
     case 'drop':
