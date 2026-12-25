@@ -672,6 +672,7 @@ func TestBothDaemonsAnswerAlike(t *testing.T) {
 	p := &pair{t: t, answers: keepIn(t, filepath.Join(dir, "answers.jsonl")), golang: startEngine(t, work, "go", testworld.AttnBinary(t), s), rust: startEngine(t, work, "rust", rustBinary, s)}
 	day := p.golang.Now().Truncate(time.Hour).Add(2 * time.Hour)
 	for _, e := range []*engine{p.golang, p.rust} {
+		e.AwaitJobsSettled()
 		e.Advance(day.Sub(e.Now()))
 	}
 	p.status("before any write")
