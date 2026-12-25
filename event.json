@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Worktree delete can skip the in-use check on a held or yielded home",
+  "at": "2026-12-25T03:31:19.100Z",
+  "detail": "## Trigger\n(a) The home is Held or Yielded (enrollment is_home() true, role.active() false) while delete_worktree waits on the checkout lease or a machine call, with sessions open in the worktree. (b) On an outpost, a home-authorized delete_worktree (registered by ce5f3eabe) waits in save_and_remove_checkout.\n\n## Why it matters\n(a) delete_claimed (worktree.rs:801-806, gated on role.active() by 0f4700b0a) skips the second worktree_in_use check and removes the directory; fence_home() does not fence git or the filesystem. Go gates on IsHome() (internal/daemon/worktree.go:335). (b) refuse_working_sessions (worktree_saved.rs:218-224, called at 241 and 280) runs without the is_home() guard, so stale mirrored sessions can refuse the delete (Go: internal/daemon/worktree_saved.go:56,93).\n\n## What a fix needs\nGate both checks on self.enrollment_status().is_home(), as Go does.\n"
+}
