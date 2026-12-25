@@ -1,11 +1,170 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::sync::Arc;
 
+use attn_foundation::command::HandlerError;
 use attn_git::git::{Identity, OwnerName, parse_identity};
-use attn_protocol::{MachineReading, RecentLocation, Repository, RepositoryPlace};
+use attn_protocol::{
+    MachineReading, RecentLocation, RepositoriesReadMessage, RepositoriesReadResultMessage,
+    Repository, RepositoryChoiceResultMessage, RepositoryDefaultCloneMessage, RepositoryPinMessage,
+    RepositoryPlace,
+};
+use attn_rt::receive::{Beside, From, Holds, Recovery, Rules, everyone};
 use attn_store::RepositoryChoice;
 
+use super::machine_pick::{ROUTED_PICK_TIMER, ROUTED_PICK_WITHIN};
 use super::repository_resolve::{Scans, Uses, identities_of, opened_clone, recent_repositories};
+use crate::daemon::{Daemon, Features};
+use crate::machines::awaited::unanswered_reason;
+
+pub fn register(f: &mut Features) {
+    let c = &mut f.commands;
+    c.app(
+        Daemon::answer_repositories_read,
+        Beside,
+        everyone("discovered repositories on disk are machine-wide"),
+        Recovery::Served,
+        Rules {
+            unlogged: true,
+            ..Rules::default()
+        },
+    );
+    c.app(
+        Daemon::answer_repository_pin,
+        Holds,
+        everyone("repository pin preferences are home-wide"),
+        Recovery::Served,
+        Rules::default(),
+    );
+    c.app(
+        Daemon::answer_repository_default_clone,
+        Holds,
+        everyone("repository default clone choices are home-wide"),
+        Recovery::Served,
+        Rules::default(),
+    );
+}
+
+fn choice_result(
+    request_id: String,
+    chosen: Result<(), HandlerError>,
+) -> RepositoryChoiceResultMessage {
+    RepositoryChoiceResultMessage {
+        request_id,
+        success: chosen.is_ok(),
+        error: chosen.err().map(|err| err.to_string()),
+        ..RepositoryChoiceResultMessage::new()
+    }
+}
+
+impl Daemon {
+    async fn answer_repository_pin(self: Arc<Self>, from: From<Self>, m: RepositoryPinMessage) {
+        let pinned = self.pin_repository(&m).await;
+        self.send_to_client(&from.client, &choice_result(m.request_id, pinned));
+    }
+
+    async fn pin_repository(&self, m: &RepositoryPinMessage) -> Result<(), HandlerError> {
+        self.require_repository_resolver()?;
+        let id = parse_identity(&m.identity)?.to_string();
+        let host = match m.machine.as_deref().unwrap_or_default().trim() {
+            "" => String::new(),
+            name => self.read_machine(name).await?.id().to_string(),
+        };
+        Ok(self.store.pin_repository(&id, &host).await?)
+    }
+
+    async fn answer_repository_default_clone(
+        self: Arc<Self>,
+        from: From<Self>,
+        m: RepositoryDefaultCloneMessage,
+    ) {
+        let chosen = self.choose_default_clone(&m).await;
+        self.send_to_client(&from.client, &choice_result(m.request_id, chosen));
+    }
+
+    async fn choose_default_clone(
+        &self,
+        m: &RepositoryDefaultCloneMessage,
+    ) -> Result<(), HandlerError> {
+        self.require_repository_resolver()?;
+        let id = parse_identity(&m.identity)?.to_string();
+        let machine = self.read_machine(&m.machine).await?;
+        let path = m.path.as_deref().unwrap_or_default().trim();
+        let set = self
+            .store
+            .set_repository_default_clone(&id, machine.id(), path);
+        Ok(set.await?)
+    }
+
+    async fn answer_repositories_read(
+        self: Arc<Self>,
+        from: From<Self>,
+        m: RepositoriesReadMessage,
+    ) {
+        let read = self.read_repositories(m.wait.unwrap_or_default()).await;
+        let mut result = RepositoriesReadResultMessage {
+            request_id: m.request_id,
+            success: read.is_ok(),
+            ..RepositoriesReadResultMessage::new()
+        };
+        match read {
+            Ok((repositories, listing)) => {
+                result.repositories = repositories;
+                result.listing = Some(listing).filter(|names| !names.is_empty());
+            }
+            Err(err) => result.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &result);
+    }
+
+    /// Every repository that a machine has or the user chose something for, and the names of the machines that still
+    /// list theirs.
+    async fn read_repositories(
+        self: &Arc<Self>,
+        wait: bool,
+    ) -> Result<(Vec<Repository>, Vec<String>), HandlerError> {
+        self.require_repository_resolver()?;
+        let readings = self.machine_readings().await?;
+        let choices = self.store.repository_choices().await?;
+        let (ctx, _limit) = match wait {
+            true => self.life.ctx().with_cancel(),
+            false => {
+                let ctx = self.life.ctx();
+                self.clock
+                    .with_timeout(ctx, ROUTED_PICK_TIMER, ROUTED_PICK_WITHIN)
+            }
+        };
+        let (answers, listing) = self.scan_answering(&ctx, &readings).await;
+        let still = |reading: &MachineReading| listing.contains(&reading.id);
+        let names = readings.iter().filter(|reading| still(reading));
+        let names = names.map(|reading| reading.name.clone()).collect();
+        let (mut scans, mut failures) = (Scans::new(), HashMap::new());
+        for (host, answer) in answers {
+            match answer {
+                Ok(scan) => {
+                    scans.insert(host, scan);
+                }
+                Err(err) => {
+                    failures.insert(host, err);
+                }
+            }
+        }
+        let unanswered = |reading: &MachineReading| {
+            if scans.contains_key(&reading.id) {
+                return None;
+            }
+            if still(reading) {
+                return Some("still listing its clones".to_string());
+            }
+            let failure = || failures.get(&reading.id).map(|err| &err[..]);
+            let why = unanswered_reason(&reading.reach).or_else(failure);
+            Some(why.unwrap_or("its clones could not be listed").into())
+        };
+        let locations = self.recent_locations_by_host().await;
+        let repositories = list_repositories(&readings, &choices, &scans, &locations, &unanswered);
+        Ok((repositories, names))
+    }
+}
 
 /// The machine that the repository is pinned to.
 pub fn pin_of(choices: &[RepositoryChoice], id: &Identity) -> Option<String> {

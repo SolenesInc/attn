@@ -62,6 +62,9 @@ pub fn register(f: &mut Features) {
     worktree_saved::register(f);
     worktree_sweep::register(f);
     native_build_cache::register(f);
+    repository_machine::register(f);
+    repository_places::register(f);
+    repository_resolve::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }
 
@@ -86,6 +89,7 @@ pub struct Repositories {
     pub git: git_executor::GitExecutor,
     /// The checkouts of this machine, as the last scan found them.
     pub clones: CloneIndex,
+    pub scans: repository_resolve::RepositoryScans,
     pub session_directories: worktree_surface::SessionDirectories,
     pub worktree_creators: worktree_surface::WorktreeCreators,
     pub maintenance: Arc<worktree_maintenance::WorktreeMaintenance>,
@@ -102,6 +106,7 @@ impl Default for Repositories {
         Repositories {
             git: git_executor::GitExecutor::new(git_executor::PRODUCTION),
             clones: CloneIndex::default(),
+            scans: Default::default(),
             session_directories: Default::default(),
             worktree_creators: Default::default(),
             maintenance: Default::default(),

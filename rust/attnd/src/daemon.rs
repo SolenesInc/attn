@@ -15,7 +15,10 @@ mod home_role;
 mod job_queue;
 mod legacy_task_import;
 mod login_env;
-#[expect(dead_code, reason = "no command that names a machine is converted")]
+#[expect(
+    dead_code,
+    reason = "the commands that rename and pair machines are not converted"
+)]
 mod machine_names;
 mod machine_path;
 mod machine_setting_keys;
@@ -28,11 +31,7 @@ mod route;
 mod run_command;
 mod settings_list;
 mod settings_registry;
-#[expect(
-    dead_code,
-    reason = "the calls that share their work are not converted"
-)]
-mod shared_call;
+pub mod shared_call;
 mod steps;
 mod unconverted;
 mod warnings;

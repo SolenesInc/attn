@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use attn_foundation::setting::PROJECTS_DIRECTORY;
 use attn_git::git::{
     ScanRoot, expand_path, forge_sign_in, last_line, parse_remote, read_origin_url,
@@ -11,7 +13,7 @@ use attn_rt::files::{self, Fs};
 use attn_rt::{CancelCtx, pausepoint};
 
 use super::git_executor::{GitTask, GitTaskKind};
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Features};
 use crate::pausepoints;
 
 /// Go's own number. The deepest clone on the Mac and on ai-sandbox sits 4 levels under ~/projects, and depth 4 reads 320
@@ -19,6 +21,22 @@ use crate::pausepoints;
 const PROJECTS_SCAN_DEPTH: usize = 4;
 
 pub const DELEGATION: GitTask = GitTask::interactive(GitTaskKind::Delegation);
+
+pub fn register(f: &mut Features) {
+    let c = &mut f.commands;
+    c.machine(
+        true,
+        |d: Arc<Daemon>, _, m: RepositoryScanMessage| async move {
+            Ok(d.scan_repositories_here(m).await)
+        },
+    );
+    c.machine(
+        false,
+        |d: Arc<Daemon>, ctx, m: RepositoryCloneMessage| async move {
+            Ok(d.clone_repository_here(&ctx, m).await?)
+        },
+    );
+}
 
 impl Daemon {
     pub async fn scan_repositories_here(&self, asked: RepositoryScanMessage) -> RepositoryScan {

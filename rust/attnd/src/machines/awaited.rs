@@ -1,10 +1,39 @@
+use std::collections::HashMap;
+
 use attn_links::bridge::Conn;
 use attn_machine::machinevitals::{Sampler, Vitals};
+use attn_protocol::{MachineAgents, MachineReading};
 use attn_rt::CancelCtx;
+use attn_rt::golang::text::to_lower;
 use attn_rt::receive::PartError;
 use attn_rt::socket;
+use attn_store::Machine as MachineRow;
 
 use crate::daemon::Daemon;
+use crate::pausepoints::MACHINE_ANSWERED;
+
+pub const HERE: &str = "here";
+pub const REACHABLE: &str = "reachable";
+pub const CONNECTING: &str = "connecting";
+pub const UNREACHABLE: &str = "unreachable";
+
+/// Why a machine that is not within reach does not answer.
+pub fn unanswered_reason(reach: &str) -> Option<&'static str> {
+    match reach {
+        CONNECTING => Some("the bridge is connecting"),
+        UNREACHABLE => Some("the bridge is down"),
+        _ => None,
+    }
+}
+
+/// The name that a machine's answer has among the pause points.
+pub fn answered_point(kind: &str, reading: &MachineReading) -> String {
+    let machine = match reading.reach == HERE {
+        true => HERE,
+        false => &reading.id,
+    };
+    format!("{MACHINE_ANSWERED}:{kind}:{machine}")
+}
 
 impl Daemon {
     /// The bridge from this outpost to its home. None is ever open yet.
@@ -39,6 +68,40 @@ impl Daemon {
     ) -> Result<Vitals, String> {
         let sampler = Sampler::new(self.clock.clone());
         sampler.read(ctx, folders, true).await
+    }
+
+    /// This machine first, then the outposts by name, each with the agents on it. No bridge is ever open yet, so no
+    /// outpost is within reach.
+    pub async fn machine_readings(&self) -> Result<Vec<MachineReading>, PartError> {
+        let own = self.store.self_machine().await?;
+        let mut outposts = self.store.list_outposts().await?;
+        outposts.sort_by_cached_key(|row| to_lower(&row.name));
+        let mut agents: HashMap<String, MachineAgents> = HashMap::new();
+        for session in self.store.sessions("").await {
+            if session.state == "recoverable" {
+                continue;
+            }
+            let host = session.host.as_deref().unwrap_or_default();
+            let count = agents.entry(self.machine_for(host).id().into());
+            let count = count.or_default();
+            count.live += 1;
+            if session.state == "working" {
+                count.working += 1;
+            }
+        }
+        let reading = |row: MachineRow, reach: &str| MachineReading {
+            agents: agents.get(&row.id).cloned().unwrap_or_default(),
+            clones: self.last_scan(&row.id),
+            groups: row.groups,
+            name: row.name,
+            reach: reach.into(),
+            id: row.id,
+            ..MachineReading::default()
+        };
+        let outposts = outposts.into_iter().map(|row| reading(row, UNREACHABLE));
+        Ok(std::iter::once(reading(own, HERE))
+            .chain(outposts)
+            .collect())
     }
 
     /// The name of an outpost. None is paired yet.

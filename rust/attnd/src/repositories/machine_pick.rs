@@ -1,20 +1,101 @@
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 use std::time::Duration;
 
 use attn_machine::machinehealth;
-use attn_protocol::{MachineReading, MachineVitals};
+use attn_protocol::{MachineReading, MachineVitals, RepositoryScan};
+use attn_rt::{CancelCtx, pausepoint};
+use tokio::sync::mpsc;
 
 use super::repository_resolve::{FoundRepository, checkouts_of, clones_among};
+use crate::daemon::Daemon;
+use crate::machines::awaited::{HERE, REACHABLE, UNREACHABLE, answered_point};
 
 /// How long a routed start waits for the machines' readings and clone scans before it picks among those that answered.
 /// Go's own number. Measured 2026-12-05, a home on oma with outposts ai-sandbox and attn-linux: spawn_session to the
 /// stored session took 32-82 ms over 14 runs with every machine answering, and 1.01-1.04 s with one stalled.
 pub const ROUTED_PICK_WITHIN: Duration = Duration::from_secs(1);
 
-const UNREACHABLE: &str = "unreachable";
+pub const ROUTED_PICK_TIMER: &str = "routed-pick";
 
 /// Which machines can start the agent, by the id of the machine. A machine that did not answer is not in it.
 pub type Offers = HashMap<String, Result<(), String>>;
+
+pub type Answers<T> = HashMap<String, Result<T, String>>;
+
+/// What every machine within reach was asked at once.
+pub struct Asked<T> {
+    pending: usize,
+    replies: mpsc::UnboundedReceiver<(String, Result<T, String>)>,
+}
+
+impl<T> Asked<T> {
+    /// The answers of the machines that did so before the context ended.
+    pub async fn answers(mut self, ctx: &CancelCtx) -> Answers<T> {
+        let mut answers = Answers::new();
+        for _ in 0..self.pending {
+            tokio::select! {
+                biased;
+                Some((host, answer)) = self.replies.recv() => {
+                    answers.insert(host, answer);
+                }
+                _ = ctx.done() => break,
+                else => break,
+            }
+        }
+        answers
+    }
+}
+
+pub fn within_reach(reading: &MachineReading) -> bool {
+    [HERE, REACHABLE].contains(&&reading.reach[..])
+}
+
+impl Daemon {
+    pub fn ask_machines<T: Send + 'static, F>(
+        &self,
+        readings: &[MachineReading],
+        name: &'static str,
+        ask: impl Fn(String) -> F,
+    ) -> Asked<T>
+    where
+        F: Future<Output = Result<T, String>> + Send + 'static,
+    {
+        let (reply, replies) = mpsc::unbounded_channel();
+        let mut pending = 0;
+        for reading in readings.iter().filter(|reading| within_reach(reading)) {
+            let (host, answered) = (reading.id.clone(), answered_point(name, reading));
+            let (asking, reply) = (ask(host.clone()), reply.clone());
+            let started = self.life.go(name, async move {
+                let answer = asking.await;
+                let _ = reply.send((host, answer));
+                pausepoint::at(&answered).await;
+            });
+            pending += usize::from(started);
+        }
+        Asked { pending, replies }
+    }
+
+    /// The clones of the machines that listed them before the context ended, and the ids of those that still do.
+    pub async fn scan_answering(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        readings: &[MachineReading],
+    ) -> (Answers<RepositoryScan>, Vec<String>) {
+        let asked = self.ask_machines(readings, "repositoryScan", |host| {
+            let (d, ctx) = (self.clone(), ctx.clone());
+            async move { d.scan_machine(&ctx, &host).await }
+        });
+        let mut answers = asked.answers(ctx).await;
+        if let Some(ended) = ctx.err().map(|err| err.to_string()) {
+            answers.retain(|_, answer| answer.as_ref().err() != Some(&ended));
+        }
+        let listing = readings.iter().filter(|reading| within_reach(reading));
+        let listing = listing.filter(|reading| !answers.contains_key(&reading.id));
+        let listing = listing.map(|reading| reading.id.clone()).collect();
+        (answers, listing)
+    }
+}
 
 struct Candidate<'a> {
     reading: &'a MachineReading,

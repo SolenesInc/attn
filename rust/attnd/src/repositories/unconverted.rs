@@ -7,20 +7,21 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "kept_conversation_forget",
         "kept_conversation_keep",
         "kept_conversation_list",
-        "repositories_read",
-        "repository_default_clone",
-        "repository_pin",
-        "repository_resolve",
     ],
     socket: &[
         "kept_conversation_forget",
         "kept_conversation_keep",
         "kept_conversation_list",
     ],
-    machine: &["repository_clone", "repository_scan"],
-    parts: &[(
-        "showing the branch that the folder of a session moves to",
-        "a session keeps the branch it had",
-    )],
+    parts: &[
+        (
+            "showing the branch that the folder of a session moves to",
+            "a session keeps the branch it had",
+        ),
+        (
+            "picking the machine and the clone for a start that names only a repository",
+            "a start names its folder",
+        ),
+    ],
     ..Unconverted::NOTHING
 };
