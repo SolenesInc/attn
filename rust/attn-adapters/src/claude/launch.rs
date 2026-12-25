@@ -54,7 +54,7 @@ impl ClaudeHarness {
             .map_err(|err| format!("prepare {CLAUDE_ID}: {err}"))?;
         let mut hook_settings = String::new();
         if facts.signals.reports_tools {
-            let wrapper = files::run(launchenv::active_attn_executable).await;
+            let wrapper = files::outside(launchenv::active_attn_executable).await;
             let socket = self.host.daemon_socket();
             hook_settings = generate_hooks_config(&req, socket, &wrapper, tools.is_some());
         }

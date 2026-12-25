@@ -22,7 +22,7 @@ use attn_rt::golang::json;
 use attn_transcript::transcript::{EventPage, PageOptions};
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex as ShortMutex;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, oneshot};
 
 use super::{Chat, Mapper, Reported, attn_author, from_attn};
 
@@ -87,6 +87,27 @@ impl Harness {
 
     pub(super) fn mapper_of(&self, chat: &Arc<Chat>) -> Box<dyn Mapper> {
         (self.0.mappers)(chat)
+    }
+
+    /// Does a call to its end, as Go does, also when its caller stops waiting for the answer. A call that stops half way
+    /// could leave an agent that nobody knows of.
+    pub(crate) fn to_the_end<T, F>(&self, call: impl FnOnce(Harness) -> F) -> BoxFuture<'static, T>
+    where
+        T: Send + 'static,
+        F: Future<Output = T> + Send + 'static,
+    {
+        let life = self.host().life().clone();
+        let work = call(self.clone());
+        Box::pin(async move {
+            let (tells, told) = oneshot::channel();
+            let work = async move {
+                let _ = tells.send(work.await);
+            };
+            if let Err(work) = life.go_or_hand_back("chatCall", work) {
+                work.await;
+            }
+            told.await.expect("the call has ended")
+        })
     }
 
     pub async fn enabled(&self) -> bool {
@@ -365,6 +386,7 @@ fn background_compaction(asked: &Setting, value: &str) -> String {
     }
 }
 
+#[derive(Clone)]
 struct ChatConversation {
     h: Harness,
     session: SessionID,
@@ -512,11 +534,19 @@ fn stopped(at: std::time::SystemTime) -> Custody {
 
 impl Conversation for ChatConversation {
     fn deliver<'a>(&'a self, ctx: &'a CancelCtx, input: Input) -> BoxFuture<'a, Custody> {
-        Box::pin(async move { self.try_deliver(ctx, input).await.unwrap_or_else(deferred) })
+        let (chat, ctx) = (self.clone(), ctx.clone());
+        self.h.to_the_end(|_| async move {
+            let took = chat.try_deliver(&ctx, input).await;
+            took.unwrap_or_else(deferred)
+        })
     }
 
     fn compact<'a>(&'a self, ctx: &'a CancelCtx, input: Input) -> BoxFuture<'a, Custody> {
-        Box::pin(async move { self.try_compact(ctx, input).await.unwrap_or_else(deferred) })
+        let (chat, ctx) = (self.clone(), ctx.clone());
+        self.h.to_the_end(|_| async move {
+            let took = chat.try_compact(&ctx, input).await;
+            took.unwrap_or_else(deferred)
+        })
     }
 
     fn can_compact(&self) -> BoxFuture<'_, Result<(), Error>> {

@@ -150,7 +150,7 @@ impl Mapper {
         let in_attn = Agent {
             name: self.attnx.def.id().clone(),
             caller: chat_anchor(self.chat.id()).to_string(),
-            attn: files::run(launchenv::active_attn_executable).await,
+            attn: files::outside(launchenv::active_attn_executable).await,
             routing: host.spawn_routing_env(),
             own,
         };

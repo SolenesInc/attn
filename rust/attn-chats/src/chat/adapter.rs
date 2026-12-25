@@ -32,7 +32,9 @@ pub trait Protocol: Accounts + 'static {
     fn start(&self) {}
 
     fn setting_changed<'a>(&'a self, key: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(self.chats().setting_changed(key))
+        let key = key.to_string();
+        self.chats()
+            .to_the_end(|chats| async move { chats.setting_changed(&key).await })
     }
 }
 
@@ -66,8 +68,9 @@ impl<P: Protocol> Adapter for Chats<P> {
         ctx: &'a CancelCtx,
         req: LaunchRequest,
     ) -> BoxFuture<'a, Result<Command, Error>> {
-        Box::pin(async move {
-            self.0.chats().launch(ctx, req).await?;
+        let ctx = ctx.clone();
+        self.0.chats().to_the_end(|chats| async move {
+            chats.launch(&ctx, req).await?;
             Ok(Command::default())
         })
     }
@@ -77,7 +80,10 @@ impl<P: Protocol> Adapter for Chats<P> {
     }
 
     fn end<'a>(&'a self, ctx: &'a CancelCtx, ending: Ending) -> BoxFuture<'a, ()> {
-        Box::pin(self.0.chats().end(ctx, ending))
+        let ctx = ctx.clone();
+        self.0
+            .chats()
+            .to_the_end(|chats| async move { chats.end(&ctx, ending).await })
     }
 
     fn terminal<'a>(&'a self, _: &'a str, _: TerminalEvent) -> BoxFuture<'a, ()> {
@@ -90,7 +96,10 @@ impl<P: Protocol> Adapter for Chats<P> {
     }
 
     fn recover<'a>(&'a self, ctx: &'a CancelCtx, point: RecoverPoint) -> BoxFuture<'a, ()> {
-        Box::pin(self.0.chats().recover(ctx, point))
+        let ctx = ctx.clone();
+        self.0
+            .chats()
+            .to_the_end(|chats| async move { chats.recover(&ctx, point).await })
     }
 
     fn setting_changed<'a>(&'a self, key: &'a str) -> BoxFuture<'a, ()> {
@@ -139,7 +148,17 @@ impl<P: Protocol> ChatPart for Chats<P> {
         request: &'a str,
         target: Option<&'a ChatStopTarget>,
     ) -> BoxFuture<'a, Result<(), Error>> {
-        Box::pin(self.0.chats().interrupt(ctx, session, request, target))
+        let (ctx, session, request, target) = (
+            ctx.clone(),
+            session.to_string(),
+            request.to_string(),
+            target.cloned(),
+        );
+        self.0.chats().to_the_end(|chats| async move {
+            chats
+                .interrupt(&ctx, &session, &request, target.as_ref())
+                .await
+        })
     }
 
     fn continue_run<'a>(
@@ -147,7 +166,10 @@ impl<P: Protocol> ChatPart for Chats<P> {
         ctx: &'a CancelCtx,
         session: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>> {
-        Box::pin(self.0.chats().continue_run(ctx, session))
+        let (ctx, session) = (ctx.clone(), session.to_string());
+        self.0
+            .chats()
+            .to_the_end(|chats| async move { chats.continue_run(&ctx, &session).await })
     }
 
     fn user_acted<'a>(
@@ -155,7 +177,10 @@ impl<P: Protocol> ChatPart for Chats<P> {
         _: &'a CancelCtx,
         session: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>> {
-        Box::pin(self.0.chats().user_acted(session))
+        let session = session.to_string();
+        self.0
+            .chats()
+            .to_the_end(|chats| async move { chats.user_acted(&session).await })
     }
 
     fn model<'a>(
@@ -165,7 +190,15 @@ impl<P: Protocol> ChatPart for Chats<P> {
         model: &'a str,
         effort: &'a str,
     ) -> BoxFuture<'a, Result<String, Error>> {
-        Box::pin(self.0.chats().model(ctx, session, model, effort))
+        let (ctx, session, model, effort) = (
+            ctx.clone(),
+            session.to_string(),
+            model.to_string(),
+            effort.to_string(),
+        );
+        self.0
+            .chats()
+            .to_the_end(|chats| async move { chats.model(&ctx, &session, &model, &effort).await })
     }
 
     fn permission_mode<'a>(
@@ -174,7 +207,10 @@ impl<P: Protocol> ChatPart for Chats<P> {
         session: &'a str,
         mode: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>> {
-        Box::pin(self.0.chats().permission_mode(session, mode))
+        let (session, mode) = (session.to_string(), mode.to_string());
+        self.0
+            .chats()
+            .to_the_end(|chats| async move { chats.permission_mode(&session, &mode).await })
     }
 
     fn leave<'a>(
@@ -183,7 +219,10 @@ impl<P: Protocol> ChatPart for Chats<P> {
         session: &'a str,
         to: Choice,
     ) -> BoxFuture<'a, Result<(), Error>> {
-        Box::pin(self.0.chats().leave(ctx, session, to))
+        let (ctx, session) = (ctx.clone(), session.to_string());
+        self.0
+            .chats()
+            .to_the_end(|chats| async move { chats.leave(&ctx, &session, to).await })
     }
 
     fn approve<'a>(
@@ -193,11 +232,17 @@ impl<P: Protocol> ChatPart for Chats<P> {
         call: &'a str,
         approval: Approval,
     ) -> BoxFuture<'a, Result<(), Error>> {
-        Box::pin(self.0.chats().approve(ctx, session, call, approval))
+        let (ctx, session, call) = (ctx.clone(), session.to_string(), call.to_string());
+        self.0
+            .chats()
+            .to_the_end(|chats| async move { chats.approve(&ctx, &session, &call, approval).await })
     }
 
     fn sync<'a>(&'a self, _: &'a CancelCtx, session: &'a str) -> BoxFuture<'a, Result<(), Error>> {
-        Box::pin(self.0.chats().sync(session))
+        let session = session.to_string();
+        self.0
+            .chats()
+            .to_the_end(|chats| async move { chats.sync(&session).await })
     }
 
     fn place<'a>(
@@ -206,6 +251,9 @@ impl<P: Protocol> ChatPart for Chats<P> {
         session: &'a str,
         card: Card,
     ) -> BoxFuture<'a, Result<String, Error>> {
-        Box::pin(self.0.chats().place(session, card))
+        let session = session.to_string();
+        self.0
+            .chats()
+            .to_the_end(|chats| async move { chats.place(&session, card).await })
     }
 }

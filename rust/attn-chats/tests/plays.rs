@@ -206,6 +206,31 @@ plays! {
     switch "opencode" acp("switch");
 }
 
+/// In Go a call ends what it began when nobody waits for its answer any more. The values are those of the callers that wait.
+macro_rules! callers_leave {
+    ($($test:ident $harness:literal $recording:expr;)*) => {mod whose_callers_leave {$(
+        #[tokio::test(flavor = "multi_thread")]
+        async fn $test() {
+            use super::recorded::*;
+
+            let play = super::Play {
+                harness: $harness,
+                recording: $recording,
+                name: concat!($harness, "/", stringify!($test)).into(),
+            };
+            play.runs(|stage| stage.callers_leave = true).await;
+        }
+    )*}};
+}
+
+callers_leave! {
+    interrupt_during_tool "claude" claude("interrupt-during-tool");
+    asks "claude" claude("asks");
+    codex_work "codex" acp("work");
+    pi_work "pi" acp("work");
+    switch "opencode" acp("switch");
+}
+
 macro_rules! ends {
     ($how:ident: $($test:ident $point:literal in $($of:ident $harness:literal $recording:expr),*;)*) => {$(
         mod $test {

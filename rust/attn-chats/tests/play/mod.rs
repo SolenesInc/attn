@@ -130,6 +130,10 @@ pub struct Stage {
     wants: Option<Vec<Step>>,
     pub steps: Vec<Step>,
     pub restarts: bool,
+    /// Whoever gives an order stops waiting for it at once.
+    pub callers_leave: bool,
+    /// What Go did in this step, when nobody waited for the answer to its order. That answer is not compared.
+    unheard: Option<Step>,
     dies_at: Option<&'static str>,
     /// At that point the daemon stops in order instead, and what waits there goes on once it has begun to.
     is_orderly: bool,
@@ -553,6 +557,8 @@ impl Stage {
             wants,
             steps: Vec::new(),
             restarts: false,
+            callers_leave: false,
+            unheard: None,
             dies_at: None,
             is_orderly: false,
             is_dying: false,
@@ -590,6 +596,7 @@ impl Stage {
             "host": self.host,
             "session": SESSION,
             "world": self.world,
+            "callers_leave": self.callers_leave,
         });
         let path = format!("{}/daemon.json", self.root);
         std::fs::write(&path, config.to_string()).unwrap();
@@ -1097,6 +1104,10 @@ impl Stage {
         step.rows = changed;
         step.err = self.masked(&step.err);
         step.gives = self.masked(&step.gives);
+        if let Some(want) = self.unheard.take() {
+            step.gives = want.gives;
+            step.err.insert_str(0, &want.err);
+        }
         if std::env::var("ATTN_PLAY_KEEPS").is_ok() {
             eprintln!("{} {} {did}", self.root, self.steps.len());
         }
@@ -1288,6 +1299,17 @@ impl Stage {
             self.step.gives = gives.to_string();
         }
         self.step.err = answer["err"].as_str().unwrap_or_default().into();
+        self.unheard = match answer["left"] == true {
+            true => self
+                .wants
+                .as_ref()
+                .and_then(|wants| wants.get(self.steps.len()).cloned()),
+            false => None,
+        };
+        let gives = match &self.unheard {
+            Some(want) => serde_json::from_str(&want.gives).unwrap_or_default(),
+            None => gives,
+        };
         self.stepped(did).await;
         gives
     }

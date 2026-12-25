@@ -316,7 +316,7 @@ async fn look_path(name: &str, env: &[String]) -> Option<String> {
     let path = launchenv::lookup(env, "PATH");
     let dirs = split_list(path).into_iter();
     let candidates: Vec<String> = dirs.map(|dir| join(&[dir, name])).collect();
-    files::run(move |fs| {
+    files::outside(move |fs| {
         candidates.into_iter().find(|path| {
             let runs =
                 |info: std::fs::Metadata| info.is_file() && info.permissions().mode() & 0o111 != 0;

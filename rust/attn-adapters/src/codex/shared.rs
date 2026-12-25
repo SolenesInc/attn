@@ -368,7 +368,7 @@ impl CodexShared {
     }
 
     async fn config_overrides(&self, profile: &str) -> Vec<String> {
-        let attn = files::run(launchenv::active_attn_executable).await;
+        let attn = files::outside(launchenv::active_attn_executable).await;
         generate_codex_server_config_overrides(&attn, self.host.daemon_socket(), profile)
     }
 

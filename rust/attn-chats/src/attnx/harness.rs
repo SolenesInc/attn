@@ -93,13 +93,14 @@ impl Protocol for Harness {
     }
 
     fn setting_changed<'a>(&'a self, key: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(async move {
-            self.chats.setting_changed(key).await;
-            if key == CHAT_EXECUTABLE.named(self.chats.id()).key {
-                *self.attnx.known.lock().await = None;
+        let (attnx, key) = (self.attnx.clone(), key.to_string());
+        self.chats.to_the_end(|chats| async move {
+            chats.setting_changed(&key).await;
+            if key == CHAT_EXECUTABLE.named(chats.id()).key {
+                *attnx.known.lock().await = None;
             }
             if PROVIDERS.iter().any(|provider| provider.key.key == key) {
-                self.attnx.forget_models().await;
+                attnx.forget_models().await;
             }
         })
     }

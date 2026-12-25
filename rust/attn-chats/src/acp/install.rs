@@ -112,7 +112,7 @@ impl Agents<'_> {
         Agent {
             name: self.chats.id().clone(),
             caller: chat_anchor(session).to_string(),
-            attn: files::run(launchenv::active_attn_executable).await,
+            attn: files::outside(launchenv::active_attn_executable).await,
             own: Vec::new(),
             routing: self.chats.host().spawn_routing_env(),
         }

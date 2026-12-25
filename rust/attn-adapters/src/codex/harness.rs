@@ -219,7 +219,7 @@ impl CodexHarness {
             true => CODEX_DEFAULT_EXECUTABLE,
             false => &executable,
         };
-        let attn = files::run(active_attn_executable).await;
+        let attn = files::outside(active_attn_executable).await;
         let env = build_env(&req, host.daemon_socket(), &attn);
         let args = build_args(program, &req.normalize(&facts()), &launch.remote);
         let command = direct_command(CODEX_EXECUTABLE_ENV_VAR, &executable, &args, &env);

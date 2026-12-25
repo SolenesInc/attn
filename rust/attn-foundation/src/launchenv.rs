@@ -53,6 +53,7 @@ pub fn attn_beside(fs: &Fs, daemon_binary: &str) -> String {
     first_executable_path(fs, [beside]).unwrap_or_else(|| daemon_binary.to_string())
 }
 
+/// PATH comes last and is read only when nothing before it runs: a folder on it can lie on a disk that never answers.
 pub fn active_attn_executable(fs: &Fs) -> String {
     let mut candidates = vec![config::env(WRAPPER_PATH_ENV)];
     if let Some(executable) = config::executable() {
@@ -62,8 +63,9 @@ pub fn active_attn_executable(fs: &Fs) -> String {
     if let Some(home) = config::user_home_dir() {
         candidates.push(filepath::join(&[&home, ".local", "bin", "attn"]));
     }
-    candidates.extend(look_path(fs, ATTN_BINARY_NAME));
-    first_executable_path(fs, candidates).unwrap_or_else(|| ATTN_BINARY_NAME.into())
+    first_executable_path(fs, candidates)
+        .or_else(|| first_executable_path(fs, look_path(fs, ATTN_BINARY_NAME)))
+        .unwrap_or_else(|| ATTN_BINARY_NAME.into())
 }
 
 /// Go's exec.LookPath: the program of that name on PATH. A match in a relative folder of PATH ends the search with none.

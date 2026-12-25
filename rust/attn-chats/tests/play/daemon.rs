@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
+use std::task::Poll;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use attn_chats::builtin;
@@ -68,7 +69,27 @@ struct Config {
     host: String,
     session: String,
     world: World,
+    /// Whoever gives an order stops waiting for it at once.
+    callers_leave: bool,
 }
+
+/// The orders whose work goes on when the caller leaves.
+const DOORS: [&str; 14] = [
+    "launch",
+    "recover",
+    "end",
+    "deliver",
+    "compact",
+    "interrupt",
+    "continue",
+    "userActed",
+    "model",
+    "mode",
+    "leave",
+    "approve",
+    "sync",
+    "setting",
+];
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -197,7 +218,17 @@ pub async fn run(config: &str) {
         let (daemon, chats, log) = (daemon.clone(), chats.clone(), log.clone());
         let answered = tokio::spawn(async move {
             let _held = daemon.life.hold("order");
-            let gave = daemon.follow(&chats, &log, &order).await;
+            let mut follows = Box::pin(daemon.follow(&chats, &log, &order));
+            let gave = match daemon.cfg.callers_leave && DOORS.contains(&&order.what[..]) {
+                true => match futures_util::poll!(&mut follows) {
+                    Poll::Ready(gave) => gave,
+                    Poll::Pending => {
+                        daemon.print(json!({"answer": order.id, "left": true}));
+                        return;
+                    }
+                },
+                false => follows.as_mut().await,
+            };
             let answer = match gave {
                 Ok(gives) => json!({"answer": order.id, "gives": gives}),
                 Err(err) => json!({"answer": order.id, "gives": null, "err": err.to_string()}),
