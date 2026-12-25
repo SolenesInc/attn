@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "5a24f4b2174cd437d45ceed2a3207e05fa5a7364",
+  "head": "c26f0432ef655201099a7e2097e6cf76d315ff1f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 229.994,
+    "ranOn": "c26f0432ef655201099a7e2097e6cf76d315ff1f"
+  },
+  "noMediaReason": "one headline changes, and the note quotes it",
+  "recordings": []
+}
