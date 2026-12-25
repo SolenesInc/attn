@@ -36,6 +36,14 @@ impl PhoneWatches {
         }
     }
 
+    pub fn note_every_changed(&self) {
+        let mut held = self.held.lock();
+        if !held.open.is_empty() {
+            held.changed = held.open.clone();
+            self.pending.notify_one();
+        }
+    }
+
     pub fn take_changed(&self) -> BTreeSet<String> {
         std::mem::take(&mut self.held.lock().changed)
     }

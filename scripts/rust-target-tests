@@ -729,3 +729,6 @@
 ./cmd/attnd TestAnInstallPastItsLimitFailsAndNamesTheLimit
 ./cmd/attnd TestTheUpdateHelperIsRefusedInsideASession
 ./cmd/attnd TestStageFleetOpensOneRunForEachBuildTheHomeWillRestartOn
+./internal/daemon TestAPhoneGetsAModulesCardAndDataOnlyWhileItWatchesTheModule
+./internal/daemon TestAPhonesCardAboutAnAskHasItOnceItIsAnswered
+./internal/daemon TestAPhonesCardWritesAndRunsTheModulesOwnCommandsAsThePerson

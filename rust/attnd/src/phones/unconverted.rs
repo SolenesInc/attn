@@ -20,8 +20,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "artifact_get",
         "artifact_open",
         "ask_command_open",
-        "card_unwatch",
-        "card_watch",
         "chat_approve",
         "chat_continue",
         "chat_picture",
@@ -30,8 +28,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "chat_watch",
         "courier_ack",
         "courier_close",
-        "module_run",
-        "module_write",
         "submit_prompt",
     ],
     parts: &[(

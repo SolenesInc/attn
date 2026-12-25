@@ -391,7 +391,7 @@ impl Daemon {
         Then::answer(&written.await?)
     }
 
-    async fn write_module_data(
+    pub async fn write_module_data(
         self: &Arc<Self>,
         caller: &Caller,
         module: &str,

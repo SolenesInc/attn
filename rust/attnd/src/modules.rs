@@ -29,9 +29,9 @@ use attn_rt::files::{self, Fs};
 
 use crate::daemon::{Daemon, Features};
 pub use artifacts::{ARTIFACT_ADDRESS_START, ARTIFACT_ID_PREFIX, artifact_host};
-pub use module_commands::ModuleCall;
+pub use module_commands::{ModuleCall, argument_object};
 pub use module_data::raw;
-pub use module_source::{module_tile_of, parse_module_screen};
+pub use module_source::{is_shipped, module_tile_of, parse_module_screen};
 pub use surface_session::{SurfaceAction, parse_surface_tile_params};
 
 pub struct Modules {

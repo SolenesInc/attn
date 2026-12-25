@@ -46,6 +46,7 @@ use attn_protocol::SessionID;
 use attn_protocol::go_values::REFUSAL_CONFLICT;
 pub use awaited::NAMESPACE;
 pub use bot_commands::BOTS_UPDATED;
+pub use bots::versions_wire;
 pub use crew_documents::crew_handoff_time;
 pub use crew_paths::{validate_crew_handoffs_dir, validate_crew_letter_path};
 pub use crew_start::CrewStartRequest;

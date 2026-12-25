@@ -58,7 +58,7 @@ fn name_refusal(err: HandlerError) -> HandlerError {
     }
 }
 
-pub(super) fn versions_wire(versions: Vec<Version>) -> Vec<BotVersion> {
+pub fn versions_wire(versions: Vec<Version>) -> Vec<BotVersion> {
     let wire = |version: Version| BotVersion {
         what: version.what,
         version: version.version,
@@ -101,7 +101,7 @@ impl Daemon {
     }
 
     /// The bot of the profile that a name or an id means.
-    pub(super) async fn bot_named(&self, profile: &str, named: &str) -> Result<Bot, HandlerError> {
+    pub async fn bot_named(&self, profile: &str, named: &str) -> Result<Bot, HandlerError> {
         Ok(self.stored_bot_named(profile, named).await?.bot)
     }
 

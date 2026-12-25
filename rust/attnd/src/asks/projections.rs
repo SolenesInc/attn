@@ -110,7 +110,7 @@ impl Daemon {
         asks
     }
 
-    async fn asks_shown_in(&self, profile: &str) -> Vec<attn_protocol::Ask> {
+    pub async fn asks_shown_in(&self, profile: &str) -> Vec<attn_protocol::Ask> {
         let asks = self.shown_asks().await.into_iter();
         let shown = asks.filter(|ask| ask.shown_in(profile));
         shown.map(|ask| ask.wire).collect()
