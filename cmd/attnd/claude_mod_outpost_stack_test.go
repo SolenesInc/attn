@@ -99,7 +99,7 @@ func (m *outpostMod) restartOutpost(t *testing.T, app *testworld.Peer) {
 	m.home.FireTimers(bridge.RetryTimer)
 	outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
 	m.outpost.AwaitTimer(claudemod.PollHoldTimer)
-	m.outpost.FireTimers(daemon.ClaudeModReportRetryTimer)
+	go m.outpost.Clock().FireEach(t.Context(), daemon.ClaudeModReportRetryTimer)
 }
 
 func (m *outpostMod) sendMail(t *testing.T, to, text string) {
