@@ -329,6 +329,9 @@ impl Daemon {
         data: &[u8],
         source: &str,
     ) -> Result<(), Error> {
+        if source.trim() == "response" {
+            return Ok(self.backend.view_reply(ctx, terminal, data).await?);
+        }
         let Some(session) = self.terminals.showing(terminal) else {
             return Ok(self.backend.input(ctx, terminal, data).await?);
         };

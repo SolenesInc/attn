@@ -1161,6 +1161,7 @@ fn handle_request(host: &Arc<Host>, connection: &mut Connection, request: Reques
                 return connection.fail(&request.id, ERR_SESSION_NOT_FOUND, "session not found");
             };
             let outcome = match params.place_within_ms {
+                _ if params.view_reply => Ok(()),
                 0 => session.input(&data),
                 within => session.place_input(&data, Duration::from_millis(within)),
             };

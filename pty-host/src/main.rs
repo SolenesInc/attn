@@ -1,5 +1,5 @@
 mod blocks;
-mod boundary;
+mod color_scheme;
 mod ghostty;
 mod handover;
 mod harness;
@@ -11,7 +11,6 @@ mod png_decoder;
 mod probe_child;
 mod process;
 mod protocol;
-mod queries;
 mod quiesce;
 mod segmenter;
 mod session;

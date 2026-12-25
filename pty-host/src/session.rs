@@ -16,6 +16,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::color_scheme::ColorScheme;
 use crate::ghostty::{HandoverScreen, Terminal, Theme};
 use crate::handover::SessionHandoff;
 use crate::input_queue::{InputQueue, start_writer};
@@ -25,10 +26,6 @@ use crate::protocol::{
     ERR_INPUT_QUEUE_FULL, ERR_IO, ERR_SESSION_NOT_RUNNING, PreparedLaunchAttempt, SpawnParams,
     desync_event, exit_event, kitty_placements_event, output_event, resize_event, rfc3339,
     state_event, title_event,
-};
-use crate::queries::{
-    ColorScheme, TerminalQueryStream, color_scheme_report, theme_color_scheme,
-    track_color_scheme_reports,
 };
 use crate::quiesce::{Quiesce, set_cloexec};
 use crate::signals::{self, SignalObserver};
@@ -160,10 +157,8 @@ struct Model {
     prompt_expected: bool,
     wire: WireFeeder,
     signals: SignalObserver,
-    queries: TerminalQueryStream,
     theme: Theme,
     reported_scheme: ColorScheme,
-    color_scheme_reports: bool,
     seq: u32,
     cols: u16,
     rows: u16,
@@ -173,6 +168,13 @@ struct Model {
     pixel_height: u16,
 }
 
+impl Model {
+    fn reports_color_scheme(&self) -> bool {
+        self.wire.terminal().dec_mode(COLOR_SCHEME_REPORTS)
+    }
+}
+
+const COLOR_SCHEME_REPORTS: u16 = 2031;
 const LAUNCH_STATE: &str = "working";
 
 struct Lifecycle {
@@ -318,7 +320,7 @@ impl Session {
         let mut terminal = Terminal::new(cols, rows)?;
         terminal.set_theme(&params.theme)?;
         let theme = params.theme.clone();
-        let reported_scheme = theme_color_scheme(&theme);
+        let reported_scheme = theme.color_scheme();
         let (master, child_pid, attempt_index) = spawn_attempts(&params.attempts, cols, rows)?;
         cleanup_unused_attempts(&params.attempts, attempt_index);
 
@@ -347,10 +349,8 @@ impl Session {
                     wire: WireFeeder::new(terminal, mint_epoch()),
                     prompt_expected: integration_expected(&params.attempts[attempt_index]),
                     signals: SignalObserver::new(&params.agent, &params.title_signals, &params.cwd),
-                    queries: TerminalQueryStream::default(),
                     theme,
                     reported_scheme,
-                    color_scheme_reports: false,
                     seq: 0,
                     cols,
                     rows,
@@ -518,7 +518,7 @@ impl Session {
             pixel_width: model.pixel_width,
             pixel_height: model.pixel_height,
             theme: model.theme.clone(),
-            color_scheme_reports: model.color_scheme_reports,
+            color_scheme_reports: model.reports_color_scheme(),
             blocks: model.wire.snapshot_blocks(),
             pending_input: BASE64.encode(self.input_queue.pending()),
             prompt_expected: model.prompt_expected,
@@ -581,10 +581,8 @@ impl Session {
                     wire,
                     prompt_expected: handoff.prompt_expected,
                     signals,
-                    queries: TerminalQueryStream::default(),
-                    reported_scheme: theme_color_scheme(&handoff.theme),
+                    reported_scheme: handoff.theme.color_scheme(),
                     theme: handoff.theme.clone(),
-                    color_scheme_reports: handoff.color_scheme_reports,
                     seq: handoff.seq,
                     cols: handoff.cols,
                     rows: handoff.rows,
@@ -924,13 +922,13 @@ impl Session {
             let mut model = self.model.lock().expect("model mutex poisoned");
             model.wire.terminal_mut().set_theme(theme)?;
             model.theme = theme.clone();
-            let scheme = theme_color_scheme(theme);
-            let report = model.color_scheme_reports && scheme != model.reported_scheme;
+            let scheme = theme.color_scheme();
+            let report = model.reports_color_scheme() && scheme != model.reported_scheme;
             model.reported_scheme = scheme;
-            report.then(|| color_scheme_report(scheme).to_vec())
+            report.then(|| scheme.report())
         };
         if let Some(report) = report {
-            self.reply_to_program(&report);
+            self.reply_to_program(report);
         }
         Ok(())
     }
@@ -1276,13 +1274,9 @@ impl Session {
             titles,
         ) = {
             let mut model = self.model.lock().expect("model mutex poisoned");
-            let (queries, complete_queries) = model.queries.scan(data);
-            track_color_scheme_reports(&complete_queries, &mut model.color_scheme_reports);
-            let mut responses = queries.replies_before_feed(&model.theme);
             let feed = model.wire.feed(data);
             self.text_changed.notify_all();
-            let drained = model.wire.terminal_mut().drain_responses();
-            responses.extend(queries.replies_after_feed(model.wire.terminal(), &drained));
+            let responses = model.wire.terminal_mut().drain_responses();
             let reports = model.wire.terminal_mut().drain_program_status();
             let program_statuses = model.signals.observe_program_status(&reports);
             let observations = model.signals.observe(data, || {
@@ -1990,7 +1984,6 @@ mod delivery_order_tests {
     use std::thread;
 
     use super::DeliveryGate;
-    use crate::boundary::safe_boundary;
 
     #[test]
     fn paused_fragment_crosses_the_boundary_without_blocking_resize() {
@@ -1999,8 +1992,6 @@ mod delivery_order_tests {
         let (attempted_tx, attempted_rx) = mpsc::sync_channel(0);
         let (events_tx, events_rx) = mpsc::channel();
         let output = gate.admit_output();
-        let fragment = b"\x1b[6";
-        assert_eq!(safe_boundary(fragment), 0);
 
         let resize_events = events_tx.clone();
         let resize = thread::spawn(move || {
