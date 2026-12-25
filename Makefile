@@ -1,4 +1,4 @@
-.PHONY: git-hooks lint lint-go run build build-linux-amd64 build-linux-arm64 build-pty-host build-pty-host-linux-amd64 build-pty-host-linux-arm64 publish-native-vt publish-ghostty-vt-wasm install install-staged install-daemon install-dev install-daemon-dev install-window-recorder dev test test-chief test-scripts test-v test-watch ingest-clickhouse ingest-clickhouse-stop clean generate-types ensure-go-jsonschema check-types check-home-gateway-compat generate-schema check-schema check-migrations build-app rust-app rust-attnd-for-instance ensure-codesign-identity sign-app app-screenshot release
+.PHONY: git-hooks lint lint-go run build build-linux-amd64 build-linux-arm64 build-pty-host build-pty-host-linux-amd64 build-pty-host-linux-arm64 publish-native-vt publish-ghostty-vt-wasm install install-staged install-daemon install-dev install-daemon-dev install-window-recorder dev test test-chief test-scripts test-v test-watch ingest-clickhouse ingest-clickhouse-stop clean generate-types ensure-go-jsonschema check-types check-home-gateway-compat generate-schema check-schema check-migrations build-app ensure-codesign-identity sign-app app-screenshot release
 
 # Bare `make` does the full prod inner loop: install + open the app.
 # `make install` is install-only (for scripts/CI that drive the launch
@@ -43,7 +43,6 @@ INSTANCE_SELECT_UNSET = $(foreach var,$(INSTANCE_ROUTING_VARS),-u $(var)) -u ATT
 # but the shell it ran from still points somewhere else — say so, because every
 # other attn command in that shell will refuse (config.ValidateInstanceRouting).
 WARN_LEAKED_ROUTING = leaked=""; for var in $(INSTANCE_ROUTING_VARS); do if printenv "$$var" >/dev/null; then leaked="$$leaked $$var"; fi; done; if [ -n "$$leaked" ]; then echo ">>> ignoring inherited routing env for this install:$$leaked"; echo ">>> this shell still routes elsewhere — select the instance with attn instance-env"; fi
-BUILD_DIR=./cmd/attnd
 VERSION ?= $(shell bash ./scripts/version.sh)
 CHANNEL ?= source
 RELEASE_SOURCE ?= https://github.com/SolenesInc/attn/releases/download
@@ -63,7 +62,6 @@ CLI_TARGET ?=
 # ad-hoc linker signature inside a properly signed bundle, and macOS answered
 # `daemon ensure` with Killed: 9.
 UNAME_S := $(shell uname -s)
-GO_LDFLAGS = -w -X 'github.com/victorarias/attn/internal/buildinfo.ReleaseSource=$(RELEASE_SOURCE)' -X 'github.com/victorarias/attn/internal/buildinfo.RepositoryPath=$(REPOSITORY_PATH)' -X github.com/victorarias/attn/internal/buildinfo.Version=$(VERSION) -X github.com/victorarias/attn/internal/buildinfo.Channel=$(CHANNEL) -X github.com/victorarias/attn/internal/buildinfo.BuildTime=$(BUILD_TIME) -X github.com/victorarias/attn/internal/buildinfo.SourceFingerprint=$(SOURCE_FINGERPRINT) -X github.com/victorarias/attn/internal/buildinfo.GitCommit=$(GIT_COMMIT) -X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat=$(SNAPSHOT_FORMAT)
 # A Rust attnd is compiled without its identity, which this writes into a copy: STAMP_ATTND BUILT OUTPUT.
 STAMP_ATTND = ATTN_VERSION='$(VERSION)' ATTN_CHANNEL='$(CHANNEL)' ATTN_BUILD_TIME='$(BUILD_TIME)' \
 	ATTN_SOURCE_FINGERPRINT='$(SOURCE_FINGERPRINT)' ATTN_GIT_COMMIT='$(GIT_COMMIT)' \
@@ -101,7 +99,7 @@ endif
 .PHONY: $(ATTND_LINKED_FILES)
 $(ATTND_LINKED_FILES):
 	@target='$@'; platform=$${target#internal/linked/native_paths_generated_}; \
-		./scripts/build-attnd-linked.sh "$${platform%.go}"$(if $(ATTND_LINKED_CROSS), --cross)
+		./scripts/build-attnd-linked.sh "$${platform%.go}"
 
 .PHONY: $(NATIVE_VT_LIBS)
 $(NATIVE_VT_LIBS): ghostty-vt.pin scripts/build-libghostty-vt.sh scripts/lib/libghostty-vt.sh $(wildcard ghostty-vt-native.lock)
@@ -129,8 +127,10 @@ git-hooks:
 	ls "$$hooks" 2>/dev/null | grep -qv '\.sample$$' && exit 0; \
 	git config core.hooksPath .githooks || [ "$$(git config --get core.hooksPath)" = .githooks ]
 
-build: git-hooks generate-prompts $(NATIVE_VT_DEP) $(ATTND_LINKED_DEP)
-	go build -ldflags "$(GO_LDFLAGS)" -o "$(DAEMON_OUTPUT)" $(BUILD_DIR)
+build: git-hooks generate-prompts $(NATIVE_VT_DEP)
+	built="$$(bash scripts/lib/rust-build-store.sh provide rust-attnd$(if $(CLI_TARGET), --target $(CLI_TARGET)))" && \
+	bash ./scripts/check-attnd-carries-sync.sh "$$built" && \
+	$(STAMP_ATTND) "$$built" "$(DAEMON_OUTPUT)"
 	bash ./scripts/rust-cli.sh build --out "$(OUTPUT)"$(if $(CLI_TARGET), --target $(CLI_TARGET))
 
 PTY_HOST_BINARY := pty-host/target/release/attn-pty-host
@@ -140,19 +140,13 @@ PTY_HOST_BINARY := pty-host/target/release/attn-pty-host
 build-pty-host: pty-host/Cargo.toml pty-host/Cargo.lock pty-host/build.rs $(wildcard pty-host/src/*) $(NATIVE_VT_DEP) ghostty-vt.pin
 	ATTN_PTY_HOST_SNAPSHOT_FORMAT='$(SNAPSHOT_FORMAT)' cargo build --manifest-path pty-host/Cargo.toml --release --locked
 
-# Cross-compile the headless Linux daemon from macOS. Recurse into `build` with
-# the target GOOS/GOARCH + zig as the cgo cross-compiler: passing them on the
-# sub-make command line exports them, so the sub-make's `go env` resolves the
-# Linux archive dependency (download-first) before the cross cgo link.
+# Cross-compile the headless Linux daemon from macOS. GOOS and GOARCH, on the sub-make's
+# command line, choose its native VT archive; scripts/lib/rust-build-store.sh links with zig.
 build-linux-amd64: build-pty-host-linux-amd64
-	$(MAKE) build GOOS=linux GOARCH=amd64 CGO_ENABLED=1 CLI_TARGET=x86_64-unknown-linux-gnu ATTND_LINKED_CROSS=1 \
-		CC='$(ZIG) cc -target x86_64-linux-gnu' \
-		CXX='$(ZIG) c++ -target x86_64-linux-gnu'
+	$(MAKE) build GOOS=linux GOARCH=amd64 CLI_TARGET=x86_64-unknown-linux-gnu
 
 build-linux-arm64: build-pty-host-linux-arm64
-	$(MAKE) build GOOS=linux GOARCH=arm64 CGO_ENABLED=1 CLI_TARGET=aarch64-unknown-linux-gnu ATTND_LINKED_CROSS=1 \
-		CC='$(ZIG) cc -target aarch64-linux-gnu' \
-		CXX='$(ZIG) c++ -target aarch64-linux-gnu'
+	$(MAKE) build GOOS=linux GOARCH=arm64 CLI_TARGET=aarch64-unknown-linux-gnu
 
 build-pty-host-linux-amd64: third_party/ghostty-vt/linux_amd64/lib/libghostty-vt.a
 	@mkdir -p dist/pty-host/linux_amd64
@@ -466,7 +460,7 @@ install-daemon: ensure-codesign-identity build build-pty-host
 	echo ">>> Updating $$label daemon at $$app_binary"; \
 	: "Rename, not overwrite: Linux refuses to write a running executable"; \
 	: "(ETXTBSY), while a rename leaves the running inode alone."; \
-	bash ./scripts/check-attnd-is-go.sh "$(DAEMON_OUTPUT)"; \
+	bash ./scripts/check-attnd-carries-sync.sh "$(DAEMON_OUTPUT)"; \
 	cp "$(DAEMON_OUTPUT)" "$$app_binary.new"; \
 	mv -f "$$app_binary.new" "$$app_binary"; \
 	cli_binary="$$(dirname "$$app_binary")/attn"; \
@@ -645,9 +639,8 @@ check-schema:
 # `attn instance resolve`, claims the port with `attn instance claim-port`, and
 # bakes ATTN_BUILD_INSTANCE / ATTN_BUILD_WS_PORT / ATTN_BUILD_BUNDLE_ID into the
 # app so it can never point at another instance's daemon.
-override APP_ATTND = $(abspath $(DAEMON_OUTPUT))
 BUILD_APP_INSTANCE = INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" \
-	ATTND_BIN="$(APP_ATTND)" \
+	ATTND_BIN="$(abspath $(DAEMON_OUTPUT))" \
 	ATTN_PTY_HOST_BIN="$(CURDIR)/$(PTY_HOST_BINARY)" \
 	VERSION='$(VERSION)' GIT_COMMIT='$(GIT_COMMIT)' BUILD_TIME='$(BUILD_TIME)' \
 	MACOS_CODESIGN_IDENTITY='$(MACOS_CODESIGN_IDENTITY)' \
@@ -655,27 +648,6 @@ BUILD_APP_INSTANCE = INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" \
 
 build-app: ensure-codesign-identity build build-pty-host
 	@$(BUILD_APP_INSTANCE)
-
-# The app of a named instance with the Rust daemon, to try beside the attn in use.
-# Install it with `make install-staged INSTANCE=rust`. No source builds its outpost programs later, so they are built
-# with it, for each platform in RUST_OUTPOSTS.
-RUST_OUTPOSTS ?= linux/amd64
-rust-app: INSTANCE := rust
-rust-app: override APP_ATTND = $(CURDIR)/rust/target/release/attnd
-rust-app: ensure-codesign-identity build build-pty-host rust-attnd-for-instance
-	@$(BUILD_APP_INSTANCE)
-	@for platform in $(RUST_OUTPOSTS); do \
-		INSTANCE="$(INSTANCE)" INSTANCE_SELECT_UNSET="$(INSTANCE_SELECT_UNSET)" ATTND_BIN="$(APP_ATTND)" \
-			bash ./scripts/build-outpost-binaries.sh "$$platform" || exit 1; \
-	done
-
-RUST_ATTND_BUILT = rust/target/$(if $(RUST_TARGET),$(RUST_TARGET)/)release/attnd
-rust-attnd-for-instance: override SOURCE_FINGERPRINT := $(SOURCE_FINGERPRINT)+attnd-rust
-rust-attnd-for-instance:
-	build_env="$$(bash scripts/lib/rust-build-store.sh build-env rust-attnd$(if $(RUST_TARGET), --target $(RUST_TARGET)))" && \
-	cd rust && ATTND_BUILT_FOR_INSTANCE="$(INSTANCE)" ATTN_PTY_HOST_SNAPSHOT_FORMAT='$(SNAPSHOT_FORMAT)' \
-		env -u RUSTUP_TOOLCHAIN $$build_env cargo build --locked --release -p attnd$(if $(RUST_TARGET), --target $(RUST_TARGET))
-	$(STAMP_ATTND) "$(RUST_ATTND_BUILT)" "$(RUST_ATTND_BUILT)"
 
 ensure-codesign-identity:
 	@identity="$(MACOS_CODESIGN_IDENTITY)"; \

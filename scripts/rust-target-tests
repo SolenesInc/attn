@@ -2587,3 +2587,4 @@
 ./cmd/attnd TestACallFromAnOutpostMeansItsOwnFilesWhateverMachineItNames
 ./cmd/attnd TestEveryCatalogCommandThatOffersJSONPrintsItsResultAsJSON
 ./cmd/attnd TestPresenceOutsideAttnPrintsItsAnswerAsJSON
+./cmd/attnd TestADaemonWhoseSocketLeavesItsDataDirNeedsItsOwnDatabase

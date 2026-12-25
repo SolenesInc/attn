@@ -64,11 +64,7 @@ if [ -z "${ATTN_UPGRADE_WORKER_RELEASE_BIN:-}" ]; then
 fi
 echo "Previous release under test: $("$ATTN_UPGRADE_RELEASE_BIN" --version)"
 if [ -z "${ATTN_E2E_BIN:-}" ]; then
-  mkdir -p "$test_root/current"
-  bash scripts/build-attnd-linked.sh
-  go build -buildvcs=false -ldflags "-X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat=$(bash scripts/snapshot-format.sh) -X github.com/victorarias/attn/internal/buildinfo.SourceFingerprint=$(bash scripts/source-fingerprint.sh --field fingerprint)" \
-    -o "$test_root/current/attnd" ./cmd/attnd
-  bash scripts/rust-cli.sh build --out "$test_root/current/attn"
+  make build DAEMON_OUTPUT="$test_root/current/attnd" OUTPUT="$test_root/current/attn"
   export ATTN_E2E_BIN="$test_root/current/attn"
 fi
 if [ "${CI:-}" = true ] && [ "$(go env GOOS)" = linux ]; then

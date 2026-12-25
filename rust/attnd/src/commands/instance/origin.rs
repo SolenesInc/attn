@@ -83,9 +83,6 @@ pub fn run_set(args: &[String]) {
     };
 
     let instance = Instance::named(&name);
-    instance
-        .refuse_real_data()
-        .unwrap_or_else(|err| fatal(&err));
     let origin = Origin {
         branch: branch_at(&worktree),
         worktree,

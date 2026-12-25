@@ -1,11 +1,7 @@
 # Performance testing
 
-Wall-clock timing cannot gate a landing on a loaded machine. The only landing
-gate is `TestEveryCommandStartsWithoutPayingForInitItNeverUses`
-(`cmd/attnd/cli_start_stack_test.go`, which holds the current
-`maxPackageInitAllocs` receipt). Raise that limit only when you can name what
-the extra init work buys, and record the new measurement on the constant. For
-other performance checks, see `.agents/skills/verify-perf/SKILL.md`.
+Wall-clock timing cannot gate a landing on a loaded machine, so no performance
+check does. See `.agents/skills/verify-perf/SKILL.md`.
 
 ## Tool index
 

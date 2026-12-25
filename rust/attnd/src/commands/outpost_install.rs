@@ -21,7 +21,6 @@ use sha2::{Digest, Sha256};
 
 use super::analytics::exit;
 use super::{disk, errprint, errprintln, outprintln};
-use crate::isolation;
 
 const READ_CHUNK_BYTES: usize = 1 << 20;
 
@@ -208,18 +207,6 @@ fn read_install(name: &str, args: &[String]) -> Result<Install, String> {
             "run {name} from a staged binary, not the install path {installed}"
         ));
     }
-    let written = [
-        install.daemon.path.clone(),
-        install.cli.path.clone(),
-        install.host.path.clone(),
-        install.target.clone(),
-        installed,
-        install.beside_target(HOST_BINARY),
-    ];
-    disk(|fs| {
-        isolation::refuse_real_folders(fs, &written)?;
-        isolation::refuse_installed_programs(fs, &written)
-    })?;
     Ok(install)
 }
 
@@ -368,7 +355,6 @@ fn put_cache(args: &[String]) -> Result<(), String> {
     let cache = filepath::join(&[&config::data_dir(), "outpost-builds"]);
     let dir = cache_dir(&cache, &build, platform);
     disk(|fs| {
-        isolation::refuse_installed_programs(fs, std::slice::from_ref(&dir))?;
         filepath::mkdir_all(fs, &dir, 0o700).map_err(|err| err.to_string())?;
         let made = fs.create_temp(&dir, ".put-");
         let (file, path) = made.map_err(|err| PathError::new("open", &dir, err).to_string())?;

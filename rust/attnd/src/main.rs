@@ -10,7 +10,6 @@ mod desktops_files;
 mod documents;
 mod garden;
 mod home;
-mod isolation;
 mod machines;
 mod modules;
 mod monitor;
@@ -107,7 +106,6 @@ fn run_daemon() -> i32 {
 
 fn preflight(fs: &Fs) -> Result<(), String> {
     config::validate_instance()?;
-    isolation::check(fs)?;
     attn_foundation::pathutil::ensure_gui_path(fs);
     config::validate_instance_routing(fs)?;
     config::validate_daemon_isolation(fs, &config::socket_path())

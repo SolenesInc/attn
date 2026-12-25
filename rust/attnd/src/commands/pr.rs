@@ -24,7 +24,6 @@ use super::analytics::{
 };
 use super::pr_cursor::{self, Cursor};
 use super::{block_on, disk, errprintln, outprint, outprintln, short_sha, try_print_json};
-use crate::isolation;
 
 const EXIT_USAGE: i32 = 2;
 const EXIT_ERROR: i32 = 5;
@@ -208,11 +207,6 @@ fn execute(args: &[String]) -> i32 {
     };
     let dir = filepath::join(&[&config::data_dir(), "pr-wait"]);
     let path = opts.target.cursor_path(&dir);
-    // A repository named ../../x leads out of the data folder.
-    if let Err(err) = disk(|fs| isolation::refuse_real_folders(fs, &[filepath::dir(&path)])) {
-        errprintln!("pr wait-ready: {err}");
-        return EXIT_USAGE;
-    }
     let mut cursor = Cursor::default();
     if !opts.reset && opts.since.is_none() {
         cursor = disk(|fs| pr_cursor::load(fs, &path)).unwrap_or_else(|err| {

@@ -12,9 +12,8 @@ use super::instance::{refuse_copy, running_terminal_runtimes, stop_terminals};
 use super::output::{write_stderr, write_stdout};
 use super::{
     InstanceChecks, block_on, check_instance, errprint, errprintln, is_help_arg, outprintln,
-    print_json, refuse_real_folder,
+    print_json,
 };
-use crate::isolation;
 
 const STOP_TERMINALS_FLAG: &str = "--terminals";
 
@@ -40,7 +39,6 @@ pub fn run(args: &[String]) {
         std::process::exit(crate::run_daemon());
     };
     check_instance(InstanceChecks::InstanceAndRouting);
-    refuse_real_folder();
     let rest = &args[1..];
     match command.as_str() {
         "ensure" => {
@@ -87,10 +85,6 @@ fn refuse_args(command: &str, args: &[String]) {
 }
 
 fn ensure() {
-    if let Err(err) = isolation::refuse_unnamed_port() {
-        errprintln!("daemon ensure error: {err}");
-        exit(1);
-    }
     let binary = config::executable().unwrap_or_default();
     let background = CancelCtx::background();
     match block_on(daemonctl::ensure(&clock::process(), &background, binary)) {

@@ -6,7 +6,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"os"
@@ -209,39 +208,6 @@ func TestDaemonBridgeTransportSelectionTable(t *testing.T) {
 			t.Fatalf("Rust dial to bridge.sock: %v", err)
 		}
 		_ = conn.Close()
-	})
-}
-
-// TestADaemonSpeaksSSHWithAnOlderBuild leaves with the SSH transport of internal/bridge. The Rust daemon has none.
-func TestADaemonSpeaksSSHWithAnOlderBuild(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t)
-	s.Start()
-	build := testworld.AttnBuild(t)
-
-	t.Run("dials-a-reverse-header-without-transport", func(t *testing.T) {
-		observed, err := serveOlderReverseOutpost(t, s, build)
-		if !observed.seen || observed.first != 'S' {
-			t.Fatalf("home answered reverseHeader without transport using first byte 0x%02x (seen=%v), want 'S'", observed.first, observed.seen)
-		}
-		var refusal *bridge.Refusal
-		if !errors.As(err, &refusal) || refusal.Reason != "build" || refusal.Peer == nil {
-			t.Fatalf("ServeConn = %v, want build refusal carrying home peer identity", err)
-		}
-	})
-
-	t.Run("answers-at-its-bridge-socket", func(t *testing.T) {
-		older := build
-		older.Version = "v0.18.0"
-		_, _, err := bridge.Dial(context.Background(), bridge.DialConfig{
-			Conn: bridgeSocket(t, s),
-			Self: bridge.Identity{Instance: "default", DaemonID: "d-33333333333333333333333333333333", HomeID: "h-33333333333333333333333333333333", Build: older},
-			SSH:  true,
-		})
-		var refusal *bridge.Refusal
-		if !errors.As(err, &refusal) || refusal.Reason != "build" {
-			t.Fatalf("SSH dial from older home to bridge.sock = %v, want build refusal", err)
-		}
 	})
 }
 

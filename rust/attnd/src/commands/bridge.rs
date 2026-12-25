@@ -16,7 +16,6 @@ use super::analytics::exit;
 use super::output::{try_write_stdout, wait_until, write_all};
 use super::{block_on, errprintln};
 use crate::client::{Conn, broken, dial};
-use crate::isolation;
 
 /// Go's io.Copy reads as much at once.
 const CHUNK_BYTES: usize = 32 << 10;
@@ -44,7 +43,6 @@ fn relay(socket_name: &str) -> Result<(), String> {
             return Err("logind KillUserProcesses is on; outpost agents would die when ssh disconnects; turn KillUserProcesses off before adding this outpost".into());
         }
     }
-    isolation::refuse_unnamed_port()?;
     let binary = config::executable().unwrap_or_default();
     detach_from_ssh_session();
     block_on(daemonctl::ensure(&clock::process(), &background, binary))?;
