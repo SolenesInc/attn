@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Rust daemon test job ends before its first test: module checker build reads CI",
+  "at": "2026-12-25T20:14:11.177Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51838009000",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "1032045e5fea216ed40f6a8501ed1ce892b680f5"
+}
