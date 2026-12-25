@@ -4,8 +4,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-
-	"github.com/victorarias/attn/internal/statemarker"
 )
 
 const lastSaidPage = 64
@@ -64,14 +62,18 @@ func (s Speech) Unseen() bool { return s.Waits() && !s.held }
 
 func (s Speech) silent() bool { return s.ByAttn() && !s.wrote && (s.hidden || !s.words) }
 
-// LastSaid is the newest entry with words for the person: a reply, or a card whose key speaks. A run that showed
-// nothing has no reply.
+// LastSaid is the newest entry with words for the person: a text that is a message, or a card whose key speaks. A run
+// that showed nothing has neither.
 func (c *Chat) LastSaid(ctx context.Context, speaks func(key string) bool) (Entry, bool, error) {
 	speech, err := c.Speech(ctx)
 	if err != nil {
 		return Entry{}, false, err
 	}
-	silent := speech.HoldsWords()
+	texts, err := c.OpenTexts(ctx)
+	if err != nil {
+		return Entry{}, false, err
+	}
+	held := speech.HoldsWords()
 	for before := int64(0); ; {
 		read, err := c.Page(ctx, before, lastSaidPage)
 		if err != nil || len(read.Entries) == 0 {
@@ -80,13 +82,16 @@ func (c *Chat) LastSaid(ctx context.Context, speaks func(key string) bool) (Entr
 		for _, entry := range slices.Backward(read.Entries) {
 			switch d := entry.Data.(type) {
 			case End:
-				silent = d.Outcome == NoReply
+				held = false
+				if texts, err = c.TextsUntil(ctx, entry); err != nil {
+					return Entry{}, false, err
+				}
 			case Card:
 				if speaks(strings.TrimPrefix(entry.ID, CardEntry)) {
 					return entry, true, nil
 				}
 			case Assistant:
-				if !silent && strings.TrimSpace(statemarker.Strip(d.Text)) != "" {
+				if !held && HasWords(d.Text) && texts.Message(entry) {
 					return entry, true, nil
 				}
 			}

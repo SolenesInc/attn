@@ -28,6 +28,7 @@ type callEntry struct {
 // lastRun reads the newest run that ended, or with shown, the newest one that did not end with no reply.
 func lastRun(ctx context.Context, log *chatlog.Chat, shown bool) (lastRunRead, error) {
 	run := lastRunRead{}
+	var texts chatlog.Texts
 	before := int64(0)
 	for {
 		page, err := log.Page(ctx, before, PageSize)
@@ -45,6 +46,12 @@ func lastRun(ctx context.Context, log *chatlog.Chat, shown bool) (lastRunRead, e
 					continue
 				}
 				run.end, run.endID, run.endSeq = &d, e.ID, e.Seq
+				if texts, err = log.TextsUntil(ctx, e); err != nil {
+					return run, err
+				}
+				if newest, shown := texts.Newest(); shown && texts.Folds() {
+					run.said = newest.Data.(chatlog.Assistant).Text
+				}
 			case chatlog.User, chatlog.Attn:
 				if run.end != nil {
 					run.prompt = append([]chatlog.Data{d}, run.prompt...)
@@ -53,7 +60,7 @@ func lastRun(ctx context.Context, log *chatlog.Chat, shown bool) (lastRunRead, e
 					}
 				}
 			case chatlog.Assistant:
-				if run.end != nil && run.said == "" {
+				if run.end != nil && run.said == "" && texts.Message(e) {
 					run.said = d.Text
 				}
 			case chatlog.Call:

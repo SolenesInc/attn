@@ -824,7 +824,7 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 		if err != nil {
 			return
 		}
-		cut := chatlog.End{Outcome: chatlog.CutShort, NotStarted: true, Message: unsent.Message, Harness: unsent.Harness, At: c.Now()}
+		cut := chatlog.End{Outcome: chatlog.CutShort, NotStarted: true, Message: unsent.Message, Harness: unsent.Harness, Shows: head.Applied.Shows, At: c.Now()}
 		if !open {
 			cut.Outcome, cut.NotStarted, cut.Message = chatlog.Answered, false, ""
 		}

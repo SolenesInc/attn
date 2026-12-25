@@ -71,7 +71,7 @@ fn collect_turns(items: &[Item]) -> Vec<Turn> {
 
 fn turn_reply(items: &[Item], start: usize, end: usize) -> Option<String> {
     items[start..end].iter().rev().find_map(|item| {
-        if item.row.kind() != Some(RowKind::Assistant) {
+        if item.within.is_some() || item.row.kind() != Some(RowKind::Assistant) {
             return None;
         }
         let text = item.row.value().get("text").and_then(Value::as_str)?;

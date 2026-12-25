@@ -65,6 +65,7 @@ var RunFields = Fields{
 	"checkpoint": Safe, "decider": Safe, "label": Safe, "follow_up": Safe, "usd_source": Safe,
 	"task": Safe, "harness": Safe, "model": Safe, "outcome": Safe, "sender": ID, "purpose": ID,
 	"notice_kind": Safe, "notice_checkpoint": Safe, "notice_verdict_at": Safe, "notice_about": ID,
+	"bot_chat.shows":  Safe,
 	"session.harness": Safe, "session.model": Safe, "session.model_requested": Safe, "session.launch": Safe,
 }
 

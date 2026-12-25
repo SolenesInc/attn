@@ -100,6 +100,7 @@ type runProps struct {
 	Tokens           *runTokens                    `json:"tokens,omitempty"`
 	USD              *float64                      `json:"usd,omitempty"`
 	Session          *analytics.SessionTraits      `json:"session,omitempty"`
+	BotChat          *botChatProps                 `json:"bot_chat,omitempty"`
 }
 
 func (d *Daemon) runProps(session protocol.SessionID, run sessionmonitor.Run) runProps {
@@ -113,6 +114,7 @@ func (d *Daemon) runProps(session protocol.SessionID, run sessionmonitor.Run) ru
 		TurnAfterStop: run.TurnAfterStop,
 		Approvals:     run.Approvals,
 		Usage:         run.Usage,
+		BotChat:       d.botChatProps(session, run),
 	}
 	if notice := run.Notice; notice != nil {
 		props.NoticeKind, props.NoticeCheckpoint, props.NoticeVerdictAt, props.NoticeAbout = notice.Kind, notice.Checkpoint, notice.VerdictAt, notice.About

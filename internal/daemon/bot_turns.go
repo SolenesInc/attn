@@ -170,6 +170,33 @@ func (d *Daemon) failedRunIsNewest(ctx context.Context, session protocol.Session
 	return !ended
 }
 
+// saidEarlier tells whether a run that shows has ended after the one that wrote the text said. A compaction ends too, and
+// is no run.
+func (d *Daemon) saidEarlier(ctx context.Context, session protocol.SessionID, said botSaid) bool {
+	if said.card != "" || said.seq == 0 {
+		return false
+	}
+	log, err := d.chatLog()
+	if err != nil {
+		return false
+	}
+	chat := log.Chat(string(session))
+	own, ended, err := chat.First(ctx, said.seq, chatlog.KindEnd)
+	for end := own; err == nil && ended; {
+		if end, ended, err = chat.First(ctx, end.Seq, chatlog.KindEnd); err != nil || !ended || end.Data.(chatlog.End).Outcome == chatlog.NoReply {
+			continue
+		}
+		var run chatlog.Read
+		if run, err = chat.RunBefore(ctx, end.Seq); err == nil && len(run.Entries) > 0 {
+			return true
+		}
+	}
+	if err != nil {
+		d.logf("bots: read whether a run of the chat %s ended after its newest text: %v", session, err)
+	}
+	return false
+}
+
 func (d *Daemon) botLastSaid(ctx context.Context, session protocol.SessionID) botSaid {
 	log, err := d.chatLog()
 	if err != nil {
@@ -204,7 +231,7 @@ func saidBy(last chatlog.Entry) botSaid {
 	case chatlog.Card:
 		return botSaid{line: bot.Line{Text: said.Text}, asks: strings.HasPrefix(last.ID, chatlog.CardEntry+botAskCards), card: last.ID, seq: last.Seq, at: time.UnixMilli(said.At)}
 	case chatlog.Assistant:
-		return botSaid{line: bot.FirstLine(statemarker.Strip(said.Text)), at: time.UnixMilli(said.At)}
+		return botSaid{line: bot.FirstLine(statemarker.Strip(said.Text)), seq: last.Seq, at: time.UnixMilli(said.At)}
 	}
 	return botSaid{}
 }

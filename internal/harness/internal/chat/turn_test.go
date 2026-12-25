@@ -33,8 +33,15 @@ type stubSessions struct {
 	list []*protocol.Session
 }
 
-func (s stubSessions) List() []*protocol.Session                         { return s.list }
-func (s stubSessions) Get(harness.SessionID) *protocol.Session           { return nil }
+func (s stubSessions) List() []*protocol.Session { return s.list }
+func (s stubSessions) Get(id harness.SessionID) *protocol.Session {
+	for _, listed := range s.list {
+		if string(listed.ID) == string(id) {
+			return listed
+		}
+	}
+	return nil
+}
 func (s stubSessions) Remote(harness.SessionID) bool                     { return false }
 func (s stubSessions) BotChatShows(harness.SessionID) string             { return "" }
 func (s stubSessions) InstructionsVersion(harness.SessionID, string) int { return 0 }
@@ -603,3 +610,78 @@ type deferredEventsHost struct {
 }
 
 func (h *deferredEventsHost) Events() harness.Events { return h.events }
+
+func TestARunThatAFailedStartCutsKeepsTheBotChatShowsOfItsAgent(t *testing.T) {
+	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+	host := &stubHost{clock: stepclock.New(), life: stubLife{ctx: t.Context()}, events: &stubEvents{}}
+	h := New(chatdef.Definition{
+		Protocol: chatdef.ACP,
+		Harness:  harness.Harness{ID: "test-acp", DisplayName: "Test ACP"},
+	}, host, Deps{Log: func() (*chatlog.Log, error) { return log, nil }}, func(*Chat) Mapper { return &stubMapper{} })
+	c, err := h.chat("s-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.log.Commit(t.Context(), chatlog.Batch{Applied: &chatlog.Applied{Agent: "a-1", Shows: "last"}, Entries: []chatlog.Change{
+		chatlog.Add{ID: "u", Data: chatlog.User{Text: "go"}},
+		chatlog.Add{ID: "a", Data: chatlog.Assistant{Text: "On it."}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	c.startFailed(t.Context(), errors.New("no agent"))
+
+	page, err := c.log.Page(t.Context(), 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if end, ok := page.Entries[len(page.Entries)-1].Data.(chatlog.End); !ok || end.Outcome != chatlog.CutShort || end.Shows != "last" {
+		t.Fatalf("the run ends in %+v, want it cut short under last", page.Entries[len(page.Entries)-1].Data)
+	}
+}
+
+func TestUnderSentTheWindowAndTheTurnReportCarryTheSentTextAndNotTheNewestOne(t *testing.T) {
+	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+	host := &stubHost{
+		clock:    stepclock.New(),
+		life:     stubLife{ctx: t.Context()},
+		sessions: stubSessions{list: []*protocol.Session{{ID: "s-1", Agent: "test-acp", Kind: harness.Chat}}},
+		events:   &stubEvents{},
+	}
+	h := New(chatdef.Definition{
+		Protocol: chatdef.ACP,
+		Harness:  harness.Harness{ID: "test-acp", DisplayName: "Test ACP"},
+	}, host, Deps{Log: func() (*chatlog.Log, error) { return log, nil }}, func(*Chat) Mapper { return &stubMapper{} })
+	c, err := h.chat("s-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.log.Commit(t.Context(), chatlog.Batch{Applied: &chatlog.Applied{Agent: "a-1", Shows: "sent"}, Entries: []chatlog.Change{
+		chatlog.Add{ID: "u", Data: chatlog.User{Text: "pay the rent"}},
+		chatlog.Add{ID: "a", Data: chatlog.Assistant{Text: "The rent is paid.", Sent: true}},
+		chatlog.Add{ID: "b", Data: chatlog.Assistant{Text: "Filed the receipt."}},
+		chatlog.Add{ID: "e", Data: chatlog.End{Outcome: chatlog.Answered, Shows: "sent"}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	window, ok := h.Window(t.Context(), harness.ConversationRef{Session: "s-1"})
+	if !ok || len(window.Messages) != 1 || window.Messages[0].Content != "The rent is paid." {
+		t.Errorf("the window is %+v (read: %v), want the sent text alone", window.Messages, ok)
+	}
+	report, err := lastRun(t.Context(), c.log, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.said != "The rent is paid." {
+		t.Errorf("the turn report says %q, want the sent text", report.said)
+	}
+}

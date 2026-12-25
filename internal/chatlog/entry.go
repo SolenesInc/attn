@@ -75,7 +75,9 @@ type Attn struct {
 
 type Assistant struct {
 	Text string `json:"text"`
-	At   int64  `json:"at"`
+	// Sent: the bot sent it with say.
+	Sent bool  `json:"sent,omitempty"`
+	At   int64 `json:"at"`
 }
 
 type Reasoning struct {

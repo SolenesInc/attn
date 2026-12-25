@@ -19,7 +19,7 @@ func ReadRows(ctx context.Context, chat *chatlog.Chat, q Query) (Page, error) {
 	if q.Waiting {
 		return waitingRows(ctx, chat)
 	}
-	over, hides, err := runAt(ctx, chat, q.To)
+	over, hides, tail, err := runAt(ctx, chat, q.To)
 	if err != nil {
 		return Page{}, err
 	}
@@ -32,10 +32,10 @@ func ReadRows(ctx context.Context, chat *chatlog.Chat, q Query) (Page, error) {
 		if err != nil {
 			return Page{}, err
 		}
-		if q.Work != "" {
+		if q.Work != "" && hides == hidesAll {
 			hides = hidesNothing
 		}
-		return Page{Rows: Rows(entries, Options{Work: q.Work, Over: over, run: run, hides: hides})}, nil
+		return Page{Rows: Rows(entries, Options{Work: q.Work, Over: over, run: run, hides: hides, tail: tail})}, nil
 	}
 	limit := q.Limit
 	if limit <= 0 {
@@ -45,8 +45,8 @@ func ReadRows(ctx context.Context, chat *chatlog.Chat, q Query) (Page, error) {
 	var run []chatlog.Entry
 	project := func() {
 		slices.Reverse(run)
-		rows = append(Rows(run, Options{Over: over, hides: hides}), rows...)
-		run, over, hides = nil, false, hidesNothing
+		rows = append(Rows(run, Options{Over: over, hides: hides, tail: tail}), rows...)
+		run, over, hides, tail = nil, false, hidesNothing, chatlog.Texts{}
 	}
 	next := q.To + 1
 	if q.To == 0 {
@@ -110,26 +110,35 @@ func runBefore(ctx context.Context, chat *chatlog.Chat, before int64) (runStart,
 	for _, e := range open.Entries {
 		run.learn(e)
 	}
-	run.speech, err = chat.SpeechBefore(ctx, before)
+	if run.speech, err = chat.SpeechBefore(ctx, before); err != nil {
+		return runStart{}, err
+	}
+	run.texts, err = chat.TextsBefore(ctx, before)
 	return run, err
 }
 
-// runAt tells whether the run that holds the entry at to has ended, and what of it a person does not see.
-func runAt(ctx context.Context, chat *chatlog.Chat, to int64) (over bool, hides hiding, err error) {
+// runAt tells whether the run that holds the entry at to has ended, what of it a person does not see, and which of its texts
+// are messages.
+func runAt(ctx context.Context, chat *chatlog.Chat, to int64) (over bool, hides hiding, texts chatlog.Texts, err error) {
 	if to != 0 {
 		e, ended, err := chat.First(ctx, to, chatlog.KindEnd)
 		if err != nil {
-			return false, hidesNothing, err
+			return false, hidesNothing, texts, err
 		}
 		if end, ok := e.Data.(chatlog.End); ended && ok {
 			if end.Outcome == chatlog.NoReply {
-				return true, hidesAll, nil
+				hides = hidesAll
 			}
-			return true, hidesNothing, nil
+			texts, err = chat.TextsUntil(ctx, e)
+			return true, hides, texts, err
 		}
 	}
 	speech, err := chat.Speech(ctx)
-	return false, hidden(speech), err
+	if err != nil {
+		return false, hidesNothing, texts, err
+	}
+	texts, err = chat.OpenTexts(ctx)
+	return false, hidden(speech), texts, err
 }
 
 func waitingRows(ctx context.Context, chat *chatlog.Chat) (Page, error) {

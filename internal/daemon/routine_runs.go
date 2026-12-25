@@ -280,7 +280,11 @@ func newestTalk(ctx context.Context, botChat *chatlog.Chat, since int64) (talk [
 	if err != nil {
 		return nil, nil, err
 	}
-	unsaid := speech.HoldsWords()
+	texts, err := botChat.OpenTexts(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	held := speech.HoldsWords()
 	room, before := excerptChars, chatlog.Newest
 	for {
 		page, err := botChat.Page(ctx, before, talkPage)
@@ -294,11 +298,14 @@ func newestTalk(ctx context.Context, botChat *chatlog.Chat, since int64) (talk [
 			if version, ok := instructionsVersion(entry.Data); ok {
 				instructions[version] = entry.Seq
 			}
-			if end, ok := entry.Data.(chatlog.End); ok {
-				unsaid = end.Outcome == chatlog.NoReply
+			if _, ended := entry.Data.(chatlog.End); ended {
+				held = false
+				if texts, err = botChat.TextsUntil(ctx, entry); err != nil {
+					return nil, nil, err
+				}
 			}
 			line := talkLine(entry.Data)
-			if line == "" || unsaid && entry.Data.Kind() == chatlog.KindAssistant {
+			if line == "" || entry.Data.Kind() == chatlog.KindAssistant && (held || !texts.Message(entry)) {
 				continue
 			}
 			size := len([]rune(line)) + 1

@@ -322,7 +322,7 @@ func (v *view) timeline(ctx context.Context, chat *chatlog.Chat) (Timeline, erro
 	if err != nil {
 		return Timeline{}, err
 	}
-	return Timeline{Conversation: v.conversation, Rows: Rows(v.window, Options{Live: true, run: v.windowRun, hides: hidden(v.run.speech)}), Before: v.before, State: v.state(inputs)}, nil
+	return Timeline{Conversation: v.conversation, Rows: Rows(v.window, Options{Live: true, run: v.windowRun, hides: hidden(v.run.speech), tail: chatlog.Texts{Value: v.applied.Shows}}), Before: v.before, State: v.state(inputs)}, nil
 }
 
 func (v *view) state(inputs []chatlog.Input) protocol.ChatState {

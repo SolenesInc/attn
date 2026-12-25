@@ -19,6 +19,8 @@ type Options struct {
 	run  runStart
 	// hides is what a person does not see of the run that the entries end inside.
 	hides hiding
+	// tail is what the texts of that run are told of beyond the entries.
+	tail chatlog.Texts
 }
 
 type hiding int
@@ -53,6 +55,7 @@ type runStart struct {
 	entry  int64
 	at     int64
 	speech chatlog.Speech
+	texts  chatlog.Texts
 }
 
 func (r *runStart) learn(e chatlog.Entry) {
@@ -64,6 +67,7 @@ func (r *runStart) learn(e chatlog.Entry) {
 		r.entry, r.at = e.Seq, startedAt(e.Data)
 	}
 	r.speech.Hear(e.Data)
+	r.texts.Hear(e)
 }
 
 // shown leaves out the entries of the runs that show nothing.
@@ -92,6 +96,7 @@ type placed struct {
 	end     bool
 	message bool
 	folds   bool
+	text    bool
 	call    *chatlog.Call
 	began   int64
 	endedAt int64
@@ -136,6 +141,7 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 	held = map[string][]placed{}
 	items = make([]placed, 0, len(entries))
 	next := o.run
+	shows := messages(entries, o)
 	for i, e := range entries {
 		run := next
 		next.learn(e)
@@ -148,13 +154,16 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 		switch d := e.Data.(type) {
 		case chatlog.User:
 			p.row = protocol.ChatUserRow{Tag: "user", ID: e.ID, Entry: int(e.Seq), Author: author(&d.Author), Text: cmp.Or(d.Shown, d.Text), Pictures: d.Pictures, Ask: optional(d.Ask), At: nonzero(d.At)}
-			p.message = true
+			p.message, p.began = true, d.At
 		case chatlog.Attn:
 			p.row = protocol.ChatAttnRow{Tag: "attn", ID: e.ID, Entry: int(e.Seq), From: d.From, Text: d.Text, At: nonzero(d.At)}
-			p.message = true
+			p.message, p.began = true, d.At
 		case chatlog.Assistant:
 			p.row = protocol.ChatAssistantRow{Tag: "assistant", ID: e.ID, Entry: nonzero(e.Seq), Text: d.Text, Streaming: truthy(streaming), At: nonzero(d.At)}
-			p.message, p.began = true, d.At
+			p.message, p.text, p.folds, p.began = shows[i], !shows[i], !shows[i], d.At
+			if p.text && !chatlog.HasWords(d.Text) {
+				continue
+			}
 		case chatlog.Reasoning:
 			p.row = protocol.ChatReasoningRow{Tag: "reasoning", ID: e.ID, Entry: nonzero(e.Seq), Text: d.Text, Streaming: truthy(streaming), At: nonzero(d.At)}
 			p.folds, p.began = true, d.At
@@ -175,15 +184,16 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 			if d.Quiet() {
 				continue
 			}
-			p.row = noticeRow(e, d)
+			p.row, p.began = noticeRow(e, d), d.At
 		case chatlog.Card:
 			p.row = protocol.ChatCardRow{Tag: "card", ID: e.ID, Entry: int(e.Seq), Module: d.Module, Screen: d.Screen, Subject: subject(d.Subject), Text: d.Text, At: nonzero(d.At)}
+			p.began = d.At
 			if d.Run != "" {
 				cards = append(cards, p)
 				continue
 			}
 		case chatlog.End:
-			items = append(items, placed{id: e.ID, seq: e.Seq, end: true})
+			items = append(items, placed{id: e.ID, seq: e.Seq, end: true, began: d.At})
 			switch {
 			case d.Outcome != chatlog.Answered:
 				p.row = protocol.ChatEndRow{Tag: "end", ID: e.ID, Entry: int(e.Seq), Outcome: protocol.ChatRunOutcome(d.Outcome), Message: optional(endMessage(d)), Reason: optional(d.Reason), NotStarted: truthy(d.NotStarted), Harness: optional(d.Harness), RateLimit: rateLimit(d.RateLimit), At: nonzero(d.At), Ms: run.lasted(d.At)}
@@ -206,6 +216,27 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 		}
 	}
 	return items, held
+}
+
+// messages tells for each entry whether it is a text that shows as a message, by its whole run.
+func messages(entries []chatlog.Entry, o Options) []bool {
+	shows := make([]bool, len(entries))
+	texts, start := o.run.texts, 0
+	runTo := func(end int) {
+		for i := start; i < end; i++ {
+			shows[i] = texts.Message(entries[i])
+		}
+		texts, start = chatlog.Texts{}, end
+	}
+	for i, e := range entries {
+		texts.Hear(e)
+		if _, end := e.Data.(chatlog.End); end {
+			runTo(i + 1)
+		}
+	}
+	texts.Join(o.tail)
+	runTo(len(entries))
+	return shows
 }
 
 func waits(d chatlog.Call) bool {
@@ -379,6 +410,10 @@ func fold(items []placed, over bool) (rows []placed, made map[string][]placed) {
 	if !over {
 		settled = -1
 		for i := len(items) - 1; i >= 0; i-- {
+			if items[i].text {
+				settled = i + 1
+				break
+			}
 			if items[i].end || items[i].message {
 				settled = i
 				break
@@ -392,13 +427,14 @@ func fold(items []placed, over bool) (rows []placed, made map[string][]placed) {
 			end++
 		}
 		stretch := items[i:end]
-		calls := 0
+		calls, text := 0, false
 		for _, p := range stretch {
 			if p.call != nil {
 				calls++
 			}
+			text = text || p.text
 		}
-		if calls < 2 {
+		if calls < 2 && !text {
 			if end == i {
 				stretch = items[i : i+1]
 				end = i + 1
@@ -411,7 +447,11 @@ func fold(items []placed, over bool) (rows []placed, made map[string][]placed) {
 			i = end
 			continue
 		}
-		work := workRow(stretch)
+		var next int64
+		if end < len(items) {
+			next = items[end].began
+		}
+		work := workRow(stretch, text, next)
 		rows = append(rows, placed{row: work, id: work.ID, seq: stretch[0].seq})
 		made[work.ID] = stretch
 		i = end
@@ -419,22 +459,28 @@ func fold(items []placed, over bool) (rows []placed, made map[string][]placed) {
 	return rows, made
 }
 
-func workRow(stretch []placed) protocol.ChatWorkRow {
+// workRow lasts from its first call to its last. One that holds a text lasts from its first step until next, when the item
+// after it began.
+func workRow(stretch []placed, text bool, next int64) protocol.ChatWorkRow {
 	kinds := map[string]int{}
 	files := map[string]bool{}
 	var began, ended int64
 	for _, p := range stretch {
-		if p.call == nil {
+		if p.call != nil {
+			kinds[string(p.call.Tool)]++
+			if p.call.Tool == chatlog.ToolEdit && p.call.Subject != "" {
+				files[p.call.Subject] = true
+			}
+		} else if !text {
 			continue
-		}
-		kinds[string(p.call.Tool)]++
-		if p.call.Tool == chatlog.ToolEdit && p.call.Subject != "" {
-			files[p.call.Subject] = true
 		}
 		if began == 0 {
 			began = p.began
 		}
 		ended = max(ended, p.began, p.endedAt)
+	}
+	if text {
+		ended = max(ended, next)
 	}
 	from := stretch[0].seq
 	calls := protocol.RecordInt32{}

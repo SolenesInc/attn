@@ -13623,11 +13623,11 @@ model ChatRateLimit {
 
 enum ChatStatus { idle, working, compacting }
 
+enum ChatShows { last, sent, all }
+
 // Why a chat compacts. idle: its cache is about to expire and nobody waits.
 // full: the run's context is full, and the run goes on after it. request: the
 // person asked for it with /compact. `return`: the person's message waits for it.
-enum ChatShows { last, sent, all }
-
 enum ChatCompactionCause { idle, full, request, `return` }
 
 model ChatModelSelection {

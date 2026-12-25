@@ -58,7 +58,7 @@
  "analytics.other_fields": {
   "cli": "caller Safe, error_kind Safe, harness Safe, refusal Safe",
   "derived": "session.harness Safe, session.launch Safe, session.model Safe, session.model_requested Safe, session.state Safe",
-  "run": "checkpoint Safe, decider Safe, ended Safe, failure Safe, fallback Safe, follow_up Safe, harness Safe, label Safe, model Safe, notice_about Id, notice_checkpoint Safe, notice_kind Safe, notice_verdict_at Safe, outcome Safe, purpose Id, sender Id, session.harness Safe, session.launch Safe, session.model Safe, session.model_requested Safe, started_by Safe, task Safe, turn_after_stop Safe, usage Safe, usd_source Safe, verdict Safe"
+  "run": "bot_chat.shows Safe, checkpoint Safe, decider Safe, ended Safe, failure Safe, fallback Safe, follow_up Safe, harness Safe, label Safe, model Safe, notice_about Id, notice_checkpoint Safe, notice_kind Safe, notice_verdict_at Safe, outcome Safe, purpose Id, sender Id, session.harness Safe, session.launch Safe, session.model Safe, session.model_requested Safe, started_by Safe, task Safe, turn_after_stop Safe, usage Safe, usd_source Safe, verdict Safe"
  },
  "analytics.props": {
   "": "{\"repo\":{\"agents_md\":true,\"claude_md\":false,\"remote\":true,\"worktree\":false},\"session\":{\"harness\":\"claude\",\"launch\":\"crew\",\"model_requested\":\"opus\"}}",

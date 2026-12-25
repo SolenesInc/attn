@@ -3419,3 +3419,53 @@ fn an_agents_picture_of_a_chat_leaves_it_where_the_person_scrolled_it_back_to() 
     assert_eq!(world.daemon.sent_of("tile_result")[0]["success"], true);
     assert_eq!(world.rect(&message), before);
 }
+
+#[test]
+fn a_text_in_an_opened_work_row_keeps_the_row_s_width_and_is_not_the_turn_s_reply() {
+    let daemon = Daemon::scripted();
+    let folded =
+        "Noted for myself.\n\n| Bill | Due | Paid |\n| --- | --- | --- |\n| Rent | 1 May | Yes |\n";
+    daemon.answer_in_turn(
+        "chat_rows",
+        [Answer::Rows(json!({"rows": [
+            {"_tag": "assistant", "id": "t1", "entry": 3, "text": folded},
+        ]}))],
+    );
+    let mut world = start(daemon);
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Pay the rent"},
+        {"_tag": "assistant", "id": "a1", "entry": 2, "text": "The rent is paid."},
+        {"_tag": "work", "id": "w1", "from": 3, "to": 3, "ms": 4000, "calls": {}, "files": 0},
+        {"_tag": "user", "id": "u2", "entry": 5, "text": "Thanks"},
+    ]);
+    emit(&mut world, 1, true, timeline(rows, idle()));
+    assert!(says(&world, "Worked for 4s"), "{}", world.screen());
+
+    world.gesture(|app| app.click(Target::key(row("w1"))));
+    world.settle();
+    assert_eq!(shown(&world), ["u1", "a1", "w1", "w1/t1", "u2"]);
+    assert!(says(&world, "Noted for myself."), "{}", world.screen());
+    let text = world.rect(&row("w1/t1"));
+    let last_column = world.rect("c2");
+    assert!(
+        last_column[0] + last_column[2] <= text[0] + text[2],
+        "a small table in a work row fits the row: {last_column:?} in {text:?}"
+    );
+
+    let [x, y, w, h] = world.rect("tile.c.chat.minimap.tick.0");
+    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
+    world.settle();
+    let preview = world
+        .screen()
+        .descendants(Target::key("tile.c.chat.minimap.preview"));
+    let reads = |words: &str| {
+        preview.iter().any(|node| {
+            [&node.name, &node.value]
+                .into_iter()
+                .flatten()
+                .any(|said| said.contains(words))
+        })
+    };
+    assert!(reads("The rent is paid."), "{}", world.screen());
+    assert!(!reads("Noted for myself."), "{}", world.screen());
+}

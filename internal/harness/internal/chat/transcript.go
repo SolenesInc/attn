@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -346,12 +347,36 @@ func (h *Harness) Window(ctx context.Context, ref harness.ConversationRef) (harn
 		newest = entries[len(entries)-1].Seq
 	}
 	entries, _ = chatlog.WithoutSilentRuns(entries)
+	if entries, err = withoutFoldedTexts(ctx, log, entries); err != nil {
+		return harness.AssistantWindow{}, false
+	}
 	for _, e := range entries {
 		events, _ := entryEvents(log, e, e.Seq == newest, false)
 		window.Apply(events)
 	}
 	messages, report := window.Snapshot()
 	return harness.AssistantWindow{Status: protocol.SessionMessageWindowStatusReady, Messages: messages, Report: report}, true
+}
+
+// withoutFoldedTexts takes the newest entries of the chat.
+func withoutFoldedTexts(ctx context.Context, log *chatlog.Chat, entries []chatlog.Entry) ([]chatlog.Entry, error) {
+	texts, err := log.OpenTexts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var kept []chatlog.Entry
+	for _, e := range slices.Backward(entries) {
+		if _, end := e.Data.(chatlog.End); end {
+			if texts, err = log.TextsUntil(ctx, e); err != nil {
+				return nil, err
+			}
+		}
+		if e.Data.Kind() != chatlog.KindAssistant || texts.Message(e) {
+			kept = append(kept, e)
+		}
+	}
+	slices.Reverse(kept)
+	return kept, nil
 }
 
 func (h *Harness) Activity(ctx context.Context, ref harness.ConversationRef, kind, at string) (protocol.TranscriptActivityResult, error) {

@@ -651,7 +651,7 @@ fn assistant_markdown(ctx: &RowCtx<'_>, source: &str, streaming: bool, t: &Token
     let style = attn_ui::system::laid_out(
         crate::markdown::look(t),
         Some(CHAT_MEASURE),
-        Some(ctx.viewport_w),
+        (!ctx.folded_in).then_some(ctx.viewport_w),
     );
     let bars = format!("{}.", ctx.view_id.replace('/', "."));
     let view = ctx.view_id.to_owned();
