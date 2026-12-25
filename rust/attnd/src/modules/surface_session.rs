@@ -286,6 +286,19 @@ impl Daemon {
         }
     }
 
+    /// The title and the nodes of an open surface.
+    pub fn shown_surface(
+        &self,
+        profile: &str,
+        id: &str,
+    ) -> Result<(String, attn_markdown::json::Map), HandlerError> {
+        let key = SurfaceKey {
+            profile: profile.into(),
+            id: id.into(),
+        };
+        self.with_surface(&key, |s| (s.title.clone(), s.tree.snapshot()))
+    }
+
     pub(super) fn broadcast_surface_changes(&self, key: &SurfaceKey, changes: Vec<Change>) {
         if changes.is_empty() {
             return;

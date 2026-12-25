@@ -22,8 +22,10 @@ impl Daemon {
     /// Sends every card of a module to the phones again. No phone shows a card yet.
     pub fn every_card_module_changed(&self) {}
 
-    /// Sends an open surface to the phones that watch it. None is connected yet.
-    pub fn phone_surface_changed(&self, _surface: &str) {}
+    /// Sends an open surface to the phones that hold it open.
+    pub fn phone_surface_changed(&self, surface: &str) {
+        self.phones.conns.surface_changed(surface);
+    }
 
     /// Tells the phones that a chat's draft changed.
     pub fn phone_draft_changed(&self, profile: &str, session: &str) {
