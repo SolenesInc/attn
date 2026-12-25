@@ -110,6 +110,7 @@ pub enum StepRun {
     Machine,
     Harness,
     Notebook,
+    Repository,
     Worktree(WorktreeStep),
     /// Starts the terminal or the chat. Only the last step.
     Start,
@@ -292,6 +293,10 @@ impl Daemon {
             let label = format!("Sync the Notebook to {on}");
             steps.push(Step::new(STEP_NOTEBOOK, label, StepRun::Notebook));
         }
+        if let Some(found) = &req.repository {
+            let label = self.repository_step_label(found, host).await;
+            steps.push(Step::new(STEP_REPOSITORY, label, StepRun::Repository));
+        }
         if let Some(asked) = &req.msg.worktree {
             let unrecorded = self.record_of(req, false).await;
             let launch = self.worktree_launch(req, asked, None, &unrecorded);
@@ -348,7 +353,7 @@ impl Daemon {
             session: &req.msg.id,
             host: req.host(),
             asked,
-            found_repository: false,
+            found_repository: req.repository.is_some(),
             resumes: req.policy.resumes_launch,
             cwd: req.cwd.clone(),
             worktree: req.worktree.clone().unwrap_or_default(),
@@ -394,8 +399,18 @@ impl Daemon {
             ..Default::default()
         };
         let shell: attn_protocol::TerminalShellResult = self.call(ctx, asked).await?;
-        req.cwd = expand_home(&req.cwd, &shell.home);
-        req.resolved_cwd.clone_from(&req.cwd);
+        let cwd = expand_home(&req.cwd, &shell.home);
+        self.resolve_launch_cwd(req, cwd).await
+    }
+
+    /// The session starts in this folder now.
+    pub async fn resolve_launch_cwd(
+        self: &Arc<Self>,
+        req: &mut SpawnRequest,
+        path: String,
+    ) -> Result<(), Error> {
+        req.cwd.clone_from(&path);
+        req.resolved_cwd = path;
         if !req.recorded {
             return Ok(());
         }
@@ -568,6 +583,11 @@ impl Daemon {
             StepRun::Notebook => {
                 Err(format!("a Notebook on an outpost is not converted: {COMMANDS_INSTEAD}").into())
             }
+            StepRun::Repository => {
+                self.find_launch_repository(ctx, req, index).await?;
+                let read = WorktreeStep::ReadRepository;
+                self.take_worktree_step(protection, req, &read).await
+            }
             StepRun::Worktree(step) => self.take_worktree_step(protection, req, &step).await,
             StepRun::Start => Ok(()),
         }
@@ -598,7 +618,7 @@ impl Daemon {
         }
     }
 
-    async fn store_launch_step(&self, id: &str, index: usize, step: LaunchStep) {
+    pub async fn store_launch_step(&self, id: &str, index: usize, step: LaunchStep) {
         let (kind, facts) = (
             step.kind.clone(),
             vec![Event::new(SESSION_LAUNCH_CHANGED, id)],

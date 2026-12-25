@@ -79,6 +79,10 @@ impl Daemon {
         }
     }
 
+    pub async fn repository_machine_name(&self, host: &str) -> String {
+        self.names_of_machines().await.of(self, host)
+    }
+
     async fn names_of_machines(&self) -> MachineNames {
         MachineNames(self.machine_names_by_host().await)
     }
@@ -350,6 +354,7 @@ impl Daemon {
 }
 
 /// A repository, and the machines that were asked for it so far.
+#[derive(Clone)]
 pub struct FoundRepository {
     pub identity: Identity,
     pub scans: Scans,

@@ -44,6 +44,7 @@ use crate::daemon::{COMMANDS_INSTEAD, Daemon, Nothing};
 use crate::pausepoints;
 use crate::repositories::checkout_coordinator::CheckoutLease;
 use crate::repositories::launch_worktree::LaunchedWorktree;
+use crate::repositories::repository_resolve::FoundRepository;
 use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use crate::terminals::{MachineLaunch, with_lifecycle_id};
 
@@ -104,6 +105,8 @@ pub struct SpawnRequest {
     /// The store has the launch, so that a restart or the user can go on with it.
     pub recorded: bool,
     pub steps: Vec<Step>,
+    /// The repository that the start named instead of a folder.
+    pub repository: Option<FoundRepository>,
     pub worktree: Option<LaunchedWorktree>,
     pub lease: Option<CheckoutLease>,
 }
@@ -291,10 +294,6 @@ impl Daemon {
             ),
             (given(&msg.command), "a terminal that runs a command"),
             (given(&msg.typed), "typing into a terminal as it starts"),
-            (
-                given(&msg.repository),
-                "a start by the name of a repository",
-            ),
         ];
         match refused.into_iter().find(|(asked, _)| *asked) {
             Some((_, what)) => Err(format!("{what} is not converted: {COMMANDS_INSTEAD}").into()),
@@ -439,6 +438,7 @@ impl Daemon {
             starts_new,
             recorded: false,
             steps: Vec::new(),
+            repository: None,
             worktree: None,
             lease: None,
         })
@@ -1327,10 +1327,13 @@ impl Daemon {
 
     async fn prepare_spawn_prelock(
         self: &Arc<Self>,
-        msg: SpawnSessionMessage,
+        ctx: &CancelCtx,
+        mut msg: SpawnSessionMessage,
         policy: SpawnPolicy,
     ) -> Result<Prepared, Error> {
-        let req = Box::new(self.validate_spawn_prelock(msg, policy).await?);
+        let repository = self.route_repository_start(ctx, &mut msg, &policy).await?;
+        let mut req = Box::new(self.validate_spawn_prelock(msg, policy).await?);
+        req.repository = repository;
         let (id, conversation) = (&*req.msg.id, deref(&req.msg.resume_session_id));
         if !req.is_shell {
             self.held_in_other_kind(id, req.kind.as_str(), conversation)
@@ -1388,7 +1391,7 @@ impl Daemon {
             resumes_launch: policy.resumes_launch,
         };
         let id = &*failing.id;
-        match self.prepare_spawn_prelock(msg, policy).await {
+        match self.prepare_spawn_prelock(&ctx, msg, policy).await {
             Ok(Prepared::Run(req)) => {
                 let _lease = self.lock_session_lifecycle(id).await;
                 Box::pin(self.run_spawn_request_locked(&ctx, protection, req, run)).await
@@ -1427,7 +1430,7 @@ impl Daemon {
             resumes_launch: policy.resumes_launch,
         };
         let conversation = deref(&msg.resume_session_id).to_string();
-        let err = match self.prepare_spawn_prelock(msg, policy).await {
+        let err = match self.prepare_spawn_prelock(&ctx, msg, policy).await {
             Ok(Prepared::Run(req)) => {
                 return Box::pin(self.run_spawn_request_locked(&ctx, protection, req, run)).await;
             }
