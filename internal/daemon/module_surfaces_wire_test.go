@@ -378,6 +378,7 @@ func TestAProgramReadsBackItsModulesSavedDataAfterTheHomeRestarts(t *testing.T) 
 
 	w.restart()
 	app, cli = w.App(), w.Client()
+	awaitConnectedProgramStarted(app, "board", "board")
 	play(t, app, cli, "get")
 	awaitHeard(app, 1)
 	if said := programHeard(held(t, app)); fmt.Sprint(said[0]) != kept {

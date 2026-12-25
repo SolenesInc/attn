@@ -351,6 +351,10 @@ func TestAWaitForATilesEventEndsVisiblyWhenNoEventCanCome(t *testing.T) {
 		t.Errorf("a wait answered %s as attn stopped, want it to fail", got.value)
 	}
 	f.start()
+	app := f.App()
+	awaitConnectedProgramStarted(app, "files", "fs")
+	app.Close()
+	f.settle()
 
 	closed := f.wait(t, f.person, selected)
 	asPerson[protocol.TileCloseResult](t, f.person, "tile close", command.TileCloseArgs{Tile: "tile-files"})

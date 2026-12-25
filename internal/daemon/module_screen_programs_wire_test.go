@@ -42,6 +42,24 @@ func awaitScreenPrograms(app *testworld.Peer, mark int, want screenPrograms) {
 	})
 }
 
+// awaitConnectedProgramStarted returns once a newly connected app knows that a program of when = "always" has started:
+// with its modules when it started before, or from the event that says so when it starts after. Any other program is
+// listed as started before it runs.
+func awaitConnectedProgramStarted(app *testworld.Peer, module, program string) {
+	app.T.Helper()
+	started := func(programs []protocol.ModuleScreenProgram) bool {
+		return screenProgramsOf(programs)[program] == protocol.ModuleProgramStatusStarted
+	}
+	if slices.ContainsFunc(awaitEveryModule(app, 0), func(loaded protocol.ModuleLoaded) bool {
+		return loaded.Module == module && started(loaded.Programs)
+	}) {
+		return
+	}
+	testworld.AwaitSince(app, 0, protocol.EventModulePrograms, func(m protocol.ModuleProgramsEvent) bool {
+		return m.Module == module && started(m.Programs)
+	})
+}
+
 func awaitPolled(app *testworld.Peer, mark int) {
 	app.T.Helper()
 	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
