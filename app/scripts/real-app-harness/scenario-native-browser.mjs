@@ -233,6 +233,7 @@ try {
       await driver.atRest();
       await driver.click({ key: `sidebar.desktop.${elsewhere.id}` });
       await driver.waitFor({ key: `tile.${TILE}.page.${desktop.id}` }, { gone: true });
+      await run('return document.visibilityState === "hidden" || new Promise((hidden) => document.addEventListener("visibilitychange", () => hidden(true), { once: true }))');
       const visibility = await run('dispatchEvent(new Event("cover")); return document.visibilityState');
       runner.assert(visibility.includes('hidden'), 'the page is hidden when it changes', visibility);
       const captured = path.join(runner.sessionDir, `faded-in.${verb === 'pdf' ? 'pdf' : 'png'}`);
