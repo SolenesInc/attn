@@ -4,6 +4,7 @@ use std::time::Duration;
 use attn_harness::Error;
 use attn_rt::golang::parse_duration;
 use attn_rt::{CancelCtx, pausepoint};
+use attn_terminals::without_control_characters;
 
 use crate::lane::{Attempt, Delivery, InputError, QUIET_WINDOW, Stage, TARGET_CHANGED};
 use crate::pausepoints;
@@ -76,7 +77,8 @@ impl Monitor {
             }
             locked.lane(lane).clear_unstarted_user_submit();
         }
-        let input = format!("{PASTE_START}{}{PASTE_END}", delivery.text);
+        let text = without_control_characters(&delivery.text);
+        let input = format!("{PASTE_START}{text}{PASTE_END}");
         pausepoint::at(pausepoints::SESSION_INPUT_PLACING).await;
         let window = *INPUT_PLACEMENT_WINDOW;
         let placed = host

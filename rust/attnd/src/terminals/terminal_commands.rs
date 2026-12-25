@@ -13,6 +13,7 @@ use attn_protocol::{
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, CtxError, pausepoint};
 use attn_store::TerminalOpenCommand;
+use attn_terminals::without_control_characters;
 use attn_transcript::prompts::render_text;
 
 use crate::daemon::{Daemon, Features, Nothing, Step};
@@ -107,13 +108,12 @@ pub fn register(f: &mut Features) {
 
 /// The text as the keys that type it.
 pub fn typed_shell_input(text: &str, reads_pastes: bool) -> String {
-    let kept = text.chars();
-    let kept = kept.filter(|c| !c.is_control() || matches!(c, '\n' | '\t'));
+    let kept = without_control_characters(text).replace('\r', "");
     if reads_pastes {
-        return format!("\x1b[200~{}\x1b[201~", kept.collect::<String>());
+        return format!("\x1b[200~{kept}\x1b[201~");
     }
-    let mut typed = String::with_capacity(text.len());
-    for c in kept {
+    let mut typed = String::with_capacity(kept.len());
+    for c in kept.chars() {
         if matches!(c, '\n' | '\t') {
             typed.push('\x16');
         }

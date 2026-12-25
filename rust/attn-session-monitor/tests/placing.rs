@@ -115,6 +115,16 @@ async fn a_text_waits_while_the_user_types_unless_it_may_go_over_what_they_type(
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_text_cannot_end_its_own_paste_or_press_a_key() {
+    let Session { world, monitor, .. } = session(Policy::default()).await;
+    let mut hostile = mail("mail");
+    hostile.text = "one\x1b[201~\r\x03\ttwo\n\u{9b}201~three\x7f".into();
+    let placed = place(&monitor, hostile).await.unwrap();
+    assert_eq!(placed.stage, Stage::Placed);
+    assert_eq!(*world.typed.lock(), ["one[201~\r\ttwo\n201~three", "\r"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_run_that_starts_before_the_enter_is_the_run_of_the_mail() {
     let quiet = Policy {
         quiet_notifications: true,
