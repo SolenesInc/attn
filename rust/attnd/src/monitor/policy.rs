@@ -119,6 +119,14 @@ impl Daemon {
         }
     }
 
+    pub(crate) async fn push_monitor_policy(&self, session: &str) {
+        let _policy = self.monitors.index.policy.lock().await;
+        if let Some(monitor) = self.session_monitor(session) {
+            let sources = self.monitor_policy_sources().await;
+            monitor.set_policy(self.monitor_policy_from(&sources, session).await);
+        }
+    }
+
     pub(crate) async fn push_monitor_policies(self: Arc<Self>) {
         let index = &self.monitors.index;
         let _policy = index.policy.lock().await;

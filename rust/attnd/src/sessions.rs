@@ -63,6 +63,7 @@ use fork_offer::ForkOffers;
 pub use harness_executable::why_no_executable;
 use harnesses::Harnesses;
 pub use launch::{spawn_routing_env, stored_intent_spawn};
+pub use launch_context::is_instruction_setting;
 pub use launch_request::wire_launch;
 use launch_watch::LaunchWatches;
 pub use launch_watch::{LaunchOutcome, LaunchWatch};
@@ -79,6 +80,7 @@ pub use session_profile::{LaunchPlacement, Placed, profile_not_found};
 pub use session_resolve::{NotOneSession, SessionMatch, several_named};
 pub use spawn_pipeline::{SpawnPolicy, SpawnRequest};
 
+use crate::agents::chats;
 use crate::daemon::Features;
 use crate::plugins::DaemonPlugins;
 
@@ -99,7 +101,11 @@ impl Sessions {
         let of = |owner: &str| -> Arc<dyn Host> { AdapterHost::new(&host, owner) };
         Sessions {
             lifecycles: Arc::default(),
-            harnesses: Harnesses::new(&of, &|_| None, Arc::new(DaemonPlugins(host.daemon.clone()))),
+            harnesses: Harnesses::new(
+                &of,
+                &chats(&host.daemon),
+                Arc::new(DaemonPlugins(host.daemon.clone())),
+            ),
             registered: host.registered.clone(),
             launch_watches: LaunchWatches::default(),
             fork_offers: ForkOffers::default(),

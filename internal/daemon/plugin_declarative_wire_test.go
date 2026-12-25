@@ -101,6 +101,46 @@ url = "https://mcp.acme.example/v1"
 	pluginsRefused(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "..", Enabled: false}, "disable", "invalid plugin name")
 }
 
+func TestAHarnessWhoseProgramTheUserNamesGetsTheSkillsOfPlugins(t *testing.T) {
+	t.Setenv("ATTN_INSTANCE", "")
+	prepared := prepareWorld(t, fakeagent.Codex)
+	skill := filepath.Join(os.Getenv("ATTN_TOOL_HOME"), ".claude", "skills", "acme-deploy", "SKILL.md")
+
+	inPreparedWorld(t, prepared, func(t *testing.T, w *world) {
+		app := w.App()
+		claude := w.Path("programs", "claude")
+		installClaude := func() {
+			if err := os.WriteFile(claude, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.MkdirAll(filepath.Dir(claude), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		installClaude()
+		setSetting(t, app, "claude_terminal_executable", claude)
+		if err := os.Remove(claude); err != nil {
+			t.Fatal(err)
+		}
+		src := writeDeclarativePlugin(t, w.Path("checkouts", "skill-kit"), `name = "skill-kit"
+version = "0.1.0"
+attn_api_version = 7
+skills = ["skills"]
+`, map[string]string{"skills/acme-deploy/SKILL.md": "---\nname: acme-deploy\ndescription: Deploy\n---\nDeploy v1.\n"})
+		pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: src}, "install", "skill-kit")
+		if _, err := os.Stat(skill); !os.IsNotExist(err) {
+			t.Fatalf("on a machine without claude, claude's skill folder holds the plugin's skill (%v)", err)
+		}
+
+		claude = w.Path("programs", "claude-new")
+		installClaude()
+		setSetting(t, app, "claude_terminal_executable", claude)
+		if got, err := os.ReadFile(skill); err != nil || !strings.Contains(string(got), "Deploy v1.") {
+			t.Fatalf("once claude's program was named, its skill folder holds %q (%v), want the plugin's skill", got, err)
+		}
+	})
+}
+
 func TestDeclarativePluginSkillsSyncWithProvenanceAndPreserveUserSkills(t *testing.T) {
 	t.Setenv("ATTN_INSTANCE", "")
 	prepared := prepareWorld(t, fakeagent.Claude, fakeagent.Codex)

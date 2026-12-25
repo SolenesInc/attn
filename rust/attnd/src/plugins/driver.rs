@@ -362,10 +362,9 @@ impl Daemon {
             );
             let skills_dirs = move |home_dir: &str| {
                 let lookup = |name: &str| env.get(name).cloned().unwrap_or_default();
-                skill_dirs::resolve(&dirs, &lookup, home_dir)
+                (skill_dirs::resolve(&dirs, &lookup, home_dir), Ok(()))
             };
-            self.ensure_enabled_workflow_skills_in(Box::new(skills_dirs))
-                .await;
+            self.ensure_enabled_workflow_skills_in(skills_dirs).await;
         }
         registry.register_driver(plugin, registration)?;
         if brings_skills {

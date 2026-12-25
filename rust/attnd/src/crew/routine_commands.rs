@@ -22,7 +22,7 @@ use attn_store::{AUTOMATION_CANCEL_REASON_ROUTINE_CHAT_BUSY, AutomationDefinitio
 use super::automation_states::trigger_words;
 use super::automations::{RunAsked, new_run_id};
 use super::bot_commands::answers_request;
-use super::bots::{BOT_NOT_FOUND, CHAT_LOG_CLOSED};
+use super::bots::BOT_NOT_FOUND;
 use super::filled;
 use super::routines::{ROUTINE_NOT_FOUND, RoutineChange, RoutineScope, home_zone, spec_of};
 use crate::daemon::{Daemon, Features};
@@ -334,7 +334,7 @@ impl Daemon {
         event: NoticeEvent,
         text: &str,
     ) -> Result<(), HandlerError> {
-        let log = self.chat_log().ok_or(CHAT_LOG_CLOSED)?;
+        let log = self.open_chat_log().await?;
         let now = self.clock.now().duration_since(UNIX_EPOCH);
         let notice = Notice {
             event,

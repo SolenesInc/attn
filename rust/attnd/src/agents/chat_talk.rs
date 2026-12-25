@@ -1,0 +1,309 @@
+//! What a person sends to a chat, and what they choose for it.
+
+use std::sync::Arc;
+
+use attn_foundation::command::refuse;
+use attn_foundation::protocol::SESSION_KIND_CHAT;
+use attn_foundation::{modeltiers, setting};
+use attn_harness::Named;
+use attn_harness::harness::{Approval, ApprovalChoice, Choice, Kind};
+use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
+use attn_protocol::{
+    ChatApproveMessage, ChatContinueMessage, ChatModelMessage, ChatPermissionModeMessage,
+    ChatSendMessage, ChatStopMessage, Command, SpawnSessionMessage,
+};
+use attn_rt::CancelCtx;
+use attn_rt::golang::quote;
+use attn_rt::golang::text::to_lower;
+use attn_rt::receive::{Beside, From, PartError, Recovery, Rules, within_profile};
+use attn_session_monitor::{Delivery, Stage};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use super::approval_rules::chat_result;
+use crate::asks::one_of;
+use crate::daemon::{Daemon, Features, Nothing};
+
+const COMPACT: &str = "/compact";
+
+/// A message to one chat, whose answer names the request.
+trait ToChat: Command + DeserializeOwned + Serialize + Send + Sync + 'static {
+    fn session(&self) -> &str;
+    fn request(&self) -> &str;
+}
+
+macro_rules! to_chat {
+    ($($message:ty),*) => {$(
+        impl ToChat for $message {
+            fn session(&self) -> &str {
+                &self.session_id
+            }
+
+            fn request(&self) -> &str {
+                &self.request_id
+            }
+        }
+    )*};
+}
+
+to_chat!(
+    ChatApproveMessage,
+    ChatContinueMessage,
+    ChatModelMessage,
+    ChatPermissionModeMessage,
+    ChatSendMessage,
+    ChatStopMessage
+);
+
+fn app<M: ToChat, F: Future<Output = ()> + Send + 'static>(
+    f: &mut Features,
+    handler: impl Fn(Arc<Daemon>, From<Daemon>, M) -> F + Send + Sync + 'static,
+) {
+    f.commands.app(
+        handler,
+        Beside,
+        within_profile(|d: &Daemon, profile, m: &M| {
+            Box::pin(d.require_chat_in_profile(profile, m.session()))
+        }),
+        Recovery::Served,
+        Rules {
+            refuses: Some(|d, client, m: &M, refusal| {
+                let refused = Err(refusal.reason().to_string());
+                d.send_to_client(client, &chat_result(m.request(), refused));
+            }),
+            ..Rules::default()
+        },
+    );
+}
+
+pub fn register(f: &mut Features) {
+    app(f, Daemon::receive_chat_send);
+    app(f, Daemon::receive_chat_approve);
+    app(f, Daemon::receive_to_chat::<ChatStopMessage>);
+    app(f, Daemon::receive_to_chat::<ChatContinueMessage>);
+    app(f, Daemon::receive_to_chat::<ChatModelMessage>);
+    app(f, Daemon::receive_to_chat::<ChatPermissionModeMessage>);
+    f.commands.machine(false, Daemon::stop_chat);
+    f.commands.machine(false, Daemon::approve_chat_call);
+    f.commands.machine(false, Daemon::continue_chat);
+    f.commands.machine(false, Daemon::choose_chat_model);
+    f.commands
+        .machine(false, Daemon::choose_chat_permission_mode);
+    f.setting_check(&setting::NEW_CHAT_HARNESS, |d, _, value| async move {
+        match harness_id(&value) {
+            id if id.is_empty() => Ok(()),
+            id => d.harnesses().adapter(&id, Kind::Chat).map(drop),
+        }
+    });
+    f.setting_check(&setting::CHAT_IDLE_COMPACTION, |_, _, value| async move {
+        let choices = [
+            setting::CHAT_IDLE_COMPACTION_BEFORE_CACHE_EXPIRES,
+            setting::CHAT_IDLE_COMPACTION_ON_RETURN,
+            setting::CHAT_IDLE_COMPACTION_NEVER,
+        ];
+        one_of("chat idle compaction", &value, &choices)
+    });
+    f.setting_check(&setting::MODEL_TIER_OVERRIDES, |_, _, value| async move {
+        modeltiers::parse_overrides(&value).map(drop)
+    });
+}
+
+fn harness_id(agent: &str) -> String {
+    to_lower(agent).trim().to_string()
+}
+
+impl Daemon {
+    async fn receive_chat_send(self: Arc<Self>, from: From<Self>, m: ChatSendMessage) {
+        let profile = from.client.selected_profile();
+        let sent = self.send_to_chat(self.life.ctx(), &profile, &m);
+        self.in_chat_profile(&from, &m, sent).await;
+    }
+
+    async fn receive_chat_approve(self: Arc<Self>, from: From<Self>, m: ChatApproveMessage) {
+        let answered = self.answer_chat_call(self.life.ctx(), m.clone());
+        self.in_chat_profile(&from, &m, answered).await;
+    }
+
+    async fn receive_to_chat<M: ToChat + Clone>(self: Arc<Self>, from: From<Self>, m: M) {
+        let asked = m.clone();
+        let done = async { self.call(self.life.ctx(), asked).await.map(|Nothing {}| ()) };
+        self.in_chat_profile(&from, &m, done).await;
+    }
+
+    /// Does what the message asks when its chat is in the profile that the app had selected, and answers the app if it is
+    /// still there.
+    async fn in_chat_profile(
+        &self,
+        from: &From<Self>,
+        m: &impl ToChat,
+        act: impl Future<Output = Result<(), PartError>>,
+    ) {
+        let own = self.chat_profile_for(&from.profile, m.session()).await;
+        let done = match own {
+            Err(err) => Err(err.to_string()),
+            Ok(()) => {
+                let done = act.await;
+                if from.ctx.err().is_some() {
+                    return;
+                }
+                done.map(|()| Vec::new()).map_err(|err| err.to_string())
+            }
+        };
+        self.send_to_client(&from.client, &chat_result(m.request(), done));
+    }
+
+    pub async fn send_to_chat(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: &str,
+        m: &ChatSendMessage,
+    ) -> Result<(), PartError> {
+        let ids = m.pictures.as_deref().unwrap_or_default();
+        let compacts = m.text.trim() == COMPACT;
+        if compacts && !ids.is_empty() {
+            return Err("/compact takes no pictures".into());
+        }
+        let mut delivery = match compacts {
+            true => Delivery::chat_compact(&m.request_id),
+            false => Delivery::composed(&m.request_id, &m.text),
+        };
+        delivery.after_turn = !compacts && m.after_turn.unwrap_or_default();
+        delivery.pictures = self.chat_pictures(profile, &m.session_id, ids).await?;
+        let placed = self.place_delivery(ctx, &m.session_id, &delivery).await;
+        match placed.err {
+            Some(err) if placed.stage != Stage::Placed => Err(err.into()),
+            _ => Ok(()),
+        }
+    }
+
+    pub async fn answer_chat_call(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        m: ChatApproveMessage,
+    ) -> Result<(), PartError> {
+        let session = m.session_id.clone();
+        let Nothing {} = self.call(ctx, m).await?;
+        self.broadcast_session_state_changed(&session).await;
+        Ok(())
+    }
+
+    async fn stop_chat(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: ChatStopMessage,
+    ) -> Result<Nothing, PartError> {
+        let chat = self.chat_of(&m.session_id).await?;
+        chat.interrupt(&ctx, &m.session_id, &m.request_id, m.target.as_ref())
+            .await?;
+        Ok(Nothing {})
+    }
+
+    async fn approve_chat_call(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: ChatApproveMessage,
+    ) -> Result<Nothing, PartError> {
+        let chat = self.chat_of(&m.session_id).await?;
+        let approval = Approval {
+            choice: ApprovalChoice::read(&m.choice)
+                .ok_or_else(|| format!("a chat takes no answer {}", quote(&m.choice)))?,
+            patterns: m.patterns.unwrap_or_default(),
+            words: m.words.unwrap_or_default(),
+        };
+        chat.approve(&ctx, &m.session_id, &m.call, approval).await?;
+        Ok(Nothing {})
+    }
+
+    async fn continue_chat(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: ChatContinueMessage,
+    ) -> Result<Nothing, PartError> {
+        let chat = self.chat_of(&m.session_id).await?;
+        chat.continue_run(&ctx, &m.session_id).await?;
+        Ok(Nothing {})
+    }
+
+    pub async fn choose_chat_model(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: ChatModelMessage,
+    ) -> Result<Nothing, PartError> {
+        let session = &m.session_id;
+        let _switching = ctx
+            .wait(self.chats.switching.lock(session.to_string()))
+            .await?;
+        let chat = self.chat_of(session).await?;
+        let to = m.harness.unwrap_or_default();
+        let effort = m.effort.unwrap_or_default();
+        if !to.is_empty() && to != self.agent_of(session).await {
+            if let Err(err) = self.harnesses().adapter(&to, Kind::Chat) {
+                let words = format!("a chat cannot switch to {to}: {err}");
+                return Err(refuse(REFUSAL_INVALID_INPUT, words).into());
+            }
+            let to = Choice {
+                harness: to,
+                model: m.model,
+                effort,
+            };
+            chat.leave(&ctx, session, to).await?;
+            return Ok(Nothing {});
+        }
+        chat.model(&ctx, session, &m.model, &effort).await?;
+        Ok(Nothing {})
+    }
+
+    async fn choose_chat_permission_mode(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: ChatPermissionModeMessage,
+    ) -> Result<Nothing, PartError> {
+        let chat = self.chat_of(&m.session_id).await?;
+        chat.permission_mode(&ctx, &m.session_id, &m.mode).await?;
+        Ok(Nothing {})
+    }
+
+    /// Ends what waits in a chat for the user, who acted elsewhere.
+    pub async fn user_acted_in_chat(&self, session: &str) {
+        let acted = async {
+            let chat = self.chat_of(session).await?;
+            chat.user_acted(self.life.ctx(), session).await
+        };
+        if let Err(err) = acted.await {
+            self.logf(&format!(
+                "asks: end what waits for the user in chat {session}: {err}"
+            ));
+        }
+    }
+
+    pub async fn new_chat_harness(&self) -> String {
+        let set = harness_id(&self.setting(&setting::NEW_CHAT_HARNESS));
+        if !set.is_empty() {
+            return set;
+        }
+        for harness in self.harnesses().all() {
+            if self.offered(&harness.id, Kind::Chat).await {
+                return harness.id;
+            }
+        }
+        String::new()
+    }
+
+    /// Names the harness, the model and the effort of a new chat whose launch names no harness.
+    pub async fn take_new_chat_default(&self, m: &mut SpawnSessionMessage) {
+        if !harness_id(&m.agent).is_empty() || m.kind.as_deref() != Some(SESSION_KIND_CHAT) {
+            return;
+        }
+        m.agent = self.new_chat_harness().await;
+        let fields = [
+            (&mut m.model, &setting::NEW_CHAT_MODEL),
+            (&mut m.effort, &setting::NEW_CHAT_EFFORT),
+        ];
+        for (field, setting) in fields {
+            let value = self.setting(setting).trim().to_string();
+            if field.as_deref().unwrap_or_default().trim().is_empty() && !value.is_empty() {
+                *field = Some(value);
+            }
+        }
+    }
+}

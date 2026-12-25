@@ -205,7 +205,7 @@ impl Daemon {
             self.logf(&format!("bots: find who asked {ask}: {err}"));
             Vec::new()
         });
-        let log = self.chat_log()?;
+        let log = self.open_chat_log().await.ok()?;
         let card = format!("{CARD_ENTRY}{BOT_ASK_CARDS}{ask}");
         for bot in bots {
             match log.chat(&bot.session_id).entry(&card).await {
@@ -252,7 +252,7 @@ impl Daemon {
         if said.card.is_empty() {
             return false;
         }
-        let Some(log) = self.chat_log() else {
+        let Ok(log) = self.open_chat_log().await else {
             return false;
         };
         let ended = log.chat(session).shown_end_after(said.seq).await;
@@ -266,7 +266,7 @@ impl Daemon {
     }
 
     pub async fn bot_last_said(&self, session: &str) -> BotSaid {
-        let Some(log) = self.chat_log() else {
+        let Ok(log) = self.open_chat_log().await else {
             return BotSaid::default();
         };
         let record = log.chat(session);

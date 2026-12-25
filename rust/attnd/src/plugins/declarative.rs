@@ -223,10 +223,6 @@ impl Daemon {
         self.send_file_openers().await;
     }
 
-    #[expect(
-        dead_code,
-        reason = "nothing puts skills where an agent reads them yet"
-    )]
     pub fn enabled_plugin_skills(&self) -> Vec<PluginSkill> {
         self.plugins.declared().0.read().skills.clone()
     }

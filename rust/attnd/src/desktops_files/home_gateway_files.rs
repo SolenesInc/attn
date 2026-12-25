@@ -29,7 +29,6 @@ use parking_lot::Mutex;
 use super::file_copies::{LINKS_A_FILE, LinkedFile, ask_references, chat_link_path};
 use super::files::OpenFile;
 use crate::asks::is_chat;
-use crate::crew::CHAT_LOG_CLOSED;
 use crate::daemon::{Daemon, Features};
 use crate::phones::{
     NOTHING, PHONE_PICTURE_BYTES, PHONE_PICTURE_PIXELS, PHONE_PICTURE_SUFFIX, PhoneConn,
@@ -343,7 +342,7 @@ impl Daemon {
         let Some(session) = session.filter(is_chat) else {
             return Err(NoChat(msg.session_id).into());
         };
-        let log = self.chat_log().ok_or(CHAT_LOG_CLOSED)?;
+        let log = self.open_chat_log().await?;
         let entry = log.chat(&msg.session_id).entry(&msg.entry).await?;
         let Some(Data::Assistant(said)) = entry.as_ref().map(|entry| &*entry.data) else {
             return Err(NOTHING_LINKS_IT.into());

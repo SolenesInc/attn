@@ -34,7 +34,7 @@ pub struct Asks {
     attachments: tokio::sync::Mutex<()>,
 }
 
-fn one_of(what: &str, value: &str, choices: &[&str]) -> Result<(), String> {
+pub fn one_of(what: &str, value: &str, choices: &[&str]) -> Result<(), String> {
     match choices.contains(&value) {
         true => Ok(()),
         false => Err(format!(

@@ -175,7 +175,7 @@ impl Agents {
 }
 
 impl Daemon {
-    async fn agent_key(&self) -> std::result::Result<&AgentKey, String> {
+    pub async fn agent_key(&self) -> std::result::Result<&AgentKey, String> {
         let load = || async {
             let dir = self.data_root.to_string_lossy().into_owned();
             let loaded = files::run(move |fs| load_agent_key(fs, &dir)).await;

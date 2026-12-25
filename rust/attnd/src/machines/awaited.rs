@@ -374,6 +374,13 @@ impl Daemon {
                 .home_id
                 .is_empty()
     }
+}
+
+impl Daemon {
+    /// Applies what the home saved of a session here. No bridge to the home is up yet.
+    pub async fn apply_session_copy(&self, _: &CancelCtx, _: Vec<CopyRow>) -> Result<(), Error> {
+        Err("the home saved the switch, and this machine no longer reaches it to apply the session's copy".into())
+    }
 
     /// The terminals of the session that run on its machine, or may run there, without those just removed.
     pub async fn running_session_terminals(

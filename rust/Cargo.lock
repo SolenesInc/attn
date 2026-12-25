@@ -645,6 +645,7 @@ dependencies = [
  "attn",
  "attn-adapters",
  "attn-asks",
+ "attn-chats",
  "attn-claude-sdk",
  "attn-documents",
  "attn-foundation",

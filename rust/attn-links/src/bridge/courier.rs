@@ -127,6 +127,20 @@ impl Drop for CourierStream {
     }
 }
 
+impl CourierHold for CourierStream {
+    fn ack(&self, applied: i64) {
+        CourierStream::ack(self, applied);
+    }
+
+    fn leave(&self) {
+        CourierStream::leave(self);
+    }
+
+    fn close(&self) {
+        CourierStream::close(self);
+    }
+}
+
 impl CourierStream {
     /// The screen has applied every message up to that one.
     pub fn ack(&self, applied: i64) {

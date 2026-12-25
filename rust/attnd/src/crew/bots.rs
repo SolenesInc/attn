@@ -20,8 +20,8 @@ use uuid::Uuid;
 
 use super::routine_cards::BotCard;
 use super::{failed, filled};
-use crate::daemon::Daemon;
 use crate::daemon::facts::{BOT_CHANGED, SESSION_RENAMED};
+use crate::daemon::{Daemon, Nothing};
 use crate::sessions::SpawnPolicy;
 
 pub(super) const BOT_NOT_FOUND: &str = "not_found";
@@ -31,7 +31,6 @@ const NOTHING_TO_SET: &str = "nothing_to_set";
 const NOTHING_TO_REVERT: &str = "nothing_to_revert";
 const NOT_NEWEST: &str = "not_newest";
 
-pub const CHAT_LOG_CLOSED: &str = "the log of the chats is not open";
 pub(super) const BOTS_MODULE: &str = "bots";
 pub(super) const BOT_CHANGE_SCREEN: &str = "change";
 pub(super) const BOT_RUN_SCREEN: &str = "run";
@@ -205,13 +204,14 @@ impl Daemon {
             *description = description.trim().into();
         }
         if chooses_model {
-            self.choose_chat_model(ChatModelMessage {
+            let chosen = ChatModelMessage {
                 session_id: current.session_id.clone(),
                 model: change.model,
                 effort: Some(change.effort),
                 ..ChatModelMessage::new()
-            })
-            .await?;
+            };
+            self.call::<_, Nothing>(&CancelCtx::background(), chosen)
+                .await?;
         }
         let facts = vec![
             Event::new(BOT_CHANGED, &current.id),
@@ -281,7 +281,7 @@ impl Daemon {
         Ok(bot)
     }
 
-    async fn place_bot_change(&self, bot: &Bot, version: &Version) {
+    async fn place_bot_change(self: &Arc<Self>, bot: &Bot, version: &Version) {
         let (what, number) = (&version.what, version.version);
         let card = BotCard {
             screen: BOT_CHANGE_SCREEN,
@@ -299,7 +299,7 @@ impl Daemon {
 
     /// How the newest run of a chat ended, or None before the first end.
     pub(super) async fn newest_end(&self, session: &str) -> Result<Option<End>, HandlerError> {
-        let chat = self.chat_log().ok_or(CHAT_LOG_CLOSED)?.chat(session);
+        let chat = self.open_chat_log().await?.chat(session);
         let newest = chat.last_end().await?;
         if newest == 0 {
             return Ok(None);

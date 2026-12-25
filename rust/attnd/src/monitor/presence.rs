@@ -42,6 +42,10 @@ impl ClientPresence {
         Some(self.locked_at.map_or(until, |locked| until.min(locked)))
     }
 
+    pub fn sees_chats(&self) -> bool {
+        self.visible
+    }
+
     pub fn shows_home(&self) -> bool {
         self.visible && self.dashboard_visible && self.locked_at.is_none()
     }

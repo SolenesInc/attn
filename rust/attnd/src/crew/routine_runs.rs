@@ -23,7 +23,7 @@ use attn_transcript::prompts::render_text;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use super::bots::{BOT_CHANGE_SCREEN, BOTS_MODULE, CHAT_LOG_CLOSED};
+use super::bots::{BOT_CHANGE_SCREEN, BOTS_MODULE};
 use super::routine_cards::{RunFailure, could_not_finish};
 use super::routines::home_zone;
 use super::{filled, joined};
@@ -329,7 +329,7 @@ impl Daemon {
         let definition = definition.ok_or("the routine was removed")?;
         let bot = self.bot_with_id(&request.bot).await?;
         let bot = bot.ok_or("the bot was removed")?;
-        let log = self.chat_log().ok_or(CHAT_LOG_CLOSED)?;
+        let log = self.open_chat_log().await?;
         let (session, open) = self.routine_chat_for(run).await?;
         let record = log.chat(&session);
         let placed = record.inputs_with_prefix(&routine_prompt(&run.id)).await?;
@@ -481,15 +481,15 @@ impl Daemon {
         if wanted.harness.is_empty() || wanted == current {
             return Ok(());
         }
-        self.choose_chat_model(ChatModelMessage {
+        let chosen = ChatModelMessage {
             session_id: session.clone(),
             harness: Some(wanted.harness.to_string()),
             model: wanted.model.clone(),
             effort: Some(wanted.effort.clone()),
             ..ChatModelMessage::new()
-        })
-        .await?;
-        self.switch_chat(ctx, session, wanted).await
+        };
+        self.clone().choose_chat_model(ctx.clone(), chosen).await?;
+        self.switch_chat(ctx, session, &wanted).await
     }
 
     /// The newest part of the bot chat, with what others changed in the routine and in the bot's instructions, and the
@@ -574,7 +574,7 @@ impl Daemon {
         chat: &RoutineChat,
     ) -> Result<(), HandlerError> {
         let ctx = self.life.ctx();
-        let log = self.chat_log().ok_or(CHAT_LOG_CLOSED)?;
+        let log = self.open_chat_log().await?;
         let record = log.chat(&chat.session);
         let mut settled = handoffs
             .settled
