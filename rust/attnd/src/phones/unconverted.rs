@@ -3,15 +3,9 @@
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    parts: &[
-        (
-            "watching a chat from a phone",
-            "every watch and every read of rows answers that the session has no chat, as Go does for a session without one; courier_ack and courier_close have nothing to do. The queue of a phone's chat frames and closing its watches with the connection come with the chats",
-        ),
-        (
-            "a phone's terminal on an outpost that went away",
-            "no terminal of an outpost can be shown yet: the feature that converts them opens it again once the outpost answers",
-        ),
-    ],
+    parts: &[(
+        "a phone's terminal on an outpost that went away",
+        "no terminal of an outpost can be shown yet: the feature that converts them opens it again once the outpost answers",
+    )],
     ..Unconverted::NOTHING
 };

@@ -1,4 +1,4 @@
-//! The timelines that an app watches. Each comes by a courier, and the app names it.
+//! The timelines that an app or a phone watches. Each comes by a courier, and the viewer names it.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -12,10 +12,10 @@ use attn_protocol::{
     CourierCloseMessage, CourierEndedEvent, SessionID,
 };
 use attn_rt::receive::{
-    Beside, From, Holds, PartError, Recovery, Rules, everyone, in_order, in_order_beside,
-    within_profile,
+    Arrival, Beside, Client, From, Holds, PartError, Recovery, Rules, everyone, in_order,
+    in_order_beside, within_profile,
 };
-use attn_rt::{CancelCtx, pausepoint};
+use attn_rt::{BoxFuture, CancelCtx, pausepoint};
 use parking_lot::Mutex;
 
 use super::courier::ChatRows;
@@ -94,12 +94,43 @@ struct Held {
 }
 
 enum Holding {
-    AppGone(Held),
+    ViewerGone(Held),
     OutsideProfile(Held),
     Replacing(Vec<Held>),
 }
 
-/// The couriers of one app, by the names it gave them. None once the app has gone.
+/// A window of the app, or a phone.
+pub trait ChatViewer: Client {
+    fn chats(&self) -> &ChatWatches;
+
+    fn send_courier_frame(self: &Arc<Self>, d: &Daemon, frame: Vec<u8>);
+
+    fn send_courier_event(self: &Arc<Self>, d: &Daemon, ended: CourierEndedEvent);
+
+    /// The viewer watches one chat more.
+    fn chat_opened(self: &Arc<Self>, d: &Arc<Daemon>) -> BoxFuture<()>;
+}
+
+impl ChatViewer for WsClient {
+    fn chats(&self) -> &ChatWatches {
+        &self.chats
+    }
+
+    fn send_courier_frame(self: &Arc<Self>, d: &Daemon, frame: Vec<u8>) {
+        d.send_outbound(self, Outbound::Binary(frame));
+    }
+
+    fn send_courier_event(self: &Arc<Self>, d: &Daemon, ended: CourierEndedEvent) {
+        d.send_to_client(self, &ended);
+    }
+
+    fn chat_opened(self: &Arc<Self>, d: &Arc<Daemon>) -> BoxFuture<()> {
+        let d = d.clone();
+        Box::pin(async move { d.settle_seen_bot_chats().await })
+    }
+}
+
+/// The couriers of one viewer, by the names it gave them. None once the viewer has gone.
 pub struct ChatWatches(Mutex<Option<HashMap<String, Held>>>);
 
 impl Default for ChatWatches {
@@ -109,11 +140,11 @@ impl Default for ChatWatches {
 }
 
 impl ChatWatches {
-    /// Tells under one lock whether the app has gone or left the profile, so that neither can happen in between.
+    /// Tells under one lock whether the viewer has gone or left the profile, so that neither can happen in between.
     fn hold(&self, id: &str, held: Held, profile_ctx: &CancelCtx) -> Holding {
         let mut couriers = self.0.lock();
         let Some(couriers) = couriers.as_mut() else {
-            return Holding::AppGone(held);
+            return Holding::ViewerGone(held);
         };
         if profile_ctx.err().is_some() {
             return Holding::OutsideProfile(held);
@@ -147,14 +178,14 @@ impl ChatWatches {
             .collect()
     }
 
-    fn leave(&self) {
+    pub fn leave(&self) {
         let couriers = self.0.lock().take();
         for held in couriers.into_iter().flatten() {
             held.1.route.leave();
         }
     }
 
-    /// The chats that the app watches now.
+    /// The chats that the viewer watches now.
     fn sessions(&self) -> Vec<String> {
         let couriers = self.0.lock();
         let held = couriers.iter().flat_map(HashMap::values);
@@ -174,6 +205,26 @@ fn order(courier: &str) -> String {
     format!("courier/{courier}")
 }
 
+pub async fn ack_courier_of<V: ChatViewer>(viewer: &Arc<V>, courier: String, applied: i64) {
+    let client = viewer.clone();
+    in_order(viewer, &order(&courier), async move {
+        if let Some(route) = client.chats().route(&courier) {
+            route.ack(applied);
+        }
+    })
+    .await;
+}
+
+pub async fn close_courier_of<V: ChatViewer>(viewer: &Arc<V>, courier: String) {
+    let client = viewer.clone();
+    in_order(viewer, &order(&courier), async move {
+        if let Some(held) = client.chats().take(&courier) {
+            held.route.close();
+        }
+    })
+    .await;
+}
+
 impl Daemon {
     /// The chats that the visible apps show.
     pub fn seen_chats(&self) -> HashSet<SessionID> {
@@ -182,42 +233,58 @@ impl Daemon {
         visible.flat_map(|client| client.chats.sessions()).collect()
     }
 
-    fn send_courier_ended(&self, client: &Arc<WsClient>, id: &str, reason: &str, outpost: &str) {
-        self.send_to_client(
-            client,
-            &CourierEndedEvent {
-                courier: id.into(),
-                reason: reason.into(),
-                outpost: Some(outpost.to_string()).filter(|outpost| !outpost.is_empty()),
-                ..CourierEndedEvent::new()
-            },
-        );
+    fn send_courier_ended<V: ChatViewer>(
+        &self,
+        viewer: &Arc<V>,
+        id: &str,
+        reason: &str,
+        outpost: &str,
+    ) {
+        let ended = CourierEndedEvent {
+            courier: id.into(),
+            reason: reason.into(),
+            outpost: Some(outpost.to_string()).filter(|outpost| !outpost.is_empty()),
+            ..CourierEndedEvent::new()
+        };
+        viewer.send_courier_event(self, ended);
     }
 
     async fn watch_chat(self: Arc<Self>, from: From<Self>, m: ChatWatchMessage) {
-        let client = from.client.clone();
-        if m.courier.len() > MAX_FRAME_ID {
-            let reason = format!("a courier id is at most {MAX_FRAME_ID} bytes");
-            return self.send_courier_ended(&client, &m.courier, &reason, "");
-        }
-        if let Err(err) = self.chat_profile_for(&from.profile, &m.session_id).await {
-            return self.send_courier_ended(&client, &m.courier, &err.to_string(), "");
-        }
-        let (d, order) = (self.clone(), order(&m.courier));
-        let open = async move { d.open_courier(from, m).await };
-        in_order_beside(&self.life, &client, &order, open).await;
+        let (profile, ctx) = (from.profile, from.ctx);
+        self.watch_chat_from(&from.client, Arrival { profile, ctx }, m)
+            .await;
     }
 
-    /// Where the courier of a chat sends: to the app while it stays in the profile.
-    fn courier_screen(
+    pub async fn watch_chat_from<V: ChatViewer>(
         self: &Arc<Self>,
-        from: &From<Self>,
+        client: &Arc<V>,
+        at: Arrival,
+        m: ChatWatchMessage,
+    ) {
+        if m.courier.len() > MAX_FRAME_ID {
+            let reason = format!("a courier id is at most {MAX_FRAME_ID} bytes");
+            return self.send_courier_ended(client, &m.courier, &reason, "");
+        }
+        if let Err(err) = self.chat_profile_for(&at.profile, &m.session_id).await {
+            return self.send_courier_ended(client, &m.courier, &err.to_string(), "");
+        }
+        let (d, viewer, order) = (self.clone(), client.clone(), order(&m.courier));
+        let open = async move { d.open_courier(&viewer, at, m).await };
+        in_order_beside(&self.life, client, &order, open).await;
+    }
+
+    /// Where the courier of a chat sends: to the viewer while it stays in the profile.
+    fn courier_screen<V: ChatViewer>(
+        self: &Arc<Self>,
+        client: &Arc<V>,
+        within: &CancelCtx,
         id: &str,
         outpost: &str,
         ended: &Arc<AtomicBool>,
     ) -> Screen {
-        let (d, client) = (Arc::downgrade(self), Arc::downgrade(&from.client));
-        let (ctx, courier) = (from.ctx.clone(), id.to_string());
+        let (daemon, viewer) = (Arc::downgrade(self), Arc::downgrade(client));
+        let (d, client) = (daemon.clone(), viewer.clone());
+        let (ctx, courier) = (within.clone(), id.to_string());
         let send = move |message: Message| {
             let (Some(d), Some(client)) = (d.upgrade(), client.upgrade()) else {
                 return;
@@ -232,13 +299,13 @@ impl Daemon {
                 load: &message.deflated,
             };
             match frame.encode() {
-                Ok(frame) => drop(d.send_outbound(&client, Outbound::Binary(frame))),
+                Ok(frame) => client.send_courier_frame(&d, frame),
                 Err(err) => d.logf(&format!("courier {courier}: {err}")),
             }
         };
         let over = |outpost: &str| -> Box<dyn Fn(&str) + Send + Sync> {
-            let (d, client) = (Arc::downgrade(self), Arc::downgrade(&from.client));
-            let (ctx, ended) = (from.ctx.clone(), ended.clone());
+            let (d, client) = (daemon.clone(), viewer.clone());
+            let (ctx, ended) = (within.clone(), ended.clone());
             let (courier, outpost) = (id.to_string(), outpost.to_string());
             Box::new(move |reason| {
                 ended.store(true, Ordering::Release);
@@ -256,15 +323,20 @@ impl Daemon {
         }
     }
 
-    async fn open_courier(self: Arc<Self>, from: From<Self>, m: ChatWatchMessage) {
-        let (client, id) = (&from.client, &m.courier);
+    async fn open_courier<V: ChatViewer>(
+        self: Arc<Self>,
+        client: &Arc<V>,
+        at: Arrival,
+        m: ChatWatchMessage,
+    ) {
+        let id = &m.courier;
         let place = self.session_place(&m.session_id).await;
         let outpost = place.outpost();
         let ended = Arc::<AtomicBool>::default();
-        let screen = self.courier_screen(&from, id, outpost, &ended);
+        let screen = self.courier_screen(client, &at.ctx, id, outpost, &ended);
         let route = match self.route_courier(&m, screen).await {
             Ok(route) => route,
-            Err(_) if from.ctx.err().is_some() => {
+            Err(_) if at.ctx.err().is_some() => {
                 return self.send_courier_ended(client, id, LEFT_PROFILE, "");
             }
             Err(err) => {
@@ -276,17 +348,17 @@ impl Daemon {
         let held = Held {
             route,
             ended,
-            profile: from.profile.clone(),
+            profile: at.profile,
             session: m.session_id.to_string(),
         };
-        match client.chats.hold(id, held, &from.ctx) {
-            Holding::AppGone(held) => held.route.leave(),
+        match client.chats().hold(id, held, &at.ctx) {
+            Holding::ViewerGone(held) => held.route.leave(),
             Holding::OutsideProfile(held) => {
                 held.route.close();
                 self.send_courier_ended(client, id, LEFT_PROFILE, "");
             }
             Holding::Replacing(replaced) => {
-                self.settle_seen_bot_chats().await;
+                client.chat_opened(&self).await;
                 for held in replaced {
                     held.route.leave();
                 }
@@ -329,23 +401,11 @@ impl Daemon {
     }
 
     async fn ack_courier(self: Arc<Self>, from: From<Self>, m: CourierAckMessage) {
-        let client = from.client.clone();
-        in_order(&from.client, &order(&m.courier), async move {
-            if let Some(route) = client.chats.route(&m.courier) {
-                route.ack(m.applied);
-            }
-        })
-        .await;
+        ack_courier_of(&from.client, m.courier, m.applied).await;
     }
 
     async fn close_courier(self: Arc<Self>, from: From<Self>, m: CourierCloseMessage) {
-        let client = from.client.clone();
-        in_order(&from.client, &order(&m.courier), async move {
-            if let Some(held) = client.chats.take(&m.courier) {
-                held.route.close();
-            }
-        })
-        .await;
+        close_courier_of(&from.client, m.courier).await;
     }
 
     fn refuse_rows(&self, client: &Arc<WsClient>, request: &Option<String>, error: String) {
@@ -370,8 +430,8 @@ impl Daemon {
         }
     }
 
-    /// None when the app has left the profile meanwhile.
-    async fn framed_chat_rows(
+    /// None when the viewer has left the profile meanwhile.
+    pub async fn framed_chat_rows(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         profile: &str,
