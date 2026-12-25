@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Every unrelated event reads SQLite and wakes every phone",
+  "at": "2026-12-25T10:35:44.632Z",
+  "detail": "- Commit: 0b39b32006391aa45dbdbef3df5d2f276b98e9de\n- Location: rust/attnd/src/phones/home_gateway.rs:454 (calling rust/attnd/src/asks/projections.rs:69-86)\n- Severity: P1\n- Title: home_gateway_fact queries SQLite and nudges every connected phone on every unrelated bus event\n- Trigger: Any paired phone is connected to the Rust daemon and any event bus fact outside OF_STATE (other than non-seed document.changed) fires, such as session.activity.changed, session.cost.changed, session.assistant_window.changed, profile.arrangement.changed, garden.seed.*, pr.*, or notification.*.\n- Why it matters: home_gateway_fact is registered on f.reactions.on([\"*\"]) (rust/attnd/src/phones/home_gateway.rs:365-367) and runs synchronously under the event bus publish lock (rust/attnd/src/daemon/bus.rs:59-66, rust/attn-rt/src/bus.rs:274,418-440). Unlike Go (internal/daemon/home_gateway.go:215-219), which guards mayStrandShownAsks with askStrandingFacts (internal/daemon/asks.go:1218-1226), Rust calls self.may_strand_shown_asks(event).await directly on every non-OF_STATE event. Because may_strand_shown_asks (rust/attnd/src/asks/projections.rs:69-86) falls through its wildcard arm to self.store.has_asks().await (SELECT EXISTS(SELECT 1 FROM asks WHERE put_away = 0)), every unrelated bus event runs a SQLite read under the bus publish lock, and whenever any shown ask exists it returns true, calling conns.nudge() and waking every connected phone to run home_gateway_send_state (rebuilding sessions, crew, launches, roles, bots, push bells, re-reading and re-parsing every shown ask's markdown, and push prefs).\n- What a fix needs: Restrict may_strand_shown_asks (or its call in home_gateway_fact) to Go's askStrandingFacts (matching session.registered, session.reregistered, session.closed, session.unregistered, document.changed, seed.wait_view.changed, and setting.changed explicitly and returning false on other event names; in home_gateway_fact only document.changed and seed.wait_view.changed are not already in OF_STATE).\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/phones/home_gateway.rs",
+    "line": 454
+  },
+  "culprit": "0b39b32006391aa45dbdbef3df5d2f276b98e9de"
+}
