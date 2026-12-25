@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "6748f0cb2f1714b3130fac69ff37516976313baf",
+  "head": "f8c2003f14f7b2f708f47c575876cb504c5440b3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 99.534,
+    "ranOn": "f8c2003f14f7b2f708f47c575876cb504c5440b3"
+  },
+  "noMediaReason": "nothing drawn changes; the note has a diagram",
+  "recordings": []
+}
