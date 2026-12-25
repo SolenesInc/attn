@@ -7,10 +7,10 @@ use attn_protocol::{BroutApplyMessage, BroutResultMessage, BroutTestMessage};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Facts, Field, List, Notice, Prose, Section};
 use attn_ui::system::{
-    Button, FieldState, IconSize, ListRow, Look, Reveal, Size, Type, icon_button, line_box, words,
+    Button, FieldState, IconSize, ListRow, Look, Reveal, Size, TextInput, Type, icon_button,
+    line_box, words,
 };
 use rune::{El, FileDialogOptions, TextEdit, Tx};
-use rune_kit::TextInput;
 
 use self::document::{Document, Part, Place, place};
 use self::editor::Editor;
@@ -498,7 +498,7 @@ fn routing(state: &State, doc: &Document, t: &Tokens) -> Block {
                 IconSize::Small,
             )
             .disabled(busy || i == 0)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| move_route(state, i, true, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| move_route(state, i, true, tx))
             .build(t);
             let down = icon_button(
                 format!("{key}.down"),
@@ -507,13 +507,13 @@ fn routing(state: &State, doc: &Document, t: &Tokens) -> Block {
                 IconSize::Small,
             )
             .disabled(busy || i + 1 == n)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| move_route(state, i, false, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| move_route(state, i, false, tx))
             .build(t);
             let remove = Button::new("Remove")
                 .look(Look::Danger)
                 .size(Size::Compact)
                 .disabled(busy)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| remove_route(state, i, tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| remove_route(state, i, tx))
                 .build(t)
                 .key(format!("{key}.remove"));
             row = row.controls([up.into(), down.into(), remove.into()], Reveal::Always);
@@ -543,7 +543,7 @@ fn routing(state: &State, doc: &Document, t: &Tokens) -> Block {
         .action(
             Button::new("Add")
                 .disabled(busy)
-                .on_press_tx(add_route)
+                .on_press(add_route)
                 .build(t)
                 .key(format!("{ROUTE_ADD}.button")),
         )
@@ -556,7 +556,7 @@ fn routing(state: &State, doc: &Document, t: &Tokens) -> Block {
             Button::new("Test all")
                 .size(Size::Compact)
                 .disabled(busy)
-                .on_press_tx(test_routing)
+                .on_press(test_routing)
                 .build(t)
                 .key("settings.brout.test-all"),
         );
@@ -632,7 +632,7 @@ fn providers(state: &State, doc: &Document, t: &Tokens) -> Block {
                 Button::new("Edit")
                     .size(Size::Compact)
                     .disabled(busy || editing.is_some())
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         edit_provider(state, &editing_name, tx)
                     })
                     .build(t)
@@ -642,7 +642,7 @@ fn providers(state: &State, doc: &Document, t: &Tokens) -> Block {
                     .look(Look::Danger)
                     .size(Size::Compact)
                     .disabled(busy || editing.is_some())
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         remove_provider(state, &removing, tx)
                     })
                     .build(t)
@@ -654,7 +654,7 @@ fn providers(state: &State, doc: &Document, t: &Tokens) -> Block {
                 controls.push(
                     Button::new("Cancel")
                         .size(Size::Compact)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             page_state(state).removing = None;
                             tx.focus(focus.clone(), false);
                         })
@@ -701,7 +701,7 @@ fn providers(state: &State, doc: &Document, t: &Tokens) -> Block {
         let mut actions = Actions::new("settings.brout.provider-actions").push(
             Button::new("Add provider")
                 .disabled(busy)
-                .on_press_tx(add_provider)
+                .on_press(add_provider)
                 .build(t)
                 .key(ADD_PROVIDER),
         );
@@ -709,7 +709,7 @@ fn providers(state: &State, doc: &Document, t: &Tokens) -> Block {
             actions = actions.push(
                 Button::new("Import config.toml…")
                     .disabled(busy)
-                    .on_press_tx(import)
+                    .on_press(import)
                     .build(t)
                     .key("settings.brout.import"),
             );

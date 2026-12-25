@@ -7,8 +7,8 @@ use attn_protocol::{
 };
 use attn_ui::blocks::{Actions, Block, BoardCard, Inline, Notice, Prose, Stack};
 use attn_ui::system::{
-    self, DotShape, DotSize, GroupHead, IconSize, ListRow, Look, Size, Tone, Type, count_chip,
-    icon_button, tag, words,
+    self, DotShape, DotSize, GroupHead, IconSize, ListRow, Look, Size, Spot, Tone, Type,
+    count_chip, icon_button, tag, words,
 };
 use attn_ui::{Dialog, Tokens, glyph, icon};
 use rune::{El, Key, KeyEvent, Tx, memo};
@@ -341,7 +341,7 @@ fn pr_row(state: &State, pr: &PR, yours: bool, key: String, heading: Heading, t:
             )
             .min_w(0.0)
             .shrink()
-            .shrink_first()
+            .shrink_by(attn_ui::system::FIRST_TO_SHRINK)
         }))
         .child(
             words(pr.title.clone(), Type::Body, title_ink)
@@ -366,7 +366,7 @@ fn pr_row(state: &State, pr: &PR, yours: bool, key: String, heading: Heading, t:
         let asking = button.clone();
         icon_button(button, label, glyph, IconSize::Regular)
             .help(label)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| match chosen {
+            .on_press(move |state: &mut State, tx: &mut Tx| match chosen {
                 Act::Approve => act(state, Act::Approve, &id, tx),
                 Act::Merge => ask_merge(state, &id, number, asking.clone()),
             })
@@ -381,9 +381,7 @@ fn pr_row(state: &State, pr: &PR, yours: bool, key: String, heading: Heading, t:
             IconSize::Regular,
         )
         .help("New worktree session")
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-            new_worktree_session(state, &pr, &key, tx)
-        })
+        .on_press(move |state: &mut State, tx: &mut Tx| new_worktree_session(state, &pr, &key, tx))
     };
     let choose_harness = {
         let (pr, key) = (pr.clone(), key.clone());
@@ -394,9 +392,7 @@ fn pr_row(state: &State, pr: &PR, yours: bool, key: String, heading: Heading, t:
             IconSize::Small,
         )
         .help(format!("{CHOOSE_HARNESS}  H"))
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-            self::choose_harness(state, &pr, &key, tx)
-        })
+        .on_press(move |state: &mut State, tx: &mut Tx| self::choose_harness(state, &pr, &key, tx))
     };
     let typed = {
         let (pr, key) = (pr.clone(), key.clone());
@@ -485,28 +481,22 @@ fn new_worktree_session(state: &mut State, pr: &PR, key: &str, tx: &mut Tx) {
 }
 
 fn choose_harness(state: &mut State, pr: &PR, key: &str, tx: &mut Tx) {
-    let button = (format!("{key}.new"), Placement::BottomStart);
+    let button = Spot::Beside(format!("{key}.new"), Placement::BottomStart);
     ask_harness(state, pr, button, tx);
 }
 
-fn ask_harness(state: &mut State, pr: &PR, beside: (String, Placement), tx: &mut Tx) {
+fn ask_harness(state: &mut State, pr: &PR, spot: Spot, tx: &mut Tx) {
     crate::harness_menu::open(
         state,
         crate::harness_menu::Start::Worktree(Box::new(pr.clone())),
-        beside,
+        spot,
         tx,
     );
 }
 
 /// Starts a session for the pull request `id` with the harness last picked. To `choose`, or
-/// before any pick, opens the menu that asks for one at what `beside` gives.
-pub(crate) fn start_session(
-    state: &mut State,
-    id: &str,
-    beside: (String, Placement),
-    choose: bool,
-    tx: &mut Tx,
-) {
+/// before any pick, opens the menu that asks for one at the `spot` given.
+pub(crate) fn start_session(state: &mut State, id: &str, spot: Spot, choose: bool, tx: &mut Tx) {
     let Some(pr) = (state.facts.pull_requests.prs.iter())
         .find(|pr| pr.id == id)
         .cloned()
@@ -516,7 +506,7 @@ pub(crate) fn start_session(
     let last = crate::harness_menu::last_pick(&state.facts.settings, &state.facts.harnesses);
     match last.filter(|_| !choose) {
         Some(agent) => crate::picker::pull_request::open_in_worktree(state, &pr, agent, tx),
-        None => ask_harness(state, &pr, beside, tx),
+        None => ask_harness(state, &pr, spot, tx),
     }
 }
 
@@ -762,7 +752,7 @@ fn refresh_button(refresh: &Refresh, idle_help: String, t: &Tokens) -> El {
     .ink(ink)
     .busy(running)
     .help(help)
-    .on_press_tx(self::refresh)
+    .on_press(self::refresh)
     .build(t)
     .into()
 }
@@ -878,14 +868,14 @@ pub(crate) fn merge_confirmation(state: &State, t: &Tokens) -> Vec<El> {
                 .then_end()
                 .push(
                     attn_ui::system::Button::new("Cancel")
-                        .on_press_tx(cancel_merge)
+                        .on_press(cancel_merge)
                         .build(t)
                         .key("home.prs.merge.cancel"),
                 )
                 .push(
                     attn_ui::system::Button::new("Merge")
                         .look(Look::Primary)
-                        .on_press_tx(confirm_merge)
+                        .on_press(confirm_merge)
                         .build(t)
                         .key("home.prs.merge.confirm"),
                 ),

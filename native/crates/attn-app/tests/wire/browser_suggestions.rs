@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use super::browser::{
     Asked, Engine, START, address, address_key, ask, browser_at, click_favorite, enter_address,
-    idles, key, lay_out, page_id, page_says, shown_tab,
+    idles, key, lay_out, page_id, page_says, shown_tab, switch_to,
 };
 use super::browser_engine::{
     Engines, ON, both_tiles, frameworks_folder, open_experimental, said, show_tile, start_in,
@@ -465,6 +465,16 @@ fn the_list_covers_the_top_of_the_page_which_neither_moves_nor_resizes() {
     world.settle();
     assert_eq!(placed(&engine), before);
     idles(&mut world);
+}
+
+#[test]
+fn the_list_is_gone_after_a_look_at_another_desktop() {
+    let (mut world, _engine, _engines) = starts();
+    types(&mut world, "guide");
+    assert!(!rows(&mut world).is_empty());
+    switch_to(&mut world, "work/desktop_2");
+    switch_to(&mut world, DESKTOP);
+    assert_eq!(rows(&mut world), [""; 0]);
 }
 
 fn kept(engines: &Engines) -> Option<Vec<Value>> {

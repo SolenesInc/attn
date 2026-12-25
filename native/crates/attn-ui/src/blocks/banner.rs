@@ -144,7 +144,7 @@ impl Banner {
     /// may cut something short: a sentence past its lines, a note wider than its line, items past
     /// the bar's lines, a gist, or a note that holds a control, whose name the bar may elide.
     pub fn details<S: 'static>(mut self, open: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.details = Some(Box::new(move |b: Button| b.on_press_tx(open)));
+        self.details = Some(Box::new(move |b: Button| b.on_press(open)));
         self
     }
 
@@ -205,7 +205,7 @@ impl Banner {
             key: key.into(),
             shown: shown.into(),
             label: label.into(),
-            press: acts(press, |e: El, press| e.on_press_tx(press)),
+            press: acts(press, |e: El, press| e.on_press(press)),
         });
         self
     }
@@ -222,7 +222,7 @@ impl Banner {
             key: key.into(),
             label: label.into(),
             button: Box::new(button),
-            press: acts(press, |b: Button, press| b.on_press_tx(press)),
+            press: acts(press, |b: Button, press| b.on_press(press)),
         });
         self
     }
@@ -239,7 +239,7 @@ impl Banner {
         self.actions.push((
             key.into(),
             button,
-            acts(press, |b: Button, press| b.on_press_tx(press)),
+            acts(press, |b: Button, press| b.on_press(press)),
         ));
         self
     }

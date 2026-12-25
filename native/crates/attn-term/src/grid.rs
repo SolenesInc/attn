@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rune::Icon;
+use rune::{Color, El, GridRow, Icon, TextStyle};
 
 pub type Rgb = [u8; 3];
 
@@ -282,12 +283,6 @@ impl Grid {
 
     /// The row as text, wide characters once and trailing blanks dropped.
     pub fn row_text(&self, y: usize) -> String {
-        self.row_text_keeping(y, 0)
-    }
-
-    /// The row as text, wide characters once and blanks dropped from its end, all but its first
-    /// `keep` bytes.
-    fn row_text_keeping(&self, y: usize, keep: usize) -> String {
         let mut line = String::new();
         for cell in self.row(y) {
             if cell.width == Width::Spacer {
@@ -298,41 +293,61 @@ impl Grid {
                 t => line.push_str(&t),
             }
         }
-        line.truncate(line.trim_end().len().max(keep));
+        line.truncate(line.trim_end().len());
         line
     }
 
-    /// The screen as text, a line per row, and where the cursor sits in it as a byte offset:
-    /// at the end of the text while the cursor is hidden. The cursor's row keeps its blanks up
-    /// to the cursor.
-    pub fn text_and_cursor(&self) -> (String, usize) {
-        let mut text = String::new();
-        let mut cursor = None;
-        for y in 0..usize::from(self.rows) {
-            if y > 0 {
-                text.push('\n');
+    /// The screen as a screen reader reads it, in cells of `cell` points: its rows and its
+    /// cursor, with no ink of its own.
+    #[allow(clippy::disallowed_methods)]
+    pub fn read_aloud(&self, (cell_w, cell_h): (f32, f32)) -> El {
+        let style = TextStyle::new(cell_h, 400.0);
+        let row = |y: usize| {
+            let mut words = String::new();
+            let mut alone = Vec::new();
+            for (col, cell) in self.row(y).iter().enumerate() {
+                let text = self.text(cell.grapheme);
+                let mut chars = text.chars();
+                match (cell.width, chars.next(), chars.next()) {
+                    (Width::Narrow, Some(only), None) => words.push(only),
+                    (_, None, _) => words.push(' '),
+                    _ => {
+                        words.push(' ');
+                        let cols = if cell.width == Width::Wide { 2 } else { 1 };
+                        alone.push((col as u16, cols, text.into_owned()));
+                    }
+                }
             }
-            let at = self
-                .cursor
-                .as_ref()
-                .filter(|c| usize::from(c.row) == y)
-                .map(|c| self.byte_of_col(y, c.col));
-            if let Some(at) = at {
-                cursor = Some(text.len() + at);
-            }
-            text.push_str(&self.row_text_keeping(y, at.unwrap_or(0)));
+            let row = GridRow::new("", Vec::new(), style).reading_line(words);
+            Rc::new(alone.into_iter().fold(row, |row, (col, cols, text)| {
+                row.cell(col, cols, text, style, Color::TRANSPARENT)
+            }))
+        };
+        let rows = (0..usize::from(self.rows)).map(row).collect();
+        let grid = rune::grid(self.cols, cell_w, cell_h, rows).a11y_value(self.read_lines());
+        match &self.cursor {
+            Some(cursor) => grid.grid_caret(cursor.col, cursor.row),
+            None => grid,
         }
-        let end = text.len();
-        (text, cursor.unwrap_or(end))
     }
 
-    fn byte_of_col(&self, y: usize, col: u16) -> usize {
-        self.row(y)
-            .iter()
-            .take(usize::from(col))
-            .filter(|cell| cell.width != Width::Spacer)
-            .map(|cell| self.text(cell.grapheme).len().max(1))
-            .sum()
+    /// The rows a screen reader reads, with the spaces before the cursor.
+    fn read_lines(&self) -> String {
+        let cursor = self.cursor.as_ref();
+        (0..self.rows)
+            .map(|y| {
+                let mut row = self.row_text(usize::from(y)).trim_end().to_owned();
+                if let Some(cursor) = cursor.filter(|cursor| cursor.row == y) {
+                    let blank = |cell: &Cell| self.text(cell.grapheme).trim().is_empty();
+                    let cells = self.row(usize::from(y));
+                    let read = cells.iter().rposition(|cell| !blank(cell)).map_or(0, |at| {
+                        at + if cells[at].width == Width::Wide { 2 } else { 1 }
+                    });
+                    row.extend((read..usize::from(cursor.col)).map(|_| ' '));
+                }
+                row + "\n"
+            })
+            .collect()
     }
 
     /// Every row as text, one per line.

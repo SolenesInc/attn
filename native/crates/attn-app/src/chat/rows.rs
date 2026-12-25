@@ -204,7 +204,7 @@ pub(super) fn build(
                     .key(rail_key)
                     .role("button")
                     .label("Collapse work")
-                    .on_press_tx(move |s: &mut State, tx: &mut Tx| {
+                    .on_press(move |s: &mut State, tx: &mut Tx| {
                         super::collapse_work(s, &pane_owned, &session_owned, &work_key, tx)
                     });
                 let wrapped = chat_measure(within_work(rail, drawn, item.gap));
@@ -316,7 +316,7 @@ fn copy_icon_button(
     let view = view_id.to_owned();
     let btn = GlyphButton::new(mark, help)
         .help(help)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             tx.copy(source.clone());
             state.readings.copied(&view, index, tx);
         })
@@ -470,7 +470,7 @@ fn source(ctx: &RowCtx<'_>, from: &Value, t: &Tokens) -> Option<El> {
     let button = Button::new(label)
         .look(Look::Quiet)
         .size(Size::Compact)
-        .on_press_tx(move |s: &mut State, tx: &mut Tx| match opens_session {
+        .on_press(move |s: &mut State, tx: &mut Tx| match opens_session {
             true => crate::sidebar::open_agent_beside(s, &target, Some(&beside), tx),
             false => crate::garden::open_seed_or_tile(s, &target, tx),
         })
@@ -553,13 +553,13 @@ fn first_paragraph(thought: &str) -> Said {
 }
 
 fn said_markdown(ctx: &RowCtx<'_>, source: &str, t: &Tokens) -> El {
-    let style = attn_ui::system::note_style(t.text_primary, t);
     let chips = super::pictures::link_chips(ctx.session, &ctx.sent, ctx.pictures, t);
     let (session, pressed, menu) = (ctx.session.to_owned(), document(ctx), document(ctx));
     let note = Markdown::new(source.to_owned())
         .selectable(true)
-        .smart_punctuation(true);
-    let draw = move |note: Markdown| {
+        .input_transform(attn_ui::markdown::typeset(source))
+        .style(attn_ui::system::note_style(t.text_primary, t));
+    let chipped = move |note: Markdown| {
         note.link_pill(chips)
             .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
                 match super::pictures::in_link(href) {
@@ -573,9 +573,8 @@ fn said_markdown(ctx: &RowCtx<'_>, source: &str, t: &Tokens) -> El {
                     None => links::menu(&menu, href, at, links::follow, tx),
                 }
             })
-            .render(&style)
     };
-    following(ctx, source, note, draw, t)
+    following(ctx, source, note, chipped, t)
 }
 
 fn note_markdown(
@@ -589,22 +588,26 @@ fn note_markdown(
     let note = Markdown::new(source.to_owned())
         .streaming(streaming)
         .selectable(true)
-        .smart_punctuation(true);
-    following(ctx, source, note, |note| note.render(&style), t)
+        .input_transform(attn_ui::markdown::typeset(source))
+        .style(style);
+    following(ctx, source, note, |note| note, t)
 }
 
-/// `markdown` with its links opening from the agent's machine, and its pictures read from there.
+/// `markdown` with its links opening from the agent's machine, its pictures read from there, and
+/// what `own` changes of either.
 fn following(
     ctx: &RowCtx<'_>,
     source: &str,
     markdown: Markdown,
-    draw: impl FnOnce(Markdown) -> El,
+    own: impl FnOnce(Markdown) -> Markdown,
     t: &Tokens,
 ) -> El {
     let doc = document(ctx);
     let shown = images::in_message(source, &doc);
     let pictures = Rc::new(ctx.pictures.of_message(ctx.session, ctx.doc_host, &shown));
-    let drawn = draw(crate::markdown::linked(markdown, doc, pictures, t));
+    let markdown = own(crate::markdown::linked(markdown, doc, pictures, t));
+    let drawn = attn_ui::system::dress_with_mentions(markdown, t, crate::markdown::ids::is_mention)
+        .build(attn_ui::kit(t));
     let copied = (ctx.pictures)
         .copied_in_message(ctx.session, ctx.doc_host, &shown)
         .into_iter()
@@ -657,14 +660,13 @@ fn assistant_markdown(ctx: &RowCtx<'_>, source: &str, streaming: bool, t: &Token
     let md = Markdown::new(source.to_owned())
         .streaming(streaming)
         .selectable(true)
-        .smart_punctuation(true)
+        .input_transform(attn_ui::markdown::typeset(source))
         .scroll_wide(true)
         .code_frame(move |card, frame| {
             crate::markdown::with_copy(card, frame, &view, copied, &tok)
         });
-    let md = crate::markdown::diagrams(md, bars, t);
-    let draw = |md: Markdown| md.style(style).build(attn_ui::kit(t));
-    following(ctx, source, md, draw, t)
+    let md = crate::markdown::diagrams(md, bars, &style, t);
+    following(ctx, source, md.style(style), |md| md, t)
 }
 
 struct CallPresentation {

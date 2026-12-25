@@ -397,7 +397,7 @@ fn files_dropped_on_a_screen_open_as_attn_open_opens_them_when_it_opens_the_type
     let path = |name: &str| std::path::PathBuf::from(format!("{folder}/{name}"));
     let mut world = start_on_grid(&folder, "cities.csv", opening("csv", "tables/chart"));
     let at = middle(&world, "said");
-    let lit = |world: &World| world.runtime().element("module.grid.drop").is_some();
+    let lit = |world: &World| world.runtime().find("module.grid.drop").is_some();
 
     world.gesture(|app| {
         app.runtime

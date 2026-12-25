@@ -2,9 +2,8 @@ use attn_protocol::{ReviewBundle, ReviewFile, ReviewSearchMessage, ReviewSearchR
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Notice, Status};
 use attn_ui::finder;
-use attn_ui::system::{ListRow, Type, words};
+use attn_ui::system::{ListRow, TextInput, Type, words};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, row};
-use rune_kit::TextInput;
 
 use super::file::Target;
 use crate::State;
@@ -352,7 +351,7 @@ pub(crate) fn view(search: &Search, query: &TextEdit, bundle: &ReviewBundle, t: 
                 .selected(on)
                 .title_el(what.a11y_hidden())
                 .aside(where_.a11y_hidden())
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| pick(state, i, tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| pick(state, i, tx))
                 .build(t)
         })
         .chain(empty)

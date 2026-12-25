@@ -10,7 +10,7 @@ use attn_protocol::BotLineMention;
 use attn_ui::Tokens;
 use attn_ui::blocks::{AgentState, MarkIn, MentionMark};
 use rune::{El, LinkPaint, ShownLink, Span, Tx};
-use rune_kit::Markdown;
+use rune_kit::{Markdown, TextLink};
 
 use crate::State;
 use crate::desktop::header_pop::{self, Place};
@@ -74,6 +74,10 @@ pub(crate) fn in_line(named: &BotLineMention) -> Option<Mention> {
         "bot" => Mention::Bot(id),
         _ => return None,
     })
+}
+
+pub(crate) fn is_mention(href: &str) -> bool {
+    mention(href).is_some()
 }
 
 pub(crate) fn subject(href: &str) -> Option<Subject> {
@@ -284,17 +288,23 @@ pub(crate) fn links(ids: &Ids, run: &str) -> Vec<(Range<usize>, String)> {
     found.map(|(at, target)| (at, href(&target))).collect()
 }
 
+fn in_prose(found: Vec<(Range<usize>, String)>) -> Vec<TextLink> {
+    let links = found.into_iter();
+    links.map(|(at, href)| TextLink::new(at, href)).collect()
+}
+
 pub(crate) fn marked(
     markdown: Markdown,
     ids: &Ids,
+    found_under: impl Hash,
     named: impl Fn(&str) -> Vec<(Range<usize>, String)> + 'static,
     t: &Tokens,
 ) -> Markdown {
-    let (marks, plain, t) = (ids.clone(), ids.clone(), *t);
+    let (marks, known, t) = (ids.clone(), ids.clone(), *t);
     let named = Rc::new(named);
     let named_in_code = named.clone();
     markdown
-        .text_links(move |run| named(run))
+        .text_links((found_under, ids.clone()), move |run| in_prose(named(run)))
         .code_link(t.text_primary, move |code| {
             let whole =
                 |(at, href): (Range<usize>, String)| (at == (0..code.len())).then_some(href);
@@ -304,7 +314,12 @@ pub(crate) fn marked(
             Drawn::Marked(mark) => Some(mark.icon(MarkIn::Reading, &t)),
             Drawn::Ordinary | Drawn::Gone => None,
         })
-        .link_plain(move |href| matches!(plain.drawn(href), Drawn::Gone))
+        .link_targets(move |href| !matches!(known.drawn(href), Drawn::Gone))
+}
+
+pub(crate) fn unmarked(markdown: Markdown, ids: &Ids) -> Markdown {
+    let named = ids.clone();
+    markdown.text_links(ids.clone(), move |run| in_prose(links(&named, run)))
 }
 
 pub(crate) fn span(span: Span, t: &Tokens) -> Span {

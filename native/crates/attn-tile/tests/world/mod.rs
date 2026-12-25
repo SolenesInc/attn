@@ -65,6 +65,7 @@ pub fn files(source: &str) -> ScreenFiles {
 }
 
 fn view(world: &World, cx: &mut Cx<World>) -> El {
+    cx.labelled_buttons_keep_text();
     let (el, ms) = cpu_ms(|| grid(world, cx));
     world.view_ms.set(world.view_ms.get() + ms);
     el
@@ -94,6 +95,7 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
                         Given {
                             dark: true,
                             subject: world.subjects.get(key).cloned().unwrap_or(Data::Nil),
+                            ..Given::default()
                         },
                     )),
             );
@@ -126,6 +128,11 @@ pub struct Window {
 }
 
 impl Window {
+    /// What assistive technology reads of the last frame.
+    pub fn tree(&self) -> serde_json::Value {
+        serde_json::from_str(&self.rt.accessibility_json().to_string()).unwrap()
+    }
+
     /// Module screens, each `(key, source)`, all shown, laid out `COLUMNS` to a row, each in a
     /// `CELL`.
     pub fn new(screens: &[(&str, &str)]) -> Window {

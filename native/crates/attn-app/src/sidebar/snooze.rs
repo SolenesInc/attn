@@ -2,8 +2,8 @@ use attn_protocol::{SnoozeTurnMessage, WaitSessionMessage};
 use attn_ui::Tokens;
 pub(crate) use attn_ui::blocks::snooze::{CHOICES, Choice};
 use attn_ui::blocks::snooze::{SnoozeDoes, SnoozeMenu, first_item};
-use rune::{El, Tx};
-use rune_kit::Placement;
+use attn_ui::system::Spot;
+use rune::{Cx, El, Tx};
 
 use crate::State;
 use crate::calendar::iso;
@@ -84,7 +84,7 @@ pub(crate) fn snooze_turn(state: &mut State, session: &str, choice: Choice, open
 
 pub const MENU: &str = "snooze.menu";
 
-pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
+pub(crate) fn view(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     let Some(menu) = state.window.ephemeral.snooze.as_ref() else {
         return Vec::new();
     };
@@ -95,29 +95,30 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
         opened_ms: menu.opened_ms,
         cycle: crate::calendar::hour_cycle(),
     }
-    .build(SnoozeDoes {
-        pick: choose,
-        wait: |state: &mut State, tx: &mut Tx| {
-            if let Some(menu) = &mut state.window.ephemeral.snooze {
-                menu.wait = true;
-            }
-            tx.focus(first_item(MENU, true), true);
+    .build(
+        SnoozeDoes {
+            pick: choose,
+            wait: |state: &mut State, tx: &mut Tx| {
+                if let Some(menu) = &mut state.window.ephemeral.snooze {
+                    menu.wait = true;
+                }
+                tx.focus(first_item(MENU, true), true);
+            },
+            close: |state: &mut State, tx: &mut Tx| {
+                state.window.ephemeral.snooze = None;
+                state.window.pop_overlay(crate::focus::Overlay::Snooze, tx);
+            },
         },
-        close: |state: &mut State, tx: &mut Tx| {
-            state.window.ephemeral.snooze = None;
-            state.window.pop_overlay(crate::focus::Overlay::Snooze, tx);
-        },
-    });
-    let anchored = match &menu.under {
+        t,
+    );
+    let placed = match &menu.under {
         Some(under) => built.anchor(under.clone()),
-        None => built
-            .anchor(
-                crate::desktop::on_screen_tile(state, &menu.session)
-                    .unwrap_or_else(|| "window".into()),
-            )
-            .placement(Placement::Center),
+        None => {
+            let tile = crate::desktop::on_screen_tile(state, &menu.session);
+            built.spot(&Spot::Over(tile.unwrap_or_else(|| "window".into())), cx)
+        }
     };
     let mut layer = Vec::new();
-    anchored.build(attn_ui::kit(t), &mut layer);
+    placed.build(&mut layer);
     layer
 }

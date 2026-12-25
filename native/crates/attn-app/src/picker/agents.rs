@@ -112,7 +112,7 @@ impl Agents {
 }
 
 pub(crate) fn choose_one() -> String {
-    let keys = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
+    let keys = if attn_ui::platform() == rune::KeyPlatform::Mac {
         "⌥1–⌥9"
     } else {
         "Alt+1–Alt+9"

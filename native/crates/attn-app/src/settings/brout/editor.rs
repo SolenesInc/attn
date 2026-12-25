@@ -2,9 +2,8 @@ use std::collections::BTreeMap;
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Field, Inline};
-use attn_ui::system::{Button, FieldState, Look, Segment, Segmented, Size, line_box};
+use attn_ui::system::{Button, FieldState, Look, Segment, Segmented, Size, TextInput, line_box};
 use rune::{El, TextEdit, Tx};
-use rune_kit::TextInput;
 
 use super::document::{Document, PROTOCOLS, Part, Provider, SYSTEMONE, Secret, built_in};
 use crate::State;
@@ -331,7 +330,7 @@ pub(super) fn blocks(
                     .options(PROTOCOLS.into_iter().map(|protocol| {
                         Segment::new(format!("{protocol_key}.{protocol}"), protocol)
                             .chosen(chosen == Some(protocol))
-                            .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                            .on_press(move |state: &mut State, _: &mut Tx| {
                                 editor(state).protocol = Some(protocol);
                             })
                     }))
@@ -381,7 +380,7 @@ pub(super) fn blocks(
     let clear = ed.api_key.stored.then(|| {
         Button::new("Clear")
             .disabled(busy)
-            .on_press_tx(|state: &mut State, _: &mut Tx| {
+            .on_press(|state: &mut State, _: &mut Tx| {
                 let editor = editor(state);
                 editor.api_key = Kept::default();
             })
@@ -427,7 +426,7 @@ pub(super) fn blocks(
                 .action(
                     Button::new("Remove")
                         .disabled(busy)
-                        .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                        .on_press(move |state: &mut State, _: &mut Tx| {
                             editor(state).headers.remove(i);
                         })
                         .build(t)
@@ -475,7 +474,7 @@ pub(super) fn blocks(
             .action(
                 Button::new("Add")
                     .disabled(busy)
-                    .on_press_tx(add_header)
+                    .on_press(add_header)
                     .build(t)
                     .key(format!("{KEY}.header-add")),
             )
@@ -490,7 +489,7 @@ pub(super) fn blocks(
                 Button::new("Cancel")
                     .size(Size::Regular)
                     .disabled(busy)
-                    .on_press_tx(super::cancel_editor)
+                    .on_press(super::cancel_editor)
                     .build(t)
                     .key(format!("{KEY}.cancel")),
             )
@@ -498,7 +497,7 @@ pub(super) fn blocks(
                 Button::new("Save")
                     .look(Look::Primary)
                     .disabled(busy)
-                    .on_press_tx(super::save)
+                    .on_press(super::save)
                     .build(t)
                     .key(format!("{KEY}.save")),
             )

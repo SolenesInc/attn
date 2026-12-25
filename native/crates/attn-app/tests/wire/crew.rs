@@ -1633,13 +1633,13 @@ fn the_seeds_tab_pages_planted_seeds_past_the_live_window_without_a_cap_banner()
         Some("Keel isn't tending a seed.")
     );
     assert!(shows(&world, "crew.seeds.see-planted"));
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 
     click(&mut world, "crew.seeds.see-planted");
     assert!(shows(&world, "crew.seed.s-kp0000"));
     assert!(shows(&world, "crew.seeds.more"));
     assert_eq!(world.daemon.sent_of("garden_seeds_page").len(), 1);
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 
     let [dx, dy, dw, dh] = world
         .screen()
@@ -1657,7 +1657,7 @@ fn the_seeds_tab_pages_planted_seeds_past_the_live_window_without_a_cap_banner()
     }
     assert!(shows(&world, "crew.seeds.error"));
     assert!(shows(&world, "crew.seeds.retry"));
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 
     click(&mut world, "crew.seeds.retry");
     let pages = world.daemon.sent_of("garden_seeds_page");
@@ -1666,7 +1666,7 @@ fn the_seeds_tab_pages_planted_seeds_past_the_live_window_without_a_cap_banner()
     assert_eq!(pages[2]["before"], "2026-11-12T00:00:00Z|s-kp0029");
     assert!(shows(&world, "crew.seed.s-kp0030"));
     assert!(!shows(&world, "crew.seeds.more"));
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 
     world.gesture(|app| {
         app.runtime
@@ -1679,7 +1679,7 @@ fn the_seeds_tab_pages_planted_seeds_past_the_live_window_without_a_cap_banner()
         named(&world, "crew.seeds.planted").as_deref(),
         Some("Planted 31")
     );
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 }
 
 #[test]
@@ -1843,7 +1843,7 @@ fn loaded_planted_history_refreshes_old_rows_and_ignores_unrelated_pulses() {
     );
     assert!(shows(&world, "crew.seed.s-pm0259"));
     assert!(!shows(&world, "crew.seeds.more"));
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 }
 
 fn charter_saves(world: &World) -> Vec<(String, String)> {
@@ -2519,11 +2519,8 @@ fn an_assistive_scroll_moves_the_crew_roster_when_its_members_overflow_as_on_mai
     );
     world.gesture(|d| {
         assert!(
-            d.runtime.accessibility_action(
-                "crew.roster",
-                rune::accesskit::Action::ScrollDown,
-                None
-            ),
+            d.runtime
+                .accessibility_action("crew.roster", rune::a11y::Action::ScrollDown, None),
             "crew.roster does not scroll down"
         );
     });

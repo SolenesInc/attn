@@ -26,7 +26,3 @@ pub(crate) fn visibility(state: &mut State, visible: bool, tx: &mut Tx) {
         tx.live_only();
     }
 }
-
-pub(crate) fn input(state: &mut State, _: &mut Tx) {
-    state.daemon.heard_input();
-}

@@ -513,7 +513,9 @@ fn marks(world: &World) -> Vec<(String, String)> {
     (world.screen().all(Target::role("radio-button")).into_iter())
         .filter_map(|n| {
             let key = n.key.filter(|k| k.starts_with("new-session.agent."))?;
-            let mark = (world.runtime().element(&format!("{key}.mark"))).and_then(|e| e.test_id);
+            let mark = (world.runtime().elements().into_iter())
+                .find(|e| e.key.as_deref() == Some(format!("{key}.mark").as_str()))
+                .and_then(|e| e.test_id);
             Some((n.name.unwrap_or_default(), mark.unwrap_or_default()))
         })
         .collect()

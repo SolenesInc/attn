@@ -1,7 +1,7 @@
 use attn_ui::Tokens;
 use attn_ui::blocks::TerminalBar;
+use attn_ui::system::TextInput;
 use rune::{El, Key, KeyEvent, Tx};
-use rune_kit::TextInput;
 
 use crate::State;
 use crate::terminal::{Filtered, Filtering, filter_field_key};

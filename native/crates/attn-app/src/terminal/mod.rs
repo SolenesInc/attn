@@ -15,7 +15,7 @@ use attn_term::attach::{self, Attached, Chunk, Output, Policy, Snapshot, Stream}
 use attn_term::mouse::{self, Action, WheelCells};
 use attn_term::{FONT_SIZE, Grid, KeyInput, Metrics, SNAPSHOT_FORMAT, Vt, responses};
 use attn_ui::colors::{TerminalColors, to_hex};
-use rune::{Live, Tx, WheelEvent};
+use rune::{El, Live, Tx, WheelEvent};
 
 mod annotating;
 mod blocks;
@@ -59,6 +59,9 @@ const FIRST_SIZE: (u16, u16) = (80, 24);
 /// How often pointer motion over an agent's terminal tells the daemon the user is there:
 /// sampled well inside the daemon's five-second quiet window.
 const POINTER_ACTIVITY_INTERVAL: f64 = 0.25;
+/// The longest a key's frame waits for its echo. A local shell's echo was drawn 5.4 ms after the
+/// key at p90 of 80 keys; a key with no echo changes nothing on screen.
+const ECHO_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
 
 #[derive(Clone)]
 pub struct TerminalInbox {
@@ -252,13 +255,17 @@ pub struct Terminals {
     metrics: Option<Metrics>,
     theme: TerminalColors,
     undrawn: bool,
+    /// The window was asked for the frame that draws `undrawn`.
+    frame_asked: bool,
+    /// While a screen reader listens, how many times the screens it reads were redrawn.
+    read_aloud: std::cell::Cell<Option<u64>>,
     preedit: Option<(String, String)>,
     pointing: Option<String>,
     finds: HashMap<String, Finding>,
     images: kitty::Images,
     filters: HashMap<String, Filtering>,
     parted: HashMap<String, Written>,
-    unshown_comment: rune::TextEdit,
+    unshown_comment: attn_ui::system::LongText,
     said: Option<String>,
     ids: ids::Ids,
     pub(crate) latency: latency::InputLatency,
@@ -563,8 +570,12 @@ impl Terminals {
             release(&id, &mut term, None, 0, rides);
             let mut screen = std::mem::take(&mut term.grid);
             screen.set_images(Vec::new(), 0);
+            let has_text = screen
+                .text_lines()
+                .iter()
+                .any(|line| !line.trim().is_empty());
             let hidden = Hidden {
-                screen: Some(screen),
+                screen: has_text.then_some(screen),
                 layout: term.layout,
             };
             self.hidden.insert(id.clone(), hidden);
@@ -1526,14 +1537,37 @@ impl Terminals {
         Some(lines.join("\n"))
     }
 
-    pub(crate) fn reader_text(&self, id: &str) -> Option<rune::DrawnText> {
-        let (text, cursor) = self.panes.get(id)?.grid.text_and_cursor();
-        Some(rune::DrawnText {
-            text,
-            anchor: cursor,
-            focus: cursor,
-            wraps: Vec::new(),
+    /// The element terminal `id` draws in, with its screen's text while a screen reader listens.
+    pub(crate) fn slot(&self, id: &str, scale: f32) -> El {
+        let read = self
+            .panes
+            .get(id)
+            .filter(|_| self.read_aloud.get().is_some());
+        read.map_or_else(rune::el, |term| {
+            let metrics = self.metrics.unwrap_or_else(|| Metrics::of(FONT_SIZE));
+            term.grid.read_aloud(metrics.cell_points(scale))
         })
+        .role("terminal")
+    }
+
+    /// Whether the view needs another build, as a screen reader reads the `redrawn` screens.
+    pub(crate) fn heard(&self, redrawn: bool) -> bool {
+        let read = self.read_aloud.get().filter(|_| redrawn);
+        if let Some(times) = read {
+            self.read_aloud.set(Some(times + 1));
+        }
+        read.is_some()
+    }
+
+    /// Whether a screen reader listens, as the view being built was told.
+    pub(crate) fn listened_to(&self, listening: bool) {
+        let times = self.read_aloud.get().unwrap_or(0);
+        self.read_aloud.set(listening.then_some(times));
+    }
+
+    /// What a view that draws the terminals' text depends on.
+    pub(crate) fn reads(&self) -> Option<u64> {
+        self.read_aloud.get()
     }
 
     pub fn drawn_text(&self, id: &str) -> Option<Vec<String>> {
@@ -1556,6 +1590,7 @@ impl Terminals {
 
     pub(crate) fn grids(&mut self) -> impl Iterator<Item = (u32, &Grid)> {
         self.undrawn = false;
+        self.frame_asked = false;
         self.refresh_hovers();
         let theme = self.theme;
         let metrics = self.metrics();
@@ -1634,6 +1669,23 @@ impl Terminals {
 
     pub(crate) fn undrawn(&self) -> bool {
         self.undrawn
+    }
+
+    /// Asks for the frame that draws a changed screen, once until it comes: a window at rest
+    /// draws no frame for a wake that left the view as it was.
+    pub(crate) fn ask_for_frame(&mut self, tx: &mut Tx) {
+        if self.undrawn && !self.frame_asked {
+            self.frame_asked = true;
+            draw_even_when_resting(tx);
+        }
+    }
+
+    /// Holds back the frame a key sent to terminal `id` would draw, so the key's echo comes in
+    /// that frame and not in the one after it.
+    pub(crate) fn wait_for_echo(&self, id: &str, tx: &mut Tx) {
+        if self.live(id) && !self.undrawn {
+            tx.hold_frame(ECHO_WAIT);
+        }
     }
 
     pub fn screen_size(&mut self, id: &str) -> Option<(u16, u16)> {

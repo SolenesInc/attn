@@ -177,7 +177,7 @@ impl Notice {
                 Space::S8,
                 Space::S8,
             )
-            .child(said.grow_from(1.0, COPY_FLOOR))
+            .child(said.grow(1.0).flex_basis(COPY_FLOOR).min_w(0.0))
             .children(self.actions)
         };
         let line = row()
@@ -285,7 +285,7 @@ impl Refusal {
             .w_full()
             .flex_wrap()
             .items_start()
-            .child(said.grow_from(1.0, COPY_FLOOR))
+            .child(said.grow(1.0).flex_basis(COPY_FLOOR).min_w(0.0))
             .children(self.retry);
         door::gaps(line, Space::S8, Space::S8)
     }

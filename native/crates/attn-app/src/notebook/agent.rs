@@ -2,10 +2,10 @@ use attn_protocol::{DesktopUpdateTileMessage, MarkdownAnnotationAnchor, Session}
 use attn_ui::Tokens;
 use attn_ui::blocks::{Card, Inline, Standing};
 use attn_ui::system::{
-    Button, FieldState, Look, Radius, Size, Type, area_box, keycaps, keys_hint, raised, words,
+    Button, FieldState, Look, Menu, Radius, Size, Type, area_box, keycaps, keys_hint, raised, words,
 };
 use rune::{El, Key, KeyEvent, TextEdit, Tx, el};
-use rune_kit::{Menu, MenuItem, Placement};
+use rune_kit::{MenuItem, Placement};
 
 use attn_client::Facts;
 
@@ -247,7 +247,7 @@ pub(crate) fn chip(
         .description(help)
         .focusable(true)
         .cursor(rune::Cursor::Pointer)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| open_menu(state, &pressed, tx));
+        .on_press(move |state: &mut State, tx: &mut Tx| open_menu(state, &pressed, tx));
     let notes_button = (count > 0).then(|| {
         let notes_id = id.clone();
         El::from(
@@ -255,7 +255,7 @@ pub(crate) fn chip(
                 .size(Size::Compact)
                 .look(Look::Quiet)
                 .help("Show or remove queued annotations")
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     toggle_notes_menu(state, &notes_id, tx)
                 })
                 .build(t)
@@ -277,7 +277,7 @@ pub(crate) fn chip(
             .size(Size::Compact)
             .look(Look::Primary)
             .help(send_help)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| send_draft(state, &send_id, tx));
+            .on_press(move |state: &mut State, tx: &mut Tx| send_draft(state, &send_id, tx));
         if let Some(chord) = send_chord {
             button = button.trailing(keycaps([chord], t));
         }
@@ -876,7 +876,7 @@ pub(crate) fn popover(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: 
         .size(Size::Compact)
         .look(Look::Quiet)
         .trailing(keycaps(["Esc"], t))
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| cancel(state, &cancelled, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| cancel(state, &cancelled, tx))
         .build(t)
         .key(view::key(id, "comment.cancel"));
     let add_btn = Button::new("Add note")
@@ -884,7 +884,7 @@ pub(crate) fn popover(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: 
         .look(Look::Primary)
         .disabled(comment.words.text.trim().is_empty())
         .trailing(keycaps(["⏎"], t))
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| save_comment(state, &saved, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| save_comment(state, &saved, tx))
         .build(t)
         .key(view::key(id, "comment.add"));
     let card = Card::new(view::key(id, "comment"))
@@ -913,18 +913,18 @@ pub(crate) fn popover(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: 
                 return true;
             }
             false
-        })
-        .on_press_outside(move |state: &mut State, tx: &mut Tx| {
-            let empty = state
-                .notebook
-                .agents
-                .get(&outside)
-                .and_then(|a| a.comment.as_ref())
-                .is_some_and(|c| c.words.text.trim().is_empty());
-            if empty {
-                cancel(state, &outside, tx);
-            }
         });
+    let card = attn_ui::system::hears_press_outside(card, move |state: &mut State, tx: &mut Tx| {
+        let empty = state
+            .notebook
+            .agents
+            .get(&outside)
+            .and_then(|a| a.comment.as_ref())
+            .is_some_and(|c| c.words.text.trim().is_empty());
+        if empty {
+            cancel(state, &outside, tx);
+        }
+    });
     raised(card, Radius::Card, t)
 }
 
@@ -956,7 +956,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
             let mut marks = draft.marks.clone();
             crate::markdown::marks::reading_order(&mut marks);
             let all_ids: Vec<String> = marks.iter().map(|m| m.id.clone()).collect();
-            let mut menu = Menu::new(view::key(id, "notes.menu"))
+            let mut menu = Menu::new(view::key(id, "notes.menu"), t)
                 .anchor(view::key(id, "notes"))
                 .placement(Placement::TopStart)
                 .min_width(MENU_W)
@@ -1005,7 +1005,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
                         remove_marks(state, &clear_target, &all_ids, tx)
                     }),
             );
-            menu.build(attn_ui::kit(t), &mut layer);
+            menu.build(&mut layer);
         }
         if !agent.menu {
             continue;
@@ -1035,7 +1035,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
         });
         let closed = id.clone();
         let menu = items.chain(none).fold(
-            Menu::new(view::key(id, "agent.menu"))
+            Menu::new(view::key(id, "agent.menu"), t)
                 .anchor(view::key(id, "agent"))
                 .placement(Placement::TopStart)
                 .min_width(MENU_W)
@@ -1044,7 +1044,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
                 .on_close_tx(move |state: &mut State, tx: &mut Tx| close_menu(state, &closed, tx)),
             Menu::item,
         );
-        menu.build(attn_ui::kit(t), &mut layer);
+        menu.build(&mut layer);
     }
     layer
 }

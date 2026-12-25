@@ -1,8 +1,9 @@
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Field, List, Notice, Prose, Status};
-use attn_ui::system::{Button, FieldState, ListRow, Look, Reveal, Size, Tone, line_box, tag};
+use attn_ui::system::{
+    Button, FieldState, ListRow, Look, Reveal, Size, TextInput, Tone, line_box, tag,
+};
 use rune::{El, TextEdit, Tx};
-use rune_kit::TextInput;
 
 use crate::State;
 use crate::browser::extensions::{Added, ExtensionId};
@@ -130,7 +131,7 @@ pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
                 Button::new("Add Extension")
                     .look(Look::Primary)
                     .disabled(busy)
-                    .on_press_tx(add)
+                    .on_press(add)
                     .build(t)
                     .key(ADD),
             )
@@ -207,7 +208,7 @@ fn row(added: &Added, waits: bool, busy: bool, t: &Tokens) -> El {
                         .look(Look::Danger)
                         .size(Size::Compact)
                         .disabled(busy)
-                        .on_press_tx(move |state: &mut State, _: &mut Tx| remove(state, &removing))
+                        .on_press(move |state: &mut State, _: &mut Tx| remove(state, &removing))
                         .build(t)
                         .key(key("remove"))
                         .into()

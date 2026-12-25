@@ -5,10 +5,12 @@ use attn_protocol::{
     LaunchDesktopGetMessage, LaunchDesktopKind, LaunchDesktopResultMessage, LaunchDesktopSetting,
 };
 use attn_ui::blocks::{Actions, Field as FieldBlock};
-use attn_ui::system::{Button, FieldState, Look, Trigger, TriggerLook, Type, line_box, words};
+use attn_ui::system::{
+    Button, FieldState, Look, TextInput, Trigger, TriggerLook, Type, line_box, words,
+};
 use attn_ui::{Dialog, Tokens};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
-use rune_kit::{Select, SelectAppearance, TextInput};
+use rune_kit::{Select, SelectAppearance};
 
 use crate::State;
 
@@ -418,7 +420,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                 .then_end()
                 .push(
                     Button::new("Cancel")
-                        .on_press_tx(cancel_name)
+                        .on_press(cancel_name)
                         .build(t)
                         .key("launch-desktop.naming.cancel"),
                 )
@@ -426,7 +428,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                     Button::new("Use this name")
                         .look(Look::Primary)
                         .disabled(empty)
-                        .on_press_tx(use_name)
+                        .on_press(use_name)
                         .build(t)
                         .key("launch-desktop.naming.use"),
                 ),

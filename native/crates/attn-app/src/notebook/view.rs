@@ -45,7 +45,7 @@ pub(crate) fn fullscreen(state: &State, t: &Tokens) -> El {
         .size(Size::Compact)
         .look(Look::Quiet)
         .trailing(keycaps(["esc"], t))
-        .on_press_tx(|state: &mut State, tx: &mut Tx| super::close_fullscreen(state, tx))
+        .on_press(|state: &mut State, tx: &mut Tx| super::close_fullscreen(state, tx))
         .build(t)
         .key("notebook.close");
     let body = match state.notebook.fullscreen.as_ref() {
@@ -328,7 +328,7 @@ fn tree_row(
     };
     let row = row
         .build(t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             if folder {
                 toggle_folder(state, &id, &path, tx);
             } else {
@@ -442,7 +442,7 @@ fn history_button(
     icon_button(key(&id, part), label, glyph, IconSize::Small)
         .disabled(target.is_none())
         .help(help)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             super::walk_history_in(state, &id, delta, tx);
         })
         .build(t)
@@ -505,7 +505,7 @@ fn search_button(id: &SurfaceId, find: Option<String>, t: &Tokens) -> El {
         IconSize::Small,
     )
     .help(label)
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| super::finder::open(state, id.clone(), tx))
+    .on_press(move |state: &mut State, tx: &mut Tx| super::finder::open(state, id.clone(), tx))
     .build(t);
     El::from(button)
 }
@@ -561,7 +561,7 @@ fn empty(id: &SurfaceId, find: Option<String>, t: &Tokens) -> El {
         ))
         .child(El::from(
             button
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     super::finder::open(state, id.clone(), tx)
                 })
                 .build(t)
@@ -622,7 +622,7 @@ fn page(
             super::editor::view(
                 editor,
                 (&key(id, "editor"), &key(id, "scroll")),
-                "Note",
+                ("Note", notebook.read_aloud.get()),
                 (super::editor_of, super::editor_of_mut),
                 (file_uri, file_draft, bar.glow, comment_popover, rail_shown),
                 now_ms,
@@ -764,7 +764,7 @@ fn page(
     let sheet = sheet
         .keeps_room(super::editor::room_for_whole_lines(3.0))
         .keeps_at_least(super::editor::room_for_whole_lines(1.0))
-        .notices(conflict(id, open, surface.notice_actions, t))
+        .notices(conflict(id, open, t))
         .notices(save_error(open))
         .notices(attndoc_notice(id, open))
         .notices(sync_conflict_notice(id, open, t))
@@ -783,24 +783,26 @@ fn page(
             let card = UiSurface::document(editor, padding, t);
             let scroll_y = surface.scroll_y.clone();
             let outside_key = key(id, "editor");
-            let scroll = col()
-                .key(key(id, "scroll"))
-                .role("article")
-                .label(note_title(&open.path))
-                .grow_from(1.0, 0.0)
-                .min_w(0.0)
-                .h_full()
-                .min_h(0.0)
-                .scroll(rune::ScrollSpec {
-                    stick_bottom: false,
-                })
-                .on_scroll_offset(move |at: rune::ScrollPos| scroll_y.set(at.offset[1]))
-                .on_press_outside(move |state: &mut State, tx: &mut Tx| {
+            let scroll = attn_ui::system::hears_press_outside(
+                col().key(key(id, "scroll")),
+                move |state: &mut State, tx: &mut Tx| {
                     super::editor::press_outside(state, &outside_key, super::editor_of_mut, tx);
-                })
-                .items_center()
-                .child(card)
-                .scroll_bar_styled(attn_ui::document_scroll_bar(t));
+                },
+            )
+            .role("article")
+            .label(note_title(&open.path))
+            .grow(1.0)
+            .flex_basis(0.0)
+            .min_w(0.0)
+            .h_full()
+            .min_h(0.0)
+            .scroll(rune::ScrollSpec {
+                stick_bottom: false,
+            })
+            .on_scroll_offset(move |at: rune::ScrollPos| scroll_y.set(at.offset[1]))
+            .items_center()
+            .child(card)
+            .scroll_bar_styled(attn_ui::document_scroll_bar(t));
             let rail = super::collab::rail(id, surface, note_editor, collab_ui, now_ms, t);
             let framed =
                 UiSurface::gutter(row().key(key(id, "gutter")).w_full().grow(1.0).min_h(0.0))
@@ -817,7 +819,8 @@ fn page(
                 .key(key(id, "scroll"))
                 .role("article")
                 .label(note_title(&open.path))
-                .grow_from(1.0, 0.0)
+                .grow(1.0)
+                .flex_basis(0.0)
                 .min_w(0.0)
                 .h_full()
                 .min_h(0.0)
@@ -881,7 +884,7 @@ fn sync_conflict_notice(id: &SurfaceId, open: &Open, t: &Tokens) -> Option<Notic
         Button::new("Mark resolved")
             .size(Size::Compact)
             .look(Look::Plain)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 super::convert::resolve_sync_conflicts(state, &resolve_id, tx);
             })
             .build(t)
@@ -932,7 +935,7 @@ fn doc_action_buttons(
                         .size(Size::Compact)
                         .look(Look::Quiet)
                         .disabled(busy)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             super::convert::convert(state, &cid, "attndoc", tx);
                         })
                         .build(t)
@@ -946,7 +949,7 @@ fn doc_action_buttons(
                         .size(Size::Compact)
                         .look(Look::Plain)
                         .disabled(busy)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             super::convert::copy_to_notebook(state, &copy_id, tx);
                         })
                         .build(t)
@@ -959,7 +962,7 @@ fn doc_action_buttons(
                         .size(Size::Compact)
                         .look(Look::Quiet)
                         .disabled(busy)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             super::convert::convert(state, &conv_id, "attndoc", tx);
                         })
                         .build(t)
@@ -975,7 +978,7 @@ fn doc_action_buttons(
                     .size(Size::Compact)
                     .look(Look::Quiet)
                     .disabled(busy)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         super::convert::export_markdown(state, &exp_id, tx);
                     })
                     .build(t)
@@ -988,7 +991,7 @@ fn doc_action_buttons(
                     .size(Size::Compact)
                     .look(Look::Quiet)
                     .disabled(busy)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         super::convert::convert(state, &conv_id, "markdown", tx);
                     })
                     .build(t)
@@ -1001,7 +1004,7 @@ fn doc_action_buttons(
     out
 }
 
-fn conflict(id: &SurfaceId, open: &Open, laid_out: f32, t: &Tokens) -> Option<Notice> {
+fn conflict(id: &SurfaceId, open: &Open, t: &Tokens) -> Option<Notice> {
     let current = open.save.conflict.as_ref()?;
     let said = if current.is_some() {
         "This file changed on disk since you opened it."
@@ -1016,7 +1019,7 @@ fn conflict(id: &SurfaceId, open: &Open, laid_out: f32, t: &Tokens) -> Option<No
                 .size(Size::Compact)
                 .look(Look::Plain)
                 .disabled(saving)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     super::reload(state, &reload_id, tx)
                 })
                 .build(t)
@@ -1027,20 +1030,15 @@ fn conflict(id: &SurfaceId, open: &Open, laid_out: f32, t: &Tokens) -> Option<No
                 .size(Size::Compact)
                 .look(Look::Plain)
                 .disabled(saving)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     super::overwrite(state, &over_id, tx)
                 })
                 .build(t)
                 .key(key(id, "document.overwrite")),
         ));
-    let measured = id.clone();
-    let actions = actions.on_measure(move |state: &mut State, r: [f32; 4]| {
-        if let Some(surface) = state.notebook.surface_mut(&measured)
-            && (surface.notice_actions - r[3]).abs() > 0.5
-        {
-            surface.notice_actions = r[3];
-        }
-    });
+    let measured = key(id, "document.conflict.actions");
+    let laid_out = rune::memo::layout_size(&measured).map_or(0.0, |[_, h]| h);
+    let actions = actions.key(measured);
     Some(
         Notice::warn(key(id, "document.conflict"), said)
             .action(actions)
@@ -1107,9 +1105,7 @@ fn on_this_page(id: &SurfaceId, surface: &Surface, open: &Open, t: &Tokens) -> B
             (false, true) => row.description("Holds a suggestion"),
             (false, false) => row,
         };
-        row.on_press_tx(move |state: &mut State, tx: &mut Tx| {
-            super::reveal_heading(state, &id, i, tx)
-        })
+        row.on_press(move |state: &mut State, tx: &mut Tx| super::reveal_heading(state, &id, i, tx))
     });
     let list = List::new(key(id, "outline.headings"), "Headings")
         .roving()
@@ -1143,7 +1139,7 @@ fn backlinks(id: &SurfaceId, surface: &Surface, t: &Tokens) -> Block {
                         .title(name)
                         .subtitle(e.path.clone(), t)
                         .build(t)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             io::open(state, &id, path.clone(), tx)
                         })
                 })

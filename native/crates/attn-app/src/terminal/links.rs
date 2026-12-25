@@ -226,9 +226,9 @@ fn opens(
         }
         Open::Url(url) => {
             let _ = if url.starts_with("tel:") {
-                tx.open_uri(&url)
+                crate::system_links::open(&url, tx)
             } else {
-                tx.open_url(&url)
+                tx.open_url(&url).map_err(|why| why.to_string())
             };
             Ok(None)
         }
@@ -249,7 +249,7 @@ fn show_folder(folder: &Path, tx: &mut Tx) -> Result<(), String> {
     let shown = if folder.extension().is_some() {
         tx.reveal_path(folder).map_err(|why| why.to_string())
     } else {
-        tx.open_uri(&links::file_url(&folder.to_string_lossy()))
+        crate::system_links::open(&links::file_url(&folder.to_string_lossy()), tx)
             .map_err(|why| why.to_string())
     };
     shown.map_err(|why| format!("Could not open {}: {why}", folder.display()))

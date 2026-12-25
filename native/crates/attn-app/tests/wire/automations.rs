@@ -679,7 +679,7 @@ fn an_assistive_scroll_moves_the_drawer_s_body_when_its_definitions_overflow_as_
         assert!(
             d.runtime.accessibility_action(
                 "automations.body",
-                rune::accesskit::Action::ScrollDown,
+                rune::a11y::Action::ScrollDown,
                 None
             ),
             "automations.body does not scroll down"

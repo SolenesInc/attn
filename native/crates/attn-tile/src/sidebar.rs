@@ -89,7 +89,7 @@ impl Pill {
         }
         let pill = pill.build(&self.t);
         Ok(match args.press_later("onPress") {
-            Some(press) => pill.on_press_tx(runs::<S>(press)),
+            Some(press) => pill.on_press(runs::<S>(press)),
             None => pill,
         })
     }

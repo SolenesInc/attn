@@ -202,7 +202,7 @@ pub(super) fn not_shown(
 }
 
 pub(super) fn send_label() -> String {
-    let keymap = crate::Keymap::from_setting(None, rune::KeyPlatform::current());
+    let keymap = crate::Keymap::from_setting(None, attn_ui::platform());
     keymap
         .binding(&crate::Action::MarkdownSendAnnotations)
         .map(|b| keymap.label(b))
@@ -507,8 +507,8 @@ pub(super) fn scroll_sheet(prefix: &str, motion: Motion, tx: &mut Tx) {
     match motion {
         Motion::PageDown => tx.scroll_page(body, 1),
         Motion::PageUp => tx.scroll_page(body, -1),
-        Motion::HalfPageDown => tx.scroll_fraction(body, 0.5),
-        Motion::HalfPageUp => tx.scroll_fraction(body, -0.5),
+        Motion::HalfPageDown => crate::scroll::by_share(&body, 0.5, tx),
+        Motion::HalfPageUp => crate::scroll::by_share(&body, -0.5, tx),
         Motion::Top => tx.scroll_to_y(body, 0.0),
         _ => tx.scroll_to_bottom_instant(body),
     }

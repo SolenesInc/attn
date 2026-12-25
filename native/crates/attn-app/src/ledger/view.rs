@@ -2,12 +2,12 @@ use attn_protocol::SessionLedgerEntry;
 use attn_ui::blocks::inspector::{self, aside, lines, value};
 use attn_ui::blocks::{Block, Facts, Inline, Inspector, List, Sheet, Stack};
 use attn_ui::system::{
-    Button, FieldState, IconSize, ListRow, Look, Part, Reveal, Said, Size, Type, icon_button,
-    line_box, press_area, words,
+    Button, FieldState, IconSize, ListRow, Look, Menu, Part, Reveal, Said, Size, TextInput, Type,
+    icon_button, line_box, press_area, words,
 };
 use attn_ui::{Tokens, glyph, keycap};
 use rune::{El, Key, KeyEvent, Tx, el};
-use rune_kit::{Menu, MenuItem, TextInput};
+use rune_kit::MenuItem;
 
 use super::mark::{Glyph, mark};
 use super::query::{self, Scope, is_closed};
@@ -53,7 +53,7 @@ pub(super) fn verb_menu<V: Clone + 'static>(
     let by_digit: Vec<V> = verbs.iter().map(|(_, verb)| verb.clone()).collect();
     let digit_row = row.to_owned();
     let menu = verbs.into_iter().enumerate().fold(
-        Menu::new(format!("ledger.row.{row}"))
+        Menu::new(format!("ledger.row.{row}"), t)
             .label(format!("More for {title}"))
             .anchor(format!("ledger.row.{row}.more"))
             .open(true)
@@ -71,7 +71,7 @@ pub(super) fn verb_menu<V: Clone + 'static>(
         },
     );
     let mut layer = Vec::new();
-    menu.build(attn_ui::kit(t), &mut layer);
+    menu.build(&mut layer);
     let surface = layer.pop().map(|surface| {
         surface.on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             let Some(verb) = digit_index(ev).and_then(|at| by_digit.get(at)) else {
@@ -136,7 +136,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
         .head(tabs(state, t))
         .close(
             keyed("ledger.close", "Close", "esc", Look::Quiet, t)
-                .on_press_tx(|state: &mut State, tx: &mut Tx| super::close(state, tx)),
+                .on_press(|state: &mut State, tx: &mut Tx| super::close(state, tx)),
         )
         .top(toolbar)
         .fill(body)
@@ -168,7 +168,7 @@ fn tabs(state: &State, t: &Tokens) -> El {
                 Size::Compact,
                 t,
             )
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 tx.instant();
                 super::show_tab(state, tab, tx)
             })
@@ -221,7 +221,7 @@ fn toolbar(state: &State, t: &Tokens) -> El {
                 Size::Compact,
                 t,
             )
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| super::set_scope(state, scope, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| super::set_scope(state, scope, tx))
         }));
     let unresolved = {
         let facets = ledger.read_facets();
@@ -255,7 +255,7 @@ fn toolbar(state: &State, t: &Tokens) -> El {
                     .label(token.clone()),
             )
             .a11y_value(if lost { "unresolved" } else { "" })
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 let text = query::remove_token(&state.window.ledger.query.text, &removed);
                 state.window.ledger.query = rune::TextEdit::new(text);
                 super::query_edited(state, tx);
@@ -318,7 +318,7 @@ fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow,
             Some(Note::Busy(busy)) => busy.clone(),
             _ => verb.label(),
         };
-        row_verb(format!("ledger.row.{}.verb", entry.id), said, t).on_press_tx(
+        row_verb(format!("ledger.row.{}.verb", entry.id), said, t).on_press(
             move |state: &mut State, tx: &mut Tx| super::run(state, &id, verb.clone(), tx),
         )
     });
@@ -331,7 +331,7 @@ fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow,
             IconSize::Small,
         )
         .expanded(menu_open)
-        .on_press_tx(move |state: &mut State, _: &mut Tx| open_menu(state, &id))
+        .on_press(move |state: &mut State, _: &mut Tx| open_menu(state, &id))
     });
     let row = ListRow::new(format!("ledger.row.{}", entry.id), r.title.clone())
         .lead(mark(glyph(entry, r.live, t), DotSize::Regular, t))
@@ -352,7 +352,7 @@ fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow,
         .role("option")
         .unfocusable()
         .value(if selected { "selected" } else { "" })
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             super::select(state, &id);
             tx.focus(LIST, false);
         });
@@ -634,7 +634,7 @@ fn inspector(state: &State, selected: Option<&Row<'_>>, t: &Tokens) -> El {
     if r.live {
         let id = entry.id.clone();
         shown = shown.push(
-            keyed("ledger.inspector.focus", "Focus", "↵", Look::Primary, t).on_press_tx(
+            keyed("ledger.inspector.focus", "Focus", "↵", Look::Primary, t).on_press(
                 move |state: &mut State, tx: &mut Tx| super::run(state, &id, Verb::Focus, tx),
             ),
         );
@@ -816,7 +816,7 @@ fn reopen_verdict(state: &State, r: &Row<'_>, t: &Tokens) -> El {
                 .label(verb.label()),
         )
         .a11y_value(if busy { "busy" } else { "" })
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| super::run(state, &id, verb.clone(), tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| super::run(state, &id, verb.clone(), tx))
     });
     let none = actions
         .is_empty()
@@ -854,7 +854,7 @@ fn session_counts(state: &State, rows: &[Row<'_>], t: &Tokens) -> Vec<El> {
             format!("{} older ↓", ledger.omitted())
         };
         status_link("ledger.older", said, t)
-            .on_press_tx(|state: &mut State, tx: &mut Tx| super::load_more(state, tx))
+            .on_press(|state: &mut State, tx: &mut Tx| super::load_more(state, tx))
     });
     std::iter::once(status_text(counts.join("  ·  "), t.text_tertiary).key("ledger.counts"))
         .chain(older)
@@ -893,7 +893,7 @@ fn status(state: &State, counts: Vec<El>, t: &Tokens) -> El {
             keyed("ledger.keys", "keys", "?", Look::Quiet, t)
                 .label("Keys")
                 .a11y_value(if ledger.legend { "expanded" } else { "" })
-                .on_press_tx(|state: &mut State, _: &mut Tx| {
+                .on_press(|state: &mut State, _: &mut Tx| {
                     state.window.ledger.legend = !state.window.ledger.legend
                 }),
         )
@@ -1060,7 +1060,7 @@ pub(super) fn copy_path(
         )
         .child(
             icon_button(key, "Copy the path (y)", glyph::COPY, IconSize::Small)
-                .on_press_tx(copy)
+                .on_press(copy)
                 .build(t)
                 .into(),
         )

@@ -479,7 +479,7 @@ pub(crate) fn enabled(state: &State) -> bool {
 }
 
 fn on_a_mac() -> bool {
-    KeyPlatform::current() == KeyPlatform::Mac
+    attn_ui::platform() == KeyPlatform::Mac
 }
 
 pub(crate) fn revision(state: &State) -> u64 {
@@ -875,7 +875,7 @@ fn key(state: &mut State, place: &Place, event: &KeyEvent, tx: &mut Tx) -> bool 
 }
 
 pub(crate) fn tile_key(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if tx.in_text_field() || !state.window.tiles_in_front() || !enabled(state) {
+    if tx.text_focused() || !state.window.tiles_in_front() || !enabled(state) {
         return false;
     }
     let held = state.window.acting(&state.facts).and_then(|(desktop, id)| {
@@ -950,7 +950,7 @@ impl<'t> Drawing<'t> {
         icon_button(self.key(part), label, glyph, IconSize::Large)
             .disabled(self.opening())
             .ink(self.t.text_primary)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| press(state, &place, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| press(state, &place, tx))
             .build(self.t)
             .into()
     }
@@ -1074,7 +1074,7 @@ impl<'t> Drawing<'t> {
                 let again = Button::new("Try again")
                     .size(Size::Compact)
                     .look(ButtonLook::Quiet)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         control(state, &place, Video::again);
                         tx.wake_after(Duration::ZERO);
                     })
@@ -1153,7 +1153,7 @@ fn elsewhere(place: &Place, recording: Recording, t: &Tokens) -> El {
     let open = Button::new("Open in your player")
         .size(Size::Compact)
         .look(ButtonLook::Quiet)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             super::open(state, super::Link::to(recording.address()), tx)
         })
         .build(t)

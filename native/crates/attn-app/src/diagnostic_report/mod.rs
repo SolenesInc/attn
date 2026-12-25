@@ -432,7 +432,7 @@ pub(crate) fn dialog(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let save = Button::new(if saving { "Saving…" } else { "Save report" })
         .look(Look::Primary)
         .disabled(saving)
-        .on_press_tx(start_saving)
+        .on_press(start_saving)
         .build(t)
         .key(SAVE);
     Dialog::new(DIALOG, "Create diagnostic report")
@@ -464,7 +464,7 @@ pub(crate) fn dialog(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                 .push(
                     Button::new("Cancel")
                         .disabled(saving)
-                        .on_press_tx(close)
+                        .on_press(close)
                         .build(t)
                         .key("diagnostic-report.cancel"),
                 )

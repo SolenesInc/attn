@@ -1,12 +1,11 @@
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Inline, List, Notice, Popover, Reader, Room, Stack};
 use attn_ui::system::{
-    DotShape, DotSize, IconSize, ListRow, Tone, Type, bar_stack, dot, dot_on_line,
+    DotShape, DotSize, IconSize, ListRow, TextInput, Tone, Type, bar_stack, dot, dot_on_line,
     drawn_icon_button, meter_of, search_field, sparkline, tag, words,
 };
 use rune::{Align, Color, El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, row};
 use rune_kit::ScrollBar;
-use rune_kit::TextInput;
 
 use attn_protocol::Session;
 use attn_ui::system::{Button, Look, Segment, Segmented, Size, glyph, icon, icon_button, marked};
@@ -72,7 +71,7 @@ pub(crate) fn button(state: &State, t: &Tokens) -> Option<El> {
     )
     .selected(open)
     .ink(crate::title_bar::tool_ink(open, t))
-    .on_press_tx(|state: &mut State, tx: &mut Tx| {
+    .on_press(|state: &mut State, tx: &mut Tx| {
         let machines = &mut state.window.machines;
         machines.hovered = false;
         machines.focused = false;
@@ -257,7 +256,7 @@ fn route(facts: &attn_client::Facts, keys: &Keys, t: &Tokens) -> Vec<Block> {
             .chosen(chosen.as_deref() == Some(choice.routing.as_str()))
             .help(choice.detail)
             .shortcut(keys.route.clone())
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 super::route(state, &routing, tx);
             })
     });
@@ -409,7 +408,7 @@ fn machine_row(card: &Card, picked: bool, t: &Tokens) -> El {
     };
     let id = card.id.clone();
     line.aside(number(card.live.to_string(), AGENTS_COLUMN, agents_ink))
-        .on_press_tx(move |state: &mut State, _: &mut Tx| super::choose(state, &id))
+        .on_press(move |state: &mut State, _: &mut Tx| super::choose(state, &id))
         .build(t)
 }
 
@@ -556,7 +555,7 @@ fn table(
         Segment::new(key.to_owned(), name.to_owned())
             .chosen(table.sort == sort)
             .shortcut(keys.sort.clone())
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 processes::sort_by(state, sort, tx);
             })
     };
@@ -715,7 +714,7 @@ fn group_row(group: &Group, picked: bool, owners: &Owners<'_>, t: &Tokens) -> El
             MEMORY_COLUMN,
             t.text_primary,
         ))
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             processes::pick(state, Pick::Group(key.clone()), tx);
         });
     if let Some(session) = session {
@@ -785,7 +784,7 @@ fn process_row(process: &Process, picked: bool, mark: Option<&Mark_>, t: &Tokens
             IconSize::Small,
         )
         .ink(t.error)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             processes::stop_row(state, target.clone(), tx);
         })]);
     if process.cpu.is_none() {
@@ -801,7 +800,7 @@ fn process_row(process: &Process, picked: bool, mark: Option<&Mark_>, t: &Tokens
         MEMORY_COLUMN,
         memory_ink(process.memory, t),
     ))
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+    .on_press(move |state: &mut State, tx: &mut Tx| {
         processes::pick(state, Pick::Process(named.clone()), tx);
     })
     .build(t)
@@ -824,7 +823,7 @@ fn process_details(
             &attn_ui::icon::COPY,
             IconSize::Small,
         )
-        .on_press_tx(move |_: &mut State, tx: &mut Tx| tx.copy(command.clone()))
+        .on_press(move |_: &mut State, tx: &mut Tx| tx.copy(command.clone()))
         .build(t),
     );
     let line = row()
@@ -864,7 +863,7 @@ fn process_details(
             .look(Look::Danger)
             .size(Size::Compact)
             .keycap(keys.kill.clone())
-            .on_press_tx(processes::stop)
+            .on_press(processes::stop)
             .build(t)
             .key(format!("{key}.stop")),
     ));
@@ -972,7 +971,7 @@ fn go_to(name: &str, key: &str, t: &Tokens) -> El {
         Button::new(format!("Go to {name}"))
             .size(Size::Compact)
             .keycap("↩")
-            .on_press_tx(processes::go_to_owner)
+            .on_press(processes::go_to_owner)
             .build(t)
             .key(format!("{key}.go")),
     )

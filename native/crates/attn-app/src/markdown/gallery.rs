@@ -78,12 +78,11 @@ impl Picture {
     }
 
     fn natural(&self) -> Option<[f32; 2]> {
-        let [w, h] = match &self.look {
-            Look::Still(image) => image.size()?,
-            Look::Clip(clip) => clip.reel.size(),
-            Look::Reading | Look::Failed => return None,
-        };
-        Some([w as f32, h as f32])
+        match &self.look {
+            Look::Still(image) => images::natural_size(image),
+            Look::Clip(clip) => Some(clip.reel.size().map(|v| v as f32)),
+            Look::Reading | Look::Failed => None,
+        }
     }
 
     fn clip(&self) -> Option<&Clip> {
@@ -165,6 +164,7 @@ impl Gallery {
             viewport_width: pane[0],
             viewport_height: pane[1],
             max_scale: math::max_scale(k),
+            fit_bias: [0.0, 0.0],
         })
     }
 
@@ -487,7 +487,7 @@ fn arrived(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
                 clip.said.set(clip.said());
                 Look::Clip(Box::new(clip))
             }
-            None => Look::Still(cache.load_across_still(bytes, WHOLE, 1.0)),
+            None => Look::Still(attn_tile::load_across_still(cache, bytes, WHOLE, 1.0)),
         },
     };
     let window = state.pictures.window;

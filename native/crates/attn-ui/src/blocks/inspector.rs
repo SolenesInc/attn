@@ -114,7 +114,9 @@ impl Inspector {
             .key(key)
             .role("complementary")
             .label(label)
-            .grow_from(1.0, NARROWEST)
+            .grow(1.0)
+            .flex_basis(NARROWEST)
+            .min_w(0.0)
             .border_sides([0.0, 0.0, 0.0, 1.0], t.border_subtle)
             .child(column)
     }
@@ -177,7 +179,7 @@ pub fn beside_list(key: impl Into<String>, list: super::Block, inspector: El) ->
             .w_full()
             .flex_wrap()
             .items_start()
-            .child(list.el.grow_from(0.0, LIST_WIDTH))
+            .child(list.el.grow(0.0).flex_basis(LIST_WIDTH).min_w(0.0))
             .child(inspector),
     )
 }

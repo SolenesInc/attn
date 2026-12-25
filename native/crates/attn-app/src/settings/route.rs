@@ -4,12 +4,13 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Refusal, Stack};
 use attn_ui::finder::Hint;
 use attn_ui::system::{
-    self, Control, IconSize, ListRow, Segment, Segmented, Trigger, TriggerLook, Type, words,
+    self, Control, IconSize, ListRow, Segment, Segmented, TextInput, Trigger, TriggerLook, Type,
+    words,
 };
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row};
+use rune_kit::Placement;
 use rune_kit::ScrollBar;
 use rune_kit::popover::anchored;
-use rune_kit::{Placement, TextInput};
 use serde::{Deserialize, Serialize};
 
 use super::catalogs::{self, Catalog, Discovered, TIER_OVERRIDES};
@@ -2273,7 +2274,7 @@ fn kind_row(o: &Open, t: &Tokens) -> Option<El> {
         .options([TERMINAL_KIND, CHAT_KIND].map(|kind| {
             Segment::new(format!("{PICKER}.kind.{kind}"), kind_label(kind))
                 .chosen(o.rules.kind == Some(kind))
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| switch_kind(state, kind, tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| switch_kind(state, kind, tx))
         }))
         .build(t);
     Some(
@@ -2351,7 +2352,7 @@ fn unconfirmed_sign_in(state: &State, o: &Open, t: &Tokens) -> Option<El> {
     let sign_in = system::Button::new("Sign in")
         .look(system::Look::Plain)
         .size(system::Size::Compact)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             crate::accounts::sign_in(state, provider.clone(), tx)
         })
         .build(t);
@@ -2463,7 +2464,7 @@ fn source_rows(o: &Open, t: &Tokens) -> Vec<El> {
             let source = r.source.clone();
             let setup = r.setup.is_some();
             let alone = r.alone;
-            item = item.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            item = item.on_press(move |state: &mut State, tx: &mut Tx| {
                 if source == Source::None {
                     write(state, Route::default(), tx);
                 } else if alone {
@@ -2505,9 +2506,8 @@ fn model_rows(o: &Open, t: &Tokens) -> Vec<El> {
             }
             if r.enabled {
                 let next = pick_of(&o.source, r, &o.value, o.rules);
-                item = item.on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    write(state, next.clone(), tx)
-                });
+                item = item
+                    .on_press(move |state: &mut State, tx: &mut Tx| write(state, next.clone(), tx));
             }
             item.build(t)
         })
@@ -2552,9 +2552,8 @@ fn effort_rows(o: &Open, t: &Tokens) -> Vec<El> {
             )
             .disabled(!row.enabled);
             if row.enabled {
-                item = item.on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    write(state, next.clone(), tx)
-                });
+                item = item
+                    .on_press(move |state: &mut State, tx: &mut Tx| write(state, next.clone(), tx));
             }
             item.build(t)
         })
@@ -2578,7 +2577,7 @@ fn found_rows(o: &Open, t: &Tokens) -> Vec<El> {
                     t.text_primary,
                 ));
             }
-            item.on_press_tx(move |state: &mut State, tx: &mut Tx| write(state, next.clone(), tx))
+            item.on_press(move |state: &mut State, tx: &mut Tx| write(state, next.clone(), tx))
                 .build(t)
         })
         .collect();
@@ -2595,8 +2594,8 @@ fn found_rows(o: &Open, t: &Tokens) -> Vec<El> {
         .aside(words("model ID", Type::Small, t.text_tertiary))
         .disabled(typed.refused);
         if !typed.refused {
-            item = item
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| write(state, next.clone(), tx));
+            item =
+                item.on_press(move |state: &mut State, tx: &mut Tx| write(state, next.clone(), tx));
         }
         rows.push(item.build(t));
     }
@@ -2635,9 +2634,7 @@ fn setup_pane(state: &State, o: &Open, provider: &Harness, scale: f32, t: &Token
         .child(
             El::from(
                 system::Button::new(format!("Use {} default", o.shown.view.harness_name))
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                        write(state, route.clone(), tx)
-                    })
+                    .on_press(move |state: &mut State, tx: &mut Tx| write(state, route.clone(), tx))
                     .build(t),
             )
             .key(format!("{PICKER}.setup.default")),

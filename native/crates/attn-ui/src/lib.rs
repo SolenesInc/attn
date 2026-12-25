@@ -1,6 +1,6 @@
-use std::sync::RwLock;
+use std::sync::{OnceLock, RwLock};
 
-use rune::{Color, Shadow};
+use rune::{Color, KeyPlatform, Shadow};
 
 pub mod block_gallery;
 pub mod blocks;
@@ -22,6 +22,18 @@ pub use scroll_bar::{
     asks_scroll_bar, code_scroll_bar, dialog_scroll_bar, document_scroll_bar, page_scroll_bar,
     scroll_bar, thin_scroll_bar,
 };
+
+static ACTS_AS: OnceLock<KeyPlatform> = OnceLock::new();
+
+/// The platform whose keys and words attn uses: the one it runs on, unless a test acts as another.
+pub fn platform() -> KeyPlatform {
+    *ACTS_AS.get_or_init(KeyPlatform::current)
+}
+
+/// Has the whole process act as `platform`. The first call, or the first read, decides.
+pub fn act_as(platform: KeyPlatform) {
+    let _ = ACTS_AS.set(platform);
+}
 
 /// The interface's colors in one appearance, named by meaning.
 #[derive(Clone, Copy, Debug, Hash, PartialEq)]
@@ -111,31 +123,48 @@ impl Appearance {
     }
 }
 
-/// rune-kit's tokens, painted with `t`, for the kit's components. Each set of tokens' kit is
-/// made once: every button of every view reads it.
-pub fn kit(t: &Tokens) -> &'static rune_kit::Kit {
-    static KITS: RwLock<Vec<(Tokens, &'static rune_kit::Kit)>> = RwLock::new(Vec::new());
-    let made = |kits: &[(Tokens, &'static rune_kit::Kit)]| {
-        kits.iter()
-            .find(|(tokens, _)| tokens == t)
-            .map(|&(_, kit)| kit)
-    };
-    if let Some(kit) = made(&KITS.read().unwrap_or_else(|e| e.into_inner())) {
-        return kit;
+/// The kits made of each set of tokens, each made once: every button of every view reads one.
+struct Kits(RwLock<Vec<(Tokens, &'static rune_kit::Kit)>>);
+
+impl Kits {
+    const fn new() -> Kits {
+        Kits(RwLock::new(Vec::new()))
     }
-    let mut kits = KITS.write().unwrap_or_else(|e| e.into_inner());
-    if let Some(kit) = made(&kits) {
-        return kit;
+
+    fn of(&self, t: &Tokens, make: fn(&Tokens) -> rune_kit::Kit) -> &'static rune_kit::Kit {
+        let made = |kits: &[(Tokens, &'static rune_kit::Kit)]| {
+            kits.iter()
+                .find(|(tokens, _)| tokens == t)
+                .map(|&(_, kit)| kit)
+        };
+        if let Some(kit) = made(&self.0.read().unwrap_or_else(|e| e.into_inner())) {
+            return kit;
+        }
+        let mut kits = self.0.write().unwrap_or_else(|e| e.into_inner());
+        if let Some(kit) = made(&kits) {
+            return kit;
+        }
+        let kit: &'static rune_kit::Kit = Box::leak(Box::new(make(t)));
+        kits.push((*t, kit));
+        kit
     }
-    let kit: &'static rune_kit::Kit = Box::leak(Box::new(painted(t)));
-    kits.push((*t, kit));
-    kit
 }
 
-/// The kit with no theme painted on it, for reading what a document draws without drawing it.
-pub fn unpainted_kit() -> &'static rune_kit::Kit {
-    static KIT: std::sync::OnceLock<rune_kit::Kit> = std::sync::OnceLock::new();
-    KIT.get_or_init(|| system::door::neutral_kit(true))
+/// rune-kit's tokens, painted with `t`, for the kit's components.
+pub fn kit(t: &Tokens) -> &'static rune_kit::Kit {
+    static KITS: Kits = Kits::new();
+    KITS.of(t, painted)
+}
+
+/// [`kit`] for a [`rune_kit::Select`].
+pub fn select_kit(t: &Tokens) -> &'static rune_kit::Kit {
+    static KITS: Kits = Kits::new();
+    KITS.of(t, for_selects)
+}
+
+pub(crate) fn row_menu_kit(t: &Tokens) -> &'static rune_kit::Kit {
+    static KITS: Kits = Kits::new();
+    KITS.of(t, for_row_menus)
 }
 
 fn painted(t: &Tokens) -> rune_kit::Kit {
@@ -146,7 +175,6 @@ fn painted(t: &Tokens) -> rune_kit::Kit {
     p.bg_deep = t.bg_app;
     p.layer_01 = t.bg_elevated;
     p.surface_raised = t.bg_elevated;
-    p.surface_menu = t.bg_panel;
     p.surface_raised_hover = t.bg_selected;
     p.bg_button_neutral = t.bg_button;
     p.layer_04 = t.border_hover;
@@ -164,7 +192,6 @@ fn painted(t: &Tokens) -> rune_kit::Kit {
     p.text_faint = t.text_tertiary;
     p.text_weak = t.text_tertiary;
     p.text_accent = t.accent;
-    p.text_on_accent = t.on_accent;
     p.icon_base = t.text_secondary;
     p.icon_muted = t.text_tertiary;
     p.icon_faint = t.text_muted;
@@ -177,8 +204,7 @@ fn painted(t: &Tokens) -> rune_kit::Kit {
     p.pressed = t.bg_selected;
     p.danger.fg = t.error;
     p.scrim = t.bg_overlay;
-    kit.keycap = Some(keycap::kit_cap);
-    kit.glyph.select = Some(&rune_kit::glyphs::CHEVRON_UP_DOWN);
+    kit.metrics.keybind = Some(keycap::kit_cap(&kit));
     kit.elevation.button_neutral = Vec::new();
     kit.elevation = std::mem::take(&mut kit.elevation).with_input(vec![input_ring(t)]);
     kit.elevation.floating = vec![popover_shadow(t)];
@@ -192,16 +218,6 @@ fn painted(t: &Tokens) -> rune_kit::Kit {
         size: 12.0,
         ..kit.ty.small_medium
     };
-    kit.standard_menu = Some(standard_menu());
-    kit.metrics.menu = Some(rune_kit::MenuMetrics {
-        standard_padding: system::Space::S4.pt(),
-        ..rune_kit::MenuMetrics::kit(&kit)
-    });
-    kit.standard_menu_label = Some(rune_kit::MenuLabel {
-        font: system::door::style(system::Type::Small),
-        ink: t.text_secondary,
-        focused_ink: t.text_primary,
-    });
     kit
 }
 
@@ -223,17 +239,31 @@ pub fn ink_on(fill: Color, t: &Tokens) -> Color {
     )
 }
 
-/// Every menu: a menu's surface, its rows a compact control high with their words at a compact
+/// The kit of a row's menu: its rows a compact control high with their words at a compact
 /// control's inset, inside the menu's own small inset.
-fn standard_menu() -> rune_kit::StandardMenu {
-    let line = system::door::line_height(system::Type::Small);
-    let row = system::Size::Compact;
-    rune_kit::StandardMenu {
-        edge_alpha: 1.0,
-        radius: system::Radius::Card.pt(),
-        row_padding: (row.inset().pt(), (row.height() - line) / 2.0),
-        row_radius: system::Radius::Control.pt(),
-    }
+fn for_row_menus(t: &Tokens) -> rune_kit::Kit {
+    /// The room rune-kit's standard menu leaves above and below a row's words.
+    const ROW_PADDING: f32 = 4.0;
+    let mut kit = painted(t);
+    kit.radius.md = system::Radius::Card.pt();
+    kit.radius.sm = system::Radius::Control.pt();
+    kit.ty.text_small_medium = rune::TextStyle {
+        line_height: system::Size::Compact.height() - 2.0 * ROW_PADDING,
+        ..system::door::style(system::Type::Small)
+    };
+    kit.c.text_strong = t.text_secondary;
+    kit.c.text_muted = t.text_tertiary.alpha(0.75);
+    kit.c.layer_02 = Color::TRANSPARENT;
+    kit.c.border_base = Color::TRANSPARENT;
+    kit
+}
+
+/// The kit of a [`rune_kit::Select`], whose trigger wears a pop-up button's two chevrons.
+fn for_selects(t: &Tokens) -> rune_kit::Kit {
+    let mut kit = painted(t);
+    kit.glyph.chevron_down = &icon::CHEVRON_UP_DOWN;
+    kit.glyph.chevron_up = &icon::CHEVRON_UP_DOWN;
+    kit
 }
 
 /// A field's outline: 1 point of `border`.
@@ -273,12 +303,12 @@ pub const FONTS: &[&[u8]] = &[
 
 /// The sans and mono families, as `AppSpec::families` takes them. Mono is the terminal's chain:
 /// the installed Iosevka, then Menlo and the other named monospaces, then whatever monospace the
-/// system has (Rune's `ui-monospace`, which loads its file). Neither names Symbols Nerd Font
+/// system has (Rune's `ui-monospace`, which loads its file), then attn's own. Neither names Symbols Nerd Font
 /// Mono: Rune falls back to a registered font only when no slot names it, and every family draws
 /// icons from it.
 pub const FAMILIES: (&str, &str) = (
     "Inter",
-    "Iosevka, Menlo, Monaco, DejaVu Sans Mono, Courier New, ui-monospace",
+    "Iosevka, Menlo, Monaco, DejaVu Sans Mono, Courier New, ui-monospace, IBM Plex Mono",
 );
 
 pub mod backdrop;
@@ -291,6 +321,7 @@ pub mod glyph;
 mod glyph_button;
 pub mod icon;
 pub mod keycap;
+pub mod markdown;
 pub use glyph_button::{Glyph, GlyphButton};
 pub mod gallery;
 pub use gallery::{Library, STORIES, Showcase, playground};

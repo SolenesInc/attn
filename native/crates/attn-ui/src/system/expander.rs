@@ -19,7 +19,7 @@ pub fn expander<S: 'static>(
         .trailing(opens_in_place(open, t))
         .expanded(open)
         .disabled(disabled)
-        .on_press_tx(press)
+        .on_press(press)
         .build(t)
         .key(key)
 }

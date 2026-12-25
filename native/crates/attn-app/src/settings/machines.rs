@@ -12,10 +12,9 @@ use attn_ui::blocks::{
     Section, Stack, Status,
 };
 use attn_ui::system::{
-    Button, FieldState, ListRow, Look, Reveal, Size, Tone, Type, line_box, tag, words,
+    Button, FieldState, ListRow, Look, Reveal, Size, TextInput, Tone, Type, line_box, tag, words,
 };
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Tx};
-use rune_kit::TextInput;
 
 use crate::State;
 use crate::action::Action;
@@ -1144,7 +1143,7 @@ fn move_blocks(state: &State, row: &Row, scale: f32, t: &Tokens) -> Option<(Vec<
                 .look(Look::Primary)
                 .size(Size::Compact)
                 .disabled(!online || !ready)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| start_move(state, &id, 0, tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| start_move(state, &id, 0, tx))
                 .build(t)
                 .key(part("go"));
             (under, vec![go.into(), again(rechecking), cancel()])
@@ -1710,7 +1709,7 @@ fn action(
     Button::new(label)
         .size(Size::Compact)
         .disabled(disabled)
-        .on_press_tx(press)
+        .on_press(press)
         .build(t)
         .key(key)
         .into()
@@ -2041,7 +2040,7 @@ fn projects(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
             Button::new("Change")
                 .size(Size::Compact)
                 .look(Look::Quiet)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     begin_projects(state, &id, tx);
                 })
                 .build(t)
@@ -2205,7 +2204,7 @@ fn groups(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
             Button::new("Change")
                 .size(Size::Compact)
                 .look(Look::Quiet)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     begin_groups(state, &id, tx);
                 })
                 .build(t)
@@ -2443,7 +2442,7 @@ fn machine_row(
         .title(row.name.clone())
         .subtitle_el(tags)
         .in_view(chosen)
-        .on_press_tx(move |state: &mut State, _: &mut Tx| panel(state).chosen = Some(id.clone()));
+        .on_press(move |state: &mut State, _: &mut Tx| panel(state).chosen = Some(id.clone()));
     (list_row, under)
 }
 
@@ -2485,7 +2484,7 @@ fn add_form(state: &State, t: &Tokens) -> Block {
                     Button::new("Add")
                         .look(Look::Primary)
                         .disabled(!can_add(state))
-                        .on_press_tx(add)
+                        .on_press(add)
                         .build(t)
                         .key("settings.machines.submit"),
                 )

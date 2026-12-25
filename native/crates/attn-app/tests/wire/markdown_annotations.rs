@@ -495,13 +495,7 @@ fn delete_strikes_exactly_the_selected_words_and_a_selection_loses_the_whitespac
         (Some(10), Some(21))
     );
     assert!(marks[0].get("text").is_none_or(Value::is_null));
-    let struck: Vec<_> = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .filter(|e| !e.strikes.is_empty())
-        .map(|e| (e.text.unwrap_or_default(), e.strikes))
-        .collect();
+    let struck: Vec<_> = world.struck();
     assert_eq!(
         struck,
         [(

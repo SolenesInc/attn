@@ -510,7 +510,7 @@ fn fullscreen_notebook_handles_history_key_chords_through_layer_routing() {
             .as_deref(),
         Some("second")
     );
-    let (back_chord, fwd_chord) = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
+    let (back_chord, fwd_chord) = if attn_testkit::platform() == rune::KeyPlatform::Mac {
         ("mod+[", "mod+]")
     } else {
         ("mod+shift+[", "mod+shift+]")
@@ -967,13 +967,7 @@ fn edit_mode_supports_quick_labels_picker_deletions_inspection_and_cross_mode_sy
         .expect("i-agree mark id")
         .to_owned();
 
-    let struck: Vec<_> = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .filter(|e| !e.strikes.is_empty())
-        .filter_map(|e| e.text)
-        .collect();
+    let struck: Vec<_> = world.struck().into_iter().map(|(text, _)| text).collect();
     assert!(
         struck.iter().any(|t| t == "Gamma sentence."),
         "deletion mark paints inline strikethrough: {struck:?}"
@@ -1166,13 +1160,7 @@ fn sync_epoch() -> u64 { 42 }
             .as_deref(),
         Some("owner sync-team")
     );
-    let struck: Vec<_> = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .filter(|e| !e.strikes.is_empty())
-        .map(|e| (e.text.unwrap_or_default(), e.strikes))
-        .collect();
+    let struck: Vec<_> = world.struck();
     assert_eq!(
         struck,
         [("Drops legacy polling completely.".to_owned(), vec![[6, 20]])],

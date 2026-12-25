@@ -18,7 +18,7 @@ fn remove(key: &str, t: &attn_ui::Tokens) -> Block {
     Block::custom(
         format!("{key}.block"),
         Button::new("Remove")
-            .on_press_tx(|_: &mut (), _: &mut Tx| {})
+            .on_press(|_: &mut (), _: &mut Tx| {})
             .build(t)
             .key(key.to_owned())
             .into(),
@@ -30,7 +30,7 @@ fn list_view(_: &(), cx: &mut Cx<()>) -> El {
     let still = ListRow::new("row.alpha", "Alpha").title("Alpha").still();
     let pressed = ListRow::new("row.beta", "Beta")
         .title("Beta")
-        .on_press_tx(|_: &mut (), _: &mut Tx| {});
+        .on_press(|_: &mut (), _: &mut Tx| {});
     let list = List::new("rows", "Rows")
         .row_with(still, vec![remove("alpha.remove", &t)])
         .row_with(pressed, vec![remove("beta.remove", &t)])

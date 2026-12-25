@@ -29,6 +29,9 @@ use crate::times::{ChangeSummary, ChangeTimes};
 pub struct Given {
     pub dark: bool,
     pub subject: Data,
+    /// Whether what stands at the screen's edge, such as a focus ring or the count on a chip's
+    /// corner, may draw past it. The host leaves room for it.
+    pub reaches_out: bool,
 }
 
 /// A change in a tile's script: it started, failed, was stopped, logged a warning or runs again, or
@@ -304,6 +307,7 @@ struct Tile<K> {
     reported: RefCell<Option<Told>>,
     restart: Rc<Cell<bool>>,
     drawn: Cell<u64>,
+    focused_in_drawing: RefCell<Option<String>>,
     owes_draw: Cell<bool>,
     asks_drawn: Cell<Option<u64>>,
     answered: Rc<Cell<bool>>,
@@ -586,7 +590,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         };
         let given = Given {
             dark,
-            subject: Data::Nil,
+            ..Given::default()
         };
         self.draw_source(key, name, source, pictures, None, given)
     }
@@ -669,6 +673,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         asks: asks::Given<S>,
         given: Given,
     ) -> El {
+        let clips = !given.reaches_out;
         let tile = self.tile(key, name, source, given);
         tile.screen.give_pictures(pictures);
         let dark = tile.doors.borrow().dark;
@@ -707,12 +712,13 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let doors = tile.doors.clone();
         let mount_doors = tile.doors.clone();
         let mount_screen = tile.screen.clone();
-        col()
+        let frame = col()
             .key(format!("tile.{}.script", tile.name.borrow()))
             .w_full()
             .grow(1.0)
-            .min_h(0.0)
-            .clip_soft(0.0)
+            .min_h(0.0);
+        let frame = if clips { frame.clip_soft(0.0) } else { frame };
+        frame
             .on_mount(move |_: &mut S, tx: &mut Tx| {
                 let _ = flush_doors_focus(&mount_doors, &mount_screen, tx);
             })
@@ -775,6 +781,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             reported: RefCell::default(),
             restart: Rc::default(),
             drawn: Cell::new(0),
+            focused_in_drawing: RefCell::new(None),
             owes_draw: Cell::new(false),
             asks_drawn: Cell::default(),
             answered: Rc::default(),
@@ -1709,7 +1716,11 @@ fn surface<S: 'static, K>(
     )
         .hash(&mut h);
     let mut hash = h.finish();
-    let waits = !tile.account.borrow().turn && !asks_moved;
+    let focused = (typed.iter())
+        .find(|(_, field)| field.edit.focused)
+        .map(|(key, _)| key.clone());
+    let focus_moved = tile.focused_in_drawing.replace(focused.clone()) != focused;
+    let waits = !tile.account.borrow().turn && !asks_moved && !focus_moved;
     if tile.drawn.get() != 0 && tile.drawn.get() != hash && waits {
         hash = tile.drawn.get();
         tile.owes_draw.set(true);
@@ -1882,12 +1893,12 @@ fn entered<T>(doors: &SharedDoors, f: impl FnOnce() -> T) -> (T, f64) {
 fn card<S: 'static, K>(tile: &Tile<K>, title: &str, said: &str, again: &str, dark: bool) -> El {
     let t = tile.doors.borrow().tokens(dark);
     let restart = tile.restart.clone();
-    let button = Button::new(again.to_owned())
-        .look(Look::Primary)
-        .on_press_tx(move |_: &mut S, tx: &mut Tx| {
+    let button = Button::new(again.to_owned()).look(Look::Primary).on_press(
+        move |_: &mut S, tx: &mut Tx| {
             restart.set(true);
             tx.wake_after(Duration::ZERO);
-        });
+        },
+    );
     let notice = Notice::error(
         format!("tile.{}.script.card", tile.name.borrow()),
         format!("{title}. {said}"),

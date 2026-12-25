@@ -41,7 +41,7 @@ pub(super) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
             Button::new(format!("Go to {name}"))
                 .look(Look::Quiet)
                 .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     super::agent_card::select(state, &id, tx)
                 })
                 .build(t)
@@ -52,7 +52,7 @@ pub(super) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     let open: El = Button::new("Open as tile")
         .look(Look::Plain)
         .size(Size::Compact)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             super::agent_card::open_seed(state, &seed_id, beside.as_deref(), tx)
         })
         .build(t)

@@ -195,23 +195,23 @@ fn shelf(s: &Desk, cx: &mut Cx<Desk>) -> El {
         .child(
             before
                 .build("shelf.count", "2 more this way", &t)
-                .on_press_tx(press),
+                .on_press(press),
         )
         .children(entries.iter().map(|(key, entry)| {
             entry
                 .build(key, &entry.members()[0].name, entry.name_width(), &t)
-                .on_press_tx(press)
+                .on_press(press)
         }))
         .child(
             arrived
                 .build("shelf.arrived", name, arrived_name, &t)
                 .child(Shelf::flash("shelf.arrived.flash", &t))
-                .on_press_tx(press),
+                .on_press(press),
         )
         .child(
             after
                 .build("shelf.count.needs", "3 more this way", &t)
-                .on_press_tx(press),
+                .on_press(press),
         );
     stage(s, cx, &t, vec![row])
 }
@@ -265,7 +265,7 @@ fn overview(s: &Desk, cx: &mut Cx<Desk>) -> El {
     let tile = |key: &str, m: &ShelfMember, on: bool, rect: [f32; 4], picture: El| {
         let outline = Miniature::outline(format!("{key}.outline"), m, on, rect, (w, h), &t);
         let tile = Miniature::tile(key.to_owned(), m, on, rect, MINI_SCALE, picture, &t);
-        (tile.on_press_tx(press), outline)
+        (tile.on_press(press), outline)
     };
     let column = |key: &str, rect: [f32; 4], tiles: Vec<(El, Option<El>)>| {
         let (tiles, outlines): (Vec<_>, Vec<_>) = tiles.into_iter().unzip();
@@ -323,10 +323,10 @@ fn overview(s: &Desk, cx: &mut Cx<Desk>) -> El {
                 "2 columns, 1 waits",
                 &t,
             )
-            .on_press_tx(press),
+            .on_press(press),
         )
-        .child(Overview::new_desktop("strip.new", &t).on_press_tx(press))
-        .child(Overview::line("line".into(), &approval, "Apply this edit?", &t).on_press_tx(press));
+        .child(Overview::new_desktop("strip.new", &t).on_press(press))
+        .child(Overview::line("line".into(), &approval, "Apply this edit?", &t).on_press(press));
     stage(s, cx, &t, vec![row_small, below]).fill(t.bg_app)
 }
 
@@ -433,7 +433,7 @@ fn header_pieces(s: &Desk, cx: &mut Cx<Desk>) -> El {
             if key == "piece.line" {
                 piece.build(&t).key(key)
             } else {
-                piece.button(key, key, &t).on_press_tx(press)
+                piece.button(key, key, &t).on_press(press)
             }
         })
         .collect();

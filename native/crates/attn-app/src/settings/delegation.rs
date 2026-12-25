@@ -4,7 +4,8 @@ mod view;
 use std::collections::BTreeMap;
 
 use attn_protocol::{DelegationPreferences, DelegationPreferencesSaveMessage};
-use rune::{TextEdit, Tx};
+use attn_ui::system::LongText;
+use rune::Tx;
 
 use super::harnesses;
 use super::sections::Section;
@@ -47,7 +48,7 @@ struct Undo {
 }
 
 struct Draft {
-    edit: TextEdit,
+    edit: LongText,
     field: table::Field,
 }
 
@@ -283,7 +284,7 @@ fn commit_draft(state: &mut State, key: &str, tx: &mut Tx) {
     }
 }
 
-fn draft_mut<'a>(state: &'a mut State, field: &table::Field) -> &'a mut TextEdit {
+fn draft_mut<'a>(state: &'a mut State, field: &table::Field) -> &'a mut LongText {
     let key = field.key();
     let value = page_state(state)
         .preferences
@@ -294,12 +295,12 @@ fn draft_mut<'a>(state: &'a mut State, field: &table::Field) -> &'a mut TextEdit
         .drafts
         .entry(key)
         .or_insert_with(|| Draft {
-            edit: TextEdit::new(value.clone()),
+            edit: LongText::new(value.clone()),
             field: field.clone(),
         });
     if !draft.edit.focused && draft.edit.text != value {
         let height = draft.edit.dragged_height();
-        draft.edit = TextEdit::new(value);
+        draft.edit = LongText::new(value);
         draft.edit.set_dragged_height(height);
     }
     &mut draft.edit

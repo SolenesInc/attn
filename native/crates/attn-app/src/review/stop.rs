@@ -3,7 +3,7 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{Bar, Inline, Prose, Remark, Stack, Surface, Voice};
 use attn_ui::system::{Reading, Type, keys_hint, read_as, words};
 use rune::{Color, El, Span, col, rich, row, text};
-use rune_kit::syntax::{Highlight, highlight, lang_for_path};
+use rune_kit::syntax::{Highlight, Highlighter, lang_for_path};
 
 use std::collections::HashMap;
 
@@ -364,7 +364,7 @@ pub(crate) struct Colors {
 impl Colors {
     pub(crate) fn read(path: &str, rows: &[ReviewRow]) -> Colors {
         let code: Vec<&str> = rows.iter().map(|r| r.text.as_str()).collect();
-        let highlights = highlight(lang_for_path(path), &code.join("\n"));
+        let highlights = Highlighter::builtin().highlight(lang_for_path(path), &code.join("\n"));
         let mut start = 0;
         let lines = code
             .iter()

@@ -80,9 +80,10 @@ ATTN_PPROF=6060 attn daemon ensure
 
 ## App frames and version memory
 
-- On a named instance (or `ATTN_AUTOMATION=1`), quitting the app writes frame
-  stats (`rune-perf`) to `<appLocalDataDir>/debug/perf/perf.json` (and slow
-  frames >16.7 ms to `perf.log` / `perf-incident-NN.json`). An idle window
+- On a named instance (or `ATTN_AUTOMATION=1`), quitting the app after a slow
+  frame (>16.7 ms) writes frame stats (`rune-perf`) to
+  `<appLocalDataDir>/debug/perf/perf.json` (and the slow frames to `perf.log` /
+  `perf-incident-NN.json`). A run without a slow frame writes no file. An idle window
   draws nothing, so frames recorded during a burst equal the burst's frames.
 - For memory across versions, query `process_samples` in attn-ingest's
   ClickHouse (or `analytics_outbox` where `stream = 'sample'` in a local DB

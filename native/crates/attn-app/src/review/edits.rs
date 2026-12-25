@@ -4,11 +4,14 @@ use attn_protocol::{
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Popover};
-use attn_ui::system::{Type, keys_hint, words};
-use rune::{El, Key, KeyEvent, TextEdit, Tx};
-use rune_kit::syntax::{Paint, Syntax, highlight, lang_for_path};
+use attn_ui::system::{LongText, Type, keys_hint, words};
+use rune::{El, Key, KeyEvent, Tx};
+use rune_kit::syntax::{Highlighter, Paint, Syntax, lang_for_path};
 
 use crate::State;
+
+/// What `lang_for_path` names code it has no lexer for, whose kinds are guesses.
+const GUESSED: &str = "auto";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum UnitKind {
@@ -44,7 +47,7 @@ pub(crate) fn unit(
         from: cursor,
         to: cursor,
     };
-    let Some(lang) = lang_for_path(path) else {
+    let Some(lang) = lang_for_path(path).filter(|lang| *lang != GUESSED) else {
         return line;
     };
     let code = lines.join("\n");
@@ -54,7 +57,7 @@ pub(crate) fn unit(
         starts.push(at);
         at += l.len() + 1;
     }
-    let kinds = highlight(Some(lang), &code);
+    let kinds = Highlighter::builtin().highlight(Some(lang), &code);
     let kind_at = |b: usize| {
         kinds.iter().find_map(|(r, p)| match p {
             Paint::Kind(k) if r.start <= b && b < r.end => Some(*k),
@@ -324,7 +327,7 @@ pub(crate) fn begin(
                 saving: None,
                 uri,
             };
-            state.readings.reviews.edit_text = TextEdit::new(open.text());
+            state.readings.reviews.edit_text = LongText::new(open.text());
             state.readings.reviews.editing = Some(open);
             tx.focus(FIELD, false);
             state.readings.revision += 1;
@@ -339,7 +342,8 @@ fn close(state: &mut State, tx: &mut Tx) {
     state.readings.revision += 1;
 }
 
-fn field(state: &mut State) -> &mut TextEdit {
+fn field(state: &mut State) -> &mut LongText {
+    state.readings.revision += 1;
     &mut state.readings.reviews.edit_text
 }
 
@@ -361,11 +365,11 @@ fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             if up && open.unit.from > 0 {
                 open.unit.from -= 1;
                 let taken = format!("{}\n{}", open.lines[open.unit.from], text.text);
-                *text = TextEdit::new(taken);
+                *text = LongText::new(taken);
             } else if !up && open.unit.to + 1 < open.lines.len() {
                 open.unit.to += 1;
                 let taken = format!("{}\n{}", text.text, open.lines[open.unit.to]);
-                *text = TextEdit::new(taken);
+                *text = LongText::new(taken);
             }
             if open.unit.kind != UnitKind::Block {
                 open.unit.kind = UnitKind::Selection;
@@ -497,18 +501,16 @@ fn first_changed_line(was: &str, now: &str) -> i64 {
     line as i64
 }
 
-pub(crate) fn view(open: &Open, words_: &TextEdit, t: &Tokens) -> El {
-    let area = attn_ui::system::text_area(words_)
+pub(crate) fn view(open: &Open, words_: &LongText, t: &Tokens) -> El {
+    let area = attn_ui::system::resizable_text_area(words_, field)
         .key(FIELD)
         .width(None)
-        .resizable()
         .label("Edit")
-        .on_edit(field)
         .on_key(on_key)
         .build(attn_ui::kit(t));
     let save = if open.several() {
         rune::Chord::parse("mod+enter")
-            .map(|c| c.label_on(rune::KeyPlatform::current()))
+            .map(|c| c.label_on(attn_ui::platform()))
             .unwrap_or_default()
     } else {
         "↵".to_owned()
@@ -548,8 +550,8 @@ pub(crate) fn view(open: &Open, words_: &TextEdit, t: &Tokens) -> El {
         ))
         .actions(
             Actions::new("review.edit.keys")
-                .push(hint(&save, "save", "review.edit.save").on_press_tx(self::save))
-                .push(hint("esc", "cancel", "review.edit.cancel").on_press_tx(close))
+                .push(hint(&save, "save", "review.edit.save").on_press(self::save))
+                .push(hint("esc", "cancel", "review.edit.cancel").on_press(close))
                 .push(keys_hint(["⌥↑", "⌥↓"], "take in a line", t)),
         )
         .build(t)

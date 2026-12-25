@@ -4,7 +4,8 @@ use attn_protocol::{
     CrewCharterDocument, CrewCharterGetMessage, CrewCharterGetResultMessage, CrewCharterSetMessage,
     CrewCharterSetResultMessage,
 };
-use rune::{TextEdit, Tx};
+use attn_ui::system::LongText;
+use rune::Tx;
 
 use super::autosave::{self, Edits, Phase, Sent, Spec};
 use super::member_ref;
@@ -31,12 +32,12 @@ impl Spec for Charter {
 #[derive(Default)]
 pub(crate) struct Charters {
     pub(crate) edits: Edits<Charter>,
-    pub(crate) fields: BTreeMap<String, TextEdit>,
+    pub(crate) fields: BTreeMap<String, LongText>,
     due: BTreeMap<String, f64>,
 }
 
 impl Charters {
-    pub(crate) fn field_mut(&mut self, member: &str) -> &mut TextEdit {
+    pub(crate) fn field_mut(&mut self, member: &str) -> &mut LongText {
         self.fields.entry(member.to_owned()).or_default()
     }
 
@@ -46,7 +47,7 @@ impl Charters {
         };
         let field = self.fields.entry(member.to_owned()).or_default();
         if field.text != edit.draft {
-            *field = TextEdit::new(edit.draft.clone());
+            *field = LongText::new(edit.draft.clone());
         }
     }
 }

@@ -168,6 +168,23 @@ fn removes_a_plugin_and_reads_the_list_again() {
 }
 
 #[test]
+fn a_priority_typed_is_saved_once_as_tab_leaves_its_field() {
+    let mut world = World::start(serving(vec![installed()]));
+    on_plugins(&mut world);
+    click(
+        &mut world,
+        "settings.plugin.services-pilot-worktrees.priority",
+    );
+    world.gesture(|app| app.press("mod+a"));
+    world.gesture(|app| app.type_text("25"));
+    world.gesture(|app| app.press("tab"));
+    let priorities: Vec<_> = (world.daemon.sent_of("set_plugin_priority").iter())
+        .map(|r| r["priority"].as_i64())
+        .collect();
+    assert_eq!(priorities, [Some(25)]);
+}
+
+#[test]
 fn a_plugin_follows_the_status_the_daemon_pushes() {
     let starting = PluginInfo {
         priority: 0,

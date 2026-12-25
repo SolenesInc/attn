@@ -1,5 +1,4 @@
 use std::ops::Range;
-use std::rc::Rc;
 
 use rune::{Color, El, Span, TextStyle, col, el, rich, row};
 
@@ -172,7 +171,7 @@ pub fn whole_code_layout(
     code: impl IntoIterator<Item = Range<usize>>,
     style: TextStyle,
     width: f32,
-) -> Rc<rune::text::parley::Layout<rune::text::Ink>> {
+) -> rune::text::MeasuredLayout {
     let hyphens = rune_kit::markdown::code_hyphens(said, code);
     if hyphens.is_empty() {
         return rune::text::layout(said, spans, style, Some(width));

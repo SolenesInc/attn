@@ -1,8 +1,8 @@
 use attn_ui::Tokens;
 use attn_ui::blocks::Inline;
-use attn_ui::system::{SEARCH_FLOOR, Type, search_field, words};
+use attn_ui::system::{SEARCH_FLOOR, TextInput, Type, search_field, words};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use super::{Editor, Pos};
 use crate::State;
@@ -148,7 +148,7 @@ pub(crate) fn bar(
             .variant(ButtonVariant::GhostMuted)
             .control_size(ControlSize::Small)
             .build(attn_ui::kit(t))
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| match back {
+            .on_press(move |state: &mut State, tx: &mut Tx| match back {
                 Some(back) => step(state, &key, access, back, tx),
                 None => close(state, &key, access, tx),
             })

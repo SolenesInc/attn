@@ -282,13 +282,13 @@ fn actions(session: &str, t: &Tokens) -> [El; 4] {
         .look(Look::Primary)
         .size(Size::Compact)
         .keycap("Enter")
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| retry(state, &retried, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| retry(state, &retried, tx))
         .build(t)
         .key(format!("launch.{session}.retry"));
     let change = Button::new("Change…")
         .size(Size::Compact)
         .keycap("C")
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             crate::launcher::change(state, &changed, tx)
         })
         .build(t)
@@ -296,13 +296,13 @@ fn actions(session: &str, t: &Tokens) -> [El; 4] {
     let terminal = Button::new("Open terminal")
         .size(Size::Compact)
         .keycap("T")
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| open_terminal(state, &opened, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| open_terminal(state, &opened, tx))
         .build(t)
         .key(format!("launch.{session}.terminal"));
     let close = Button::new("Close")
         .size(Size::Compact)
         .keycap("Esc")
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| close(state, &closed, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| close(state, &closed, tx))
         .build(t)
         .key(format!("launch.{session}.close"));
     [retry.into(), change.into(), terminal.into(), close.into()]

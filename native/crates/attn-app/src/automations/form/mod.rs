@@ -9,6 +9,7 @@ use attn_protocol::{
     AutomationDefinitionResultMessage, AutomationDeleteMessage, AutomationSchedulePreviewMessage,
     AutomationSchedulePreviewResultMessage, AutomationSetEnabledMessage, LaunchDesktopSetting,
 };
+use attn_ui::system::LongText;
 use icu_time::TimeZone;
 use icu_time::zone::iana::IanaParserExtended;
 use rune::{TextEdit, Tx};
@@ -68,7 +69,7 @@ pub(crate) struct Form {
     pub(crate) effort: String,
     pub(crate) advisor: String,
     pub(crate) name: TextEdit,
-    pub(crate) prompt: TextEdit,
+    pub(crate) prompt: LongText,
     pub(crate) directory: TextEdit,
     pub(crate) guard: TextEdit,
     pub(crate) cron: TextEdit,
@@ -240,7 +241,7 @@ impl Form {
             effort: String::new(),
             advisor: String::new(),
             name: TextEdit::default(),
-            prompt: TextEdit::default(),
+            prompt: LongText::default(),
             directory: TextEdit::default(),
             guard: TextEdit::default(),
             cron: TextEdit::default(),
@@ -287,7 +288,7 @@ impl Form {
         self.effort = values.effort;
         self.advisor = values.advisor;
         self.name = TextEdit::new(values.name);
-        self.prompt = TextEdit::new(values.prompt);
+        self.prompt = LongText::new(values.prompt);
         self.directory = TextEdit::new(values.directory);
         self.guard = TextEdit::new(values.guard);
         self.cron = TextEdit::new(values.cron);

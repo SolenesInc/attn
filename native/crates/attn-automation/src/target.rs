@@ -1,6 +1,6 @@
-use std::collections::HashMap;
+use std::collections::HashSet;
 
-use rune::{AccessibleElement, ElementInfo, Runtime};
+use rune::{ElementInfo, Runtime};
 use serde::{Deserialize, Serialize};
 
 /// An element named the way a person or an assistive tool would: by its key, or by its role
@@ -48,42 +48,32 @@ pub struct Found {
 }
 
 impl Target {
-    fn matches(&self, e: &ElementInfo, read: Option<&AccessibleElement>) -> bool {
-        let named = |name: &Option<String>| {
-            name.as_ref().is_none_or(|name| {
-                accessible_name(e) == Some(name)
-                    || read.is_some_and(|a| a.name.as_ref() == Some(name))
-            })
+    /// The paths of the elements it names, on the last frame.
+    fn named<S>(&self, rt: &Runtime<S>, elements: &[ElementInfo]) -> HashSet<String> {
+        let paths = |matching: &dyn Fn(&ElementInfo) -> bool| {
+            let matching = elements.iter().filter(|e| matching(e));
+            matching.map(|e| e.path.clone()).collect::<HashSet<_>>()
         };
         match self {
-            Target::Key { key, name } => e.key.as_deref() == Some(key) && named(name),
-            Target::Role { role, name } => read.is_some_and(|a| a.role == *role) && named(name),
-        }
-    }
-
-    /// What a request that cannot find it waits for, naming the tree's role when the target
-    /// gives the role the view wrote instead.
-    pub(crate) fn to_appear<S>(&self, rt: &Runtime<S>) -> String {
-        let Target::Role { role, name } = self else {
-            return format!("{self:?} to appear");
-        };
-        let read: HashMap<String, AccessibleElement> = rt
-            .accessible_elements()
-            .into_iter()
-            .map(|a| (a.path.clone(), a))
-            .collect();
-        let tree_role = rt.elements().into_iter().find_map(|e| {
-            let a = read.get(&e.path)?;
-            let named = name.as_ref().is_none_or(|name| {
-                accessible_name(&e) == Some(name) || a.name.as_ref() == Some(name)
-            });
-            (e.role == role && a.role != *role && named).then(|| a.role.clone())
-        });
-        match tree_role {
-            Some(tree_role) => format!(
-                "{self:?} to appear; the tree's role for an element the view calls {role:?} is {tree_role:?}"
-            ),
-            None => format!("{self:?} to appear"),
+            Target::Key { key, name } => paths(&|e| {
+                e.key.as_deref() == Some(key)
+                    && name.as_ref().is_none_or(|name| {
+                        drawn_name(e) == Some(name) || e.accessible_name.as_ref() == Some(name)
+                    })
+            }),
+            Target::Role {
+                role,
+                name: Some(name),
+            } => with_role(rt, role, name),
+            Target::Role { role, name: None } => {
+                let mut found = paths(&|e| e.accessible_name.is_none() && e.role == role);
+                let names: HashSet<&String> = elements
+                    .iter()
+                    .filter_map(|e| e.accessible_name.as_ref())
+                    .collect();
+                found.extend(names.into_iter().flat_map(|name| with_role(rt, role, name)));
+                found
+            }
         }
     }
 
@@ -91,22 +81,9 @@ impl Target {
     /// ancestor still moves.
     pub fn find<S>(&self, rt: &Runtime<S>) -> Option<Found> {
         let elements = rt.elements();
-        let reads_tree = matches!(
-            self,
-            Target::Role { .. } | Target::Key { name: Some(_), .. }
-        );
-        let mut read: HashMap<String, AccessibleElement> = if reads_tree {
-            rt.accessible_elements()
-                .into_iter()
-                .map(|a| (a.path.clone(), a))
-                .collect()
-        } else {
-            HashMap::new()
-        };
+        let named = self.named(rt, &elements);
         let matching: Vec<usize> = (0..elements.len())
-            .filter(|&i| {
-                !elements[i].exiting && self.matches(&elements[i], read.get(&elements[i].path))
-            })
+            .filter(|&i| !elements[i].exiting && named.contains(&elements[i].path))
             .collect();
         let shows = |&&i: &&usize| {
             let [_, _, w, h] = elements[i].visible;
@@ -130,13 +107,13 @@ impl Target {
             })
             .unwrap_or(&e.path)
             .clone();
-        let read = read.remove(&e.path);
         Some(Found {
             key: e.key.clone(),
-            role: read.as_ref().map_or(e.role.to_owned(), |a| a.role.clone()),
-            name: read
-                .and_then(|a| a.name)
-                .or_else(|| accessible_name(e).cloned()),
+            role: match self {
+                Target::Role { role, .. } => role.clone(),
+                Target::Key { .. } => e.role.to_owned(),
+            },
+            name: e.accessible_name.clone().or_else(|| drawn_name(e).cloned()),
             rect: e.rect,
             index,
             path: e.path.clone(),
@@ -206,7 +183,12 @@ fn inert_over<S>(rt: &Runtime<S>, path: &str, under: &str) -> bool {
     })
 }
 
-fn accessible_name(e: &ElementInfo) -> Option<&String> {
+fn with_role<S>(rt: &Runtime<S>, role: &str, name: &str) -> HashSet<String> {
+    let found = rt.find_all_by_role(role, name);
+    found.into_iter().map(|e| e.path).collect()
+}
+
+fn drawn_name(e: &ElementInfo) -> Option<&String> {
     e.label.as_ref().or(e.text.as_ref())
 }
 
@@ -215,7 +197,7 @@ impl Found {
     /// A part of a text has no box of its own, and its visible part is already clipped to the
     /// text's.
     pub(crate) fn drawn_at<S>(&self, rt: &Runtime<S>, (x, y): (f32, f32)) -> bool {
-        self.drawn_by != self.path || rt.contains(&self.path, x, y)
+        self.drawn_by != self.path || rt.elements_at(x, y).iter().any(|p| p.path() == self.path)
     }
 
     /// The point `at` (fractions of the box, from its top left) inside the part of it its

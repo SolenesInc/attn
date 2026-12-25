@@ -71,7 +71,7 @@ fn row(site: &str, devices: Devices, device: &str, allowed: bool, t: &Tokens) ->
                 .look(look)
                 .size(Size::Compact)
                 .help(format!("{label}: {device} for {}", site_name(&site)))
-                .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                .on_press(move |state: &mut State, _: &mut Tx| {
                     choose(state, &site, devices, next);
                 })
                 .build(t),

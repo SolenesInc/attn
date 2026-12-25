@@ -275,14 +275,14 @@ fn agent_row<S: 'static>(
                 let drawn = doors.borrow().part(&anchor);
                 let mark = chain_mark(drawn, label, mark_of(chain.get("mark"))?, &t);
                 Some(match on_chain {
-                    Some(press) => mark.on_press_tx(anchored::<S>(press, anchor)),
+                    Some(press) => mark.on_press(anchored::<S>(press, anchor)),
                     None => {
                         let at = at.ok_or(
                             "chain needs onChain, or the agent's id for attn's own card to open",
                         )?;
                         opens_card = cards.clone().map(|cards| (cards, at));
                         match opens_card.clone() {
-                            Some((cards, at)) => mark.on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                            Some((cards, at)) => mark.on_press(move |s: &mut S, tx: &mut Tx| {
                                 cards(s, &at, PartCall::Pressed, tx);
                             }),
                             None => mark,
@@ -341,7 +341,7 @@ fn agent_row<S: 'static>(
             row.build(&t)
         });
         let row = match opens {
-            Some(p) => row.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![])),
+            Some(p) => row.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![])),
             None => row,
         };
         let row = match opens_card {

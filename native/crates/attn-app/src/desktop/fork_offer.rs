@@ -45,7 +45,7 @@ pub(super) fn notice(fork: &str, named: &str, t: &Tokens) -> Block {
     let open_original = Button::new("Open original beside this")
         .look(Look::Plain)
         .size(Size::Compact)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| open(state, &opened, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| open(state, &opened, tx))
         .build(t)
         .key(format!("session.{fork}.fork-offer.open"));
     let dismiss_offer = icon_button(
@@ -77,7 +77,7 @@ pub(crate) fn open(state: &mut State, fork: &str, tx: &mut Tx) {
         return;
     }
     let before = tx.focused().map(str::to_owned);
-    let inputs_before = tx.inputs();
+    let act = crate::acts::Act::of(tx);
     state.act(
         |request_id| ForkOfferOpenMessage {
             request_id,
@@ -101,8 +101,7 @@ pub(crate) fn open(state: &mut State, fork: &str, tx: &mut Tx) {
             else {
                 return;
             };
-            let moved = tx.inputs() != inputs_before
-                && tx.focused().is_some_and(|f| Some(f) != before.as_deref());
+            let moved = act.is_past() && tx.focused().is_some_and(|f| Some(f) != before.as_deref());
             crate::desktop::reveal_leaf(state, &desktop, &pane, !moved, tx);
         },
         tx,

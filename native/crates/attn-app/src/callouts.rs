@@ -515,7 +515,7 @@ fn card(state: &State, callout: &Callout, unanchored: bool, t: &Tokens) -> El {
         .child(
             GlyphButton::new(glyph::TIMES, "End callout")
                 .help("End callout (Esc)")
-                .on_press_tx(end)
+                .on_press(end)
                 .build(k)
                 .key("callout.end"),
         );
@@ -539,7 +539,7 @@ fn card(state: &State, callout: &Callout, unanchored: bool, t: &Tokens) -> El {
             Button::new(next)
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Small)
-                .on_press_tx(advance)
+                .on_press(advance)
                 .build(k)
                 .key("callout.next"),
         )
@@ -552,8 +552,7 @@ fn card(state: &State, callout: &Callout, unanchored: bool, t: &Tokens) -> El {
         .focusable(true)
         .no_focus_ring()
         .on_key(on_key)
-        .on_press_tx(take_keys)
-        .on_press_outside(pressed_outside)
+        .on_press(take_keys)
         .w_full()
         .child(heading)
         .children(missing)
@@ -564,7 +563,7 @@ fn card(state: &State, callout: &Callout, unanchored: bool, t: &Tokens) -> El {
         )
         .child(actions);
     Frame::panel(t)
-        .draw_holding(body)
+        .draw_holding(attn_ui::system::hears_press_outside(body, pressed_outside))
         .w(CARD_WIDTH)
         .border(1.0, t.accent)
 }

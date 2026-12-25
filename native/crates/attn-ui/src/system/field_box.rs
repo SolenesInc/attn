@@ -1,7 +1,6 @@
 use rune::El;
-use rune_kit::{TextArea, TextInput};
 
-use super::{Control, Size, Space, Type, disabled, door, focus, layers};
+use super::{Control, Size, Space, TextArea, TextInput, Type, disabled, door, focus, layers};
 use crate::Tokens;
 
 /// The width every number field takes. It holds eight digits beside the arrows: a context cap of 1,000,000 measures 54.5pt in body
@@ -64,7 +63,7 @@ pub fn area_box(area: TextArea, state: FieldState, t: &Tokens) -> Control {
     let size = Size::Regular;
     let area = door::area(area, Type::Body, size.inset(), Space::S8)
         .placeholder_ink(t.text_dimmed)
-        .disabled_ink(t.text_primary)
+        .dimmed_by_its_box()
         .width(None)
         .disabled(state == FieldState::Disabled)
         .invalid(state == FieldState::Failed)
@@ -76,8 +75,7 @@ fn single_line(input: TextInput, value: Type, state: FieldState, t: &Tokens) -> 
     let size = Size::Regular;
     let field = door::line(input, value)
         .height(size.height())
-        .fade_overflow()
-        .disabled_ink(t.text_primary)
+        .dimmed_by_its_box()
         .disabled(state == FieldState::Disabled)
         .invalid(state == FieldState::Failed)
         .build(super::kit(t));

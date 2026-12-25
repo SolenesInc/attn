@@ -48,7 +48,7 @@ impl LinkBar {
             .max_w(LINK_MEASURE)
             .hover_group()
             .hover(layers::hover_layer(t.bg_elevated, t))
-            .on_press_tx(press)
+            .on_press(press)
             .on_middle_press(aside);
         self.links.push(door::corner(
             door::inset(link, Space::S6, Space::S2),

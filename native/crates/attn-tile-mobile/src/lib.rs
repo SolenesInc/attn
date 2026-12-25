@@ -338,7 +338,7 @@ fn ask_link(phone: &Phone, part: &AskPart) -> Option<El> {
         "Answer"
     };
     let open: El = Button::new(label)
-        .on_press_tx(move |phone: &mut Phone, _: &mut Tx| {
+        .on_press(move |phone: &mut Phone, _: &mut Tx| {
             phone.asked.push(json!({
                 "id": ask_id(), "command": SHOW_ASK, "args": { "id": ask }, "unprompted": false,
             }));
@@ -374,6 +374,7 @@ fn on_page(card: El, dark: bool) -> El {
 }
 
 fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
+    cx.labelled_buttons_keep_text();
     let body = phone.module.as_ref().map(|module| {
         phone.scripts.draw_screen(
             phone,
@@ -386,6 +387,7 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
             Given {
                 dark: phone.dark,
                 subject: module.subject.clone(),
+                reaches_out: phone.fits,
             },
         )
     });
@@ -393,10 +395,11 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
     if phone.fits {
         let card = col()
             .w_full()
-            .on_measure(|phone: &mut Phone, [_, _, _, h]| phone.height = h)
-            .children(
-                body.map(|body| body.clip_outset(RING_REACH, RING_REACH, RING_REACH, RING_REACH)),
-            );
+            .on_layout_tx(|phone: &mut Phone, [_, _, _, h], tx: &mut Tx| {
+                phone.height = h;
+                tx.live_only();
+            })
+            .children(body);
         return on_page(card, phone.dark).children(popovers);
     }
     let t = scheme_for(None).colors(cx.system_dark()).ui;

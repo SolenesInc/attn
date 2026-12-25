@@ -155,7 +155,7 @@ impl Shown {
     fn drawn(&self) -> Vec<(u64, u64)> {
         let tiles = self.window.iter().map(|key| self.world.tile_runtime(key));
         (std::iter::once(self.world.runtime()).chain(tiles))
-            .map(|runtime| (runtime.stats.commits, runtime.stats.paints))
+            .map(|runtime| (runtime.stats.commits, runtime.paint_count()))
             .collect()
     }
 
@@ -368,6 +368,34 @@ fn attns_own_menus_and_dialogs_open_in_the_window_whose_module_screen_asks_for_t
 fn attns_own_menus_open_over_the_middle_of_a_card_that_names_no_part_for_them() {
     asks_for(Place::CardInAChat, &[NEW_SESSION]);
     asks_for(Place::CardInAChatInItsOwnWindow, &[NEW_SESSION, RENAME]);
+}
+
+#[test]
+fn attns_own_menus_stand_over_the_middle_of_what_they_open_over() {
+    for (command, menu, over) in [
+        (
+            r#""session.snooze", { id = "sess-chat" }"#,
+            "snooze.menu.snooze-menu",
+            "tile.c",
+        ),
+        (
+            NEW_SESSION.command,
+            "harness-menu-menu",
+            "tile.sess-chat/card/k1.render",
+        ),
+    ] {
+        let mut shown = Shown::at(Place::CardInAChat);
+        shown.draws(ASKS_ATTN.replace("COMMAND", command));
+        shown.gesture(|app| app.click(Target::key("far.opens")));
+        let [[x, y], [middle, center]] = [menu, over].map(|key| {
+            let [x, y, w, h] = shown.world.rect(key);
+            [x + w / 2.0, y + h / 2.0]
+        });
+        assert!(
+            (x - middle).abs() < 1.0 && (y - center).abs() < 1.0,
+            "{command}: {x}, {y} over {middle}, {center}"
+        );
+    }
 }
 
 fn asks_for(place: Place, commands: &[Opens]) {

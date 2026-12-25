@@ -179,7 +179,7 @@ fn places_a_handover_where_the_user_says_when_the_saved_folder_cannot_be_reused(
             &json!("claude")
         )
     );
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 }
 
 #[test]

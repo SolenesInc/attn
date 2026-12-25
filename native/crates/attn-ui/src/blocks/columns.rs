@@ -31,7 +31,8 @@ impl Columns {
             .into_iter()
             .map(|blocks| {
                 col()
-                    .grow_from(1.0, COPY_FLOOR)
+                    .grow(1.0)
+                    .flex_basis(COPY_FLOOR)
                     .min_w(0.0)
                     .child(spaced(blocks, inner_gap, None))
             })

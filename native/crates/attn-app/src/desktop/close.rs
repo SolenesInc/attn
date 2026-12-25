@@ -115,7 +115,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
                 .push(
                     El::from(
                         Button::new("Cancel")
-                            .on_press_tx(cancel)
+                            .on_press(cancel)
                             .build(t)
                             .key("close_desktop.cancel"),
                     )
@@ -124,7 +124,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
                 .push(
                     Button::new("Close desktop")
                         .look(Look::Primary)
-                        .on_press_tx(confirm)
+                        .on_press(confirm)
                         .build(t)
                         .key("close_desktop.confirm"),
                 ),

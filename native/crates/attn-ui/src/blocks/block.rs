@@ -2,7 +2,7 @@ use rune::{Color, El, col};
 use rune_kit::ScrollBar;
 
 use crate::Tokens;
-use crate::system::{RING_REACH, Space, door};
+use crate::system::{Space, door};
 
 /// What a block is, which decides the space its parent leaves round it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -233,14 +233,14 @@ pub(crate) enum Opens {
 /// reads as passing under its head and foot; a row brought into view stops clear of that fade;
 /// and a focus ring at rest against the top or bottom edge draws whole past it.
 pub(crate) fn scrolling(body: El, opens: Opens, t: &Tokens) -> El {
-    body.scroll(rune::ScrollSpec {
-        stick_bottom: opens == Opens::AtEnd,
-    })
-    .scroll_margin(EDGE_FADE.pt())
-    .scroll_edge_fade(EDGE_FADE.pt())
-    .clip_outset(0.0, RING_REACH, 0.0, RING_REACH)
-    .scroll_bar_styled(crate::scroll_bar(t))
-    .min_h(0.0)
+    door::ring_room(body)
+        .scroll(rune::ScrollSpec {
+            stick_bottom: opens == Opens::AtEnd,
+        })
+        .scroll_margin(EDGE_FADE.pt())
+        .scroll_edge_fade(EDGE_FADE.pt())
+        .scroll_bar_styled(crate::scroll_bar(t))
+        .min_h(0.0)
 }
 
 /// What a block runs when it is pressed.

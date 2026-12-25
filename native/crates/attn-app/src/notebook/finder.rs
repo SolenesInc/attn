@@ -4,10 +4,9 @@ use attn_protocol::{
     FsIndexMessage, FsIndexResultMessage, RecentFilesMessage, RecentFilesResultMessage,
 };
 use attn_ui::finder;
-use attn_ui::system::{IconSize, ListRow, Part, Said, icon};
+use attn_ui::system::{IconSize, ListRow, Part, Said, TextInput, icon};
 use attn_ui::{Tokens, icon as icons};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
-use rune_kit::TextInput;
 
 use super::io;
 use super::model::SurfaceId;
@@ -378,8 +377,8 @@ pub(crate) fn view(
         .label(LABEL)
         .max_h(finder::FinderSize::Narrow.max_height())
         .shrink()
-        .min_h(0.0)
-        .on_press_outside(close);
+        .min_h(0.0);
+    let panel = attn_ui::system::hears_press_outside(panel, close);
     let panel = finder::panel(t, panel, finder::input_row(None, field, None), list, None);
     Some(finder::layer(
         t,
@@ -425,7 +424,7 @@ fn option(path: &str, touch: Option<&Touch>, highlighted: bool, now_ms: i64, t: 
     }
     row.build(t)
         .label(format!("{name} {path}"))
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| pick(state, picked.clone(), tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| pick(state, picked.clone(), tx))
 }
 
 pub(crate) fn target(state: &State) -> Option<SurfaceId> {

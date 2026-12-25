@@ -142,14 +142,14 @@ fn cancel_wait_dialog(confirm: &CancelWaitConfirm, t: &Tokens, layers: &mut Vec<
                 .then_end()
                 .push(
                     Button::new("Keep waiting")
-                        .on_press_tx(dismiss_cancel_wait)
+                        .on_press(dismiss_cancel_wait)
                         .build(t)
                         .key("garden.wait.cancel.keep"),
                 )
                 .push(
                     Button::new("Cancel wait")
                         .look(Look::Danger)
-                        .on_press_tx(confirm_cancel_wait)
+                        .on_press(confirm_cancel_wait)
                         .build(t)
                         .key("garden.wait.cancel.yes"),
                 ),
@@ -172,9 +172,7 @@ pub(super) fn wait_controls(
             Button::new("Wake now")
                 .size(Size::Compact)
                 .look(Look::Quiet)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    wake_wait_now(state, &wake_id, tx)
-                })
+                .on_press(move |state: &mut State, tx: &mut Tx| wake_wait_now(state, &wake_id, tx))
                 .build(t)
                 .key(wake_key)
                 .into(),
@@ -188,7 +186,7 @@ pub(super) fn wait_controls(
         Button::new("Cancel wait")
             .size(Size::Compact)
             .look(Look::Quiet)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 ask_cancel_wait(state, &cancel_id, &cancel_tender, Some(back.clone()), tx)
             })
             .build(t)
@@ -1662,7 +1660,7 @@ pub(crate) fn open_tile_beside(state: &mut State, id: &str, session: Option<Stri
         return;
     }
     let before = tx.focused().map(str::to_owned);
-    let inputs_before = tx.inputs();
+    let act = crate::acts::Act::of(tx);
     state.act(
         |request_id| OpenSeedMessage {
             seed_id: id.to_owned(),
@@ -1680,8 +1678,7 @@ pub(crate) fn open_tile_beside(state: &mut State, id: &str, session: Option<Stri
             else {
                 return;
             };
-            let moved = tx.inputs() != inputs_before
-                && tx.focused().is_some_and(|f| Some(f) != before.as_deref());
+            let moved = act.is_past() && tx.focused().is_some_and(|f| Some(f) != before.as_deref());
             crate::desktop::reveal_leaf(state, &desktop, &tile, !moved, tx);
         },
         tx,
@@ -1774,9 +1771,10 @@ pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 at.saturating_sub(1)
             };
             state.window.garden.walked = (answers.question, next);
-            tx.scroll_row_into_view_in(
+            crate::scroll::row_into_view(
                 view::results_viewport(state),
                 view::row_key(&answers.ids[next]),
+                tx,
             );
             if ev.key == Key::Down && next + 5 >= answers.ids.len() {
                 load_more_search(state, tx);
@@ -1812,14 +1810,14 @@ fn put_away_written(state: &mut State, tx: &mut Tx) -> bool {
 
 pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let find = reading::finds(ev);
-    if !tx.in_text_field()
+    if !tx.text_focused()
         && (app_key(state, ev, find, tx) && crate::keys::on_key(state, ev, tx)
             || reading::key(state, ev, tx))
     {
         return true;
     }
     let slash = matches!(&ev.key, Key::Text(t) if t == "/");
-    if find || (slash && !tx.in_text_field()) {
+    if find || (slash && !tx.text_focused()) {
         focus_search(state, tx);
         return true;
     }
@@ -1828,7 +1826,7 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             || put_away_written(state, tx)
             || crate::shell::escape_drawers(state, tx);
     }
-    if tx.in_text_field() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
+    if tx.text_focused() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;
     }
     if v2::enabled(state)

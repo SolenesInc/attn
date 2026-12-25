@@ -447,10 +447,10 @@ fn an_answered_ask_that_left_the_list_still_shows_its_answer_in_its_card() {
     assert_eq!(world.daemon.sent_of("ask_get").len(), 1);
 
     world.settle();
-    let at_rest = (world.runtime().stats.commits, world.runtime().stats.paints);
+    let at_rest = (world.runtime().stats.commits, world.runtime().paint_count());
     world.settle();
     assert_eq!(
-        (world.runtime().stats.commits, world.runtime().stats.paints),
+        (world.runtime().stats.commits, world.runtime().paint_count()),
         at_rest,
         "an ask in a card draws nothing while idle"
     );

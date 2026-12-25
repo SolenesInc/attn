@@ -14,7 +14,33 @@ use crate::desktop::layout::Frame;
 pub struct WindowHost {
     pub handle: AppHandle<State>,
     pub frames: Pulse,
-    pub drawn: Arc<AtomicU64>,
+    pub shown: Shown,
+}
+
+/// How far the window has shown what its runtime built.
+#[derive(Clone, Default)]
+pub struct Shown(Arc<ShownFrames>);
+
+#[derive(Default)]
+struct ShownFrames {
+    commits: AtomicU64,
+    unchanged: AtomicU64,
+}
+
+impl Shown {
+    /// The window drew what its runtime had built by `commits`.
+    pub fn drew(&self, commits: u64) {
+        self.0.commits.store(commits, Ordering::Release);
+    }
+
+    /// The window had a frame that changed nothing on screen.
+    pub fn unchanged(&self) {
+        self.0.unchanged.fetch_add(1, Ordering::AcqRel);
+    }
+
+    fn unchanged_frames(&self) -> u64 {
+        self.0.unchanged.load(Ordering::Acquire)
+    }
 }
 
 impl WindowHost {
@@ -29,11 +55,12 @@ impl WindowHost {
         answer.recv().ok()
     }
 
-    fn draws(&self, commits: u64, wait: Duration) -> Result<(), String> {
+    fn draws(&self, commits: u64, unchanged: u64, wait: Duration) -> Result<(), String> {
         let clock = Clock::system();
         loop {
             let seen = self.frames.count();
-            if self.drawn.load(Ordering::Acquire) >= commits {
+            let drew = self.shown.0.commits.load(Ordering::Acquire) >= commits;
+            if drew || self.shown.unchanged_frames() > unchanged {
                 return Ok(());
             }
             let left = wait.saturating_sub(clock.now());
@@ -66,10 +93,12 @@ impl Host<State> for WindowHost {
     }
 
     fn drawn(&self, wait: Duration) -> Result<(), String> {
-        let commits = self
-            .read(|rt| rt.stats.commits)
+        let shown = self.shown.clone();
+        let (commits, unchanged) = self
+            .read(move |rt| (rt.stats.commits, shown.unchanged_frames()))
             .ok_or("the app closed before it answered")?;
-        self.draws(commits, wait)
+        self.handle.wake();
+        self.draws(commits, unchanged, wait)
     }
 
     fn shot(&self, path: &str, wait: Duration) -> Result<(), String> {
@@ -176,18 +205,18 @@ impl crate::desktop::Opener for NativeOpener {
         let created = *frame;
         #[cfg(target_os = "macos")]
         let shows_pages = key.to_owned();
+        let mut options = rune::WindowOptions::default();
+        options.visible = false;
+        options.always_on_top = crate::frame::harness_keeps_on_top();
+        options.min_size = Some((320.0, 200.0));
+        let first = handle.clone();
         let spec = rune::WindowSpec::from_app(key, app)
-            .options(rune::WindowOptions {
-                visible: false,
-                always_on_top: crate::frame::harness_keeps_on_top(),
-                min_size: Some((320.0, 200.0)),
-                ..rune::WindowOptions::default()
-            })
+            .options(options)
             .on_created(move |window| {
                 #[cfg(target_os = "macos")]
                 crate::browser::mac::adopt_tile_window(&shows_pages, &window);
                 if move_to(&window, &created) {
-                    window.show_key();
+                    show_with_keys(&window, &first);
                 }
             });
         let window = rune::open_window(spec);
@@ -219,7 +248,7 @@ impl crate::desktop::Opened for NativeWindow {
 
     fn pop_out(&self, frame: &Frame) {
         if move_to(&self.window, frame) {
-            self.window.show_key();
+            show_with_keys(&self.window, &self.handle);
         }
     }
 
@@ -234,6 +263,22 @@ impl crate::desktop::Opened for NativeWindow {
     fn update(&self, update: crate::UpdateIf) {
         self.handle.update_if(update);
     }
+}
+
+/// Shows `window` in front of the app's others and with the app's keys, without activating the
+/// app. Elsewhere than macOS the window manager decides.
+fn show_with_keys(window: &rune::WindowHandle, app: &AppHandle<State>) {
+    window.show();
+    #[cfg(target_os = "macos")]
+    {
+        let window = window.clone();
+        app.update_if(move |_, _| {
+            crate::browser::mac::take_keys(&window);
+            false
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
 }
 
 fn move_to(window: &rune::WindowHandle, frame: &Frame) -> bool {

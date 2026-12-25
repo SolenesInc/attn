@@ -1157,7 +1157,7 @@ fn a_dialog_the_page_opens_during_an_agents_action_is_the_agents_to_read_type_in
 
 /// The profile's current desktop becomes `current`, beside the browser's desktop and two
 /// empty ones.
-fn switch_to(world: &mut World, current: &str) {
+fn current_becomes(current: &str) -> ProfileArrangementChangedMessage {
     let empty = |id: &str| Desktop {
         id: id.into(),
         profile_id: "work".into(),
@@ -1165,7 +1165,7 @@ fn switch_to(world: &mut World, current: &str) {
         revision: 1,
         ..Desktop::default()
     };
-    world.daemon.emit(ProfileArrangementChangedMessage {
+    ProfileArrangementChangedMessage {
         profile: Profile {
             current_desktop_id: current.into(),
             ..profile()
@@ -1176,8 +1176,20 @@ fn switch_to(world: &mut World, current: &str) {
             empty("work/desktop_3"),
         ],
         ..ProfileArrangementChangedMessage::new()
-    });
+    }
+}
+
+pub(super) fn switch_to(world: &mut World, current: &str) {
+    world.daemon.emit(current_becomes(current));
     world.settle();
+}
+
+#[test]
+fn a_page_hides_with_its_tile_when_another_desktop_takes_the_window() {
+    let (mut world, engine) = start(START);
+    assert!(engine.shown().is_some());
+    world.deliver_one_frame(current_becomes("work/desktop_2"));
+    assert_eq!(engine.shown(), None);
 }
 
 #[test]

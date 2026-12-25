@@ -182,7 +182,7 @@ fn critical_notice<S: 'static>(
         .in_bar(&t);
         Ok(match notice {
             Some(notice) => {
-                let notice = notice.on_press_tx(opener.pressed());
+                let notice = notice.on_press(opener.pressed());
                 opener.drawn(notice, args, &screen)
             }
             None => nothing(),

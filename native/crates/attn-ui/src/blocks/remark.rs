@@ -113,7 +113,9 @@ impl Remark {
         let said = words(self.said, Type::Body, said)
             .selectable(true)
             .wrap()
-            .grow_from(1.0, REMARK_FLOOR);
+            .grow(1.0)
+            .flex_basis(REMARK_FLOOR)
+            .min_w(0.0);
         let said = match &self.key {
             Some(key) => said.key(format!("{key}.said")),
             None => said,

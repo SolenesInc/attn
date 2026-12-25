@@ -527,7 +527,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                 Button::new("Remove")
                     .size(Size::Compact)
                     .look(Look::Quiet)
-                    .on_press_tx({
+                    .on_press({
                         let page = page.clone();
                         move |state: &mut State, _: &mut Tx| remove(state, &page, n)
                     })
@@ -598,7 +598,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
             Button::new(label)
                 .size(Size::Compact)
                 .look(Look::Primary)
-                .on_press_tx({
+                .on_press({
                     let page = page.clone();
                     move |state: &mut State, tx: &mut Tx| send(state, &page, tx)
                 })
@@ -612,7 +612,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                 .size(Size::Compact)
                 .look(Look::Quiet)
                 .disabled(unwritten)
-                .on_press_tx({
+                .on_press({
                     let page = page.clone();
                     move |state: &mut State, tx: &mut Tx| {
                         if add(state, &page) {
@@ -633,7 +633,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
             Button::new(label)
                 .size(Size::Compact)
                 .look(Look::Quiet)
-                .on_press_tx({
+                .on_press({
                     let page = page.clone();
                     move |state: &mut State, tx: &mut Tx| leave(state, &page, tx)
                 })

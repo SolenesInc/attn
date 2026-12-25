@@ -73,7 +73,7 @@ pub(super) fn answer(key: String, ask: &Ask, t: &Tokens) -> El {
     let id = ask.id.clone();
     Button::new("Answer")
         .size(Size::Compact)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| crate::asks::show(state, Some(&id), tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| crate::asks::show(state, Some(&id), tx))
         .build(t)
         .key(key)
         .into()
@@ -125,7 +125,7 @@ pub(super) fn line(state: &State, key: &str, rows: &[HomePath], t: &Tokens) -> O
         let name = tender.name.clone();
         Button::new(format!("Open {name}"))
             .size(Size::Compact)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 super::super::close(state, tx);
                 crate::sidebar::open_agent(state, &session, tx);
             })
@@ -192,7 +192,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     };
     let paths = super::home_paths(state);
     let home = super::home_name(state);
-    let mut menu = attn_ui::system::row_menu(MENU)
+    let mut menu = attn_ui::system::Menu::of_row(MENU, t)
         .min_width(280.0)
         .label("Fix with an agent")
         .open(true)
@@ -226,7 +226,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                 }),
         );
     }
-    menu.build(attn_ui::kit(t), layers);
+    menu.build(layers);
 }
 
 fn hand_off(state: &mut State, member: Option<String>, tx: &mut Tx) {

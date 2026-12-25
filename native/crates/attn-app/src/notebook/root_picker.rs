@@ -15,7 +15,6 @@ use super::Notebook;
 const NOTEBOOK: &str = "Notebook";
 const BROWSE: &str = "Browse…";
 const PICKER_WIDTH: f32 = 140.0;
-const PICKER_HEIGHT: f32 = 24.0;
 
 fn select_key(tile: &str) -> String {
     format!("notebook.tile.{tile}.root")
@@ -84,7 +83,7 @@ fn select(
         .label("Editor root")
         .appearance(SelectAppearance::Field)
         .width(PICKER_WIDTH)
-        .height(PICKER_HEIGHT)
+        .control_size(rune_kit::ControlSize::Regular)
         .current(current.as_deref())
         .open(notebook.root_picker.as_deref() == Some(tile.as_str()))
         .on_toggle(move |state: &mut State| {

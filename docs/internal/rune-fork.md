@@ -21,9 +21,11 @@ diverges on its own.
 - `main`: the fork's trunk. `native/Cargo.toml` pins a commit here, and only
   `scripts/rune-bump` moves it, by fast-forward. Never rebase or force-push
   `main`: every revision an app pinned must stay reachable.
-- `main` took the rebuild on upstream `dev` at `b88020484`, one merge commit
-  whose tree is the rebuild's and whose first parent is the old `main`,
-  `356148e63`. The old ledger, its 182 rows and their code stay reachable there.
+- `main` was replaced twice by one merge commit whose tree is the new fork's and
+  whose first parent is the old `main`: at `b88020484` (old `main`
+  `356148e63`, with the ledger and its 182 rows) and at `c6caef77a` (old
+  `main` `ba002a430`), which left in the fork only what attn needs and
+  upstream lacks. The old code stays reachable from both.
 - `dev`: a mirror of upstream `dev`. It takes no commits of ours.
 - Other apps' branches, such as `lens-fixes`: leave them alone.
 - Every test the fork adds or changes to guard a fork behavior has `fork_` in
@@ -41,7 +43,8 @@ diverges on its own.
   test fails without ours.
 - Bring an old row back only when attn's build or one of attn's tests needs it,
   or when attn misbehaves in a way the row fixed. Port the row's final form from
-  `356148e63`, with its test named `fork_`.
+  `ba002a430`, or from `356148e63` when it is not there, with its test named
+  `fork_`.
 - `rune-luau`, which runs tile scripts, is attn's own crate: change it in
   `native/crates/rune-luau`, never in the fork. From the fork it takes only
   Rune and the `luau0-src` whose long built-ins its watchdog can stop.
@@ -73,11 +76,12 @@ Driven weekly by `.agents/skills/rune-upstream-sync/SKILL.md` (`scripts/rune-ups
   upstream commit and failing run) so `scripts/test.sh` skips it, and re-test
   each sync to prune passing entries. Never list a `fork_` test, and fix any
   test attn relies on.
-- A cold build of the `rune` lib tests on oma must peak under 16 GB
-  (`scripts/rune-build-peak --max-gb 16 <rune-worktree>`). Past 16 GB, stop and
-  bring the user the measured peak and options: move generic runtime code behind
-  `RuntimeCore`, port the old fork's erasure of `Runtime<S>`, or wait a week for
-  upstream to bring the peak down.
+- A cold build of Rune with the crates and features attn uses must peak under
+  8 GB (`scripts/rune-build-peak --max-gb 8 <rune-worktree>`); it peaked at
+  3.08 GB at `82f6a1db2b`. Past 8 GB, stop and bring the user the measured
+  peak and options: find the upstream change that raised it, carry a change that
+  brings it down, or wait a week for upstream. Upstream's `rune` lib tests take
+  25.8 GB to build, so neither the fork's CI nor `rune-bump` builds them.
 
 ## Traps
 

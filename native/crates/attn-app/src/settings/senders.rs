@@ -76,7 +76,7 @@ fn paired_sender(sender: &PairedSender, t: &Tokens) -> El {
         .controls(
             [Button::new("Remove")
                 .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| remove(state, &id, tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| remove(state, &id, tx))
                 .build(t)
                 .key(format!("{key}.remove"))
                 .into()],

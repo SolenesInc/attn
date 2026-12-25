@@ -3,9 +3,13 @@ use std::rc::Rc;
 use attn_ui::Frame;
 use attn_ui::blocks::snooze::{self, Choice, SnoozeDoes, SnoozeMenu};
 use attn_ui::blocks::{self, Actions, Block, NameCard, Stack};
-use attn_ui::system::{Beside, Button, FieldState, IconSize, ListRow, Look, Type, switch};
-use rune::{Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with, col, el, row};
-use rune_kit::{Menu, MenuItem, Placement, TextArea, TextInput};
+use attn_ui::system::{
+    Beside, Button, FieldState, IconSize, ListRow, Look, Menu, TextArea, TextInput, Type, switch,
+};
+use rune::{
+    Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with_live, col, el, row,
+};
+use rune_kit::{MenuItem, Placement};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::asks::AsksOf;
@@ -261,7 +265,7 @@ fn drag_file<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         let children = std::mem::take(&mut args.children);
         let mut el = col().key(key).children(children);
         if let Some(p) = press {
-            el = el.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
+            el = el.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
         }
         Ok(crate::files::dragged_out::<S>(el, &screen, &path))
     })
@@ -450,9 +454,9 @@ fn placed(side: Side, align: Align) -> Placement {
         (Side::Left, Align::Start) => Placement::LeftStart,
         (Side::Left, Align::End) => Placement::LeftEnd,
         (Side::Left, _) => Placement::Left,
-        (Side::Right | Side::Over, Align::Start) => Placement::RightStart,
-        (Side::Right | Side::Over, Align::End) => Placement::RightEnd,
-        (Side::Right | Side::Over, _) => Placement::Right,
+        (Side::Right, Align::Start) => Placement::RightStart,
+        (Side::Right, Align::End) => Placement::RightEnd,
+        (Side::Right, _) => Placement::Right,
     }
 }
 
@@ -492,7 +496,7 @@ fn titled<S: 'static>(
             let button = Button::new(label.to_owned())
                 .look(look_of(field("look"))?)
                 .disabled(parts::is(action, "disabled"))
-                .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                .on_press(move |s: &mut S, tx: &mut Tx| {
                     press.run(s, tx, vec![("key", Data::from(pressed.as_str()))]);
                 });
             line = line.push(El::from(button.build(&t)).key(format!("{key}.{action_key}")));
@@ -547,7 +551,7 @@ fn menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             Some(other) => return Err(format!("align is start or end, not {other}")),
         };
         let part = |key: &str| doors.borrow().part(key);
-        let mut built = attn_ui::system::row_menu(part(&key))
+        let mut built = attn_ui::system::Menu::of_row(part(&key), &t)
             .anchor(screen.drawn_key(part(&anchor)))
             .placement(placement)
             .min_width(args.number("width").map_or(190.0, |w| w as f32))
@@ -586,7 +590,7 @@ fn menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             first.get_or_insert_with(|| entry_key.clone());
             let mut entry = MenuItem::new(label).key(entry_key);
             if let Some(detail) = field("detail") {
-                entry = entry.detail(detail);
+                entry = entry.badge(detail);
             }
             if let Some(name) = field("icon") {
                 entry = entry.lead(attn_ui::system::menu_mark(glyph_named(&name)?, &t));
@@ -604,7 +608,7 @@ fn menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             built = built.note(note.to_owned());
         }
         let opened = opened_at(&doors, &key, &screen);
-        show_menu::<S>(built, &key, opened, first, &doors, &t);
+        show_menu::<S>(built, &key, opened, first, &doors);
         Ok(el().absolute(0.0, 0.0))
     })
     .props(|n| {
@@ -629,10 +633,9 @@ fn show_menu<S: 'static>(
     opened: i64,
     first: Option<String>,
     doors: &SharedDoors,
-    t: &attn_ui::Tokens,
 ) {
     let mut layer = Vec::new();
-    built.build(attn_ui::kit(t), &mut layer);
+    built.build(&mut layer);
     let mut d = doors.borrow_mut();
     if let Some(item) = first
         && let Some(surface) = layer.pop()
@@ -677,14 +680,8 @@ fn snooze_menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         };
         let (key, anchor) = (doors.borrow().part(&own), doors.borrow().part(&anchor));
         let opened_ms = opened_at(&doors, &own, &screen);
-        let built = SnoozeMenu {
-            key: &key,
-            name,
-            wait,
-            opened_ms,
-            cycle: screen.hour_cycle(),
-        }
-        .build(SnoozeDoes {
+        let t = doors.borrow().tokens(args.dark());
+        let does = SnoozeDoes {
             pick: move |s: &mut S, choice: Choice, tx: &mut Tx| {
                 let until = attn_ui::calendar::iso(choice.until(opened_ms));
                 pick.run(
@@ -698,12 +695,19 @@ fn snooze_menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             },
             wait: runs(on_wait),
             close: runs(close),
-        })
+        };
+        let built = SnoozeMenu {
+            key: &key,
+            name,
+            wait,
+            opened_ms,
+            cycle: screen.hour_cycle(),
+        }
+        .build(does, &t)
         .anchor(screen.drawn_key(anchor));
-        let t = doors.borrow().tokens(args.dark());
         let first = snooze::first_item(&key, wait);
         let shown_as = format!("{own}.{}", if wait { "wait" } else { "snooze" });
-        show_menu::<S>(built, &shown_as, opened_ms, Some(first), &doors, &t);
+        show_menu::<S>(built, &shown_as, opened_ms, Some(first), &doors);
         doors.borrow_mut().menus.insert(own, opened_ms);
         Ok(el().absolute(0.0, 0.0))
     })
@@ -1149,7 +1153,7 @@ pub(crate) fn escape(
     if let Some(keys) = around.clone().find(|k| k.binds("escape")) {
         return Escape::Keys(keys.clone());
     }
-    match field.is_some() || tx.in_text_field() {
+    match field.is_some() || tx.text_focused() {
         true => Escape::LetGo(around.next().map(|k| k.at.to_string())),
         false => Escape::Leave,
     }
@@ -1381,12 +1385,11 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
         let hover = doors.clone();
         let handler = args.press_later("onPointer");
         let redraw = paint.borrow().redraw.clone();
-        let drawing = canvas_with(move |size, _| {
+        let drawing = canvas_with_live(&redraw, move |size, _, shape| {
             let mut l = paint.borrow_mut();
             l.size = size;
-            l.shape()
+            l.shape(shape)
         })
-        .live_redraw(&redraw)
         .w_full()
         .h_full();
         let container = el().clip_soft(0.0).key(doors.borrow().part(&name));
@@ -1440,7 +1443,7 @@ fn button<S: 'static>(doors: SharedDoors) -> HostNode {
                 attn_ui::system::icon_button(key, label, glyph_named(name)?, IconSize::Regular)
                     .ink(t.text_tertiary);
             if let Some(p) = args.press_later("onPress") {
-                b = b.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
+                b = b.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
             }
             return Ok(b.build(&t).into());
         }
@@ -1454,7 +1457,7 @@ fn button<S: 'static>(doors: SharedDoors) -> HostNode {
             .look(look)
             .disabled(args.flag("disabled"));
         if let Some(p) = args.press_later("onPress") {
-            b = b.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
+            b = b.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
         }
         Ok(b.build(&t).into())
     })

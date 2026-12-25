@@ -132,7 +132,7 @@ fn desktop_chip(chip: &Chip, bar: bool, drop: Option<DesktopMark>, t: &Tokens) -
         bar,
     }
     .build(t)
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
+    .on_press(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
 }
 
 fn extras_chip(extras: &Extras, bar: bool, t: &Tokens) -> Option<El> {
@@ -147,7 +147,7 @@ fn extras_chip(extras: &Extras, bar: bool, t: &Tokens) -> Option<El> {
             bar,
         }
         .build(t)
-        .on_press_tx(overview)
+        .on_press(overview)
     })
 }
 
@@ -228,7 +228,7 @@ pub(crate) fn rail(state: &State, t: &Tokens) -> El {
         system::icon_button("rail.home", "Home", &attn_ui::icon::HOME, IconSize::Regular)
             .selected(home)
             .ink(if home { t.text_primary } else { t.text_dimmed })
-            .on_press_tx(|state: &mut State, tx: &mut Tx| crate::home::go(state, false, tx))
+            .on_press(|state: &mut State, tx: &mut Tx| crate::home::go(state, false, tx))
             .build(t);
     Rail::column()
         .key("rail")
@@ -343,7 +343,7 @@ fn rail_automations_chip(
         )
         .help(label)
         .a11y_value(if current { "current" } else { "" })
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             if needing > 0 {
                 crate::automations::runs::open_oldest(state, tx);
             } else {
@@ -369,7 +369,7 @@ fn rail_chip(chip: &Chip, t: &Tokens) -> El {
         bar: false,
     }
     .build(t)
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
+    .on_press(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
 }
 
 pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens) -> (El, GivenUp) {
@@ -404,7 +404,7 @@ pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens)
                 PillPart::Trail => Part::Trail,
                 PillPart::Caret => Part::Caret,
             };
-            super::crowding::part(el, part)
+            super::crowding::part(state, el, part)
         },
         t,
     )
@@ -422,14 +422,16 @@ pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens)
             (given_up < GivenUp::Strip)
                 .then(|| crate::notifications::bar_notice(&state.facts.notifications, t))
                 .flatten()
-                .map(|strip| super::crowding::part(strip, Part::Strip)),
+                .map(|strip| super::crowding::part(state, strip, Part::Strip)),
         )
-        .children((given_up < GivenUp::Shelf).then(|| super::crowding::part(shelf, Part::Shelf)))
+        .children(
+            (given_up < GivenUp::Shelf).then(|| super::crowding::part(state, shelf, Part::Shelf)),
+        )
         .children(
             (!crowded)
                 .then(|| runs_chip(state, t))
                 .flatten()
-                .map(|runs| super::crowding::part(runs, Part::Runs)),
+                .map(|runs| super::crowding::part(state, runs, Part::Runs)),
         )
         .children((given_up < GivenUp::Chips).then(|| {
             let (chips, extras) = if crowded {
@@ -437,9 +439,12 @@ pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens)
             } else {
                 (full_chips, full_extras)
             };
-            super::crowding::part(desktops(state, chips, extras, t), Part::Chips)
+            super::crowding::part(state, desktops(state, chips, extras, t), Part::Chips)
         }));
-    (super::crowding::filled(bar, held, given_up), given_up)
+    (
+        super::crowding::filled(state, bar, held, given_up),
+        given_up,
+    )
 }
 
 fn desktops(state: &State, chips: Vec<&Chip>, extras: Extras, t: &Tokens) -> El {

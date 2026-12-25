@@ -3,7 +3,6 @@
 //! the marks a drag leaves. One story each, a variant per state.
 
 use rune::{Cx, El, Playground, Story, TextEdit, Tx, col, el};
-use rune_kit::TextInput;
 
 use crate::blocks::{
     Block, Card, Checklist, FloatingPanel, IdLabel, IdMark, IdPlace, Inline, LaunchCard, LinkBar,
@@ -13,7 +12,8 @@ use crate::blocks::{
 };
 use crate::colors::scheme_for;
 use crate::system::{
-    Button, DotShape, DotSize, IconSize, Look, Size, Space, Type, door, dot, icon_button, words,
+    Button, DotShape, DotSize, IconSize, Look, Size, Space, TextInput, Type, door, dot,
+    icon_button, words,
 };
 use crate::{Glyph, Tokens};
 
@@ -248,7 +248,7 @@ fn find_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
         .field(field, 160.0, &t)
         .push(
             TerminalBar::button(format!("{key}.find.case"), "Match case", "Aa", s.on)
-                .on_press_tx(pressed)
+                .on_press(pressed)
                 .build(&t),
         )
         .count(
@@ -263,7 +263,7 @@ fn find_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
                 crate::glyph::PREVIOUS,
                 false,
             )
-            .on_press_tx(pressed)
+            .on_press(pressed)
             .build(&t),
         )
         .push(
@@ -273,7 +273,7 @@ fn find_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
                 crate::glyph::NEXT,
                 false,
             )
-            .on_press_tx(pressed)
+            .on_press(pressed)
             .build(&t),
         )
         .push(
@@ -283,7 +283,7 @@ fn find_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
                 crate::glyph::TIMES,
                 false,
             )
-            .on_press_tx(pressed)
+            .on_press(pressed)
             .build(&t),
         )
         .build(&t);
@@ -367,7 +367,7 @@ fn notices_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
     let reload = Button::new("Reload session")
         .look(Look::Plain)
         .size(Size::Compact)
-        .on_press_tx(pressed)
+        .on_press(pressed)
         .build(&t)
         .key("story.tile.stale.reload");
     let dismiss = icon_button(
@@ -376,7 +376,7 @@ fn notices_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
         crate::glyph::TIMES,
         IconSize::Regular,
     )
-    .on_press_tx(pressed)
+    .on_press(pressed)
     .build(&t);
     let stale = Notice::info(
         "story.tile.stale",
@@ -486,7 +486,7 @@ fn launch_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
                 .look(look)
                 .size(Size::Compact)
                 .keycap(cap)
-                .on_press_tx(pressed)
+                .on_press(pressed)
                 .build(&t)
                 .key(format!("{key}.{part}"))
         };
@@ -654,7 +654,7 @@ fn header_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
             icon_button(key, label, icon, glyph)
                 .size(size)
                 .ink(t.text_dimmed)
-                .on_press_tx(pressed)
+                .on_press(pressed)
                 .build(&t)
                 .into()
         };
@@ -723,7 +723,7 @@ fn header_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
             Button::new("Focus")
                 .look(Look::Plain)
                 .size(Size::Compact)
-                .on_press_tx(pressed)
+                .on_press(pressed)
                 .build(&t)
                 .key("story.doc.focus")
                 .into(),
@@ -742,7 +742,7 @@ fn header_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
             )
             .size(Size::Compact)
             .ink(t.text_muted)
-            .on_press_tx(pressed)
+            .on_press(pressed)
             .build(&t)
             .into(),
         ])
@@ -757,7 +757,7 @@ fn header_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
             .size(Size::Compact)
             .ink(t.text_muted)
             .disabled(disabled)
-            .on_press_tx(pressed)
+            .on_press(pressed)
             .build(&t)
             .into()
     };
@@ -772,7 +772,7 @@ fn header_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
             ),
         ])
         .title_field(
-            rune_kit::TextInput::new(&address)
+            crate::system::TextInput::new(&address)
                 .key("story.browser.address")
                 .label("Browser address"),
             Some(
@@ -784,7 +784,7 @@ fn header_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
                 )
                 .size(Size::Small)
                 .ink(t.text_muted)
-                .on_press_tx(pressed)
+                .on_press(pressed)
                 .build(&t)
                 .into(),
             ),
@@ -799,7 +799,7 @@ fn header_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
             )
             .size(Size::Compact)
             .ink(t.text_muted)
-            .on_press_tx(pressed)
+            .on_press(pressed)
             .build(&t)
             .into(),
         ])
@@ -870,7 +870,7 @@ fn annotations_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
         .look(Look::Plain)
         .size(Size::Compact)
         .trailing(words("Ctrl+Enter", Type::Small, t.text_tertiary))
-        .on_press_tx(pressed)
+        .on_press(pressed)
         .build(&t)
         .key("story.tile.panel.send");
     let foot = Inline::joined()

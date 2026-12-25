@@ -1944,12 +1944,19 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
         }
         return;
     }
+    let (keys, away): (Vec<TileKey>, Vec<TileKey>) = keys
+        .into_iter()
+        .partition(|key| vis.desktop_id.as_ref() == Some(&key.desktop));
+    let hid = (away.iter()).fold(false, |hid, key| show(state, key, None) | hid);
+    if hid {
+        sync_focus(state, tx);
+    }
     if (keys.is_empty() && !asks) || in_place(state) {
         return;
     }
     state.browser.placed_at = Some(rune::commit_generation());
     for key in keys {
-        tx.read_element(view::page_key(&key), move |state: &mut State, area, tx| {
+        read_element(tx, view::page_key(&key), move |state, area, tx| {
             let covered = crate::visibility::covered(state, tx).tiles;
             let at =
                 placement(state, Some(&key), area, covered).filter(|_| !on_empty_tab(state, &key));
@@ -1958,17 +1965,31 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
         });
     }
     if asks {
-        tx.read_element(crate::asks::panel::PAGE, |state: &mut State, area, tx| {
-            let at = placement(
-                state,
-                None,
-                area,
-                crate::visibility::covered(state, tx).asks,
-            );
-            let moved = show_asks(state, at);
-            shown(state, moved, tx);
-        });
+        read_element(
+            tx,
+            crate::asks::panel::PAGE.to_owned(),
+            |state, area, tx| {
+                let covered = crate::visibility::covered(state, tx).asks;
+                let at = placement(state, None, area, covered);
+                let moved = show_asks(state, at);
+                shown(state, moved, tx);
+            },
+        );
     }
+}
+
+/// Reads the element keyed `key` as the next commit lays it out, none when it draws none.
+fn read_element(
+    tx: &mut Tx,
+    key: String,
+    read: impl FnOnce(&mut State, Option<rune::ElementInfo>, &mut Tx) + 'static,
+) {
+    tx.read_elements(move |state: &mut State, elements, tx| {
+        let area = elements
+            .iter()
+            .find(|e| !e.exiting && e.key.as_deref() == Some(&key));
+        read(state, area.cloned(), tx);
+    });
 }
 
 fn placement(
@@ -2143,7 +2164,7 @@ fn follow_out(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx:
 fn report_out(state: &mut State, page: TileKey, tx: &mut Tx) {
     let window = state.window.tile.as_ref().map(|tile| tile.key().to_owned());
     state.browser.placed_at = Some(rune::commit_generation());
-    tx.read_element(view::page_key(&page), move |state: &mut State, area, tx| {
+    read_element(tx, view::page_key(&page), move |state, area, tx| {
         still(state, area.as_ref());
         let covered = crate::visibility::covered(state, tx).tiles;
         let zoom = crate::settings::text_scale(&state.facts.settings);

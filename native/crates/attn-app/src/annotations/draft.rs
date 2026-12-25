@@ -3,7 +3,8 @@ use attn_protocol::{
     SessionAnnotationsSubmitMessage, SessionAnnotationsSubmitResultMessage,
     SessionMessagesGetMessage, SessionMessagesGetResultMessage,
 };
-use rune::{TextEdit, Tx};
+use attn_ui::system::LongText;
+use rune::Tx;
 
 use crate::State;
 use crate::draft_keeping::{Kept, follow as follow_draft, save_due, take_daemons};
@@ -376,8 +377,9 @@ pub(crate) fn hint(state: &mut State, id: &str, hint: Option<&str>) {
 impl Popup {
     fn new(mark: String, at: (f32, f32), writing: bool, comment: &str) -> Popup {
         let comment_before = comment.to_owned();
-        let mut comment = TextEdit::new(comment);
-        comment.set_caret(comment.text.len());
+        let mut comment = LongText::new(comment);
+        let end = comment.text.len();
+        comment.set_caret(end);
         Popup {
             mark,
             at,
@@ -538,7 +540,7 @@ impl Written {
                 .any(|s| s.id == mark.id && s.label == mark.label && s.comment == mark.comment)
         });
         if !note.is_empty() && self.note.text.trim() == note {
-            self.note = TextEdit::default();
+            self.note = LongText::default();
         }
     }
 }

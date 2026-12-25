@@ -157,11 +157,11 @@ on the same file it waits forever. Mind the other
 
 ## Measure the build's memory
 
-Measure a cold build of the `rune` lib tests against the limit in
+Measure a cold build of Rune, as attn builds it, against the limit in
 [Merge upstream](../../../docs/internal/rune-fork.md#merge-upstream):
 
 ```sh
-scripts/rune-build-peak --max-gb 16 ~/projects/rune--sync-<yyyy-mm-dd>
+scripts/rune-build-peak --max-gb 8 ~/projects/rune--sync-<yyyy-mm-dd>
 ```
 
 Note `peak_anon_GB`. If it exits non-zero (over the limit), stop and take the
@@ -200,10 +200,19 @@ holds the sync, every fix's pin carries it too. `rune-bump` fast-forwards
    says, with `git fetch origin refs/rune-sync/<yyyy-mm-dd>` in place of
    `git fetch origin main`. Run them once per sync. If the Mac is asleep,
    count the wait in "hours waiting for a Mac".
-3. Compare idle CPU, footprint at rest and launch with the last row of
+3. Run the Mac scenarios against the same install, from `app/`:
+
+   ```sh
+   ATTN_HARNESS_INSTANCE=<instance> node scripts/real-app-harness/run-serial-matrix.mjs
+   ```
+
+   No other check sees what macOS draws itself, such as a browser tile's page.
+   Run a scenario that fails at `origin/main` too. One that passes there and
+   fails here blocks the pin until you fix it.
+4. Compare idle CPU, footprint at rest and launch with the last row of
    Pinned syncs in `docs/internal/rune-syncs.md`. When one is worse, run the
    gates again in the same terminal at `origin/main`, the last pin.
-4. The pin is blocked when the new pin's best run of a number is worse than
+5. The pin is blocked when the new pin's best run of a number is worse than
    the last pin's worst run of it, or when a `rest` sample counts a
    `displayLink`, a `timer` or a `gpuSubmit` that attn causes. A
    `metalHeapPurge` is Apple's driver and blocks nothing. When the pin is

@@ -45,7 +45,7 @@ pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
         let button = Button::new("Clear History")
             .look(Look::Danger)
             .size(Size::Compact)
-            .on_press_tx(|state: &mut State, _: &mut Tx| clear(state))
+            .on_press(|state: &mut State, _: &mut Tx| clear(state))
             .build(t)
             .key(format!("{KEY}.clear"));
         list.row(

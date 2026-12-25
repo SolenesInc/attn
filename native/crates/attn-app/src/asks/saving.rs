@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use attn_client::Facts;
 use attn_protocol::{AskAnswer, AskDraft, AttachmentOwner};
+use attn_ui::system::LongText;
 use rune::{TextEdit, Tx};
 use serde_json::Value;
 
@@ -39,9 +40,9 @@ fn restored_answers(answers: &[AskAnswer]) -> BTreeMap<String, Answer> {
         .map(|a| {
             let answer = Answer {
                 picked: a.picked.clone(),
-                other: TextEdit::new(a.other.clone().unwrap_or_default()),
-                text: TextEdit::new(a.text.clone().unwrap_or_default()),
-                condition: a.condition.clone().map(TextEdit::new),
+                other: LongText::new(a.other.clone().unwrap_or_default()),
+                text: LongText::new(a.text.clone().unwrap_or_default()),
+                condition: a.condition.clone().map(LongText::new),
                 from_page: super::proposals::FromPage::default(),
             };
             (a.key.clone(), answer)
@@ -291,7 +292,7 @@ impl Answer {
             picked: self.picked.clone(),
             other: written(&self.other),
             text: written(&self.text),
-            condition: self.condition.as_ref().and_then(written),
+            condition: self.condition.as_ref().and_then(|c| written(c)),
             attachments: None,
             artifact: None,
         };

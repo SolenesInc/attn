@@ -504,7 +504,7 @@ fn a_drop_on_a_chat_beside_an_active_terminal_activates_it_and_the_next_pastes_g
 fn a_paste_into_a_focused_composer_goes_to_its_chat_while_another_chat_is_active() {
     let mut world = beside_an_active_chat();
     world.gesture(|app| {
-        let focus = rune::accesskit::Action::Focus;
+        let focus = rune::rune_a11y::Action::Focus;
         assert!(app.runtime.accessibility_action(COMPOSER, focus, None));
     });
     world.settle();

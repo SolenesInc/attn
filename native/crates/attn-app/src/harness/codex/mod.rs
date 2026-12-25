@@ -708,12 +708,12 @@ pub(crate) fn confirm(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         };
     let close = |state: &mut State, tx: &mut Tx| close_confirm(state, tx);
     let cancel = Button::new("Cancel")
-        .on_press_tx(close)
+        .on_press(close)
         .build(t)
         .key(format!("{key}.cancel"));
     let confirm = Button::new(action)
         .look(Look::Primary)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| match confirm {
+        .on_press(move |state: &mut State, tx: &mut Tx| match confirm {
             Confirm::Restart => restart(state, true, tx),
             Confirm::Reload => reload_old_tiles(state, tx),
         })

@@ -7,7 +7,7 @@ use attn_app::State;
 use attn_app::desktop::layout::Frame;
 use attn_app::desktop::{Opened, Opener, Setup};
 use attn_client::Pulse;
-use rune::{Compositor, Env, Runtime};
+use rune::{Env, Runtime};
 
 use crate::screen::Screen;
 
@@ -138,8 +138,10 @@ impl TileRuntime {
         };
         let size = (frame.width as f32, frame.height as f32);
         let app = attn_app::tile_window_app(size);
-        let keeps_running = app.keeps_running();
+        let keeps_running = app.keep_running;
         let mut runtime = app.headless_runtime(size, env);
+        crate::machine::frame_window(&mut runtime);
+        runtime.set_key_platform(crate::platform());
         runtime.use_clipboard(&rune::clipboard::memory());
         let inbox: Arc<Mutex<Vec<attn_app::UpdateIf>>> = Arc::default();
         let placed = Arc::new(Mutex::new(frame));
@@ -186,39 +188,33 @@ impl TileRuntime {
     }
 
     pub(crate) fn screen(&self) -> Screen {
-        Screen::read(self.runtime.accessibility_json())
+        Screen::read(&self.runtime)
     }
 
     /// Runs what the app handed the window, and draws it when that asks for a frame.
     pub(crate) fn settle(&mut self) {
-        let mut asked = !self.terminals.is_empty();
         let updates = std::mem::take(&mut *self.inbox.lock().unwrap());
         for update in updates {
-            asked |= self.runtime.update_if(update);
+            self.runtime.update_if(update);
         }
-        if asked {
-            crate::frames::draw(&mut self.runtime, 0.0);
+        let mut draws = crate::frames::woken(&mut self.runtime);
+        while draws {
+            self.frame(0.0);
             self.land_motion();
-        }
-        loop {
-            while crate::frames::owed(&self.runtime) {
-                crate::frames::draw(&mut self.runtime, 0.0);
-                self.land_motion();
-            }
-            if !self.shown || !attn_app::screen::ids_drawn(&mut self.runtime) {
-                break;
-            }
-            crate::frames::draw(&mut self.runtime, 0.0);
-            self.land_motion();
-        }
-        if self.shown && self.screens.redraws(&self.runtime) {
-            self.screens.draw_without_gpu(&mut self.runtime);
+            draws = crate::frames::owed(&mut self.runtime);
         }
     }
 
     /// Moves the window's clock on by `by`, as `World::advance` moves the main window's.
     pub(crate) fn advance(&mut self, by: std::time::Duration) {
-        crate::frames::draw(&mut self.runtime, by.as_secs_f64());
+        self.frame(by.as_secs_f64());
+    }
+
+    fn frame(&mut self, dt: f64) {
+        crate::frames::draw(&mut self.runtime, dt);
+        if self.shown {
+            self.screens.draw_without_gpu(&mut self.runtime);
+        }
     }
 
     /// Lands the motion the last frame started.
@@ -227,8 +223,8 @@ impl TileRuntime {
             if !self.runtime.animating {
                 break;
             }
-            self.runtime.settle_all();
-            crate::frames::draw(&mut self.runtime, 0.0);
+            self.runtime.update(|_, tx| tx.settle_keep_scroll());
+            self.frame(0.0);
         }
     }
 

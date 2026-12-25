@@ -1,5 +1,5 @@
-use rune::accesskit::Action;
 use rune::{Chord, GesturePhase, Key, KeyEvent, Mods, PhysicalInput, Runtime, Tx, WheelEvent};
+use rune_core::input_scope::time;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -13,6 +13,17 @@ pub trait Hooks<S>: Send + Sync + 'static {
     /// A named slice, or `None` while it is not there yet, such as a terminal the window has
     /// not drawn.
     fn state(&self, state: &mut S, of: &str) -> Result<Option<Value>, String>;
+    /// The driver is about to press, scroll or type as a person does.
+    fn acted(&self) {}
+}
+
+/// Has the input inside the returned scope count as having reached the app `ago` before now.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "input arrives on the platform's monotonic clock"
+)]
+pub fn arrived(ago: std::time::Duration) -> time::Scope {
+    time::scope(Some(std::time::Instant::now() - ago))
 }
 
 /// One request, as the scenario runner's Node client sends it.
@@ -150,6 +161,12 @@ macro_rules! args {
     };
 }
 
+/// The accessibility tree of the last frame, as the protocol sends it.
+pub fn tree<S>(rt: &Runtime<S>) -> Value {
+    serde_json::from_str(&rt.accessibility_json().to_string())
+        .expect("Rune prints its tree as JSON")
+}
+
 /// Runs one attempt at `action` on the runtime. Input it queues is handled by the host before
 /// the next inspection; a pointer action's receipt says which element the press landed on.
 pub fn act<S: 'static>(
@@ -160,7 +177,7 @@ pub fn act<S: 'static>(
 ) -> Attempt {
     match action {
         "ping" => Attempt::Done(json!({"pong": true, "frontendReady": hooks.ready(&rt.state)})),
-        "tree" => Attempt::Done(rt.accessibility_json()),
+        "tree" => Attempt::Done(tree(rt)),
         "at_rest" => {
             let leaving: Vec<String> = rt
                 .elements()
@@ -186,13 +203,14 @@ pub fn act<S: 'static>(
                 (None, true) => Attempt::Done(Value::Null),
                 (Some(_), true) => Attempt::Wait(format!("{target:?} to go")),
                 (Some(found), false) if !found.moving => Attempt::Done(json!(found)),
-                (None, false) => Attempt::Wait(target.to_appear(rt)),
+                (None, false) => Attempt::Wait(format!("{target:?} to appear")),
                 (_, false) => Attempt::Wait(format!("{target:?} to stop moving")),
             }
         }
         "press" => {
             let aimed: Aimed = args!(action, payload);
             pointer(rt, &aimed, |rt, (x, y)| {
+                hooks.acted();
                 rt.pointer_move(x, y);
                 rt.pointer_down(x, y);
                 rt.pointer_up(x, y);
@@ -221,6 +239,7 @@ pub fn act<S: 'static>(
                     let (dx, dy) = drag.by.unwrap_or_default();
                     (x + dx, y + dy)
                 });
+                hooks.acted();
                 rt.pointer_move(x, y);
                 rt.pointer_down(x, y);
                 rt.pointer_move((x + ex) / 2.0, (y + ey) / 2.0);
@@ -231,6 +250,7 @@ pub fn act<S: 'static>(
         "scroll" => {
             let scroll: Scroll = args!(action, payload);
             pointer(rt, &scroll.over, |rt, (x, y)| {
+                hooks.acted();
                 rt.wheel_event(
                     WheelEvent::new(-scroll.dx, -scroll.dy)
                         .at(x, y)
@@ -242,9 +262,10 @@ pub fn act<S: 'static>(
             let Chorded { chord } = args!(action, payload);
             match Chord::parse(&chord)
                 .map_err(|e| e.to_string())
-                .and_then(|c| crate::key_event(&c))
+                .and_then(|c| crate::key_event(&c, rt.key_platform()))
             {
                 Ok(ev) => {
+                    hooks.acted();
                     rt.key(ev);
                     Attempt::Done(json!({"handled": true}))
                 }
@@ -275,7 +296,7 @@ pub fn act<S: 'static>(
         }
         "hold" => {
             let Held { mods } = args!(action, payload);
-            match crate::chord::held_mods(&mods) {
+            match crate::chord::held_mods(&mods, rt.key_platform()) {
                 Ok(held) => {
                     rt.physical_input(PhysicalInput::Modifiers(held));
                     Attempt::Done(json!({"held": mods}))
@@ -287,7 +308,7 @@ pub fn act<S: 'static>(
             let Typed { text, target } = args!(action, payload);
             if let Some(target) = target {
                 let Some(found) = target.find(rt) else {
-                    return Attempt::Wait(target.to_appear(rt));
+                    return Attempt::Wait(format!("{target:?} to appear"));
                 };
                 if !rt.elements()[found.index].focused {
                     let aimed = Aimed {
@@ -303,7 +324,8 @@ pub fn act<S: 'static>(
                     };
                 }
             }
-            let _arrival = rune::input_arrived(std::time::Duration::ZERO);
+            hooks.acted();
+            let _arrival = arrived(std::time::Duration::ZERO);
             for c in text.chars() {
                 rt.key(KeyEvent {
                     key: Key::Text(c.to_string()),
@@ -417,7 +439,7 @@ fn pointer<S: 'static>(
     input: impl FnOnce(&mut Runtime<S>, (f32, f32)),
 ) -> Attempt {
     let Some(found) = aimed.target.find(rt) else {
-        return Attempt::Wait(aimed.target.to_appear(rt));
+        return Attempt::Wait(format!("{:?} to appear", aimed.target));
     };
     if found.moving {
         return Attempt::Wait(format!("{:?} to stop moving", aimed.target));
@@ -445,8 +467,7 @@ fn pointer<S: 'static>(
     }))
 }
 
-/// Asks the window, as assistive technology does, to scroll the element into view: input the
-/// window handles and draws, through Rune's own reveal.
+/// Asks the window to scroll the element into view through every scroll view around it.
 fn scroll_into_view<S: 'static>(rt: &mut Runtime<S>, found: &Found) -> Attempt {
     let elements = rt.elements();
     let shown =
@@ -460,12 +481,22 @@ fn scroll_into_view<S: 'static>(rt: &mut Runtime<S>, found: &Found) -> Attempt {
             found.key
         ));
     }
-    if !rt.accessibility_action_at(&found.path, Action::ScrollIntoView, None) {
+    let views: Vec<String> =
+        std::iter::successors(elements[found.index].parent, |&i| elements[i].parent)
+            .filter(|&i| elements[i].scroll_axes.contains(&true))
+            .map(|i| elements[i].path.clone())
+            .collect();
+    let Some((_, inner)) = views.split_last() else {
         return Attempt::Fail(format!(
             "{:?} is outside its scroll view and does not scroll into view",
             found.key.as_deref().unwrap_or(&found.path)
         ));
-    }
+    };
+    rt.update(|_, tx| {
+        for path in std::iter::once(&found.drawn_by).chain(inner) {
+            tx.scroll_into_view(path.clone());
+        }
+    });
     Attempt::Wait("the element to scroll into view".into())
 }
 

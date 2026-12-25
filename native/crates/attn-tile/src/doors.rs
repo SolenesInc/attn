@@ -120,7 +120,7 @@ impl Doors {
     /// Whether the keyboard is on a control, such as a button, which Space presses: on neither a
     /// field nor a part with keys of its own.
     pub(crate) fn on_a_control(&self, tx: &rune::Tx) -> bool {
-        !tx.in_text_field()
+        !tx.text_focused()
             && (tx.focused()).is_some_and(|key| {
                 !self.key_owners.contains(key) && key != crate::host::rendered(&self.name)
             })

@@ -3,11 +3,11 @@ use attn_protocol::{DesktopUpdateTileMessage, MarkdownAnnotation, Session};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Card, Inline, Sheet, Stack, Standing};
 use attn_ui::system::{
-    Button as UiButton, IconSize, Join, Look, Said, Size, Tone, Type, count_badge, icon,
+    Button as UiButton, IconSize, Join, Look, Menu, Said, Size, Tone, Type, count_badge, icon,
     icon_button, tag, words as words_of,
 };
 use rune::{Cx, El, Tx, el};
-use rune_kit::{Menu, MenuItem, Placement};
+use rune_kit::{MenuItem, Placement};
 
 use super::drafts::{self, Sent, To};
 
@@ -128,7 +128,7 @@ pub(crate) fn controls(
         parts.push(
             quiet("Overall note".to_owned())
                 .help("Add an overall note")
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     super::annotating::compose_overall(state, &overall_tile, &overall_uri, tx)
                 })
                 .build(t)
@@ -145,14 +145,14 @@ pub(crate) fn controls(
                 t.text_secondary,
             ))
             .help("Show review notes")
-            .on_press_tx(open_notes_here)
+            .on_press(open_notes_here)
             .build(t)
             .key(key(tile, "notes"))
             .label(format!("Notes {count}"))
             .into(),
         Room::Medium | Room::Wide => quiet(format!("Notes {count}"))
             .help("Show review notes")
-            .on_press_tx(open_notes_here)
+            .on_press(open_notes_here)
             .build(t)
             .key(key(tile, "notes"))
             .into(),
@@ -286,7 +286,7 @@ pub(crate) fn controls(
         let button: El = button
             .help(title)
             .disabled(disabled)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| send(state, &send_tile, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| send(state, &send_tile, tx))
             .build(t)
             .key(key(tile, "send"))
             .label(label)
@@ -679,7 +679,7 @@ fn destinations(
 ) -> Vec<El> {
     let closed = tile.to_owned();
     let menu = items.into_iter().fold(
-        Menu::new(key(tile, "send.menu.list"))
+        Menu::new(key(tile, "send.menu.list"), t)
             .anchor(key(tile, "controls"))
             .placement(Placement::BottomEnd)
             .min_width(MENU_W)
@@ -689,7 +689,7 @@ fn destinations(
         Menu::item,
     );
     let mut layer = Vec::new();
-    menu.build(attn_ui::kit(t), &mut layer);
+    menu.build(&mut layer);
     layer
 }
 
@@ -728,7 +728,7 @@ fn notes(
     let arming = reading.clearing.is_some();
     let quiet = |words: &'static str| UiButton::new(words).look(Look::Quiet).size(Size::Compact);
     let overall_note = quiet("+ Overall note")
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             if let Some(r) = state.readings.tiles.get_mut(&overall) {
                 r.notes = false;
             }
@@ -747,7 +747,7 @@ fn notes(
             quiet("Clear all")
         };
         button
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| clear_all(state, &cleared, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| clear_all(state, &cleared, tx))
             .build(t)
             .key(key(tile, "notes.clear"))
     });
@@ -757,7 +757,7 @@ fn notes(
         attn_ui::glyph::TIMES,
         IconSize::Regular,
     )
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| open_notes(state, &closed, tx))
+    .on_press(move |state: &mut State, tx: &mut Tx| open_notes(state, &closed, tx))
     .build(t);
     let body = if marks.is_empty() {
         Block::custom(
@@ -839,7 +839,7 @@ fn card(tile: &str, mark: &MarkdownAnnotation, orphan: bool, selected: bool, t: 
         IconSize::Small,
     )
     .size(Size::Small)
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+    .on_press(move |state: &mut State, tx: &mut Tx| {
         remove(state, &removed, std::slice::from_ref(&gone), tx)
     })
     .build(t)
@@ -880,15 +880,14 @@ fn card(tile: &str, mark: &MarkdownAnnotation, orphan: bool, selected: bool, t: 
         Some(a) => card.description(format!("answer: {a}")),
         None => card,
     };
-    card.checked(selected)
-        .tab_index(-1)
-        .hover_group()
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+    card.checked(selected).tab_index(-1).hover_group().on_press(
+        move |state: &mut State, tx: &mut Tx| {
             if let Some(r) = state.readings.tiles.get_mut(&opened) {
                 r.notes = false;
             }
             super::annotating::focus(state, &opened, &id, tx);
-        })
+        },
+    )
 }
 
 fn remove(state: &mut State, tile: &str, ids: &[String], tx: &mut Tx) {

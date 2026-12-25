@@ -2,7 +2,7 @@ use attn_client::{Chat, Facts, Row, RowKind};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Checklist, LaunchCard, StepMark};
 use attn_ui::system::{Button, Look, Size};
-use rune::{El, KeyPlatform, Tx};
+use rune::{El, Tx};
 use serde_json::Value;
 
 use crate::State;
@@ -90,9 +90,9 @@ pub(super) fn card(run: &FailedRun, (pane, session): (&str, &str), row: &Row, t:
                     .size(Size::Compact)
                     .keycap(scoped_label(
                         ScopedCommand::ChatContinue,
-                        KeyPlatform::current(),
+                        attn_ui::platform(),
                     ))
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         super::talk::continue_click(state, &session, tx)
                     })
                     .build(t)

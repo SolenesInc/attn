@@ -332,7 +332,7 @@ fn face(leaf: &str, session: &str, line: &Line, level: Level, t: Option<&Tokens>
                         shown,
                         accent,
                         move |link| {
-                            link.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            link.on_press(move |state: &mut State, tx: &mut Tx| {
                                 open(state, &url, tx)
                             })
                         },
@@ -347,7 +347,7 @@ fn face(leaf: &str, session: &str, line: &Line, level: Level, t: Option<&Tokens>
                         accent,
                         move |link| {
                             let pressed = (leaf.clone(), session.clone());
-                            let link = link.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            let link = link.on_press(move |state: &mut State, tx: &mut Tx| {
                                 header_pop::press(state, &pressed.0, &pressed.1, What::Details, tx)
                             });
                             header_pop::hovers(link, &leaf, &session, What::Details)
@@ -629,7 +629,7 @@ fn details(key: &str, all: &[&SessionPullRequest], picked: usize, now_ms: i64, t
     )
     .description(format!("Open {} on GitHub", name(pr)))
     .min_w(0.0)
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| open(state, &url, tx));
+    .on_press(move |state: &mut State, tx: &mut Tx| open(state, &url, tx));
     let title = Stack::steady(
         title,
         others().map(|pr| words(title_of(pr), Type::Name, t.text_primary).wrap_anywhere()),
@@ -734,7 +734,7 @@ fn list(key: &str, all: &[&SessionPullRequest], picked: usize, t: &Tokens) -> El
             .cursor(chosen)
             .chosen(chosen)
             .tint(chosen.then_some(t.accent))
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| open(state, &url, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| open(state, &url, tx))
             .build(t)
             .focus_selected(chosen)
             .on_pointer_move_local(move |state: &mut State, _, tx: &mut Tx| {

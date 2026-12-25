@@ -2,9 +2,10 @@ use std::collections::{BTreeSet, HashMap};
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Choices, Disclosure, Field, List, Notice, Prose, Status};
-use attn_ui::system::{Button, Check, Choice, FieldState, ListRow, Look, Tone, line_box, tag};
+use attn_ui::system::{
+    Button, Check, Choice, FieldState, ListRow, Look, TextInput, Tone, line_box, tag,
+};
 use rune::{El, TextEdit, Tx};
-use rune_kit::TextInput;
 
 use crate::State;
 use crate::browser::chrome::{self, ChromeProfile, Copied, Site};
@@ -251,7 +252,7 @@ pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
             Actions::new(format!("{KEY}.actions"))
                 .push(
                     Button::new("Import from Chrome")
-                        .on_press_tx(open)
+                        .on_press(open)
                         .build(t)
                         .key(format!("{KEY}.open")),
                 )
@@ -317,13 +318,13 @@ fn picker(import: &Import, t: &Tokens) -> Vec<Block> {
                 })
                 .look(Look::Primary)
                 .disabled(picked == 0)
-                .on_press_tx(start)
+                .on_press(start)
                 .build(t)
                 .key(format!("{KEY}.start")),
             )
             .push(
                 Button::new("Cancel")
-                    .on_press_tx(close)
+                    .on_press(close)
                     .build(t)
                     .key(format!("{KEY}.cancel")),
             )
@@ -396,21 +397,21 @@ fn select_actions(import: &Import, hidden: usize, t: &Tokens) -> Block {
         .push(
             Button::new(select)
                 .disabled(all_picked)
-                .on_press_tx(select_shown)
+                .on_press(select_shown)
                 .build(t)
                 .key(format!("{KEY}.select.shown")),
         )
         .push(
             Button::new("Clear")
                 .disabled(import.picked.is_empty())
-                .on_press_tx(clear)
+                .on_press(clear)
                 .build(t)
                 .key(format!("{KEY}.select.clear")),
         );
     if hidden > 0 {
         actions = actions.then_end().push(
             Button::new(format!("Show {}", count_of(hidden, "tracker", "trackers")))
-                .on_press_tx(show_trackers)
+                .on_press(show_trackers)
                 .build(t)
                 .key(format!("{KEY}.trackers")),
         );
@@ -422,7 +423,7 @@ fn fared(result: &Imported, into: &str, t: &Tokens) -> Vec<Block> {
     let said = result.summary(into);
     let key = format!("{KEY}.result");
     let dismiss = Button::new("Dismiss")
-        .on_press_tx(close)
+        .on_press(close)
         .build(t)
         .key(format!("{key}.dismiss"));
     let said = if result.sites.iter().any(|site| site.copied > 0) {

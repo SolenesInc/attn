@@ -2,7 +2,6 @@
 //! state.
 
 use rune::{Cx, El, KeyEvent, Playground, Story, TextEdit, Tx, col, el};
-use rune_kit::TextInput;
 
 use crate::Tokens;
 use crate::blocks::inspector::{aside, lines, value};
@@ -11,8 +10,8 @@ use crate::blocks::{
 };
 use crate::colors::scheme_for;
 use crate::system::{
-    AskChip, Beside, Button, FieldState, IconSize, ListRow, Look, Reveal, Size, Tone, Type,
-    ask_mark, icon_button, line_box, press_area, switch, tag, words,
+    AskChip, Beside, Button, FieldState, IconSize, ListRow, Look, Reveal, Size, TextInput, Tone,
+    Type, ask_mark, icon_button, line_box, press_area, switch, tag, words,
 };
 
 /// What a panel story shows: the state its variant sets.
@@ -206,7 +205,7 @@ fn stage(s: &Panels, cx: &mut Cx<Panels>, t: &Tokens, tallest: f32, panel: El) -
 
 fn close(t: &Tokens) -> El {
     icon_button("sheet.close", "Close", crate::glyph::TIMES, IconSize::Large)
-        .on_press_tx(noop)
+        .on_press(noop)
         .build(t)
         .into()
 }
@@ -223,7 +222,7 @@ fn tabbed(s: &Panels, cx: &mut Cx<Panels>) -> El {
                 Button::new(said)
                     .look(Look::Quiet)
                     .chosen(at == 0)
-                    .on_press_tx(noop)
+                    .on_press(noop)
                     .build(&t)
                     .key(format!("sheet.tab.{at}")),
             ))
@@ -253,7 +252,7 @@ fn tabbed(s: &Panels, cx: &mut Cx<Panels>) -> El {
                     Button::new("Move to desktop")
                         .size(Size::Compact)
                         .look(Look::Quiet)
-                        .on_press_tx(noop)
+                        .on_press(noop)
                         .build(&t)
                         .key("sheet.move"),
                 )),
@@ -308,7 +307,7 @@ fn sheet(s: &Panels, cx: &mut Cx<Panels>) -> El {
                         Button::new("Reload from disk")
                             .size(Size::Compact)
                             .look(Look::Plain)
-                            .on_press_tx(noop)
+                            .on_press(noop)
                             .build(&t)
                             .key("sheet.reload"),
                     ))
@@ -316,7 +315,7 @@ fn sheet(s: &Panels, cx: &mut Cx<Panels>) -> El {
                         Button::new("Overwrite anyway")
                             .size(Size::Compact)
                             .look(Look::Plain)
-                            .on_press_tx(noop)
+                            .on_press(noop)
                             .build(&t)
                             .key("sheet.overwrite"),
                     )),
@@ -340,7 +339,7 @@ fn sheet(s: &Panels, cx: &mut Cx<Panels>) -> El {
             )
             .action(
                 Button::new("Retry")
-                    .on_press_tx(noop)
+                    .on_press(noop)
                     .build(&t)
                     .key("sheet.retry"),
             )
@@ -377,21 +376,21 @@ fn sheet(s: &Panels, cx: &mut Cx<Panels>) -> El {
                     .push(
                         Button::new("Delete")
                             .look(Look::Danger)
-                            .on_press_tx(noop)
+                            .on_press(noop)
                             .build(&t)
                             .key("sheet.delete"),
                     )
                     .then_end()
                     .push(
                         Button::new("Cancel")
-                            .on_press_tx(noop)
+                            .on_press(noop)
                             .build(&t)
                             .key("sheet.cancel"),
                     )
                     .push(
                         Button::new("Save")
                             .look(Look::Primary)
-                            .on_press_tx(noop)
+                            .on_press(noop)
                             .build(&t)
                             .key("sheet.save-button"),
                     )
@@ -451,14 +450,14 @@ fn row(s: &Panels, t: &Tokens, i: usize, name: &str, selected: bool) -> (ListRow
         .into(),
         Button::new("Run now")
             .size(Size::Compact)
-            .on_press_tx(noop)
+            .on_press(noop)
             .build(t)
             .key(format!("list.run{i}"))
             .into(),
         Button::new("Edit")
             .size(Size::Compact)
             .look(Look::Quiet)
-            .on_press_tx(noop)
+            .on_press(noop)
             .build(t)
             .key(format!("list.edit{i}"))
             .into(),
@@ -524,7 +523,7 @@ fn list(s: &Panels, cx: &mut Cx<Panels>) -> El {
             Some(
                 Button::new("New automation")
                     .size(Size::Compact)
-                    .on_press_tx(noop)
+                    .on_press(noop)
                     .build(&t)
                     .key("list.new")
                     .into(),
@@ -596,7 +595,7 @@ fn inspector(s: &Panels, cx: &mut Cx<Panels>) -> El {
                 Button::new("Focus")
                     .size(Size::Compact)
                     .look(Look::Primary)
-                    .on_press_tx(noop)
+                    .on_press(noop)
                     .build(&t)
                     .key("inspector.focus"),
             )
@@ -644,7 +643,7 @@ fn ask_chip_story(s: &Panels, cx: &mut Cx<Panels>) -> El {
     if s.rings {
         cx.force_focus_rings();
     }
-    let chip = ask_chip(s).build(&t).key("askchip").on_press_tx(noop);
+    let chip = ask_chip(s).build(&t).key("askchip").on_press(noop);
     let stage = Inline::loose()
         .key("askchip.stage")
         .child(chip)

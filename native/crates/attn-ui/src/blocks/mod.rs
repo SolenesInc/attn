@@ -110,7 +110,7 @@ pub use choices::{Choices, swatches};
 pub use columns::Columns;
 pub use crew_pill::{ActivePill, ChiefSetup, RestingDoes, RestingPill, SetupPill};
 pub use desktop_chip::{
-    BADGE_OVERHANG, DesktopChip, DesktopMark, MoreDesktops, chip_strip, waiting_dot,
+    BADGE_OVERHANG, DesktopChip, DesktopMark, MoreDesktops, chip_strip, cut_past_badge, waiting_dot,
 };
 pub use dialog::{Dialog, DialogSize, TOUR_DRAWING};
 pub use disclosure::Disclosure;

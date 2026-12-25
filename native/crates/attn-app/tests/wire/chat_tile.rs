@@ -1261,6 +1261,48 @@ fn words_being_written_stay_in_the_composer_while_the_chat_leaves_the_desktop() 
     assert_eq!(composed(&world), "half a thought");
 }
 
+/// Makes `shown` the profile's current desktop, beside desktop 1 with its two chats and `d` active.
+fn beside_a_second_chat(world: &mut World, shown: &str, revision: i64) {
+    let second = Desktop {
+        id: "work/desktop_2".into(),
+        profile_id: "work".into(),
+        name: "Desktop 2".into(),
+        shortcut_slot: Some(2),
+        order_key: "2".into(),
+        revision,
+        ..Desktop::default()
+    };
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: shown.into(),
+            ..Profile::default()
+        },
+        desktops: vec![two_panes("d", revision), second],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn a_chat_left_while_writing_does_not_take_the_keyboard_back_from_the_chat_beside_it() {
+    let mut world = two_chats(Daemon::scripted());
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.gesture(|app| app.type_text("half a thought"));
+    world.settle();
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+
+    beside_a_second_chat(&mut world, "work/desktop_2", 2);
+    beside_a_second_chat(&mut world, DESKTOP, 3);
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+
+    assert_ne!(focused(&world).as_deref(), Some(COMPOSER));
+    world.gesture(|app| app.type_text(" more"));
+    world.settle();
+    assert_eq!(composed(&world), "half a thought");
+}
+
 #[test]
 fn a_chat_on_a_model_its_catalog_does_not_list_names_its_harness_and_picks_that_model() {
     use super::settings::harness_catalogs::{model, options};
@@ -2008,16 +2050,16 @@ fn desktop_switch_preserves_open_work_selection_and_user_fold() {
 
 pub(super) const OTHER_SESSION: &str = "sess-chat-2";
 
-/// A desktop with two idle chats: `SESSION` in pane `c` and `OTHER_SESSION` in pane `d`.
-pub(super) fn two_chats(daemon: Daemon) -> World {
-    let two_panes = Desktop {
+/// Desktop 1 with `SESSION`'s chat in pane `c` and `OTHER_SESSION`'s in pane `d`.
+fn two_panes(active: &str, revision: i64) -> Desktop {
+    Desktop {
         id: DESKTOP.into(),
         profile_id: "work".into(),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
         tree_json: split(vec![pane("c"), pane("d")]).to_string(),
-        active_pane_id: "c".into(),
+        active_pane_id: active.into(),
         panes: vec![
             DesktopPane {
                 desktop_id: DESKTOP.into(),
@@ -2034,9 +2076,13 @@ pub(super) fn two_chats(daemon: Daemon) -> World {
                 ..DesktopPane::default()
             },
         ],
-        revision: 1,
+        revision,
         ..Desktop::default()
-    };
+    }
+}
+
+/// A desktop with two idle chats: `SESSION` in pane `c` and `OTHER_SESSION` in pane `d`.
+pub(super) fn two_chats(daemon: Daemon) -> World {
     let daemon = daemon.state(InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
@@ -2053,7 +2099,7 @@ pub(super) fn two_chats(daemon: Daemon) -> World {
                 ..chat_session(None)
             },
         ]),
-        desktops: Some(vec![two_panes]),
+        desktops: Some(vec![two_panes("c", 1)]),
         ..InitialStateMessage::new()
     });
     let mut world = World::start_sized(daemon, (1800.0, 900.0));

@@ -2,10 +2,14 @@
 # each with its reason. scripts/native-clippy-allows checks it in make check-native.
 native/crates/attn-ui/src/system/door.rs	the one door to Rune's raw spacing, font and corner methods
 native/crates/attn-ui/src/colors/mod.rs	the one door to Rune's colour constructors
+native/crates/attn-ui/src/system/text_field.rs	attn's text fields: their box, padding and type are what the kit's fields draw
+native/crates/attn-automation/src/act.rs	input arrives on the platform's monotonic clock
 native/crates/attn-ui/src/system/reading.rs	the one place a markdown reading's measure and column are set
+native/crates/attn-app/src/acts.rs	a person's acts are timed on the platform's monotonic clock
 native/crates/attn-app/src/terminal/input_trace.rs	a key's hops are timed on the platform's monotonic clock, which no test clock stands in for
 native/crates/attn-app/src/whats_new/scenes.rs	an illustration painted in its own viewBox, not a layout
 native/crates/attn-term/src/font.rs	the terminal's cell font, which the design system does not set
+native/crates/attn-term/src/grid.rs	the terminal's cell font, which the design system does not set
 native/crates/attn-term/src/render.rs	the terminal's cell font, which the design system does not set
 native/crates/attn-client/src/wall.rs	the one read of the system's wall clock
 native/crates/attn-tile/src/timing/clock.rs	module code is timed on the platform's monotonic clock, which no test clock stands in for

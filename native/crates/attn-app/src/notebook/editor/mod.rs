@@ -13,9 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use attn_ui::system::Reading;
-use rune::text::Span;
-use rune::text::parley::editing::{Cursor, Selection};
-use rune::text::parley::layout::{Affinity, Cluster};
+use rune::text::{Affinity, MeasuredLayout, Span};
 use rune_kit::syntax::Highlight;
 
 pub(crate) use doc::{Doc, Kind, Pos};
@@ -867,7 +865,8 @@ impl Editor {
                 cache.blocks.remove(&oldest);
             }
             let (source, line_starts) = join_capped_lines(body, MAX_HIGHLIGHT_BYTES);
-            let highlights = rune_kit::syntax::highlight(Some(lang), &source);
+            let highlights =
+                rune_kit::syntax::Highlighter::builtin().highlight(Some(lang), &source);
             cache.blocks.insert(
                 open_id,
                 CachedCodeBlock {
@@ -1096,24 +1095,17 @@ impl Editor {
         let (layout, shown) = self.laid_out(i, self.active(i));
         let hung = shown.hung.as_ref()?;
         let mark = attn_ui::system::written_mark();
-        let before = Selection::from(Cursor::from_byte_index(
-            &layout,
-            hung.before,
-            Affinity::Downstream,
-        ))
-        .focus()
-        .geometry(&layout, 1.0)
-        .x0 as f32;
+        let before = caret_box(&layout, hung.before, 1.0)[0];
         let beside = self.edge_before(i) + attn_ui::system::WRITTEN_MARK_GAP;
         let rtl = layout.is_rtl();
         let x = match rtl {
             true => before + beside,
             false => before - beside - self.marks_advance(i, hung.source.clone()),
         };
-        let line = layout.lines().next().map_or(mark.line_px(), |l| {
-            let m = l.metrics();
-            m.block_max_coord - m.block_min_coord
-        });
+        let line = layout
+            .lines()
+            .first()
+            .map_or(mark.line_px(), |l| l.block_max - l.block_min);
         Some(Hanging {
             source: hung.source.clone(),
             at: [x, (line - mark.line_px()) / 2.0],
@@ -1164,7 +1156,7 @@ impl Editor {
     }
 
     pub(crate) fn row_height(&self, i: usize) -> f32 {
-        self.laid_out(i, self.active(i)).0.height()
+        self.laid_out(i, self.active(i)).0.size().1
     }
 
     pub(crate) fn row_indent(&self, i: usize, active: bool) -> f32 {
@@ -1381,14 +1373,7 @@ impl Editor {
         Some([x, m.at[1], 1.0, attn_ui::system::written_mark().line_px()])
     }
 
-    fn laid_out(
-        &self,
-        line: usize,
-        active: bool,
-    ) -> (
-        std::rc::Rc<rune::text::parley::Layout<rune::text::Ink>>,
-        Shown,
-    ) {
+    fn laid_out(&self, line: usize, active: bool) -> (MeasuredLayout, Shown) {
         let (shown, spans, role) = self.text_as(line, active, None);
         (
             attn_ui::system::whole_code_layout(
@@ -1402,21 +1387,6 @@ impl Editor {
         )
     }
 
-    fn cursor(
-        &self,
-        p: Pos,
-    ) -> (
-        Selection,
-        std::rc::Rc<rune::text::parley::Layout<rune::text::Ink>>,
-    ) {
-        let (layout, shown) = self.laid_out(p.line, true);
-        let at = shown.to_display(p.col);
-        (
-            Selection::from(Cursor::from_byte_index(&layout, at, Affinity::Downstream)),
-            layout,
-        )
-    }
-
     pub(crate) fn caret_rect(&self) -> [f32; 4] {
         self.rect_at(self.doc.caret)
     }
@@ -1425,14 +1395,8 @@ impl Editor {
         if let Some(rect) = self.hung_caret(p) {
             return rect;
         }
-        let (selection, layout) = self.cursor(p);
-        let r = selection.focus().geometry(&layout, 2.0);
-        [
-            r.x0 as f32,
-            r.y0 as f32,
-            (r.x1 - r.x0) as f32,
-            (r.y1 - r.y0) as f32,
-        ]
+        let (layout, shown) = self.laid_out(p.line, true);
+        caret_box(&layout, shown.to_display(p.col), 2.0)
     }
 
     pub(crate) fn caret_row_wraps(&self) -> Vec<usize> {
@@ -1441,8 +1405,9 @@ impl Editor {
         let start = self.doc.offset(Pos::new(line, 0));
         layout
             .lines()
+            .iter()
             .skip(1)
-            .map(|l| start + shown.to_source(l.text_range().start))
+            .map(|l| start + shown.to_source(l.range.start))
             .collect()
     }
 
@@ -1451,18 +1416,19 @@ impl Editor {
         let collapsed_here = (!extend)
             .then(|| self.collapsed_block_at(caret.line, has_comment))
             .flatten();
-        let (selection, layout) = self.cursor(caret);
+        let (layout, shown) = self.laid_out(caret.line, true);
+        let at = shown.to_display(caret.col);
         let caret_origin = self.row_x_origin(caret.line, true);
         let x = self
             .doc
             .goal_x
-            .unwrap_or_else(|| caret_origin + selection.focus().geometry(&layout, 1.0).x0 as f32);
-        let moved = selection.move_lines(&layout, lines, false);
-        let same_row = collapsed_here.is_none()
-            && line_of(&layout, moved.focus()) != line_of(&layout, selection.focus());
-        let target = if same_row {
-            let (_, shown) = self.laid_out(caret.line, true);
-            Pos::new(caret.line, shown.to_source(moved.focus().index()))
+            .unwrap_or_else(|| caret_origin + caret_box(&layout, at, 1.0)[0]);
+        let within = match collapsed_here {
+            Some(_) => None,
+            None => rows_away(&layout, &shown.text, at, lines),
+        };
+        let target = if let Some(to) = within {
+            Pos::new(caret.line, shown.to_source(to))
         } else {
             let next = match collapsed_here {
                 Some(r) if lines > 0 => r.end as isize,
@@ -1483,10 +1449,10 @@ impl Editor {
                     let y = if lines > 0 {
                         1.0
                     } else {
-                        layout.height() - 1.0
+                        layout.size().1 - 1.0
                     };
-                    let found = Selection::from_point(&layout, (x - next_origin).max(0.0), y);
-                    Pos::new(line, shown.to_source(found.focus().index()))
+                    let (found, _) = layout.hit((x - next_origin).max(0.0), y);
+                    Pos::new(line, shown.to_source(found))
                 }
             }
         };
@@ -1495,23 +1461,16 @@ impl Editor {
     }
 
     pub(crate) fn move_along(&mut self, along: Along, extend: bool) {
-        let to = self.along(along, extend);
+        let to = self.along(along);
         self.move_to(to, extend);
     }
 
-    pub(crate) fn along(&self, along: Along, extend: bool) -> Pos {
+    pub(crate) fn along(&self, along: Along) -> Pos {
         let caret = self.doc.caret;
         let (layout, shown) = self.laid_out(caret.line, true);
-        let from = Selection::from(Cursor::from_byte_index(
-            &layout,
-            shown.to_display(caret.col),
-            Affinity::Downstream,
-        ));
-        let moved = match along {
-            Along::LineStart => from.line_start(&layout, extend),
-            Along::LineEnd => from.line_end(&layout, extend),
-        };
-        let disp = moved.focus().index();
+        let from = shown.to_display(caret.col);
+        let end = matches!(along, Along::LineEnd);
+        let (disp, _) = layout.line_edge(from, Affinity::Downstream, end);
         match along {
             Along::LineStart if disp == 0 => Pos::new(caret.line, 0),
             Along::LineEnd if disp == shown.text.len() => {
@@ -1545,18 +1504,13 @@ impl Editor {
             }
             _ => {}
         }
-        let from =
-            Cursor::from_byte_index(&layout, shown.to_display(caret.col), Affinity::Downstream);
+        let from = shown.to_display(caret.col);
         let to = |index: usize| at(shown.to_source(index));
         match word {
-            Word::Back => to(start_of_word_behind(&layout, from.index())),
-            Word::Forward => to(end_of_word_ahead(&layout, from.index())),
+            Word::Back => to(start_of_word_behind(&shown.text, from)),
+            Word::Forward => to(end_of_word_ahead(&shown.text, from)),
             Word::Left | Word::Right => {
-                let moved = match left {
-                    true => from.previous_visual_word(&layout),
-                    false => from.next_visual_word(&layout),
-                };
-                let to = to(moved.index());
+                let to = to(word_beside(&layout, &shown.text, from, left));
                 if self.draws_beyond(caret, to, left) {
                     to
                 } else {
@@ -1572,7 +1526,8 @@ impl Editor {
             let [x, y, _, _] = self.rect_at(p);
             let row = layout
                 .lines()
-                .position(|l| y < l.metrics().block_max_coord - 0.5)
+                .iter()
+                .position(|l| y < l.block_max - 0.5)
                 .unwrap_or(0);
             (row, x)
         };
@@ -1592,8 +1547,7 @@ impl Editor {
             return Pos::new(line, col);
         }
         let (layout, shown) = self.laid_out(line, self.active(line));
-        let found = Selection::from_point(&layout, x, y);
-        Pos::new(line, shown.to_source(found.focus().index()))
+        Pos::new(line, shown.to_source(layout.hit(x, y).0))
     }
 
     pub(crate) fn word_at(&self, p: Pos) -> (Pos, Pos) {
@@ -1662,7 +1616,7 @@ impl Editor {
 
     pub(crate) fn link_at(&self, line: usize, x: f32, y: f32) -> Option<String> {
         let (layout, shown) = self.laid_out(line, self.active(line));
-        let at = Selection::from_point(&layout, x, y).focus().index();
+        let (at, _) = layout.hit(x, y);
         shown
             .links
             .iter()
@@ -1709,50 +1663,65 @@ impl Editor {
     }
 }
 
-fn start_of_word_behind(
-    layout: &rune::text::parley::Layout<rune::text::Ink>,
-    index: usize,
-) -> usize {
-    let mut cluster = index
-        .checked_sub(1)
-        .and_then(|i| Cluster::from_byte_index(layout, i));
-    while let Some(space) = cluster.filter(|c| c.is_space_or_nbsp()) {
-        cluster = space.previous_logical();
-    }
-    let Some(mut cluster) = cluster else {
-        return 0;
+fn caret_box(layout: &MeasuredLayout, at: usize, width: f32) -> [f32; 4] {
+    layout.caret(at, Affinity::Downstream, width)
+}
+
+/// The caret `rows` visual rows below `at`, or above for less than none, under the same x: an end
+/// of the text past its first or last row, and none when `at` is on that row.
+fn rows_away(layout: &MeasuredLayout, text: &str, at: usize, rows: isize) -> Option<usize> {
+    let lines = layout.lines();
+    let (row, _) = layout.visual_line(at, Affinity::Downstream);
+    let last = lines.len().saturating_sub(1);
+    let (to_row, to) = match row.checked_add_signed(rows) {
+        None => (0, 0),
+        Some(to_row) if to_row > last => (last, text.len()),
+        Some(to_row) => {
+            let middle = (lines[to_row].block_min + lines[to_row].block_max) / 2.0;
+            let [x, ..] = caret_box(layout, at, 0.0);
+            (to_row, layout.hit(x, middle).0)
+        }
     };
-    while !cluster.is_word_boundary() {
-        let Some(before) = cluster.previous_logical() else {
-            break;
-        };
-        cluster = before;
-    }
-    cluster.text_range().start
+    (to_row != row).then_some(to)
 }
 
-fn end_of_word_ahead(layout: &rune::text::parley::Layout<rune::text::Ink>, index: usize) -> usize {
-    let mut cluster = Cluster::from_byte_index(layout, index);
-    while let Some(space) = cluster.filter(|c| c.is_space_or_nbsp()) {
-        cluster = space.next_logical();
-    }
-    cluster
-        .and_then(|c| c.next_logical_word())
-        .map_or(layout.text_len(), |c| c.text_range().start)
+fn is_space(c: char) -> bool {
+    c == ' ' || c == '\u{a0}'
 }
 
-pub(super) fn line_of(
-    layout: &rune::text::parley::Layout<rune::text::Ink>,
-    cursor: Cursor,
-) -> usize {
-    let y = cursor.geometry(layout, 1.0).y0 as f32;
-    layout
-        .lines()
-        .position(|l| {
-            let m = l.metrics();
-            y >= m.block_min_coord - 0.5 && y < m.block_max_coord - 0.5
-        })
+fn start_of_word_behind(text: &str, index: usize) -> usize {
+    let end = text[..index].trim_end_matches(is_space).len();
+    rune::text::segmenter::words(text)
+        .into_iter()
+        .take_while(|&boundary| boundary < end)
+        .last()
         .unwrap_or(0)
+}
+
+fn end_of_word_ahead(text: &str, index: usize) -> usize {
+    let start = text.len() - text[index..].trim_start_matches(is_space).len();
+    rune::text::segmenter::words(text)
+        .into_iter()
+        .find(|&boundary| boundary > start)
+        .unwrap_or(text.len())
+}
+
+/// The edge of the word drawn left or right of `from`: its start going back through the text, its
+/// end going on, on the next visual line where this one has no more words.
+fn word_beside(layout: &MeasuredLayout, text: &str, from: usize, left: bool) -> usize {
+    let forward = left == layout.is_rtl();
+    let at_word = |to: &usize| match forward {
+        true => !text[..*to].ends_with(is_space),
+        false => !text[*to..].starts_with(is_space),
+    };
+    layout
+        .move_visually(from, Affinity::Downstream, !left, true)
+        .map(|(to, _)| to)
+        .filter(at_word)
+        .unwrap_or_else(|| match forward {
+            true => end_of_word_ahead(text, from),
+            false => start_of_word_behind(text, from),
+        })
 }
 
 fn join_capped_lines(lines: &[String], cap: usize) -> (String, Vec<usize>) {

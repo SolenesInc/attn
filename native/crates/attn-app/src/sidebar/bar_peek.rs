@@ -253,7 +253,7 @@ fn peek_row(peek: &str, r: &Row, t: &Tokens) -> El {
     }
     let picked = r.key.clone();
     face.role("button")
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             dismiss(state);
             crate::palette::open_peeked(state, &picked, tx);
         })

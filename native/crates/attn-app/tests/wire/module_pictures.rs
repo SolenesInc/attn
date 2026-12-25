@@ -273,7 +273,7 @@ fn a_chat_shown_again_draws_its_kept_photos_at_once_and_the_least_recently_drawn
     let budget = held(&mut world)["kept_budget"]
         .as_u64()
         .expect("the kept budget");
-    let side = ((budget as f64 * 0.4 * 3.0 / 16.0).sqrt()) as u32;
+    let side = ((budget as f64 * 0.4 / 4.0).sqrt()) as u32;
     let w = side / 2;
     let big = |key: &str| {
         format!(

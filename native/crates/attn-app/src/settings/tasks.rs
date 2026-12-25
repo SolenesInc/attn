@@ -92,7 +92,7 @@ pub(super) fn page(state: &State, now_ms: i64, t: &Tokens) -> Vec<Block> {
             Notice::error("settings.tasks.error", error.clone())
                 .action(
                     Button::new("Try again")
-                        .on_press_tx(read)
+                        .on_press(read)
                         .build(t)
                         .key("settings.tasks.try-again"),
                 )
@@ -168,7 +168,7 @@ fn row_of(tasks: &Tasks, task: &Task, now_ms: i64, t: &Tokens) -> (ListRow, Vec<
                 Button::new(if retrying { "Retrying…" } else { "Retry" })
                     .size(Size::Compact)
                     .disabled(retrying)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| retry(state, id.clone(), tx))
+                    .on_press(move |state: &mut State, tx: &mut Tx| retry(state, id.clone(), tx))
                     .build(t)
                     .key(format!("{key}.retry"))
                     .label("Retry")

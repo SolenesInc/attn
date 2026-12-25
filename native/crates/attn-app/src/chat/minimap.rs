@@ -163,7 +163,7 @@ pub(super) fn build(pane: &str, session: &str, tile: &Tile, t: &Tokens) -> Optio
                 .on_hover_change(move |state: &mut State, inside, tx: &mut Tx| {
                     set_hover(state, &session_hover, tick_idx, inside, tx)
                 })
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     super::jump_to_turn_key(state, &pane_click, &session_click, &row_key, tx)
                 });
                 ticks.push(tick);

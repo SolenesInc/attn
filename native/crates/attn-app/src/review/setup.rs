@@ -127,7 +127,7 @@ pub(crate) fn states(
             .color(t.text_secondary)
             .role("button")
             .key(format!("{}.server.{language}", super::prefix(tile)))
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 crate::sidebar::open_agent(state, &session, tx)
             });
         }
@@ -165,7 +165,7 @@ pub(crate) fn states(
                     .role("button")
                     .label(what.to_owned())
                     .key(format!("{}.setup.{key}", super::prefix(&tile)))
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| act(state, &tile, tx))
+                    .on_press(move |state: &mut State, tx: &mut Tx| act(state, &tile, tx))
             };
             let toggle: fn(&mut State, &str, &mut Tx) = |s, tile, tx| {
                 toggle_offer(s, tile, tx);
@@ -241,7 +241,7 @@ pub(crate) fn start(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
             crate::harness_menu::Start::CodeNavSetup {
                 tile: tile.to_owned(),
             },
-            (
+            attn_ui::system::Spot::Beside(
                 format!("{}.setup.start", super::prefix(tile)),
                 rune_kit::Placement::BottomStart,
             ),

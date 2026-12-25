@@ -2,7 +2,6 @@
 //! the finder, the surfaces and the keycaps. One story each, a variant per state.
 
 use rune::{Cx, El, Playground, Story, TextEdit, Tx, col, el};
-use rune_kit::TextInput;
 
 use crate::Frame;
 use crate::Tokens;
@@ -12,7 +11,7 @@ use crate::finder::{self, Hint};
 use crate::keycap::{self, Keys};
 use crate::system::{
     Button, Check, FieldState, IconSize, ListRow, Look, Reading, Segment, Segmented, Space,
-    attndoc_block_gutter, attndoc_block_gutter_add, attndoc_block_gutter_handle,
+    TextInput, attndoc_block_gutter, attndoc_block_gutter_add, attndoc_block_gutter_handle,
     attndoc_block_input, attndoc_block_row, attndoc_insert_menu, attndoc_insert_menu_heading,
     attndoc_insert_menu_row, attndoc_quote_of_blocks, attndoc_quoted_block_row, door, file_chip,
     icon_button, image_tile, line_box, pager,
@@ -383,7 +382,7 @@ fn dialog(s: &Floating, cx: &mut Cx<Floating>) -> El {
                     .push(
                         Button::new(if s.long { "Restart every Codex tile now" } else { "Restart now" })
                             .look(Look::Primary)
-                            .on_press_tx(noop)
+                            .on_press(noop)
                             .build(&t)
                             .key("story-dialog.confirm"),
                     ),
@@ -567,7 +566,7 @@ fn composer_story(s: &Floating, cx: &mut Cx<Floating>) -> El {
             crate::system::composer(&edit, "Message Chief", &t)
                 .key("composer")
                 .label("Message")
-                .return_breaks_line(),
+                .return_inserts_newline(true),
         ],
     )
 }

@@ -261,7 +261,7 @@ impl Dialog {
     ) -> Self {
         let button = f.clone();
         self.close = Some((
-            Box::new(move |e| e.on_press_tx(button)),
+            Box::new(move |e| e.on_press(button)),
             Box::new(move |e| e.modal_tx(true, f)),
         ));
         self

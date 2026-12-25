@@ -359,7 +359,7 @@ fn assert_pictured_as_it_is_there(mut world: World, go: impl FnOnce(&mut World))
     assert!(world.screen().find(Target::key(BODY)).is_none());
 
     let unseen = unnoticed(&mut world, shot);
-    assert!(world.runtime().element(BODY).is_none(), "still there");
+    assert!(world.runtime().find(BODY).is_none(), "still there");
     let views = world.runtime().stats.commits;
     world.advance(std::time::Duration::from_secs(60));
     assert_eq!(
@@ -605,7 +605,7 @@ fn a_tile_drawn_for_an_agent_shows_nothing_and_takes_no_click_drop_or_tab_of_the
     assert!(stops.iter().all(|at| !at.contains("waits.")), "{stops:?}");
 
     let csv = || vec![std::path::PathBuf::from("/tmp/cities.csv")];
-    let lit = |world: &World| world.runtime().element("module.module-tile.drop").is_some();
+    let lit = |world: &World| world.runtime().find("module.module-tile.drop").is_some();
     world.gesture(|app| app.runtime.drag_files(csv(), Some(gap)));
     assert!(!lit(&world));
     world.gesture(|app| app.runtime.drag_files_leave());

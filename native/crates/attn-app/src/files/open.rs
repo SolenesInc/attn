@@ -266,7 +266,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
         }
         With::SystemApp => {
             let show = move |state: &mut State, path: String, tx: &mut Tx| {
-                tx.open_uri(&attn_term::links::file_url(&path))
+                crate::system_links::open(&attn_term::links::file_url(&path), tx)
                     .map_err(|why| why.to_string())?;
                 say(state, from_copy, tx);
                 Ok(())

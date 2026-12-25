@@ -3,10 +3,9 @@
 
 use attn_protocol::{SessionContextWindowCapResultMessage, SetSessionContextWindowCapMessage};
 use attn_ui::blocks::{Actions, Field};
-use attn_ui::system::{Button, FieldState, Look, Part, Said, line_box};
+use attn_ui::system::{Button, FieldState, Look, Part, Said, TextInput, line_box};
 use attn_ui::{Dialog, Tokens};
 use rune::{El, TextEdit, Tx};
-use rune_kit::TextInput;
 
 use crate::State;
 use crate::sidebar::model::display_name;
@@ -204,7 +203,7 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                 .push(
                     Button::new("Cancel")
                         .disabled(saving)
-                        .on_press_tx(close)
+                        .on_press(close)
                         .build(t)
                         .key(format!("{KEY}.cancel")),
                 )
@@ -212,7 +211,7 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                     Button::new(if saving { "Saving…" } else { "Save" })
                         .look(Look::Primary)
                         .disabled(saving)
-                        .on_press_tx(submit)
+                        .on_press(submit)
                         .build(t)
                         .key(format!("{KEY}.save")),
                 ),

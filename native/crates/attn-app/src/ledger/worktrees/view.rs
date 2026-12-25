@@ -47,7 +47,7 @@ pub(crate) fn toolbar(state: &State, t: &Tokens) -> El {
                 attn_ui::system::Size::Compact,
                 t,
             )
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| super::set_scope(state, scope, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| super::set_scope(state, scope, tx))
         }));
     toolbar_line(vec![scopes, field], Vec::new(), t)
 }
@@ -284,7 +284,7 @@ fn worktree_row(state: &State, w: &Worktree, selected: bool, t: &Tokens) -> (Lis
         if busy {
             button.a11y_value("disabled").opacity(0.5)
         } else {
-            button.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            button.on_press(move |state: &mut State, tx: &mut Tx| {
                 super::run(state, &p, verb.clone(), tx)
             })
         }
@@ -298,7 +298,7 @@ fn worktree_row(state: &State, w: &Worktree, selected: bool, t: &Tokens) -> (Lis
             IconSize::Small,
         )
         .expanded(menu_open)
-        .on_press_tx(move |state: &mut State, _: &mut Tx| open_menu(state, &p))
+        .on_press(move |state: &mut State, _: &mut Tx| open_menu(state, &p))
     });
     let chosen = path.clone();
     let row = ListRow::new(format!("ledger.row.{path}"), name.clone())
@@ -315,7 +315,7 @@ fn worktree_row(state: &State, w: &Worktree, selected: bool, t: &Tokens) -> (Lis
         .role("option")
         .unfocusable()
         .value(if selected { "selected" } else { "" })
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             super::select(state, &chosen);
             tx.focus(LIST, false);
         });
@@ -350,7 +350,7 @@ fn saved_row(
         if busy {
             button.a11y_value("disabled").opacity(0.5)
         } else {
-            button.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            button.on_press(move |state: &mut State, tx: &mut Tx| {
                 super::run(state, &k, verb.clone(), tx)
             })
         }
@@ -364,7 +364,7 @@ fn saved_row(
             IconSize::Small,
         )
         .expanded(menu_open)
-        .on_press_tx(move |state: &mut State, _: &mut Tx| open_menu(state, &k))
+        .on_press(move |state: &mut State, _: &mut Tx| open_menu(state, &k))
     });
     let chosen = key.clone();
     let row = ListRow::new(format!("ledger.row.{key}"), name.clone())
@@ -382,7 +382,7 @@ fn saved_row(
         .role("option")
         .unfocusable()
         .value(if selected { "selected" } else { "" })
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             super::select(state, &chosen);
             tx.focus(LIST, false);
         });
@@ -416,7 +416,7 @@ fn swept_row(state: &State, e: &WorktreeSweepEntry, selected: bool, t: &Tokens) 
     }
     row.build(t)
         .a11y_value(if selected { "selected" } else { "" })
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             super::select(state, &id);
             tx.focus(LIST, false);
         })
@@ -723,7 +723,7 @@ fn action_buttons(key: &str, verbs: Vec<Verb>, row_state: Option<&RowState>, t: 
             el.a11y_value("disabled").opacity(0.5)
         } else {
             let k = key.to_owned();
-            el.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            el.on_press(move |state: &mut State, tx: &mut Tx| {
                 super::run(state, &k, verb.clone(), tx)
             })
         }
@@ -917,7 +917,7 @@ pub(crate) fn status(state: &State, t: &Tokens) -> Vec<El> {
     };
     out.push(
         status_link("ledger.refresh", asked, t)
-            .on_press_tx(|state: &mut State, tx: &mut Tx| super::refresh(state, tx)),
+            .on_press(|state: &mut State, tx: &mut Tx| super::refresh(state, tx)),
     );
     out.push(match ledger.preview() {
         Some(Preview::Reading { progress, .. }) => {
@@ -944,7 +944,7 @@ pub(crate) fn status(state: &State, t: &Tokens) -> Vec<El> {
                 _ => "preview cleanup".into(),
             };
             status_link("ledger.preview", said, t)
-                .on_press_tx(|state: &mut State, tx: &mut Tx| super::preview(state, tx))
+                .on_press(|state: &mut State, tx: &mut Tx| super::preview(state, tx))
         }
     });
     if let Some(error) = ledger.error() {

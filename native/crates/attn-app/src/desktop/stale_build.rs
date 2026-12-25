@@ -10,7 +10,7 @@ pub(super) fn notice(session: &str, t: &Tokens) -> Block {
     let reload = Button::new("Reload session")
         .look(Look::Plain)
         .size(Size::Compact)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             crate::sidebar::session_menu::reload_session(state, &reloaded, tx);
         })
         .build(t)

@@ -11,12 +11,12 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{
     Actions, Bar, Block, Card, Dialog, Field, Inline, Pane, Popover, Refusal, Stack,
 };
+use attn_ui::system::LongText;
 use attn_ui::system::{
     Button, DotShape, DotSize, FieldState, GroupHead, IconSize, ListRow, Look, Segment, Segmented,
-    Size, Type, area_box, dot, icon_button, line_box, over_window, words,
+    Size, TextInput, Type, area_box, dot, icon_button, line_box, over_window, words,
 };
 use rune::{Color, El, Key, KeyEvent, TextEdit, Tx};
-use rune_kit::TextInput;
 
 use super::model::{self, Index};
 use crate::State;
@@ -522,7 +522,7 @@ pub(crate) fn beds_rail(state: &State, counts: &BedCounts, t: &Tokens) -> El {
         IconSize::Small,
     )
     .size(Size::Compact)
-    .on_press_tx(|state: &mut State, tx: &mut Tx| open_new_bed(state, None, tx));
+    .on_press(|state: &mut State, tx: &mut Tx| open_new_bed(state, None, tx));
     let head = GroupHead::new("garden.beds.head", "Beds")
         .section("Beds")
         .heading()
@@ -553,7 +553,7 @@ pub(crate) fn beds_rail(state: &State, counts: &BedCounts, t: &Tokens) -> El {
             &attn_ui::icon::PENCIL,
             IconSize::Small,
         )
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             open_edit_bed(state, bed_clone.clone(), tx)
         });
         rows = rows.child(bed_rail_row(
@@ -627,7 +627,7 @@ fn bed_rail_row(
     }
     item.build(t)
         .a11y_value(if active { "selected" } else { "" })
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| select_bed(state, filter.clone(), tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| select_bed(state, filter.clone(), tx))
 }
 
 pub(crate) fn dock_bed_chips(state: &State, counts: &BedCounts, t: &Tokens) -> El {
@@ -683,7 +683,7 @@ pub(crate) fn dock_bed_chips(state: &State, counts: &BedCounts, t: &Tokens) -> E
         IconSize::Small,
     )
     .size(Size::Compact)
-    .on_press_tx(|state: &mut State, tx: &mut Tx| open_new_bed(state, None, tx))
+    .on_press(|state: &mut State, tx: &mut Tx| open_new_bed(state, None, tx))
     .build(t);
     Bar::new("garden.dock.beds").lead(chips).push(add).build(t)
 }
@@ -700,7 +700,7 @@ fn bed_chip(
         .look(Look::Quiet)
         .size(Size::Compact)
         .chosen(active)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| select_bed(state, filter.clone(), tx));
+        .on_press(move |state: &mut State, tx: &mut Tx| select_bed(state, filter.clone(), tx));
     if waiting && !active {
         btn = btn
             .leading(dot(t.state_waiting, DotShape::Filled, DotSize::Small).a11y_hidden())
@@ -719,7 +719,7 @@ pub(crate) fn lens_switch(state: &State, has_waiting: bool, t: &Tokens) -> El {
     let choice = |lens: Lens| {
         let mut seg = Segment::new(format!("garden.lens.{}", lens.name()), lens.label())
             .chosen(active == lens)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| select_lens(state, lens, tx));
+            .on_press(move |state: &mut State, tx: &mut Tx| select_lens(state, lens, tx));
         if lens == Lens::Now && has_waiting {
             seg = seg
                 .trailing(dot(t.state_waiting, DotShape::Filled, DotSize::Small).a11y_hidden())
@@ -743,7 +743,7 @@ pub(crate) fn dock_lens_button(state: &State, t: &Tokens) -> El {
         .look(Look::Quiet)
         .size(Size::Compact)
         .chosen(on_now)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| select_lens(state, next, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| select_lens(state, next, tx))
         .build(t)
         .key("garden.dock.lens")
         .into()
@@ -753,7 +753,7 @@ pub(crate) struct BedForm {
     id: Option<String>,
     name: TextEdit,
     note: TextEdit,
-    repos: TextEdit,
+    repos: LongText,
     error: Option<String>,
     saving: bool,
 }
@@ -773,7 +773,7 @@ pub(crate) fn open_new_bed(state: &mut State, return_focus: Option<String>, tx: 
         id: None,
         name: TextEdit::default(),
         note: TextEdit::default(),
-        repos: TextEdit::default(),
+        repos: LongText::default(),
         error: None,
         saving: false,
     });
@@ -795,7 +795,7 @@ pub(crate) fn open_edit_bed(state: &mut State, bed: GardenBed, tx: &mut Tx) {
         id: Some(bed.id),
         name,
         note: TextEdit::new(bed.note.unwrap_or_default()),
-        repos: TextEdit::new(bed.repos.join("\n")),
+        repos: LongText::new(bed.repos.join("\n")),
         error: None,
         saving: false,
     });
@@ -999,13 +999,7 @@ fn bed_form_dialog(form: &BedForm, t: &Tokens, layers: &mut Vec<El>) {
     let repos_field = Field::new("garden.bed-form.repos-field", "Repositories (optional)")
         .hint("One repository per line. Use a name to share across machines, or build:/work/repo for an outpost.")
         .control(area_box(
-            attn_ui::system::text_area(&form.repos)
-                .key(FORM_REPOS)
-                .rows(2)
-                .resizable()
-                .label("Bed repositories")
-                .placeholder("payments-api\n~/code/billing")
-                .on_edit(|state: &mut State| {
+            attn_ui::system::resizable_text_area(&form.repos, |state: &mut State| {
                     &mut state
                         .window
                         .garden
@@ -1013,7 +1007,12 @@ fn bed_form_dialog(form: &BedForm, t: &Tokens, layers: &mut Vec<El>) {
                         .as_mut()
                         .expect("bed form open while editing repos")
                         .repos
-                }),
+                })
+                .key(FORM_REPOS)
+                .rows(2)
+                .label("Bed repositories")
+                .placeholder("payments-api\n~/code/billing")
+                ,
             field_state,
             t,
         ))
@@ -1030,7 +1029,7 @@ fn bed_form_dialog(form: &BedForm, t: &Tokens, layers: &mut Vec<El>) {
             Button::new("Remove")
                 .look(Look::Danger)
                 .disabled(form.saving)
-                .on_press_tx(delete_bed_form)
+                .on_press(delete_bed_form)
                 .build(t)
                 .key("garden.bed-form.delete"),
         );
@@ -1040,7 +1039,7 @@ fn bed_form_dialog(form: &BedForm, t: &Tokens, layers: &mut Vec<El>) {
         .push(
             Button::new("Cancel")
                 .disabled(form.saving)
-                .on_press_tx(close_bed_form)
+                .on_press(close_bed_form)
                 .build(t)
                 .key("garden.bed-form.cancel"),
         )
@@ -1048,7 +1047,7 @@ fn bed_form_dialog(form: &BedForm, t: &Tokens, layers: &mut Vec<El>) {
             Button::new("Save")
                 .look(Look::Primary)
                 .disabled(form.saving)
-                .on_press_tx(submit_bed_form)
+                .on_press(submit_bed_form)
                 .build(t)
                 .key("garden.bed-form.save"),
         );
@@ -1267,7 +1266,7 @@ fn bed_picker_popover(state: &State, picker: &BedPicker, t: &Tokens) -> El {
         }
         list = list.child(
             row.build(t)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     assign_bed(state, Some(id.clone()), tx)
                 }),
         );
@@ -1280,7 +1279,7 @@ fn bed_picker_popover(state: &State, picker: &BedPicker, t: &Tokens) -> El {
                 .role("option")
                 .on(t.bg_elevated)
                 .build(t)
-                .on_press_tx(|state: &mut State, tx: &mut Tx| assign_bed(state, None, tx)),
+                .on_press(|state: &mut State, tx: &mut Tx| assign_bed(state, None, tx)),
         );
     }
     list = list.child(
@@ -1290,7 +1289,7 @@ fn bed_picker_popover(state: &State, picker: &BedPicker, t: &Tokens) -> El {
             .role("option")
             .on(t.bg_elevated)
             .build(t)
-            .on_press_tx(|state: &mut State, tx: &mut Tx| {
+            .on_press(|state: &mut State, tx: &mut Tx| {
                 let back = match state
                     .window
                     .ephemeral
@@ -1375,7 +1374,7 @@ pub(crate) fn pulse_strip(
             .size(Size::Compact)
             .words_at_most(180.0)
             .trailing(words("→", Type::Control, t.text_secondary).a11y_hidden())
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 if close_garden {
                     super::close(state, tx);
                 }

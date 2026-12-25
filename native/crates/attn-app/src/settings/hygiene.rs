@@ -126,7 +126,7 @@ fn muted_list(
                 .controls(
                     [Button::new("Unmute")
                         .size(Size::Compact)
-                        .on_press_tx(move |state: &mut State, _: &mut rune::Tx| {
+                        .on_press(move |state: &mut State, _: &mut rune::Tx| {
                             unmute(state, &pressed)
                         })
                         .build(t)
@@ -240,14 +240,14 @@ fn sounds_section(state: &State, t: &Tokens) -> Option<Block> {
                 name,
             )
             .chosen(gate == current_gate)
-            .on_press_tx(move |state: &mut State, tx: &mut rune::Tx| {
+            .on_press(move |state: &mut State, tx: &mut rune::Tx| {
                 choose_channel_gate(state, channel, gate, tx)
             })
         }))
         .build(t);
         let test_button = Button::new("Test")
             .size(Size::Compact)
-            .on_press_tx(move |state: &mut State, _: &mut rune::Tx| audio::preview(state, channel))
+            .on_press(move |state: &mut State, _: &mut rune::Tx| audio::preview(state, channel))
             .build(t)
             .key(format!("settings.desktop-audio.test.{}", channel.id()))
             .label(format!("Test {}", channel.label()));

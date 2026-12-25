@@ -60,7 +60,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 system::Button::new(label)
                     .look(Look::Primary)
                     .disabled(installing)
-                    .on_press_tx(install)
+                    .on_press(install)
                     .build(t),
             )
             .key(key)

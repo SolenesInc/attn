@@ -193,7 +193,7 @@ fn input<'a>(node: &'a serde_json::Value, name: &str) -> Option<&'a serde_json::
 
 /// The text the field `id` of `tile` draws, and whether it holds the keyboard.
 fn drawn_field(window: &Window, tile: &str, id: &str) -> (String, bool) {
-    let tree = window.rt.accessibility_json();
+    let tree = window.tree();
     let name = format!("{tile}/kanban.board/{id}");
     let node = input(&tree, &name).unwrap_or_else(|| panic!("no field {name}"));
     let focused = node["states"]
@@ -416,7 +416,7 @@ fn a_field_takes_the_programs_new_value_after_submit_or_removal() {
 }
 
 fn bounds(window: &Window, key: &str) -> (f32, f32, f32, f32) {
-    let tree = window.rt.accessibility_json();
+    let tree = window.tree();
     let node = find_key(&tree, key).unwrap_or_else(|| panic!("no node {key}"));
     let at = |i: usize| node["bounds"][i].as_f64().expect("bounds") as f32;
     (at(0), at(1), at(2), at(3))
@@ -495,7 +495,7 @@ fn check(id: &str, parent: &str, label: &str, checked: bool) -> Change {
 }
 
 fn checked(window: &Window, tile: &str, id: &str) -> bool {
-    let tree = window.rt.accessibility_json();
+    let tree = window.tree();
     let key = format!("{tile}/kanban.board/{id}");
     let node = find_key(&tree, &key).unwrap_or_else(|| panic!("no node {key}"));
     node["states"]

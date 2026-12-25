@@ -1,5 +1,5 @@
+use crate::system::TextInput;
 use rune::row;
-use rune_kit::TextInput;
 
 use super::{Control, IconSize, Size, Space, Type, door, focus, icon, layers};
 use crate::Tokens;

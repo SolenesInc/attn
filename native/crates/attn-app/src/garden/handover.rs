@@ -4,9 +4,9 @@ use attn_protocol::{
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Field as FieldBlock, Section};
-use attn_ui::system::{FieldState, Type, line_box, words};
+use attn_ui::system::{FieldState, TextInput, Type, line_box, words};
 use rune::{El, KeyEvent, TextEdit, Tx};
-use rune_kit::{Checkbox, RadioGroup, RadioItem, TextInput};
+use rune_kit::{Checkbox, RadioGroup, RadioItem};
 
 use super::sheet::{Sheet, words_field};
 use super::spot::{Sends, Spot};
@@ -138,7 +138,7 @@ impl Sheet<'_> {
         let opened = spot.clone();
         Some(
             plain("Handover")
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     let draft = Handover::suggested(Some(&continuation));
                     opened.write_with(state, "", Some(draft), tx)
                 })
@@ -222,7 +222,7 @@ impl Sheet<'_> {
             let spot = spot.clone();
             attn_ui::system::Segment::new(spot.key(&format!("agent.{id}")), harness.name.clone())
                 .chosen(draft.agent == harness.id)
-                .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                .on_press(move |state: &mut State, _: &mut Tx| {
                     if let Some(draft) = spot.handover_mut(state) {
                         draft.agent = id.clone();
                     }
@@ -256,7 +256,7 @@ impl Sheet<'_> {
             Actions::new(spot.key("actions"))
                 .push(
                     quiet("Cancel")
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             cancelled.put_away(state, &cancelled.key("open"), tx)
                         })
                         .build(t)
@@ -265,9 +265,7 @@ impl Sheet<'_> {
                 .push(
                     plain("Handover")
                         .look(attn_ui::system::Look::Primary)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                            hand_over(&sent, state, tx)
-                        })
+                        .on_press(move |state: &mut State, tx: &mut Tx| hand_over(&sent, state, tx))
                         .build(t)
                         .key(spot.key("send")),
                 )
@@ -283,7 +281,7 @@ struct Field<'a> {
 }
 
 impl Field<'_> {
-    fn note(&self, written: &TextEdit) -> Block {
+    fn note(&self, written: &attn_ui::system::LongText) -> Block {
         let (typed, edited) = (self.spot.clone(), self.spot.clone());
         let label = "What should the new agent know? (optional)";
         let area = words_field(

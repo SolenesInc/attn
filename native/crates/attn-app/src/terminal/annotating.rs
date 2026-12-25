@@ -1,3 +1,4 @@
+use attn_ui::system::LongText;
 use std::collections::HashMap;
 
 use attn_client::Facts;
@@ -6,7 +7,6 @@ use attn_term::align::{Alignment, RowRange, quotes_anchor};
 use attn_term::selection::Selection;
 use attn_term::{Overlay, OverlayKind, Vt};
 use attn_ui::colors::TerminalColors;
-use rune::TextEdit;
 use serde_json::Value;
 
 use super::{Term, Terminals};
@@ -109,7 +109,7 @@ pub(crate) struct Popup {
     pub(crate) mark: String,
     pub(crate) at: (f32, f32),
     pub(crate) writing: bool,
-    pub(crate) comment: TextEdit,
+    pub(crate) comment: LongText,
     pub(crate) before: String,
     pub(crate) picking: bool,
     pub(crate) hint: Option<String>,
@@ -179,7 +179,7 @@ struct Cached {
 #[derive(Default)]
 pub(crate) struct Written {
     pub(crate) marks: Vec<Annotation>,
-    pub(crate) note: TextEdit,
+    pub(crate) note: LongText,
     pub(crate) keeping: Keeping,
 }
 
@@ -188,7 +188,7 @@ impl Written {
         let draft: AnnotationsDraft = serde_json::from_value(form.clone()).unwrap_or_default();
         Written {
             marks: draft.marks.iter().filter_map(Annotation::stored).collect(),
-            note: TextEdit::new(draft.note.unwrap_or_default()),
+            note: LongText::new(draft.note.unwrap_or_default()),
             ..Written::default()
         }
     }
@@ -723,7 +723,7 @@ impl Terminals {
         }
     }
 
-    pub(crate) fn popup_comment(&mut self, id: &str) -> &mut TextEdit {
+    pub(crate) fn popup_comment(&mut self, id: &str) -> &mut LongText {
         match self
             .panes
             .get_mut(id)
@@ -810,7 +810,7 @@ impl Terminals {
         sent
     }
 
-    pub(crate) fn note(&mut self, id: &str) -> &mut TextEdit {
+    pub(crate) fn note(&mut self, id: &str) -> &mut LongText {
         match self.panes.get_mut(id).and_then(|t| t.marking.as_mut()) {
             Some(marking) => &mut marking.written.note,
             None => &mut self.unshown_comment,

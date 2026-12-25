@@ -1,4 +1,5 @@
-use rune::{Key, KeyEvent, TextEdit, Tx};
+use attn_ui::system::LongText;
+use rune::{Key, KeyEvent, Tx};
 use serde::Serialize;
 
 use crate::State;
@@ -9,7 +10,7 @@ pub(crate) struct Edit {
     writing: bool,
     busy: bool,
     failure: Option<String>,
-    words: TextEdit,
+    words: LongText,
     handover: Option<super::handover::Handover>,
 }
 
@@ -59,7 +60,7 @@ impl Spot {
         self.edit(state).is_some_and(|e| e.busy)
     }
 
-    pub(super) fn words_mut<'a>(&self, state: &'a mut State) -> &'a mut TextEdit {
+    pub(super) fn words_mut<'a>(&self, state: &'a mut State) -> &'a mut LongText {
         let garden = &mut state.window.garden;
         garden.revision += 1;
         &mut garden.edits.entry(self.clone()).or_default().words
@@ -111,7 +112,7 @@ impl Spot {
         if self.busy(state) {
             return;
         }
-        let mut words = TextEdit::new(words);
+        let mut words = LongText::new(words);
         words.anchor = 0;
         let garden = &mut state.window.garden;
         garden.edits.insert(
@@ -290,7 +291,7 @@ impl Spot {
 
 pub(super) struct Shown<'a> {
     pub(super) writing: bool,
-    pub(super) words: Option<&'a TextEdit>,
+    pub(super) words: Option<&'a LongText>,
     pub(super) handover: Option<&'a super::handover::Handover>,
     pub(super) busy: bool,
     pub(super) failure: Option<&'a str>,

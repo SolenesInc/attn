@@ -1,11 +1,11 @@
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Disclosure, Field, Inline, List, Notice, Prose, Section};
 use attn_ui::system::{
-    Button, FieldState, ListRow, Look, Reveal, Size, Trigger, TriggerLook, Type, line_box,
-    number_box, words,
+    Button, FieldState, ListRow, Look, Reveal, Size, TextInput, Trigger, TriggerLook, Type,
+    line_box, number_box, words,
 };
 use rune::{El, TextEdit, Tx};
-use rune_kit::{Select, SelectAppearance, TextInput};
+use rune_kit::{Select, SelectAppearance};
 
 use super::super::autosave::{self, Codec, PLAIN};
 use super::super::controls::refusal_beside;
@@ -304,7 +304,7 @@ fn existing(state: &State, model: &str, raw: &str, t: &Tokens) -> (ListRow, Vec<
             [Button::new("Remove")
                 .look(Look::Danger)
                 .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     autosave::apply(state, &remove, "", tx)
                 })
                 .build(t)

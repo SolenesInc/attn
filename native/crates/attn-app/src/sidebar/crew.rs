@@ -268,7 +268,7 @@ fn active_pill_view(state: &State, pill: &ActivePill, logos: bool, t: &Tokens) -
             super::session_menu::open(state, &id, name.clone(), under.clone(), None, tx)
         })
         .build(t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| super::open_agent(state, &opened, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| super::open_agent(state, &opened, tx))
 }
 
 fn resting_pill_view(state: &State, m: &Resting, t: &Tokens) -> El {
@@ -373,7 +373,7 @@ pub(crate) fn menu_view(state: &State, t: &Tokens) -> Vec<El> {
     let desktop = member.and_then(|m| m.launch_desktop.as_ref()?.label.clone());
     let chief = crate::chief::view(state).filter(|c| c.key == menu.member);
     let id = menu.member.clone();
-    let mut kit_menu = attn_ui::system::row_menu(MENU)
+    let mut kit_menu = attn_ui::system::Menu::of_row(MENU, t)
         .anchor(menu.under.clone())
         .placement(Placement::BottomEnd)
         .min_width(200.0)
@@ -432,6 +432,6 @@ pub(crate) fn menu_view(state: &State, t: &Tokens) -> Vec<El> {
         );
     }
     let mut layer = Vec::new();
-    kit_menu.build(attn_ui::kit(t), &mut layer);
+    kit_menu.build(&mut layer);
     layer
 }

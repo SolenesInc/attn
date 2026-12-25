@@ -187,7 +187,13 @@ fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Left => back(state, tx),
         _ => return false,
     }
+    ring_keyboard(state, tx);
     true
+}
+
+fn ring_keyboard(state: &State, tx: &mut Tx) {
+    let held = (tx.focused().map(str::to_owned)).filter(|_| state.window.whats_new.step > 0);
+    tx.focus(held.as_deref().unwrap_or(PRIMARY), true);
 }
 
 fn advance_only(state: &mut State, tx: &mut Tx) {
@@ -201,7 +207,7 @@ pub(crate) fn banner(state: &State, t: &Tokens) -> Option<Block> {
     let replay = Button::new("Show me")
         .look(Look::Primary)
         .size(Size::Compact)
-        .on_press_tx(open)
+        .on_press(open)
         .build(t)
         .key("home.intro-banner.replay");
     let dismiss = icon_button(
@@ -298,7 +304,7 @@ pub(crate) fn dialog(state: &State, t: &Tokens, layers: &mut Vec<El>) {
             .key("whats-new.scheme"),
         Offer::Launcher => Button::new("Open the launcher")
             .size(Size::Compact)
-            .on_press_tx(open_launcher)
+            .on_press(open_launcher)
             .build(t)
             .key("whats-new.launcher"),
     };
@@ -311,7 +317,7 @@ pub(crate) fn dialog(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let mut actions = Actions::new("whats-new.actions").push(
         Button::new("View all shortcuts →")
             .look(Look::Quiet)
-            .on_press_tx(view_shortcuts)
+            .on_press(view_shortcuts)
             .build(t)
             .key("whats-new.shortcuts"),
     );
@@ -319,7 +325,7 @@ pub(crate) fn dialog(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     if index > 0 {
         actions = actions.push(
             Button::new("Back")
-                .on_press_tx(back)
+                .on_press(back)
                 .build(t)
                 .key("whats-new.back"),
         );
@@ -328,7 +334,7 @@ pub(crate) fn dialog(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         El::from(
             Button::new(if last { "Got it" } else { "Next" })
                 .look(Look::Primary)
-                .on_press_tx(advance)
+                .on_press(advance)
                 .build(t)
                 .key(PRIMARY),
         )

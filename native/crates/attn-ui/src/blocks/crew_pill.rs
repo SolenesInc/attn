@@ -76,7 +76,7 @@ impl SetupPill<'_> {
         }
         let press: Pressed<S> = Rc::new(press);
         let entered = press.clone();
-        pill.on_press_tx(move |s: &mut S, tx: &mut Tx| press(s, tx))
+        pill.on_press(move |s: &mut S, tx: &mut Tx| press(s, tx))
             .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
                 let enter = ev.key == Key::Enter;
                 if enter {
@@ -139,12 +139,12 @@ impl<'a> ActivePill<'a> {
     }
 
     pub fn on_ask<S: 'static>(mut self, press: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.ask = Some(Box::new(move |mark: El| mark.on_press_tx(press)));
+        self.ask = Some(Box::new(move |mark: El| mark.on_press(press)));
         self
     }
 
     pub fn on_actions<S: 'static>(mut self, press: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.actions = Some(more(self.key, self.name).on_press_tx(press));
+        self.actions = Some(more(self.key, self.name).on_press(press));
         self
     }
 
@@ -254,25 +254,25 @@ impl RestingPill<'_> {
                     .single_line()
             }))
             .child(El::from(
-                mark.on_press_tx(move |s: &mut S, tx: &mut Tx| on_mark(s, tx))
+                mark.on_press(move |s: &mut S, tx: &mut Tx| on_mark(s, tx))
                     .build(t),
             ))
             .children((does.actions).map(|press| {
                 let more = more(key, self.name).ink(t.text_dimmed);
                 El::from(
-                    more.on_press_tx(move |s: &mut S, tx: &mut Tx| press(s, tx))
+                    more.on_press(move |s: &mut S, tx: &mut Tx| press(s, tx))
                         .build(t),
                 )
             }))
-            .on_press_tx(move |s: &mut S, tx: &mut Tx| on_pill(s, tx));
+            .on_press(move |s: &mut S, tx: &mut Tx| on_pill(s, tx));
         if !armed {
             return pill;
         }
         let (escaped, outside) = (does.disarm.clone(), does.disarm);
-        pill.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+        let pill = pill.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
             ev.key == Key::Escape && escaped(s, tx)
-        })
-        .on_press_outside(move |s: &mut S, tx: &mut Tx| {
+        });
+        crate::system::hears_press_outside(pill, move |s: &mut S, tx: &mut Tx| {
             outside(s, tx);
         })
     }

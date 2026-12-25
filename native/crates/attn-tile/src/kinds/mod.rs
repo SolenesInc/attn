@@ -10,10 +10,10 @@ use std::sync::Arc;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Apart, Card, Inline, Stack};
 use attn_ui::system::{
-    Button, Check, FieldState, ListRow, Look, Radius, Type, line_box, rounded, tinted_pill, words,
+    Button, Check, FieldState, ListRow, Look, Radius, TextInput, Type, line_box, rounded,
+    tinted_pill, words,
 };
 use rune::{Color, DragPayload, El, KeyEvent, Tx};
-use rune_kit::TextInput;
 use rune_kit::markdown::Markdown;
 use rune_luau::{Data, HostNode, NodeArgs};
 
@@ -171,7 +171,7 @@ fn short_day(value: &str) -> String {
 
 fn press<S: 'static>(el: El, on: Option<On<S>>, busy: bool) -> El {
     match on {
-        Some(on) if !busy => el.on_press_tx(move |s: &mut S, tx: &mut Tx| on(s, tx, Vec::new())),
+        Some(on) if !busy => el.on_press(move |s: &mut S, tx: &mut Tx| on(s, tx, Vec::new())),
         _ => el,
     }
 }
@@ -211,7 +211,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 stack
             };
             if props.flag("grow") {
-                col.grow_from(1.0, 0.0)
+                col.grow(1.0).flex_basis(0.0).min_w(0.0)
             } else {
                 col
             }
@@ -229,15 +229,18 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         .min_w(0.0)
         .shrink()
         .key(key),
-        "md" => Markdown::new(props.text("text").unwrap_or_default())
-            .streaming(true)
-            .style(attn_ui::system::note_style(t.text_primary, &t))
-            .on_link({
-                let doors = doors.clone();
-                move |_: &mut S, url: &str| doors.borrow_mut().open_link(url)
-            })
-            .build(attn_ui::kit(&t))
-            .key(key),
+        "md" => {
+            let source = props.text("text").unwrap_or_default();
+            let doors = doors.clone();
+            let read = Markdown::new(source)
+                .streaming(true)
+                .input_transform(attn_ui::markdown::as_written(source))
+                .style(attn_ui::system::note_style(t.text_primary, &t))
+                .on_link(move |_: &mut S, url: &str| doors.borrow_mut().open_link(url));
+            attn_ui::system::dress(read, &t)
+                .build(attn_ui::kit(&t))
+                .key(key)
+        }
         "badge" => tinted_pill(
             key,
             props.text("text").unwrap_or_default().to_owned(),
@@ -273,8 +276,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
             let mut button =
                 Button::new(props.text("label").unwrap_or_default().to_owned()).look(look);
             if let Some(pressed) = on("press").filter(|_| !busy) {
-                button =
-                    button.on_press_tx(move |s: &mut S, tx: &mut Tx| pressed(s, tx, Vec::new()));
+                button = button.on_press(move |s: &mut S, tx: &mut Tx| pressed(s, tx, Vec::new()));
             }
             let button: El = button.build(&t).into();
             button.key(key)
@@ -320,7 +322,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
             if let Some(submit_label) = props.text("submit").filter(|s| !s.is_empty()) {
                 let mut btn = Button::new(submit_label.to_owned()).look(Look::Primary);
                 if let Some(submit) = on("submit").filter(|_| !busy) {
-                    btn = btn.on_press_tx(move |s: &mut S, tx: &mut Tx| submit(s, tx, Vec::new()));
+                    btn = btn.on_press(move |s: &mut S, tx: &mut Tx| submit(s, tx, Vec::new()));
                 }
                 let submit_el: El = btn.build(&t).into();
                 stack = stack.child(
@@ -390,7 +392,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 }
                 if let Some(pick) = on_pick.clone().filter(|_| !busy) {
                     let value = opt.clone();
-                    row = row.on_press_tx(move |s: &mut S, tx: &mut Tx| pick(s, tx, value.clone()));
+                    row = row.on_press(move |s: &mut S, tx: &mut Tx| pick(s, tx, value.clone()));
                 }
                 stack = stack.child(row);
             }
@@ -431,7 +433,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 };
                 let jump = parts.on_jump.clone();
                 let pill = tinted_pill(format!("{key}.dot.{i}"), format!("{}", i + 1), color, &t)
-                    .on_press_tx(move |s: &mut S, tx: &mut Tx| jump(s, tx, i));
+                    .on_press(move |s: &mut S, tx: &mut Tx| jump(s, tx, i));
                 dots = dots.child(pill);
             }
             let header = Inline::spaced(Apart::Normal)
@@ -460,7 +462,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                             verdict.1,
                             &t,
                         ))
-                        .on_press_tx(move |s: &mut S, tx: &mut Tx| jump(s, tx, i));
+                        .on_press(move |s: &mut S, tx: &mut Tx| jump(s, tx, i));
                     summary = summary.child(row);
                 }
                 Card::new(format!("{key}.summary")).push(summary).build(&t)
@@ -472,7 +474,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
             let mut back_btn = Button::new("Back".to_owned()).look(Look::Quiet);
             if idx > 0 && !busy {
                 back_btn =
-                    back_btn.on_press_tx(move |s: &mut S, tx: &mut Tx| prev_on(s, tx, Vec::new()));
+                    back_btn.on_press(move |s: &mut S, tx: &mut Tx| prev_on(s, tx, Vec::new()));
             }
             let footer = if at_summary {
                 let submit_label = props.text("submit").unwrap_or("Send answers").to_owned();
@@ -480,7 +482,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 let mut send_btn = Button::new(submit_label).look(Look::Primary);
                 if !busy {
                     send_btn = send_btn
-                        .on_press_tx(move |s: &mut S, tx: &mut Tx| submit_on(s, tx, Vec::new()));
+                        .on_press(move |s: &mut S, tx: &mut Tx| submit_on(s, tx, Vec::new()));
                 }
                 let back_el: El = back_btn.build(&t).into();
                 let send_el: El = send_btn.build(&t).into();
@@ -501,10 +503,10 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 )
                 .look(Look::Primary);
                 if !busy {
-                    skip_btn = skip_btn
-                        .on_press_tx(move |s: &mut S, tx: &mut Tx| skip_on(s, tx, Vec::new()));
-                    next_btn = next_btn
-                        .on_press_tx(move |s: &mut S, tx: &mut Tx| keep_on(s, tx, Vec::new()));
+                    skip_btn =
+                        skip_btn.on_press(move |s: &mut S, tx: &mut Tx| skip_on(s, tx, Vec::new()));
+                    next_btn =
+                        next_btn.on_press(move |s: &mut S, tx: &mut Tx| keep_on(s, tx, Vec::new()));
                 }
                 let back_el: El = back_btn.build(&t).into();
                 let skip_el: El = skip_btn.build(&t).into();
@@ -555,7 +557,8 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 for cell in &head {
                     hrow = hrow.child(
                         words(cell.clone(), Type::Label, t.text_secondary)
-                            .grow_from(1.0, 0.0)
+                            .grow(1.0)
+                            .flex_basis(0.0)
                             .min_w(0.0),
                     );
                 }
@@ -572,7 +575,8 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                     drow = drow.child(
                         words(cell, Type::Body, t.text_primary)
                             .wrap()
-                            .grow_from(1.0, 0.0)
+                            .grow(1.0)
+                            .flex_basis(0.0)
                             .min_w(0.0),
                     );
                 }
@@ -633,7 +637,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         other => return Err(format!("no kind \"{other}\"")),
     };
     let el = if busy {
-        el.opacity(0.6).on_press_tx(|_: &mut S, _: &mut Tx| {})
+        el.opacity(0.6).on_press(|_: &mut S, _: &mut Tx| {})
     } else {
         el
     };

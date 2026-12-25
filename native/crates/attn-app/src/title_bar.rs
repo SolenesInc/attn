@@ -21,7 +21,7 @@ pub(crate) fn title_tools(state: &State, t: &Tokens) -> Vec<El> {
     vec![
         system::Button::new("New")
             .size(system::Size::Compact)
-            .on_press_tx(|state: &mut State, tx: &mut Tx| {
+            .on_press(|state: &mut State, tx: &mut Tx| {
                 crate::dispatch(state, crate::Action::SessionNew, tx);
             })
             .build(t)
@@ -171,5 +171,5 @@ fn tool(
     glyph: impl Into<attn_ui::Glyph>,
     press: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> system::IconButton {
-    system::icon_button(key, label, glyph, IconSize::Regular).on_press_tx(press)
+    system::icon_button(key, label, glyph, IconSize::Regular).on_press(press)
 }

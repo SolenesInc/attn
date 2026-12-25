@@ -1,8 +1,8 @@
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Dialog, DialogSize, Head, Inline, Page};
-use attn_ui::system::{GroupHead, ListRow, Type, search_field, words};
+use attn_ui::system::{GroupHead, ListRow, TextInput, Type, search_field, words};
 use rune::{El, Tx, col, row};
-use rune_kit::{ScrollBar, TextInput};
+use rune_kit::ScrollBar;
 
 use super::sections::{self, Section};
 use super::{
@@ -118,9 +118,7 @@ fn nav(state: &State, t: &Tokens) -> El {
                 .title(item.label)
                 .in_view(active)
                 .checked(active)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    super::select(state, section, tx)
-                });
+                .on_press(move |state: &mut State, tx: &mut Tx| super::select(state, section, tx));
             let row = if off {
                 row.aside(
                     words("off", Type::Small, t.text_tertiary)

@@ -410,7 +410,7 @@ pub(crate) fn note_line(tile: &str, nav: &Nav, t: &Tokens) -> Option<El> {
                 .key("review.nav.offer")
                 .role("status")
                 .label("Offered answer")
-                .on_press_tx({
+                .on_press({
                     let tile = tile.to_owned();
                     move |state: &mut State, tx: &mut Tx| super::take_offer(state, &tile, tx)
                 })
@@ -420,7 +420,7 @@ pub(crate) fn note_line(tile: &str, nav: &Nav, t: &Tokens) -> Option<El> {
                         .key("review.nav.offer.drop")
                         .role("button")
                         .label("Drop the offered answer")
-                        .on_press_tx({
+                        .on_press({
                             let tile = tile.to_owned();
                             move |state: &mut State, _: &mut Tx| super::drop_offer(state, &tile)
                         }),
@@ -493,7 +493,7 @@ fn place_row(tile: &str, l: &CodeNavLocation, i: usize, picked: bool, t: &Tokens
                 .single_line()
                 .truncate()
                 .shrink()
-                .shrink_first()
+                .shrink_by(attn_ui::system::FIRST_TO_SHRINK)
                 .a11y_hidden(),
         );
     raised_place(line, picked, t)
@@ -502,7 +502,7 @@ fn place_row(tile: &str, l: &CodeNavLocation, i: usize, picked: bool, t: &Tokens
         .label(format!("{}:{}{outside} {}", l.path, l.line, l.text.trim()))
         .w_full()
         .h(PLACE_HEIGHT)
-        .on_press_tx({
+        .on_press({
             let tile = tile.to_owned();
             move |state: &mut State, tx: &mut Tx| super::open_answer_place(state, &tile, i, tx)
         })
@@ -522,7 +522,7 @@ pub(crate) fn panel_view(tile: &str, answer: &Answer, t: &Tokens) -> El {
         .key("review.nav.panel.close")
         .role("button")
         .label("Close")
-        .on_press_tx({
+        .on_press({
             let tile = tile.to_owned();
             move |state: &mut State, _: &mut Tx| super::close_panel(state, &tile)
         });

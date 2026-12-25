@@ -149,7 +149,7 @@ fn custom_colors(state: &State, t: &Tokens) -> Option<Block> {
             "Custom colors",
             "Your own colors replace parts of the scheme.",
             Button::new("Reset")
-                .on_press_tx(|state: &mut State, _: &mut Tx| {
+                .on_press(|state: &mut State, _: &mut Tx| {
                     store(state, COLOR_OVERRIDES, String::new())
                 })
                 .build(t)
@@ -183,7 +183,7 @@ fn scale_control(
             El::from(
                 Button::new(label)
                     .look(Look::Quiet)
-                    .on_press_tx(press)
+                    .on_press(press)
                     .build(t)
                     .key(format!("settings.scale.{key}.reset"))
                     .label(label),
@@ -347,7 +347,7 @@ fn layout(state: &State, t: &Tokens) -> Section {
         El::from(
             Button::new("Use default")
                 .look(Look::Quiet)
-                .on_press_tx(|state: &mut State, tx: &mut Tx| {
+                .on_press(|state: &mut State, tx: &mut Tx| {
                     super::autosave::apply(state, width::SETTING, "", tx)
                 })
                 .build(t)

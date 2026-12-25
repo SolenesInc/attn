@@ -177,9 +177,7 @@ pub(super) fn under(
             Button::new("Close terminal")
                 .size(Size::Compact)
                 .look(Look::Quiet)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    close(state, &machine, &name, tx)
-                })
+                .on_press(move |state: &mut State, tx: &mut Tx| close(state, &machine, &name, tx))
                 .build(t)
                 .key(part("close")),
         ));
@@ -195,7 +193,7 @@ fn open_button(machine: &str, check: &HomeMoveCheck, key: String, t: &Tokens) ->
     let (machine, check) = (machine.to_owned(), check.clone());
     Button::new("Open in terminal")
         .size(Size::Compact)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| open(state, &machine, &check, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| open(state, &machine, &check, tx))
         .build(t)
         .key(key)
         .into()

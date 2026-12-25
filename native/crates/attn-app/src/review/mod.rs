@@ -122,10 +122,10 @@ pub struct Reviews {
     oversize: Vec<(String, String)>,
     search: Option<search::Search>,
     composer: Option<marks::Composer>,
-    composer_text: rune::TextEdit,
+    composer_text: attn_ui::system::LongText,
     search_query: rune::TextEdit,
     editing: Option<edits::Open>,
-    edit_text: rune::TextEdit,
+    edit_text: attn_ui::system::LongText,
 }
 
 impl Reviews {
@@ -625,7 +625,7 @@ pub(crate) fn body(
                         script
                     } else {
                         let stop = *index;
-                        script.on_press_tx(pressed(tile, move |state, tile, message, tx| {
+                        script.on_press(pressed(tile, move |state, tile, message, tx| {
                             let Some(bundle) = message.review.as_ref() else {
                                 return;
                             };
@@ -759,11 +759,7 @@ pub(crate) fn body(
     .max_w(CARD_MAX_WIDTH)
     .children(marking);
     let mut document = Surface::gutter(
-        col()
-            .key(view)
-            .role("document")
-            .label(title)
-            .holds_keys(held)
+        attn_ui::system::holds_keys(col().key(view).role("document").label(title), held)
             .min_h(0.0)
             .scroll(ScrollSpec {
                 stick_bottom: false,
@@ -989,7 +985,7 @@ fn side_switch(key: &str, tile: &str, side: Side, t: &Tokens) -> El {
         .role("tab")
         .label(name.to_owned())
         .focus_selected(on)
-        .on_press_tx(pressed(tile, move |state, tile, _, tx| {
+        .on_press(pressed(tile, move |state, tile, _, tx| {
             pick_side(state, tile, s, tx)
         }))
     };
@@ -1706,11 +1702,11 @@ fn pressed(
 }
 
 pub(crate) fn place_press(el: El, tile: &str, key: String) -> El {
-    el.on_press_tx(press_place(tile, key, false))
+    el.on_press(press_place(tile, key, false))
 }
 
 pub(crate) fn file_press(el: El, tile: &str, key: String) -> El {
-    el.on_press_tx(press_place(tile, key, true))
+    el.on_press(press_place(tile, key, true))
 }
 
 fn press_place(tile: &str, key: String, opens: bool) -> impl Fn(&mut State, &mut Tx) + 'static {
@@ -1744,7 +1740,7 @@ fn press_place(tile: &str, key: String, opens: bool) -> impl Fn(&mut State, &mut
 }
 
 pub(crate) fn frame_press(el: El, tile: &str, frame: Frame) -> El {
-    el.on_press_tx(pressed(tile, move |state, tile, message, tx| {
+    el.on_press(pressed(tile, move |state, tile, message, tx| {
         let Some(bundle) = message.review.as_ref() else {
             return;
         };
@@ -1762,7 +1758,7 @@ pub(crate) fn frame_press(el: El, tile: &str, frame: Frame) -> El {
 }
 
 pub(crate) fn file_row_press(el: El, tile: &str, id: u64, row: usize) -> El {
-    el.on_press_tx(pressed(tile, move |state, tile, _, tx| {
+    el.on_press(pressed(tile, move |state, tile, _, tx| {
         let Some(review) = state.readings.reviews.tiles.get_mut(tile) else {
             return;
         };
@@ -1775,7 +1771,7 @@ pub(crate) fn file_row_press(el: El, tile: &str, id: u64, row: usize) -> El {
 }
 
 pub(crate) fn verdict_press(el: El, tile: &str, verdict: marks::Verdict) -> El {
-    el.on_press_tx(pressed(tile, move |state, tile, _, _| {
+    el.on_press(pressed(tile, move |state, tile, _, _| {
         if let Some(review) = state.readings.reviews.tiles.get_mut(tile) {
             pick_verdict(review, verdict);
         }
@@ -1784,7 +1780,7 @@ pub(crate) fn verdict_press(el: El, tile: &str, verdict: marks::Verdict) -> El {
 }
 
 pub(crate) fn send_press(el: El, tile: &str) -> El {
-    el.on_press_tx(pressed(tile, move |state, tile, message, tx| {
+    el.on_press(pressed(tile, move |state, tile, message, tx| {
         let sending = state
             .readings
             .reviews
@@ -1821,7 +1817,7 @@ fn pick_verdict(review: &mut Review, verdict: marks::Verdict) {
 }
 
 pub(crate) fn file_view_press(el: El, tile: &str, stage: bool, close: bool) -> El {
-    el.on_press_tx(pressed(tile, move |state, tile, _, _| {
+    el.on_press(pressed(tile, move |state, tile, _, _| {
         let Some(review) = state.readings.reviews.tiles.get_mut(tile) else {
             return;
         };

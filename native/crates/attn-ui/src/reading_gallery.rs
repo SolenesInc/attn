@@ -172,14 +172,14 @@ fn said(s: &Reading, short: &'static str) -> &'static str {
 
 fn link(key: &str, shown: &str, t: &Tokens) -> El {
     let link: El = Link::new(key, shown).build(t).into();
-    link.on_press_tx(noop)
+    link.on_press(noop)
 }
 
 fn quiet(key: &str, shown: &str, t: &Tokens) -> El {
     Button::new(shown.to_owned())
         .look(Look::Quiet)
         .size(Size::Compact)
-        .on_press_tx(noop)
+        .on_press(noop)
         .build(t)
         .key(key)
         .into()
@@ -306,7 +306,7 @@ fn reader_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
         .aside(
             Button::new("Open as tile")
                 .size(Size::Compact)
-                .on_press_tx(noop)
+                .on_press(noop)
                 .build(&t)
                 .key("reader.open"),
         );
@@ -347,7 +347,7 @@ fn card(key: &str, s: &Reading, t: &Tokens, standing: Standing) -> El {
         )
         .push(quiet(&format!("{key}.open"), "Open the plot", t))
         .build(t)
-        .on_press_tx(noop)
+        .on_press(noop)
 }
 
 fn cards(s: &Reading, cx: &mut Cx<Reading>) -> El {
@@ -627,7 +627,7 @@ fn keys_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
         .child(
             Button::new("set up")
                 .size(Size::Compact)
-                .on_press_tx(noop)
+                .on_press(noop)
                 .build(&t)
                 .key("keys.status.setup")
                 .into(),
@@ -677,7 +677,7 @@ fn player_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
     let line = |at: &str| {
         let button = |part: &str, glyph: &'static rune::Icon, label: &str| -> El {
             icon_button(format!("{at}.{part}"), label, glyph, IconSize::Large)
-                .on_press_tx(noop)
+                .on_press(noop)
                 .build(&t)
                 .into()
         };
@@ -750,7 +750,7 @@ fn toolbar_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
             .size(Size::Regular)
             .ink(ink)
             .expanded(s.long && key == "toolbar.label")
-            .on_press_tx(noop)
+            .on_press(noop)
             .build(&t)
             .into();
         button
@@ -803,7 +803,7 @@ fn split_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
             .size(Size::Compact)
             .joined(Join::Previous)
             .disabled(s.off != Off::Neither)
-            .on_press_tx(noop)
+            .on_press(noop)
             .build(&t)
             .key(key)
             .label("Change annotation destination")
@@ -821,7 +821,7 @@ fn split_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
         )
         .joined(Join::Next)
         .disabled(s.off == Off::Both)
-        .on_press_tx(noop)
+        .on_press(noop)
         .build(&t)
         .key("split.send")
         .into();
@@ -830,14 +830,14 @@ fn split_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
         .leading(words("!", Type::Control, t.warning))
         .then_quiet("to", "Alder")
         .joined(Join::Next)
-        .on_press_tx(noop)
+        .on_press(noop)
         .build(&t)
         .key("split.failed")
         .into();
     let sent: El = Button::new("Sent")
         .size(Size::Compact)
         .leading(words("✓", Type::Control, t.success))
-        .on_press_tx(noop)
+        .on_press(noop)
         .build(&t)
         .key("split.sent")
         .into();

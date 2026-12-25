@@ -382,7 +382,7 @@ fn row(state: &State, harness: &Harness, scale: f32, t: &Tokens) -> Block {
                     Button::new(label)
                         .look(look)
                         .size(Size::Compact)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             run(state, pressed.clone(), tx)
                         })
                         .build(t),

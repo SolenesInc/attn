@@ -471,7 +471,7 @@ type File<'a> = (&'a Document, &'a Rc<HashMap<String, Option<Image>>>);
 
 fn drawn(source: &str, (document, pictures): File, t: &Tokens) -> El {
     let read = linked(
-        Markdown::new(source.to_owned()).smart_punctuation(true),
+        Markdown::new(source.to_owned()).input_transform(attn_ui::markdown::typeset(source)),
         document.clone(),
         pictures.clone(),
         t,
@@ -481,7 +481,9 @@ fn drawn(source: &str, (document, pictures): File, t: &Tokens) -> El {
         Some(crate::markdown::PROSE_MEASURE),
         None,
     ));
-    ids::pointed(read.build(attn_ui::kit(t)), ids::Cards::All)
+    let read =
+        attn_ui::system::dress_with_mentions(read, t, ids::is_mention).build(attn_ui::kit(t));
+    ids::pointed(read, ids::Cards::All)
 }
 
 fn was(source: &str, key: String, file: File, t: &Tokens) -> El {
@@ -600,7 +602,7 @@ pub(super) fn view(
         let (tile, path) = (tile.to_owned(), stop.path.clone());
         super::stop::action("editor", "o", format!("{key}.editor"), t)
             .label("Open in the editor")
-            .on_press_tx(move |state: &mut crate::State, tx: &mut rune::Tx| {
+            .on_press(move |state: &mut crate::State, tx: &mut rune::Tx| {
                 super::open_in_editor(state, &tile, path.clone(), tx)
             })
     });

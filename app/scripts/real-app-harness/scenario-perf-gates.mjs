@@ -79,8 +79,9 @@ CPU and footprint come from proc_pid_rusage once a second, per process role.
   --settle S        wait after launch before measuring (default 20)
   --profile         after a painting window, an 8 s \`sample\` of the app while it still paints
 
-The app's frame recorder writes perf.json when it quits; painting
-workloads quit it while still painting and report its frame-time distribution.
+The app's frame recorder writes perf.json when it quits, if a frame was slow;
+painting workloads quit it while still painting and report its frame-time
+distribution, or slow: 0.
 Prints one {"type":"run"} JSON line per run and a {"type":"summary"} line per
 workload with the median, min and max over runs.`);
 }
@@ -267,6 +268,7 @@ async function firstDrawnTerminal(desk, startedAt) {
 
 async function frameTimes() {
   await client.quitApp();
+  if (!fs.existsSync(perfJson)) return { slow: 0 };
   const snapshot = JSON.parse(fs.readFileSync(perfJson, 'utf8'));
   const { frames } = snapshot;
   return { total: frames.total, recent: frames.recent_count, workMs: frames.work_ms, uiAllocatedBytes: frames.ui_allocated_bytes, droppedSamples: snapshot.dropped_samples };

@@ -95,13 +95,12 @@ fn says(words: &[String], what: &str) -> bool {
     words.iter().any(|w| w == what)
 }
 
+/// What the pointer reads over `line` of the card of `id`.
 fn card_help(world: &World, id: &str, line: &str) -> Option<String> {
-    world
-        .screen()
-        .descendants(Target::key(format!("garden.board.card.{id}")))
-        .into_iter()
-        .find(|n| n.name.as_deref() == Some(line))
-        .and_then(|n| n.description)
+    let card = format!("garden.board.card.{id}/");
+    (world.runtime().elements().iter())
+        .find(|e| e.path.contains(&card) && e.text.as_deref() == Some(line))
+        .and_then(|e| e.help.clone())
 }
 
 #[test]

@@ -45,7 +45,7 @@ fn agent_edit_choice(state: &State) -> &'static str {
 
 fn browse_button(key: &'static str, title: &'static str, t: &Tokens) -> El {
     Button::new("Browse")
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             crate::folders::choose(
                 state,
                 crate::folders::FolderFor::Setting { key, title },

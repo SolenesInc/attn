@@ -9,11 +9,11 @@ use attn_ui::blocks::{
 };
 use attn_ui::system::{
     Button, DotShape, DotSize, GroupHead, Link, ListRow, Look as ButtonLook, Part, Reveal, Said,
-    Size, Type, dot, marked, search_field, words,
+    Size, TextInput, Type, dot, marked, search_field, words,
 };
 use attn_ui::{GlyphButton, Tokens};
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, memo, row};
-use rune_kit::{ScrollBar, TextInput};
+use rune_kit::ScrollBar;
 
 use super::model::{self, Index, SessionNames};
 use super::reading;
@@ -630,7 +630,7 @@ fn chrome(state: &State, place: &Place, t: &Tokens) -> El {
                 ButtonLook::Quiet
             })
             .size(Size::Compact)
-            .on_press_tx(super::toggle_closed)
+            .on_press(super::toggle_closed)
             .build(t)
             .key("garden.closed");
         bar = bar.push(El::from(toggle).a11y_value(if on { "pressed" } else { "" }));
@@ -648,14 +648,14 @@ fn chrome(state: &State, place: &Place, t: &Tokens) -> El {
     bar.push(
         GlyphButton::new(frame_glyph, frame_label)
             .color(t.text_muted)
-            .on_press_tx(super::toggle_frame)
+            .on_press(super::toggle_frame)
             .build(attn_ui::kit(t))
             .key("garden.frame-button"),
     )
     .push(
         GlyphButton::new(&rune_kit::glyphs::CLOSE, "Close")
             .color(t.text_muted)
-            .on_press_tx(super::close)
+            .on_press(super::close)
             .build(attn_ui::kit(t))
             .key("garden.close"),
     )
@@ -672,7 +672,7 @@ pub(super) fn view_switch(state: &State, t: &Tokens) -> El {
                 ButtonLook::Quiet
             })
             .size(Size::Compact)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| super::choose_board(state, pick, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| super::choose_board(state, pick, tx))
             .build(t)
             .key(format!("garden.view.{name}"))
             .into();
@@ -757,7 +757,7 @@ fn trail_nav(state: &State, place: &Place, t: &Tokens) -> El {
     let Some(here) = place.here() else {
         if scoped_bed {
             let root: El = Link::new("garden.trail.0", "Garden").build(t).into();
-            let root = root.on_press_tx(|state: &mut State, tx: &mut Tx| {
+            let root = root.on_press(|state: &mut State, tx: &mut Tx| {
                 v2::select_bed(state, BedFilter::All, tx)
             });
             return nav
@@ -793,13 +793,12 @@ fn trail_nav(state: &State, place: &Place, t: &Tokens) -> El {
     let folded = ancestors.len() - shown.len();
     let step = |key: String, label: String, depth: usize| {
         let link: El = Link::new(key, label).build(t).into();
-        link.on_press_tx(move |state: &mut State, tx: &mut Tx| super::climb_to(state, depth, tx))
+        link.on_press(move |state: &mut State, tx: &mut Tx| super::climb_to(state, depth, tx))
     };
     let mut nav = if scoped_bed {
         let root: El = Link::new("garden.trail.0", "Garden").build(t).into();
-        let root = root.on_press_tx(|state: &mut State, tx: &mut Tx| {
-            v2::select_bed(state, BedFilter::All, tx)
-        });
+        let root = root
+            .on_press(|state: &mut State, tx: &mut Tx| v2::select_bed(state, BedFilter::All, tx));
         nav.step(root).step(step(
             "garden.trail.bed".into(),
             v2::bed_label(state, &place.v2.bed),
@@ -871,7 +870,7 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
             Partial::Is => {
                 for value in search::IS_VALUES {
                     meta.push(
-                        button(format!("garden.search.is.{value}"), value, t).on_press_tx(
+                        button(format!("garden.search.is.{value}"), value, t).on_press(
                             move |state: &mut State, tx: &mut Tx| {
                                 let raw = state.window.garden.query.text.clone();
                                 let cut = raw.rfind("is:").map_or(raw.as_str(), |at| &raw[..at]);
@@ -901,7 +900,7 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
                         let id = bed.id.clone();
                         meta.push(
                             button(format!("garden.search.bed.{}", bed.id), bed.name.clone(), t)
-                                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                                .on_press(move |state: &mut State, tx: &mut Tx| {
                                     let raw = &state.window.garden.query.text;
                                     let before = raw
                                         .rsplit_once(char::is_whitespace)
@@ -927,7 +926,7 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
                     format!("+{} in the whole garden", place.outside),
                     t,
                 )
-                .on_press_tx(super::toggle_wide),
+                .on_press(super::toggle_wide),
             );
         }
         if place.wide {
@@ -937,7 +936,7 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
                     format!("{} in this plot", place.in_plot),
                     t,
                 )
-                .on_press_tx(super::toggle_wide),
+                .on_press(super::toggle_wide),
             );
         }
     }
@@ -1258,7 +1257,7 @@ fn seed_row(seed: &Arc<Seed>, look: &RowLook, t: &Tokens) -> El {
             .build(t)
             .a11y_value(seed.status.clone())
             .focus_selected(found && look.active)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| match pick {
+            .on_press(move |state: &mut State, tx: &mut Tx| match pick {
                 Pick::Drill => super::drill(state, &id, tx),
                 Pick::Level(level) => super::select_at(state, level, &id, tx),
                 Pick::Found => super::open_found(state, &id, tx),
@@ -1350,7 +1349,7 @@ fn seed_row_v2(seed: &Arc<Seed>, look: &V2RowLook, t: &Tokens) -> El {
         row.role("button")
             .build(t)
             .a11y_value(seed.status.clone())
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| match pick {
+            .on_press(move |state: &mut State, tx: &mut Tx| match pick {
                 Pick::Level(level) => super::select_at(state, level, &id, tx),
                 Pick::Drill | Pick::Found => super::drill(state, &id, tx),
             })
@@ -1390,7 +1389,7 @@ pub(super) fn page_tail(key: PageKey, bucket: Option<&PageBucket>, t: &Tokens) -
                 .child(words(error.clone(), Type::Small, t.error).wrap())
                 .child(
                     quiet("Retry")
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             super::retry_page(state, retry_key.clone(), tx)
                         })
                         .build(t)
@@ -1403,7 +1402,7 @@ pub(super) fn page_tail(key: PageKey, bucket: Option<&PageBucket>, t: &Tokens) -
     let press_key = key.clone();
     let vis_key = key;
     let load: El = quiet("Load older seeds")
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             super::load_more_page(state, press_key.clone(), tx);
         })
         .build(t)
@@ -1433,7 +1432,7 @@ fn search_tail(place: &Place, t: &Tokens) -> Option<El> {
                 .child(words(error.clone(), Type::Small, t.error).wrap())
                 .child(
                     quiet("Retry")
-                        .on_press_tx(super::retry_search)
+                        .on_press(super::retry_search)
                         .build(t)
                         .key("garden.search.more.retry")
                         .into(),
@@ -1442,7 +1441,7 @@ fn search_tail(place: &Place, t: &Tokens) -> Option<El> {
     }
     let offset = place.search_next_offset?;
     let load: El = quiet("Load more results")
-        .on_press_tx(|state: &mut State, tx: &mut Tx| {
+        .on_press(|state: &mut State, tx: &mut Tx| {
             super::load_more_search(state, tx);
         })
         .build(t)
@@ -1477,7 +1476,7 @@ fn nothing_found(state: &State, place: &Place, t: &Tokens) -> El {
                 format!("Search the whole garden {}", place.outside),
                 t,
             )
-            .on_press_tx(super::toggle_wide),
+            .on_press(super::toggle_wide),
         );
     }
     if plot && place.wide {
@@ -1487,7 +1486,7 @@ fn nothing_found(state: &State, place: &Place, t: &Tokens) -> El {
                 format!("Search this plot only {}", place.in_plot),
                 t,
             )
-            .on_press_tx(super::toggle_wide),
+            .on_press(super::toggle_wide),
         );
     }
     if place.hidden_closed > 0 {
@@ -1497,13 +1496,12 @@ fn nothing_found(state: &State, place: &Place, t: &Tokens) -> El {
                 format!("Include closed seeds {}", place.hidden_closed),
                 t,
             )
-            .on_press_tx(super::toggle_closed),
+            .on_press(super::toggle_closed),
         );
     }
     moves = moves.push(
-        button("garden.nothing.clear", "Clear the search", t).on_press_tx(
-            |state: &mut State, tx: &mut Tx| super::set_query(state, String::new(), tx),
-        ),
+        button("garden.nothing.clear", "Clear the search", t)
+            .on_press(|state: &mut State, tx: &mut Tx| super::set_query(state, String::new(), tx)),
     );
     Reader::new()
         .push(
@@ -1528,8 +1526,7 @@ fn results(state: &State, place: &Place, t: &Tokens) -> El {
                 .push(
                     Actions::new("garden.search.error.moves")
                         .push(
-                            button("garden.search.retry", "Retry", t)
-                                .on_press_tx(super::retry_search),
+                            button("garden.search.retry", "Retry", t).on_press(super::retry_search),
                         )
                         .build()
                         .key("garden.search.error.actions"),
@@ -1721,7 +1718,7 @@ fn v2_root_list(state: &State, place: &Place, pick: Pick, t: &Tokens) -> Vec<Blo
                 Actions::new("garden.v2.empty.actions")
                     .push(
                         plain("Show all open")
-                            .on_press_tx(|state: &mut State, tx: &mut Tx| {
+                            .on_press(|state: &mut State, tx: &mut Tx| {
                                 v2::select_lens(state, Lens::All, tx)
                             })
                             .build(t)
@@ -2047,7 +2044,7 @@ fn page(state: &State, place: &Place, here: &Arc<Seed>, stacked: bool, t: &Token
 fn open_as_tile(id: &str, t: &Tokens) -> El {
     let id = id.to_owned();
     plain("Open as tile")
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             super::close(state, tx);
             super::open_tile(state, &id, tx)
         })

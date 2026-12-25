@@ -4,13 +4,12 @@ use std::process::ExitCode;
 
 use attn_app::automation::{AppHooks, enabled, manifest_path};
 use attn_app::instance::remove_app_pid;
-use attn_app::window_host::WindowHost;
+use attn_app::window_host::{Shown, WindowHost};
 use attn_automation::Server;
 use attn_client::{Performance, Pulse, Store};
 use dormant_allocator::DormantAllocator;
 use rune::{FrameEncoded, FrameOutcome};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 #[global_allocator]
 static ALLOCATOR: DormantAllocator = DormantAllocator::new();
@@ -37,7 +36,7 @@ fn main() -> ExitCode {
     };
     let store = Store::default();
     let frames = Pulse::default();
-    let drawn = Arc::new(AtomicU64::new(0));
+    let shown = Shown::default();
     let performance = Performance::default();
     let frame_cost = attn_app::FrameCost::default();
     let automation = enabled(&launch.instance.name);
@@ -50,19 +49,26 @@ fn main() -> ExitCode {
     }
     let app = attn_app::native_app(&launch.instance.bundle_id)
         .on_frame_encoded({
-            let (frames, performance, frame_cost) =
-                (frames.clone(), performance.clone(), frame_cost.clone());
+            let (frames, performance, frame_cost, shown) = (
+                frames.clone(),
+                performance.clone(),
+                frame_cost.clone(),
+                shown.clone(),
+            );
             move |frame| {
                 measure(&performance, frame);
+                if frame.outcome() == FrameOutcome::Unchanged {
+                    shown.unchanged();
+                }
                 frame_cost.record(frame.update_ms().unwrap_or(0.0));
                 attn_app::frame_recorder::record(frame);
                 frames.beat();
             }
         })
         .on_frame_drawn({
-            let (frames, drawn) = (frames.clone(), drawn.clone());
+            let (frames, shown) = (frames.clone(), shown.clone());
             move |rt| {
-                drawn.store(rt.stats.commits, Ordering::Release);
+                shown.drew(rt.stats.commits);
                 frames.beat();
             }
         });
@@ -105,7 +111,7 @@ fn main() -> ExitCode {
             let host = Arc::new(WindowHost {
                 handle: handle.clone(),
                 frames: frames.clone(),
-                drawn,
+                shown,
             });
             let manifest = manifest_path(&launch.instance.bundle_id).ok_or("no home directory")?;
             Server::start(host, Arc::new(AppHooks), &manifest)

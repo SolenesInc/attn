@@ -38,7 +38,7 @@ pub(crate) fn title_button(state: &State, t: &Tokens) -> El {
             .expanded(open)
             .ink(crate::title_bar::tool_ink(open, t))
             .dot(unread)
-            .on_press_tx(|state: &mut State, tx: &mut Tx| super::toggle(state, tx))
+            .on_press(|state: &mut State, tx: &mut Tx| super::toggle(state, tx))
             .build(t),
     )
     .a11y_value(counts.unread.to_string());
@@ -62,7 +62,7 @@ pub(crate) fn bar_notice(counts: &Notifications, t: &Tokens) -> Option<El> {
 }
 
 fn opening(notice: El) -> El {
-    notice.on_press_tx(|state: &mut State, tx: &mut Tx| super::open(state, tx))
+    notice.on_press(|state: &mut State, tx: &mut Tx| super::open(state, tx))
 }
 
 pub(crate) fn panel(state: &State, t: &Tokens) -> El {
@@ -77,7 +77,7 @@ pub(crate) fn panel(state: &State, t: &Tokens) -> El {
     let mark_all = Button::new("Mark all read")
         .size(Size::Compact)
         .disabled(unread == 0)
-        .on_press_tx(|state: &mut State, tx: &mut Tx| super::mark_all_read(state, tx))
+        .on_press(|state: &mut State, tx: &mut Tx| super::mark_all_read(state, tx))
         .build(t)
         .key("notifications.mark-all");
     let close = icon_button(
@@ -86,7 +86,7 @@ pub(crate) fn panel(state: &State, t: &Tokens) -> El {
         glyph::TIMES,
         IconSize::Large,
     )
-    .on_press_tx(|state: &mut State, tx: &mut Tx| super::close(state, tx))
+    .on_press(|state: &mut State, tx: &mut Tx| super::close(state, tx))
     .build(t);
     let sheet = Sheet::new("notifications.sheet", "Notifications")
         .fits(MAX_HEIGHT)
@@ -122,7 +122,7 @@ fn body(state: &State, t: &Tokens) -> Block {
             .action(
                 Button::new("Try again")
                     .size(Size::Compact)
-                    .on_press_tx(|state: &mut State, tx: &mut Tx| super::read(state, tx))
+                    .on_press(|state: &mut State, tx: &mut Tx| super::read(state, tx))
                     .build(t)
                     .key("notifications.retry"),
             )
@@ -284,6 +284,6 @@ fn action(state: &State, n: &Notification, label: &str, act: Act, t: &Tokens) ->
     Button::new(label)
         .size(Size::Compact)
         .disabled(busy)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| super::run(state, act.clone(), tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| super::run(state, act.clone(), tx))
         .build(t)
 }

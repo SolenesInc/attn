@@ -1,15 +1,15 @@
 use rune::{Cx, El, Playground, Story, TextEdit, Tx, col, el, row};
 use rune_kit::{
-    Button, ButtonVariant, Field, Kit, List, ListItem, Menu, MenuItem, Popover, TextField,
-    TextInput, Toast, ToastRegion, Tooltip,
+    Button, ButtonVariant, Field, Kit, List, ListItem, MenuItem, Popover, TextField, Toast,
+    ToastRegion, Tooltip,
 };
 
 use crate::blocks::{Banner, BannerTone};
 use crate::colors::scheme_for;
 use crate::system::{
     Beside, Button as Action, Choice, ChoicePill, FieldState, IconSize, Look, Segment, Segmented,
-    Size, Space, Tone, Trigger, TriggerLook, Type, area_box, arrows, checks, choices, code_box,
-    disclosure, door, expander, icon, icon_box, icon_button, line_box, number_box, pills,
+    Size, Space, TextInput, Tone, Trigger, TriggerLook, Type, area_box, arrows, checks, choices,
+    code_box, disclosure, door, expander, icon, icon_box, icon_button, line_box, number_box, pills,
     press_area, stepper, switch, tag, words,
 };
 use crate::{Tokens, kit};
@@ -371,7 +371,7 @@ pub fn button_board(s: &Library, t: &Tokens) -> El {
                 .look(look)
                 .size(size)
                 .disabled(s.disabled)
-                .on_press_tx(|_: &mut Library, _: &mut Tx| {});
+                .on_press(|_: &mut Library, _: &mut Tx| {});
             let button = if s.unavailable {
                 button.unavailable("Nothing has changed yet")
             } else {
@@ -434,7 +434,7 @@ fn icon_buttons(s: &Library, cx: &mut Cx<Library>) -> El {
     let shown = |key: &str, label: &str, glyph: &'static rune::Icon| {
         icon_button(key, label, glyph, IconSize::Large)
             .disabled(s.disabled)
-            .on_press_tx(|s: &mut Library, _: &mut Tx| s.open = !s.open)
+            .on_press(|s: &mut Library, _: &mut Tx| s.open = !s.open)
     };
     let line = door::gap(row().items_center(), Space::S8)
         .child(
@@ -483,14 +483,14 @@ fn baseline(s: &Library, cx: &mut Cx<Library>) -> El {
         .child(
             Action::new("Save")
                 .look(Look::Primary)
-                .on_press_tx(noop)
+                .on_press(noop)
                 .build(&t)
                 .key("baseline.primary")
                 .into(),
         )
         .child(
             Action::new("Browse")
-                .on_press_tx(noop)
+                .on_press(noop)
                 .build(&t)
                 .key("baseline.plain")
                 .into(),
@@ -498,7 +498,7 @@ fn baseline(s: &Library, cx: &mut Cx<Library>) -> El {
         .child(
             Action::new("Undo")
                 .look(Look::Quiet)
-                .on_press_tx(noop)
+                .on_press(noop)
                 .build(&t)
                 .key("baseline.quiet")
                 .into(),
@@ -610,17 +610,18 @@ fn field(s: &Showcase, cx: &mut Cx<Showcase>) -> El {
 }
 
 fn menu(_: &Showcase, cx: &mut Cx<Showcase>) -> El {
+    let t = &scheme_for(None).colors(cx.system_dark()).ui;
     stage(cx, |k, layer| {
-        Menu::new("story.menu")
-            .standard()
+        crate::system::Menu::of_row("story.menu", t)
+            .anchor("story.menu-trigger")
             .label("Session")
-            .trigger(Button::new("Session").build(k))
             .item(MenuItem::new("Rename").shortcut("⌘R"))
             .item(MenuItem::new("Snooze"))
             .separator()
             .item(MenuItem::new("Close").danger(true))
             .open(true)
-            .build(k, layer)
+            .build(layer);
+        Button::new("Session").build(k).key("story.menu-trigger")
     })
 }
 
@@ -965,7 +966,7 @@ fn segmented(s: &Library, cx: &mut Cx<Library>) -> El {
             .options(names.iter().enumerate().map(|(i, name)| {
                 Segment::new(format!("segment{i}"), *name)
                     .chosen(i == s.chosen)
-                    .on_press_tx(pick(i))
+                    .on_press(pick(i))
             }))
             .disabled(s.disabled)
             .build(&t)
@@ -975,18 +976,18 @@ fn segmented(s: &Library, cx: &mut Cx<Library>) -> El {
         .option(
             Segment::new("segment0", "Claude")
                 .chosen(s.chosen == 0)
-                .on_press_tx(pick(0)),
+                .on_press(pick(0)),
         )
         .option(
             Segment::new("segment1", "Codex")
                 .chosen(s.chosen == 1)
-                .on_press_tx(pick(1)),
+                .on_press(pick(1)),
         )
         .option(
             Segment::new("segment4", "Gemini")
                 .missing(true)
                 .help("Gemini is not installed on build-and-release")
-                .on_press_tx(pick(4)),
+                .on_press(pick(4)),
         )
         .option(
             Segment::new("segment2", "Pi")
@@ -1020,7 +1021,7 @@ fn segmented(s: &Library, cx: &mut Cx<Library>) -> El {
                     Segment::new(format!("segment{i}"), *name)
                         .cut_middle()
                         .chosen(i == s.chosen)
-                        .on_press_tx(pick(i))
+                        .on_press(pick(i))
                 }))
                 .disabled(s.disabled)
                 .build(&t)

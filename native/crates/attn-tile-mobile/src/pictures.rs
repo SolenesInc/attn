@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use attn_tile::Drawn;
+use attn_tile::{Drawn, load_across_still};
 use rune::{Image, ImageCache, Waker};
 
 struct Load {
@@ -109,7 +109,7 @@ impl Pictures {
         let bytes = (self.files.get(src)).and_then(|file| std::fs::read(file).ok());
         load.coming = match (&self.cache, bytes) {
             (Some(cache), Some(bytes)) => {
-                Coming::Decoding(cache.load_across_still(bytes, load.w, self.scale))
+                Coming::Decoding(load_across_still(cache, bytes, load.w, self.scale))
             }
             _ => Coming::Settled,
         };

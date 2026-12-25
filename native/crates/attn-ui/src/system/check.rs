@@ -98,7 +98,7 @@ impl Check {
         if self.disabled {
             return Control::new(disabled::dim(line), size);
         }
-        let line = layers::pressable(line, t.bg_panel, t).on_press_tx(press);
+        let line = layers::pressable(line, t.bg_panel, t).on_press(press);
         Control::new(focus::ring(line, t), size)
     }
 }

@@ -4,6 +4,7 @@ use attn_protocol::SetSettingMessage;
 use rune::{TextEdit, Tx};
 
 use crate::State;
+use crate::acts::Act;
 
 /// How long a field's Saved mark shows once its value lands.
 const SAVED_MARK_SECONDS: f64 = 1.6;
@@ -252,10 +253,7 @@ pub(crate) fn apply(state: &mut State, key: &str, value: &str, tx: &mut Tx) {
 
 #[derive(Clone)]
 pub(crate) enum Cause {
-    At {
-        control: Option<String>,
-        inputs: u64,
-    },
+    At { control: Option<String>, act: Act },
     Left,
 }
 
@@ -263,25 +261,25 @@ impl Cause {
     pub(crate) fn at(control: impl Into<String>, tx: &Tx) -> Cause {
         Cause::At {
             control: Some(control.into()),
-            inputs: tx.inputs(),
+            act: Act::of(tx),
         }
     }
 
     pub(crate) fn here(tx: &Tx) -> Cause {
         Cause::At {
             control: tx.focused().map(str::to_owned),
-            inputs: tx.inputs(),
+            act: Act::of(tx),
         }
     }
 
     pub(crate) fn show(&self, refusal: String, tx: &mut Tx) {
         match self {
-            Cause::At { control, inputs } if *inputs == tx.inputs() => {
+            Cause::At { control, act } if !act.is_past() => {
                 attn_ui::blocks::show_refusal(tx, super::BODY, refusal, control.as_deref())
             }
             _ => {
                 tx.instant();
-                tx.keep_focus_on_screen();
+                crate::scroll::keep_focus_in_place(tx);
             }
         }
     }

@@ -2,7 +2,7 @@ use rune::El;
 
 use super::{Inline, WindowBar};
 use crate::Tokens;
-use crate::system::{self, GroupHead, ListRow, Size, Type, words};
+use crate::system::{self, GroupHead, ListRow, Size, Space, Type, door, words};
 
 /// What a desktop's chip or heading shows while the person drags a tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -88,7 +88,13 @@ impl MoreDesktops {
 
 /// How far the count of the agents waiting hangs past the corner of a chip in the title bar. A
 /// row of chips keeps as much room after its last one, so the count never lies over what follows.
-pub const BADGE_OVERHANG: f32 = 6.0;
+pub const BADGE_OVERHANG: f32 = Space::S6.pt();
+
+/// `e` cut at its edges, save for the count that hangs past its last chip.
+pub fn cut_past_badge(e: El) -> El {
+    let room = door::sides(rune::row().h_full(), Space::S0, Space::S6);
+    door::hang_right(room, Space::S6).clip_soft(0.0).child(e)
+}
 
 /// How far that count rises above its chip: hugging the chip's corner, and never past the bar's
 /// top edge.

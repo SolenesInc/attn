@@ -254,7 +254,7 @@ fn default_agent(state: &State, t: &Tokens) -> Control {
             option = option.help(help);
         }
         let picked = agent;
-        option.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        option.on_press(move |state: &mut State, tx: &mut Tx| {
             if catalog::by_id(&state.facts.harnesses, &picked).is_some_and(catalog::selectable) {
                 autosave::apply(state, DEFAULT_AGENT, &picked, tx);
             }

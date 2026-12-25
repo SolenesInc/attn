@@ -286,21 +286,21 @@ fn row_controls(key: &str) -> Vec<IconButton> {
             crate::glyph::MOON,
             IconSize::Small,
         )
-        .on_press_tx(press),
+        .on_press(press),
         icon_button(
             format!("{key}.rename"),
             "Rename",
             &icon::PENCIL,
             IconSize::Small,
         )
-        .on_press_tx(press),
+        .on_press(press),
         icon_button(
             format!("{key}.close"),
             "Close",
             crate::glyph::TIMES,
             IconSize::Small,
         )
-        .on_press_tx(press),
+        .on_press(press),
     ]
 }
 
@@ -322,7 +322,7 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .chosen(s.chosen)
             .disabled(s.disabled)
             .build(&t)
-            .on_press_tx(press)
+            .on_press(press)
             .help(unavailable_because(s, "chrome's machine is offline")),
         ListRow::new("row.nav", "Home")
             .lead(crate::system::icon(
@@ -338,7 +338,7 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .keys(Some("⌘⇧H".to_owned()), &t)
             .current(s.lit)
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         ListRow::new("row.tile", "Open notes.md")
             .lead(crate::system::icon(
                 &icon::MARKDOWN,
@@ -350,20 +350,20 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .hover_controls(row_controls("row.tile"))
             .in_view(s.lit)
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         ListRow::new("row.keyed", format!("Open {name}"))
             .lead(dot(&t))
             .title(name)
             .hover_controls([
                 icon_button("row.keyed.reload", "Reload", &icon::PENCIL, IconSize::Small)
                     .keys(Some("⌘⇧R".to_owned()))
-                    .on_press_tx(press),
+                    .on_press(press),
                 icon_button("row.keyed.asks", "Asks", &icon::ASKS, IconSize::Small)
                     .count(Some("3".to_owned()))
-                    .on_press_tx(press),
+                    .on_press(press),
             ])
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         ListRow::new("row.cursor", "Open calc.go")
             .role("option")
             .unfocusable()
@@ -371,34 +371,34 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .cursor(s.lit)
             .selected(s.lit)
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         ListRow::new("row.chosen", "Open util.go")
             .role("option")
             .unfocusable()
             .title("util.go")
             .selected(s.lit)
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         ListRow::new("row.shown", "Open agent b")
             .unfocusable()
             .title("agent b")
             .in_view(s.lit)
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         ListRow::new("row.shown-cursor", "Open agent a")
             .unfocusable()
             .title("agent a")
             .in_view(s.lit)
             .cursor(s.lit)
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         rune::col().fill(t.bg_elevated).child(
             ListRow::new("row.raised", "Move to Doing")
                 .title("Doing")
                 .on(t.bg_elevated)
                 .selected(true)
                 .build(&t)
-                .on_press_tx(press),
+                .on_press(press),
         ),
         ListRow::new("row.wrapped", "Open the failed run")
             .lead(dot(&t))
@@ -408,7 +408,7 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .hover_controls(row_controls("row.wrapped"))
             .wrap()
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         ListRow::new("row.kept", "Open the failed task")
             .lead(dot(&t))
             .title("cargo test -p attn-app --test wire settings::outposts")
@@ -416,7 +416,7 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .controls(
                 [crate::system::Button::new("Retry")
                     .size(Size::Compact)
-                    .on_press_tx(press)
+                    .on_press(press)
                     .build(&t)
                     .key("row.kept.retry")
                     .into()],
@@ -424,7 +424,7 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             )
             .wrap()
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         ListRow::new("row.two", "Open the delegation chain")
             .lead(dot(&t))
             .title(if s.long { LONG_AGENT } else { "chrome" })
@@ -439,7 +439,7 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .hover_controls(row_controls("row.two"))
             .in_view(s.lit)
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         ListRow::new("row.select", "Nightly triage")
             .lead(dot(&t))
             .title(if s.long {
@@ -459,7 +459,7 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .controls(
                 [crate::system::Button::new("Run now")
                     .size(Size::Compact)
-                    .on_press_tx(press)
+                    .on_press(press)
                     .build(&t)
                     .key("row.select.run")
                     .into()],
@@ -484,7 +484,7 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             )
             .selected(s.lit)
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         ListRow::new("row.tree", "Open notes")
             .depth(2)
             .lead(crate::system::icon(
@@ -495,18 +495,17 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .title(if s.long { LONG_DESKTOP } else { "notes" })
             .selected(s.lit)
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         ListRow::new("row.crew", "Start Archivist")
             .lead(dot(&t))
             .title(if s.long { LONG_AGENT } else { "Archivist" })
             .hover_controls([
-                icon_button("row.crew.actions", "Actions", "•••", IconSize::Small)
-                    .on_press_tx(press),
+                icon_button("row.crew.actions", "Actions", "•••", IconSize::Small).on_press(press),
             ])
             .controls(
                 [
                     icon_button("row.crew.start", "Start", &icon::CREW_SUN, IconSize::Small)
-                        .on_press_tx(press)
+                        .on_press(press)
                         .build(&t)
                         .into(),
                 ],
@@ -514,7 +513,7 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             )
             .selected(s.lit)
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         ListRow::new("row.still", "Split right")
             .lead(dot(&t))
             .title("Split right")
@@ -554,7 +553,7 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .dimmed(true)
             .selected(s.lit)
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
     ];
     stage(s, cx, &t, rows)
 }
@@ -575,7 +574,7 @@ fn attributed_groups(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .selected(s.lit && key == "group.a.one")
             .compact()
             .build(&t)
-            .on_press_tx(press)
+            .on_press(press)
     };
     let byline = |key: &str, said: &str| {
         crate::system::words(said.to_owned(), crate::system::Type::Small, t.text_tertiary)
@@ -614,7 +613,7 @@ fn icon_buttons(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .expanded(s.open)
             .disabled(s.disabled)
             .help(unavailable_because(s, "Nothing waits here yet"))
-            .on_press_tx(press)
+            .on_press(press)
     };
     let items = vec![
         button("icon.18-in-26", (&icon::BELL).into(), IconSize::Large)
@@ -660,19 +659,19 @@ fn group_heads(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .mark(number_chip(1, true, false, &t))
             .keys(Some("⌃1".to_owned()))
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         GroupHead::new("head.named", format!("Open {name}"))
             .mark(number_chip(2, false, false, &t))
             .name(name)
             .keys(Some("⌃2".to_owned()))
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
         GroupHead::new("head.empty", "Open Desktop 12")
             .mark(number_chip(12, false, true, &t))
             .controls(row_controls("head.empty"))
             .disabled(s.disabled)
             .build(&t)
-            .on_press_tx(press)
+            .on_press(press)
             .help(unavailable_because(
                 s,
                 "Desktop 12 is on a machine that is offline",
@@ -684,7 +683,7 @@ fn group_heads(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
                 crate::system::Button::new("manage")
                     .look(crate::system::Look::Quiet)
                     .size(Size::Compact)
-                    .on_press_tx(press)
+                    .on_press(press)
                     .build(&t)
                     .into(),
             )
@@ -699,7 +698,7 @@ fn group_heads(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .keys(Some("⌘⇧A".to_owned()))
             .disabled(s.disabled)
             .build(&t)
-            .on_press_tx(press),
+            .on_press(press),
     ];
     stage(s, cx, &t, heads)
 }

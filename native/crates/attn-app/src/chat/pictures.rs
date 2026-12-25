@@ -265,5 +265,5 @@ fn tile(
         .on_layout_tx(move |state: &mut State, _, tx: &mut Tx| {
             images::want_chat(state, &drawn_in, &drawn, tx)
         })
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| open(state, &pressed_in, &pressed, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| open(state, &pressed_in, &pressed, tx))
 }

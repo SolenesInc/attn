@@ -1,12 +1,11 @@
 use attn_ui::blocks::{Block, Card, Inline, Notice, Prose, Stack, Status};
 use attn_ui::finder::{self, FinderSize, Hint};
 use attn_ui::system::{
-    Button, DotShape, DotSize, GroupHead, IconSize, ListRow, Part, Said, Size, Tone, Type, dot,
-    icon, icon_button, keycaps_width, tag, words,
+    Button, DotShape, DotSize, GroupHead, IconSize, ListRow, Part, Said, Size, TextInput, Tone,
+    Type, dot, icon, icon_button, keycaps_width, tag, words,
 };
 use attn_ui::{Tokens, icon};
 use rune::{El, KeyPlatform, Span, Tx, col, row};
-use rune_kit::TextInput;
 use rune_kit::{ScrollBar, Spinner};
 
 use super::note::{Note, NoteRow};
@@ -25,11 +24,11 @@ use crate::picker::{
 fn keycaps(spec: &str) -> Vec<String> {
     rune::Chord::parse(spec)
         .expect("a launcher chord parses")
-        .keycaps_on(KeyPlatform::current())
+        .keycaps_on(attn_ui::platform())
 }
 
 fn combo(spec: &str) -> String {
-    let joint = if KeyPlatform::current() == KeyPlatform::Mac {
+    let joint = if attn_ui::platform() == KeyPlatform::Mac {
         ""
     } else {
         "+"
@@ -38,7 +37,7 @@ fn combo(spec: &str) -> String {
 }
 
 fn accel(key: &str) -> String {
-    let modifier = if KeyPlatform::current() == KeyPlatform::Mac {
+    let modifier = if attn_ui::platform() == KeyPlatform::Mac {
         "⌘"
     } else {
         "Ctrl+"
@@ -670,7 +669,7 @@ fn note_list(state: &State, launcher: &Launcher, note: &Note, t: &Tokens) -> El 
             .subtitle(Said::parts([Part::Code(detail.clone())]), t)
             .build(t)
             .description(detail)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 super::note::pick(state, which, picked.clone(), tx)
             });
         children.push(line);
@@ -865,7 +864,7 @@ fn location_row(
     let picked = r.clone();
     let row_el = line
         .build(t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             super::pick(state, which, i, picked.clone(), tx)
         });
     let row_el = match detail {
@@ -969,7 +968,7 @@ fn places_list(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         let picked = r.clone();
         let row_el = line
             .build(t)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 super::pick_place(state, which, i, picked.clone(), tx)
             });
         children.push(if on {
@@ -1111,12 +1110,12 @@ fn where_row(
         line = line.aside(trailing);
     }
     let picked = r.clone();
-    let row =
-        line.build(t)
-            .description(detail)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                super::pick_destination(state, which, i, picked.clone(), tx)
-            });
+    let row = line
+        .build(t)
+        .description(detail)
+        .on_press(move |state: &mut State, tx: &mut Tx| {
+            super::pick_destination(state, which, i, picked.clone(), tx)
+        });
     if highlighted {
         row.drawn_rect_into(&launcher.drawn.row)
     } else {

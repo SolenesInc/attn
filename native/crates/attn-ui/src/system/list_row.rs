@@ -1,4 +1,4 @@
-use rune::{Color, El, Tx, col, el, row};
+use rune::{Color, El, IntoPressHandler, Tx, col, el, row};
 
 use super::{IconButton, IconSize, Radius, Said, Size, Space, Type, door, focus, layers, words};
 use crate::Tokens;
@@ -776,8 +776,9 @@ impl ListRow {
     }
 
     /// What pressing the row does, for a row that is one button or option.
-    pub fn on_press_tx<S: 'static>(mut self, press: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.press = Some(Box::new(move |e: El| e.on_press_tx(press)));
+    pub fn on_press<M>(mut self, press: impl IntoPressHandler<M>) -> Self {
+        let press = press.into_tx_handler();
+        self.press = Some(Box::new(move |e: El| e.on_press(press)));
         self
     }
 
@@ -791,7 +792,7 @@ impl ListRow {
     ) -> Self {
         self.role = "listitem";
         self.focusable = false;
-        let attach: Press = Box::new(move |e: El| e.on_press_tx(press));
+        let attach: Press = Box::new(move |e: El| e.on_press(press));
         self.select = Some((key.into(), label.into(), attach));
         self
     }
@@ -959,7 +960,7 @@ impl ListRow {
         };
         let detail = self.detail.map(|said| {
             one_line(words(said, Type::Small, detail_ink).key(detail_key))
-                .shrink_first()
+                .shrink_by(crate::system::FIRST_TO_SHRINK)
                 .min_w(0.0)
         });
         let titled = title.is_some();
@@ -1126,7 +1127,7 @@ impl ListRow {
             .children(badges);
         let fading = match (hovering, wraps) {
             _ if beside => fading,
-            (true, false) => door::fade_before_hover(fading, over_words),
+            (true, false) => door::fade_before_hover(fading, over_words, rest, t),
             (true, true) => door::room_before_hover(fading, over_words),
             (false, _) => fading,
         };
@@ -1230,7 +1231,7 @@ impl ListRow {
                         .h(band)
                         .w(controls_width)
                         .shrink()
-                        .shrink_first()
+                        .shrink_by(crate::system::FIRST_TO_SHRINK)
                         .min_w(controls_least)
                         .items_center()
                         .justify_end()

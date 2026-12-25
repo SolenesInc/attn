@@ -50,7 +50,7 @@ fn row(state: &State, name: &str, of: &FileType, t: &Tokens) -> Block {
         Segment::new(segment_key(&name, &opener), label)
             .chosen(opener == chosen)
             .missing(gone && opener == chosen)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| choose(state, &name, &opener, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| choose(state, &name, &opener, tx))
     };
     let options = std::iter::once(segment("", "Default".into()))
         .chain(choices.map(|opener| segment(opener, label(state, of, opener))));

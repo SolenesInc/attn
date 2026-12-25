@@ -44,7 +44,7 @@ pub(crate) fn view(state: &State, place: &Place, harness: &Harness, t: &Tokens) 
         };
         El::from(
             button
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| run(state, harness.clone(), tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| run(state, harness.clone(), tx))
                 .build(t),
         )
         .key(part(name))
@@ -145,7 +145,7 @@ fn shell(state: &State, owner: &Owner, key: &str, scale: f32, t: &Tokens) -> El 
                 .colors(t.dark)
                 .terminal;
             crate::desktop::embedded_terminal(
-                &state.terminals,
+                state,
                 &colors,
                 (&binding.terminal_id, &binding.session_id),
                 held_shell::holds_keys(state, owner),

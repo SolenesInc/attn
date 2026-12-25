@@ -10,7 +10,7 @@ use crate::action::Action;
 use crate::keymap::Binding;
 
 pub(crate) fn xray_key() -> &'static str {
-    match KeyPlatform::current() {
+    match attn_ui::platform() {
         KeyPlatform::Mac => "⌥",
         _ => "Alt",
     }

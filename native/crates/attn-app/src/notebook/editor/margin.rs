@@ -5,11 +5,11 @@ use attn_protocol::{DocumentRefineMessage, DocumentRefineResultMessage, Markdown
 use attn_ui::Tokens;
 use attn_ui::blocks::{Card, Inline, Standing, Toolbar};
 use attn_ui::system::{
-    Button, IconSize, Look, Radius, Reading, Size, Type, icon_button, keycaps, raised, words,
-    written_as,
+    Button, IconSize, Look, Menu, Radius, Reading, Size, TextInput, Type, icon_button, keycaps,
+    raised, words, written_as,
 };
 use rune::{Align, El, Key, KeyEvent, Side, TextEdit, Tx, col, el, text};
-use rune_kit::{Menu, MenuItem, Placement, Spinner, TextInput};
+use rune_kit::{MenuItem, Placement, Spinner};
 
 use super::markdown::Shown;
 use super::{Editor, Kind, Pos};
@@ -709,7 +709,7 @@ fn mark_card(key: &str, mark: &MarkdownAnnotation, t: &Tokens) -> El {
     let remove = Button::new("Remove")
         .size(Size::Compact)
         .look(Look::Quiet)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             crate::notebook::remove_mark_in(state, &editor_key, &mark_id, tx);
         })
         .build(t)
@@ -750,7 +750,7 @@ fn chip(key: &str, picking: bool, t: &Tokens) -> El {
             .size(Size::Compact)
             .look(Look::Quiet)
             .trailing(keycaps([refine_keys()], t))
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 open_menu(state, &opened, tx);
             })
             .build(t),
@@ -763,7 +763,7 @@ fn chip(key: &str, picking: bool, t: &Tokens) -> El {
             "Delete",
         )
         .ink(t.error)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             crate::notebook::mark_in(
                 state,
                 &deleted,
@@ -779,7 +779,7 @@ fn chip(key: &str, picking: bool, t: &Tokens) -> El {
             "Comment",
         )
         .ink(t.warning)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             crate::notebook::comment_in(state, &commented, tx)
         })
         .build(t)
@@ -791,7 +791,7 @@ fn chip(key: &str, picking: bool, t: &Tokens) -> El {
         )
         .ink(t.warning)
         .expanded(picking)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| toggle_label_picker(state, &picked, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| toggle_label_picker(state, &picked, tx))
         .build(t)
         .into(),
     ];
@@ -799,7 +799,7 @@ fn chip(key: &str, picking: bool, t: &Tokens) -> El {
         let (pressed, id) = (key.to_owned(), promoted.id);
         actions.push(
             tool(&format!("label.{id}"), promoted.emoji.into(), promoted.text)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     crate::notebook::mark_in(
                         state,
                         &pressed,
@@ -841,7 +841,7 @@ fn toggle_label_picker(state: &mut State, key: &str, tx: &mut Tx) {
 }
 
 fn refine_keys() -> &'static str {
-    match rune::KeyPlatform::current() {
+    match attn_ui::platform() {
         rune::KeyPlatform::Mac => "⌘K",
         _ => "Ctrl+K",
     }
@@ -1248,7 +1248,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
         }
         let key = crate::notebook::view::key(&id, "editor");
         if which == SelectionMenu::Labels {
-            let mut menu = Menu::new(format!("{key}.label.menu"))
+            let mut menu = Menu::new(format!("{key}.label.menu"), t)
                 .anchor(format!("{key}.label-picker"))
                 .placement(Placement::BottomStart)
                 .label("Quick labels")
@@ -1279,7 +1279,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
                     );
                 }
             }
-            menu.build(attn_ui::kit(t), &mut layer);
+            menu.build(&mut layer);
             continue;
         }
         let item = |how: Refinement| {
@@ -1296,7 +1296,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
             .on_select_tx(move |state: &mut State, tx: &mut Tx| start_ask(state, &asked, None, tx));
         let closed = key.clone();
         let menu = Refinement::NAMED.into_iter().map(item).chain([ask]).fold(
-            Menu::new(format!("{key}.refine.menu"))
+            Menu::new(format!("{key}.refine.menu"), t)
                 .anchor(format!("{key}.refine.button"))
                 .placement(Placement::BottomStart)
                 .label("Refine the selection")
@@ -1304,23 +1304,25 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
                 .on_close_tx(move |state: &mut State, tx: &mut Tx| close_menu(state, &closed, tx)),
             Menu::item,
         );
-        menu.build(attn_ui::kit(t), &mut layer);
+        menu.build(&mut layer);
     }
     layer
 }
 
 fn drawn(source: &str, card: &str, t: &Tokens) -> El {
-    let read = crate::markdown::diagrams(
-        rune_kit::Markdown::new(source.to_owned()),
-        format!("{card}.preview."),
-        t,
-    );
     let style = attn_ui::system::laid_out(
         attn_ui::system::read_alone_style(t.text_secondary, t),
         Some(CARD_W),
         None,
     );
-    read.style(style).build(attn_ui::kit(t))
+    let read = rune_kit::Markdown::new(source.to_owned())
+        .input_transform(attn_ui::markdown::as_written(source))
+        .code_frame({
+            let t = *t;
+            move |card, frame| crate::markdown::undrawn(card, frame, &t)
+        });
+    let read = crate::markdown::diagrams(read, format!("{card}.preview."), &style, t);
+    attn_ui::system::dress(read.style(style), t).build(attn_ui::kit(t))
 }
 
 fn asked_for(s: &Suggestion) -> String {
@@ -1433,7 +1435,7 @@ pub(crate) fn suggestion_card(editor: &Editor, key: &str, s: &Suggestion, t: &To
                 Button::new(said)
                     .size(Size::Compact)
                     .look(Look::Plain)
-                    .on_press_tx(move |state: &mut State, _: &mut Tx| pick(state, &editor, &id, by))
+                    .on_press(move |state: &mut State, _: &mut Tx| pick(state, &editor, &id, by))
                     .build(t),
             )
             .key(format!("{card}.{part}"))
@@ -1458,7 +1460,7 @@ pub(crate) fn suggestion_card(editor: &Editor, key: &str, s: &Suggestion, t: &To
         };
         El::from(
             button
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     act(state, &editor, &id, what.clone(), tx)
                 })
                 .build(t),
@@ -1488,7 +1490,7 @@ pub(crate) fn suggestion_card(editor: &Editor, key: &str, s: &Suggestion, t: &To
                 Button::new("Change the ask")
                     .size(Size::Compact)
                     .look(Look::Plain)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         start_ask(state, &editor, Some(id.clone()), tx)
                     })
                     .build(t),
@@ -1525,7 +1527,7 @@ pub(crate) fn suggestion_card(editor: &Editor, key: &str, s: &Suggestion, t: &To
         .role("group")
         .label(format!("Suggestion: {named}"))
         .focusable(true)
-        .on_press_tx(move |_: &mut State, tx: &mut Tx| tx.focus(pressed.clone(), false))
+        .on_press(move |_: &mut State, tx: &mut Tx| tx.focus(pressed.clone(), false))
         .on_focus_change(move |state: &mut State, now: bool, _: &mut Tx| {
             if let Some(editor) = crate::notebook::editor_of_mut(state, &on_focus) {
                 let margin = &mut editor.margin;

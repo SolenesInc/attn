@@ -478,7 +478,7 @@ pub struct Keymap {
 
 impl Default for Keymap {
     fn default() -> Self {
-        Keymap::from_setting(None, KeyPlatform::current())
+        Keymap::from_setting(None, attn_ui::platform())
     }
 }
 
@@ -1266,12 +1266,15 @@ mod tests {
 
     fn event(spec: &str) -> KeyEvent {
         let chord = Chord::parse(spec).unwrap_or_else(|why| panic!("parse {spec}: {why}"));
-        attn_automation::key_event(&chord).unwrap_or_else(|why| panic!("event {spec}: {why}"))
+        attn_automation::key_event(&chord, attn_ui::platform())
+            .unwrap_or_else(|why| panic!("event {spec}: {why}"))
     }
 
     fn action_event(keymap: &Keymap, action: &Action) -> KeyEvent {
         match keymap.binding(action) {
-            Some(Binding::Chord(chord)) => attn_automation::key_event(&chord).unwrap(),
+            Some(Binding::Chord(chord)) => {
+                attn_automation::key_event(&chord, attn_ui::platform()).unwrap()
+            }
             other => panic!("{} has no single chord: {other:?}", action.id()),
         }
     }
@@ -1283,7 +1286,7 @@ mod tests {
             scale: 2.0,
         };
         let mut rt = crate::app().headless_runtime((800.0, 600.0), env);
-        let keymap = Keymap::from_setting(None, KeyPlatform::current());
+        let keymap = Keymap::from_setting(None, attn_ui::platform());
         rt.update(|_, tx| {
             let modal_ctx = KeyContext {
                 modal: true,
@@ -1448,7 +1451,7 @@ mod tests {
             Action::MarkdownSendAnnotations.id(),
             Action::MachinesOpen.id(),
         );
-        let keymap = Keymap::from_setting(Some(&clashing), KeyPlatform::current());
+        let keymap = Keymap::from_setting(Some(&clashing), attn_ui::platform());
         rt.update(|_, tx| {
             let chat_ctx = KeyContext {
                 surface: SurfaceContext::Chat,

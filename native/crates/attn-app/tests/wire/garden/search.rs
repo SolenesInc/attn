@@ -200,7 +200,7 @@ fn searches_archived_log_entries_pages_results_and_opens_archived_hits_with_ance
         !searches.iter().any(|r| r["offset"] == 30),
         "page 2 must not eager-fetch before scrolling or clicking load-more"
     );
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 
     bring_into_view(&mut world, &Target::key("garden.search.more"));
     let searches = world.daemon.sent_of("garden_search");
@@ -240,7 +240,7 @@ fn searches_archived_log_entries_pages_results_and_opens_archived_hits_with_ance
             .iter()
             .any(|n| n.name.as_deref() == Some("Full body loaded from daemon document."))
     );
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 }
 
 #[test]
@@ -329,7 +329,7 @@ fn discards_out_of_order_search_replies_and_retries_failed_page_at_same_offset()
 
     assert!(has_row(&world, "AB hit 00"));
     assert!(!has_row(&world, "Stale A hit"));
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 
     bring_into_view(&mut world, &Target::key("garden.search.more"));
     assert!(
@@ -338,7 +338,7 @@ fn discards_out_of_order_search_replies_and_retries_failed_page_at_same_offset()
             .find(Target::key("garden.search.more.retry"))
             .is_some()
     );
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 
     bring_into_view(&mut world, &Target::key("garden.search.more.retry"));
     world.gesture(|app| app.click(Target::key("garden.search.more.retry")));
@@ -352,7 +352,7 @@ fn discards_out_of_order_search_replies_and_retries_failed_page_at_same_offset()
             .find(Target::key("garden.search.more"))
             .is_none()
     );
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 }
 
 #[test]

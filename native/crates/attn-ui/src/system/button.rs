@@ -1,4 +1,4 @@
-use rune::{Color, El, Tx, row};
+use rune::{Color, El, IntoPressHandler, row};
 use rune_kit::{Button as KitButton, ButtonVariant};
 
 use super::{
@@ -190,13 +190,9 @@ impl Button {
         self
     }
 
-    pub fn on_press<S: 'static>(mut self, press: impl Fn(&mut S) + 'static) -> Self {
+    pub fn on_press<M>(mut self, press: impl IntoPressHandler<M>) -> Self {
+        let press = press.into_tx_handler();
         self.press = Some(Box::new(move |b: KitButton| b.on_press(press)));
-        self
-    }
-
-    pub fn on_press_tx<S: 'static>(mut self, press: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.press = Some(Box::new(move |b: KitButton| b.on_press_tx(press)));
         self
     }
 
@@ -334,14 +330,10 @@ impl Button {
     }
 }
 
-/// `el` shrinking when its row runs out of room: down to nothing, or for a button whose words
-/// are whole, down to what it holds at its narrowest, its words whole beside its marks.
+/// `el` shrinking down to nothing when its row runs out of room, or for a button whose words are
+/// whole, as wide as what it holds.
 fn giving_way(el: El, whole: bool) -> El {
-    if whole {
-        el.shrink_first()
-    } else {
-        el.shrink().min_w(0.0)
-    }
+    if whole { el } else { el.shrink().min_w(0.0) }
 }
 
 /// What a button draws inside its focus ring. An unavailable one draws its fill, its edge and

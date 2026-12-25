@@ -1,11 +1,10 @@
 use std::rc::Rc;
 
 use rune::{El, Key, KeyEvent, Tx};
-use rune_kit::TextInput;
 
 use super::{Apart, Card, Inline, MonogramSize, Standing, monogram};
 use crate::Tokens;
-use crate::system::{Button, FieldState, Look, Size, Type, line_box, words};
+use crate::system::{Button, FieldState, Look, Size, TextInput, Type, line_box, words};
 
 /// A card in a list that asks for a name and makes something by it, such as a bot.
 pub struct NameCard<'a> {
@@ -66,13 +65,13 @@ impl NameCard<'_> {
             .look(Look::Primary)
             .size(Size::Compact)
             .disabled(self.busy)
-            .on_press_tx(move |s: &mut S, tx: &mut Tx| submit(s, tx))
+            .on_press(move |s: &mut S, tx: &mut Tx| submit(s, tx))
             .build(t);
         let cancel = Button::new("Cancel")
             .look(Look::Plain)
             .size(Size::Compact)
             .disabled(self.busy)
-            .on_press_tx(move |s: &mut S, tx: &mut Tx| cancel(s, tx))
+            .on_press(move |s: &mut S, tx: &mut Tx| cancel(s, tx))
             .build(t);
         let mut card = Card::new(key)
             .standing(Standing::Lifted)

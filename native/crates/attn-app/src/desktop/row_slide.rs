@@ -91,7 +91,7 @@ impl Hash for ShownRow {
 
 pub(super) fn leaving(slide: f32, spring: Spring) -> Transition {
     Transition::offset(slide, 0.0)
-        .leaves_opaque()
+        .fade_last(0.01)
         .springs(SpringPair {
             enter: spring,
             exit: spring,

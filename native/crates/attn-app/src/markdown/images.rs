@@ -3,9 +3,11 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use attn_protocol::{Ask, AskPictureAddress, FileAddress, ModuleFileAddress, NotebookFileAddress};
+use attn_tile::{load_across, load_across_still};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use rune::{Cx, El, Icon, Image, ImageCache, Tx, el};
-use rune_kit::{ImageZoom, Preview, image_zoom};
+use rune_kit::mermaid::{self, Drawing};
+use rune_kit::{ImageZoom, MarkdownStyle, Preview, image_zoom};
 
 use super::Shows;
 use super::links::{self, Target};
@@ -116,10 +118,49 @@ enum Shown {
         alt: String,
         whole: Option<Box<(Source, Load)>>,
     },
-    Diagram {
-        layout: rune_kit::mermaid::DrawingModel,
-        source: String,
-    },
+    Diagram(WholeDiagram),
+}
+
+/// A diagram drawn at its natural size.
+#[derive(Clone)]
+pub(crate) struct WholeDiagram {
+    source: String,
+    style: Rc<MarkdownStyle>,
+}
+
+impl WholeDiagram {
+    /// `source` at its natural size, when a document in `style` draws it at under `least` of it.
+    pub(super) fn too_large(
+        source: &str,
+        style: &MarkdownStyle,
+        least: f32,
+    ) -> Option<(WholeDiagram, Drawing)> {
+        let room = mermaid::diagram_style(style).max_width;
+        let fitted = mermaid::drawing(source, style, room)?;
+        let whole = WholeDiagram {
+            source: source.to_owned(),
+            style: Rc::new(style.clone().diagram_min_scale(1.0)),
+        };
+        let drawing = whole.drawing()?;
+        (fitted.size[0] < drawing.size[0] * least).then_some((whole, drawing))
+    }
+
+    fn drawing(&self) -> Option<Drawing> {
+        let room = mermaid::diagram_style(&self.style).max_width;
+        mermaid::drawing(&self.source, &self.style, room)
+    }
+}
+
+/// A picture of nothing, which holds the place of an image whose own picture is not there.
+pub(super) fn stand_in() -> Image {
+    thread_local! {
+        static STAND_IN: Image = {
+            let image = ImageCache::new(std::sync::Arc::new(|| {})).rgba(1, 1, vec![0; 4]);
+            image.wait().expect("one clear pixel decodes");
+            image
+        };
+    }
+    STAND_IN.with(Image::clone)
 }
 
 static ZOOM_OUT: Icon = Icon {
@@ -601,10 +642,26 @@ fn widest(state: &State, source: &Source, notes: &HashMap<Option<String>, f32>, 
     column.unwrap_or(super::PROSE_MEASURE) * zoom
 }
 
+/// The points `image` takes at its own size: a photo's own pixels, however few of them it holds,
+/// and the pixels a drawing was drawn in.
+pub(crate) fn natural_size(image: &Image) -> Option<[f32; 2]> {
+    let held = image.size()?.map(|v| v as f32);
+    let own = image.intrinsic_size()?;
+    Some([held[0].max(own[0]), held[1].max(own[1])])
+}
+
+/// The most pixels Rune holds along either side of a picture.
+const MOST_PIXELS: f32 = 8192.0;
+
+/// Whether `image` holds fewer pixels across than reading it again to draw `width` points wide
+/// would give it.
 fn holds_less(image: &Image, width: f32) -> bool {
     let need = (width * crate::PICTURE_SCALE).ceil();
-    match (image.pixels().sharpest(), image.size()) {
-        (Some((held, _)), Some([own, _])) => held < own && (held as f32) < need,
+    match (image.size(), image.intrinsic_size()) {
+        (Some([held, _]), Some([own, own_h])) => {
+            let most = own * (MOST_PIXELS / own.max(own_h)).min(1.0);
+            held as f32 + 1.0 < need.min(most).floor()
+        }
         _ => false,
     }
 }
@@ -713,7 +770,7 @@ pub(crate) fn hold_chat(state: &mut State, session: &str, id: &str, png: std::sy
     let Some(cache) = &state.pictures.cache else {
         return;
     };
-    let image = cache.load_across_still(png, CHAT_PICTURE_WIDTH * zoom, crate::PICTURE_SCALE);
+    let image = load_across_still(cache, png, CHAT_PICTURE_WIDTH * zoom, crate::PICTURE_SCALE);
     (state.pictures.loads).insert(of_chat(session, id), Load::Decoding(image, None));
 }
 
@@ -745,9 +802,9 @@ fn arrived(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
         (Some(bytes), Some(cache)) => Load::Decoding(
             match source.reader {
                 Reader::Ask(_) | Reader::Module { .. } | Reader::Chat(_) => {
-                    cache.load_across_still(bytes, width, crate::PICTURE_SCALE)
+                    load_across_still(cache, bytes, width, crate::PICTURE_SCALE)
                 }
-                _ => cache.load_across(bytes, width, crate::PICTURE_SCALE),
+                _ => load_across(cache, bytes, width, crate::PICTURE_SCALE),
             },
             previous,
         ),
@@ -1000,18 +1057,23 @@ fn opened(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
     };
 }
 
-pub(crate) fn show_diagram(
-    state: &mut State,
-    layout: rune_kit::mermaid::DrawingModel,
-    source: &str,
-    size: [f32; 2],
-    tx: &mut Tx,
-) {
-    state.pictures.zoom.open_actual(size, state.pictures.window);
-    state.pictures.shown = Some(Shown::Diagram {
-        layout,
-        source: source.to_owned(),
-    });
+/// The room above and below the previewed picture, for its zoom bar.
+const ZOOM_BAR_BAND: f32 = 44.0;
+
+/// Opens `zoom` on a drawing `natural` points large, its left and top edges at the window's, as
+/// a page shows a wide figure scrolled to its beginning. A drawing that fits opens fitted.
+fn open_at_natural_size(zoom: &mut ImageZoom, natural: [f32; 2], window: [f32; 2]) {
+    let mut before_it_shows = Tx::default();
+    zoom.reset();
+    zoom.measure(window, natural, ZOOM_BAR_BAND);
+    zoom.set_reduced_motion(true);
+    zoom.actual_size(&mut before_it_shows);
+    zoom.pan_by(natural, &mut before_it_shows);
+}
+
+pub(crate) fn show_diagram(state: &mut State, diagram: WholeDiagram, size: [f32; 2], tx: &mut Tx) {
+    open_at_natural_size(&mut state.pictures.zoom, size, state.pictures.window);
+    state.pictures.shown = Some(Shown::Diagram(diagram));
     let ret = crate::focus::FocusReturn::from_tx(tx);
     state.window.open_overlay_focus(
         crate::focus::Overlay::ImagePreview,
@@ -1050,6 +1112,13 @@ pub(crate) fn over(
     }
 }
 
+fn close_preview(state: &mut State, tx: &mut Tx) {
+    state.pictures.shown = None;
+    state
+        .window
+        .pop_overlay(crate::focus::Overlay::ImagePreview, tx);
+}
+
 fn preview(state: &State, reduced_motion: bool, t: &attn_ui::Tokens) -> Option<El> {
     fn lens(s: &mut State) -> &mut ImageZoom {
         &mut s.pictures.zoom
@@ -1060,7 +1129,7 @@ fn preview(state: &State, reduced_motion: bool, t: &attn_ui::Tokens) -> Option<E
                 Some((_, Load::Ready(whole))) => whole,
                 _ => image,
             };
-            let [w, h] = image.size()?;
+            let natural = natural_size(image)?;
             let label = if alt.is_empty() {
                 "Image preview"
             } else {
@@ -1071,31 +1140,57 @@ fn preview(state: &State, reduced_motion: bool, t: &attn_ui::Tokens) -> Option<E
                 .role("image")
                 .label(label)
                 .pixels(image.pixels());
-            Preview::new(lens, [w as f32, h as f32], picture)
+            Preview::new(lens, natural, picture)
         }
-        Shown::Diagram { layout, source } => {
-            let drawing = rune_kit::mermaid::natural(layout, source);
+        Shown::Diagram(diagram) => {
+            let drawing = diagram.drawing()?;
+            let [w, h] = drawing.size;
             let drawn = attn_ui::blocks::Surface::ground(
                 el().key("diagram-preview.drawing")
-                    .size(drawing.size[0], drawing.size[1])
+                    .size(w, h)
                     .child(drawing.el),
                 drawing.surface,
                 drawing.surface_border,
             );
-            Preview::new(lens, drawing.size, drawn)
-                .scale_content()
-                .actual_size("Actual size")
-                .escape_returns()
+            let zoom = &state.pictures.zoom;
+            let (_, fitted) = zoom.measure(state.pictures.window, drawing.size, ZOOM_BAR_BAND);
+            let level = fitted[0] / w.max(f32::EPSILON) * zoom.scale();
+            let scaled = el().child(
+                drawn
+                    .absolute(w * (level - 1.0) * 0.5, h * (level - 1.0) * 0.5)
+                    .size(w, h)
+                    .scale(level)
+                    .instant_changes(),
+            );
+            let kit = attn_ui::kit(t);
+            let actual_size = rune_kit::Button::new("100%")
+                .variant(rune_kit::ButtonVariant::GhostMuted)
+                .control_size(rune_kit::ControlSize::Regular)
+                .help("Actual size")
+                .on_press(|s: &mut State, tx: &mut Tx| lens(s).actual_size(tx))
+                .build(kit)
+                .key("image-preview-zoom-actual");
+            Preview::new(lens, drawing.size, scaled)
+                .trailing(actual_size)
+                .on_key(
+                    |s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| match &ev.key {
+                        rune::Key::Escape => {
+                            close_preview(s, tx);
+                            true
+                        }
+                        rune::Key::Text(typed) if typed == "1" => {
+                            lens(s).actual_size(tx);
+                            true
+                        }
+                        _ => false,
+                    },
+                )
                 .format_level(|_| "Fit".to_owned())
         }
     };
     let preview = preview
         .icons(&ZOOM_OUT, &ZOOM_IN)
-        .on_close(|s: &mut State, tx: &mut Tx| {
-            s.pictures.shown = None;
-            s.window
-                .pop_overlay(crate::focus::Overlay::ImagePreview, tx);
-        })
+        .on_close(close_preview)
         .build(
             &state.pictures.zoom,
             attn_ui::kit(t),

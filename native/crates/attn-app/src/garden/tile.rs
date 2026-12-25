@@ -122,7 +122,7 @@ fn page(
     let to_garden = can_reveal.then(|| {
         let id = id.to_owned();
         super::view::plain("Reveal in Garden")
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 if in_panel {
                     crate::asks::close(state, tx);
                 }
@@ -167,7 +167,7 @@ fn page(
             .unwrap_or(parent);
         let (go, parent) = (sheet.go.clone(), parent.to_owned());
         super::view::quiet(format!("‹ Back to {title}"))
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| go.to(state, &parent, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| go.to(state, &parent, tx))
             .build(t)
             .key(sheet.key("back"))
             .label(format!("Back to {title}"))
@@ -175,7 +175,7 @@ fn page(
     let to_crew = match &sheet.go {
         Go::Tile { desktop, tile } if reads.crew_back == Some((desktop, tile)) => Some(
             super::view::quiet("‹ Back to Crew")
-                .on_press_tx(|state: &mut State, tx: &mut Tx| crate::crew::go_back(state, tx))
+                .on_press(|state: &mut State, tx: &mut Tx| crate::crew::go_back(state, tx))
                 .build(t)
                 .key(format!("tile.{tile}.crew-back"))
                 .label("Back to Crew"),

@@ -127,7 +127,7 @@ fn machines(run: &UpdateRun, viewer: &str, t: &Tokens) -> Vec<Block> {
                         _ => label.as_str(),
                     }
                 ))
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     update_run::run_action(&action, state, tx)
                 })
                 .build(t)
@@ -187,7 +187,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                     Button::new(label)
                         .look(Look::Primary)
                         .disabled(running)
-                        .on_press_tx(start)
+                        .on_press(start)
                         .build(t)
                         .key("settings.updates.start"),
                 )

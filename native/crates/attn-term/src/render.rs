@@ -1,16 +1,14 @@
-//! Draws terminal grids at `El::effect` slots: a glyph atlas of its own (parley shaping and
+//! Draws terminal grids at `El::effect` slots: a glyph atlas of its own (Rune's shaping and
 //! fallback, swash rasterization, sprite rects for box drawing), one 32-byte instance per cell
 //! kept in a GPU buffer and rewritten where a row's stamp differs from the one drawn, and a WGSL
 //! shader.
 
 use std::collections::HashMap;
-use std::rc::Rc;
 
-use parley::PositionedLayoutItem;
 use rune::compose::DeviceKey;
 use rune::render::EffectSite;
-use rune::text::{Ink, SmoothingInk, smoothed_glyph};
-use rune::{Family, TextStyle};
+use rune::text::{MeasuredLayout, SmoothingInk, smoothed_glyph};
+use rune::{Family, TextStyle, wgpu};
 use swash::scale::{Render, ScaleContext, Source, StrikeWith, image::Content};
 use swash::zeno::Format;
 
@@ -25,7 +23,7 @@ use attn_ui::colors::TerminalColors;
 
 const ATLAS: u32 = 1024;
 const EMOJI_FAMILY: &str =
-    "\"Apple Color Emoji\", \"Noto Color Emoji\", Menlo, \"DejaVu Sans Mono\", monospace";
+    "\"Apple Color Emoji\", \"Noto Color Emoji\", Menlo, \"DejaVu Sans Mono\", ui-monospace";
 
 const COLOR_GLYPH: u32 = 1;
 const UNDERLINED: u32 = 2;
@@ -163,8 +161,8 @@ impl Raster {
         let layout = r.layout("M", 0);
         r.baseline = layout
             .lines()
-            .next()
-            .map(|line| line.metrics().baseline)
+            .first()
+            .map(|line| line.baseline)
             .unwrap_or(metrics.cell_h * scale * 0.75)
             .round();
         r
@@ -177,7 +175,7 @@ impl Raster {
     /// `text` shaped in device pixels through Rune's text system, which loads the system font
     /// that has a character the terminal's families lack, as Core Text gives WebKit one.
     #[allow(clippy::disallowed_methods)]
-    fn layout(&self, text: &str, style: u8) -> Rc<parley::Layout<Ink>> {
+    fn layout(&self, text: &str, style: u8) -> MeasuredLayout {
         let family = if needs_emoji(text) {
             EMOJI_FAMILY
         } else {
@@ -224,79 +222,69 @@ impl Raster {
         let mut any = false;
         let layout = self.layout(text, style);
         let baseline = self.baseline;
-        for line in layout.lines() {
-            for item in line.items() {
-                let PositionedLayoutItem::GlyphRun(run) = item else {
-                    continue;
-                };
-                let font = run.run().font();
-                let Some(font_ref) =
-                    swash::FontRef::from_index(font.data.as_ref(), font.index as usize)
-                else {
-                    continue;
-                };
-                let size = run.run().font_size();
-                let coords: Vec<i16> = run
-                    .run()
-                    .normalized_coords()
-                    .iter()
-                    .map(|c| c.to_bits())
-                    .collect();
-                let mut x = run.offset();
-                for g in run.glyphs() {
-                    let pen = [margin + x + g.x, baseline + g.y];
-                    x += g.advance;
-                    let mut scaler = self
-                        .scx
-                        .builder(font_ref)
-                        .size(size)
-                        .hint(true)
-                        .normalized_coords(coords.iter().copied())
-                        .build();
-                    let colored = Render::new(&[
-                        Source::ColorOutline(0),
-                        Source::ColorBitmap(StrikeWith::BestFit),
-                    ])
-                    .format(Format::Alpha)
-                    .offset(swash::zeno::Vector::new(pen[0].fract(), 0.0))
-                    .render(&mut scaler, g.id as u16)
-                    .filter(|img| img.content == Content::Color);
-                    let (data, p, color) = match colored {
-                        Some(img) => (img.data, img.placement, true),
-                        None => {
-                            let Some((data, p)) = smoothed_glyph(
-                                font.data.as_ref(),
-                                font.index,
-                                &coords,
-                                g.id as u16,
-                                size,
-                                pen[0].fract(),
-                                self.ink,
-                            ) else {
-                                continue;
-                            };
-                            (data, p, false)
-                        }
-                    };
-                    let image = Image {
-                        w: p.width as i32,
-                        h: p.height as i32,
-                        data: &data,
-                        color,
-                    };
-                    if image.color && (image.w as f32) > cw * span * 1.2 {
-                        let fitted = image.fit(cw * span);
-                        let at = (margin as i32, ((ch - fitted.h as f32) * 0.5) as i32);
-                        canvas.blit(at, &fitted.image());
-                    } else {
-                        let at = (
-                            pen[0].floor() as i32 + p.left,
-                            pen[1].round() as i32 - p.top,
-                        );
-                        canvas.blit(at, &image);
+        for run in layout.glyph_runs() {
+            let font = run.font();
+            let Some(font_ref) =
+                swash::FontRef::from_index(font.blob.as_ref(), font.index as usize)
+            else {
+                continue;
+            };
+            let size = run.font_size();
+            let coords = run.normalized_coords();
+            let mut x = run.offset();
+            for g in run.glyphs() {
+                let pen = [margin + x + g.x, baseline + g.y];
+                x += g.advance;
+                let mut scaler = self
+                    .scx
+                    .builder(font_ref)
+                    .size(size)
+                    .hint(true)
+                    .normalized_coords(coords.iter().copied())
+                    .build();
+                let colored = Render::new(&[
+                    Source::ColorOutline(0),
+                    Source::ColorBitmap(StrikeWith::BestFit),
+                ])
+                .format(Format::Alpha)
+                .offset(swash::zeno::Vector::new(pen[0].fract(), 0.0))
+                .render(&mut scaler, g.id as u16)
+                .filter(|img| img.content == Content::Color);
+                let (data, (w, h, left, top), color) = match colored {
+                    Some(img) => {
+                        let p = img.placement;
+                        (img.data, (p.width, p.height, p.left, p.top), true)
                     }
-                    any |= image.w > 0 && image.h > 0;
+                    None => {
+                        let Some((data, p)) = smoothed_glyph(
+                            font.blob.as_ref(),
+                            font.index,
+                            coords,
+                            g.id as u16,
+                            size,
+                            pen[0].fract(),
+                            self.ink,
+                        ) else {
+                            continue;
+                        };
+                        (data, (p.width, p.height, p.left, p.top), false)
+                    }
+                };
+                let image = Image {
+                    w: w as i32,
+                    h: h as i32,
+                    data: &data,
+                    color,
+                };
+                if image.color && (image.w as f32) > cw * span * 1.2 {
+                    let fitted = image.fit(cw * span);
+                    let at = (margin as i32, ((ch - fitted.h as f32) * 0.5) as i32);
+                    canvas.blit(at, &fitted.image());
+                } else {
+                    let at = (pen[0].floor() as i32 + left, pen[1].round() as i32 - top);
+                    canvas.blit(at, &image);
                 }
+                any |= image.w > 0 && image.h > 0;
             }
         }
         any.then_some(canvas)
@@ -325,7 +313,7 @@ impl Raster {
             }
             Sprite::Letter(letter) => {
                 let text = letter.to_string();
-                let wide = self.layout(&text, 0).full_width() > cw * 1.5;
+                let wide = self.layout(&text, 0).size().0 > cw * 1.5;
                 let drawn = if wide { cw * 2.0 } else { cw };
                 let mut canvas = self.raster(&text, 0, wide)?;
                 canvas.off[0] += ((width - drawn) * 0.5).round().max(0.0) as u16;
@@ -668,6 +656,7 @@ impl Cells {
                 ),
             ],
         });
+        wgpu::register_wgsl_compiler();
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("terminal cells"),
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
@@ -1428,17 +1417,11 @@ mod tests {
 
     fn glyph_ids(raster: &mut Raster, text: &str) -> Vec<u32> {
         let layout = raster.layout(text, 0);
-        layout
-            .lines()
-            .flat_map(|line| line.items().collect::<Vec<_>>())
-            .filter_map(|item| match item {
-                PositionedLayoutItem::GlyphRun(run) => {
-                    Some(run.glyphs().map(|g| g.id).collect::<Vec<_>>())
-                }
-                PositionedLayoutItem::InlineBox(_) => None,
-            })
-            .flatten()
-            .collect()
+        let mut ids = Vec::new();
+        for run in layout.glyph_runs() {
+            ids.extend(run.glyphs().map(|g| g.id));
+        }
+        ids
     }
 
     #[test]

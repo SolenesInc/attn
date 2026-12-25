@@ -3,9 +3,8 @@ use attn_protocol::{
 };
 use attn_ui::GlyphButton;
 use attn_ui::blocks::{Block, Inline, Refusal, Stack, rail};
-use attn_ui::system::{FieldState, Type, line_box, words};
+use attn_ui::system::{FieldState, TextInput, Type, line_box, words};
 use rune::{El, KeyEvent, Tx};
-use rune_kit::TextInput;
 
 use super::CheckFocus;
 use super::model::{self, SessionNames};
@@ -111,7 +110,7 @@ impl Sheet<'_> {
                 self.key("checks.removed.block"),
                 quiet(format!("{removed} removed"))
                     .expanded(open)
-                    .on_press_tx(move |state: &mut State, _: &mut Tx| toggle_fold(state, &toggled))
+                    .on_press(move |state: &mut State, _: &mut Tx| toggle_fold(state, &toggled))
                     .build(t)
                     .key(self.key("checks.removed")),
             ));
@@ -162,7 +161,7 @@ impl Sheet<'_> {
                         "clear the verdict"
                     }
                 ))
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     judge(&pressed, state, verb, None, tx)
                 })
                 .build(kit)
@@ -269,7 +268,7 @@ impl Sheet<'_> {
                 El::from(
                     quiet(word)
                         .disabled(busy)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| match verb {
+                        .on_press(move |state: &mut State, tx: &mut Tx| match verb {
                             "reject" => pressed.write(state, "", tx),
                             verb => judge(&pressed, state, verb, None, tx),
                         })
@@ -318,7 +317,7 @@ impl Sheet<'_> {
         let mut item = Stack::tight().w_full().child(
             quiet(format!("{} {} · {rollup}", check.id, check.text))
                 .expanded(open)
-                .on_press_tx(move |state: &mut State, _: &mut Tx| toggle_fold(state, &toggled))
+                .on_press(move |state: &mut State, _: &mut Tx| toggle_fold(state, &toggled))
                 .build(t)
                 .key(key.clone())
                 .into(),
@@ -349,7 +348,7 @@ impl Sheet<'_> {
                 let mark = box_glyph(&entry.state);
                 seeds = seeds.child(
                     quiet(format!("{mark} {title} · {status}"))
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             state.window.garden.check_focus = Some(CheckFocus {
                                 sheet: focus.0.clone(),
                                 seed: id.clone(),
@@ -434,7 +433,7 @@ impl Sheet<'_> {
             }
             shown = shown.child(
                 button
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         super::files::open_evidence(state, &seed, &opens, tx)
                     })
                     .build(self.t)

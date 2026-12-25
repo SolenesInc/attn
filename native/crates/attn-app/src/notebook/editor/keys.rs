@@ -6,7 +6,7 @@ use super::{Along, Editor, Kind, Pos, Word};
 const PAGE_LINES: isize = 16;
 
 fn steps_by_word(m: Mods) -> bool {
-    if KeyPlatform::current() == KeyPlatform::Mac {
+    if attn_ui::platform() == KeyPlatform::Mac {
         m.alt
     } else {
         m.ctrl
@@ -14,7 +14,7 @@ fn steps_by_word(m: Mods) -> bool {
 }
 
 fn jumps_to_line_edge(m: Mods) -> bool {
-    KeyPlatform::current() == KeyPlatform::Mac && m.cmd
+    attn_ui::platform() == KeyPlatform::Mac && m.cmd
 }
 
 pub(crate) fn selects_by_word(ev: &KeyEvent) -> bool {
@@ -164,7 +164,7 @@ pub(crate) fn on_key(
         Key::Command('z') if shift => {
             editor.doc.redo();
         }
-        Key::Command('y') if rune::KeyPlatform::current() != rune::KeyPlatform::Mac => {
+        Key::Command('y') if attn_ui::platform() != rune::KeyPlatform::Mac => {
             editor.doc.redo();
         }
         Key::Command('z') if !m.alt => {

@@ -347,7 +347,7 @@ pub(super) fn piece(leaf: &str, session: &str, chip: &Chip, level: Level, t: &To
     let pressed = (leaf.to_owned(), session.to_owned(), chip.opens.clone());
     let button = face(chip, &anchor, level, ink(t))
         .button(anchor.clone(), chip.name(), t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             press(state, &pressed.0, &pressed.1, pressed.2.as_deref(), tx)
         });
     header_pop::hovers(button, leaf, session, What::Seed)
@@ -560,14 +560,14 @@ fn context(state: &State, pop: &Pop, chip: &Chip, t: &Tokens) -> El {
             .into();
         Block::control(
             format!("{key}.line"),
-            link.on_press_tx(move |state: &mut State, tx: &mut Tx| open(state, &id, &session, tx)),
+            link.on_press(move |state: &mut State, tx: &mut Tx| open(state, &id, &session, tx)),
         )
     });
     let id = primary.id.clone();
     let open_seed: El = Button::new("Open seed ↗")
         .look(Look::Plain)
         .size(Size::Compact)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| open(state, &id, &session, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| open(state, &id, &session, tx))
         .build(t)
         .key(format!("{surface_key}.open"))
         .label(format!("Open seed {}", primary.id))
@@ -671,7 +671,7 @@ fn option(
         ))
         .title(entry.title.clone())
         .aside(words(side, Type::Small, t.text_tertiary))
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| open(state, &id, &session, tx));
+        .on_press(move |state: &mut State, tx: &mut Tx| open(state, &id, &session, tx));
     let row = if note.is_empty() {
         row
     } else {

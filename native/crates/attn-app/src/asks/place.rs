@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use attn_protocol::{Ask, AskReply};
 use attn_tile::{AskPart, Data};
+use attn_ui::system::LongText;
 use rune::{ClipboardContent, El, Key, KeyEvent, TextEdit, Tx};
 
 use super::inline::Line;
@@ -49,9 +50,9 @@ impl At {
     }
 
     /// The text of a field here, without the keyboard while the panel is open over it.
-    pub(super) fn typed<'a>(&self, edit: Option<&'a TextEdit>) -> Cow<'a, TextEdit> {
+    pub(super) fn typed<'a>(&self, edit: Option<&'a LongText>) -> Cow<'a, LongText> {
         match edit {
-            None => Cow::Owned(TextEdit::default()),
+            None => Cow::Owned(LongText::default()),
             Some(edit) => match self.place {
                 Place::Part { under_panel, .. } if under_panel && edit.focused => {
                     Cow::Owned(unfocused(edit))
@@ -66,8 +67,8 @@ impl At {
     /// part, the part's field has a copy.
     pub(super) fn edits(
         &self,
-        text: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static,
-    ) -> impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static {
+        text: impl for<'a> Fn(&'a mut State) -> &'a mut LongText + 'static,
+    ) -> impl for<'a> Fn(&'a mut State) -> &'a mut LongText + 'static {
         let in_panel = self.in_panel();
         move |state| {
             if in_panel || !super::is_open(state) {
@@ -77,6 +78,15 @@ impl At {
             state.window.asks.covered = copy;
             &mut state.window.asks.covered
         }
+    }
+
+    /// What a field of one line here edits, as [`At::edits`].
+    pub(super) fn line_edits(
+        &self,
+        text: impl for<'a> Fn(&'a mut State) -> &'a mut LongText + 'static,
+    ) -> impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static {
+        let edits = self.edits(text);
+        move |state| edits(state)
     }
 
     pub(super) fn keys(&self) -> impl Fn(&mut State, &KeyEvent, &mut Tx) -> bool + 'static {
@@ -104,7 +114,7 @@ impl At {
     }
 }
 
-fn unfocused(edit: &TextEdit) -> TextEdit {
+fn unfocused(edit: &LongText) -> LongText {
     let mut copy = edit.clone();
     copy.focused = false;
     copy

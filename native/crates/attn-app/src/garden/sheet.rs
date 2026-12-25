@@ -6,11 +6,12 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{
     Block, Byline, Card, Entry, Head, Inline, Prose, Refusal, Section, Stack, Standing, entries,
 };
+use attn_ui::system::LongText;
 use attn_ui::system::{
     ATTNDOC_WIDE_MEASURE, Button, FieldState, Link, Look, Said, Size, Tone, Type, WRITTEN_MEASURE,
     area_box, meter, tag, words,
 };
-use rune::{El, KeyEvent, TextEdit, Tx, col, memo, row};
+use rune::{El, KeyEvent, Tx, col, memo, row};
 
 use super::model::{self, Index, Relation, SessionNames};
 use super::v2;
@@ -135,7 +136,7 @@ impl Sheet<'_> {
                 let btn: El = Button::new(label.to_owned())
                     .look(Look::Plain)
                     .size(Size::Compact)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         v2::open_bed_picker(state, &seed_id, Some(return_key.clone()), tx)
                     })
                     .build(t)
@@ -276,7 +277,7 @@ impl Sheet<'_> {
             .ink(self.t.text_tertiary)
             .build(self.t)
             .into();
-        link.on_press_tx(move |_: &mut State, tx: &mut Tx| {
+        link.on_press(move |_: &mut State, tx: &mut Tx| {
             tx.scroll_into_view(checks.clone());
             tx.focus(&heading, false);
         })
@@ -297,7 +298,7 @@ impl Sheet<'_> {
             .build(self.t)
             .into();
         link.help(url.clone())
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 if let Err(why) = tx.open_url(&url) {
                     state
                         .window
@@ -581,7 +582,7 @@ impl Sheet<'_> {
         let annotate_btn: El = Button::new("Annotate")
             .size(Size::Compact)
             .look(Look::Quiet)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 super::plan_editor::start_annotate(state, &ek_start, tx)
             })
             .build(t)
@@ -645,7 +646,7 @@ impl Sheet<'_> {
                 .size(Size::Compact)
                 .look(Look::Primary)
                 .disabled(draft.text.text.trim().is_empty())
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     super::plan_editor::submit_annotate(state, &ek_save, tx)
                 })
                 .build(t)
@@ -654,7 +655,7 @@ impl Sheet<'_> {
             let cancel_btn: El = Button::new("Cancel")
                 .size(Size::Compact)
                 .look(Look::Quiet)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     super::plan_editor::cancel_annotate(state, &ek_cancel, tx)
                 })
                 .build(t)
@@ -695,7 +696,7 @@ impl Sheet<'_> {
             let remove_btn: El = Button::new("Remove")
                 .size(Size::Compact)
                 .look(Look::Quiet)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     let now = tx.clock();
                     if state.drafts.remove(&remove_id, now) {
                         tx.wake_at(now);
@@ -756,9 +757,11 @@ impl Sheet<'_> {
                         .children((!relation.label.is_empty()).then(|| {
                             words(relation.label, Type::Small, t.text_tertiary).w(RELATION_LABEL)
                         }))
-                        .child(link.on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                            go.to(state, &id, tx)
-                        }))
+                        .child(
+                            link.on_press(move |state: &mut State, tx: &mut Tx| {
+                                go.to(state, &id, tx)
+                            }),
+                        )
                         .w(0.0)
                         .grow(1.0)
                         .min_w(0.0),
@@ -846,21 +849,19 @@ pub(super) fn said(said: impl Into<Said>, t: &Tokens) -> El {
 }
 
 pub(super) fn words_field(
-    written: &TextEdit,
+    written: &LongText,
     key: String,
     label: &str,
     placeholder: &str,
-    lens: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static,
+    lens: impl for<'a> Fn(&'a mut State) -> &'a mut LongText + 'static,
     keyed: impl Fn(&mut State, &KeyEvent, &mut Tx) -> bool + 'static,
     t: &Tokens,
 ) -> El {
-    let area = attn_ui::system::text_area(written)
+    let area = attn_ui::system::resizable_text_area(written, lens)
         .key(key)
         .rows(2)
-        .resizable()
         .label(label.to_owned())
         .placeholder(placeholder.to_owned())
-        .on_edit(lens)
         .on_key(keyed);
     area_box(area, FieldState::Ready, t).into()
 }

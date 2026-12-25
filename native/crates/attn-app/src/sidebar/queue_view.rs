@@ -2,10 +2,11 @@ use std::collections::HashSet;
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{self, AgentLead, Inline};
-use attn_ui::system::{self, GroupHead, ListRow, PillFace, PillLook, PillWears, Type, words};
+use attn_ui::system::{
+    self, GroupHead, ListRow, PillFace, PillLook, PillWears, TextInput, Type, words,
+};
 use rune::{El, ScrollSpec, Tx, col, memo, row};
 use rune_kit::ScrollBar;
-use rune_kit::TextInput;
 
 use super::model::{AgentRow, AgentState, display_name, ordered_desktops};
 use super::queue::{self, Bands, QueueRow};
@@ -728,7 +729,7 @@ fn role_chip(
     let profile = profile.to_owned();
     system::face_pill(key, said.clone(), PillWears::Look(look), face, t)
         .help(said)
-        .on_press_tx(move |_: &mut State, _: &mut Tx| roles::choose(&profile, pressed))
+        .on_press(move |_: &mut State, _: &mut Tx| roles::choose(&profile, pressed))
 }
 
 fn chip_glyph(section: Section) -> attn_ui::Glyph {
@@ -751,7 +752,7 @@ fn role_head(group: &RoleGroup, t: &Tokens) -> El {
         .open(!group.folded)
         .section(label)
         .build(t)
-        .on_press_tx(move |_: &mut State, _: &mut Tx| roles::toggle_folded(section))
+        .on_press(move |_: &mut State, _: &mut Tx| roles::toggle_folded(section))
 }
 
 fn keys_of(state: &State, action: &Action) -> Option<String> {
@@ -795,7 +796,7 @@ fn waiting_head(
         .disabled(waiting == 0)
         .build(t)
         .description(description)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| match &head_of_role {
+        .on_press(move |state: &mut State, tx: &mut Tx| match &head_of_role {
             Some(id) => open_agent(state, id, tx),
             None => super::actions::jump_to_waiting(state, tx),
         })
@@ -858,7 +859,7 @@ fn agents_toggle(
     }
     head.build(t)
         .description(description)
-        .on_press_tx(|state: &mut State, tx: &mut Tx| super::actions::toggle_agent_list(state, tx))
+        .on_press(|state: &mut State, tx: &mut Tx| super::actions::toggle_agent_list(state, tx))
 }
 
 fn runs_head(key: String, needing: usize, keys: Option<String>, t: &Tokens) -> El {
@@ -965,7 +966,7 @@ fn queue_row(
     let id = agent.id.clone();
     let row = row
         .build(t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| open_agent(state, &id, tx));
+        .on_press(move |state: &mut State, tx: &mut Tx| open_agent(state, &id, tx));
     match &agent.chain {
         Some(_) => crate::desktop::chain::row_hovers(row, key, &agent.id),
         None => row,

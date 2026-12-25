@@ -526,7 +526,9 @@ pub(crate) fn run_from(state: &mut State, desktop: &str, leaf: &str, action: Act
 
 pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     cx.controls_keep_focus();
-    cx.focus_leaves_with_its_control();
+    cx.labelled_buttons_keep_text();
+    cx.no_focus_rescue();
+    crate::told_whether_read_aloud(state, cx);
     let t = crate::colors(&state.facts.settings, cx.system_dark()).ui;
     (state.scripts).draw_in(&crate::color_scheme(&state.facts.settings));
     (state.scripts).show_card(super::header_pop::Marked::of(state).on_module_rows());
@@ -555,7 +557,8 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
             crate::terminal::window_focused(state, focused, tx);
             state.scripts.window_focused(focused);
         })
-        .on_focus_within_change(|state: &mut State, _, tx: &mut Tx| {
+        .on_focus_within_change(|state: &mut State, focused, tx: &mut Tx| {
+            state.window.control_focused = focused;
             crate::browser::sync_focus(state, tx);
         })
         .on_paste_content(crate::keys::on_paste)
@@ -580,9 +583,9 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
         layers.extend(super::header_popover(state, &t));
     }
     layers.extend(crate::module::popovers(state, &t));
-    layers.extend(crate::sidebar::snooze::view(state, &t));
-    layers.extend(crate::harness_menu::view(state, &t));
-    layers.extend(crate::sidebar::rename::view(state, &t));
+    layers.extend(crate::sidebar::snooze::view(state, cx, &t));
+    layers.extend(crate::harness_menu::view(state, cx, &t));
+    layers.extend(crate::sidebar::rename::view(state, cx, &t));
     layers.extend(crate::shell::chrome_overlays(state, &t));
     crate::markdown::with_image_preview(root, layers, state, cx, &t)
         .children(crate::hints::words_layers(state, &t))

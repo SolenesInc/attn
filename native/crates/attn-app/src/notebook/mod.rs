@@ -1943,7 +1943,7 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
             crate::markdown::links::open_external(state, &url, true, tx)
         }
         links::NoteLink::External(url) => {
-            if let Err(why) = tx.open_uri(&url) {
+            if let Err(why) = crate::system_links::open(&url, tx) {
                 let said = format!("Could not open {}: {why}", href.trim());
                 state.window.notify(said, tx);
             }

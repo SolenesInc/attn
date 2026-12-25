@@ -30,7 +30,6 @@ serde = "1.0.229"
 serde_json = "1.0.154"
 sha2 = "0.10"
 uuid = { version = "1.29", features = ["v4"] }
-wgpu = { version = "~30.0.1", default-features = false }
 zeroize = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -38,11 +37,11 @@ block2 = "0.6"
 cef = { version = "=158.1.1", default-features = false, features = ["dox"] }
 dispatch2 = "0.3"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSAlert", "NSApplication", "NSBitmapImageRep", "NSControl", "NSEvent", "NSImage", "NSImageRep", "NSResponder", "NSRunningApplication", "NSScreen", "NSSound", "NSTextField", "NSView", "NSWindow", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSAlert", "NSApplication", "NSBitmapImageRep", "NSButton", "NSControl", "NSEvent", "NSGraphics", "NSImage", "NSImageRep", "NSMenu", "NSResponder", "NSRunningApplication", "NSScreen", "NSSound", "NSTextField", "NSView", "NSWindow", "NSWorkspace"] }
 objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "AVCaptureDevice", "AVMediaFormat"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes", "CFData", "CFDictionary", "CFNumber", "CFString"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEventSource", "CGEventTypes", "CGSession"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSArray", "NSBundle", "NSData", "NSDate", "NSDateFormatter", "NSDictionary", "NSFormatter", "NSError", "NSGeometry", "NSHTTPCookie", "NSKeyValueObserving", "NSLocale", "NSNotification", "NSObject", "NSOperation", "NSRunLoop", "NSString", "NSURL", "NSURLRequest", "NSUndoManager", "NSURLResponse", "NSUUID"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSArray", "NSBundle", "NSData", "NSDate", "NSDateFormatter", "NSDictionary", "NSFormatter", "NSEnumerator", "NSError", "NSGeometry", "NSHTTPCookie", "NSKeyValueObserving", "NSLocale", "NSNotification", "NSObject", "NSOperation", "NSRunLoop", "NSString", "NSURL", "NSURLRequest", "NSUndoManager", "NSURLResponse", "NSUUID"] }
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKBackForwardList", "WKBackForwardListItem", "WKContentWorld", "WKFrameInfo", "WKHTTPCookieStore", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKPDFConfiguration", "WKPreferences", "WKScriptMessage", "WKScriptMessageHandler", "WKScriptMessageHandlerWithReply", "WKSnapshotConfiguration", "WKUIDelegate", "WKURLSchemeHandler", "WKURLSchemeTask", "WKUserContentController", "WKUserScript", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKWindowFeatures"] }
 raw-window-handle = "0.6"
 rusqlite = "0.42"
@@ -56,8 +55,6 @@ blocking = ">=1.6.2, <1.7"
 x11rb = { version = "0.13", features = ["screensaver"] }
 
 [dev-dependencies]
-# Reads the accessibility tree as a screen reader's adapter does: lines and words.
-accesskit_consumer = "0.39.2"
 attn-testkit = { path = "../attn-testkit" }
 image = { version = "0.25", default-features = false, features = ["gif", "png"] }
 skrifa = "0.44"

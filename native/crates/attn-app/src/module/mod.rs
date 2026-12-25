@@ -10,7 +10,7 @@ use attn_protocol::{
 use attn_tile::store::Change;
 use attn_tile::{Called, Data, Keep, Kept, Opens, PartAt, PartCall};
 use attn_ui::Tokens;
-use attn_ui::blocks::{BADGE_OVERHANG, Block, Reader};
+use attn_ui::blocks::{Block, Reader, cut_past_badge};
 use rune::{El, Tx, col};
 
 use crate::State;
@@ -117,6 +117,7 @@ impl Screen {
                 let given = attn_tile::Given {
                     dark: t.dark,
                     subject,
+                    reaches_out: self.place == TITLE_BAR_PLACE,
                 };
                 scripts.draw_screen(
                     state,
@@ -220,11 +221,10 @@ pub(crate) fn title_bar(state: &State, at: At, t: &Tokens) -> Vec<El> {
             );
             let drawn = escape::order(drawn, key, escape::Last::GiveBack)
                 .h_full()
-                .justify_center()
-                .clip_outset(0.0, 0.0, BADGE_OVERHANG, 0.0);
+                .justify_center();
             let drawn = match at {
-                At::Middle => drawn,
-                At::Start | At::End => drawn.w_fit().grow(0.0),
+                At::Middle => cut_past_badge(drawn).grow(1.0).min_w(0.0),
+                At::Start | At::End => cut_past_badge(drawn.w_fit().grow(0.0)),
             };
             let row = rune::row()
                 .key(format!("module.title-bar.{}", screen.named()))

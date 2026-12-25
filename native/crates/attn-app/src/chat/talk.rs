@@ -16,11 +16,11 @@ use attn_ui::blocks::{
 use attn_ui::glyph;
 use attn_ui::icon;
 use attn_ui::system::{
-    Button, FieldState, IconSize, ListRow, Look, Size, Type, icon_button, keys_hint, line_box,
-    words,
+    Button, FieldState, IconSize, ListRow, Look, Size, TextInput, Type, icon_button, keys_hint,
+    line_box, words,
 };
 use rune::{El, Key, KeyEvent, Mark, Pixels, ScrollSpec, TextEdit, Tx, col};
-use rune_kit::{Placement, ScrollBar, TextInput};
+use rune_kit::{Placement, ScrollBar};
 use serde_json::Value;
 
 use super::composer_md::Chip;
@@ -777,7 +777,7 @@ fn take_back_button(row: &str, session: &str, file: &str, t: &Tokens) -> El {
         glyph::UNDO,
         IconSize::Small,
     )
-    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+    .on_press(move |state: &mut State, tx: &mut Tx| {
         let talk = talk_of(state, &session);
         give_back_holding(talk, |message| message.files.iter().any(|f| f.id == file));
         changed(state);
@@ -1268,7 +1268,7 @@ pub(super) fn dock(
             Button::new(label)
                 .look(Look::Quiet)
                 .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     toggle_stash_menu_from_badge(state, &pane_owned, &session_owned, tx)
                 })
                 .build(t),
@@ -1320,7 +1320,7 @@ pub(super) fn dock(
         ))
         .description(crate::keymap::scoped_label(
             crate::keymap::ScopedCommand::ChatModel,
-            rune::KeyPlatform::current(),
+            attn_ui::platform(),
         ))
     });
     let permission_open = tiles
@@ -1379,7 +1379,7 @@ fn slash_drawer_view(
                 i == highlighted,
                 t,
             )
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 apply_slash_command(state, &pane_c, &session_c, &name_c, tx)
             });
             match cmd.kind {
@@ -1410,7 +1410,7 @@ fn stash_menu_view(
                 Button::new("×")
                     .look(Look::Quiet)
                     .size(Size::Compact)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         delete_stash_by_id(state, &pane_d, &session_d, entry_id, tx)
                     })
                     .build(t),
@@ -1425,14 +1425,14 @@ fn stash_menu_view(
                 t,
             )
             .role("option")
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 restore_stash_by_id(state, &pane_r, &session_r, entry_id, tx)
             })
         })
         .collect();
     let delete_label = crate::keymap::scoped_label(
         crate::keymap::ScopedCommand::ChatDeleteStash,
-        rune::KeyPlatform::current(),
+        attn_ui::platform(),
     );
     let hint = keys_hint(
         ["↑↓", "↩", delete_label.as_str(), "esc"],
@@ -1789,7 +1789,7 @@ fn field(
         .key(composer_key(&pane))
         .label("Message")
         .description(placeholder)
-        .return_breaks_line()
+        .return_inserts_newline(true)
         .on_edit(move |state: &mut State| &mut talk_of(state, &edited).draft)
         .on_input_paste(move |state: &mut State, content, tx: &mut Tx| {
             super::paste_attached(state, (&pasted_session, &pasted_pane), content, tx)
@@ -1816,6 +1816,7 @@ fn field(
             talk_of(state, &left).draft.focused = false
         })
         .on_focus_change(move |state: &mut State, gained, tx: &mut Tx| {
+            talk_of(state, &focused_s).draft.focused = gained;
             if gained {
                 let closed_stash = state
                     .window
@@ -1848,7 +1849,7 @@ fn chord(spec: &str) -> rune::Chord {
 }
 
 pub(super) fn chord_label(spec: &str) -> String {
-    chord(spec).label_on(rune::KeyPlatform::current())
+    chord(spec).label_on(attn_ui::platform())
 }
 
 pub(super) fn run_scoped(
@@ -2094,7 +2095,7 @@ pub(super) fn history_popover_overlay(state: &State, pop: &HistoryPopover, t: &T
                 .chosen(i == highlighted)
                 .cursor(i == highlighted)
                 .selected(i == highlighted)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     apply_history_entry(state, chosen.clone(), tx)
                 })
                 .build(t)
@@ -2242,19 +2243,19 @@ fn composer_keys(
     {
         return true;
     }
-    if chord("ctrl+r").matches(ev) {
+    if chord("ctrl+r").matches_on(ev, attn_ui::platform()) {
         return open_history_popover(state, pane, session, tx);
     }
-    if chord(CODE_MARK_CHORD).matches(ev) {
+    if chord(CODE_MARK_CHORD).matches_on(ev, attn_ui::platform()) {
         talk_of(state, session).draft.toggle_mark(Mark::Code);
         changed(state);
         return true;
     }
-    if chord(QUEUE_CHORD).matches(ev) {
+    if chord(QUEUE_CHORD).matches_on(ev, attn_ui::platform()) {
         say(state, session, true, tx);
         return true;
     }
-    if chord(STRIKE_MARK_CHORD).matches(ev) {
+    if chord(STRIKE_MARK_CHORD).matches_on(ev, attn_ui::platform()) {
         talk_of(state, session).draft.toggle_mark(Mark::Strike);
         changed(state);
         return true;
@@ -2380,7 +2381,7 @@ fn composer_actions(
         let session = session.to_owned();
         chat_icon_action(format!("tile.{pane}.chat.{key}"), glyph, label, tone, t)
             .description(hint)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| run(state, &session, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| run(state, &session, tx))
     };
     let mut acts = Vec::new();
     if working(chat) {
@@ -2417,7 +2418,7 @@ fn composer_actions(
                 "continue",
                 crate::keymap::scoped_label(
                     crate::keymap::ScopedCommand::ChatContinue,
-                    rune::KeyPlatform::current(),
+                    attn_ui::platform(),
                 ),
                 if !has_message {
                     ActionTone::Primary

@@ -202,7 +202,7 @@ impl Choice {
         };
         let described = self.note.clone();
         let note_marks = self.note_marks;
-        let named = door::gap(col().grow_from(1.0, NAME_FLOOR), Space::S2)
+        let named = door::gap(col().grow(1.0).flex_basis(NAME_FLOOR).min_w(0.0), Space::S2)
             .child(name)
             .children(self.note.map(|note| {
                 let note = words(note, Type::Small, t.text_tertiary);
@@ -255,7 +255,7 @@ impl Choice {
         if self.disabled {
             return Control::new(disabled::dim(row), self.size);
         }
-        let row = layers::pressable(row, fill, t).on_press_tx(press);
+        let row = layers::pressable(row, fill, t).on_press(press);
         Control::new(focus::ring_on_edge(row, t), self.size)
     }
 }
@@ -403,7 +403,7 @@ impl ChoicePill {
         if self.disabled {
             return pill.disabled(true);
         }
-        focus::ring(layers::pressable(pill, t.bg_panel, t).on_press_tx(press), t)
+        focus::ring(layers::pressable(pill, t.bg_panel, t).on_press(press), t)
     }
 }
 

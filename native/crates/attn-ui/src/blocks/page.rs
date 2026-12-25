@@ -185,7 +185,7 @@ impl Head {
                 .wrap()
                 .max_w(READING)
         });
-        let said = door::gap(col().grow_from(1.0, floor), Space::S8)
+        let said = door::gap(col().grow(1.0).flex_basis(floor).min_w(0.0), Space::S8)
             .child(title)
             .children(lead)
             .children(self.note.map(|note| note.max_w(READING)));

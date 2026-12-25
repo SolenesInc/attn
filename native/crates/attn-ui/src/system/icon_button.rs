@@ -1,4 +1,4 @@
-use rune::{Beat, Color, El, Sequence, Tx, el, row};
+use rune::{Beat, Color, El, IntoPressHandler, Sequence, el, row};
 use rune_kit::{Button as KitButton, ButtonVariant};
 
 use super::{
@@ -160,13 +160,8 @@ impl IconButton {
         self
     }
 
-    pub fn on_press<S: 'static>(mut self, press: impl Fn(&mut S) + 'static) -> Self {
+    pub fn on_press<M>(mut self, press: impl IntoPressHandler<M>) -> Self {
         self.button = self.button.on_press(press);
-        self
-    }
-
-    pub fn on_press_tx<S: 'static>(mut self, press: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.button = self.button.on_press_tx(press);
         self
     }
 

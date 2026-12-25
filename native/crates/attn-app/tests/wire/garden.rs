@@ -774,6 +774,7 @@ fn one_changed_seed_rebuilds_only_its_row() {
         .map(|i| seed(&format!("s-row{i:03}"), &format!("seed {i}")))
         .collect();
     let mut world = open_garden(seeds.clone());
+    assert!(world.comes_to_rest());
     let before = attn_app::garden::rows_built();
 
     world.daemon.emit(GardenSeedsChangedMessage {
@@ -887,7 +888,7 @@ fn shows_exact_closed_counts_without_a_cap_banner_and_pages_older_closed_seeds()
     let pages = world.daemon.sent_of("garden_seeds_page");
     assert_eq!(pages.len(), 1);
     assert!(pages[0].get("before").is_none());
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 
     bring_into_view(&mut world, &Target::key("garden.more"));
     assert!(
@@ -896,7 +897,7 @@ fn shows_exact_closed_counts_without_a_cap_banner_and_pages_older_closed_seeds()
             .find(Target::key("garden.more.retry"))
             .is_some()
     );
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 
     bring_into_view(&mut world, &Target::key("garden.more.retry"));
     world.gesture(|app| app.click(Target::key("garden.more.retry")));
@@ -905,7 +906,7 @@ fn shows_exact_closed_counts_without_a_cap_banner_and_pages_older_closed_seeds()
     assert_eq!(pages[1]["before"], "2026-11-12T00:00:00Z|s-ar0029");
     assert_eq!(pages[2]["before"], "2026-11-12T00:00:00Z|s-ar0029");
     assert!(world.screen().find(Target::key("garden.more")).is_none());
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 }
 
 #[test]

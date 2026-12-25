@@ -1,10 +1,9 @@
 use rune::{Color, El, col, row};
-use rune_kit::TextInput;
 
 use crate::Tokens;
 use crate::system::{
-    DotShape, DotSize, IconSize, Radius, Size, Space, Type, door, dot, focus, icon, keys_hint,
-    words,
+    DotShape, DotSize, IconSize, Radius, Size, Space, TextInput, Type, door, dot, focus, icon,
+    keys_hint, words,
 };
 
 /// An agent's header: its headline, and the subline drawn up into the headline's foot.

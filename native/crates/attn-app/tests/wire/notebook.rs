@@ -976,13 +976,14 @@ fn a_screen_reader_reads_the_note_as_an_editable_text_area_that_follows_the_care
     let disk = Disk::with(&[("knowledge/index.md", "# Plan\nFirst line\nSecond line")]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
+    world.listen_as_screen_reader();
     world.gesture(|d| {
         d.click(Target::key("notebook.editor"));
         d.press("mod+up");
     });
 
     let editor = world.screen().focused().expect("the editor has focus");
-    assert_eq!(editor.key.as_deref(), Some("notebook.editor"));
+    assert_eq!(editor.key.as_deref(), Some("notebook.editor.read"));
     assert_eq!(editor.role, "multiline-text-input");
     assert_eq!(editor.name.as_deref(), Some("Note"));
     assert_eq!(
@@ -992,7 +993,12 @@ fn a_screen_reader_reads_the_note_as_an_editable_text_area_that_follows_the_care
     assert_eq!(editor.selection, Some([(0, 0), (0, 0)]));
 
     world.gesture(|d| d.press("down"));
-    let caret = |world: &World| world.screen().get(Target::key("notebook.editor")).selection;
+    let caret = |world: &World| {
+        world
+            .screen()
+            .get(Target::key("notebook.editor.read"))
+            .selection
+    };
     assert_eq!(caret(&world), Some([(1, 0), (1, 0)]));
     world.gesture(|d| d.press("down"));
     assert_eq!(caret(&world), Some([(2, 0), (2, 0)]));
@@ -1003,7 +1009,7 @@ fn a_screen_reader_reads_the_note_as_an_editable_text_area_that_follows_the_care
         d.press("mod+down");
         d.type_text("!");
     });
-    let editor = world.screen().get(Target::key("notebook.editor"));
+    let editor = world.screen().get(Target::key("notebook.editor.read"));
     assert_eq!(
         editor.value.as_deref(),
         Some("# Plan\nFirst line\nSecond line!")
@@ -1021,6 +1027,7 @@ fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped
     let disk = Disk::with(&[("knowledge/index.md", &format!("```\n{code}\n```"))]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
+    world.listen_as_screen_reader();
     world.gesture(|d| {
         d.click(Target::key("notebook.editor"));
         d.press("mod+up");
@@ -1051,13 +1058,17 @@ fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped
     let drawn_lines =
         (row[3] / attn_ui::system::Reading::Code.written().line_px()).round() as usize;
     assert!(drawn_lines > 1, "the code line wraps: {row:?}");
+    let starts = |lines: &[String]| -> Vec<usize> {
+        let lengths = lines.iter().map(|l| l.chars().count());
+        lengths
+            .scan(0, |at, n| Some(std::mem::replace(at, *at + n)))
+            .collect()
+    };
     let read_lines = {
-        let tree = accesskit_consumer::Tree::new(world.runtime().accessibility_tree(), true);
-        let editor = tree.state().focus().expect("the editor has focus");
         let code_bytes = 4..4 + code.len();
-        (0..)
-            .map_while(|k| editor.line_range_from_index(k))
-            .filter(|l| code_bytes.contains(&l.start().to_global_usv_index()))
+        let (lines, _) = world.read_lines();
+        (starts(&lines).iter())
+            .filter(|start| code_bytes.contains(start))
             .count()
     };
     assert_eq!(
@@ -1065,12 +1076,8 @@ fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped
         "a screen reader reads the lines the row draws"
     );
     let drawn_line = |world: &World| {
-        let tree = accesskit_consumer::Tree::new(world.runtime().accessibility_tree(), true);
-        let editor = tree.state().focus().expect("the editor has focus");
-        let caret = editor.text_selection_focus().expect("a caret");
-        let line = editor.line_range_from_index(caret.to_line_index()).unwrap();
-        let start = line.start().to_global_usv_index();
-        (start, caret.to_global_usv_index() - start)
+        let (lines, (line, column)) = world.read_lines();
+        (starts(&lines)[line], column)
     };
     let (first, column) = drawn_line(&world);
     assert_eq!((first, column), (4, 0));
@@ -1814,12 +1821,13 @@ fn word_motion_in_right_to_left_text_moves_the_way_the_arrow_points() {
     let disk = Disk::with(&[("knowledge/index.md", "אבג דהו\nאבג דהו זחט\n## אבג דהו\n")]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
+    world.listen_as_screen_reader();
     let (left, right) = (word("left"), word("right"));
     let caret_after = |world: &mut World, key: &str| {
         world.gesture(|d| d.press(key));
         world
             .screen()
-            .get(Target::key("notebook.editor"))
+            .get(Target::key("notebook.editor.read"))
             .selection
             .expect("the editor's selection")
     };
@@ -1863,7 +1871,7 @@ fn word_motion_in_right_to_left_text_moves_the_way_the_arrow_points() {
         d.press(&word("backspace"));
     });
     assert_eq!(
-        editor_text(&world, "notebook.editor"),
+        editor_text(&world, "notebook.editor.read"),
         "אבג דהו\nאבג דהו \n## אבג דהו\n",
         "a word deletion takes the word before the caret in the text"
     );

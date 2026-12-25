@@ -302,6 +302,37 @@ fn code_that_is_nothing_but_a_known_id_or_slug_is_a_mention_and_other_code_stays
     assert_eq!(title.name.as_deref(), Some("Something else"));
 }
 
+/// The widest line of one ink that `key` draws, in pixels: an underline, where nothing else in
+/// it is a rule. The ink that fills most of the picture is the page.
+fn widest_line(world: &mut World, key: &str) -> usize {
+    let (width, _, drawn) = (world.pixels_when(key, |_| true).to_rgba()).expect("pixels");
+    let inks = drawn.as_chunks::<4>().0;
+    let mut page = std::collections::HashMap::<[u8; 4], usize>::new();
+    for ink in inks {
+        *page.entry(*ink).or_default() += 1;
+    }
+    let page = page.into_iter().max_by_key(|(_, n)| *n).map(|(ink, _)| ink);
+    let rows = inks.chunks_exact(width as usize);
+    let runs = rows.flat_map(|row| row.chunk_by(|a, b| a == b));
+    runs.filter(|run| Some(run[0]) != page)
+        .map(<[_]>::len)
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn a_mention_written_as_code_is_underlined_at_rest_and_other_code_is_not() {
+    let mut world = start(document(), vec![]);
+    says(&mut world, ASSISTANT, "`s-n0ne77` and more words");
+    let code = widest_line(&mut world, ASSISTANT_CHAT);
+    says(&mut world, ASSISTANT, &format!("`{SEED}` and more words"));
+    let mention = widest_line(&mut world, ASSISTANT_CHAT);
+    assert!(
+        mention > 4 * code,
+        "{mention} pixels under a mention, {code} in other code"
+    );
+}
+
 fn turns(world: &mut World, id: &str, state: &str) {
     let mut session = match id {
         BUILDER => builder(),

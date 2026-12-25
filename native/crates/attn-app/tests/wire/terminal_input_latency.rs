@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use attn_automation::arrived;
 use attn_protocol::PtyInputProbeResultMessage;
 use attn_testkit::{Answer, Daemon, World};
 use serde_json::{Value, json};
@@ -68,7 +69,7 @@ fn a_key_that_waited_after_it_arrived_logs_an_incident_with_how_long_from_its_na
     let mut world = live_terminal(one_agent());
 
     {
-        let _arrival = rune::input_arrived(Duration::from_millis(400));
+        let _arrival = arrived(Duration::from_millis(400));
         world.gesture(|app| app.type_text("l"));
     }
     world.gesture(|app| app.type_text("s"));
@@ -153,7 +154,7 @@ fn a_key_s_trace_times_its_send_and_the_first_output_after_it_until_the_frame_dr
     let mut world = live_terminal(one_agent());
 
     {
-        let _arrival = rune::input_arrived(Duration::from_millis(5));
+        let _arrival = arrived(Duration::from_millis(5));
         world.gesture(|app| app.type_text("l"));
     }
     let input = world.daemon.sent_of("pty_input")[0].clone();

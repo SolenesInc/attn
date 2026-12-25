@@ -242,3 +242,19 @@ fn a_tile_dropped_on_a_title_bar_screens_chip_moves_to_its_desktop() {
         json!("work/desktop_2")
     );
 }
+
+#[test]
+fn the_count_on_a_modules_last_chip_shows_whole() {
+    let world = started();
+    let counts: Vec<_> = (world.runtime().elements().into_iter())
+        .filter(|e| {
+            let key = e.key.as_deref().unwrap_or_default();
+            key.contains(":top.desktop.") && key.ends_with(".waiting")
+        })
+        .collect();
+    assert_eq!(counts.len(), 2);
+    for count in counts {
+        let cut = count.rect[2] - count.visible[2];
+        assert!(cut < 0.5, "{:?} is cut by {cut}", count.key);
+    }
+}

@@ -229,7 +229,7 @@ fn popup(
                 label.text,
                 t,
                 |chip| {
-                    chip.selected(mark.label == label.id).on_press_tx(
+                    chip.selected(mark.label == label.id).on_press(
                         move |state: &mut State, tx: &mut Tx| {
                             draft::pick_label(state, &pressed, picking, tx)
                         },
@@ -248,7 +248,7 @@ fn popup(
         |chip| {
             chip.expanded(popup.picking)
                 .selected(in_picker.is_some() || popup.picking)
-                .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                .on_press(move |state: &mut State, _: &mut Tx| {
                     draft::toggle_picker(state, &toggled)
                 })
         },
@@ -261,9 +261,7 @@ fn popup(
         "Write a comment",
         t,
         |chip| {
-            chip.on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                draft::write(state, &written, tx)
-            })
+            chip.on_press(move |state: &mut State, tx: &mut Tx| draft::write(state, &written, tx))
         },
     );
     let (removed, gone) = (id.to_owned(), mark.id.clone());
@@ -275,7 +273,7 @@ fn popup(
         t,
         |chip| {
             chip.ink(t.error)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     draft::remove(state, &removed, &gone, tx)
                 })
         },
@@ -415,26 +413,26 @@ fn pick(
         .lead(glyph(label.emoji, IconSize::Regular, t.text_primary))
         .title(label.text)
         .keys(digit, t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| on_pick(state, picked, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| on_pick(state, picked, tx))
         .build(t)
 }
 
 fn compose(id: &str, popup: &Popup, mark: &crate::terminal::Annotation, t: &Tokens) -> El {
     let (edited, changed, keyed) = (id.to_owned(), id.to_owned(), id.to_owned());
     let field = area_box(
-        attn_ui::system::text_area(&popup.comment)
-            .key(draft::comment_field_key(id))
-            .width(None)
-            .resizable()
-            .label("Annotation comment")
-            .placeholder("What should change here?")
-            .on_edit(move |state: &mut State| state.terminals.popup_comment(&edited))
-            .on_change(move |state: &mut State, _: &mut Tx| {
-                draft::comment_edited(state, &changed);
-            })
-            .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                on_comment_key(state, &keyed, ev, tx)
-            }),
+        attn_ui::system::resizable_text_area(&popup.comment, move |state: &mut State| {
+            state.terminals.popup_comment(&edited)
+        })
+        .key(draft::comment_field_key(id))
+        .width(None)
+        .label("Annotation comment")
+        .placeholder("What should change here?")
+        .on_change(move |state: &mut State, _: &mut Tx| {
+            draft::comment_edited(state, &changed);
+        })
+        .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+            on_comment_key(state, &keyed, ev, tx)
+        }),
         FieldState::Ready,
         t,
     );
@@ -446,7 +444,7 @@ fn compose(id: &str, popup: &Popup, mark: &crate::terminal::Annotation, t: &Toke
             SystemButton::new("Remove")
                 .look(Look::Danger)
                 .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     draft::remove(state, &removed, &gone, tx)
                 })
                 .build(t)
@@ -458,7 +456,7 @@ fn compose(id: &str, popup: &Popup, mark: &crate::terminal::Annotation, t: &Toke
             SystemButton::new("Cancel")
                 .look(Look::Plain)
                 .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     draft::dismiss(state, &dismissed, tx)
                 })
                 .build(t)
@@ -469,7 +467,7 @@ fn compose(id: &str, popup: &Popup, mark: &crate::terminal::Annotation, t: &Toke
             SystemButton::new("Comment")
                 .look(Look::Plain)
                 .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     draft::save_comment(state, &saved, tx)
                 })
                 .build(t)
@@ -520,20 +518,20 @@ fn panel(
         .scroll_bar_styled(attn_ui::scroll_bar(t));
     let (edited, keyed) = (id.to_owned(), id.to_owned());
     let note = area_box(
-        attn_ui::system::text_area(&marking.written.note)
-            .key(format!("terminal.{id}.annotation.note.field"))
-            .width(None)
-            .resizable()
-            .label("Note sent with these annotations")
-            .placeholder("Anything else to say with these?")
-            .on_edit(move |state: &mut State| state.terminals.note(&edited))
-            .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                if ev.key == Key::Enter && (ev.mods.cmd || ev.mods.ctrl) {
-                    draft::send(state, &keyed, tx);
-                    return true;
-                }
-                false
-            }),
+        attn_ui::system::resizable_text_area(&marking.written.note, move |state: &mut State| {
+            state.terminals.note(&edited)
+        })
+        .key(format!("terminal.{id}.annotation.note.field"))
+        .width(None)
+        .label("Note sent with these annotations")
+        .placeholder("Anything else to say with these?")
+        .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+            if ev.key == Key::Enter && (ev.mods.cmd || ev.mods.ctrl) {
+                draft::send(state, &keyed, tx);
+                return true;
+            }
+            false
+        }),
         FieldState::Ready,
         t,
     );
@@ -560,7 +558,7 @@ fn panel(
                 .look(Look::Plain)
                 .size(Size::Compact)
                 .disabled(sending)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     draft::send(state, &pressed, tx);
                 });
             let send = match send_key.filter(|_| !sending) {
@@ -670,7 +668,7 @@ fn card(id: &str, mark: &Annotation, t: &Tokens) -> El {
         IconSize::Small,
     )
     .size(Size::Small)
-    .on_press(move |state: &mut State| {
+    .on_press(move |state: &mut State, _: &mut Tx| {
         draft::remove_card(state, &removed, &gone);
     })
     .build(t);

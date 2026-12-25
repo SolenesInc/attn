@@ -28,6 +28,18 @@ outline!(
     r#"<path d="M6.2 3.4 10.8 8l-4.6 4.6"/>"#
 );
 outline!(
+    CHEVRON_UP_DOWN,
+    16.0,
+    "1.25",
+    r#"<path d="M5.5 6.25L8 3.75L10.5 6.25M5.5 9.75L8 12.25L10.5 9.75"/>"#
+);
+outline!(
+    RESIZE_GRIP,
+    10.0,
+    "1",
+    r#"<path d="M9 3L3 9M9 6.5L6.5 9"/>"#
+);
+outline!(
     EYE,
     16.0,
     "1.4",

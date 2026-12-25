@@ -359,7 +359,7 @@ fn ask(page: &TileKey, question: &Question, t: &Tokens) -> Block {
     let press = |allowed: bool, name: &str, label, look| {
         let question = question.clone();
         let button = button(label, look)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 answer(state, &question, allowed, tx);
             })
             .build(t);
@@ -382,10 +382,10 @@ fn refused(page: &TileKey, refusal: &MacRefusal, t: &Tokens) -> Block {
     let url = refusal.devices.privacy_page();
     let tile = page.clone();
     let later = button("Dismiss", Look::Quiet)
-        .on_press_tx(move |state: &mut State, _: &mut Tx| dismiss(state, &tile))
+        .on_press(move |state: &mut State, _: &mut Tx| dismiss(state, &tile))
         .build(t);
     let settings = button("Open System Settings", Look::Primary)
-        .on_press_tx(move |_: &mut State, _: &mut Tx| {
+        .on_press(move |_: &mut State, _: &mut Tx| {
             host::with_host(|host| host.open_settings_page(url));
         })
         .build(t);

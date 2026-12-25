@@ -146,7 +146,9 @@ impl Facts {
         let kind = self.facts.first().map_or(Type::Body, |fact| fact.kind);
         let after = self.after.map(|control| {
             col()
-                .grow_from(1.0, FACT_TILE_FLOOR)
+                .grow(1.0)
+                .flex_basis(FACT_TILE_FLOOR)
+                .min_w(0.0)
                 .equal_columns(1)
                 .child(room(kind, t).grid_cell(0))
                 .child(col().grid_cell(0).child(control.grow(1.0)))
@@ -183,11 +185,14 @@ impl Facts {
 
 /// A tile's card around its label and value.
 fn card(label: El, value: El, t: &Tokens) -> El {
-    let tile = door::gap(col().grow_from(1.0, FACT_TILE_FLOOR), Space::S2)
-        .fill(t.bg_elevated)
-        .border(1.0, t.border_subtle)
-        .child(label)
-        .child(value);
+    let tile = door::gap(
+        col().grow(1.0).flex_basis(FACT_TILE_FLOOR).min_w(0.0),
+        Space::S2,
+    )
+    .fill(t.bg_elevated)
+    .border(1.0, t.border_subtle)
+    .child(label)
+    .child(value);
     door::corner(door::inset(tile, Space::S12, Space::S8), Radius::Control)
 }
 
@@ -240,7 +245,10 @@ impl Fact {
         let label = words(self.label.clone(), Type::Small, t.text_tertiary)
             .wrap()
             .a11y_hidden();
-        let label = door::first_line_in(label, Type::Small, self.band).grow_from(0.0, FACT_LABEL);
+        let label = door::first_line_in(label, Type::Small, self.band)
+            .grow(0.0)
+            .flex_basis(FACT_LABEL)
+            .min_w(0.0);
         let said = self.said();
         let ink = self.ink(t);
         let value = match self.shown {
@@ -256,7 +264,7 @@ impl Fact {
             .flex_wrap()
             .items_start()
             .child(label)
-            .child(value.grow_from(1.0, FACT_VALUE_FLOOR));
+            .child(value.grow(1.0).flex_basis(FACT_VALUE_FLOOR).min_w(0.0));
         door::gaps(line, Space::S2, Space::S12)
     }
 }

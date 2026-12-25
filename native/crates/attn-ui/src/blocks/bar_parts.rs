@@ -78,7 +78,7 @@ impl WaitingPill<'_> {
                 .leading(dot(ink, DotShape::Filled, DotSize::Regular))
                 .whole()
                 .trailing(part(PillPart::Trail, after))
-                .on_press_tx(press)
+                .on_press(press)
                 .build(t),
         )
         .key(self.key)
@@ -87,7 +87,7 @@ impl WaitingPill<'_> {
         .max_w(PILL_MAX_W);
         match named {
             true => pill.shrink().min_w(PILL_MIN_W),
-            false => pill.shrink_first(),
+            false => pill,
         }
     }
 }
@@ -154,13 +154,13 @@ impl RunsChip<'_> {
                 .child(words(counted, Type::Small, t.text_secondary).single_line())
                 .child(words(needing.to_string(), Type::Tag, ink).single_line());
             system::pill_button(self.key, label, face, t.warning, Size::Compact, t)
-                .on_press_tx(move |s: &mut S, tx: &mut Tx| press(s, tx))
+                .on_press(move |s: &mut S, tx: &mut Tx| press(s, tx))
         } else {
             El::from(
                 Button::new(format!("{bolt} {runs}"))
                     .size(Size::Compact)
                     .whole()
-                    .on_press_tx(move |s: &mut S, tx: &mut Tx| press(s, tx))
+                    .on_press(move |s: &mut S, tx: &mut Tx| press(s, tx))
                     .build(t),
             )
             .key(self.key)

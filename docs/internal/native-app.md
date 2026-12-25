@@ -14,7 +14,8 @@ The desktop app lives in `native/` (its own Cargo workspace on attn's
 - Wire tests run on Rune's windowless `Runtime` using bundled fonts only, and
   act as macOS on every host unless `RUNE_PLATFORM=linux` is set. Run
   `scripts/native-wire-as-linux origin/main` to run changed wire tests acting as
-  Linux, as `land` does.
+  Linux, as `land` does. On a Mac it leaves the tests that need a Linux keyboard
+  to CI.
 
 ## UI rules and colors
 

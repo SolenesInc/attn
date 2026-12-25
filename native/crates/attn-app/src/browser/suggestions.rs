@@ -253,7 +253,7 @@ fn row(
         .lead(system::icon(mark, IconSize::Regular, ink))
         .title(said)
         .description(what)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| choose(state, &pressed, at, tx));
+        .on_press(move |state: &mut State, tx: &mut Tx| choose(state, &pressed, at, tx));
     let row = if suggestion.kind != Kind::Search && title != address {
         row.detail(address.to_owned())
     } else {
@@ -268,7 +268,7 @@ fn row(
             IconSize::Small,
         )
         .size(Size::Small)
-        .on_press_tx(move |state: &mut State, _: &mut Tx| remove(state, &page, at))])
+        .on_press(move |state: &mut State, _: &mut Tx| remove(state, &page, at))])
     } else {
         row
     };

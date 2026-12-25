@@ -24,7 +24,7 @@ use attn_ui::settings_gallery::{SETTINGS_SUBJECTS, SETTINGS_VARIANTS};
 use attn_ui::system::{Type, words};
 use attn_ui::tile_gallery::TILE_SUBJECTS;
 use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer, write_png};
-use rune::{App, AppSpec, Compositor, Cx, El, Env, Frame, Key, KeyEvent, Mods, Runtime, col, el};
+use rune::{App, AppSpec, Cx, El, Env, Key, KeyEvent, Mods, Runtime, col, el};
 
 /// Tall enough for the List row stage at its narrowest, which stands 1034 points.
 const WINDOW: (f32, f32) = (1400.0, 1100.0);
@@ -562,17 +562,6 @@ impl Image {
     }
 }
 
-struct Interface;
-
-impl<S: 'static> Compositor<S> for Interface {
-    fn render(&mut self, f: &mut Frame<'_, S>) {
-        let (device, queue) = (f.device, f.queue);
-        let clear = f.rt.clear_color();
-        f.ui.prepare(device, queue, &mut f.rt.text.atlas, &f.rt.instances, f.size);
-        f.ui.draw_with(f.encoder, f.target, clear, &mut |_, _| {});
-    }
-}
-
 fn pixels<S: 'static>(rt: &mut Runtime<S>) -> Image {
     let gpu = &*GPU;
     let (w, h) = rt.window_viewport();
@@ -587,23 +576,7 @@ fn pixels<S: 'static>(rt: &mut Runtime<S>) -> Image {
     renderer.attach_text(&mut rt.text.atlas);
     rt.text.atlas.invalidate();
     let target = Offscreen::with_format(&gpu.device, size.0, size.1, format);
-    renderer.upload_images(&gpu.device, &gpu.queue, &mut rt.images);
-    renderer.prepare_surfaces(&gpu.device, &gpu.queue, &rt.surfaces, size);
-    let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    Interface.render(&mut Frame {
-        device: &gpu.device,
-        queue: &gpu.queue,
-        encoder: &mut encoder,
-        target: &target.view,
-        format,
-        size,
-        dt: 0.0,
-        update_ms: 0.0,
-        rt,
-        ui: &mut renderer,
-    });
-    target.copy(&mut encoder);
-    renderer.submit(&gpu.queue, encoder);
+    renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, rt);
     Image {
         width: size.0,
         height: size.1,

@@ -71,7 +71,7 @@ impl Sheet<'_> {
                 };
                 actions.push(
                     button
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| resume(state, &id, tx))
+                        .on_press(move |state: &mut State, tx: &mut Tx| resume(state, &id, tx))
                         .build(self.t)
                         .key(self.key("resume"))
                         .label(named)
@@ -88,7 +88,7 @@ impl Sheet<'_> {
             let opened = chief.clone();
             actions.push(
                 plain("Send to Chief")
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| opened.write(state, "", tx))
+                    .on_press(move |state: &mut State, tx: &mut Tx| opened.write(state, "", tx))
                     .build(self.t)
                     .key(chief.key("open"))
                     .into(),
@@ -173,7 +173,7 @@ impl Sheet<'_> {
             Actions::new(spot.key("actions"))
                 .push(
                     quiet("Cancel")
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             cancelled.put_away(state, &cancelled.key("open"), tx)
                         })
                         .build(t)
@@ -182,7 +182,7 @@ impl Sheet<'_> {
                 .push(
                     plain("Send to Chief")
                         .look(Look::Primary)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             let words = sent.words(state);
                             send_to_chief(&sent, state, rev, words, tx)
                         })

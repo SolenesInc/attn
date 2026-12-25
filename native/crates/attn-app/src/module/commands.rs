@@ -12,7 +12,7 @@ use attn_protocol::{
 };
 use attn_tile::{Data, Outcome};
 use attn_ui::blocks::Actions;
-use attn_ui::system::{Button, Look};
+use attn_ui::system::{Button, Look, Spot};
 use attn_ui::{Dialog, Tokens};
 use rune::{El, Tx};
 use rune_kit::Placement;
@@ -457,13 +457,13 @@ fn drawing_name(tile: &TileKey) -> String {
 
 /// Where one of attn's own menus opens for a command run from `tile`: under the part that its
 /// `anchor` names, else over the middle of the screen.
-fn menu_anchor(tile: &TileKey, args: &Args) -> (String, Placement) {
+fn menu_anchor(tile: &TileKey, args: &Args) -> Spot {
     match args.text("anchor").filter(|key| !key.is_empty()) {
         Some(key) => {
             let part = attn_tile::part_key(&drawing_name(tile), &key);
-            (part, Placement::BottomStart)
+            Spot::Beside(part, Placement::BottomStart)
         }
-        None => (screen_part(tile), Placement::Center),
+        None => Spot::Over(screen_part(tile)),
     }
 }
 
@@ -540,7 +540,7 @@ pub(crate) fn confirmation(state: &State, t: &Tokens) -> Vec<El> {
                 .push(
                     El::from(
                         Button::new("Cancel")
-                            .on_press_tx(cancel)
+                            .on_press(cancel)
                             .build(t)
                             .key("module.confirm.cancel"),
                     )
@@ -549,7 +549,7 @@ pub(crate) fn confirmation(state: &State, t: &Tokens) -> Vec<El> {
                 .push(
                     Button::new(prompt.yes)
                         .look(Look::Primary)
-                        .on_press_tx(confirm)
+                        .on_press(confirm)
                         .build(t)
                         .key("module.confirm.confirm"),
                 ),
@@ -665,8 +665,8 @@ fn on_pull_request(
                 return outcome.refused(why);
             }
             let choose = command == "pr.chooseHarness";
-            let beside = menu_anchor(press.tile, args);
-            crate::home::pull_requests::start_session(state, &id, beside, choose, tx);
+            let spot = menu_anchor(press.tile, args);
+            crate::home::pull_requests::start_session(state, &id, spot, choose, tx);
             outcome.ok();
         }
         "pr.approve" => {
@@ -1071,10 +1071,11 @@ fn on_agent(
                 if (target.read)(state, &target.id).is_none() {
                     return Err(format!("open {name}'s chat before changing its model"));
                 }
-                let (part, _) = menu_anchor(press.tile, args);
-                let anchor = match args.text("anchor").is_some_and(|key| !key.is_empty()) {
-                    true => Some(part),
-                    false => crate::chat::chip_mounted(state, &id).then(|| target.chip_key()),
+                let anchor = match menu_anchor(press.tile, args) {
+                    Spot::Beside(part, _) => Some(part),
+                    Spot::Over(_) => {
+                        crate::chat::chip_mounted(state, &id).then(|| target.chip_key())
+                    }
                 };
                 crate::settings::open_route_picker_at(state, target, anchor, None, tx);
                 return Ok(Ran::Here);

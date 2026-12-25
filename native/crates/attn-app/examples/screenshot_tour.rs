@@ -38,8 +38,8 @@ use attn_protocol::{
 use attn_term::{FONT_SIZE, Metrics};
 use attn_testkit::tree::{below, pane, row};
 use attn_testkit::{Daemon, Request, Target, World, key_event, message};
+use image::RgbImage;
 use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer, write_png};
-use rune::text::pixel_compare::Image;
 use rune::{Compositor, Frame, Runtime};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
@@ -674,6 +674,13 @@ fn draw<S: 'static>(
     let target = Offscreen::with_format(&gpu.device, size.0, size.1, format);
     renderer.upload_images(&gpu.device, &gpu.queue, &mut rt.images);
     renderer.prepare_surfaces(&gpu.device, &gpu.queue, &rt.surfaces, size);
+    renderer.set_element_shaders(rt.element_shaders());
+    renderer.set_layer_masks(rt.layer_masks());
+    renderer.set_layer_motion_blurs(rt.layer_motion_blurs());
+    renderer.set_layer_scroll_fade_blurs(rt.layer_scroll_fade_blurs());
+    renderer.set_layer_drop_shadows(rt.layer_drop_shadows());
+    renderer.set_backdrop_filters(rt.backdrop_filters());
+    renderer.set_presence_blur_cohort(rt.presence_blur_cohort());
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
     compositor.render(&mut Frame {
         device: &gpu.device,
@@ -877,7 +884,9 @@ fn cut_text(elements: &[rune::ElementInfo], sideways: &[(String, [f32; 4])]) -> 
             if scrolls_sideways(at) || in_field(elements, at) {
                 return None;
             }
-            let [ix, _, iw, _] = e.text_ink.unwrap_or(e.rect);
+            let [ix, _, iw, _] = e
+                .text_size
+                .map_or(e.rect, |[w, h]| [e.rect[0], e.rect[1], w, h]);
             let across = |from: f32, to: f32| (ix + iw).min(to) - ix.max(from);
             if across(vx, vx + vw) <= 0.5 {
                 return None;
@@ -1049,9 +1058,8 @@ struct Interface;
 
 impl<S: 'static> Compositor<S> for Interface {
     fn render(&mut self, f: &mut Frame<'_, S>) {
-        let (device, queue) = (f.device, f.queue);
         let clear = f.rt.clear_color();
-        f.ui.prepare(device, queue, &mut f.rt.text.atlas, &f.rt.instances, f.size);
+        f.prepare_ui();
         f.ui.draw_with(f.encoder, f.target, clear, &mut |_, _| {});
     }
 }
@@ -12670,14 +12678,14 @@ fn pngs(dir: &std::path::Path) -> Vec<String> {
     names
 }
 
-fn marked(base: &Image, after: &Image) -> (usize, Image) {
+fn marked(base: &RgbImage, after: &RgbImage) -> (usize, RgbImage) {
     let mut differ = 0;
     let rgb = base
-        .rgb
+        .as_raw()
         .as_chunks::<3>()
         .0
         .iter()
-        .zip(after.rgb.as_chunks::<3>().0)
+        .zip(after.as_raw().as_chunks::<3>().0)
         .flat_map(|(b, a)| {
             if a == b {
                 b.iter().map(|c| 192 + c / 4).collect::<Vec<_>>()
@@ -12689,11 +12697,7 @@ fn marked(base: &Image, after: &Image) -> (usize, Image) {
         .collect();
     (
         differ,
-        Image {
-            width: base.width,
-            height: base.height,
-            rgb,
-        },
+        RgbImage::from_raw(base.width(), base.height(), rgb).expect("as many pixels as before"),
     )
 }
 
@@ -12771,26 +12775,45 @@ fn compare_screen(
     after: &std::path::Path,
     diff: &std::path::Path,
 ) -> Result<usize, String> {
-    let read =
-        |dir: &std::path::Path| Image::read_png(&dir.join(name)).unwrap_or_else(|e| panic!("{e}"));
+    let read = |dir: &std::path::Path| {
+        image::open(dir.join(name))
+            .unwrap_or_else(|e| panic!("{e}"))
+            .into_rgb8()
+    };
     let (b, a) = (read(base), read(after));
-    if (b.width, b.height) != (a.width, a.height) {
+    if b.dimensions() != a.dimensions() {
         return Err(format!(
             "{name}: {}x{} became {}x{}",
-            b.width, b.height, a.width, a.height
+            b.width(),
+            b.height(),
+            a.width(),
+            a.height()
         ));
     }
     let (differ, image) = marked(&b, &a);
     if differ > 0 {
         std::fs::create_dir_all(diff).expect("the diff folder");
-        image.write_png(&diff.join(name)).expect("a diff image");
+        image.save(diff.join(name)).expect("a diff image");
     }
     Ok(differ)
 }
 
+/// The tour's scenes are locals of one function, whose frame is over 8 MiB, a main thread's whole
+/// stack, and under 16.
+const STACK: usize = 64 << 20;
+
 fn main() -> std::process::ExitCode {
     // SAFETY: no other thread runs yet. A new schedule takes this machine's zone.
     unsafe { std::env::set_var("TZ", "Europe/Stockholm") };
+    std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(asked)
+        .expect("the tour's thread starts")
+        .join()
+        .unwrap_or(std::process::ExitCode::FAILURE)
+}
+
+fn asked() -> std::process::ExitCode {
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let words: Vec<&str> = args.iter().filter_map(|a| a.to_str()).collect();
     match (words.first().copied(), &args[..]) {

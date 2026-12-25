@@ -276,7 +276,7 @@ fn row(shelf: &str, download: &Download, t: &Tokens) -> El {
             IconSize::Small,
         )
         .size(Size::Small)
-        .on_press_tx(move |state: &mut State, _: &mut Tx| forget(state, &download))
+        .on_press(move |state: &mut State, _: &mut Tx| forget(state, &download))
         .build(t)
         .into()
     };
@@ -291,13 +291,13 @@ fn row(shelf: &str, download: &Download, t: &Tokens) -> El {
                 [
                     keyed(
                         "discard",
-                        button("Discard").on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        button("Discard").on_press(move |state: &mut State, tx: &mut Tx| {
                             confirm(state, &discard_download, false, tx);
                         }),
                     ),
                     keyed(
                         "save",
-                        button("Save").on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        button("Save").on_press(move |state: &mut State, tx: &mut Tx| {
                             confirm(state, &save_download, true, tx);
                         }),
                     ),
@@ -324,7 +324,7 @@ fn row(shelf: &str, download: &Download, t: &Tokens) -> El {
             row.detail(said).controls(
                 [keyed(
                     "cancel",
-                    button("Cancel").on_press_tx(move |_: &mut State, _: &mut Tx| {
+                    button("Cancel").on_press(move |_: &mut State, _: &mut Tx| {
                         host::with_host(|host| host.cancel_download(&profile, id));
                     }),
                 )],
@@ -337,17 +337,15 @@ fn row(shelf: &str, download: &Download, t: &Tokens) -> El {
                 [
                     keyed(
                         "open",
-                        button("Open").on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        button("Open").on_press(move |state: &mut State, tx: &mut Tx| {
                             on_file(state, &opened, |host, path| host.open_file(path), tx);
                         }),
                     ),
                     keyed(
                         "show",
-                        button("Show in Finder").on_press_tx(
-                            move |state: &mut State, tx: &mut Tx| {
-                                on_file(state, &found, |host, path| host.show_file(path), tx);
-                            },
-                        ),
+                        button("Show in Finder").on_press(move |state: &mut State, tx: &mut Tx| {
+                            on_file(state, &found, |host, path| host.show_file(path), tx);
+                        }),
                     ),
                     dismiss(),
                 ],

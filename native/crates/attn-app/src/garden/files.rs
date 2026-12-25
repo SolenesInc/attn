@@ -163,7 +163,7 @@ impl Sheet<'_> {
             actions = actions.child(
                 quiet(label)
                     .disabled(shown.busy)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         open_kept(state, &seed, &filename, tx)
                     })
                     .build(t)
@@ -175,7 +175,7 @@ impl Sheet<'_> {
         actions = actions.child(
             quiet("Reveal")
                 .disabled(shown.busy)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     files::reveal(state, files::of_seed(seed.clone(), filename.clone()), tx)
                 })
                 .build(t)
@@ -186,7 +186,7 @@ impl Sheet<'_> {
         actions = actions.child(
             quiet("Move out")
                 .disabled(shown.busy)
-                .on_press_tx(move |_: &mut State, tx: &mut Tx| move_out(&moved, &filename, tx))
+                .on_press(move |_: &mut State, tx: &mut Tx| move_out(&moved, &filename, tx))
                 .build(t)
                 .key(spot.key("move-out"))
                 .into(),
@@ -225,7 +225,7 @@ impl Sheet<'_> {
                     .build(t),
             )
             .help(href.clone())
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            .on_press(move |state: &mut State, tx: &mut Tx| {
                 if let Err(why) = tx.open_url(&href) {
                     state
                         .window
@@ -242,7 +242,7 @@ impl Sheet<'_> {
                     .build(t),
             )
             .help(path.clone())
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| open_at_home(state, &path, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| open_at_home(state, &path, tx))
         } else {
             words(shown_as.primary.clone(), Type::Body, t.text_primary)
         };
@@ -266,7 +266,7 @@ impl Sheet<'_> {
                 actions = actions.child(
                     quiet(label)
                         .disabled(shown.busy)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
                             bring_in(&brought, state, &reference, operation, tx)
                         })
                         .build(t)
@@ -278,7 +278,7 @@ impl Sheet<'_> {
             actions = actions.child(
                 quiet("Remove link")
                     .disabled(shown.busy)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
                         remove_link(&removed, state, &reference, tx)
                     })
                     .build(t)

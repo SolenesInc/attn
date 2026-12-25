@@ -5,11 +5,10 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Field, Inline, Refusal, Stack, saved};
 use attn_ui::keycap;
 use attn_ui::system::{
-    Beside, Button, Control, FieldState, Segment, Segmented, Type, arrows, line_box, number_box,
-    switch, words,
+    Beside, Button, Control, FieldState, Segment, Segmented, TextInput, Type, arrows, line_box,
+    number_box, switch, words,
 };
 use rune::{El, Tx};
-use rune_kit::TextInput;
 
 use super::autosave;
 use crate::{State, setting};
@@ -206,7 +205,7 @@ fn refusal_line(key: String, reason: &str, t: &Tokens) -> El {
     Refusal::new(format!("settings.refusal.{key}"), reason.to_owned())
         .retry(
             Button::new("Retry")
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                .on_press(move |state: &mut State, tx: &mut Tx| {
                     autosave::commit(state, &retried, tx)
                 })
                 .build(t)
@@ -228,7 +227,7 @@ pub(super) fn segmented(
         .options(options.iter().enumerate().map(|(i, &(value, name))| {
             Segment::new(format!("segment{i}"), name)
                 .chosen(value == chosen)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| choose(state, value, tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| choose(state, value, tx))
         }))
         .build(t)
 }

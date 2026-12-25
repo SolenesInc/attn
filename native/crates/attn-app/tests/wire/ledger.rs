@@ -200,7 +200,7 @@ pub(super) fn click(world: &mut World, key: &str) {
     if cut {
         world.gesture(|app| {
             app.runtime
-                .accessibility_action(&key, rune::accesskit::Action::ScrollIntoView, None);
+                .accessibility_action(&key, rune::a11y::Action::ScrollIntoView, None);
         });
     }
     world.gesture(|app| app.click(Target::key(key)));

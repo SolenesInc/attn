@@ -2,6 +2,7 @@
 
 mod accounts;
 mod action;
+pub mod acts;
 pub mod annotations;
 mod app_actions;
 mod app_store;
@@ -78,6 +79,7 @@ mod review;
 mod routing;
 pub mod screen;
 mod scripts;
+mod scroll;
 mod sender_pairing;
 mod settings;
 mod setup;
@@ -87,6 +89,7 @@ pub mod sidebar;
 mod surface;
 pub(crate) mod sync_queue;
 mod system_idle;
+mod system_links;
 #[cfg(target_os = "macos")]
 pub mod tauri_settings;
 mod terminal;
@@ -127,6 +130,7 @@ pub use requests::reply_sink;
 pub use review::places_built;
 pub use scripts::FrameCost;
 pub use shell::{Drawer, Holder, Layer, View, Window, WindowEphemeral};
+pub use system_links::{record_system_links, take_system_links};
 pub use terminal::{TerminalInbox, Terminals};
 
 pub(crate) fn color_scheme(
@@ -370,6 +374,7 @@ pub fn bind(
         state.wall = wall;
         state.instance = shared.instance();
         state.terminals.links.home = daemon.clone();
+        acts::report_to(daemon.clone());
         state.daemon = daemon;
         state.terminals.links.machine = machine;
         state.terminals.inbox = terminals;
@@ -817,6 +822,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let lost_keyboard = focus::return_tile_keyboard(state, tx);
     let scripted = scripts::follow(state, now, &vis, tx);
     let acted = tile_agent::follow(state, now, tx);
+    state.terminals.ask_for_frame(tx);
     pre_changed || lost_keyboard || scripted || acted || browsed_pages || pictured || launch_tiles
 }
 
@@ -923,6 +929,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let lost_keyboard = focus::return_tile_keyboard(state, tx);
     let scripted = scripts::follow(state, now, &vis, tx);
     let acted = tile_agent::follow(state, now, tx);
+    state.terminals.ask_for_frame(tx);
     pre_changed || lost_keyboard || scripted || acted || browsed_pages || pictured || launch_tiles
 }
 
@@ -939,17 +946,26 @@ fn build_app(init: fn() -> State) -> rune::App<State> {
         Titlebar::new(shell::TITLE_BAR_HEIGHT)
             .traffic_lights(shell::TRAFFIC_LIGHTS.0, shell::TRAFFIC_LIGHTS.1),
     )
+    .keyboard_dispatch(rune::KeyboardDispatch::Immediate)
     .on_ime(keys::on_ime)
-    .on_field_key(keys::on_field_key)
+    .on_key_capture(|state, ev, tx| tx.text_focused() && keys::on_field_key(state, ev, tx))
     .on_open_url(open_link)
     .on_modifiers(keys::on_modifiers)
     .on_focus(shell::app_focused)
     .on_visibility(presence::visibility)
-    .on_input(presence::input)
+    .on_window_key(acts::key)
+    .on_window_pointer(acts::pointer)
 }
 
 pub fn app() -> rune::App<State> {
     build_app(State::default)
+}
+
+/// Tells what draws its own text whether a screen reader reads it.
+pub(crate) fn told_whether_read_aloud(state: &State, cx: &rune::Cx<State>) {
+    let listening = cx.a11y_active();
+    state.terminals.listened_to(listening);
+    state.notebook.read_aloud.set(listening);
 }
 
 pub fn tile_window_app(size: (f32, f32)) -> rune::App<State> {
@@ -962,12 +978,14 @@ pub fn tile_window_app(size: (f32, f32)) -> rune::App<State> {
         ..AppSpec::new("attn", size, State::default, desktop::windows_view)
     })
     .compositor(screen::Screens::default())
+    .keyboard_dispatch(rune::KeyboardDispatch::Immediate)
     .on_ime(keys::on_ime)
-    .on_field_key(keys::on_field_key)
+    .on_key_capture(|state, ev, tx| tx.text_focused() && keys::on_field_key(state, ev, tx))
     .on_open_url(open_link)
     .on_modifiers(keys::on_modifiers)
     .on_visibility(presence::visibility)
-    .on_input(presence::input)
+    .on_window_key(acts::key)
+    .on_window_pointer(acts::pointer)
     .on_focus(desktop::window_focus)
     .on_quit(desktop::tile_window_quits)
     .on_close(desktop::tile_window_closed)
@@ -997,7 +1015,7 @@ fn quit(state: &mut State, tx: &mut Tx) {
 
 fn main_closed(state: &mut State, tx: &mut Tx) {
     let windows = &mut state.window.desk.windows;
-    if rune::KeyPlatform::current() == rune::KeyPlatform::Mac && windows.shows_a_window() {
+    if attn_ui::platform() == rune::KeyPlatform::Mac && windows.shows_a_window() {
         windows.main_hidden = true;
     } else {
         tx.quit();
