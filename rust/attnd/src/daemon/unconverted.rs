@@ -3,12 +3,7 @@
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    jobs: &["attnx_release_check"],
     parts: &[
-        (
-            "a client that leaves its profile ends its chats there",
-            "no client can hold one yet: the feature that converts them registers a left_profile",
-        ),
         (
             "the client of a Mac keeps its terminals when it changes its profile",
             "no such client is let in",
