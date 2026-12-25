@@ -387,7 +387,7 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
             Given {
                 dark: phone.dark,
                 subject: module.subject.clone(),
-                rings_reach_out: phone.fits,
+                reaches_out: phone.fits,
             },
         )
     });

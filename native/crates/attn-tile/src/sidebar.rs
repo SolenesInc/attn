@@ -250,7 +250,7 @@ fn mentions(args: &NodeArgs, screen: &Screen) -> Result<Vec<(i64, MentionMark)>,
 
 /// A script's `ui.desktopChip({ key, id, name, slot, ... })`: a desktop as its number, where a
 /// tile the person drags lands on the desktop `id` names. With `more` it is the chip that counts
-/// the desktops with no chip of their own.
+/// the desktops with no chip of their own. With `bar` it is the title bar's chip.
 fn desktop_chip<S: 'static>(doors: SharedDoors) -> HostNode {
     attn_part("desktopChip", &[], move |args| {
         let key = doors.borrow().part(&key_of(args)?);
@@ -271,10 +271,11 @@ fn desktop_chip<S: 'static>(doors: SharedDoors) -> HostNode {
                     current: args.flag("current"),
                     home: args.flag("home"),
                     empty: args.flag("empty"),
-                    waiting: count(args, "waiting")? > 0,
+                    waiting: count(args, "waiting")?,
                     asks: count(args, "asks")? > 0,
                     keys: args.string("keys"),
                     drop: drop_mark(args)?,
+                    bar: args.flag("bar"),
                 }
                 .build(&t)
             }
@@ -282,8 +283,9 @@ fn desktop_chip<S: 'static>(doors: SharedDoors) -> HostNode {
                 key,
                 count: count(args, "more")?,
                 current: args.flag("current"),
-                waiting: count(args, "waiting")? > 0,
+                waiting: count(args, "waiting")?,
                 crowded: args.flag("crowded"),
+                bar: args.flag("bar"),
             }
             .build(&t),
         };
@@ -305,6 +307,7 @@ fn desktop_chip<S: 'static>(doors: SharedDoors) -> HostNode {
                 | "more"
                 | "crowded"
                 | "drop"
+                | "bar"
                 | "onPress"
         )
     })

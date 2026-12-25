@@ -1,32 +1,45 @@
-//! attn's own card of an agent, which the chain mark of a `ui.agentRow` opens when the script does
-//! not handle the mark itself. The host draws the card. A screen keeps which agents its last builds
-//! drew rows of, so that the host can tell whether the row under its card is still drawn, and so
-//! that only the rows whose look the card changes are built again.
+//! The parts of a screen that open something of attn's own: the chain mark of a `ui.agentRow` its
+//! agent's card, and the pill, the chip and the notice of a title bar attn's lists and its
+//! notifications. The host opens and draws what they open. A screen keeps which of these parts its
+//! last builds drew, so that the host can tell whether the part under what it opened is still
+//! drawn, and so that only the rows whose look a card changes are built again.
 
 use std::rc::Rc;
 
 use rune::Tx;
 
-/// A row of an agent that a screen drew: the key of the row's element, and the agent's id.
+/// What a part opens of the host's.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct AgentAt {
-    pub row: String,
-    pub agent: String,
+pub enum Opens {
+    /// The card of the agent with this id.
+    AgentCard(String),
+    WaitingList,
+    RunsList,
+    Notifications,
 }
 
-/// What the pointer did to a row whose chain mark opens the host's card.
+/// A part that a screen drew and that opens something of the host's, by its element's key.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PartAt {
+    pub key: String,
+    pub opens: Opens,
+}
+
+/// What the person did on a part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CardCall {
+pub enum PartCall {
     Over,
     Left,
     Pressed,
+    /// Pressed it, and the script did what its press does.
+    PressedForScript,
 }
 
-/// Opens, pins and closes the host's card for a row of the screen drawn at `K`.
-pub type CardsOf<S, K> = fn(&mut S, &K, &AgentAt, CardCall, &mut Tx);
+/// Does what the host does for a call on a part of the screen drawn at `K`.
+pub type PartsOf<S, K> = fn(&mut S, &K, &PartAt, PartCall, &mut Tx);
 
-/// A screen's [`CardsOf`], bound to where the screen is drawn now.
-pub(crate) type Cards<S> = Rc<dyn Fn(&mut S, &AgentAt, CardCall, &mut Tx)>;
+/// A screen's [`PartsOf`], bound to where the screen is drawn now.
+pub(crate) type Parts<S> = Rc<dyn Fn(&mut S, &PartAt, PartCall, &mut Tx)>;
 
 /// The agent whose card the host shows, and the agent picked in it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -9,20 +9,22 @@ use crate::system::{Radius, Space, door};
 pub struct WindowBar;
 
 impl WindowBar {
-    /// The bar `height` tall. Its first part starts `leading` in from its left edge and its
+    /// How tall the bar is.
+    pub const HEIGHT: f32 = 40.0;
+
+    /// The bar. Its first part starts `leading` in from its left edge and its
     /// last part ends `trailing` in from its right edge, past the window's own controls where
     /// the window shows them, and [`WindowBar::inset`] in where it shows none.
-    pub fn across(leading: Option<f32>, trailing: Option<f32>, height: f32, t: &Tokens) -> El {
-        Self::unruled(leading, trailing, height, t)
-            .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
+    pub fn across(leading: Option<f32>, trailing: Option<f32>, t: &Tokens) -> El {
+        Self::unruled(leading, trailing, t).border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
     }
 
     /// [`WindowBar::across`] with no rule under it, over island tiles that stand apart from it
     /// on the same ground.
-    pub fn unruled(leading: Option<f32>, trailing: Option<f32>, height: f32, t: &Tokens) -> El {
+    pub fn unruled(leading: Option<f32>, trailing: Option<f32>, t: &Tokens) -> El {
         let bar = Inline::joined()
             .w_full()
-            .h(height)
+            .h(Self::HEIGHT)
             .items_center()
             .fill(t.bg_panel);
         let edge = |past_controls: Option<f32>| past_controls.unwrap_or(INSET.pt());

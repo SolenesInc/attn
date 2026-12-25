@@ -306,13 +306,13 @@ fn one_scenario() {
         scenario,
         said: Mutex::default(),
     }));
-    world.plant();
     unsafe {
         libc::umask(0o022);
         for (name, value) in &world.scenario.env {
             std::env::set_var(name, world.real(value));
         }
     }
+    world.plant();
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

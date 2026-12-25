@@ -15,7 +15,7 @@ pub(crate) const LEADER_TIMEOUT: f64 = 0.6;
 const NOTICE_SECONDS: f64 = 6.0;
 /// How long the notice offering Reopen after the supervisor closed an agent stays.
 pub(crate) const REOPEN_NOTICE_SECONDS: f64 = 10.0;
-pub(crate) const TITLE_BAR_HEIGHT: f32 = 40.0;
+pub(crate) const TITLE_BAR_HEIGHT: f32 = attn_ui::blocks::WindowBar::HEIGHT;
 /// The title bar's tools, which the notifications panel hangs under, starting past the traffic
 /// lights.
 pub(crate) const TITLE_BAR_LEFT: &str = "titlebar.left";
@@ -777,9 +777,9 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
     let parts = [left, middle, right];
     let covered = connected && crate::visibility::title_bar_covered(state);
     let bar = if crate::desktop::shows_islands(state) {
-        attn_ui::blocks::WindowBar::unruled(leading, trailing, TITLE_BAR_HEIGHT, t)
+        attn_ui::blocks::WindowBar::unruled(leading, trailing, t)
     } else {
-        attn_ui::blocks::WindowBar::across(leading, trailing, TITLE_BAR_HEIGHT, t)
+        attn_ui::blocks::WindowBar::across(leading, trailing, t)
     };
     bar.key(crate::sidebar::crowding::BAR)
         .role("banner")

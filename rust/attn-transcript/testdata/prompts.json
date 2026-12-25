@@ -4,7 +4,7 @@
   "activity system": "076627dc2ebf59eac63a71040913b109284c2773e65c48cbd64c765e2c42778a",
   "activity user": "a1483eb93f9082e9e7b097908bcb4d6dd829b0752efa3218e8ce1a98544e4c0f",
   "classifier": "741dfde81ae734e22bc8bf2eedc56898853e0c1c919196747c4575b5bb1082d3",
-  "garden guidance": "2829355e5ba4c5438d60bd71b338234e420d65acdef1d545ef54cdebc57efd3c"
+  "garden guidance": "a8bcadb0ae92a7d0579884f6351b63e4ed2ee247cd5379d9f811ebcbe4c37ee7"
  },
  "attn_map": [
   "dcc5a32ca9f52ef07a05824ddaa7bb7ccdbd45f0099ee6ccbfd28eff94777700",
@@ -348,7 +348,7 @@
     1048574,
     1048575
    ],
-   "sha256": "e36c71d393bb14d074ab317f7748a0a74935e010e6ce4f8a8a6b1213cf58dae9"
+   "sha256": "48ed3c35d15bafebc111a3b2b83230f74cb200875d748fac1c568c3a36e523c2"
   },
   {
    "recipient": "session",
@@ -390,7 +390,7 @@
    "masks": [
     0
    ],
-   "sha256": "aa95226267168ec6f92a6f80d2181844d15457ea69a99657751f833b961e0f04"
+   "sha256": "a9a04fd309b252293f0b21de48878423ff1646217903f5c37c470ad9079ab79a"
   },
   {
    "recipient": "session",
@@ -1468,7 +1468,7 @@
    "masks": [
     0
    ],
-   "sha256": "b533728be8cd87837a5ac3025247a989a50a194d9cb690b794f11947aacbdd81"
+   "sha256": "741c37b1fb549f145c519657f499cb43113aeb2f4ef0c82d0b592fbfe2216e56"
   },
   {
    "recipient": "attn-skill",
@@ -1513,7 +1513,7 @@
    "masks": [
     0
    ],
-   "sha256": "1a6a7d5ee414f5c6e24c2671e9ffabbd4bb08580d7afe357743cbeb144e7cdf8"
+   "sha256": "3cdbb7c278beb07d12e5ecfc6f19ffb64e9cd2c740cb0f3c4e1b78e42846041a"
   },
   {
    "recipient": "attn-skill",
@@ -3280,7 +3280,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "720df39d63f1c67153309ada40c54be082039aa22673737e3be6a752c08ff4d1",
+   "instructions": "23b1027865e7646ab16d757d360aec03677269a504b1bf124523b2953232be7e",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3780,7 +3780,7 @@
    "name": "attn",
    "leaf": false,
    "description": "",
-   "files": "9d54102d7ccaed55c59e9e24c2c3e1deffe2f36dab8e76bc9b1ac86fa7b2400b"
+   "files": "c0f25ece91859bf0507d6ebda584ae1cd17926ee335f3d8d58a7ce75d5d971d8"
   },
   {
    "name": "attn-workflow",

@@ -4,6 +4,7 @@ mod agent_row;
 mod arming;
 mod banner;
 mod bar;
+mod bar_parts;
 mod block;
 mod board;
 mod bot_row;
@@ -85,6 +86,7 @@ pub use agent_row::{
 pub use arming::{Armed, Arming};
 pub use banner::{Banner, BannerTone};
 pub use bar::Bar;
+pub use bar_parts::{CriticalNotice, PillPart, RunsChip, WaitingPill, owed_words};
 pub use block::Block;
 pub use board::{Board, BoardCard};
 pub use bot_row::BotRow;
@@ -108,8 +110,7 @@ pub use choices::{Choices, swatches};
 pub use columns::Columns;
 pub use crew_pill::{ActivePill, ChiefSetup, RestingDoes, RestingPill, SetupPill};
 pub use desktop_chip::{
-    DesktopChip, DesktopMark, MoreDesktops, chip_strip, desktop_marked, desktop_named,
-    desktop_value, more_desktops, waiting_dot,
+    BADGE_OVERHANG, DesktopChip, DesktopMark, MoreDesktops, chip_strip, cut_past_badge, waiting_dot,
 };
 pub use dialog::{Dialog, DialogSize, TOUR_DRAWING};
 pub use disclosure::Disclosure;

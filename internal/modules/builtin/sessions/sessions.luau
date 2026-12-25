@@ -7,6 +7,7 @@ local attn = require("@attn/attn")
 local rules = require("./rules")
 local groups = require("./groups")
 local row = require("./row")
+local desktops = require("./desktops")
 
 local UNMATCHED = "~ "
 local ROLE_ICON = {
@@ -209,13 +210,7 @@ local tally = from_attn.list("sessions", {
 	row = none,
 })
 
-local turns_on = from_attn.list("sessions", {
-	order = function(s, read)
-		local here = rules.band(s, read) == "turn" and not rules.offline(s, read) and read.value("placements", s.id)
-		return if here then { here.desktop } else nil
-	end,
-	row = none,
-})
+local turns_on = from_attn.list("sessions", { order = desktops.waiting_on, row = none })
 
 local crew_sessions = from_attn.list("sessions", {
 	order = function(s, read)
@@ -275,15 +270,7 @@ local bots = from_attn.list("bots", {
 	end,
 })
 
-local desktops = from_attn.list("desktops", {
-	order = function(d)
-		if not d.listed then
-			return nil
-		end
-		return if d.slot > 0 then { "slotted", d.slot, d.id } else { "extras", d.order_key, d.id }
-	end,
-	row = none,
-})
+local desktop_list = from_attn.list("desktops", { order = desktops.order, row = none })
 
 local function waiting_head()
 	local _, _, _, roles, prefix = role_state()
@@ -635,46 +622,9 @@ local function queue_part(queue, turn_section: string, more_open: boolean)
 	}, { ui.col({ role = "list", label = "Queue" }, queue) })
 end
 
-local function drop_on(desktop: string, from: string?, to: string?): string?
-	if from == nil then
-		return nil
-	end
-	return if desktop == from then "source" elseif desktop == to then "target" else "accepts"
-end
-
 local function desktop_strip()
-	local read = from_attn.read
-	local from, to, home = read.value("drag", "from"), read.value("drag", "to"), read.value("app", "home_open") == true
-	local asks = {}
-	for id in read.value("open_asks") or {} do
-		local here = read.value("placements", id)
-		if here then
-			asks[here.desktop] = (asks[here.desktop] or 0) + 1
-		end
-	end
-	local chips = {}
-	for _, d in desktops:items("slotted") do
-		table.insert(chips, ui.desktopChip({
-			key = "queue.desktop." .. d.slot, id = d.id, name = d.name, slot = d.slot, keys = keys_of("desktop.select" .. d.slot),
-			current = d.current, home = home, empty = d.empty, waiting = turns_on:count(d.id), asks = asks[d.id], drop = drop_on(d.id, from, to),
-			onPress = function()
-				run("desktop.goTo", { id = d.id })
-			end,
-		}))
-	end
-	local extras, current, waiting, here = desktops:items("extras"), false, 0, ""
-	for _, d in extras do
-		current, waiting = current or d.current, waiting + turns_on:count(d.id)
-	end
-	if #extras > 0 then
-		table.insert(chips, ui.desktopChip({
-			key = "queue.desktop-extras", more = #extras, current = current, waiting = waiting,
-			onPress = function()
-				run("desktop.overview")
-			end,
-		}))
-	end
-	for _, d in read.value("desktops") or {} do
+	local here = ""
+	for _, d in from_attn.read.value("desktops") or {} do
 		here = if d.current then d.name else here
 	end
 	return ui.chipStrip({
@@ -683,7 +633,12 @@ local function desktop_strip()
 		onAction = function()
 			run("desktop.overview")
 		end,
-	}, chips)
+	}, desktops.chips({
+		at = "queue.desktop", slotted = desktop_list:items("slotted"), extras = desktop_list:items("extras"), run = run,
+		waiting = function(id: string)
+			return turns_on:count(id)
+		end,
+	}))
 end
 
 -- attn's own: session_menu.rs at 216, crew.rs at 200

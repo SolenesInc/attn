@@ -71,16 +71,19 @@ func forSurface(id, path string) Node {
 	return Choose(Enabled(agentToolsCarried), Use(id+"-tools", path+"-tools.md"), Use(id+"-cli", path+"-cli.md"))
 }
 
-func gardenRulesWith(words func(id, path string) Node) Node {
+func gardenRulesWith(words func(id, path string) Node, naming Node) Node {
 	bind := func(name string) Binding {
 		return Bind(name, words("session.garden."+name, "content/garden/"+name))
 	}
-	return Use("session.garden", "content/garden.md", bind("ids"), bind("guide"), bind("search"), bind("planting"))
+	return Use("session.garden", "content/garden.md", bind("ids"), bind("guide"), bind("search"), bind("planting"), Bind("naming", naming))
 }
 
 func cliWords(id, path string) Node { return Use(id+"-cli", path+"-cli.md") }
 
 var (
+	namingAgents       = Use("session.garden.naming-agents", "content/garden/naming-agents.md")
+	linkRule           = Use("session.link-rule", "content/link-rule.md")
+	terminalMention    = Use("session.garden.mention-terminal", "content/garden/mention-terminal.md")
 	delegationBoundary = Use("delegation.boundary", "content/delegation-boundary.md", Bind("read_reference", Choose(Enabled(agentToolsCarried),
 		Use("delegation.boundary-tools", "content/delegation-boundary/tools.md"),
 		Use("delegation.boundary-cli", "content/delegation-boundary/cli.md"))))
@@ -95,12 +98,12 @@ var (
 		delegationBoundary)
 	quickCaptureGuidance = Use("session.quick-capture-guidance", "content/session/quick-capture.md")
 	crewCleared          = toolsOr(Use("crew.cleared-tools", "content/crew/cleared-tools.md"), Use("crew.cleared", "content/crew/cleared.md"))
-	gardenRules          = gardenRulesWith(forSurface)
+	gardenRules          = gardenRulesWith(forSurface, Join(" ", namingAgents, Choose(Enabled(chatSession), linkRule, terminalMention)))
 	gardenCLI            = Use("session.garden-cli", "content/garden-cli.md")
 	gardenV2Rules        = Use("session.garden-v2", "content/garden-v2.md")
 	gardenV2Beds         = Use("session.garden-v2-beds", "content/garden-v2-beds.md", Bind("beds", Input(gardenBeds)))
 	gardenV2CLI          = Use("session.garden-v2-cli", "content/garden-v2-cli.md")
-	gardenGuidance       = Compose(gardenRulesWith(cliWords), gardenCLI)
+	gardenGuidance       = Compose(gardenRulesWith(cliWords, namingAgents), gardenCLI)
 	queueGuidance        = Use("session.queue", "content/session/queue.md")
 	attnMap              = attnMapNode(shellHints, attnMapPart("cli"), attnMapPart("skill"))
 	toolsAttnMap         = attnMapNode(toolHints, attnMapPart("tools"), attnMapPart("tools-skill"))
@@ -123,11 +126,7 @@ var session = Recipient{
 			Compose(
 				When(Present(botName), Compose(
 					Use("session.bot-tools", "content/session/bot-tools.md",
-						Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)),
-						Bind("ids", Choose(Enabled(botChat),
-							Use("session.bot-ids-chat", "content/session/bot-ids-chat.md"),
-							Use("session.bot-ids-routine", "content/session/bot-ids-routine.md"))),
-						Bind("card", When(Enabled(botChat), Use("session.bot-ask-card", "content/session/bot-ask-card.md")))),
+						Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)), Bind("card", When(Enabled(botChat), Use("session.bot-ask-card", "content/session/bot-ask-card.md")))),
 					When(Enabled(botInstructionsCleared), Use("session.bot-instructions-cleared", "content/session/bot-instructions-cleared.md")),
 					Choose(Present(botInstructions),
 						Use("session.bot-instructions", "content/session/bot-instructions.md", Bind("instructions", Input(botInstructions))),
@@ -138,7 +137,7 @@ var session = Recipient{
 				When(Present(intentMap), Input(intentMap)),
 				agentGuidance,
 				When(Enabled(gardenAvailable), Choose(Enabled(botChat),
-					Use("session.bot-seeds-agents-bots", "content/session/bot-seeds-agents-bots.md"),
+					Use("session.bot-seeds-agents-bots", "content/session/bot-seeds-agents-bots.md", Bind("link_rule", linkRule)),
 					Compose(
 						gardenRules,
 						cliTeaching(gardenCLI, "seed"),

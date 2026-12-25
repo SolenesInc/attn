@@ -134,7 +134,7 @@ fn press_action(world: &mut World, action: Action) {
     world.gesture(|app| app.key(ev));
 }
 
-fn press(world: &mut World, key: Key) {
+pub(super) fn press(world: &mut World, key: Key) {
     world.gesture(|app| {
         app.key(KeyEvent {
             key,

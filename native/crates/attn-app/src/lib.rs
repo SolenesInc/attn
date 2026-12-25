@@ -496,7 +496,6 @@ pub fn bind(
             crew::follow(state, tx);
             chief::follow(state, tx);
             automations::follow(state, tx);
-            sidebar::bar_peek::follow(state);
             machines::follow(state);
             follow_terminals(state, tx);
             focus::sync_tile_keyboard(state, tx);
@@ -768,7 +767,9 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             && home::pull_requests::poll(state, now));
     let automated = (automations::is_open(state) || !state.window.automations.running.is_empty())
         && automations::poll(state, now, tx);
-    let pointed = desktop::header_pop::follow_hosts(state, tx) | hints::follow(state);
+    let pointed = desktop::header_pop::follow_hosts(state, tx)
+        | sidebar::bar_peek::follow(state)
+        | hints::follow(state);
     let reported =
         state.window.diagnostic_report.is_some() && diagnostic_report::poll(state, now, tx);
     let expired = shell::expire(state, now, tx) || expired;

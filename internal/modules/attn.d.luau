@@ -638,7 +638,7 @@ declare ui: {
 	}) -> any, -- a card in a list that asks for a name and makes something by it. Each time it shows, its field is empty and takes the keyboard
 	desktopChip: (props: {
 		key: string,
-		id: string?, -- in a sidebar screen, the desktop a tile dropped on the chip moves to
+		id: string?, -- in a sidebar or title-bar screen, the desktop a tile dropped on the chip moves to
 		name: string?, -- needed, as slot is, without more
 		slot: number?, -- the number it shows
 		current: boolean?,
@@ -650,9 +650,40 @@ declare ui: {
 		drop: string?, -- while a tile is dragged: "source" for the desktop it left, "target" for the one it is over, "accepts" for any other
 		more: number?, -- draws +more instead, for desktops without a chip of their own; takes current, waiting and crowded
 		crowded: boolean?, -- with more: they are left out for want of room, not of a shortcut
+		bar: boolean?, -- the title bar's chip: 26 tall in place of 20, with how many wait as a number over its corner, which reaches 6 past the chip
 		onPress: (() -> ())?,
 		[string]: any,
 	}) -> any, -- a desktop as its number in attn's strip
+	-- The hover of the next two opens attn's own list below them, in a title-bar screen only. Their press, and criticalNotice's, does what attn's does in any screen.
+	waitingPill: (props: {
+		key: string,
+		waiting: number?, -- how many agents wait for the person
+		unreachable: number?, -- how many more wait on machines attn can't reach
+		names: { string }?, -- the first of them, in order; shown while there is room
+		more: number?, -- how many wait past those named
+		words: boolean?, -- false: the count as waiting's number alone, and no caret; names still show
+		onPress: (() -> ())?, -- in place of attn's agent search
+		onHover: ((event: { entered: boolean }) -> ())?, -- in place of attn's list of agents
+		[string]: any,
+	}) -> any, -- the title bar's pill of the agents that wait
+	runsChip: (props: {
+		key: string,
+		automations: number?, -- how many automations the runs are of
+		runs: number?, -- the runs on desktops, without those a newer run replaced
+		needing: number?, -- the runs that need the person, replaced ones too
+		keys: string?, -- the shortcut that opens the oldest waiting
+		onPress: (() -> ())?, -- in place of opening the oldest run waiting
+		onHover: ((event: { entered: boolean }) -> ())?, -- in place of attn's list of the runs
+		[string]: any,
+	}) -> any, -- the title bar's count of automation runs; nothing while runs and needing are 0
+	criticalNotice: (props: {
+		key: string,
+		count: number?, -- how many critical notifications are unread
+		title: string?, -- the newest's title; "Critical notification" when absent
+		onPress: (() -> ())?, -- in place of opening attn's notifications
+		onHover: ((event: { entered: boolean }) -> ())?,
+		[string]: any,
+	}) -> any, -- the title bar's notice, 96 to 260 wide; nothing while count is 0
 	chipStrip: (props: {
 		key: string,
 		name: string, -- the words under the chips, such as the current desktop's name

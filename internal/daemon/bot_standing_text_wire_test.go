@@ -12,29 +12,34 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-// botText is one of the approved texts that only a bot reads.
-func botText(t *testing.T, name string) string {
+func approvedText(t *testing.T, name string) string {
 	t.Helper()
-	approved, err := fs.ReadFile(prompts.Files(), "content/session/bot-"+name+".md")
+	approved, err := fs.ReadFile(prompts.Files(), "content/"+name+".md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	return strings.TrimSuffix(string(approved), "\n")
 }
 
+// botText is one of the approved texts that only a bot reads.
+func botText(t *testing.T, name string) string {
+	t.Helper()
+	return approvedText(t, "session/bot-"+name)
+}
+
 func standingText(t *testing.T, form string, b protocol.Bot) string {
 	t.Helper()
-	return standingTextWith(t, form, b, botText(t, "ask-card"), "bare ids")
+	return standingTextWith(t, form, b, botText(t, "ask-card"))
 }
 
 func routineStandingText(t *testing.T, b protocol.Bot) string {
 	t.Helper()
-	return standingTextWith(t, "tools", b, "", "internal IDs")
+	return standingTextWith(t, "tools", b, "")
 }
 
-func standingTextWith(t *testing.T, form string, b protocol.Bot, card, ids string) string {
+func standingTextWith(t *testing.T, form string, b protocol.Bot, card string) string {
 	t.Helper()
-	return strings.TrimSpace(strings.NewReplacer("{{card}}", card, "{{ids}}", ids, "{{name}}", b.Name, "{{id}}", b.ID, "{{folder}}", b.Folder).Replace(botText(t, form)))
+	return strings.TrimSpace(strings.NewReplacer("{{card}}", card, "{{name}}", b.Name, "{{id}}", b.ID, "{{folder}}", b.Folder).Replace(botText(t, form)))
 }
 
 // botReads is what the bot's agent has read of attn's text once it took a message. A harness that
@@ -93,11 +98,15 @@ func TestARoutineRunOfABotWithNoInstructionsReadsNothingAboutAnInterview(t *test
 func TestOnlyABotsOwnChatReadsItsOwnRulesForAsksAndSeedsInPlaceOfAttnsRulesForEveryAgent(t *testing.T) {
 	r := newRoutineWorld(t)
 	setSetting(t, r.app, "asks_enabled", "true")
+	linked, bySlug := approvedText(t, "link-rule"), approvedText(t, "garden/mention-terminal")
 	reads := func(who, read string, own bool) {
 		t.Helper()
+		if strings.Count(read, linked) != 1 || strings.Contains(read, bySlug) {
+			t.Errorf("%s runs in a chat and reads %q, want the rule for links %q once and not %q", who, read, linked, bySlug)
+		}
 		for _, rules := range []struct{ own, everyAgent string }{
 			{botText(t, "ask-card"), "## Asking the user"},
-			{botText(t, "seeds-agents-bots"), "## The garden"},
+			{strings.ReplaceAll(botText(t, "seeds-agents-bots"), "{{link_rule}}", linked), "## The garden"},
 		} {
 			if strings.Contains(read, rules.own) != own || strings.Contains(read, rules.everyAgent) == own {
 				t.Errorf("%s reads %q, want the bot's own rules %q: %v, and attn's %q: %v", who, read, rules.own, own, rules.everyAgent, !own)
@@ -111,6 +120,10 @@ func TestOnlyABotsOwnChatReadsItsOwnRulesForAsksAndSeedsInPlaceOfAttnsRulesForEv
 	run.Answer("")
 	reads("a routine run", run.Instructions, false)
 	reads("a chat that is no bot's", botReads(t, r.world, r.app, fakeagent.Claude, chatAtRest(t, r.world, r.app, fakeagent.Claude), "words-2", ""), false)
+	terminal, _ := flagValue(r.Launched(r.Spawn(r.app, fakeagent.Claude, r.Path("shell"))).Argv, "--append-system-prompt")
+	if !strings.Contains(terminal, bySlug) || strings.Contains(terminal, linked) {
+		t.Errorf("a terminal session reads %q, want the rule for slugs %q and not the rule for links", terminal, bySlug)
+	}
 }
 
 func TestEveryBotReadsTheStandingTextWithItsOwnNameIDAndFolderAndARenamedBotReadsItsNewName(t *testing.T) {

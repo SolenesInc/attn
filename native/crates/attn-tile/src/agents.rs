@@ -12,7 +12,7 @@ use attn_ui::{Glyph, Tokens};
 use rune::{Color, El, Tx, el};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
-use crate::cards::{AgentAt, CardCall, CardLook, Cards};
+use crate::cards::{CardLook, Opens, PartAt, PartCall, Parts};
 use crate::doors::SharedDoors;
 use crate::nodes::{attn_part, glyph_named};
 use crate::parts::{fields, is, key_of, pressable, said, surface, tint, tokens};
@@ -21,7 +21,7 @@ use crate::screen::Screen;
 pub(crate) fn nodes<S: 'static>(
     doors: &SharedDoors,
     screen: &Rc<Screen>,
-    cards: Option<Cards<S>>,
+    cards: Option<Parts<S>>,
 ) -> Vec<HostNode> {
     vec![
         logo(screen.clone(), doors.clone()),
@@ -226,7 +226,7 @@ fn control(args: &NodeArgs, flag: &str, on: &str) -> Result<Option<Press>, Strin
 fn agent_row<S: 'static>(
     screen: Rc<Screen>,
     doors: SharedDoors,
-    cards: Option<Cards<S>>,
+    cards: Option<Parts<S>>,
 ) -> HostNode {
     attn_part("agentRow", &[], move |args| {
         let own = key_of(args)?;
@@ -238,11 +238,15 @@ fn agent_row<S: 'static>(
             label: args.string("says").map(str::to_owned),
             ..Lead::of(|name| args.data(name))?
         };
-        let at = (lead.id.clone()).map(|agent| AgentAt {
-            row: key.clone(),
-            agent,
+        let at = (lead.id.clone()).map(|agent| PartAt {
+            key: key.clone(),
+            opens: Opens::AgentCard(agent),
         });
-        let look = (at.clone()).map_or_else(CardLook::default, |at| screen.drew_agent(at));
+        if let Some(at) = &at {
+            screen.drew_part(at.clone());
+        }
+        let look =
+            (lead.id.as_deref()).map_or_else(CardLook::default, |agent| screen.card_look(agent));
         let on_chain = args.press_later("onChain");
         if on_chain.is_none() && args.get("onChainHover").is_some() {
             return Err("onChainHover needs onChain".into());
@@ -279,7 +283,7 @@ fn agent_row<S: 'static>(
                         opens_card = cards.clone().map(|cards| (cards, at));
                         match opens_card.clone() {
                             Some((cards, at)) => mark.on_press(move |s: &mut S, tx: &mut Tx| {
-                                cards(s, &at, CardCall::Pressed, tx);
+                                cards(s, &at, PartCall::Pressed, tx);
                             }),
                             None => mark,
                         }
@@ -344,11 +348,11 @@ fn agent_row<S: 'static>(
             Some((cards, at)) => {
                 let (left, left_at) = (cards.clone(), at.clone());
                 row.on_pointer_move_local(move |s: &mut S, _, tx: &mut Tx| {
-                    cards(s, &at, CardCall::Over, tx);
+                    cards(s, &at, PartCall::Over, tx);
                 })
                 .on_hover_change(move |s: &mut S, entered, tx: &mut Tx| {
                     if !entered {
-                        left(s, &left_at, CardCall::Left, tx);
+                        left(s, &left_at, PartCall::Left, tx);
                     }
                 })
             }

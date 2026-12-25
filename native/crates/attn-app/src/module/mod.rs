@@ -8,9 +8,9 @@ use attn_protocol::{
     RunModuleCommandResultEvent, Session,
 };
 use attn_tile::store::Change;
-use attn_tile::{Called, Data, Keep, Kept};
+use attn_tile::{Called, Data, Keep, Kept, Opens, PartAt, PartCall};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Reader};
+use attn_ui::blocks::{Block, Reader, cut_past_badge};
 use rune::{El, Tx, col};
 
 use crate::State;
@@ -45,6 +45,7 @@ pub(crate) fn escape_order(drawn: El, place: TileKey, leave_tile: bool) -> El {
 pub(crate) mod commands;
 pub(crate) use commands::confirmation;
 mod pastes;
+use crate::sidebar::bar_peek::{self, Peek};
 use crate::sidebar::{actions, snooze};
 pub(crate) use pastes::{Pastes, pasted};
 
@@ -116,7 +117,7 @@ impl Screen {
                 let given = attn_tile::Given {
                     dark: t.dark,
                     subject,
-                    ..attn_tile::Given::default()
+                    reaches_out: self.place == TITLE_BAR_PLACE,
                 };
                 scripts.draw_screen(
                     state,
@@ -218,10 +219,12 @@ pub(crate) fn title_bar(state: &State, at: At, t: &Tokens) -> Vec<El> {
                 Data::Nil,
                 t,
             );
-            let drawn = escape::order(drawn, key, escape::Last::GiveBack);
+            let drawn = escape::order(drawn, key, escape::Last::GiveBack)
+                .h_full()
+                .justify_center();
             let drawn = match at {
-                At::Middle => drawn,
-                At::Start | At::End => drawn.w_fit().grow(0.0),
+                At::Middle => cut_past_badge(drawn).grow(1.0).min_w(0.0),
+                At::Start | At::End => cut_past_badge(drawn.w_fit().grow(0.0)),
             };
             let row = rune::row()
                 .key(format!("module.title-bar.{}", screen.named()))
@@ -268,9 +271,36 @@ pub(crate) fn has_modal(state: &State) -> bool {
     !in_view(state, state.scripts.with_modals()).is_empty()
 }
 
-/// Whether the screen at `place` is in the person's view and draws the row `at`.
-pub(crate) fn draws_agent(state: &State, place: &TileKey, at: &attn_tile::AgentAt) -> bool {
-    state.scripts.draws_agent(place, at) && !in_view(state, vec![place.clone()]).is_empty()
+/// Whether the screen at `place` is in the person's view and draws the part `at`.
+pub(crate) fn draws_part(state: &State, place: &TileKey, at: &PartAt) -> bool {
+    state.scripts.draws_part(place, at) && !in_view(state, vec![place.clone()]).is_empty()
+}
+
+/// Does what attn does for what the person did on a part of the screen at `place` that opens
+/// something of attn's own.
+pub(crate) fn on_part(
+    state: &mut State,
+    place: &TileKey,
+    at: &PartAt,
+    call: PartCall,
+    tx: &mut Tx,
+) {
+    if call != PartCall::Left && !draws_part(state, place, at) {
+        return;
+    }
+    match &at.opens {
+        Opens::AgentCard(agent) => {
+            crate::desktop::header_pop::on_module_row(state, place, at, agent, call, tx);
+        }
+        Opens::WaitingList => bar_peek::on_module_part(state, Peek::Waiting, place, at, call, tx),
+        Opens::RunsList => bar_peek::on_module_part(state, Peek::Runs, place, at, call, tx),
+        Opens::Notifications if call == PartCall::Pressed => crate::notifications::open(state, tx),
+        Opens::Notifications => {}
+    }
+}
+
+pub(crate) fn in_title_bar(place: &TileKey) -> bool {
+    place.desktop == TITLE_BAR
 }
 
 /// Where a card opens beside a row of the screen at `place`. A row as wide as its tile can leave no
@@ -310,13 +340,27 @@ fn sidebar_key(screen: &Screen) -> TileKey {
     }
 }
 
-/// The desktop a part of the sidebar screen on `path` takes a dragged tile to, by its `ui.drop`.
+/// The desktop a part on `path` of the sidebar screen or a title-bar screen takes a dragged tile to,
+/// by its `ui.drop` or `ui.desktopChip`.
 pub(crate) fn desktop_at(state: &State, path: &str) -> Option<String> {
-    let screen = sidebar_drawn(state)?;
-    let desktop = state.scripts.drop_at(&sidebar_key(&screen), path)?;
+    let desktop = (sidebar_drawn(state).map(|screen| sidebar_key(&screen)))
+        .into_iter()
+        .chain(title_bar_keys(state))
+        .find_map(|key| state.scripts.drop_at(&key, path))?;
     (state.facts.desktops.iter())
         .any(|d| d.id == desktop && in_profile(&state.facts, &d.profile_id))
         .then_some(desktop)
+}
+
+fn title_bar_keys(state: &State) -> impl Iterator<Item = TileKey> {
+    [At::Start, At::Middle, At::End]
+        .into_iter()
+        .flat_map(|at| title_bar_screens(state, at))
+        .map(|screen| title_bar_key(&screen))
+}
+
+pub(crate) fn draws_in_title_bar(state: &State) -> bool {
+    title_bar_keys(state).next().is_some()
 }
 
 pub(crate) fn draws_sidebar(state: &State) -> bool {
@@ -629,12 +673,7 @@ pub(crate) fn shown(state: &State, vis: &crate::visibility::SurfaceVisibility) -
     if enabled(&state.facts) {
         shown.extend(sidebar_in_view(state, vis).map(|s| sidebar_key(&s)));
         if vis.window_visible && crate::connection::shows_desktops(&state.facts.connection) {
-            shown.extend(
-                [At::Start, At::Middle, At::End]
-                    .into_iter()
-                    .flat_map(|at| title_bar_screens(state, at))
-                    .map(|s| title_bar_key(&s)),
-            );
+            shown.extend(title_bar_keys(state));
         }
         if let Some((desktop, leaves)) = vis.bodies(&state.facts) {
             shown.extend(

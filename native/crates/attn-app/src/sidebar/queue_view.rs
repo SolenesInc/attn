@@ -769,15 +769,6 @@ fn says(does: &str, keys: Option<&String>) -> String {
     }
 }
 
-pub(crate) fn owed_label((waiting, unreachable): (usize, usize)) -> Option<String> {
-    let parts: Vec<String> = [(waiting, "waiting"), (unreachable, "unreachable")]
-        .into_iter()
-        .filter(|(n, _)| *n > 0)
-        .map(|(n, said)| format!("{n} {said}"))
-        .collect();
-    (!parts.is_empty()).then(|| parts.join(" · "))
-}
-
 fn waiting_head(
     key: String,
     (waiting, unreachable): (usize, usize),
@@ -786,7 +777,8 @@ fn waiting_head(
     in_well: bool,
     t: &Tokens,
 ) -> El {
-    let label = owed_label((waiting, unreachable)).unwrap_or_else(|| "Nothing owed".into());
+    let label =
+        attn_ui::blocks::owed_words(waiting, unreachable).unwrap_or_else(|| "Nothing owed".into());
     let (keys, does) = match head_of_role {
         Some(_) => (None, "Open the oldest turn listed"),
         None => (keys, "Open the oldest turn"),

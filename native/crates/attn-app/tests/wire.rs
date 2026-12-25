@@ -132,6 +132,7 @@ mod wire {
     mod module_sidebar_parts;
     mod module_subjects;
     mod module_surfaces;
+    mod module_title_bar;
     mod module_titled;
     mod module_unseen;
     mod modules;

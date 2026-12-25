@@ -238,10 +238,14 @@ fn an_item_is_read_only_and_a_write_is_reported_with_the_modules_line() {
 }
 
 const SESSIONS: &str = include_str!("../../../../internal/modules/builtin/sessions/sessions.luau");
-const BESIDE: [(&str, &str); 3] = [
+const BESIDE: [(&str, &str); 4] = [
     (
         "rules.luau",
         include_str!("../../../../internal/modules/builtin/sessions/rules.luau"),
+    ),
+    (
+        "desktops.luau",
+        include_str!("../../../../internal/modules/builtin/sessions/desktops.luau"),
     ),
     (
         "groups.luau",
@@ -3394,6 +3398,21 @@ fn a_part_attn_draws_refuses_a_prop_that_sets_its_look_and_names_both() {
             "pad",
         ),
         (
+            r##"ui.waitingPill({ key = "w", waiting = 1, fill = "accent" })"##,
+            "ui.waitingPill",
+            "fill",
+        ),
+        (
+            r##"ui.runsChip({ key = "r", runs = 1, px = 2 })"##,
+            "ui.runsChip",
+            "px",
+        ),
+        (
+            r##"ui.criticalNotice({ key = "c", count = 1, radius = 2 })"##,
+            "ui.criticalNotice",
+            "radius",
+        ),
+        (
             r##"ui.snoozeMenu({ key = "z", anchor = "a", radius = 2 })"##,
             "ui.snoozeMenu",
             "radius",
@@ -3629,6 +3648,26 @@ fn a_part_says_what_it_needs_and_what_its_props_take() {
         (
             r#"ui.desktopChip({ key = "d", name = "Work" })"#,
             "needs its slot",
+        ),
+        (
+            r#"ui.waitingPill({ waiting = 1 })"#,
+            "needs key = a name for it",
+        ),
+        (
+            r#"ui.waitingPill({ key = "w", waiting = -1 })"#,
+            "waiting is a whole number",
+        ),
+        (
+            r#"ui.waitingPill({ key = "w", names = { 1 } })"#,
+            "names is a list of texts",
+        ),
+        (
+            r#"ui.runsChip({ key = "r", runs = 1.5 })"#,
+            "runs is a whole number",
+        ),
+        (
+            r#"ui.criticalNotice({ key = "c", count = "2" })"#,
+            "count is a whole number",
         ),
         (
             r#"ui.desktopChip({ key = "d", name = "Work", slot = 1, drop = "lost" })"#,
@@ -4408,11 +4447,11 @@ return {
     window.frames(3);
     let drawn = |window: &Window| {
         ["each", "virtual"].map(|id| {
-            let at = attn_tile::AgentAt {
-                row: attn_tile::part_key("rows", &format!("row.{id}")),
-                agent: id.to_owned(),
+            let at = attn_tile::PartAt {
+                key: attn_tile::part_key("rows", &format!("row.{id}")),
+                opens: attn_tile::Opens::AgentCard(id.to_owned()),
             };
-            window.world().scripts.draws_agent(&"rows".to_owned(), &at)
+            window.world().scripts.draws_part(&"rows".to_owned(), &at)
         })
     };
     assert_eq!(drawn(&window), [true; 2]);
