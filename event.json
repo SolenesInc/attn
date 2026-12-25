@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: attn-chats plays failed on macOS",
+  "at": "2026-12-25T06:05:26.653Z",
+  "fixesBug": "4f4c5f6031ab4b55e6ea03f96a874f0230a058ce"
+}
