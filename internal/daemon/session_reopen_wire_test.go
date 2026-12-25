@@ -229,6 +229,38 @@ func TestReopenFetchesTheBranchAndResumesTheSavedConversation(t *testing.T) {
 	}
 }
 
+func TestARefusedReopenLeavesTheSessionClosedAsItWas(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	first := w.Spawn(app, fakeagent.Codex, w.Path("api"))
+	run := w.Launched(first)
+	takeTurn(app, run, first)
+	conversation := run.ConversationID
+	closeSession(t, cli, first, "done for now")
+	closed := awaitClosed(app, first)
+	holder := w.Spawn(app, fakeagent.Codex, w.Path("api"), func(m *protocol.SpawnSessionMessage) {
+		m.ResumeSessionID = protocol.Ptr(conversation)
+	})
+	held := w.Launched(holder)
+	if held.ConversationID != conversation {
+		t.Fatalf("the second session holds conversation %s, want %s", held.ConversationID, conversation)
+	}
+	takeTurn(app, held, holder)
+
+	reopened := reopenOverTheWebSocket(app, first)
+	if refusal := protocol.Deref(reopened.Error); reopened.Success || !strings.Contains(refusal, "already open in session "+holder) {
+		t.Errorf("reopening a session whose conversation %s holds = %+v, want it refused naming that session", holder, reopened)
+	}
+	after := showSession(t, cli, first)
+	if protocol.Deref(after.ClosedAt) != protocol.Deref(closed.ClosedAt) || protocol.Deref(after.ClosedBy) != first || protocol.Deref(after.CloseReason) != "done for now" {
+		t.Errorf("after the refused reopen the ledger says closed at %q by %q for %q, want the close it had: %+v",
+			protocol.Deref(after.ClosedAt), protocol.Deref(after.ClosedBy), protocol.Deref(after.CloseReason), closed)
+	}
+	if ids := queriedIDs(t, cli, ""); !slices.Equal(ids, []string{holder}) {
+		t.Errorf("after the refused reopen the sessions are %v, want only %s", ids, holder)
+	}
+}
+
 func TestAReopenComesBackPlacedInItsOwnProfile(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()

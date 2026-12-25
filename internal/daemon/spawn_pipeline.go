@@ -959,7 +959,7 @@ func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtectio
 func (d *Daemon) runSpawnPipelineLocked(protection foregroundCleanupProtection, msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) (placed placementOutcome, rejection *spawnRejection) {
 	ctx, cancel := d.clock.WithTimeout(protection.Context(), spawnPrepareTimer, spawnPrepareLimit)
 	defer cancel()
-	req, redirectHolder, early, rejection := d.prepareSpawnPrelock(ctx, msg, policy)
+	req, early, rejection := d.prepareSpawnLocked(ctx, msg, policy)
 	if early != nil {
 		return *early, nil
 	}
@@ -967,12 +967,15 @@ func (d *Daemon) runSpawnPipelineLocked(protection foregroundCleanupProtection, 
 		d.handleSpawnFailure(msg.ID, policy, false, rejection, true, d.sessionLifecycles.launchClosing(msg.ID))
 		return placementOutcome{}, rejection
 	}
-	if redirectHolder != "" {
-		rejection = &spawnRejection{err: fmt.Errorf("conversation %s is already open in session %s", protocol.Deref(msg.ResumeSessionID), redirectHolder)}
-		d.handleSpawnFailure(msg.ID, policy, false, rejection, true, d.sessionLifecycles.launchClosing(msg.ID))
-		return placementOutcome{}, rejection
-	}
 	return d.runSpawnRequestLocked(ctx, protection, req)
+}
+
+func (d *Daemon) prepareSpawnLocked(ctx context.Context, msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) (req *spawnRequest, early *placementOutcome, rejection *spawnRejection) {
+	req, redirectHolder, early, rejection := d.prepareSpawnPrelock(ctx, msg, policy)
+	if redirectHolder != "" {
+		return nil, nil, &spawnRejection{err: fmt.Errorf("conversation %s is already open in session %s", protocol.Deref(msg.ResumeSessionID), redirectHolder)}
+	}
+	return req, early, rejection
 }
 
 func (d *Daemon) runSpawnRequestLocked(ctx context.Context, protection foregroundCleanupProtection, req *spawnRequest) (placed placementOutcome, rejection *spawnRejection) {

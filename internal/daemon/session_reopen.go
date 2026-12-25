@@ -912,6 +912,22 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 		return nil, fmt.Errorf("reopen %s: %w", plan.SessionID, err)
 	}
 
+	placement := plan.LaunchPlacement
+	placement.reopen = true
+	if plan.Beside != nil {
+		placement = *plan.Beside
+	}
+	if priorSession == nil {
+		closed := &protocol.Session{
+			ID: plan.SessionID, Host: entry.Host, Directory: directory, Agent: entry.Agent, Kind: entry.Kind, ProfileID: profileID,
+		}
+		spawn, policy := d.reopeningSpawn(closed, intent, plan)
+		policy.launchPlacement = &placement
+		if _, _, rejection := d.prepareSpawnLocked(protection.Context(), spawn, policy); rejection != nil {
+			return nil, fmt.Errorf("spawn reopened session: %w", rejection.reason())
+		}
+	}
+
 	d.waitForSessionTeardown(plan.SessionID)
 	phase := d.sessionPhase(protection.Context(), plan.SessionID)
 	var launchCtx context.Context
@@ -951,23 +967,13 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 	if _, placed, err := d.store.SessionPlacement(session.ID); err != nil {
 		return nil, err
 	} else if !placed {
-		placement := plan.LaunchPlacement
-		placement.reopen = true
-		if plan.Beside != nil {
-			placement = *plan.Beside
-		}
 		if placed := d.placeLaunchedSession(session, &placement); placed.err != nil {
 			return nil, placed.err
 		}
 	}
-	spawn, policy := buildStoredIntentSpawn(session, intent, plan.Start, 80, 24)
-	policy.fromLedger = true
-	policy.startsLaunching = plan.StartsLaunching
+	spawn, policy := d.reopeningSpawn(session, intent, plan)
 	policy.launchCtx = launchCtx
 	policy.endLaunch = finishLaunch
-	if resumeID := strings.TrimSpace(d.store.GetResumeSessionID(plan.SessionID)); resumeID != "" {
-		spawn.ResumeSessionID = protocol.Ptr(resumeID)
-	}
 	placed, rejection := d.runSpawnPipelineLocked(protection, spawn, policy)
 	if rejection != nil {
 		return nil, fmt.Errorf("spawn reopened session: %w", rejection.reason())
@@ -977,6 +983,16 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 	}
 	d.logf("reopen: session %s is back in %s in profile %s", plan.SessionID, directory, profileID)
 	return &sessionRuntimeReopened{SessionID: plan.SessionID, ProfileID: profileID, launch: placed.launch}, nil
+}
+
+func (d *Daemon) reopeningSpawn(session *protocol.Session, intent store.LaunchIntent, plan sessionReopenPlan) (*protocol.SpawnSessionMessage, internalSpawnPolicy) {
+	spawn, policy := buildStoredIntentSpawn(session, intent, plan.Start, 80, 24)
+	policy.fromLedger = true
+	policy.startsLaunching = plan.StartsLaunching
+	if resumeID := strings.TrimSpace(d.store.GetResumeSessionID(session.ID)); resumeID != "" {
+		spawn.ResumeSessionID = protocol.Ptr(resumeID)
+	}
+	return spawn, policy
 }
 
 func (d *Daemon) admitSessionDirectory(ctx context.Context, sessionID protocol.SessionID, directory string) (checkout.Admission, error) {
