@@ -124,7 +124,9 @@ fn memory_level(level: u32) -> MemoryLevel {
 }
 
 /// Every process of the kernel's list. macOS tells CPU time, resident memory, the long name and the command line only of
-/// the daemon's own user's processes; another user's process shows its short name with no CPU or memory.
+/// the daemon's own user's processes; another user's process shows its short name with no CPU or memory. A process that
+/// ended and waits for its parent to collect it still has its CPU time, and one that is gone since the list was read is
+/// left out.
 pub fn processes(_: &Fs, users: &mut UserNames) -> Result<Vec<Sample>, String> {
     let procs = kinfo_all().ok_or("sysctl kern.proc.all failed")?;
     let mut arguments = Arguments::new().ok_or("sysctl kern.argmax failed")?;
@@ -146,12 +148,23 @@ pub fn processes(_: &Fs, users: &mut UserNames) -> Result<Vec<Sample>, String> {
             unreadable: true,
         };
         let (mut cpu, mut ended) = (Duration::ZERO, Duration::ZERO);
+        match ticks(pid) {
+            Ok((own, children)) => {
+                cpu = Duration::from_nanos(own * numer / denom);
+                ended = Duration::from_nanos(children * numer / denom);
+                process.unreadable = false;
+            }
+            Err(Some(libc::ESRCH)) => continue,
+            Err(_) => {
+                out.push(Sample {
+                    process,
+                    cpu,
+                    ended,
+                });
+                continue;
+            }
+        }
         if let Some(all) = pid_info::<libc::proc_taskallinfo>(pid, libc::PROC_PIDTASKALLINFO) {
-            let ticks = all.ptinfo.pti_total_user + all.ptinfo.pti_total_system;
-            let nanos = ticks * numer / denom;
-            cpu = Duration::from_nanos(nanos);
-            ended = Duration::from_nanos(ended_ticks(pid) * numer / denom);
-            process.unreadable = false;
             process.memory = all.ptinfo.pti_resident_size;
             let long = text(&all.pbsd.pbi_name.map(|c| c as u8));
             if !long.is_empty() {
@@ -172,12 +185,15 @@ pub fn processes(_: &Fs, users: &mut UserNames) -> Result<Vec<Sample>, String> {
     Ok(out)
 }
 
-fn ended_ticks(pid: i32) -> u64 {
+fn ticks(pid: i32) -> Result<(u64, u64), Option<i32>> {
     let mut usage: libc::rusage_info_v1 = unsafe { std::mem::zeroed() };
     let into = (&raw mut usage).cast::<libc::rusage_info_t>();
     match unsafe { libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V1, into) } {
-        0 => usage.ri_child_user_time + usage.ri_child_system_time,
-        _ => 0,
+        0 => Ok((
+            usage.ri_user_time + usage.ri_system_time,
+            usage.ri_child_user_time + usage.ri_child_system_time,
+        )),
+        _ => Err(std::io::Error::last_os_error().raw_os_error()),
     }
 }
 
