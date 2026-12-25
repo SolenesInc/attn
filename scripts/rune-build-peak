@@ -3,13 +3,12 @@ set -euo pipefail
 
 usage="usage: scripts/rune-build-peak [--max-gb <limit>] <rune-worktree>
 
-Measures the memory a cold build of the rune lib tests needs, the number each
-sync checks against the limit in docs/internal/rune-fork.md. In the worktree it
-builds the tests once so the dependencies are warm, removes the rune crate's
-artifacts with cargo clean -p rune, and builds them again in a systemd user
-unit, reading the unit's anonymous memory every 0.3 s. It cleans and measures
-three times, because one build's peak varies by about 1 GB from run to run.
-Every build runs cargo test -j 8 -p rune --lib --no-run with sccache and
+Measures the memory a cold build of Rune with the crates and features attn uses
+needs, the number each sync checks against the limit in
+docs/internal/rune-fork.md. It builds in a target directory of its own inside
+the worktree, removed before and after each build, in a systemd user unit, and
+reads the unit's anonymous memory every 0.3 s. It measures three times, because
+one build's peak varies from run to run. Every build runs with -j 8, sccache and
 incremental compilation off, so two runs measure the same work. The builds hold
 ~/.cache/rune-oma.lock, so no other Rune build on the machine overlaps them; a
 caller that already holds the lock through flock keeps it.
@@ -33,11 +32,12 @@ while [ "$#" -gt 0 ]; do
 done
 [ "$#" -eq 1 ] || { echo "$usage" >&2; exit 2; }
 worktree="$(cd "$1" && pwd)"
-build=(cargo test -j 8 -p rune --lib --no-run)
-export CARGO_INCREMENTAL=0 RUSTC_WRAPPER=
+target="$worktree/target/rune-build-peak"
+build=(cargo build -j 8 -p rune -p rune-kit -p rune-mac -p rune-perf -p procwatch
+  --features rune/native-file-dialog,rune-kit/markdown,rune-kit/mermaid)
 
 log="$(mktemp "${TMPDIR:-/tmp}/rune-build-peak.XXXXXX")"
-trap 'rm -f "$log"' EXIT
+trap 'rm -rf "$log" "$target"' EXIT
 fail() { tail -n 40 "$log" >&2; echo "rune-build-peak: $*" >&2; exit 1; }
 
 lock="$HOME/.cache/rune-oma.lock"
@@ -48,7 +48,7 @@ if [ -z "${fd-}" ]; then mkdir -p "${lock%/*}"; exec {fd}>>"$lock"; fi
 flock "$fd"
 
 cd "$worktree"
-"${build[@]}" >"$log" 2>&1 || fail "the warm-up build failed"
+cargo fetch >"$log" 2>&1 || fail "cargo fetch failed"
 
 processes() {
   local pid rss crate
@@ -62,10 +62,10 @@ processes() {
 
 measure() {
   local unit="rune-build-peak-$$-$1" measured cgroup="" anon
-  cargo clean -p rune >"$log" 2>&1 || fail "cargo clean -p rune failed"
+  rm -rf "$target"
   systemd-run --user --quiet --wait --pipe --collect --unit="$unit" -p MemoryAccounting=yes \
     -p WorkingDirectory="$worktree" -E PATH="$PATH" -E HOME="$HOME" \
-    -E CARGO_INCREMENTAL=0 -E RUSTC_WRAPPER= "${build[@]}" </dev/null >"$log" 2>&1 &
+    -E CARGO_TARGET_DIR="$target" -E CARGO_INCREMENTAL=0 -E RUSTC_WRAPPER= "${build[@]}" </dev/null >"$log" 2>&1 &
   measured=$!
   peak=0 at_peak=""
   while kill -0 "$measured" 2>/dev/null; do

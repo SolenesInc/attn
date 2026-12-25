@@ -4,7 +4,15 @@ Phase: Following
 
 | date | upstream dev | commits | conflicted files | fork delta | hours to landing | hours waiting for a Mac | red tests the merge caused | upstream-red tests listed | regressions on attn's main | build peak GB | idle CPU | footprint at rest | launch ms | what attn gained |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2026-12-02 | 40eb4ae5b | 126 | 52 | 340 files, +5156 -1055 | 60.5 | ≤ 25.6: from the first dropped macOS job (12-03 10:24Z) to the MacBook's return (12-04 about 12:00Z) | 5 | 3 | | 14.90 | 0.01% | 133.4 MiB idle1, 135.0 MiB quiet4 | 464.1 | Upstream's fixes only, such as CJK fallback in inline mono spans (#3248); no new upstream API in use and no fork row dropped |
+| 2026-12-02 | 40eb4ae5b | 126 | 52 | 340 files, +5156 -1055 | 60.5 | ≤ 25.6: from the first dropped macOS job (12-03 10:24Z) to the MacBook's return (12-04 about 12:00Z) | 5 | 3 | 1: `s-pvsahk`, fixed by `s-js6fyd` | 14.90 | 0.01% | 133.4 MiB idle1, 135.0 MiB quiet4 | 464.1 | Upstream's fixes only, such as CJK fallback in inline mono spans (#3248); no new upstream API in use and no fork row dropped |
+| 2026-12-23 | 080b6271e | 5846 | 394, none resolved: the small fork replaced `main` | 414 files, +7129 -1621 before; 165 files, +1077 -497 after | 49.0 | 0. GitHub dropped one macOS job, and requeueing it took 2.0 h while other work went on | 0 at the pin | 149 | | 3.08 | 0.01% | 105.6 MiB idle1, 106.1 MiB quiet4 | 266.9 | Upstream's `Markdown::link_targets` and `link_pill` in place of the fork's own; upstream's list, popover, menu and table behaviour; no fork change stays that upstream already had |
+
+The 2026-12-23 row is the switch to the small fork, not a merge. It started at
+01:08Z. Its commits, conflicted files and first fork delta are what a merge would
+have met; its second fork delta is the fork the switch put on `main`, and the
+fork also holds 87 files of its own. Build peaks up to 2026-12-04 measured
+upstream's `rune` unit tests, and later ones measure Rune as attn builds it, so
+the two do not compare.
 
 The baseline the app gates compare against was measured at attn `f3e6f5f06`, before the first sync: idle CPU 0.01%, footprint at rest 132.9 MiB idle1 and 134.6 MiB quiet4, launch 478 ms.
 
@@ -18,7 +26,7 @@ How each column is measured:
 - red tests the merge caused: the tests that failed on the sync branch and pass at upstream dev alone on the same platform.
 - upstream-red tests listed: the tests under "Upstream's failing tests" in the fork's `FORK.md` when the pin lands.
 - regressions on attn's main: the seeds the Sheriff and review-main planted against this pin, counted by the next sync.
-- build peak GB: `peak_anon_GB` from `scripts/rune-build-peak` on oma, at the sync branch's head before the pin moves.
+- build peak GB: `peak_anon_GB` from `scripts/rune-build-peak` on oma, at the sync branch's head before the pin moves. From 2026-12-23 on, it builds Rune with the crates and features attn uses.
 - idle CPU, footprint at rest and launch ms: the app gates on the MacBook at the new pin, run as [Run the app gates on the MacBook from another machine](perf-testing.md#run-the-app-gates-on-the-macbook-from-another-machine) says. Idle CPU and footprint are the medians of `idle1` and `quiet4`, and launch is the median `firstTerminalMs` of `launch`.
 - what attn gained: the upstream changes attn now uses and the fork rows the sync dropped, from the sync's digest and its notes.
 
