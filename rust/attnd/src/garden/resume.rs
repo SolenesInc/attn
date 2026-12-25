@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use attn_foundation::sessionref;
 use attn_foundation::who::{Actor, MemberKey, Party};
-use attn_garden::garden::{Ask, Execution, Seed, Verb, closed};
+use attn_garden::garden::{Ask, Seed, Verb, closed};
 use attn_git::checkout::Admission;
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
 use attn_protocol::{SeedResumeMessage, SeedResumeResultMessage, Session, SessionID};
@@ -17,6 +17,7 @@ use super::continuations::{Continuation, Directory, Purpose};
 use super::error::{Error, Result, refuse};
 use super::transitions::MoveAsked;
 use super::waits::Scrutiny;
+use crate::conversations::{NoReturn, WorktreeReturn};
 use crate::daemon::Daemon;
 use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 
@@ -68,24 +69,6 @@ impl ResumeError {
     }
 }
 
-/// A worktree to put back, for the conversation that ran in it.
-#[derive(Debug, Clone)]
-pub struct WorktreeReturn {
-    pub execution: Execution,
-    #[expect(dead_code, reason = "the return to a worktree is not converted")]
-    pub conversation: String,
-}
-
-impl std::fmt::Display for WorktreeReturn {
-    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            to,
-            "the worktree of session {} is coming back at {}",
-            self.execution.session_id, self.execution.cwd
-        )
-    }
-}
-
 /// A session to open again, in a folder that was admitted for it.
 #[expect(dead_code, reason = "sessions cannot be reopened yet")]
 pub struct ReopenPlan {
@@ -108,6 +91,10 @@ pub struct ClosedAgent {
     session: SessionID,
     profile: String,
     start: Admission,
+}
+
+fn not_admitted(err: attn_git::Error) -> ResumeError {
+    ResumeError::NotAdmitted(Error::Other(err.to_string()))
 }
 
 fn blocked<T>(reason: String) -> std::result::Result<T, ResumeError> {
@@ -146,7 +133,7 @@ impl Daemon {
     /// Finds out whether the agent may come back, and has its folder ready. For mail, a missing worktree is left to the
     /// caller to put back.
     pub async fn admit_continuation(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         seed: &Seed,
         found: Option<Continuation>,
@@ -189,19 +176,17 @@ impl Daemon {
             gone = restoring.is_some();
         }
         if gone {
-            let back = WorktreeReturn {
-                execution: found.execution,
-                conversation: found.resume,
-            };
+            let back = self.execution_return(&found.execution, &found.resume).await;
             if mail {
                 return Err(ResumeError::Returning(Box::new(back)));
             }
             let returned = self.return_to_worktree(ctx, back).await;
-            cwd = returned.map_err(|err| ResumeError::NotAdmitted(err.into()))?;
+            let returned = returned.map_err(NoReturn::into_error);
+            cwd = returned.map_err(not_admitted)?.cwd;
         }
         let start = self.admit_session_directory(ctx, &session, &cwd).await;
         Ok(Admitted::Closed(Box::new(ClosedAgent {
-            start: start.map_err(|err| ResumeError::NotAdmitted(err.into()))?,
+            start: start.map_err(not_admitted)?,
             session,
             profile,
         })))

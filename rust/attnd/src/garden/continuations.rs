@@ -405,7 +405,7 @@ impl Daemon {
 
     /// Whether the conversation of a closed session can go on, with the reason when it cannot.
     async fn judge_resume(
-        &self,
+        self: &Arc<Self>,
         found: &mut Continuation,
         ran: &Ran,
         entry: &SessionLedgerEntry,

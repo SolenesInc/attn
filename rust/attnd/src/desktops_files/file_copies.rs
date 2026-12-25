@@ -11,10 +11,9 @@ use attn_rt::golang::{filepath, text};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, pausepoint};
 use attn_store::{Ask, Kind};
-use serde_json::{Value, json};
 
 use crate::daemon::facts::{ASK_AMENDED, ASK_OPENED};
-use crate::daemon::{Daemon, Features, Step};
+use crate::daemon::{Daemon, Features, Nothing, Step};
 use crate::pausepoints;
 
 /// The kind of an ask's reference that names a file.
@@ -302,7 +301,7 @@ impl Daemon {
                 paths,
                 ..FilesLinkedMessage::default()
             };
-            self.enqueue_home_report(linked).await;
+            self.enqueue_home_report(linked, None);
         }
     }
 
@@ -310,7 +309,7 @@ impl Daemon {
         self: Arc<Self>,
         ctx: CancelCtx,
         msg: FilesLinkedMessage,
-    ) -> Result<Value, PartError> {
+    ) -> Result<Nothing, PartError> {
         let session = msg.session_id.to_string();
         let host = self.origin_host(&ctx);
         let place = self.session_place(&session).await;
@@ -329,6 +328,6 @@ impl Daemon {
         self.spawn_at_home("keepChatFiles", |home| async move {
             d.keep_copies(&home, &profile, &session, linked).await;
         });
-        Ok(json!({}))
+        Ok(Nothing {})
     }
 }

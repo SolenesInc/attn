@@ -5,7 +5,7 @@ use std::io::{BufReader, Seek, SeekFrom};
 use attn_foundation::statemarker;
 use attn_rt::files::Fs;
 use attn_rt::golang::text::{PathError, equal_fold, to_lower};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::Format;
@@ -22,7 +22,7 @@ pub use redact::{redact_text, render_json};
 const DEFAULT_EVENT_PAGE_SIZE: usize = 200;
 const CURSOR_VERSION: &str = "v1";
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EventKind {
     User,
@@ -97,7 +97,8 @@ impl From<std::io::Error> for Error {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Event {
     pub cursor: String,
     #[serde(skip_serializing_if = "gojson::is_default")]
@@ -115,8 +116,10 @@ pub struct Event {
     pub is_error: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
 pub struct EventPage {
+    #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
     pub events: Vec<Event>,
     pub next_cursor: String,
     pub at_end: bool,

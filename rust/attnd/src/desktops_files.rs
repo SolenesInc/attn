@@ -63,6 +63,7 @@ pub use desktop_tile_content::DocumentTile;
 pub use notebooks_of_others::FolderOnDisk;
 pub use tile_commands::PlacedTile;
 pub use tile_requests::tile_press_request;
+pub use tile_subjects::session_display_name;
 
 pub struct DesktopsFiles {
     /// Held while tiles are looked up and changed, so that two callers do not open the same one.

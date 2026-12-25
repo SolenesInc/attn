@@ -9,7 +9,7 @@ use serde_json::json;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
 
-const TERMINAL_READ_TIMEOUT: Duration = Duration::from_secs(5);
+const TERMINAL_READ_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub fn register(f: &mut Features) {
     f.commands.app(

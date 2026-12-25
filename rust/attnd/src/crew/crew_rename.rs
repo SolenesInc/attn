@@ -96,7 +96,7 @@ impl Daemon {
         };
         if self.crew_binding_live(&member).await {
             let session = member.binding_session;
-            match self.rename_session(&session, name).await {
+            match self.rename_session(&session, name, "").await {
                 Ok(()) => result.session_id = Some(session),
                 Err(err) => self.logf(&format!(
                     "crew: {name}'s session {session} keeps its label: {err}"

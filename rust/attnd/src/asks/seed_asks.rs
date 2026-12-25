@@ -170,7 +170,6 @@ impl Daemon {
         Err(RefusedError::new(REFUSAL_WRONG_STATE, refusal).into())
     }
 
-    #[expect(dead_code, reason = "no agent closes its own session yet")]
     pub async fn refuse_stranding_self_close(&self, session: &str) -> Result<(), HandlerError> {
         let mut stranded = Vec::new();
         for asked in self.asks_holding(session).await? {

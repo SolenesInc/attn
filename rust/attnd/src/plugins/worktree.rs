@@ -781,7 +781,6 @@ fn source_changed(entry: &Rebuildable) -> String {
     )
 }
 
-#[expect(dead_code, reason = "reopening a session is not converted")]
 pub async fn changed_sources(row: &SavedCheckout) -> Vec<String> {
     let entries = row.setup.iter().flat_map(|setup| setup.rebuildable.clone());
     let copied: Vec<Rebuildable> = entries.filter(|entry| !entry.from.is_empty()).collect();

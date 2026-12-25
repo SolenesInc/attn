@@ -68,7 +68,6 @@ pub struct WaitAsked {
 }
 
 /// The close of its own session that a wait asks for once it is written.
-#[expect(dead_code, reason = "an agent cannot close its session yet")]
 pub struct CloseSelf {
     pub session: String,
     pub reason: String,

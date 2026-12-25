@@ -45,7 +45,7 @@ pub use features::{End, Features, FirstPart, Runs, Unconverted};
 pub use home_name::home_display_name;
 pub use machine_names::refuse_machine_name;
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
-pub use route::BRIDGE_CALL;
+pub use route::{BRIDGE_CALL, Nothing};
 pub use settings_registry::{
     canonicalize_for_comparison, check_bounded_int, in_data_folder, lookup_setting,
     normalize_external_root,

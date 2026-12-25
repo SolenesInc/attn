@@ -44,7 +44,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
     ],
     catalog: &[
         "agent attachment",
-        "agent close",
         "agent peek",
         "agent reload",
         "chat place",

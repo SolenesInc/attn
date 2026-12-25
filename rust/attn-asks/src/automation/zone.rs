@@ -40,6 +40,14 @@ impl Zone {
         format!("{wall}{sign}{:02}:{:02}", minutes / 60, minutes % 60)
     }
 
+    /// Go's time.Local.
+    pub fn local() -> Zone {
+        Zone {
+            name: "Local".into(),
+            rules: TimeZone::system(),
+        }
+    }
+
     /// Go's time.LoadLocation with its error texts.
     pub fn load(fs: &Fs, name: &str) -> Result<Zone, String> {
         let zone = |rules| Zone {
@@ -50,7 +58,7 @@ impl Zone {
             "" | "UTC" => {
                 return Ok(Zone::utc());
             }
-            "Local" => return Ok(zone(TimeZone::system())),
+            "Local" => return Ok(Zone::local()),
             _ if name.starts_with(['/', '\\']) || name.contains("..") => {
                 return Err("time: invalid location name".into());
             }
@@ -78,6 +86,12 @@ impl Zone {
     /// Seconds east of UTC.
     pub fn offset(&self, unix: i64) -> i64 {
         self.rules.to_offset(instant(unix)).seconds().into()
+    }
+
+    /// When the clock is next set to another offset.
+    pub fn next_change(&self, unix: i64) -> Option<i64> {
+        let next = self.rules.following(instant(unix)).next()?;
+        Some(next.timestamp().as_second())
     }
 
     pub fn abbreviation(&self, unix: i64) -> String {

@@ -23,15 +23,14 @@ use parking_lot::Mutex;
 
 use super::inbox_delivery::{MailboxWake, Opening, since};
 use super::inbox_gate::Turn;
+use crate::conversations::{NoReturn, WorktreeReturn};
 use crate::daemon::Daemon;
 use crate::daemon::facts::NOTIFICATION_CREATED;
 use crate::garden::{
     DEADLINE_SOURCE, NewNote, Purpose, ResumeCause, ResumeError, SeedResumed, WAKE_NOW_SOURCE,
-    WorktreeReturn,
 };
 use crate::pausepoints;
 use crate::repositories::worktree_maintenance::CleanupProtection;
-use crate::sessions::WorktreeReturnRefused;
 
 /// Go's own number: how often attn resumes the tender of one seed in `WINDOW`, which no healthy seed reaches.
 const LIMIT: usize = 48;
@@ -487,14 +486,14 @@ impl Daemon {
     fn return_tender_worktree(self: &Arc<Self>, of: Address, seed: Seed, back: WorktreeReturn) {
         let d = self.clone();
         self.life.go("tenderWorktreeReturn", async move {
-            let session = back.execution.session_id.clone();
+            let session = back.target.session_id.clone();
             let id = &seed.id;
             match d.return_to_worktree(d.life.ctx(), back).await {
                 Ok(_) => {
                     d.agents.tender_resumes.returned(id);
                     d.kick_inbox(&of);
                 }
-                Err(err) if err.is::<WorktreeReturnRefused>() => {
+                Err(err @ NoReturn::Refused(_)) => {
                     d.logf(&format!(
                         "tender resume: seed {id}: the worktree of session {session} cannot come back: {err}"
                     ));

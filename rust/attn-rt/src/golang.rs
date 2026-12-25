@@ -346,7 +346,11 @@ pub fn log_stamp(t: SystemTime) -> String {
 
 /// In the machine's time zone, as Go formats a time.Unix() with time.RFC3339.
 pub fn rfc3339_local(t: SystemTime) -> String {
-    let past_utc = local(unix(t).0).tm_gmtoff;
+    rfc3339_in(t, local(unix(t).0).tm_gmtoff)
+}
+
+/// As Go formats a time with time.RFC3339 in a zone that many seconds east of UTC.
+pub fn rfc3339_in(t: SystemTime, past_utc: i64) -> String {
     let written = rfc3339(at_unix(unix(t).0 + past_utc, 0));
     if past_utc == 0 {
         return written;

@@ -23,7 +23,7 @@ mod guard;
 mod machine_time_zone;
 mod schedule;
 mod schedule_words;
-mod zone;
+pub mod zone;
 
 pub use guard::{GuardResult, run_guard};
 pub use machine_time_zone::machine_time_zone;

@@ -19,6 +19,10 @@ use super::settings_registry::writable_setting;
 /// The name of the bridge channel that carries a call.
 pub const BRIDGE_CALL: &str = "call";
 
+/// The answer of a part that only says that it is done, as Go's empty struct.
+#[derive(Default, Serialize, serde::Deserialize)]
+pub struct Nothing {}
+
 /// The place that a message names: the field that says it, and what the field holds. None for a command without one.
 pub fn placement(cmd: &str, message: &Value) -> Option<(Locator, String)> {
     let places = PLACEMENTS

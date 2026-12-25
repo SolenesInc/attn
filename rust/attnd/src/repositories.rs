@@ -79,7 +79,7 @@ fn outcome(done: Result<(), String>) -> Value {
 }
 
 /// The error of a machine's part, which keeps its cause when this machine ran it, and that another machine refused.
-fn error_of(err: PartError) -> Error {
+pub fn error_of(err: PartError) -> Error {
     match err.downcast::<Error>() {
         Ok(err) => *err,
         Err(err) => match err.downcast::<bridge::Error>() {

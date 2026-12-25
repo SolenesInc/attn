@@ -7,11 +7,10 @@ use attn_protocol::{NoticeRun, NoticeRunReportMessage};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, pausepoint};
 use attn_store::model_call_time;
-use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::analytics_runs::RunProps;
-use crate::daemon::{Daemon, Features};
+use crate::daemon::{Daemon, Features, Nothing};
 use crate::pausepoints;
 
 pub fn register(f: &mut Features) {
@@ -43,17 +42,17 @@ impl Daemon {
             run,
             ..NoticeRunReportMessage::new()
         };
-        self.enqueue_home_report(report).await;
+        self.enqueue_home_report(report, None);
     }
 
     async fn receive_notice_run_report(
         self: Arc<Self>,
         _: CancelCtx,
         m: NoticeRunReportMessage,
-    ) -> Result<Value, PartError> {
+    ) -> Result<Nothing, PartError> {
         self.add_notice_run(&m.profile_id, &m.id, m.run).await;
         pausepoint::at(pausepoints::NOTICE_RUN_REPORT_KEPT).await;
-        Ok(json!({}))
+        Ok(Nothing {})
     }
 
     async fn add_notice_run(&self, profile: &str, report: &str, run: NoticeRun) {

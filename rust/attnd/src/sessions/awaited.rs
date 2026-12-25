@@ -4,22 +4,20 @@ use attn_adapters::builtinfacts;
 use attn_asks::automation::LaunchSpec;
 use attn_foundation::command::HandlerError;
 use attn_foundation::launchenv::{look_path, merge_environment};
-use attn_foundation::protocol::cli_text;
+use attn_foundation::protocol::{AGENT_SHELL, cli_text};
 use attn_foundation::who::Actor;
 use attn_garden::crew::Member;
-use attn_garden::garden::Execution;
 use attn_garden::profiles::{self, Code, Desktop, Placement, Profile};
-use attn_git::checkout::Admission;
 use attn_harness::Error;
 use attn_harness::harness::{self, Adapter, Events, Kind, Reach, Request, ResolvedCaller, environ};
 use attn_harness::sessionstate::STATE_RECOVERABLE;
-use attn_protocol::{Harness, Session, SessionID, SpawnSessionMessage};
+use attn_protocol::{Harness, Session, SessionID, SessionLedgerEntry, SpawnSessionMessage};
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::{os_error, to_lower};
-use attn_store::{SessionClose, SessionExitScreen, StoreError};
+use attn_store::{SessionClose, SessionExitScreen, StoreError, default_session_label};
 use attn_terminals::pty::resolve_command_path;
 use serde_json::json;
 
@@ -28,7 +26,7 @@ use crate::crew::undeclared;
 use crate::daemon::Daemon;
 use crate::daemon::facts::SESSION_STATE_CHANGED;
 use crate::daemon::websocket::WsClient;
-use crate::garden::{NoAnswer, ReopenPlan, SeedResumed, WorktreeReturn};
+use crate::garden::{ReopenPlan, SeedResumed};
 use crate::repositories::worktree_maintenance::ForegroundProtection;
 
 impl Daemon {
@@ -251,6 +249,26 @@ impl Daemon {
         Ok(())
     }
 
+    /// Adds what the sessions cost. No cost is read here yet.
+    pub async fn decorate_ledger_entries_with_usage(&self, _: &mut [SessionLedgerEntry]) {}
+
+    pub async fn decorate_ledger_entry_with_usage(&self, _: &mut SessionLedgerEntry) {}
+
+    pub async fn decorate_ledger_entry_hidden(&self, entry: &mut SessionLedgerEntry) {
+        if entry.closed_at.as_deref().unwrap_or_default().is_empty() && self.hidden(&entry.id).await
+        {
+            entry.hidden = Some(true);
+        }
+    }
+
+    /// Names an open shell that has no name. Go names it by the title of its terminal first.
+    pub fn decorate_ledger_entry_with_title(&self, entry: &mut SessionLedgerEntry) {
+        let closed = !entry.closed_at.as_deref().unwrap_or_default().is_empty();
+        if entry.agent == AGENT_SHELL && entry.label.is_empty() && !closed {
+            entry.label = default_session_label(&entry.directory, &entry.id);
+        }
+    }
+
     /// The harness's adapter for sessions of that kind. No harness is known yet.
     pub fn adapter(&self, harness: &str, _: Kind) -> Result<Arc<dyn Adapter>, Error> {
         Err(format!("unknown harness {harness}").into())
@@ -303,7 +321,6 @@ impl Daemon {
             .map_err(|err| err.to_string())
     }
 
-    /// Keeps a session from closing itself while it tends seeds. None can close itself yet.
     /// The AgentTools fact of a harness's adapter.
     pub fn harness_takes_agent_tools(&self, _agent: &str, _kind: Kind) -> bool {
         false
@@ -325,24 +342,6 @@ impl Daemon {
 
     /// Go's awaitHarnessUnder. No harness is converted.
     pub async fn await_harness_under(&self, _: &CancelCtx, _agent: &str) {}
-
-    pub async fn refuse_growing_seeds_self_close(
-        &self,
-        _session: &Session,
-        _starting_to_wait: &str,
-    ) -> Result<(), HandlerError> {
-        Ok(())
-    }
-
-    /// Go's admitSessionDirectory. An empty folder is the session's own.
-    pub async fn admit_session_directory(
-        &self,
-        _ctx: &CancelCtx,
-        _session: &str,
-        _folder: &str,
-    ) -> Result<Admission, HandlerError> {
-        Err("sessions cannot be reopened yet".into())
-    }
 
     /// Go's reopenSessionRuntime. Only agents reopen, and none runs here yet.
     pub async fn reopen_session_runtime(
@@ -402,27 +401,6 @@ impl Daemon {
             target.label
         )
         .into())
-    }
-
-    /// Why the missing worktree of an execution cannot be put back, or None when it can.
-    pub async fn worktree_return_refusal(
-        &self,
-        _execution: &Execution,
-        _conversation: &str,
-    ) -> std::result::Result<Option<String>, NoAnswer> {
-        Err(NoAnswer {
-            text: "worktrees cannot be put back yet".into(),
-            answered: true,
-        })
-    }
-
-    /// Puts a worktree back, and answers with the folder to start in.
-    pub async fn return_to_worktree(
-        &self,
-        _ctx: &CancelCtx,
-        _back: WorktreeReturn,
-    ) -> Result<String, HandlerError> {
-        Err("worktrees cannot be put back yet".into())
     }
 
     /// Why the outpost that a session runs on cannot be reached, or None when it can or the session runs here.
@@ -535,9 +513,41 @@ impl Daemon {
         };
         harness.accept(&facts, &pinned)
     }
+}
 
-    pub async fn rename_session(&self, session: &str, _label: &str) -> Result<(), HandlerError> {
-        Err(format!("session {session} cannot be renamed yet").into())
+fn not_here_yet(session: &str) -> HandlerError {
+    format!("session {session} cannot be changed yet").into()
+}
+
+impl Daemon {
+    pub async fn set_session_priority(&self, session: &str, _: bool) -> Result<(), HandlerError> {
+        Err(not_here_yet(session))
+    }
+
+    pub async fn rename_session(
+        &self,
+        session: &str,
+        _label: &str,
+        _by: &str,
+    ) -> Result<(), HandlerError> {
+        Err(not_here_yet(session))
+    }
+
+    pub async fn authorize_snooze(
+        &self,
+        _caller: &str,
+        _session: &str,
+        _action: &str,
+    ) -> Result<(), HandlerError> {
+        Ok(())
+    }
+
+    pub async fn snooze_turn(&self, session: &str, _until: &str) -> Result<(), HandlerError> {
+        Err(not_here_yet(session))
+    }
+
+    pub async fn wake_turn(&self, session: &str) -> Result<(), HandlerError> {
+        Err(not_here_yet(session))
     }
 }
 
@@ -599,20 +609,6 @@ impl Daemon {
         Err(format!("session {session} cannot be reloaded yet").into())
     }
 }
-
-/// Why a worktree can never be put back, as opposed to not now.
-#[derive(Debug)]
-pub struct WorktreeReturnRefused {
-    pub reason: String,
-}
-
-impl std::fmt::Display for WorktreeReturnRefused {
-    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        to.write_str(&self.reason)
-    }
-}
-
-impl std::error::Error for WorktreeReturnRefused {}
 
 pub enum LaunchWatch {}
 
