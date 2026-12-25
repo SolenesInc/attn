@@ -11,6 +11,8 @@ pub mod delegation_routing;
 mod seed_handover;
 mod unconverted;
 
+pub use delegated_launch::{exit_error, screen_tail};
+
 use crate::daemon::{Features, Step};
 
 /// What this feature keeps while the daemon runs.

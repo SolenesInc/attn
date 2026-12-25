@@ -42,7 +42,7 @@ fn indented(text: &str, by: &str) -> String {
         .collect()
 }
 
-fn exit_error(agent: &str, session: &str, exit: &SessionExitScreen) -> String {
+pub fn exit_error(agent: &str, session: &str, exit: &SessionExitScreen) -> String {
     let (how, short) = (describe_exit(exit), sessionref::short(session));
     let mut text = format!("{agent} exited with {how} before its first turn (session {short})");
     if went_wrong(exit) {
@@ -55,7 +55,8 @@ fn exit_error(agent: &str, session: &str, exit: &SessionExitScreen) -> String {
     text.trim_end_matches('\n').into()
 }
 
-fn screen_tail(text: &str) -> String {
+/// The end of a screen, which says why the agent ended.
+pub fn screen_tail(text: &str) -> String {
     let text = text.trim_end_matches('\n');
     match text.len().checked_sub(SCREEN_IN_NOTE) {
         None | Some(0) => text.into(),
