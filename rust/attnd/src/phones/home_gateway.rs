@@ -19,7 +19,7 @@ use attn_protocol::{LaunchStep, Session, SessionDelegationRole};
 use attn_rt::bus::Event;
 use attn_rt::golang::{parse_rfc3339, quote, tolerant_json};
 use attn_rt::keyed::KeyedOrder;
-use attn_rt::{CancelCtx, docstore, files};
+use attn_rt::{CancelCtx, Lifetime, docstore, files};
 use attn_store::{PhonePushBell, effective_phone_push_bell};
 use base64::Engine;
 use base64::prelude::{BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD};
@@ -312,6 +312,22 @@ impl PhoneConn {
         let order = &self.terminal_order;
         if let Some(work) = order.queue_behind_running(&terminal.to_string(), Box::pin(work)) {
             work.await;
+        }
+    }
+
+    /// Runs the work behind earlier work of this phone for the terminal, while the phone's other commands go on.
+    pub async fn beside_in_terminal_order(
+        &self,
+        life: &Lifetime,
+        terminal: &str,
+        work: impl Future<Output = ()> + Send + 'static,
+    ) {
+        let order = &self.terminal_order;
+        let Some(runner) = order.queue(&terminal.to_string(), Box::pin(work)) else {
+            return;
+        };
+        if let Err(refused) = life.go_or_hand_back("phoneTerminalOrder", runner.run()) {
+            refused.await;
         }
     }
 

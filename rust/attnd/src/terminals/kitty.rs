@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use attn_protocol::{GetKittyImageMessage, KittyImageResultMessage};
-use attn_rt::receive::{From, Recovery, Rules, Way, within_profile};
+use attn_rt::receive::{From, Holds, Recovery, Refusal, Rules, within_profile};
 use attn_rt::{CancelCtx, pausepoint};
 use attn_terminals::pty::{KittyImage, KittyImageFormat};
 use base64::Engine;
@@ -63,12 +63,15 @@ impl std::convert::From<KittyImage> for KittyImagePart {
 pub fn register(f: &mut Features) {
     f.commands.app(
         Daemon::get_kitty_image,
-        |_: &Daemon, m: &GetKittyImageMessage| Way::InOrder(m.id.clone()),
+        Holds,
         within_profile(|d: &Daemon, profile, m: &GetKittyImageMessage| {
             Box::pin(d.require_terminal_in_profile(profile, &m.id))
         }),
         Recovery::Served,
-        Rules::default(),
+        Rules {
+            refuses: Some(Daemon::refuse_kitty_image),
+            ..Rules::default()
+        },
     );
 }
 
@@ -99,22 +102,45 @@ fn kitty_image_frame(terminal: &str, image: &KittyImagePart) -> Result<Vec<u8>, 
 
 impl Daemon {
     async fn get_kitty_image(self: Arc<Self>, from: From<Self>, m: GetKittyImageMessage) {
-        pausepoint::at(pausepoints::KITTY_IMAGE_REQUESTED).await;
-        let (terminal, asked) = (m.id.clone(), m.image_id);
-        let shown = match self.call(&CancelCtx::background(), m).await {
-            Ok(image) => self.show_kitty_image(&from.client, &terminal, image).await,
-            Err(err) => Err(err.to_string()),
-        };
-        if let Err(why) = shown {
-            let failure = KittyImageResultMessage {
-                event: "kitty_image_result".into(),
-                id: terminal,
-                image_id: asked,
-                error: Some(format!("kitty image {asked}: {why}")),
-                ..KittyImageResultMessage::default()
+        let (d, client, terminal) = (self.clone(), from.client.clone(), m.id.clone());
+        let show = async move {
+            pausepoint::at(pausepoints::KITTY_IMAGE_REQUESTED).await;
+            let (terminal, asked) = (m.id.clone(), m.image_id);
+            let shown = match d.call(&CancelCtx::background(), m).await {
+                Ok(image) => d.show_kitty_image(&client, &terminal, image).await,
+                Err(err) => Err(err.to_string()),
             };
-            self.send_to_client(&from.client, &failure);
-        }
+            if let Err(why) = shown {
+                d.send_kitty_image_failure(&client, &terminal, asked, &why);
+            }
+        };
+        self.in_terminal_order(&from.client, &terminal, show).await;
+    }
+
+    fn refuse_kitty_image(
+        &self,
+        client: &Arc<WsClient>,
+        m: &GetKittyImageMessage,
+        refusal: &Refusal,
+    ) {
+        self.send_kitty_image_failure(client, &m.id, m.image_id, refusal.reason());
+    }
+
+    fn send_kitty_image_failure(
+        &self,
+        client: &Arc<WsClient>,
+        terminal: &str,
+        image: i64,
+        why: &str,
+    ) {
+        let failure = KittyImageResultMessage {
+            event: "kitty_image_result".into(),
+            id: terminal.into(),
+            image_id: image,
+            error: Some(format!("kitty image {image}: {why}")),
+            ..KittyImageResultMessage::default()
+        };
+        self.send_to_client(client, &failure);
     }
 
     async fn show_kitty_image(
