@@ -3,28 +3,19 @@
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    gateway: &[
-        "approval_rule_revoke",
-        "approval_rules",
-        "ask_command_open",
-        "chat_approve",
-        "chat_continue",
-        "chat_picture",
-        "chat_rows",
-        "chat_stop",
-        "chat_watch",
-        "courier_ack",
-        "courier_close",
-        "submit_prompt",
-    ],
+    gateway: &["ask_command_open"],
     parts: &[
+        (
+            "watching a chat from a phone",
+            "every watch and every read of rows answers that the session has no chat, as Go does for a session without one; courier_ack and courier_close have nothing to do. The queue of a phone's chat frames and closing its watches with the connection come with the chats",
+        ),
         (
             "a phone's terminal on an outpost that went away",
             "no terminal of an outpost can be shown yet: the feature that converts them opens it again once the outpost answers",
         ),
         (
             "pushes about a bot's chat",
-            "no chat runs yet: bot_last_said, bot_chat_seen and failed_run_is_newest stand in",
+            "no chat can be watched yet, so bot_chat_seen says that nobody looks at one",
         ),
         (
             "the harnesses of plugins in a card's data",

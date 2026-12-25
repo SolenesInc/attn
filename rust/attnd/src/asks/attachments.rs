@@ -30,7 +30,7 @@ use uuid::Uuid;
 use super::ASK_GONE;
 use crate::daemon::{Daemon, Features, Step};
 use crate::pausepoints;
-use crate::phones::PHONE_PICTURE_SUFFIX;
+use crate::phones::{PHONE_PICTURE_SUFFIX, phone_picture};
 
 pub const OF_ASK: &str = "ask";
 pub const OF_ASK_RUN: &str = "ask_run";
@@ -697,6 +697,19 @@ impl Daemon {
             height,
         };
         Ok((picture, data))
+    }
+
+    /// The type and the file of a chat's picture as a phone gets it.
+    pub async fn phone_chat_picture(
+        &self,
+        profile: &str,
+        chat: &str,
+        id: &str,
+    ) -> Result<(String, PathBuf), HandlerError> {
+        let _held = self.asks.attachments.lock().await;
+        let (media_type, file) = self.chat_picture_file(profile, chat, id).await?;
+        let smaller = files::run(move |fs| phone_picture(fs, &media_type, &file));
+        Ok(smaller.await?)
     }
 
     pub async fn chat_picture(
