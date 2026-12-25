@@ -4,6 +4,7 @@ use std::time::{Duration, SystemTime};
 
 use attn_documents::attndoc::{Doc, ParseOutcome, parse_tolerant, plan_doc_diff};
 use attn_documents::livedoc::{Author, AuthorKind};
+use attn_documents::notebook;
 use attn_foundation::who::Actor;
 use attn_garden::garden::events::{BODY_EDITED, CausePayload};
 use attn_garden::garden::{
@@ -31,6 +32,14 @@ const EDIT_ATTEMPTS: usize = 3;
 
 // Go's window for coalescing inline edits into one version (s-vyq4pd D3).
 const INLINE_IDLE_WINDOW: Duration = Duration::from_secs(60);
+
+/// Whether an open document of this hash holds the body. A body whose last block was deleted opens with an empty paragraph,
+/// and the document it was deleted in has none.
+fn is_backed_by(body: &SeedBody, hash: &str) -> bool {
+    let saved = body.doc.as_ref();
+    seed_backing_hash(body) == hash
+        || saved.is_some_and(|saved| notebook::hash(saved.json.as_bytes()) == hash)
+}
 
 /// By seed, the version that the edits made in the open document go into, and when the last one was.
 #[derive(Default)]
@@ -459,8 +468,7 @@ impl Daemon {
         for _ in 0..EDIT_ATTEMPTS {
             let (seed, stamp) = self.read_seed(id).await?;
             let current = self.stored_body(&seed.id).await?;
-            if !expected_backing.is_empty() && seed_backing_hash(&current.body) != expected_backing
-            {
+            if !expected_backing.is_empty() && !is_backed_by(&current.body, expected_backing) {
                 return changed_under(&seed.id);
             }
             let latest = self.latest_body_version(&seed.id).await?;

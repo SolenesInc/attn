@@ -122,6 +122,13 @@ fn inbox_item_by_id(conn: &Connection, id: &str) -> Result<Option<InboxItem>> {
     Ok(Some(item))
 }
 
+pub(crate) fn notice_of(item: &str, stored: &str) -> Result<Option<SupervisorNotice>> {
+    if stored.is_empty() {
+        return Ok(None);
+    }
+    attn_rt::gojson::parse(stored.as_bytes()).doing(|| format!("inbox item {item} notice"))
+}
+
 fn delivery(row: &Row) -> Result<InboxDelivery> {
     let (mut item, address) = item_row(row)?;
     let notice: String = row.get(15)?;
@@ -134,11 +141,7 @@ fn delivery(row: &Row) -> Result<InboxDelivery> {
         turn: row.get(20)?,
         as_user: row.get(21)?,
     };
-    if !notice.is_empty() {
-        let notice: Option<SupervisorNotice> = attn_rt::gojson::parse(notice.as_bytes())
-            .doing(|| format!("inbox item {} notice", item.item.id))?;
-        item.item.notice = notice;
-    }
+    item.item.notice = notice_of(&item.item.id, &notice)?;
     item.item.to = address_of(&address)?;
     if item.item.kind != PEER_MESSAGE {
         return Ok(InboxDelivery { item, peer: None });

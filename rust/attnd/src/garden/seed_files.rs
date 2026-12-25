@@ -377,10 +377,16 @@ impl Daemon {
         }
     }
 
+    /// The folder of a seed's files, once neither it nor the one above it is a link that leads elsewhere.
     pub async fn seed_folder(self: &Arc<Self>, id: &str) -> Result<String> {
         let root = self.seed_notebook_root(id).await?;
+        validate_id(id)?;
+        let dir = seed_files_dir(&root, id);
+        let looked = dir.clone();
+        let checked = files::outside(move |fs| check_folders(fs, &looked)).await;
+        checked.map_err(|err| Error::Other(err.text))?;
         self.ensure_notebook_watcher(&root).await;
-        Ok(seed_files_dir(&root, id))
+        Ok(dir)
     }
 
     pub async fn seed_files(self: &Arc<Self>, id: &str) -> Result<Vec<SeedFile>> {

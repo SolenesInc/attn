@@ -240,6 +240,17 @@ func TestASeedsFileOpensByItsAddressOnlyInTheSeedsProfile(t *testing.T) {
 	if opened := testworld.OpenFile(outside, testworld.SeedFileOf(seed, "cover art.png")); opened.Success || !strings.Contains(protocol.Deref(opened.Error), "belongs to profile") {
 		t.Errorf("another profile opening the seed's file answered success=%v %q, want it refused", opened.Success, protocol.Deref(opened.Error))
 	}
+
+	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
+	if err := os.Rename(folder, elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, folder); err != nil {
+		t.Fatal(err)
+	}
+	if opened := testworld.OpenFile(app, testworld.SeedFileOf(seed, "cover art.png")); opened.Success || !strings.Contains(protocol.Deref(opened.Error), "not a real directory") {
+		t.Errorf("a seed folder that links out of the Notebook answered success=%v %q, want it refused", opened.Success, protocol.Deref(opened.Error))
+	}
 }
 
 func TestEditsMadeDirectlyInASeedFolderReachTheGarden(t *testing.T) {

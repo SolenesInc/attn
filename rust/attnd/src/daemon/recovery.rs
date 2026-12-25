@@ -36,6 +36,7 @@ pub struct PreviousRun {
 
 pub struct Recovery {
     recovering: bool,
+    terminals_found: bool,
     pub waiting: Vec<Arc<WsClient>>,
     previous: Option<Arc<PreviousRun>>,
     began: SystemTime,
@@ -46,6 +47,7 @@ impl Recovery {
     pub fn pending() -> Recovery {
         Recovery {
             recovering: true,
+            terminals_found: false,
             waiting: Vec::new(),
             previous: None,
             began: UNIX_EPOCH,
@@ -82,6 +84,11 @@ impl Daemon {
         self.recovery.lock().recovering
     }
 
+    /// Whether attn knows which terminals of the run before it still run. True before the rest of the recovery is over.
+    pub fn terminals_found(&self) -> bool {
+        self.recovery.lock().terminals_found
+    }
+
     /// When this run began to recover. What started later is its own.
     pub fn recovery_began(&self) -> SystemTime {
         self.recovery.lock().began
@@ -112,6 +119,7 @@ impl Daemon {
         if let Some(previous) = previous {
             self.recover_sessions(previous).await;
         }
+        self.recovery.lock().terminals_found = true;
         pausepoint::at(pausepoints::DAEMON_TERMINALS_FOUND).await;
         Ok(())
     }

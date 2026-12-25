@@ -943,7 +943,7 @@ impl Daemon {
 
     pub async fn presence_command(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         caller: Caller,
         args: PresenceArgs,
     ) -> Answer {
@@ -953,6 +953,9 @@ impl Daemon {
         };
         if caller.session.is_empty() || args.session_only {
             return Then::answer(&result);
+        }
+        if !self.enrollment_status().is_home() {
+            return Ok(self.forward_command(&ctx, &caller, "presence", "").await?);
         }
         if let Some(stake) = self.stake_in_own_profile(&caller.session).await {
             result.seed_ids.push(stake);
