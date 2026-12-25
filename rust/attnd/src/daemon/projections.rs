@@ -20,6 +20,7 @@ use crate::crew::members::CREW_UPDATED_EVENT;
 use crate::desktops_files::DocumentTile;
 use crate::home::{NOTIFICATIONS_UPDATED, VENTS_UPDATED};
 use crate::pausepoints;
+use crate::phones::PHONES_UPDATED;
 use crate::sessions::SESSIONS_UPDATED;
 use crate::terminals::TERMINAL_BINDINGS_UPDATED;
 
@@ -160,6 +161,7 @@ impl Daemon {
             ASKS_UPDATED,
             DRAFTS_UPDATED,
             VENTS_UPDATED,
+            PHONES_UPDATED,
             NOTIFICATIONS_UPDATED,
         ] {
             send(event).await;

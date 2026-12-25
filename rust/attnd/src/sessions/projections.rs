@@ -119,6 +119,7 @@ impl Daemon {
     pub async fn session_for_broadcast(&self, session: Session) -> Session {
         let launch = self.store.session_launch(&session.id).await;
         let mut shown = [self.decorated_session(session, launch).await];
+        self.show_push_bells(&mut shown).await;
         self.show_dispatches(&mut shown).await;
         self.show_pull_requests(&mut shown).await;
         let [shown] = shown;
@@ -132,6 +133,7 @@ impl Daemon {
             let launch = launches.remove(&session.id);
             shown.push(self.decorated_session(session, launch).await);
         }
+        self.show_push_bells(&mut shown).await;
         self.show_dispatches(&mut shown).await;
         self.show_pull_requests(&mut shown).await;
         shown
@@ -149,10 +151,14 @@ impl Daemon {
             None => self.monitors.reason(&session.id, &session.state),
         };
         session.state_reason = Some(reason).filter(|reason| !reason.is_empty());
+        self.show_shell_title(&mut session);
+        session
+    }
+
+    pub fn show_shell_title(&self, session: &mut Session) {
         if session.agent == "shell" && session.state != "launching" {
             session.title = Some(default_session_label(&session.directory, &session.id));
         }
-        session
     }
 
     async fn publish_to_session_owner(&self, session: &str, message: &Value) {
@@ -162,7 +168,7 @@ impl Daemon {
         }
     }
 
-    async fn broadcast_session(&self, event: &str, id: &str) {
+    pub async fn broadcast_session(&self, event: &str, id: &str) {
         if let Some(session) = self.store.session(id).await {
             let session = self.session_for_broadcast(session).await;
             self.publish_session_message(

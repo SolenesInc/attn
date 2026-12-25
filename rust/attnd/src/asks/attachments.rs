@@ -698,7 +698,6 @@ impl Daemon {
         Ok((picture, data))
     }
 
-    #[expect(dead_code, reason = "no phone shows a chat's pictures yet")]
     pub async fn chat_picture(
         &self,
         profile: &str,

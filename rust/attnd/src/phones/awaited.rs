@@ -5,27 +5,30 @@ use sha2::{Digest, Sha256};
 
 use crate::daemon::Daemon;
 
-/// The connection of a phone through the Home Gateway. None connects yet.
-pub enum PhoneConn {}
-
 /// What follows the name of a picture in the name of its copy for phones.
 pub const PHONE_PICTURE_SUFFIX: &str = ".phone.jpg";
 
 impl Daemon {
-    /// Cuts the phones that were paired with a profile that is gone. None is connected yet.
-    pub async fn cloud_link_profile_removed(&self, _profile: &str) {}
+    /// Cuts the phones that were paired with a profile that is gone.
+    pub async fn cloud_link_profile_removed(&self, profile: &str) {
+        if let Some(link) = self.cloud_link() {
+            link.profile_removed(profile).await;
+        }
+    }
 
-    /// Sends the cards that show the module to the phones again. None is connected yet.
+    /// Sends the cards that show the module to the phones again. No phone shows a card yet.
     pub fn card_module_changed(&self, _module: &str) {}
 
-    /// Sends every card of a module to the phones again. None is connected yet.
+    /// Sends every card of a module to the phones again. No phone shows a card yet.
     pub fn every_card_module_changed(&self) {}
 
     /// Sends an open surface to the phones that watch it. None is connected yet.
     pub fn phone_surface_changed(&self, _surface: &str) {}
 
-    /// Tells the phones that a chat's draft changed. None is connected yet.
-    pub fn phone_draft_changed(&self, _profile: &str, _session: &str) {}
+    /// Tells the phones that a chat's draft changed.
+    pub fn phone_draft_changed(&self, profile: &str, session: &str) {
+        self.phones.conns.draft_changed(profile, session);
+    }
 
     /// The sender that the token was given to.
     pub async fn require_paired_sender(&self, token: &str) -> Result<PairedSender, HandlerError> {

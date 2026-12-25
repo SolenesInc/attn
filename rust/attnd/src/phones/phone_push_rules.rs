@@ -1,7 +1,11 @@
 use attn_foundation::setting;
+use attn_links::homegateway::*;
+use attn_rt::bus::Event;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::to_lower;
+use attn_store::ProfileSettingChange;
 
+use crate::daemon::facts::SETTING_CHANGED;
 use crate::daemon::{Daemon, Features};
 
 const PHONE_PUSH_ROLES: [&str; 6] = [
@@ -18,6 +22,63 @@ pub struct PhonePushRules {
     /// None for every role.
     roles: Option<Vec<&'static str>>,
     pub asks_always: bool,
+}
+
+/// As a phone is told of them.
+pub fn home_gateway_push_rules(rules: &PhonePushRules) -> HomeGatewayPushRules {
+    let (notify, roles) = match &rules.roles {
+        None => (HOME_GATEWAY_PUSH_NOTIFY_ALL, &[][..]),
+        Some(roles) if roles.is_empty() => (HOME_GATEWAY_PUSH_NOTIFY_NONE, &[][..]),
+        Some(roles) => (HOME_GATEWAY_PUSH_NOTIFY_ROLES, &roles[..]),
+    };
+    HomeGatewayPushRules {
+        notify: notify.into(),
+        roles: roles.iter().map(|role| (*role).into()).collect(),
+        asks_always: rules.asks_always,
+    }
+}
+
+pub fn parse_home_gateway_push_rules(
+    wire: &HomeGatewayPushRules,
+) -> Result<PhonePushRules, String> {
+    let roles = match &wire.notify[..] {
+        HOME_GATEWAY_PUSH_NOTIFY_ALL => None,
+        HOME_GATEWAY_PUSH_NOTIFY_NONE => Some(Vec::new()),
+        HOME_GATEWAY_PUSH_NOTIFY_ROLES => {
+            let named: Vec<String> = wire
+                .roles
+                .iter()
+                .map(|role| to_lower(role.trim()))
+                .collect();
+            let unknown = named
+                .iter()
+                .position(|role| !PHONE_PUSH_ROLES.contains(&&role[..]));
+            if let Some(at) = unknown {
+                return Err(format!(
+                    "{} is a list of {}; {} is not one of them",
+                    setting::PHONE_PUSH_ROLES,
+                    PHONE_PUSH_ROLES.join(", "),
+                    quote(&wire.roles[at])
+                ));
+            }
+            let known = PHONE_PUSH_ROLES.into_iter();
+            Some(
+                known
+                    .filter(|known| named.iter().any(|role| role == known))
+                    .collect(),
+            )
+        }
+        notify => {
+            return Err(format!(
+                "notify is all, none or roles, not {}",
+                quote(notify)
+            ));
+        }
+    };
+    Ok(PhonePushRules {
+        roles,
+        asks_always: wire.asks_always,
+    })
 }
 
 impl PhonePushRules {
@@ -90,5 +151,36 @@ impl Daemon {
             true
         });
         PhonePushRules { roles, asks_always }
+    }
+
+    pub async fn set_phone_push_rules(
+        &self,
+        profile: &str,
+        rules: &PhonePushRules,
+    ) -> Result<(), String> {
+        let asks = match rules.asks_always {
+            true => "on",
+            false => "off",
+        };
+        let of = [
+            (&setting::PHONE_PUSH_ROLES, rules.roles_value()),
+            (&setting::PHONE_PUSH_ASKS_ALWAYS, asks.into()),
+        ];
+        let facts = of
+            .iter()
+            .map(|(setting, _)| Event::new(SETTING_CHANGED, &setting.key));
+        let facts = facts.collect();
+        let changes = of.into_iter().map(|(setting, value)| ProfileSettingChange {
+            key: setting.key.to_string(),
+            value,
+        });
+        let set = self
+            .store
+            .for_profile(profile)
+            .set_settings(changes.collect(), facts)
+            .await;
+        set.map_err(|err| err.to_string())?;
+        self.announce_committed().await;
+        Ok(())
     }
 }

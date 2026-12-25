@@ -66,7 +66,7 @@ pub fn register(f: &mut Features) {
 }
 
 impl Daemon {
-    async fn may_strand_shown_asks(&self, event: &Event) -> bool {
+    pub async fn may_strand_shown_asks(&self, event: &Event) -> bool {
         let about = match &event.name[..] {
             docstore::CHANGED => {
                 let seeds = format!("{}/{}", garden::NAMESPACE, garden::COLLECTION_SEEDS);

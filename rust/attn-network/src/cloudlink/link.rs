@@ -71,6 +71,8 @@ pub struct PairingCode {
     pub profile_id: String,
     pub pairing_id: String,
     pub expires_at: SystemTime,
+    /// The same moment on the clock that nobody sets.
+    ends: Duration,
     pub qr: String,
     pub old_phone_app: bool,
     secret: Vec<u8>,
@@ -110,8 +112,8 @@ struct Held {
 
 impl Held {
     fn drop_expired(&mut self) {
-        let now = clock::process().wall();
-        self.codes.retain(|_, code| now < code.expires_at);
+        let now = clock::process().monotonic();
+        self.codes.retain(|_, code| now < code.ends);
     }
 
     fn code(&mut self, pairing_id: &str) -> Option<&mut PairingCode> {
@@ -124,7 +126,7 @@ impl Held {
     fn live_codes(&mut self) -> Vec<PairingCode> {
         self.drop_expired();
         let mut codes: Vec<PairingCode> = self.codes.values().cloned().collect();
-        codes.sort_by_key(|code| code.expires_at);
+        codes.sort_by_key(|code| code.ends);
         codes
     }
 }
@@ -242,6 +244,7 @@ impl Link {
             profile_id: profile_id.into(),
             pairing_id,
             expires_at: clock::process().wall() + self.cfg.pairing_lifetime,
+            ends: clock::process().monotonic() + self.cfg.pairing_lifetime,
             qr,
             old_phone_app: false,
             secret,

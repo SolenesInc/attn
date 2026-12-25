@@ -62,7 +62,7 @@ impl Daemon {
     }
 
     /// The words of an ask that name a seed of the profile, by its id or by a slug that only one seed has.
-    async fn ask_seed_mentions(
+    pub async fn ask_seed_mentions(
         &self,
         ask: &str,
         profile: &str,
