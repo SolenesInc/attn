@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -193,4 +194,230 @@ func TestModulesKeepWhatAScreenWritesAfterTheHomeRestarts(t *testing.T) {
 	if fmt.Sprint(got.Value) != fmt.Sprint(kept) {
 		t.Fatalf("after the home restarted, module data get tasks [\"todo\",\"reply\"] = %v, want what the screen kept: %v", got.Value, kept)
 	}
+}
+
+const journalManifest = "name  = \"journal\"\ntitle = \"Journal test\"\n\n[data.draft]\n\n[data.permanent]\nsaved = true\n"
+
+var journalSavingDrafts = strings.Replace(journalManifest, "[data.draft]\n", "[data.draft]\nsaved = true\n", 1)
+
+func pushFilesOfModule(t *testing.T, w *world, cli *client.Client, copyName string, files map[string]string) string {
+	t.Helper()
+	folder := w.Path("copies", copyName)
+	writeModuleFiles(t, folder, files)
+	pushModule(t, cli, folder)
+	return folder
+}
+
+func putModuleValue(t *testing.T, cli *client.Client, module, name string, value any) bool {
+	t.Helper()
+	path, _ := json.Marshal([]string{name})
+	encoded, _ := json.Marshal(value)
+	return asPerson[protocol.ModuleDataChangeResult](t, cli, "module data put", command.ModuleDataPutArgs{Module: module, Path: path, Value: string(encoded)}).Changed
+}
+
+func wantModuleValue(t *testing.T, cli *client.Client, when, module, name string, want any) {
+	t.Helper()
+	path, _ := json.Marshal([]string{name})
+	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: module, Path: path})
+	if fmt.Sprint(got.Value) != fmt.Sprint(want) {
+		t.Fatalf("%s, %s of %s = %v, want %v", when, name, module, got.Value, want)
+	}
+}
+
+// keepModuleFileFromBeingWritten puts a folder where the home saves a name of a module's data, as a full or
+// read-only disk would refuse the write also when the test runs as root. The returned function puts back what was there.
+func keepModuleFileFromBeingWritten(t *testing.T, cli *client.Client, module, name string) (allow func()) {
+	t.Helper()
+	path := filepath.Join(filepath.Dir(moduleFolder(t, cli, module)), ".data", module, name+".json")
+	aside := filepath.Join(t.TempDir(), "aside")
+	had := os.Rename(path, aside) == nil
+	if err := os.MkdirAll(filepath.Join(path, "in-the-way"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		t.Helper()
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+		if had {
+			if err := os.Rename(aside, path); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestAModuleValueIsKeptWhenAVersionStartsSavingItsName(t *testing.T) {
+	w := newWorld(t)
+	w.closeWatchWindows()
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	pushFilesOfModule(t, w, cli, "first", map[string]string{"module.toml": journalManifest})
+	putModuleValue(t, cli, "journal", "permanent", 7)
+	putModuleValue(t, cli, "journal", "draft", 11)
+
+	second := w.Path("copies", "second")
+	writeModuleFiles(t, second, map[string]string{"module.toml": journalSavingDrafts})
+	allow := keepModuleFileFromBeingWritten(t, cli, "journal", "draft")
+	code, message := refusedModule(t, cli, "module push", command.ModulePushArgs{Folder: second})
+	if code != "not_saved" || !strings.HasPrefix(message, "Could not save \"draft\" in Journal test. ") || !strings.HasSuffix(message, ". The running version stays.") {
+		t.Fatalf("a push of a version whose newly saved name cannot be written = %s %q, want not_saved naming draft and saying the running version stays", code, message)
+	}
+	if shown := shownModule(t, cli, "journal"); shown.Running != 1 {
+		t.Fatalf("after the refused push version %d runs, want 1", shown.Running)
+	}
+	wantModuleValue(t, cli, "after the refused push", "journal", "draft", 11)
+	wantModuleValue(t, cli, "after the refused push", "journal", "permanent", 7)
+
+	folder := moduleFolder(t, cli, "journal")
+	mark := len(app.Log())
+	writeModuleFiles(t, folder, map[string]string{"module.toml": journalSavingDrafts})
+	problem := awaitModuleFolder(app, mark, "journal", hasProblems).Problems[0].Text
+	if !strings.HasPrefix(problem, "Could not save \"draft\" in Journal test. ") || !strings.HasSuffix(problem, ". The running version stays.") {
+		t.Fatalf("the problem of a folder whose newly saved name cannot be written = %q, want it to name draft and say the running version stays", problem)
+	}
+	if shown := shownModule(t, cli, "journal"); shown.Running != 1 {
+		t.Fatalf("after the folder's refused version %d runs, want 1", shown.Running)
+	}
+	mark = len(app.Log())
+	writeModuleFiles(t, folder, map[string]string{"module.toml": journalManifest})
+	awaitModuleFolder(app, mark, "journal", hasNoProblem)
+	allow()
+
+	if pushed := pushModule(t, cli, second); !pushed.Ran {
+		t.Fatalf("the same push once the file can be written = %s, want it to run", jsonOf(t, pushed))
+	}
+	if putModuleValue(t, cli, "journal", "draft", 11) {
+		t.Fatal("a put of the value that draft holds says that it changed")
+	}
+	w.restart()
+	wantModuleValue(t, cli, "after a restart", "journal", "draft", 11)
+	wantModuleValue(t, cli, "after a restart", "journal", "permanent", 7)
+
+	placeSessions(t, w, w.App(), cli, "s1")
+	asPerson[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "journal"})
+	putModuleValue(t, cli, "journal", "draft", 12)
+	allow = keepModuleFileFromBeingWritten(t, cli, "journal", "draft")
+	backToSecond := command.ModuleUndoArgs{Module: "journal", To: protocol.Ptr(int64(2))}
+	if code, message := refusedModule(t, cli, "module undo", backToSecond); code != "not_saved" || !strings.HasSuffix(message, ". The running version stays.") {
+		t.Fatalf("an undo to a version whose newly saved name cannot be written = %s %q, want not_saved saying the running version stays", code, message)
+	}
+	if shown := shownModule(t, cli, "journal"); shown.Running != 1 {
+		t.Fatalf("after the refused undo version %d runs, want 1", shown.Running)
+	}
+	allow()
+	asPerson[protocol.ModuleUndoResult](t, cli, "module undo", backToSecond)
+	w.restart()
+	wantModuleValue(t, cli, "after undos to a version that does not save draft, a put and back", "journal", "draft", 12)
+}
+
+func TestAModuleValueThatCannotBeSavedIsRefusedAndLeavesTheOneBefore(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	mark := len(app.Log())
+	pushFilesOfModule(t, w, cli, "journal", map[string]string{"module.toml": journalManifest})
+	profile := awaitModuleSource(app, mark, "journal", 1).ProfileID
+	path := json.RawMessage(`["permanent"]`)
+	refused := func(what, holds, code, message string) {
+		t.Helper()
+		if code != "not_saved" || !strings.HasPrefix(message, "Could not save \"permanent\" in Journal test. ") || !strings.HasSuffix(message, ". "+holds) {
+			t.Fatalf("%s that cannot be saved = %s %q, want not_saved naming permanent and saying %q", what, code, message, holds)
+		}
+	}
+	asPersonRefused := func(name string, args any) (code, message string) {
+		t.Helper()
+		var out map[string]any
+		return docRefusal(cli.RunCommand(name, "", args, &out))
+	}
+
+	allow := keepModuleFileFromBeingWritten(t, cli, "journal", "permanent")
+	code, message := asPersonRefused("module data put", command.ModuleDataPutArgs{Module: "journal", Path: path, Value: "7"})
+	refused("a first value", "It still has no value.", code, message)
+	wantModuleValue(t, cli, "after a refused first value", "journal", "permanent", nil)
+	allow()
+	putModuleValue(t, cli, "journal", "permanent", 7)
+
+	allow = keepModuleFileFromBeingWritten(t, cli, "journal", "permanent")
+	code, message = asPersonRefused("module data put", command.ModuleDataPutArgs{Module: "journal", Path: path, Value: "8"})
+	refused("a put", "The previous value is unchanged.", code, message)
+	code, message = asPersonRefused("module data remove", command.ModuleDataRemoveArgs{Module: "journal", Path: path})
+	refused("a removal", "The previous value is unchanged.", code, message)
+	id := "press"
+	pressed := testworld.Request(app, protocol.ChangeModuleDataMessage{Cmd: protocol.CmdChangeModuleData, ProfileID: profile, Module: "journal", Path: []string{"permanent"}, Value: 8, RequestID: &id},
+		protocol.EventChangeModuleDataResult, func(m protocol.ChangeModuleDataResultEvent) bool { return protocol.Deref(m.RequestID) == id })
+	if pressed.Success {
+		t.Fatalf("a screen's write that cannot be saved = %+v, want it refused", pressed)
+	}
+	refused("a screen's write", "The previous value is unchanged.", "not_saved", protocol.Deref(pressed.Error))
+	wantModuleValue(t, cli, "after refused writes", "journal", "permanent", 7)
+	allow()
+
+	w.restart()
+	wantModuleValue(t, cli, "after refused writes and a restart", "journal", "permanent", 7)
+	if !putModuleValue(t, cli, "journal", "permanent", 8) {
+		t.Fatal("the put, sent again once the file can be written, changed nothing")
+	}
+	w.restart()
+	wantModuleValue(t, cli, "after a saved put and a restart", "journal", "permanent", 8)
+	asPerson[protocol.ModuleDataChangeResult](t, cli, "module data remove", command.ModuleDataRemoveArgs{Module: "journal", Path: path})
+	w.restart()
+	wantModuleValue(t, cli, "after a removal and a restart", "journal", "permanent", nil)
+}
+
+func TestAProgramsChangesToSeveralSavedNamesAreAllKeptOrNone(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	folder := w.Path("copies", "ledger")
+	writeModuleFiles(t, folder, map[string]string{
+		"module.toml": "name  = \"ledger\"\ntitle = \"Ledger\"\n\n[data.a]\nsaved = true\n\n[data.b]\nsaved = true\n\n[data.c]\n\n[data.ran]\n\n[program.writer]\nrun  = [\"./writer\"]\nwhen = \"always\"\n",
+		"writer":      "#!/bin/sh\nprintf '{\"changes\":[{\"put\":[\"c\"],\"value\":2},{\"put\":[\"a\"],\"value\":2},{\"remove\":[\"b\"]}]}\\n'\nprintf '{\"put\":[\"ran\"],\"value\":%s}\\n' $$\ncat >/dev/null\n",
+	})
+	if err := os.Chmod(filepath.Join(folder, "writer"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pushModule(t, cli, folder)
+	for _, name := range []string{"a", "b", "c"} {
+		putModuleValue(t, cli, "ledger", name, 1)
+	}
+	runWriter := func() (heard []protocol.ModuleDataChangedEvent) {
+		t.Helper()
+		mark := len(app.Log())
+		asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "ledger", Program: "writer"})
+		testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+			return m.Module == "ledger" && m.Changes[0].Path[0] == "ran"
+		})
+		for _, raw := range app.Log()[mark:] {
+			var event protocol.ModuleDataChangedEvent
+			if json.Unmarshal(raw, &event) == nil && event.Event == protocol.EventModuleDataChanged && event.Module == "ledger" && event.Changes[0].Path[0] != "ran" {
+				heard = append(heard, event)
+			}
+		}
+		asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "ledger", Program: "writer"})
+		return heard
+	}
+
+	allow := keepModuleFileFromBeingWritten(t, cli, "ledger", "b")
+	if heard := runWriter(); len(heard) != 0 {
+		t.Fatalf("the app heard %+v of changes that could not all be saved, want nothing", heard)
+	}
+	for _, name := range []string{"a", "b", "c"} {
+		wantModuleValue(t, cli, "after changes that could not all be saved", "ledger", name, 1)
+	}
+	allow()
+	w.restart()
+	app = w.App()
+	wantModuleValue(t, cli, "after that and a restart", "ledger", "a", 1)
+	wantModuleValue(t, cli, "after that and a restart", "ledger", "b", 1)
+
+	if heard := runWriter(); len(heard) != 1 || len(heard[0].Changes) != 3 {
+		t.Fatalf("the app heard %+v of three changes in one line, want them in one event", heard)
+	}
+	w.restart()
+	wantModuleValue(t, cli, "after saved changes and a restart", "ledger", "a", 2)
+	wantModuleValue(t, cli, "after saved changes and a restart", "ledger", "b", nil)
 }

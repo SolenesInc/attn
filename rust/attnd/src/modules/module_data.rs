@@ -114,8 +114,8 @@ impl Daemon {
         files::run(move |fs| work(&d, fs, &mut trees)).await
     }
 
-    /// The one way a module's data changes: it asks `frame` for the changes to make, applies them all or none, saves each
-    /// saved name it changed once, and sends what changed to the profile's apps as one event.
+    /// The one way a module's data changes: it asks `frame` for the changes to make, applies and saves them all or none, and
+    /// sends what changed to the profile's apps as one event.
     pub fn change_module_data(
         self: &Arc<Self>,
         fs: &Fs,
@@ -134,6 +134,11 @@ impl Daemon {
             let declared = manifest.check_change(change).map_err(refused_module)?;
             saved.insert(declared.name.clone(), declared.saved);
         }
+        let mut draft = saved
+            .values()
+            .any(|saved| *saved)
+            .then(|| tree.only(saved.keys()));
+        let changed = draft.as_mut().unwrap_or(&mut *tree);
         let (mut sent, mut saves) = (Vec::new(), BTreeSet::new());
         for change in changes {
             let told = DataChange {
@@ -144,7 +149,7 @@ impl Daemon {
                     .filter(|value| !value.is_null())
                     .and_then(raw),
             };
-            if tree.apply(change) {
+            if changed.apply(change) {
                 if saved.get(&told.path[0]) == Some(&true) {
                     saves.insert(told.path[0].clone());
                 }
@@ -154,21 +159,64 @@ impl Daemon {
         if sent.is_empty() {
             return Ok(false);
         }
-        for name in &saves {
-            let kept = self
-                .modules
-                .store
-                .save(fs, profile, &manifest.name, tree, name);
-            if let Err(err) = kept {
-                self.logf(&format!(
-                    "module {}: saving data {name}: {err}",
-                    manifest.name
-                ));
-            }
+        if let Some(draft) = draft {
+            let holds = |name: &str| match tree.0.contains_key(name) {
+                _ if saved.len() > 1 => "No value in this change was updated.",
+                true => "The previous value is unchanged.",
+                false => "It still has no value.",
+            };
+            self.save_module_data(fs, profile, manifest, &draft, &Vec::from_iter(saves), holds)
+                .map_err(refused_module)?;
+            tree.take_from(saved.keys(), draft);
         }
         self.to_profile_clients(profile, &data_changed(profile, &manifest.name, sent));
         self.card_module_changed(&manifest.name);
         Ok(true)
+    }
+
+    /// Saves all of the names or none. A refusal says why, and what `holds` gives for the name that failed.
+    fn save_module_data(
+        &self,
+        fs: &Fs,
+        profile: &str,
+        manifest: &Manifest,
+        tree: &Tree,
+        names: &[String],
+        holds: impl FnOnce(&str) -> &'static str,
+    ) -> Result<(), modules::Error> {
+        let (store, module) = (&self.modules.store, &manifest.name);
+        match store.save(fs, profile, module, tree, names) {
+            Err(modules::Error::NotSaved(failed)) => {
+                let (name, cause) = (&failed.name, &failed.cause);
+                self.logf(&format!("module {module}: saving data {name}: {cause}"));
+                Err(failed.refusal(&manifest.title, holds(name)).into())
+            }
+            saved => saved,
+        }
+    }
+
+    /// Writes each value that a version about to run saves and that no file holds, so none is lost when it runs. The store
+    /// calls it from the thread that it changes the module on.
+    pub(super) fn save_newly_saved_data(
+        &self,
+        fs: &Fs,
+        profile: &str,
+        to: &Manifest,
+    ) -> Result<(), modules::Error> {
+        let trees = self.modules.data.blocking_lock();
+        let Some(tree) = trees.0.get(&ModuleKey::new(profile, &to.name)) else {
+            return Ok(());
+        };
+        let in_files = self.modules.store.load_saved(fs, profile, to);
+        let names = tree.not_in_files(&in_files.unwrap_or_default(), to);
+        self.save_module_data(
+            fs,
+            profile,
+            to,
+            tree,
+            &names,
+            |_| "The running version stays.",
+        )
     }
 
     /// Replaces every module that a client holds, with the data and programs of each. The event is queued while the data
@@ -244,7 +292,7 @@ impl Daemon {
 
     /// Fits the data the home holds to a version that declares other names: a name no longer declared, or no longer at the
     /// home, goes, and a saved name newly declared, or read for the first time after a broken version is fixed, comes back
-    /// from its file.
+    /// from its file unless it has a value, which the file then gets.
     pub async fn reconcile_module_data(self: &Arc<Self>, profile: &str, manifest: &Manifest) {
         let (profile, manifest) = (profile.to_owned(), manifest.clone());
         self.with_module_data(move |d, fs, trees| {
@@ -269,6 +317,10 @@ impl Daemon {
                     path: vec![name],
                     value: None,
                 });
+            }
+            let unsaved = tree.not_in_files(&saved, &manifest);
+            if let Err(err) = d.modules.store.save(fs, &profile, module, tree, &unsaved) {
+                d.logf(&format!("module {module}: saving its data: {err}"));
             }
             for (name, value) in saved.0.iter() {
                 if !tree.0.contains_key(name) {
