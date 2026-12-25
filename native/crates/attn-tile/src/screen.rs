@@ -678,6 +678,8 @@ pub(crate) struct Screen {
     drew_before: RefCell<Drawn>,
     drawing: RefCell<Drawn>,
     asks: Asks,
+    /// The items a press's change left waiting, by their list, until each has its place.
+    pressed: RefCell<BTreeSet<(usize, String)>>,
     /// The parts that open something of the host's, as the last build of each function drew them.
     drawn_parts: RefCell<HashMap<BuiltBy, HashSet<PartAt>>>,
     countdowns: RefCell<HashMap<String, Settling>>,
@@ -762,6 +764,7 @@ impl Screen {
             drawing: RefCell::default(),
             countdowns: RefCell::default(),
             asks: Asks::default(),
+            pressed: RefCell::default(),
             drawn_parts: RefCell::default(),
             armed: RefCell::default(),
             armed_turns: Cell::default(),
@@ -913,6 +916,7 @@ impl Screen {
         self.render_clocked.set(false);
         self.armed.borrow_mut().disarm();
         self.drawn_parts.borrow_mut().clear();
+        self.pressed.borrow_mut().clear();
         self.moved();
         self.shared.drew_others();
     }
@@ -1338,6 +1342,19 @@ impl Screen {
             .any(|list| !list.waiting.is_empty())
     }
 
+    /// Keeps the items that wait now as the ones a press moves.
+    pub(crate) fn hold_pressed(&self) {
+        let lists = self.lists.borrow();
+        let waiting = (lists.iter().enumerate())
+            .flat_map(|(id, list)| list.waiting.iter().map(move |key| (id, key.clone())));
+        self.pressed.borrow_mut().extend(waiting);
+    }
+
+    /// Whether an item that a press moves still waits for its place.
+    pub(crate) fn press_waits(&self) -> bool {
+        !self.pressed.borrow().is_empty()
+    }
+
     /// Places waiting items until `budget_ms` is spent, at most [`fences::PLACE_MS`] so the one
     /// entry into the screen's VM stays inside its watchdog; an order function that fails leaves
     /// its item out and the turn goes on.
@@ -1399,6 +1416,7 @@ impl Screen {
             let next = (self.lists.borrow_mut().iter_mut().enumerate())
                 .find_map(|(id, list)| list.waiting.pop_first().map(|key| (id, key)));
             let (id, key) = next?;
+            self.pressed.borrow_mut().remove(&(id, key.clone()));
             let exists = {
                 let lists = self.lists.borrow();
                 self.shared

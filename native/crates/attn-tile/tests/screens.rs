@@ -972,6 +972,59 @@ fn a_screen_that_owes_drawing_time_draws_all_it_placed_once_it_has_a_turn_again(
     assert!(said(&window).contains("3 shown"), "{}", said(&window));
 }
 
+/// The tops that the row of `item` passes through while a screen that owes drawing time waits for
+/// its turn to draw the change that `apply` makes, each once in a row.
+fn tops_after_a_debt(item: &str, apply: impl FnOnce(&mut World, Vec<Change>)) -> Vec<f32> {
+    let mut window = loaded();
+    let mut rank = 10;
+    let mut owe = |window: &mut Window| {
+        rank += 1;
+        window.update(|world| {
+            world.update_ms = 16.0;
+            world.scripts.apply(vec![self::item("cedar", rank)]);
+        });
+        window.frames(1);
+    };
+    for _ in 0..10 {
+        owe(&mut window);
+    }
+    let turns = window.stats("items").turns;
+    window.update(|world| {
+        apply(
+            world,
+            vec![Change::put(path(&["t", "by"]), Data::from("name"))],
+        )
+    });
+    let mut sampler = rune::motion_gate::Sampler::new(&mut window.rt, 60.0);
+    for frame in 0..60 {
+        sampler.before(&mut window.rt);
+        let awake = window.rt.frame(world::FRAME);
+        sampler.frame(&mut window.rt, awake);
+        if frame == 0 {
+            assert_eq!(window.stats("items").turns, turns, "the screen owes time");
+            window.update(|world| world.update_ms = 0.0);
+        }
+    }
+    assert_eq!(order(&window), ["ash", "birch", "cedar"]);
+    let track = (sampler.rec.tracks.iter())
+        .find(|track| track.path.ends_with(item))
+        .unwrap_or_else(|| panic!("{item} is drawn"));
+    let mut tops: Vec<f32> = track.frames.iter().map(|(_, at)| at.rect[1]).collect();
+    tops.dedup();
+    tops
+}
+
+#[test]
+fn a_press_slides_the_rows_of_a_screen_that_owes_drawing_time_and_another_change_does_not() {
+    let pressed = tops_after_a_debt("id-ash", |world, changes| {
+        world.scripts.apply_pressed(changes)
+    });
+    assert!(pressed.len() > 2, "it jumps: {pressed:?}");
+
+    let unasked = tops_after_a_debt("id-ash", |world, changes| world.scripts.apply(changes));
+    assert_eq!(unasked.len(), 2, "it moves once: {unasked:?}");
+}
+
 #[test]
 fn a_head_that_reads_a_value_is_drawn_again_when_the_value_changes() {
     let named = HEADED.replace(

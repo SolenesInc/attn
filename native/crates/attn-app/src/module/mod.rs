@@ -1221,8 +1221,24 @@ fn machines(facts: &Facts, mine: &[&Session]) -> BTreeMap<String, Data> {
     machines
 }
 
-/// Gives screens what changed in the data they read, and returns whether anything did.
-pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility) -> bool {
+fn apply(state: &State, changes: Vec<Change>, pressed: bool) -> bool {
+    if changes.is_empty() {
+        return false;
+    }
+    match pressed {
+        true => state.scripts.apply_pressed(changes),
+        false => state.scripts.apply(changes),
+    }
+    true
+}
+
+/// Gives screens what changed in the data they read, animated when a press on a screen made the
+/// change, and returns whether anything did.
+pub(crate) fn feed(
+    state: &mut State,
+    vis: &crate::visibility::SurfaceVisibility,
+    pressed: bool,
+) -> bool {
     let modules_on = enabled(&state.facts);
     let bots = &state.facts.bots;
     (state.modules.versions_asked).retain(|id, _| bots.iter().any(|bot| bot.id == *id));
@@ -1237,11 +1253,7 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
     (state.scripts).let_files_out(calls_on && at_home);
     if !modules_on {
         let changes = state.modules.feed_surfaces(&state.facts);
-        let fed = !changes.is_empty();
-        if fed {
-            state.scripts.apply(changes);
-        }
-        return fed;
+        return apply(state, changes, pressed);
     }
     let chats_global_key = (
         at(&state.facts.harnesses),
@@ -1314,10 +1326,7 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
     ask_automations(state);
     ask_automation_versions(state, vis);
     ask_unlisted_asks(state, vis);
-    let fed = !changes.is_empty();
-    if fed {
-        state.scripts.apply(changes);
-    }
+    let fed = apply(state, changes, pressed);
     let logos_at = {
         use std::hash::{Hash, Hasher};
         let mut h = std::hash::DefaultHasher::new();

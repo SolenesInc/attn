@@ -309,6 +309,8 @@ struct Tile<K> {
     drawn: Cell<u64>,
     focused_in_drawing: RefCell<Option<String>>,
     owes_draw: Cell<bool>,
+    /// Whether what a press changed is not all drawn yet, so the draws that show it animate.
+    slides: Cell<bool>,
     asks_drawn: Cell<Option<u64>>,
     answered: Rc<Cell<bool>>,
     shown: Cell<bool>,
@@ -783,6 +785,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             drawn: Cell::new(0),
             focused_in_drawing: RefCell::new(None),
             owes_draw: Cell::new(false),
+            slides: Cell::new(false),
             asks_drawn: Cell::default(),
             answered: Rc::default(),
             shown: Cell::new(true),
@@ -1074,6 +1077,16 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let (still_waiting, placed_any) = self.place(&tiles, shown, tx);
         waiting |= still_waiting;
         follow.changed |= placed_any;
+        for tile in tiles.iter().filter(|tile| tile.slides.get()) {
+            let seen = tile.shown.get() && tile.running();
+            if seen && !tile.account.borrow().turn {
+                continue;
+            }
+            if seen {
+                tx.animated();
+            }
+            tile.slides.set(seen && tile.screen.press_waits());
+        }
         for tile in &tiles {
             let (cleared, settled) = {
                 let mut doors = tile.doors.borrow_mut();
@@ -1147,13 +1160,28 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     /// Takes changes to the module data every screen reads: the items they affect wait to be placed
     /// again on the screens' next turns.
     pub fn apply(&self, changes: Vec<Change>) {
+        self.apply_from(changes, false);
+    }
+
+    /// Takes the changes that a press made, as [`Scripts::apply`] does. Each draw that shows them
+    /// animates, however many frames the screen takes to place its items or to get a turn.
+    pub fn apply_pressed(&self, changes: Vec<Change>) {
+        self.apply_from(changes, true);
+    }
+
+    fn apply_from(&self, changes: Vec<Change>, pressed: bool) {
         let mut times = self.times.borrow_mut();
         times.built(self.shared.take_row_ms());
         let tiles = self.tiles.borrow();
         let ((), ms) = fences::cpu_ms(|| {
             let touched = self.shared.apply(changes);
             for tile in tiles.values() {
+                let before = tile.screen.revision();
                 tile.touched(&touched);
+                if pressed && tile.screen.revision() != before {
+                    tile.screen.hold_pressed();
+                    tile.slides.set(true);
+                }
             }
         });
         times.changed(ms);

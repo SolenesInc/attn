@@ -542,6 +542,10 @@ return {
 "#;
 
 fn with_the_hovers_sidebar(agents: &[&str]) -> World {
+    with_a_hovers_sidebar(agents, RUNS_ON_HOVER)
+}
+
+fn with_a_hovers_sidebar(agents: &[&str], source: &str) -> World {
     let agents = agents.iter().map(|id| session(id, "working")).collect();
     let mut message = with_the_menus_sidebar(one_desktop(agents));
     (message.settings.as_mut().expect("settings"))
@@ -550,7 +554,7 @@ fn with_the_hovers_sidebar(agents: &[&str]) -> World {
     world.daemon.emit(ModuleSourceEvent {
         module: "hovers".into(),
         profile_id: "work".into(),
-        files: BTreeMap::from([("hovers.luau".to_owned(), RUNS_ON_HOVER.to_owned())]),
+        files: BTreeMap::from([("hovers.luau".to_owned(), source.to_owned())]),
         screens: vec![ModuleScreen {
             name: "hovers".into(),
             place: "sidebar".into(),
@@ -597,6 +601,20 @@ fn an_agent_that_starts_after_a_hover_ran_a_command_moves_the_screen_at_once() {
 #[test]
 fn the_rows_that_a_press_puts_in_another_order_slide_there() {
     let mut world = with_the_hovers_sidebar(&["a1", "a2"]);
+
+    let rec = world.record(60.0, 0.5, |_, app| app.click(Target::key("h.pill")));
+
+    let tops = tops_of(&rec, "all%2Fa1");
+    assert!(tops.len() > 2, "it jumps: {tops:?}");
+}
+
+#[test]
+fn the_rows_that_a_press_moves_slide_when_an_update_has_time_to_place_only_one() {
+    let one_row_an_update = RUNS_ON_HOVER.replace(
+        "\t\treturn { \"all\"",
+        "\t\tlocal t0 = os.clock()\n\t\twhile os.clock() - t0 < 0.006 do end\n\t\treturn { \"all\"",
+    );
+    let mut world = with_a_hovers_sidebar(&["a1", "a2"], &one_row_an_update);
 
     let rec = world.record(60.0, 0.5, |_, app| app.click(Target::key("h.pill")));
 

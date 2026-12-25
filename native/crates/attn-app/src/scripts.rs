@@ -125,7 +125,7 @@ pub(crate) fn follow(
     for called in called {
         crate::module::carry_out(state, called, tx);
     }
-    let fed = crate::module::feed(state, vis);
+    let fed = crate::module::feed(state, vis, pressed);
     if fed && pressed {
         tx.animated();
     }
