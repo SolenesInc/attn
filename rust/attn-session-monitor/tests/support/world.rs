@@ -83,6 +83,15 @@ struct TestHost {
 
 /// A session at its prompt, which a saver keeps.
 pub async fn session(policy: Policy) -> Session {
+    session_in("conversation", Vec::new(), policy).await
+}
+
+/// A session in the conversation, with the ones that the store kept for it until they get a session.
+pub async fn session_in(
+    conversation: &str,
+    pending_conversations: Vec<SavedConversation>,
+    policy: Policy,
+) -> Session {
     HUB.get_or_init(Hub::start);
     let world = Arc::new(World::default());
     let life = Life::new();
@@ -96,12 +105,13 @@ pub async fn session(policy: Policy) -> Session {
         known: true,
         agent: "claude".into(),
         state: "idle".into(),
+        pending_conversations,
         ..Launch::default()
     };
     let start = Start {
         session: "session".into(),
         terminal: "terminal".into(),
-        conversation: "conversation".into(),
+        conversation: conversation.into(),
         linked: false,
         candidate: None,
         saved: View::default(),
