@@ -231,7 +231,7 @@
   {
     "did": "write {\"api_message_id\":\"msg_e7a835ef633c4f378beedff6\",\"event\":{\"message\":{\"content\":[],\"id\":\"msg_e7a835ef633c4f378beedff6\",\"model\":\"claude-opus-5-6\",\"role\":\"as",
     "rows": [
-      "chat chat: position=25 | journal_offset=31801 | journal_state.stream.message=msg_e7a835ef633c4f378beedff6"
+      "chat chat: position=25 | journal_offset=31801 | journal_state.stream.message=msg_e7a835ef633c4f378beedff6 | journal_state.tokens.at=<time>"
     ],
     "at": [
       25,
@@ -357,7 +357,7 @@
   {
     "did": "write {\"api_message_id\":\"msg_4cb9c24581144fc68343c410\",\"event\":{\"message\":{\"content\":[],\"id\":\"msg_4cb9c24581144fc68343c410\",\"model\":\"claude-opus-5-6\",\"role\":\"as",
     "rows": [
-      "chat chat: position=38 | journal_offset=36995 | journal_state.stream.message=msg_4cb9c24581144fc68343c410"
+      "chat chat: position=38 | journal_offset=36995 | journal_state.stream.message=msg_4cb9c24581144fc68343c410 | journal_state.tokens.at=<time>"
     ],
     "at": [
       38,

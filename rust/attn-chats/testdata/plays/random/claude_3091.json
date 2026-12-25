@@ -519,7 +519,7 @@
   {
     "did": "write {\"api_message_id\":\"msg_664dced5b3214b7a9b82a527\",\"event\":{\"message\":{\"content\":[],\"id\":\"msg_664dced5b3214b7a9b82a527\",\"model\":\"claude-opus-5-6\",\"role\":\"as",
     "rows": [
-      "chat chat: position=44 | journal_offset=44308"
+      "chat chat: position=44 | journal_offset=44308 | journal_state.tokens.at=<time>"
     ],
     "at": [
       44,
@@ -1091,7 +1091,7 @@
       "chat-wake about 1m"
     ],
     "rows": [
-      "chat chat: position=97 | journal_host=<host>/<agent5> | journal_offset=376 | out_seq=11 | journal_state.core.calls=[{\"id\":\"<request6>\",\"ref\":\"initialize\"}] | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.rev=1 | journal_state.core.<time> | applied.agent=<agent5> | journal_state.core.ended= | journal_state.core.input_closed= | journal_ended=",
+      "chat chat: position=97 | journal_host=<host>/<agent5> | journal_offset=376 | out_seq=11 | journal_state.core.calls=[{\"id\":\"<request6>\",\"ref\":\"initialize\"}] | journal_state.core.interrupt.start=<time> | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.rev=1 | journal_state.core.<time> | applied.agent=<agent5> | journal_state.core.ended= | journal_state.core.input_closed= | journal_ended=",
       "new table=input | chat=chat | id=input-3 | seq=7 | author_id=ada | author_name=ada | text=once more | turn=steer | state=stored | ring_settled=1"
     ],
     "at": [

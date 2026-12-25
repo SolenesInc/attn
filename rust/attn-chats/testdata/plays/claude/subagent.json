@@ -251,7 +251,7 @@
   {
     "did": "write {\"api_message_id\":\"msg_cdc86b11577b430baff2c47b\",\"event\":{\"message\":{\"content\":[],\"id\":\"msg_cdc86b11577b430baff2c47b\",\"model\":\"claude-opus-5-6\",\"role\":\"as",
     "rows": [
-      "chat chat: position=27 | journal_offset=34200 | journal_state.stream.message=msg_cdc86b11577b430baff2c47b"
+      "chat chat: position=27 | journal_offset=34200 | journal_state.stream.message=msg_cdc86b11577b430baff2c47b | journal_state.tokens.at=<time>"
     ],
     "at": [
       27,
@@ -414,7 +414,7 @@
   {
     "did": "write {\"api_message_id\":\"msg_501f088389e24fd69658a024\",\"event\":{\"message\":{\"content\":[],\"id\":\"msg_501f088389e24fd69658a024\",\"model\":\"claude-opus-5-6\",\"role\":\"as",
     "rows": [
-      "chat chat: position=41 | journal_offset=44673 | journal_state.core.rev=42 | journal_state.stream.message=msg_501f088389e24fd69658a024 | journal_state.core.frames.due= | journal_state.stream.added= | journal_state.stream.entry= | journal_state.stream.kind="
+      "chat chat: position=41 | journal_offset=44673 | journal_state.core.rev=42 | journal_state.stream.message=msg_501f088389e24fd69658a024 | journal_state.tokens.at=<time> | journal_state.core.frames.due= | journal_state.stream.added= | journal_state.stream.entry= | journal_state.stream.kind="
     ],
     "at": [
       41,

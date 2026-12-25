@@ -294,7 +294,7 @@
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-1\"}",
     "rows": [
-      "chat chat: position=28",
+      "chat chat: position=28 | stopped_at=<time>",
       "new table=entry | chat=chat | seq=5 | id=stop/stop-1 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-1 | data.text= | changed=28"
     ],
     "at": [

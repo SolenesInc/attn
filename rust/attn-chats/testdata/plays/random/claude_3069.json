@@ -115,7 +115,7 @@
       "chat-wake about 1m"
     ],
     "rows": [
-      "chat chat: position=13 | journal_host=<host>/<agent2> | journal_offset=395 | out_seq=2 | journal_state.core.calls=[{\"id\":\"<request2>\",\"ref\":\"initialize\"}] | journal_state.core.rev=1 | journal_state.core.<time> | applied.agent=<agent2> | journal_state.core.ended= | journal_state.core.lifecycle.startup.mark= | journal_state.core.lifecycle.startup.mark_at= | journal_ended=",
+      "chat chat: position=13 | journal_host=<host>/<agent2> | journal_offset=395 | out_seq=2 | journal_state.core.calls=[{\"id\":\"<request2>\",\"ref\":\"initialize\"}] | journal_state.core.interrupt.start=<time> | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.rev=1 | journal_state.core.<time> | applied.agent=<agent2> | journal_state.core.ended= | journal_state.core.lifecycle.startup.mark= | journal_state.core.lifecycle.startup.mark_at= | journal_ended=",
       "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=finish the notes | turn=steer | state=stored | ring_settled=1"
     ],
     "at": [
@@ -189,7 +189,7 @@
       "chat-wake about 1m"
     ],
     "rows": [
-      "chat chat: position=19 | journal_host=<host>/<agent3> | journal_offset=395 | out_seq=3 | journal_state.core.calls=[{\"id\":\"<request3>\",\"ref\":\"initialize\"}] | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.rev=1 | journal_state.core.<time> | applied.agent=<agent3> | journal_state.core.ended= | journal_state.core.input_closed= | journal_ended=",
+      "chat chat: position=19 | journal_host=<host>/<agent3> | journal_offset=395 | out_seq=3 | journal_state.core.calls=[{\"id\":\"<request3>\",\"ref\":\"initialize\"}] | journal_state.core.interrupt.start=<time> | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.rev=1 | journal_state.core.<time> | applied.agent=<agent3> | journal_state.core.ended= | journal_state.core.input_closed= | journal_ended=",
       "new table=input | chat=chat | id=storm-2 | seq=2 | author_id=ada | author_name=Ada | text=/no-such-command now | turn=steer | state=stored | ring_settled=1 | ask=ask-1"
     ],
     "at": [

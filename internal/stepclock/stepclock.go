@@ -42,6 +42,8 @@ type step struct {
 type Clock struct {
 	mu      sync.Mutex
 	started time.Time
+	// stands says that the clock stands still between its steps. Any other moves with the machine's.
+	stands  bool
 	now     time.Time
 	steps   []step
 	pending pending[*timer]
@@ -150,7 +152,12 @@ func (c *Clock) Now() time.Time {
 
 // Wall is real time moved by the steps so far. Stamps of events use it, so events within one step keep the order they
 // happened in, across every process on the step clock.
-func (c *Clock) Wall() time.Time { return time.Now().Add(c.Advanced()) }
+func (c *Clock) Wall() time.Time {
+	if c != nil && c.stands {
+		return c.Now()
+	}
+	return time.Now().Add(c.Advanced())
+}
 
 // WallAt is what Wall read at the real time at. It dates what a process off the step clock stamped, such as a PTY host.
 func (c *Clock) WallAt(at time.Time) time.Time {
@@ -160,6 +167,9 @@ func (c *Clock) WallAt(at time.Time) time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	wall := at
+	if c.stands {
+		wall = c.started
+	}
 	for _, s := range c.steps {
 		if !s.At.After(at) {
 			wall = wall.Add(s.By)
@@ -269,7 +279,12 @@ type deadline func(now time.Time) time.Time
 func after(d time.Duration) deadline { return func(now time.Time) time.Time { return now.Add(d) } }
 
 func (c *Clock) instant(at time.Time) deadline {
-	return func(time.Time) time.Time { return at.Add(-time.Since(c.started)) }
+	return func(time.Time) time.Time {
+		if c.stands {
+			return at
+		}
+		return at.Add(-time.Since(c.started))
+	}
 }
 
 func (c *Clock) newTimer(name Name, f func(), due deadline) *timer {
@@ -523,6 +538,12 @@ func (c *Clock) serve(socket string) {
 		panic(fmt.Sprintf("stepclock read the steps so far: %v", err))
 	}
 	steps, greeted := strings.CutPrefix(strings.TrimSpace(line), "stepped ")
+	if stands, ok := strings.CutPrefix(strings.TrimSpace(line), "stands "); ok {
+		from, rest, _ := strings.Cut(stands, " ")
+		at, err := time.Parse(time.RFC3339Nano, from)
+		steps, greeted = rest, err == nil
+		c.stands, c.started, c.now = true, at, at
+	}
 	if err := json.Unmarshal([]byte(steps), &c.steps); !greeted || err != nil {
 		panic(fmt.Sprintf("stepclock invalid greeting %q", strings.TrimSpace(line)))
 	}

@@ -50,6 +50,8 @@ fn stepped(at: SystemTime, by: Step) -> SystemTime {
 
 struct State {
     started: SystemTime,
+    /// Where a clock began that stands still between its steps. Any other moves with the machine's.
+    stands_from: Option<SystemTime>,
     now: SystemTime,
     steps: Vec<(SystemTime, Step)>,
     next_id: u64,
@@ -497,7 +499,9 @@ impl State {
         self.steps
             .iter()
             .filter(|(when, _)| *when <= at)
-            .fold(at, |wall, (_, by)| stepped(wall, *by))
+            .fold(self.stands_from.unwrap_or(at), |wall, (_, by)| {
+                stepped(wall, *by)
+            })
     }
 
     fn new_id(&mut self, name: &str) -> u64 {
@@ -630,13 +634,18 @@ impl Stepped {
     }
 }
 
-fn steps_so_far(line: &str) -> Vec<(SystemTime, Step)> {
-    let steps = line
-        .trim()
-        .strip_prefix("stepped ")
-        .unwrap_or_else(|| panic!("stepclock invalid greeting {line:?}"));
+/// Reads "stepped STEPS", or "stands INSTANT STEPS" for a clock that stands still between its steps.
+fn greeted(line: &str) -> Option<(Option<SystemTime>, &str)> {
+    if let Some(steps) = line.strip_prefix("stepped ") {
+        return Some((None, steps));
+    }
+    let (from, steps) = line.strip_prefix("stands ")?.split_once(' ')?;
+    Some((Some(golang::parse_rfc3339(from)?), steps))
+}
+
+fn steps_so_far(steps: &str) -> Vec<(SystemTime, Step)> {
     let parsed: serde_json::Value = serde_json::from_str(steps)
-        .unwrap_or_else(|err| panic!("stepclock invalid greeting {line:?}: {err}"));
+        .unwrap_or_else(|err| panic!("stepclock invalid steps {steps:?}: {err}"));
     parsed
         .as_array()
         .map(|steps| {
@@ -666,12 +675,14 @@ fn connect(socket: &str) -> Arc<Stepped> {
     reader
         .read_line(&mut greeting)
         .unwrap_or_else(|err| panic!("stepclock read the steps so far: {err}"));
-    let steps = steps_so_far(&greeting);
-    let started = steps
-        .iter()
-        .fold(SystemTime::now(), |now, (_, by)| stepped(now, *by));
+    let (stands_from, steps) = greeted(greeting.trim())
+        .unwrap_or_else(|| panic!("stepclock invalid greeting {greeting:?}"));
+    let steps = steps_so_far(steps);
+    let from = stands_from.unwrap_or_else(SystemTime::now);
+    let started = steps.iter().fold(from, |now, (_, by)| stepped(now, *by));
     let state = State {
         started,
+        stands_from,
         now: started,
         steps,
         next_id: 0,

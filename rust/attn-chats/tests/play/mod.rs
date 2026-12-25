@@ -21,6 +21,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use attn_adapters::chatdef::definitions;
+use attn_rt::golang;
 use regex::Regex;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
@@ -46,6 +47,9 @@ const ENDING: Duration = Duration::from_millis(500);
 
 /// How long a play that prints new values waits for a chat to read a line that changes nothing.
 const UNREAD_FOR: Duration = Duration::from_secs(3);
+
+/// How far each step of a play and each new daemon move the clock: the least that the chat log tells apart.
+const TICK: Duration = Duration::from_millis(1);
 
 /// What came of one step.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -105,7 +109,12 @@ pub struct Stage {
     clock: Option<OwnedWriteHalf>,
     /// The number of the daemon whose clock this is.
     nth_clock: usize,
-    advanced: Duration,
+    /// The daemon has taken the last TICK.
+    ticked: bool,
+    /// The clock stands still between its steps, so what a play sees does not depend on how fast it is.
+    began: SystemTime,
+    /// How far each step moved the clock, with the machine's time then.
+    moves: Vec<(SystemTime, Duration)>,
     events: UnboundedReceiver<Event>,
     daemons: UnboundedReceiver<OwnedWriteHalf>,
     clocks: UnboundedReceiver<(usize, OwnedWriteHalf)>,
@@ -174,7 +183,7 @@ impl Names {
     }
 }
 
-/// A chat waits until an instant, so what is left of a wait depends on how fast the play is.
+/// A chat waits until an instant, so what is left of a wait depends on how many steps the play took since.
 fn rounded(after: &str) -> String {
     static PART: LazyLock<Regex> = LazyLock::new(|| regex(r"([0-9.]+)(h|ms|m|µs|ns|s)"));
     let seconds: f64 = PART
@@ -541,7 +550,9 @@ impl Stage {
             daemon: None,
             clock: None,
             nth_clock: 0,
-            advanced: Duration::ZERO,
+            ticked: false,
+            began: SystemTime::now(),
+            moves: Vec::new(),
             events,
             daemons,
             clocks,
@@ -654,14 +665,14 @@ impl Stage {
                 panic!("the daemon ended with {ended:?}: {}", errors.unwrap());
             }
         };
-        let steps = match self.advanced.as_nanos() {
-            0 => "[]".into(),
-            by => format!(r#"[{{"At":"2020-01-01T00:00:00Z","By":{by}}}]"#),
-        };
-        clock
-            .write_all(format!("stepped {steps}\n").as_bytes())
-            .await
-            .unwrap();
+        self.moves.push((SystemTime::now(), TICK));
+        let began = golang::rfc3339_nano(self.began);
+        let steps = self.moves.iter().map(|(at, by)| {
+            let by = i64::try_from(by.as_nanos()).unwrap();
+            json!({"At": golang::rfc3339_nano(*at), "By": by})
+        });
+        let greeting = format!("stands {began} {}\n", Value::from_iter(steps));
+        clock.write_all(greeting.as_bytes()).await.unwrap();
         self.waiting = None;
         self.gone = false;
         self.ends = 0;
@@ -858,6 +869,7 @@ impl Stage {
                     self.armed
                         .insert(id.into(), format!("{name} {}", rounded(after)));
                 }
+                ["advanced", "1ms"] => self.ticked = true,
                 ["disarmed", id] => {
                     self.armed.remove(id);
                 }
@@ -1129,6 +1141,18 @@ impl Stage {
             eprintln!("{} {} {did}", self.root, self.steps.len());
         }
         self.steps.push(step);
+        self.tick().await;
+    }
+
+    /// The host stamps a line with the millisecond that it falls in, so the one of the tick is over before the next line.
+    async fn tick(&mut self) {
+        self.pass(TICK).await;
+        while !self.ticked && !self.gone {
+            let event = self.events.recv().await.unwrap();
+            self.take(event).await;
+        }
+        self.ticked = false;
+        tokio::time::sleep(TICK).await;
     }
 
     fn timers(&self) -> Vec<String> {
@@ -1211,7 +1235,8 @@ impl Stage {
     /// An instant that is past differs in each run. Of one to come, such as the end of a cache, the play knows how far it
     /// is.
     fn time(&self, stored: &str) -> String {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + self.advanced;
+        let moved: Duration = self.moves.iter().map(|(_, by)| by).sum();
+        let now = self.began.duration_since(UNIX_EPOCH).unwrap() + moved;
         let after = match stored.parse::<u128>() {
             Ok(millis) if stored.len() == 13 => millis.saturating_sub(now.as_millis()),
             Ok(nanos) => nanos.saturating_sub(now.as_nanos()) / 1_000_000,
@@ -1413,8 +1438,8 @@ impl Stage {
 
     /// Moves the clock while an order waits for that.
     async fn pass(&mut self, by: Duration) {
-        self.advanced += by;
-        let line = format!("advance {}s\n", by.as_secs());
+        self.moves.push((SystemTime::now(), by));
+        let line = format!("advance {}ms\n", by.as_millis());
         self.clock
             .as_mut()
             .unwrap()

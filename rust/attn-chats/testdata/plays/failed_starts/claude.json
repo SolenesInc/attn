@@ -52,7 +52,7 @@
     ],
     "rows": [
       "chat chat: position=4 | harness=claude",
-      "entry chat 1: data.message=no claude was found | changed=4"
+      "entry chat 1: data.at=<time> | data.message=no claude was found | changed=4"
     ],
     "at": [
       4,
@@ -67,7 +67,7 @@
     ],
     "rows": [
       "chat chat: position=5",
-      "entry chat 1: changed=5"
+      "entry chat 1: data.at=<time> | changed=5"
     ],
     "at": [
       5,
