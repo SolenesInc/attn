@@ -606,6 +606,7 @@ func TestClosedAndFailedReopenedChatsResetRuntimeLiveAndNeverStrandAsAlreadyRunn
 	if err := h.SetSessionServerLifetime(localChat.ID); err != nil {
 		t.Fatalf("SetSessionServerLifetime: %v", err)
 	}
+	h.SetResumeSessionID(localChat.ID, "reopen-local-conversation")
 	if !h.ServerOwns(localChat.ID) {
 		t.Fatal("expected local chat with InServer lifetime to report ServerOwns=true")
 	}

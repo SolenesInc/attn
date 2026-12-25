@@ -526,6 +526,10 @@ func (h *CheckoutCoordHarness) SetSessionServerLifetime(id protocol.SessionID) e
 	return h.d.store.SetSessionLifetime(id, harness.InServer)
 }
 
+func (h *CheckoutCoordHarness) SetResumeSessionID(id protocol.SessionID, conversation string) {
+	h.d.store.SetResumeSessionID(id, conversation)
+}
+
 func (h *CheckoutCoordHarness) ServerOwns(id protocol.SessionID) bool {
 	return h.d.serverOwns(id)
 }
