@@ -3,6 +3,7 @@
 
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
+use std::net::SocketAddr;
 use std::os::unix::fs::OpenOptionsExt;
 use std::sync::Arc;
 
@@ -262,7 +263,9 @@ impl Daemon {
         };
         warnings.append(&mut result.warnings);
         result.warnings = warnings;
-        result.url = format!("http://{}.localhost:{}/", result.artifact.id, self.ws_port);
+        let port = self.http_address.get().map(SocketAddr::port);
+        let port = port.map_or_else(|| self.ws_port.clone(), |port| port.to_string());
+        result.url = format!("http://{}.localhost:{port}/", result.artifact.id);
         Then::answer(&result)
     }
 
