@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Rust daemon test job ended before its first test (module checker read CI)",
+  "at": "2026-12-25T20:14:05.639Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51838009000",
+  "repairs": "1032045e5"
+}
