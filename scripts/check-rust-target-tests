@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails when scripts/rust-target-tests names a Go test that does not exist, such as one that was renamed.
+# Fails when scripts/rust-target-tests names a Go test twice, or one that does not exist, such as one that was renamed.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -9,3 +9,5 @@ missing="$(comm -23 \
     sed -nE "s|^func (Test[A-Za-z0-9_]*)\(.*|$package \1|p" "$package"/*_test.go
   done | sort -u))"
 [ -z "$missing" ] || { printf 'scripts/rust-target-tests names tests that do not exist:\n%s\n' "$missing" >&2; exit 1; }
+twice="$(grep -v '^#' scripts/rust-target-tests | sort | uniq -d)"
+[ -z "$twice" ] || { printf 'scripts/rust-target-tests names tests twice:\n%s\n' "$twice" >&2; exit 1; }
