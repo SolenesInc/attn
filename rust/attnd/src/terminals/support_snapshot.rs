@@ -99,19 +99,12 @@ pub fn error_class(err: &(dyn std::error::Error + 'static)) -> &'static str {
     }
     let (terminal, ctx) = (err.downcast_ref::<Error>(), err.downcast_ref::<CtxError>());
     let is = |kind| terminal.is_some_and(|err| err.is(kind));
-    let os = err
-        .downcast_ref::<std::io::Error>()
-        .and_then(std::io::Error::raw_os_error);
     if is(Kind::SessionNotFound) || is(Kind::FileMissing) {
         "session_not_found"
     } else if is(Kind::TimedOut) || ctx == Some(&CtxError::DeadlineExceeded) {
         "deadline_exceeded"
     } else if is(Kind::Canceled) || ctx == Some(&CtxError::Canceled) {
         "canceled"
-    } else if os == Some(libc::EPIPE) {
-        "broken_pipe"
-    } else if os == Some(libc::EIO) {
-        "io_error"
     } else {
         "runtime_error"
     }

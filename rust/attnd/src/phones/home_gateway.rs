@@ -642,7 +642,7 @@ impl Daemon {
             return conn.refuse(&PHONE_ACCESS_ENABLED.refusal()).await;
         }
         tokio::select! {
-            () = self.recovery_settled() => {}
+            () = self.terminals_made_ready() => {}
             () = self.life.done().cancelled() => return Err(crate::daemon::STOPPING.into()),
         }
         if hello.api < OLDEST_API_VERSION {

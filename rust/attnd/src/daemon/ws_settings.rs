@@ -89,6 +89,7 @@ pub fn register(f: &mut Features) {
     });
     f.step(Step::ApplyHeadlessTasksMode, |d, _| async move {
         d.apply_headless_tasks_mode();
+        pausepoint::at(pausepoints::DAEMON_ENROLLMENT_LOADED).await;
         Ok(())
     });
     f.projections.on([BACKUP_WRITTEN], |d, _| async move {
