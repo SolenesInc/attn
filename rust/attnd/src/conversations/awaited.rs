@@ -3,7 +3,7 @@ use std::future::ready;
 
 use attn_harness::Error;
 use attn_harness::harness::{
-    AssistantWindow, Availability, Choice, ConversationRef, FileConversations, Resumable,
+    AssistantWindow, Availability, ConversationRef, FileConversations, Resumable,
 };
 use attn_machine::jobs::Runner;
 use attn_protocol::{ModelCallReportMessage, TranscriptActivityResult};
@@ -84,16 +84,6 @@ impl FileConversations for UnreadFiles {
 
     fn ready<'a>(&'a self, _: &'a ConversationRef, _: Resumable) -> BoxFuture<'a, bool> {
         Box::pin(ready(false))
-    }
-}
-
-impl Daemon {
-    /// Starts the agent that a chat switched to. No chat runs yet.
-    pub async fn chat_left(&self, _session: &str, _to: Choice) {}
-
-    /// The chats whose log holds the conversation. No chat is open yet.
-    pub async fn chats_holding(&self, _conversation: &str) -> Vec<String> {
-        Vec::new()
     }
 }
 

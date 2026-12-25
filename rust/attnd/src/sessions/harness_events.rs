@@ -496,6 +496,6 @@ impl Events for HarnessEvents {
     }
 
     fn left<'a>(&'a self, session: &'a str, to: Choice) -> BoxFuture<'a, ()> {
-        Box::pin(async move { self.d().chat_left(session, to).await })
+        Box::pin(async move { self.d().chat_left(session, to) })
     }
 }

@@ -65,6 +65,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::net::UnixListener;
 
+use crate::agents::ChatAgents;
 use crate::asks::Asks;
 use crate::desktops_files::DesktopsFiles;
 use crate::monitor::Monitors;
@@ -107,6 +108,7 @@ pub struct Daemon {
     pub terminals: Terminals,
     pub sessions: Sessions,
     pub asks: Asks,
+    pub chats: ChatAgents,
     pub monitors: Monitors,
     pub repositories: Repositories,
     pub desktops_files: DesktopsFiles,
@@ -454,6 +456,7 @@ impl Daemon {
             }),
             monitors: Monitors::default(),
             asks: Asks::default(),
+            chats: ChatAgents::new(life.clone(), clock::process()),
             repositories: Repositories::default(),
             login_env: login_env::LoginEnv::new(life.clone(), run_logf),
             run: OnceLock::new(),

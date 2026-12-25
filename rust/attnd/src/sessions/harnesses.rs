@@ -2,10 +2,8 @@
 
 use std::sync::Arc;
 
-use attn_adapters::claude::{CLAUDE_ID, ClaudeHarness};
-use attn_adapters::codex::{CODEX_ID, CodexHarness};
-use attn_adapters::plugin::Source;
-use attn_adapters::{chatdef, opencode};
+use attn_chats::builtin::{self, PluginHarnesses};
+use attn_chats::chat::Deps;
 use attn_harness::harness::{
     Adapter, AdapterFacts, CallerResolver, ChatAdapter, Conversation, ConversationRef,
     ConversationStore, Executable, Harness, Health, Host, Installation, KINDS, Kind, PluginHost,
@@ -29,33 +27,19 @@ pub fn register(f: &mut Features) {
 
 pub struct Harnesses {
     builtin: Vec<Harness>,
-    plugins: Arc<Source>,
+    plugins: Arc<PluginHarnesses>,
 }
 
 impl Harnesses {
-    /// `host` makes the host of an adapter whose own terminals go by that name. `chats` gives the adapter that runs a
-    /// harness as a chat.
+    /// `host` makes the host of an adapter whose own terminals go by that name.
     pub fn new(
         host: &dyn Fn(&str) -> Arc<dyn Host>,
-        chats: &dyn Fn(&chatdef::Definition) -> Option<Arc<dyn ChatAdapter>>,
+        chats: &Deps,
         plugins: Arc<dyn PluginHost>,
     ) -> Harnesses {
-        let terminal = |id: &str| -> Option<Arc<dyn Adapter>> {
-            match id {
-                CLAUDE_ID => Some(Arc::new(ClaudeHarness::new(host("")))),
-                CODEX_ID => Some(Arc::new(CodexHarness::new(host("")))),
-                chatdef::OPEN_CODE_ID => Some(opencode::new(host)),
-                _ => None,
-            }
-        };
-        let builtin = chatdef::definitions().iter().map(|def| Harness {
-            terminal: terminal(def.id()),
-            chat: chats(def),
-            ..def.harness.clone()
-        });
         Harnesses {
-            builtin: builtin.collect(),
-            plugins: Source::new(host(""), plugins),
+            builtin: builtin::all(host, chats),
+            plugins: PluginHarnesses::new(host(""), plugins),
         }
     }
 

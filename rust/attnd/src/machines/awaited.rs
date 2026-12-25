@@ -3,6 +3,7 @@ use std::sync::Arc;
 use attn_harness::Error;
 use attn_links::bridge::Conn;
 use attn_machine::machinevitals::{Sampler, Vitals};
+use attn_protocol::CopyRow;
 use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
 use attn_rt::socket;
@@ -105,6 +106,11 @@ impl Daemon {
 }
 
 impl Daemon {
+    /// Applies what the home saved of a session here. No bridge to the home is up yet.
+    pub async fn apply_session_copy(&self, _: &CancelCtx, _: Vec<CopyRow>) -> Result<(), Error> {
+        Err("the home saved the switch, and this machine no longer reaches it to apply the session's copy".into())
+    }
+
     /// The machine that asked over a bridge. None for a call from this machine, as every call is until a bridge opens.
     pub fn origin_of(&self, _: &CancelCtx) -> Option<Origin> {
         None

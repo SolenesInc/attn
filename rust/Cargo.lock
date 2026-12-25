@@ -631,6 +631,7 @@ version = "0.0.0"
 dependencies = [
  "attn-adapters",
  "attn-asks",
+ "attn-chats",
  "attn-documents",
  "attn-foundation",
  "attn-garden",
@@ -641,6 +642,7 @@ dependencies = [
  "attn-modules",
  "attn-network",
  "attn-protocol",
+ "attn-ptyhost",
  "attn-rt",
  "attn-schema",
  "attn-session-monitor",

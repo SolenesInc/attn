@@ -1,12 +1,9 @@
-use std::sync::Arc;
-
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_foundation::who::{Address, MemberKey, Party};
 use attn_garden::garden::Seed;
 use attn_garden::inbox;
 use attn_harness::Error;
-use attn_harness::chatlog::Log;
 use attn_harness::harness::{AgentTools, Compaction, TurnUse};
 use attn_protocol::{InboxRingRecord, PeerTurn, Session};
 use attn_rt::golang::text::equal_fold;
@@ -90,11 +87,6 @@ impl Daemon {
 
     /// Installs attn's skills for the agents of this machine. None can be launched yet.
     pub async fn ensure_available_agent_skills(&self) {}
-
-    /// The log of the chats. None is open yet.
-    pub fn chat_log(&self) -> Option<Arc<Log>> {
-        None
-    }
 
     /// Whom the mailbox belongs to now. No crew member runs yet.
     pub async fn inbox_recipient(&self, of: &Address) -> Result<Recipient, HandlerError> {

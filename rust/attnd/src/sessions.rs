@@ -43,7 +43,7 @@ use attn_harness::harness::Host;
 use fork_offer::ForkOffers;
 use harnesses::Harnesses;
 pub use launch::spawn_routing_env;
-pub use launch_context::CrewPriming;
+pub use launch_context::{CrewPriming, is_instruction_setting};
 pub use launch_request::wire_launch;
 use launch_watch::LaunchWatches;
 pub use no_harness::NoHarness;
@@ -54,6 +54,7 @@ pub use session_lifecycle::BeginClosing;
 use session_lifecycle::SessionLifecycles;
 pub use session_resolve::{NotOneSession, several_named};
 
+use crate::agents::chats;
 use crate::daemon::Features;
 use crate::plugins::awaited::NoPlugins;
 
@@ -71,7 +72,7 @@ impl Sessions {
         let of = |owner: &str| -> Arc<dyn Host> { AdapterHost::new(&host, owner) };
         Sessions {
             lifecycles: Arc::default(),
-            harnesses: Harnesses::new(&of, &|_| None, Arc::new(NoPlugins)),
+            harnesses: Harnesses::new(&of, &chats(&host.daemon), Arc::new(NoPlugins)),
             registered: host.registered.clone(),
             launch_watches: LaunchWatches::default(),
             fork_offers: ForkOffers::default(),

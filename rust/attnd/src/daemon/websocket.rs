@@ -35,6 +35,7 @@ use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Role, WebSocketConfig
 use tokio_util::sync::CancellationToken;
 
 use super::Daemon;
+use crate::agents::ChatWatches;
 use crate::pausepoints;
 use attn_machine::daemonctl;
 use attn_terminals::ptybackend::Stream;
@@ -117,6 +118,7 @@ pub struct WsClient {
     pub identity: Mutex<Identity>,
     pub attached: Mutex<HashMap<String, Arc<Stream>>>,
     pub terminal_order: KeyedOrder<String>,
+    pub chats: ChatWatches,
     pub arrangements: Mutex<Arrangements>,
 }
 
@@ -524,6 +526,7 @@ impl Daemon {
             }),
             attached: Mutex::default(),
             terminal_order: KeyedOrder::default(),
+            chats: ChatWatches::default(),
             arrangements: Mutex::default(),
         });
         self.hub.track(&client);

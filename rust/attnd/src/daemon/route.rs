@@ -49,7 +49,11 @@ pub fn placement(cmd: &str, message: &Value) -> Option<(Locator, String)> {
 
 impl Daemon {
     /// The bridge to the machine that the message names. None when that is this one.
-    async fn bridge(&self, cmd: &str, message: &Value) -> Result<Option<bridge::Conn>, PartError> {
+    pub async fn bridge(
+        &self,
+        cmd: &str,
+        message: &Value,
+    ) -> Result<Option<bridge::Conn>, PartError> {
         let (locator, named) =
             placement(cmd, message).ok_or_else(|| format!("{cmd} declares no placement"))?;
         let (mut home, mut host) = (false, String::new());

@@ -1,0 +1,127 @@
+use std::sync::Arc;
+
+use attn_garden::profiles::{self, Code};
+use attn_protocol::{
+    ApprovalRule, ApprovalRuleRevokeMessage, ApprovalRulesKeepMessage, ApprovalRulesKeepResult,
+    ApprovalRulesMessage, ChatResultMessage,
+};
+use attn_rt::CancelCtx;
+use attn_rt::receive::{Denied, From, Holds, PartError, Recovery, Rules, within_profile};
+
+use crate::daemon::{Daemon, Features};
+
+pub fn register(f: &mut Features) {
+    f.commands.app(
+        Daemon::show_approval_rules,
+        Holds,
+        within_profile(|_: &Daemon, _, _: &ApprovalRulesMessage| Box::pin(async { Ok(()) })),
+        Recovery::Served,
+        Rules {
+            unlogged: true,
+            ..Rules::default()
+        },
+    );
+    f.commands.app(
+        Daemon::revoke_approval_rule,
+        Holds,
+        within_profile(|d: &Daemon, profile, m: &ApprovalRuleRevokeMessage| {
+            Box::pin(d.require_approval_rule_in_profile(profile, &m.id))
+        }),
+        Recovery::Served,
+        Rules {
+            refuses: Some(|d, client, m, refusal| {
+                let refused = Err(refusal.reason().to_string());
+                d.send_to_client(client, &chat_result(&m.request_id, refused));
+            }),
+            ..Rules::default()
+        },
+    );
+    f.commands.machine(false, Daemon::keep_approval_rules);
+}
+
+pub fn chat_result(request: &str, done: Result<Vec<ApprovalRule>, String>) -> ChatResultMessage {
+    let mut result = ChatResultMessage {
+        request_id: request.into(),
+        success: done.is_ok(),
+        ..ChatResultMessage::new()
+    };
+    match done {
+        Ok(rules) => result.rules = Some(rules).filter(|rules| !rules.is_empty()),
+        Err(err) => result.error = Some(err),
+    }
+    result
+}
+
+impl Daemon {
+    async fn require_approval_rule_in_profile(
+        &self,
+        selected: &str,
+        rule: &str,
+    ) -> Result<(), Denied> {
+        let rule = rule.trim();
+        let owner = match rule {
+            "" => None,
+            rule => self.store.approval_rule_profile(rule).await.ok().flatten(),
+        };
+        match owner {
+            Some(owner) if !owner.is_empty() && owner != selected => {
+                let words = format!("approval rule {rule} belongs to another profile");
+                let reason = profiles::Error::new(Code::CrossProfile, words).to_string();
+                Err(Denied { reason })
+            }
+            _ => Ok(()),
+        }
+    }
+
+    async fn show_approval_rules(self: Arc<Self>, from: From<Self>, m: ApprovalRulesMessage) {
+        let rules = self.client_store(&from.client).approval_rules().await;
+        let result = chat_result(&m.request_id, rules.map_err(|err| err.to_string()));
+        self.send_to_client(&from.client, &result);
+    }
+
+    async fn revoke_approval_rule(self: Arc<Self>, from: From<Self>, m: ApprovalRuleRevokeMessage) {
+        let store = self.client_store(&from.client);
+        let revoked = store.revoke_approval_rule(&m.id).await;
+        let done = revoked.map(|()| Vec::new()).map_err(|err| err.to_string());
+        self.send_to_client(&from.client, &chat_result(&m.request_id, done));
+    }
+
+    /// Refuses a machine that asks about a session which runs elsewhere. Tells whether another machine asked.
+    pub async fn require_origin_runs(
+        &self,
+        ctx: &CancelCtx,
+        session: &str,
+    ) -> Result<bool, PartError> {
+        let Some(origin) = self.origin_of(ctx) else {
+            return Ok(false);
+        };
+        if self.session_host(session).await != origin.host {
+            return Err(format!("session {session} does not run on {}", origin.name).into());
+        }
+        Ok(true)
+    }
+
+    async fn keep_approval_rules(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: ApprovalRulesKeepMessage,
+    ) -> Result<ApprovalRulesKeepResult, PartError> {
+        self.require_origin_runs(&ctx, &m.session_id).await?;
+        let Some(session) = self.store.session(&m.session_id).await else {
+            return Err(format!("session {} is not open", m.session_id).into());
+        };
+        let (scope, now) = (m.scope.to_string(), self.clock.wall());
+        let rules = self
+            .store
+            .keep_approval_rules(
+                &session.profile_id,
+                &m.session_id,
+                &scope,
+                &m.tool,
+                m.patterns,
+                now,
+            )
+            .await?;
+        Ok(ApprovalRulesKeepResult { rules })
+    }
+}

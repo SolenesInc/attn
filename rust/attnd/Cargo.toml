@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 attn-adapters = { path = "../attn-adapters" }
 attn-asks = { path = "../attn-asks" }
+attn-chats = { path = "../attn-chats" }
 attn-documents = { path = "../attn-documents" }
 attn-foundation = { path = "../attn-foundation" }
 attn-garden = { path = "../attn-garden" }
@@ -24,6 +25,7 @@ attn-machine = { path = "../attn-machine" }
 attn-modules = { path = "../attn-modules" }
 attn-network = { path = "../attn-network" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
+attn-ptyhost = { path = "../attn-ptyhost" }
 attn-rt = { path = "../attn-rt" }
 attn-schema = { path = "../attn-schema" }
 attn-session-monitor = { path = "../attn-session-monitor" }
