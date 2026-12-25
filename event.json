@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A delegate screen read ignores the machine the delegate runs on (Rust)",
+  "at": "2026-12-25T15:18:31.119Z",
+  "detail": "Trigger: a delegate on an outpost stalls before its first turn. delegate_screen reads only the home PTY backend, so folder-trust prompts and stall screens are not reported. b722b1537 routes the read through the terminals feature; the outpost bridge itself is still unconverted (rust/attnd/src/machines/unconverted.rs, tracked on s-jmqvh7).\nFixed on main by b722b1537 before this was recorded.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/delegation/delegated_launch.rs",
+    "line": 170
+  },
+  "culprit": "109409eb761e42fbc52ee82c192553784aa3429f"
+}
