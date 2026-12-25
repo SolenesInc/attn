@@ -4,12 +4,25 @@ use attn_foundation::config;
 use attn_protocol::ClientHelloMessage;
 use attn_protocol::go_values::CLIENT_KIND_NATIVE_APP;
 use attn_rt::files;
-use attn_rt::receive::From;
+use attn_rt::receive::{From, Holds, Recovery, Rules, everyone};
 use serde_json::json;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
-use super::Daemon;
 use super::websocket::WsClient;
+use super::{Daemon, Features};
+
+pub fn register(f: &mut Features) {
+    f.commands.app(
+        Daemon::client_hello,
+        Holds,
+        everyone("initial handshake before profile selection"),
+        Recovery::Served,
+        Rules {
+            announces: true,
+            ..Rules::default()
+        },
+    );
+}
 
 fn token_matches(required: &str, provided: &str) -> bool {
     let (required, provided) = (required.as_bytes(), provided.trim().as_bytes());
@@ -85,14 +98,11 @@ impl Daemon {
         used_last.map(|profile| profile.id).unwrap_or_default()
     }
 
-    /// Go's selectProfile, for what is converted: the old profile's context ends and its terminals detach.
+    /// Ends the context of the profile that the client leaves, and has each feature let go of what it holds for it.
     pub async fn select_profile(self: &Arc<Self>, client: &Arc<WsClient>, selected: String) {
         if !client.select_profile(self.life.ctx(), selected) {
             return;
         }
-        let terminals: Vec<String> = client.attached.lock().keys().cloned().collect();
-        for terminal in terminals {
-            self.detach_session(client, &terminal).await;
-        }
+        self.features.tell_left_profile(self, client).await;
     }
 }

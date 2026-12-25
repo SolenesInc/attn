@@ -61,7 +61,7 @@ impl Client {
         path: &str,
     ) -> Result<()> {
         let looked = path.to_string();
-        if files::run(move |fs| disk::exists(fs, &looked)).await {
+        if files::outside(move |fs| disk::exists(fs, &looked)).await {
             return Err(Error::new(format!("worktree {path} is not missing")));
         }
         let args = ["worktree", "remove", &expand_path(path)];
@@ -120,7 +120,7 @@ impl Client {
         let repo_dir = &self.resolve_main_repo_path(ctx, repo_dir).await;
         let path = &canonical(path).await;
         let looked = path.clone();
-        match files::run(move |fs| disk::stat(fs, &looked)).await {
+        match files::outside(move |fs| disk::stat(fs, &looked)).await {
             Ok(info) if !info.is_dir() => {
                 return Err(Error::new(format!(
                     "automation worktree path is not a directory: {path}"
@@ -135,7 +135,7 @@ impl Client {
             Err(err) => return Err(err.within("inspect automation worktree path")),
         }
         let parent = dir(path);
-        files::run(move |fs| disk::make_dirs(fs, &parent, 0o700))
+        files::outside(move |fs| disk::make_dirs(fs, &parent, 0o700))
             .await
             .map_err(|err| err.within("create automation worktree parent"))?;
         let args = ["worktree", "prune", "--expire", "now"];
@@ -177,7 +177,7 @@ impl Client {
     ) -> Result<()> {
         let main_repo = self.resolve_main_repo_path(ctx, path).await;
         let (left, right) = (main_repo.clone(), repo_dir.to_string());
-        if !files::run(move |fs| same_directory(fs, &left, &right)).await {
+        if !files::outside(move |fs| same_directory(fs, &left, &right)).await {
             return Err(Error::new(format!(
                 "automation worktree repository mismatch: got {main_repo} want {repo_dir}"
             )));
@@ -257,7 +257,7 @@ impl Client {
     ) -> Result<()> {
         let path = canonical(path).await;
         let looked = path.clone();
-        let looked = files::run(move |fs| disk::stat(fs, &looked)).await;
+        let looked = files::outside(move |fs| disk::stat(fs, &looked)).await;
         let failed = |what: &str, failed: Failed| {
             let out = text(&failed.output);
             failed
@@ -292,7 +292,9 @@ impl Client {
     pub async fn resolve_main_repo_path(&self, ctx: &CancelCtx, repo_path: &str) -> String {
         let expanded = expand_path(repo_path);
         let looked = expanded.clone();
-        if let Some(main_repo) = files::run(move |fs| main_repo_from_worktree(fs, &looked)).await {
+        if let Some(main_repo) =
+            files::outside(move |fs| main_repo_from_worktree(fs, &looked)).await
+        {
             return clean(&main_repo);
         }
         match self.resolve_repo_dir(ctx, &expanded).await {
@@ -304,7 +306,7 @@ impl Client {
     /// The main repository of the folder, or empty when it is in none.
     pub async fn repository_root(&self, ctx: &CancelCtx, folder: &str) -> Result<String> {
         let (ctx, folder) = (ctx.clone(), folder.to_string());
-        files::run(move |fs| repository_root(fs, &ctx, &folder)).await
+        files::outside(move |fs| repository_root(fs, &ctx, &folder)).await
     }
 }
 

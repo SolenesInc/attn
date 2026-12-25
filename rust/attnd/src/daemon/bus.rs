@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
-use attn_rt::bus::{self, Bus, Event, EventLog, Filter, Options, Rules};
+use attn_rt::bus::{self, Bus, Event, EventLog, Filter, Options};
 use attn_rt::clock;
 use attn_store::{Store, trim_garden_receipts};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use super::{Daemon, bus_pin_alarm, projections};
-use crate::unconverted;
+use super::steps::Step;
+use super::{Daemon, Features};
 
 const COMPACTABLE: &[&str] = &[
     "session.title.changed",
@@ -30,47 +30,39 @@ pub async fn open(store: &Store, logf: bus::Logf) -> Arc<Bus> {
     Bus::new(options).await
 }
 
-/// What the app is told of which events, feature by feature.
-pub fn rules() -> Rules<Daemon> {
-    let mut rules = Rules::default();
-    projections::rules(&mut rules);
-    rules
+pub fn register(f: &mut Features) {
+    f.step(Step::StartEventBus, |d, _| async move {
+        d.start_event_bus().await
+    });
+    f.step(Step::WatchEventBus, |d, _| async move {
+        let bus = d.bus.clone();
+        d.life.go("reportLoudProducersAtStart", async move {
+            bus.report_loud_producers().await
+        });
+        Ok(())
+    });
 }
 
 impl Daemon {
-    pub async fn start_event_bus(self: &Arc<Self>) -> Result<(), String> {
+    async fn start_event_bus(self: &Arc<Self>) -> Result<(), String> {
         let d = Arc::downgrade(self);
         let projecting = self.bus.subscribe(Filter::all(), move |event| {
             let d = d.upgrade();
             async move {
                 if let Some(d) = d.filter(|d| d.hub.has_clients()) {
-                    d.rules.apply(&d, &event).await;
+                    d.features.projections.apply(&d, &event).await;
                 }
             }
         });
         let waking = self.documents.listen(&self.bus);
         self.listeners.lock().extend([projecting, waking]);
         let started = async {
-            unconverted::register_consumers(&self.bus).await?;
-            self.bus.start().await
+            self.features.register_consumers(self).await?;
+            self.bus.start().await.map_err(|err| err.to_string())
         };
         started
             .await
-            .map_err(|err| format!("start event bus: {err}"))
-    }
-
-    pub fn watch_event_bus(self: &Arc<Self>) {
-        let bus = self.bus.clone();
-        self.life.go("reportLoudProducersAtStart", async move {
-            bus.report_loud_producers().await
-        });
-        if let Some(age) = self.bus.pin_alarm_age() {
-            let d = self.clone();
-            self.life.go(
-                "busPinAlarm",
-                async move { bus_pin_alarm::run(&d, age).await },
-            );
-        }
+            .map_err(|err: String| format!("start event bus: {err}"))
     }
 
     /// Tells of facts that a store write committed with its own change.

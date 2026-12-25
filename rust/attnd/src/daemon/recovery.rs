@@ -8,8 +8,11 @@ use attn_rt::{CancelCtx, pausepoint};
 use attn_store::{SessionClose, SessionLaunch};
 use attn_terminals::ptybackend::Error;
 
-use super::Daemon;
+use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
+
+use super::steps::{self, Step};
 use super::websocket::WsClient;
+use super::{Daemon, Features};
 use crate::pausepoints;
 
 // Go's own numbers, unmeasured there too.
@@ -32,6 +35,8 @@ pub struct PreviousRun {
 pub struct Recovery {
     recovering: bool,
     pub waiting: Vec<Arc<WsClient>>,
+    previous: Option<Arc<PreviousRun>>,
+    settled: CancellationToken,
 }
 
 impl Recovery {
@@ -39,6 +44,8 @@ impl Recovery {
         Recovery {
             recovering: true,
             waiting: Vec::new(),
+            previous: None,
+            settled: CancellationToken::new(),
         }
     }
 
@@ -50,23 +57,67 @@ impl Recovery {
     }
 }
 
+pub fn register(f: &mut Features) {
+    f.step(Step::RememberPreviousRun, |d, _| async move {
+        let previous = d.previous_run().await;
+        d.recovery.lock().previous = Some(Arc::new(previous));
+        Ok(())
+    });
+    f.step(Step::RecoverTerminals, |d, _| d.recover_terminals());
+    f.step(Step::ValidateSharedPtyHost, |d, _| {
+        d.validate_shared_pty_host()
+    });
+    f.step(Step::FinishRecovery, |d, _| d.finish_recovery());
+}
+
 impl Daemon {
     pub fn is_recovering(&self) -> bool {
         self.recovery.lock().recovering
     }
 
-    pub async fn startup_recovery(self: &Arc<Self>, previous: PreviousRun) {
+    /// Returns once recovery is over, whether or not it was when asked.
+    pub fn recovery_settled(&self) -> WaitForCancellationFutureOwned {
+        self.recovery.lock().settled.clone().cancelled_owned()
+    }
+
+    pub async fn startup_recovery(self: &Arc<Self>, home: Option<CancelCtx>) {
         pausepoint::at(pausepoints::DAEMON_STARTUP_RECOVERY).await;
-        self.recover_sessions(Arc::new(previous)).await;
+        let recovered = self.run_steps(steps::RECOVER, home.as_ref()).await;
+        if let Err(err) = recovered {
+            return self.logf(&format!("startup recovery: {err}"));
+        }
+        let after = async {
+            self.recover_home(home.as_ref()).await?;
+            self.run_steps(steps::AFTER_RECOVERY, None).await
+        };
+        if let Err(err) = after.await {
+            self.logf(&format!("startup recovery: {err}"));
+        }
+    }
+
+    async fn recover_terminals(self: Arc<Self>) -> Result<(), String> {
+        let previous = self.recovery.lock().previous.take();
+        if let Some(previous) = previous {
+            self.recover_sessions(previous).await;
+        }
         pausepoint::at(pausepoints::DAEMON_TERMINALS_FOUND).await;
+        Ok(())
+    }
+
+    async fn finish_recovery(self: Arc<Self>) -> Result<(), String> {
         let waiting = {
             let mut recovery = self.recovery.lock();
             recovery.recovering = false;
+            recovery.settled.cancel();
             std::mem::take(&mut recovery.waiting)
         };
         for client in waiting {
             self.send_initial_state(&client).await;
         }
+        Ok(())
+    }
+
+    async fn validate_shared_pty_host(self: Arc<Self>) -> Result<(), String> {
         let d = self.clone();
         self.life
             .go("validateSharedPTYHostAfterRecovery", async move {
@@ -75,6 +126,7 @@ impl Daemon {
                     d.logf(&format!("terminal host: {err}"));
                 }
             });
+        Ok(())
     }
 
     /// A stop does not cancel it: a cancelled probe would read as a terminal that cannot be recovered.
@@ -96,7 +148,7 @@ impl Daemon {
     }
 
     /// What the daemon finds in its store before any client can reach it. A session of another machine is not its to settle.
-    pub async fn previous_run(&self) -> PreviousRun {
+    async fn previous_run(&self) -> PreviousRun {
         let mut sessions = BTreeSet::new();
         for session in self.store.sessions("").await {
             let copied = self.store.session_host(&session.id).await;
@@ -210,8 +262,8 @@ impl Daemon {
         running: Result<bool, Error>,
         settle: bool,
     ) -> bool {
-        let _gate = self.lifecycles.lock(id).await;
-        if self.lifecycles.closing(id) || self.lifecycles.launching(id) {
+        let _gate = self.sessions.lifecycles().lock(id).await;
+        if self.sessions.lifecycles().closing(id) || self.sessions.lifecycles().launching(id) {
             return true;
         }
         let Some(session) = self.store.session(id).await else {
@@ -249,7 +301,7 @@ impl Daemon {
                 self.logf(&format!(
                     "recovery: session {id} has no running terminal; it is recoverable"
                 ));
-                let _monitor = self.monitors.lock(id.to_string()).await;
+                let _monitor = self.monitors.lock_state(id.to_string()).await;
                 self.recover_runtime(id, "recoverable", false).await;
             }
         }
@@ -294,7 +346,7 @@ impl Daemon {
         self.terminals.set_title(terminal, info.title);
         if info.running && previous.sessions.contains(session) {
             self.recover_live_session(session).await;
-            if let Some(monitor) = self.session_monitors.of(session) {
+            if let Some(monitor) = self.monitors.of(session) {
                 monitor.refresh().await;
             }
         }
@@ -304,11 +356,11 @@ impl Daemon {
     }
 
     async fn recover_live_session(&self, id: &str) {
-        let _gate = self.lifecycles.lock(id).await;
-        if self.lifecycles.closing(id) || self.lifecycles.launching(id) {
+        let _gate = self.sessions.lifecycles().lock(id).await;
+        if self.sessions.lifecycles().closing(id) || self.sessions.lifecycles().launching(id) {
             return;
         }
-        let _monitor = self.monitors.lock(id.to_string()).await;
+        let _monitor = self.monitors.lock_state(id.to_string()).await;
         let Some(session) = self.store.session(id).await else {
             return;
         };
@@ -323,7 +375,7 @@ impl Daemon {
     }
 
     async fn finish_interrupted_close(self: &Arc<Self>, session: &str, complete: bool) {
-        if self.lifecycles.closing(session) {
+        if self.sessions.lifecycles().closing(session) {
             return;
         }
         if self.store.session(session).await.is_some() {
@@ -336,8 +388,8 @@ impl Daemon {
                 Err(err) => self.logf(&format!("finishing the close of session {session}: {err}")),
             };
         }
-        let gate = self.lifecycles.lock(session).await;
-        let Some(_closing) = self.lifecycles.begin_closing(session) else {
+        let gate = self.sessions.lifecycles().lock(session).await;
+        let Some(_closing) = self.sessions.lifecycles().begin_closing(session) else {
             return;
         };
         drop(gate);

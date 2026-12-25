@@ -74,6 +74,7 @@
   "": " unset unset ",
   " ": " unset unset ",
   "null": " unset unset ",
+  "{\"bot\":\"b\",\"colour\":\"red\"}": "error: arguments: json: unknown field \"colour\"",
   "{\"bot\":\"b\",\"description\":\"\",\"instructions\":null,\"model\":null}": "b  unset ",
   "{}": " unset unset "
  },

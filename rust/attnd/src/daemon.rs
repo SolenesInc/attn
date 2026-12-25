@@ -1,25 +1,30 @@
 mod bus;
 mod bus_pin_alarm;
-mod callers;
+pub mod command_scope;
 mod commands;
 mod diagnostics;
-mod documents;
-mod launch;
+mod enrollment;
+pub mod facts;
+mod features;
+mod home_role;
+mod job_queue;
+mod legacy_task_import;
+mod machine_path;
 mod migration_failure;
 mod projections;
 mod pty_exit;
-mod pty_size_owner;
 mod recovery;
-mod session_close;
-mod session_lifecycle;
-mod session_monitor;
-mod session_runtime;
-mod socket;
-mod terminals;
-mod websocket;
+mod route;
+mod run_command;
+mod steps;
+mod unconverted;
+mod warnings;
+pub mod websocket;
 mod ws_bus;
 mod ws_hello;
-mod ws_pty;
+
+pub use features::{Features, Runs, Unconverted};
+pub use steps::Step;
 
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, Write};
@@ -29,22 +34,31 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use attn_foundation::command::Layer;
 use attn_foundation::logging::Logger;
+use attn_foundation::setting::Setting;
 use attn_foundation::{buildinfo, config};
-use attn_rt::bus::{Bus, Logf, Rules, Subscription};
+use attn_rt::bus::{Bus, Logf, Subscription};
 use attn_rt::docstore::DocStore;
 use attn_rt::files::{self, Fs};
-use attn_rt::receive::Commands;
 use attn_rt::snapshots::Snapshots;
-use attn_rt::{Clock, Lifetime, clock, golang, pausepoint};
+use attn_rt::{Clock, Lifetime, clock, golang, pausepoint, socket};
 use attn_store::Store;
-use attn_terminals::pty::TerminalTheme;
 use attn_terminals::ptybackend::{WorkerBackend, WorkerBackendConfig};
 use parking_lot::Mutex;
+use serde::Serialize;
+use serde_json::{Map, Value};
+use tokio::net::UnixListener;
 
-use crate::{pausepoints, unconverted};
+use crate::monitor::Monitors;
+use crate::pausepoints;
+use crate::repositories::Repositories;
+use crate::sessions::Sessions;
+use crate::terminals::Terminals;
 use attn_machine::daemonctl::StartupSignal;
-use attn_network::enrollment;
+use attn_network::enrollment::{Status, ensure_daemon_id};
+
+const STOPPING: &str = "the daemon is stopping; retry once it is back";
 
 pub struct Daemon {
     pub data_root: PathBuf,
@@ -54,25 +68,29 @@ pub struct Daemon {
     pub home_name: String,
     pub bus: Arc<Bus>,
     pub documents: Arc<DocStore>,
-    rules: Rules<Daemon>,
+    pub features: Features,
+    catalog: Layer,
+    pub role: home_role::HomeRole,
+    enrollment: Mutex<Status>,
+    pub jobs: job_queue::JobQueue,
+    pin_episodes: Mutex<attn_rt::bus::PinEpisodes>,
+    warnings: Mutex<Vec<attn_protocol::DaemonWarning>>,
     listeners: Mutex<Vec<Subscription>>,
     pub backend: Arc<WorkerBackend>,
-    commands: Commands<Daemon>,
     pub client_token: String,
     pub daemon_instance_id: String,
     pub ws_port: String,
     pub debug_logging: bool,
     pub hub: websocket::WsHub,
-    pub terminals: terminals::TerminalRegistry,
-    pub pty_sizes: pty_size_owner::TerminalSizes,
-    pub lifecycles: Arc<session_lifecycle::SessionLifecycles>,
-    pub terminal_ends: attn_rt::KeyedLocks<String>,
-    pub monitors: attn_rt::KeyedLocks<String>,
-    pub session_monitors: session_monitor::SessionMonitors,
-    snapshots: Snapshots,
+    pub terminals: Terminals,
+    pub sessions: Sessions,
+    pub monitors: Monitors,
+    pub repositories: Repositories,
+    pub snapshots: Snapshots,
     recovery: Mutex<recovery::Recovery>,
-    theme: Mutex<TerminalTheme>,
     transports: Lifetime,
+    /// Listens from before the app can connect, so that a command sent meanwhile waits instead of failing.
+    unserved_socket: Mutex<Option<UnixListener>>,
     started: AtomicBool,
     log: Arc<Logger>,
     _pid_file: File,
@@ -214,6 +232,7 @@ struct Opened {
     daemon_instance_id: String,
     store: Store,
     home_name: String,
+    enrollment: Status,
 }
 
 impl Opened {
@@ -221,14 +240,17 @@ impl Opened {
         let root = data_root.to_string_lossy();
         let client_token = config::ensure_client_token(fs, &root)
             .map_err(|err| format!("ensure client token: {err}"))?;
-        let daemon_instance_id = enrollment::ensure_daemon_id(fs, &root)
-            .map_err(|err| format!("ensure daemon id: {err}"))?;
+        let daemon_instance_id =
+            ensure_daemon_id(fs, &root).map_err(|err| format!("ensure daemon id: {err}"))?;
+        crate::home::settle_home_move_at_start(fs, data_root, &daemon_instance_id, &logf)?;
         let (store, home_name) = migration_failure::open_store(fs, data_root, logf)?;
+        let enrollment = enrollment::ensure(fs, &root, &daemon_instance_id, store.machine_id())?;
         Ok(Opened {
             client_token,
             daemon_instance_id,
             store,
             home_name,
+            enrollment,
         })
     }
 }
@@ -239,6 +261,48 @@ fn open_log(fs: &Fs, data_root: &Path) -> Result<Arc<Logger>, String> {
     Logger::open(fs, &config::log_path())
         .map(Arc::new)
         .map_err(|err| format!("open the log: {err}"))
+}
+
+/// The fields of a message, for a snapshot.
+pub fn fields_of(message: &impl Serialize) -> Result<Map<String, Value>, String> {
+    match serde_json::to_value(message) {
+        Ok(Value::Object(fields)) => Ok(fields),
+        Ok(_) => Err("the message is no object".into()),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
+pub fn register(f: &mut Features) {
+    ws_hello::register(f);
+    run_command::register(f);
+    ws_bus::register(f);
+    bus::register(f);
+    bus_pin_alarm::register(f);
+    projections::register(f);
+    recovery::register(f);
+    warnings::register(f);
+    job_queue::register(f);
+    f.step(Step::FenceHome, |d, _| async move {
+        d.fence_home();
+        Ok(())
+    });
+    f.step(Step::SetTerminalHooks, |d, _| async move {
+        let hooks = pty_exit::TerminalHooks(Arc::downgrade(&d));
+        d.backend.set_hooks(Arc::new(hooks));
+        Ok(())
+    });
+    f.step(Step::ServeHttp, |d, _| async move {
+        let http = websocket::bind(&d.ws_port).await?;
+        websocket::serve(&d, http);
+        Ok(())
+    });
+    f.step(Step::ServeDiagnostics, |d, _| async move {
+        diagnostics::listen(&d).await;
+        Ok(())
+    });
+    f.step(Step::BindSocket, |d, _| d.bind_socket());
+    f.step(Step::ServeSocket, |d, _| d.serve_socket());
+    f.left_out(&unconverted::UNCONVERTED);
 }
 
 impl Daemon {
@@ -253,7 +317,7 @@ impl Daemon {
                     eprintln!("daemon readiness signal error: {err}");
                 }
                 d.logf(&format!("daemon started: {}", d.home_build()));
-                for (part, instead) in unconverted::PARTS_LEFT_OUT {
+                for (part, instead) in d.features.left_out_parts() {
                     d.logf(&format!("not converted: {part}; {instead}"));
                 }
             }
@@ -281,7 +345,12 @@ impl Daemon {
             daemon_instance_id,
             store,
             home_name,
+            enrollment,
         } = files::run(move |fs| Opened::open(fs, &root, store_logf)).await?;
+        log.info(&format!(
+            "enrollment: {} (daemon {daemon_instance_id})",
+            enrollment.describe()
+        ));
         let bus = bus::open(&store, logf.clone()).await;
         let documents = store.documents();
         let hosts = WorkerBackendConfig {
@@ -296,7 +365,17 @@ impl Daemon {
             .map_err(|err| format!("terminal host: {err}"))?;
         let life = Lifetime::new();
         let ws_port = files::run(config::ws_port).await;
+        let mut features = features::all();
         let d = Arc::new_cyclic(|d| Daemon {
+            catalog: features
+                .layer(d)
+                .unwrap_or_else(|problems| panic!("{problems}")),
+            features,
+            role: Default::default(),
+            enrollment: Mutex::new(enrollment),
+            jobs: Default::default(),
+            pin_episodes: Default::default(),
+            warnings: Default::default(),
             data_root,
             clock: clock::process(),
             life: life.clone(),
@@ -304,63 +383,59 @@ impl Daemon {
             home_name,
             bus,
             documents,
-            rules: bus::rules(),
             listeners: Default::default(),
             backend,
-            commands: commands::commands(),
             client_token,
             daemon_instance_id,
             ws_port,
             debug_logging: log.debug_enabled(),
             hub: websocket::WsHub::default(),
             terminals: Default::default(),
-            pty_sizes: Default::default(),
-            lifecycles: Default::default(),
-            terminal_ends: Default::default(),
-            monitors: Default::default(),
-            session_monitors: session_monitor::SessionMonitors::new(
-                d.clone(),
-                life.clone(),
-                clock::process(),
-                log.clone(),
-            ),
+            sessions: Default::default(),
+            monitors: Monitors::new(d.clone(), life.clone(), clock::process(), log.clone()),
+            repositories: Repositories::default(),
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
-            theme: Default::default(),
             transports: Lifetime::new(),
+            unserved_socket: Mutex::default(),
             started: AtomicBool::new(false),
             log,
             _pid_file: pid_file,
         });
-        d.load_terminals().await?;
-        d.start_event_bus().await?;
-        let previous = d.previous_run().await;
-        d.backend
-            .set_hooks(Arc::new(pty_exit::TerminalHooks(Arc::downgrade(&d))));
-        let http = websocket::bind(&d.ws_port).await?;
-        socket::listen(&d).await?;
-        websocket::serve(&d, http);
-        diagnostics::listen(&d).await;
-        let monitors = d.session_monitors.registry.clone();
-        d.life
-            .go("runSessionResolver", async move { monitors.run().await });
-        let recovering = d.clone();
+        d.run_steps(steps::BEFORE_HOME, None).await?;
+        d.start_home_role();
+        let home = d.role.context();
+        d.run_steps(steps::START, home.as_ref()).await?;
+        let (recovering, recovered) = (d.clone(), home.clone());
         d.life.go("startupRecovery", async move {
-            recovering.startup_recovery(previous).await
+            recovering.startup_recovery(recovered).await
         });
-        d.watch_event_bus();
+        d.run_steps(steps::AFTER_START, home.as_ref()).await?;
         Ok(d)
     }
 
-    async fn load_terminals(self: &Arc<Self>) -> Result<(), String> {
-        let shown = Arc::downgrade(self);
-        let sync = move |bindings: Vec<_>| {
-            if let Some(d) = shown.upgrade() {
-                d.terminals.sync(&bindings);
-            }
+    async fn bind_socket(self: Arc<Self>) -> Result<(), String> {
+        let listener = socket::bind(config::socket_path().as_ref()).await?;
+        *self.unserved_socket.lock() = Some(listener);
+        Ok(())
+    }
+
+    async fn serve_socket(self: Arc<Self>) -> Result<(), String> {
+        let Some(listener) = self.unserved_socket.lock().take() else {
+            return Ok(());
         };
-        let listening = self.store.on_terminal_bindings(sync).await;
-        listening.map_err(|err| err.to_string())
+        let limits = socket::Limits {
+            frame_bytes: attn_protocol::go_values::MAX_SOCKET_FRAME_BYTES as usize,
+            write_after_stop: websocket::DEFAULT_WS_WRITE_TIMEOUT,
+            on_admitted: || Box::pin(pausepoint::at(pausepoints::SOCKET_COMMAND_READ)),
+        };
+        socket::serve(&self, listener, &self.transports, limits);
+        Ok(())
+    }
+
+    pub fn setting(&self, setting: &Setting) -> String {
+        let set = self.store.setting(&setting.key);
+        setting.with_default(&set).to_string()
     }
 
     pub fn logf(&self, message: &str) {
@@ -378,9 +453,5 @@ impl Daemon {
 
     pub fn has_started(&self) -> bool {
         self.started.load(Ordering::Acquire)
-    }
-
-    pub fn terminal_theme(&self) -> TerminalTheme {
-        self.theme.lock().clone()
     }
 }

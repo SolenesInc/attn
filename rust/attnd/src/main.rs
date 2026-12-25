@@ -1,7 +1,24 @@
+mod agents;
+mod asks;
+mod conversations;
+mod crew;
 mod daemon;
+mod delegation;
+mod desktops_files;
+mod documents;
+mod garden;
+mod home;
 mod isolation;
+mod machines;
+mod modules;
+mod monitor;
 mod pausepoints;
-mod unconverted;
+mod phones;
+mod plugins;
+#[expect(dead_code)]
+mod repositories;
+mod sessions;
+mod terminals;
 
 use std::process::ExitCode;
 use std::time::Duration;

@@ -56,7 +56,7 @@ impl Client {
             ..SavedLoss::default()
         };
         let looked = repo_dir.to_string();
-        let looked = files::run(move |fs| disk::stat(fs, &looked)).await;
+        let looked = files::outside(move |fs| disk::stat(fs, &looked)).await;
         if looked.is_err_and(|err| err.not_found()) {
             return Ok(not_held());
         }

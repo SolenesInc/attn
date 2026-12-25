@@ -170,7 +170,7 @@ impl Client {
         let from = trimmed(&path);
         let index = PrivateIndex::empty("attn-review-index-").await?;
         let to = index.file.clone();
-        if let Err(err) = files::run(move |fs| copy_index(fs, &from, &to)).await {
+        if let Err(err) = files::outside(move |fs| copy_index(fs, &from, &to)).await {
             index.remove().await;
             return Err(err);
         }
@@ -261,7 +261,7 @@ impl Client {
             files.extend(split_nul(&out).into_iter().map(BString::from));
         }
         let (root, tops) = (PathBuf::from(root), tops.to_vec());
-        Ok(files::run(move |fs| {
+        Ok(files::outside(move |fs| {
             let mut sums: HashMap<&[u8], UntrackedSum> = tops
                 .iter()
                 .map(|top| (&top[..], UntrackedSum::default()))

@@ -1,0 +1,75 @@
+//! Git, worktrees, checkouts and pull requests.
+
+pub mod awaited;
+pub mod branch;
+pub mod checkout_coordinator;
+pub mod checkout_machine;
+pub mod commands_pr;
+pub mod git_domain_helpers;
+pub mod git_executor;
+pub mod git_operation;
+pub mod github_hosts;
+pub mod github_polling;
+pub mod launch_worktree;
+pub mod machine_pick;
+pub mod native_build_cache;
+pub mod pr_details;
+pub mod repository_machine;
+pub mod repository_places;
+pub mod repository_resolve;
+pub mod session_pull_request_refresh;
+pub mod session_pull_requests;
+mod unconverted;
+pub mod worktree;
+pub mod worktree_machine;
+pub mod worktree_maintenance;
+pub mod worktree_recovery;
+pub mod worktree_registry;
+pub mod worktree_removal_policy;
+pub mod worktree_removal_preview;
+pub mod worktree_saved;
+pub mod worktree_surface;
+pub mod worktree_sweep;
+pub mod worktree_sweep_policy;
+pub mod worktree_unrecoverable;
+pub mod worktree_work;
+pub mod ws_pr;
+
+use std::sync::Arc;
+
+use attn_git::git::CloneIndex;
+
+use crate::daemon::Features;
+
+pub fn register(f: &mut Features) {
+    f.left_out(&unconverted::UNCONVERTED);
+}
+
+/// What this feature keeps while the daemon runs.
+pub struct Repositories {
+    pub git: git_executor::GitExecutor,
+    /// The checkouts of this machine, as the last scan found them.
+    pub clones: CloneIndex,
+    pub session_directories: worktree_surface::SessionDirectories,
+    pub worktree_creators: worktree_surface::WorktreeCreators,
+    pub maintenance: Arc<worktree_maintenance::WorktreeMaintenance>,
+    pub checkouts: Arc<checkout_coordinator::CheckoutCoordinator>,
+    pub github: github_hosts::GitHub,
+    /// Held through a refresh of the sessions' pull requests, so that one runs at a time.
+    session_pull_requests: tokio::sync::Mutex<session_pull_request_refresh::RefreshMemory>,
+}
+
+impl Default for Repositories {
+    fn default() -> Repositories {
+        Repositories {
+            git: git_executor::GitExecutor::new(git_executor::PRODUCTION),
+            clones: CloneIndex::default(),
+            session_directories: Default::default(),
+            worktree_creators: Default::default(),
+            maintenance: Default::default(),
+            checkouts: Default::default(),
+            github: Default::default(),
+            session_pull_requests: Default::default(),
+        }
+    }
+}

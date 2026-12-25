@@ -3,15 +3,19 @@ use std::time::Duration;
 
 use attn_protocol::DelegateStatusMessage;
 use attn_rt::receive::{
-    Arrival, Client, Commands, Denied, Host, Route, SocketCaller, everyone, within_profile,
+    Arrival, Client, Commands, Denied, Host, PartError, Recovery, Route, SocketCaller, everyone,
+    within_profile,
 };
-use attn_rt::socket::{self, Limits};
+use attn_rt::socket::{self, Conn, Limits};
 use attn_rt::{BoxFuture, KeyedOrder, Lifetime};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
 type Borrowed<'a, T> = std::pin::Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// A command whose place is another machine.
+const ELSEWHERE: &str = "list_sessions_elsewhere";
 
 struct App {
     order: KeyedOrder<String>,
@@ -38,6 +42,7 @@ impl Client for App {
 struct Daemon {
     commands: Commands<Daemon>,
     life: Lifetime,
+    recovering: bool,
 }
 
 impl Host for Daemon {
@@ -54,7 +59,24 @@ impl Host for Daemon {
     fn logf(&self, _: &str) {}
 
     fn recovering(&self) -> bool {
-        false
+        self.recovering
+    }
+
+    fn forward_socket<'a>(
+        &'a self,
+        cmd: &'a str,
+        _: &'a [u8],
+        conn: &'a mut Conn,
+    ) -> Borrowed<'a, bool> {
+        Box::pin(async move {
+            if cmd != ELSEWHERE {
+                return false;
+            }
+            conn.send(&json!({"ok": true, "from": "home"}))
+                .await
+                .unwrap();
+            true
+        })
     }
 
     fn command_error(&self, _: &Arc<App>, _: &str, _: &str) {}
@@ -92,11 +114,19 @@ fn no_pause() -> BoxFuture<()> {
 async fn served(
     register: impl FnOnce(&mut Commands<Daemon>),
 ) -> (tempfile::TempDir, std::path::PathBuf) {
+    served_while(false, register).await
+}
+
+async fn served_while(
+    recovering: bool,
+    register: impl FnOnce(&mut Commands<Daemon>),
+) -> (tempfile::TempDir, std::path::PathBuf) {
     let mut commands = Commands::default();
     register(&mut commands);
     let d = Arc::new(Daemon {
         commands,
         life: Lifetime::new(),
+        recovering,
     });
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("attn.sock");
@@ -105,9 +135,8 @@ async fn served(
         write_after_stop: Duration::from_secs(1),
         on_admitted: no_pause,
     };
-    socket::serve(&d, &path, &Lifetime::new(), limits)
-        .await
-        .unwrap();
+    let listener = socket::bind(&path).await.unwrap();
+    socket::serve(&d, listener, &Lifetime::new(), limits);
     (dir, path)
 }
 
@@ -129,6 +158,7 @@ fn delegate_status(r: &mut Commands<Daemon>) {
             Box::pin(async move { refused })
         })
         .caller_in(|m| m.source_session_id.as_deref()),
+        Recovery::Served,
     );
 }
 
@@ -175,11 +205,70 @@ async fn a_command_a_package_leaves_out_is_refused_with_what_happens_in_its_plac
     );
 }
 
+#[tokio::test]
+async fn a_recovering_daemon_checks_a_socket_command_and_then_refuses_it() {
+    let refused_in_recovery = |r: &mut Commands<Daemon>| {
+        r.socket(
+            |_, _, _: DelegateStatusMessage| async { json!({"ok": true}) },
+            within_profile(|_: &Daemon, profile, _: &DelegateStatusMessage| {
+                let denied = profile == "p-own";
+                Box::pin(async move {
+                    match denied {
+                        true => Err(Denied {
+                            reason: "of another profile".into(),
+                        }),
+                        false => Ok(()),
+                    }
+                })
+            }),
+            Recovery::Refused,
+        );
+    };
+    let (_dir, path) = served_while(true, refused_in_recovery).await;
+    let denied = ask(
+        &path,
+        json!({"cmd": "delegate_status", "id": "x", "caller_id": "t-own"}),
+    );
+    assert_eq!(denied.await["error"], "of another profile");
+    let recovering = ask(&path, json!({"cmd": "delegate_status", "id": "x"}));
+    assert_eq!(recovering.await["error"], "daemon_recovering");
+    let (_dir, path) = served(refused_in_recovery).await;
+    let served = ask(&path, json!({"cmd": "delegate_status", "id": "x"}));
+    assert_eq!(served.await, json!({"ok": true}));
+}
+
+#[tokio::test]
+async fn a_socket_command_of_another_machine_is_answered_there() {
+    let (_dir, path) = served(delegate_status).await;
+    let answer = ask(&path, json!({"cmd": ELSEWHERE})).await;
+    assert_eq!(answer, json!({"ok": true, "from": "home"}));
+}
+
+#[tokio::test]
+async fn a_part_that_belongs_here_runs_with_its_message() {
+    let mut commands: Commands<Daemon> = Commands::default();
+    commands.machine(true, |_, _, m: DelegateStatusMessage| async move {
+        Ok::<_, PartError>(m.id)
+    });
+    let d = Arc::new(Daemon {
+        commands,
+        life: Lifetime::new(),
+        recovering: false,
+    });
+    let ctx = attn_rt::CancelCtx::background();
+    let asked = DelegateStatusMessage {
+        id: "d-1".into(),
+        ..DelegateStatusMessage::new()
+    };
+    let ran = d.commands.run_part::<_, String>(&d, ctx, asked).await;
+    assert_eq!(ran.unwrap(), "d-1");
+}
+
 #[test]
 #[should_panic(expected = "commands neither served nor left out: [\"delegate_status\"]")]
 fn a_daemon_that_forgot_a_command_never_starts() {
     let mut r: Commands<Daemon> = Commands::default();
-    r.left_out(Route::BetweenMachines, &["delegate"], "nowhere");
+    r.left_out(Route::Machine, &["delegate"], "nowhere");
     r.account_for(&["delegate", "delegate_status"]);
 }
 

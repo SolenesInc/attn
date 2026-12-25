@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, SystemTime};
 
@@ -142,21 +143,18 @@ async fn replay(hub: &Hub, script: &Script, watchers: &[usize]) -> BTreeMap<Stri
         }
     }
     let registry = Registry::new(Arc::new(ReplayedHost(r.clone())), Some(r.clone()));
-    let resolver = Life::new();
-    let resolving = registry.clone();
-    resolver.go("resolver", async move { resolving.run().await });
+    let mut resolving = std::pin::pin!(registry.run());
     for (line, watchers) in script.lines.iter().zip(watchers) {
         r.play(hub, &registry, line).await;
-        r.settle(hub, *watchers).await;
+        r.settle(hub, *watchers, resolving.as_mut()).await;
     }
     for monitor in registry.monitors() {
         monitor.stop_transcript_watchers();
     }
-    r.settle(hub, 0).await;
+    r.settle(hub, 0, resolving.as_mut()).await;
     r.life.end();
     r.life.wait(|_| {}).await;
-    resolver.end();
-    resolver.wait(|_| {}).await;
+    resolving.await;
     let mut told = r.told.lock();
     let queued = std::mem::take(&mut told.queued);
     let left = queued.iter().filter(|(_, queue)| !queue.is_empty());
@@ -199,7 +197,21 @@ fn failure(value: &Value) -> Result<(), Error> {
 }
 
 impl Replayer {
-    async fn settle(&self, hub: &Hub, watchers: usize) {
+    /// Only here does the resolver run. A call wakes it before it publishes its own change, so the two could come in either
+    /// order.
+    async fn settle(
+        &self,
+        hub: &Hub,
+        watchers: usize,
+        resolving: Pin<&mut impl Future<Output = ()>>,
+    ) {
+        tokio::select! {
+            () = resolving => panic!("the resolver ended before the replay"),
+            () = self.settled(hub, watchers) => {}
+        }
+    }
+
+    async fn settled(&self, hub: &Hub, watchers: usize) {
         let working = || {
             let running = self.life.stragglers();
             let mut running = running.split(", ").filter(|name| !name.is_empty());

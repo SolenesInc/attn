@@ -23,7 +23,7 @@ impl Client {
             return Err(Error::new(not_found));
         }
         let looked = parent.clone();
-        let folders = files::run(move |fs| {
+        let folders = files::outside(move |fs| {
             let entries = disk::read_dir(fs, &looked)?.into_iter();
             let folders = entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
             Ok(folders

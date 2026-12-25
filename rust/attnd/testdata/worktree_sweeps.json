@@ -1,0 +1,452 @@
+{
+ "swept": [
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "integration": "main"
+   },
+   "looked": {
+    "status": "removed",
+    "reason": "merged (patch) and clean, idle 20 days",
+    "at": "2026-12-25T12:00:00Z"
+   }
+  },
+  {
+   "case": {},
+   "looked": {
+    "status": "",
+    "reason": "not refreshed yet"
+   }
+  },
+  {
+   "case": {
+    "observed_at": "2026-12-25T12:00:00Z",
+    "merged_signal": "tree"
+   },
+   "looked": {
+    "status": "",
+    "reason": "no activity date observed yet"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "pinned_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "prunable": true,
+    "integration": "main"
+   },
+   "cheap": {
+    "status": "kept_stale",
+    "reason": "git still lists it but the directory is gone; delete the row to drop the record"
+   },
+   "looked": {
+    "status": "kept_stale",
+    "reason": "git still lists it but the directory is gone; delete the row to drop the record"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "pinned_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "locked": true,
+    "integration": "main"
+   },
+   "cheap": {
+    "status": "",
+    "reason": "git reports the worktree locked, so this pass leaves it alone"
+   },
+   "looked": {
+    "status": "pinned",
+    "reason": "kept forever by you"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "pinned_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "sessions": [
+     "s1"
+    ],
+    "integration": "main"
+   },
+   "cheap": {
+    "status": "pinned",
+    "reason": "kept forever by you"
+   },
+   "looked": {
+    "status": "pinned",
+    "reason": "kept forever by you"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "sessions": [
+     "s1",
+     "s2"
+    ],
+    "seed_owned": true,
+    "integration": "main"
+   },
+   "cheap": {
+    "status": "kept_live_session",
+    "reason": "s1, s2 is running in it"
+   },
+   "looked": {
+    "status": "kept_live_session",
+    "reason": "s1, s2 is running in it"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "dirty_files": 1,
+    "seed_owned": true,
+    "integration": "main"
+   },
+   "cheap": {
+    "status": "kept_open_seed",
+    "reason": "an open seed points at it"
+   },
+   "looked": {
+    "status": "kept_open_seed",
+    "reason": "an open seed points at it"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "refresh_error": "git failed",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "integration": "main"
+   },
+   "looked": {
+    "status": "",
+    "reason": "not refreshed yet"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "refresh_error": "git failed",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "dirty_files": 1,
+    "integration": "main"
+   },
+   "looked": {
+    "status": "",
+    "reason": "last refresh failed: git failed"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "dirty_files": 3,
+    "stashes": 1,
+    "integration": "main"
+   },
+   "looked": {
+    "status": "kept_dirty",
+    "reason": "3 uncommitted or untracked file(s)"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "detached": true,
+    "stashes": 1,
+    "integration": "main"
+   },
+   "looked": {
+    "status": "kept_dirty",
+    "reason": "1 stash entry on feat"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "stashes": 2,
+    "integration": "main"
+   },
+   "looked": {
+    "status": "kept_dirty",
+    "reason": "2 stash entries on feat"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "detached": true,
+    "integration": "main"
+   },
+   "looked": {
+    "status": "kept_detached",
+    "reason": "detached HEAD at 01234567 is not on main, so its commits are on no branch"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123",
+    "merged_signal": "patch",
+    "detached": true
+   },
+   "looked": {
+    "status": "kept_detached",
+    "reason": "detached HEAD at 0123 is not on the integration branch, so its commits are on no branch"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "ancestor",
+    "detached": true,
+    "integration": "main"
+   },
+   "looked": {
+    "status": "removed",
+    "reason": "merged (ancestor) and clean, idle 20 days",
+    "at": "2026-12-25T12:00:00Z"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "unpushed": 4,
+    "integration": "main"
+   },
+   "looked": {
+    "status": "kept_unmerged",
+    "reason": "no merged signal for feat against main"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "pull_request",
+    "unpushed": 4,
+    "integration": "main"
+   },
+   "looked": {
+    "status": "kept_unpushed",
+    "reason": "4 commit(s) on feat the merge does not account for"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "not a date",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "integration": "main"
+   },
+   "looked": {
+    "status": "",
+    "reason": "no activity date observed yet"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-11T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "integration": "main"
+   },
+   "looked": {
+    "status": "removed",
+    "reason": "merged (patch) and clean, idle 14 days",
+    "at": "2026-12-25T12:00:00Z"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-11T12:00:01Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "integration": "main"
+   },
+   "cheap": {
+    "status": "scheduled",
+    "reason": "too young for deep inspection; age floor is 13 of 14 days",
+    "at": "2026-12-25T12:00:01Z"
+   },
+   "looked": {
+    "status": "scheduled",
+    "reason": "merged and clean; idle 13 of 14 days",
+    "at": "2026-12-25T12:00:01Z"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-12-22T12:00:00Z",
+    "last_activity_at": "2026-12-05T12:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "integration": "main"
+   },
+   "cheap": {
+    "status": "scheduled",
+    "reason": "too young for deep inspection; age floor is 3 of 14 days",
+    "at": "2027-01-05T12:00:00Z"
+   },
+   "looked": {
+    "status": "scheduled",
+    "reason": "merged and clean; idle 3 of 14 days",
+    "at": "2027-01-05T12:00:00Z"
+   }
+  },
+  {
+   "case": {
+    "created_at": "2026-11-15T12:00:00Z",
+    "last_activity_at": "2026-12-26T18:00:00Z",
+    "observed_at": "2026-12-25T12:00:00Z",
+    "branch": "feat",
+    "head_sha": "0123456789abcdef",
+    "merged_signal": "patch",
+    "integration": "main"
+   },
+   "cheap": {
+    "status": "scheduled",
+    "reason": "too young for deep inspection; age floor is -1 of 14 days",
+    "at": "2027-01-09T18:00:00Z"
+   },
+   "looked": {
+    "status": "scheduled",
+    "reason": "merged and clean; idle -1 of 14 days",
+    "at": "2027-01-09T18:00:00Z"
+   }
+  }
+ ],
+ "kept": [
+  {
+   "status": "kept_dirty",
+   "sweep_at": "2026-12-26T11:00:00Z",
+   "kept": true
+  },
+  {
+   "status": "kept_dirty",
+   "sweep_at": "2026-12-26T11:00:00Z",
+   "save": true,
+   "kept": false
+  },
+  {
+   "status": "kept_unsaveable",
+   "sweep_at": "2026-12-26T11:00:00Z",
+   "save": true,
+   "kept": true
+  },
+  {
+   "status": "kept_unmerged",
+   "sweep_at": "2026-12-26T11:00:00Z",
+   "kept": false
+  },
+  {
+   "status": "kept_dirty",
+   "kept": false
+  },
+  {
+   "status": "kept_dirty",
+   "sweep_at": "2026-12-25T12:00:00Z",
+   "kept": false
+  },
+  {
+   "status": "kept_dirty",
+   "sweep_at": "2026-12-26T11:00:00Z",
+   "last_use": "2026-12-25T11:00:00Z",
+   "kept": true
+  },
+  {
+   "status": "kept_dirty",
+   "sweep_at": "2026-12-26T11:00:00Z",
+   "last_use": "2026-12-25T11:00:00.999Z",
+   "kept": true
+  },
+  {
+   "status": "kept_dirty",
+   "sweep_at": "2026-12-26T11:00:00Z",
+   "last_use": "2026-12-25T11:00:01Z",
+   "kept": false
+  }
+ ]
+}

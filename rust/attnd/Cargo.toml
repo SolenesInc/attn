@@ -12,10 +12,12 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+attn-asks = { path = "../attn-asks" }
 attn-foundation = { path = "../attn-foundation" }
 attn-garden = { path = "../attn-garden" }
 attn-git = { path = "../attn-git" }
 attn-harness = { path = "../attn-harness" }
+attn-links = { path = "../attn-links" }
 attn-machine = { path = "../attn-machine" }
 attn-network = { path = "../attn-network" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
@@ -25,6 +27,7 @@ attn-session-monitor = { path = "../attn-session-monitor" }
 attn-store = { path = "../attn-store" }
 attn-terminals = { path = "../attn-terminals" }
 base64 = "0.23.1"
+bstr = "1.14.0"
 bytes = "1.12.2"
 futures-util = "0.3.34"
 http-body-util = "0.1.5"
@@ -39,7 +42,7 @@ sha2 = "0.11.1"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "process", "signal"] }
 tokio-tungstenite = "0.30.0"
 tokio-util = "0.7.20"
-uuid = { version = "1.29.3", features = ["v4"] }
+uuid = { version = "1.29.3", features = ["v4", "v5"] }
 
 [dev-dependencies]
 tempfile = "3"

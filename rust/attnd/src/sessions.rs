@@ -1,0 +1,36 @@
+mod awaited;
+mod launch;
+mod projections;
+mod session_close;
+mod session_lifecycle;
+mod session_resolve;
+mod session_runtime;
+mod unconverted;
+mod ws_session;
+
+use std::sync::Arc;
+
+pub use launch::wire_launch;
+use session_lifecycle::SessionLifecycles;
+pub use session_resolve::{NotOneSession, several_named};
+
+use crate::daemon::Features;
+
+#[derive(Default)]
+pub struct Sessions {
+    lifecycles: Arc<SessionLifecycles>,
+}
+
+impl Sessions {
+    pub fn lifecycles(&self) -> &Arc<SessionLifecycles> {
+        &self.lifecycles
+    }
+}
+
+pub fn register(f: &mut Features) {
+    launch::register(f);
+    session_close::register(f);
+    ws_session::register(f);
+    projections::register(f);
+    f.left_out(&unconverted::UNCONVERTED);
+}

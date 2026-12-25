@@ -36,7 +36,7 @@ impl CloneIndex {
     /// nobody waits for it.
     pub async fn scan(&self, roots: Vec<ScanRoot>) -> Vec<Checkout> {
         let mut index = self.0.clone().lock_owned().await;
-        files::run(move |fs| scan(fs, &mut index, roots)).await
+        files::outside(move |fs| scan(fs, &mut index, roots)).await
     }
 }
 

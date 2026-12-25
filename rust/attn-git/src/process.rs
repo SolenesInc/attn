@@ -341,7 +341,8 @@ fn look_path(fs: &Fs, program: &str) -> Result<PathBuf, Error> {
         }
         return Ok(found);
     }
-    Err(refused("executable file not found in $PATH"))
+    let missing = refused("executable file not found in $PATH").to_string();
+    Err(Error::caused(missing, Cause::ProgramMissing))
 }
 
 fn executable(fs: &Fs, path: &Path) -> bool {
@@ -362,7 +363,7 @@ async fn not_started(dir: Option<&str>, program: PathBuf, err: std::io::Error) -
     let Some(dir) = dir.map(str::to_string) else {
         return Error::new(format!("fork/exec {program}: {text}"));
     };
-    files::run(move |fs| match fs.metadata(&dir) {
+    files::outside(move |fs| match fs.metadata(&dir) {
         Err(err) => Error::caused(
             format!("chdir {dir}: {}", os_error(&err)),
             Cause::File(err.kind()),

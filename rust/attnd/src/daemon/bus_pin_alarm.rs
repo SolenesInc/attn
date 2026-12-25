@@ -1,41 +1,49 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_rt::bus::{Pin, PinEpisodes};
-use attn_rt::golang;
+use attn_machine::jobs::{Failure, HandlerConfig, Job, encode};
+use attn_rt::bus::Pin;
+use attn_rt::{CancelCtx, golang};
 use attn_store::{NotificationRecord, NotificationSeverity};
+use serde_json::json;
 
-use super::Daemon;
+use super::facts::NOTIFICATION_CREATED;
+use super::{Daemon, Features, Runs};
 
-const NOTIFICATION_CREATED: &str = "notification.created";
-const TIMER: &str = "bus_pin_alarm";
-// Go's own number, unmeasured there too.
+const BUS_PIN_ALARM: &str = "bus_pin_alarm";
+// Go's own numbers, unmeasured there too.
+const TIMEOUT: Duration = Duration::from_secs(30);
 const MIN_INTERVAL: Duration = Duration::from_secs(60);
 
-/// A job of the daemon's queue in Go. Without the queue it is a loop, whose first check comes one interval after the start.
-pub async fn run(d: &Arc<Daemon>, age: Duration) {
-    let interval = (age / 4).max(MIN_INTERVAL);
-    let mut timer = d.clock.new_timer(TIMER, interval);
-    let mut episodes = PinEpisodes::default();
-    loop {
-        tokio::select! {
-            biased;
-            () = d.life.done().cancelled() => return,
-            _ = timer.fired() => {}
-        }
-        match d.bus.pins().await {
-            Ok(pins) => {
-                for pin in episodes.untold(pins) {
-                    d.notify_bus_pin(pin).await;
-                }
-            }
-            Err(err) => d.logf(&format!("checking the event log's retention floor: {err}")),
-        }
-        timer.reset(interval);
-    }
+pub fn register(f: &mut Features) {
+    let config = HandlerConfig {
+        timeout: TIMEOUT,
+        ..HandlerConfig::default()
+    };
+    let every = |d: &Daemon| d.bus.pin_alarm_age().map(|age| (age / 4).max(MIN_INTERVAL));
+    f.cron(
+        BUS_PIN_ALARM,
+        Runs::AtHome,
+        every,
+        config,
+        Daemon::check_bus_pins,
+    );
 }
 
 impl Daemon {
+    async fn check_bus_pins(self: Arc<Self>, _: CancelCtx, _: Job) -> Result<String, Failure> {
+        let pins = self.bus.pins().await;
+        let pins =
+            pins.map_err(|err| format!("checking the event log's retention floor: {err}"))?;
+        let pinned = pins.len();
+        let untold = self.pin_episodes.lock().untold(pins);
+        let notified = untold.len();
+        for pin in untold {
+            self.notify_bus_pin(pin).await;
+        }
+        encode(&json!({"pinned": pinned, "notified": notified}))
+    }
+
     async fn notify_bus_pin(&self, pin: Pin) {
         self.logf(&format!("bus: {pin}"));
         let notification = NotificationRecord {

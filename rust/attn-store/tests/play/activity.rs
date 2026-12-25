@@ -213,10 +213,13 @@ async fn jobs(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<V
         "EligibleJobs" => {
             let (now, limit) = (at(given), given.take());
             let kinds = rest(given);
-            store.eligible_jobs(now, limit, &kinds).await.map(list)
+            let kinds = (!kinds.is_empty()).then_some(&*kinds);
+            store.eligible_jobs(now, limit, kinds).await.map(list)
         }
         "NextScheduledJob" => {
-            let next = store.next_scheduled_job(&rest(given)).await;
+            let kinds = rest(given);
+            let kinds = (!kinds.is_empty()).then_some(&*kinds);
+            let next = store.next_scheduled_job(kinds).await;
             next.map(|next| {
                 let known = next.is_some();
                 json!([next.map_or(Value::Null, time), known])
