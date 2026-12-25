@@ -1,0 +1,441 @@
+//! Opens a closed session again: in its folder, or in its worktree once that is back.
+
+use std::fmt;
+use std::sync::Arc;
+
+use attn_foundation::command::HandlerError;
+use attn_git::checkout::Admission;
+use attn_protocol::{
+    ReopenWorktreeMessage, ReopenWorktreeResult, Response, SessionReopenMessage,
+    SessionReopenResult, SessionReopenResultMessage,
+};
+use attn_rt::CancelCtx;
+use attn_rt::golang::quote;
+use attn_rt::receive::{Beside, From, Recovery, Rules, SocketCaller, within_profile};
+
+use super::{
+    DIRECTORY_MISSING, FETCH_RECREATE_AND_REOPEN, NoReturn, RECREATE_WORKTREE_AND_REOPEN, REOPEN,
+    SessionReopenVerdict, WorktreeReturn, text,
+};
+use crate::crew::failed;
+use crate::daemon::{Daemon, Features};
+use crate::repositories::error_of;
+use crate::repositories::worktree_maintenance::{CleanupProtection, ForegroundProtection};
+use crate::sessions::{LaunchPlacement, Placed, SessionPhase, stored_intent_spawn};
+
+const COLS: i64 = 80;
+const ROWS: i64 = 24;
+
+type Result<T> = std::result::Result<T, HandlerError>;
+
+pub fn register(f: &mut Features) {
+    let c = &mut f.commands;
+    c.socket(
+        Daemon::serve_session_reopen,
+        of_reopened_session(),
+        Recovery::Served,
+    );
+    c.app(
+        Daemon::answer_session_reopen,
+        Beside,
+        of_reopened_session(),
+        Recovery::Served,
+        Rules {
+            refuses: Some(|d, client, m, refusal| {
+                let reply = SessionReopenResultMessage {
+                    request_id: m.request_id.clone().unwrap_or_default(),
+                    error: Some(refusal.reason().into()),
+                    ..SessionReopenResultMessage::new()
+                };
+                d.send_to_client(client, &reply);
+            }),
+            ..Rules::default()
+        },
+    );
+}
+
+fn of_reopened_session() -> attn_rt::receive::Scope<Daemon, SessionReopenMessage> {
+    within_profile(|d: &Daemon, profile, m: &SessionReopenMessage| {
+        Box::pin(d.require_session_in_profile(profile, &m.session_id))
+    })
+}
+
+/// What a session is opened again with, in a folder that was admitted for it.
+pub struct ReopenPlan {
+    pub session: String,
+    pub start: Admission,
+    /// The new name of the session, or "" to keep its own.
+    pub label: String,
+    /// The profile of the session, or "" to look it up.
+    pub profile: String,
+    pub starts_launching: bool,
+    /// The item whose launch desktop takes a session that has no place on a desktop any more.
+    pub item: LaunchPlacement,
+    /// Where such a session goes instead.
+    pub beside: Option<LaunchPlacement>,
+}
+
+/// A session that is open again, or was open all along.
+pub struct Reopened {
+    pub session: String,
+    pub profile: String,
+    pub already_running: bool,
+    placed: Option<Placed>,
+}
+
+struct Outcome {
+    result: SessionReopenResult,
+    placed: Option<Placed>,
+}
+
+/// The session cannot open again that way.
+#[derive(Debug)]
+pub struct ReopenRefused {
+    verdict: Box<SessionReopenVerdict>,
+    action: String,
+}
+
+impl fmt::Display for ReopenRefused {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let ReopenRefused { verdict, action } = self;
+        let id = &verdict.session_id;
+        let reason = match verdict.reason.trim() {
+            "" => "the saved execution does not allow it",
+            reason => reason,
+        };
+        if verdict.actions.is_empty() {
+            return write!(to, "{id} cannot be reopened: {reason}");
+        }
+        let offered = verdict.actions.join(", ");
+        write!(
+            to,
+            "{id} cannot be reopened with {action}: {reason}. Offered instead: {offered}"
+        )
+    }
+}
+
+impl std::error::Error for ReopenRefused {}
+
+fn refused(err: String) -> Response {
+    Response {
+        ok: false,
+        error: Some(err),
+        ..Response::default()
+    }
+}
+
+impl Daemon {
+    /// Opens the session again by one of the actions that its verdict offers, or by the plain one for "".
+    pub async fn reopen_session(
+        self: &Arc<Self>,
+        id: &str,
+        action: &str,
+        beside: Option<LaunchPlacement>,
+    ) -> Result<SessionReopenResult> {
+        let id = id.trim().to_string();
+        self.await_harness_of(&id).await;
+        let reopening = async {
+            let background = CancelCtx::background();
+            let maintenance = &self.repositories.maintenance;
+            let protection = maintenance
+                .protect_from_automatic_cleanup(&background)
+                .await;
+            self.reopen_session_protected(&protection, &id, action, beside)
+                .await
+        };
+        let outcome = self.resume_as_member(&id, Box::pin(reopening)).await?;
+        if let Some(placed) = &outcome.placed {
+            self.finish_launch(placed).await;
+        }
+        Ok(outcome.result)
+    }
+
+    async fn await_harness_of(&self, id: &str) {
+        let entry = self.store.session_ledger_entry(id).await;
+        if let Some(entry) = entry.filter(|entry| text(&entry.host).is_empty()) {
+            self.await_harness(&CancelCtx::background(), &entry.agent)
+                .await;
+        }
+    }
+
+    async fn reopen_session_protected(
+        self: &Arc<Self>,
+        protection: &ForegroundProtection,
+        id: &str,
+        action: &str,
+        beside: Option<LaunchPlacement>,
+    ) -> Result<Outcome> {
+        if id.is_empty() {
+            return Err("session_id is required".into());
+        }
+        let _lease = self.lock_session_lifecycle(id).await;
+        let entry = self.store.session_ledger_entry(id).await.ok_or_else(|| {
+            format!(
+                "no ledger row for session {id} on this daemon; a session that ran before the ledger, or on another daemon, is not here. Its seed may still hand the work over from its saved dispatch"
+            )
+        })?;
+        let host = text(&entry.host).to_string();
+        let directory = entry.directory.clone();
+        let verdict = self.resolve_reopen(protection.ctx(), &entry).await;
+        let verdict =
+            verdict.map_err(|err| format!("resolve reopen eligibility for session {id}: {err}"))?;
+        if verdict.live {
+            return Ok(Outcome {
+                result: SessionReopenResult {
+                    session_id: id.into(),
+                    profile_id: verdict.profile_id,
+                    directory,
+                    action: REOPEN.into(),
+                    already_running: Some(true),
+                    ..SessionReopenResult::default()
+                },
+                placed: None,
+            });
+        }
+        let action = match action {
+            "" => REOPEN,
+            action => action,
+        };
+        if !verdict.offers(action) {
+            return Err(Box::new(ReopenRefused {
+                verdict: Box::new(verdict),
+                action: action.into(),
+            }));
+        }
+        self.perform_reopen_locked(protection, verdict, host, action, beside)
+            .await
+    }
+
+    /// The caller holds the session's lease.
+    async fn perform_reopen_locked(
+        self: &Arc<Self>,
+        protection: &ForegroundProtection,
+        verdict: SessionReopenVerdict,
+        host: String,
+        action: &str,
+        beside: Option<LaunchPlacement>,
+    ) -> Result<Outcome> {
+        let id = &*verdict.session_id;
+        let profile = self.live_launch_profile(&verdict.profile_id).await;
+        profile.map_err(|err| failed(&format!("reopen {id}"), err))?;
+        let ctx = protection.ctx();
+        let target = verdict.machine_target();
+        let back = match action {
+            REOPEN if verdict.directory_state != DIRECTORY_MISSING => None,
+            REOPEN => {
+                let returned = self.return_to_worktree(ctx, WorktreeReturn { host, target });
+                Some(returned.await.map_err(NoReturn::into_error)?)
+            }
+            RECREATE_WORKTREE_AND_REOPEN | FETCH_RECREATE_AND_REOPEN => {
+                let asked = ReopenWorktreeMessage {
+                    host,
+                    target,
+                    action: action.into(),
+                    recreate_path: verdict.recreate_path.clone(),
+                    remote: verdict.inspection.remote.clone(),
+                    stale_registration: verdict.inspection.stale_registration,
+                    ..ReopenWorktreeMessage::default()
+                };
+                let recreated: ReopenWorktreeResult =
+                    self.call(ctx, asked).await.map_err(error_of)?;
+                Some(recreated)
+            }
+            _ => return Err(format!("{} is not a reopen action", quote(action)).into()),
+        };
+        let (created, directory) = match back {
+            Some(back) => (back.path, back.cwd),
+            None => (String::new(), verdict.execution.cwd.clone()),
+        };
+        let start = self.admit_session_directory(ctx, id, &directory).await?;
+        let plan = ReopenPlan {
+            session: id.into(),
+            start,
+            label: String::new(),
+            profile: verdict.profile_id.clone(),
+            starts_launching: false,
+            item: LaunchPlacement::default(),
+            beside,
+        };
+        let reopened = self.reopen_session_runtime_locked(protection, plan).await?;
+        Ok(Outcome {
+            result: SessionReopenResult {
+                session_id: reopened.session,
+                profile_id: reopened.profile,
+                directory,
+                action: action.into(),
+                already_running: reopened.already_running.then_some(true),
+                worktree_created: Some(created).filter(|created| !created.is_empty()),
+            },
+            placed: reopened.placed,
+        })
+    }
+
+    pub async fn reopen_session_runtime(
+        self: &Arc<Self>,
+        protection: &ForegroundProtection,
+        plan: ReopenPlan,
+    ) -> Result<Reopened> {
+        let id = plan.session.clone();
+        self.await_harness_of(&id).await;
+        let reopening = async {
+            let _lease = self.lock_session_lifecycle(&id).await;
+            self.reopen_session_runtime_locked(protection, plan).await
+        };
+        let mut reopened = self.resume_as_member(&id, Box::pin(reopening)).await?;
+        if let Some(placed) = reopened.placed.take() {
+            self.finish_launch(&placed).await;
+        }
+        Ok(reopened)
+    }
+
+    /// The caller holds the session's lease.
+    async fn reopen_session_runtime_locked(
+        self: &Arc<Self>,
+        protection: &ForegroundProtection,
+        plan: ReopenPlan,
+    ) -> Result<Reopened> {
+        let id = &*plan.session;
+        let entry = self.store.session_ledger_entry(id).await;
+        let entry = entry.ok_or_else(|| format!("session {id} is not in the ledger"))?;
+        let prior = self.store.session(id).await;
+        if let Some(prior) = &prior {
+            if self.is_session_launching(id).await {
+                return Err(format!("session {id} is launching").into());
+            }
+            if self.session_live(id).await {
+                return Ok(Reopened {
+                    session: id.into(),
+                    profile: prior.profile_id.clone(),
+                    already_running: true,
+                    placed: None,
+                });
+            }
+        }
+        let intent = self.store.launch_intent(id).await;
+        let intent = intent.ok_or_else(|| format!("session {id} has no stored launch intent"))?;
+        let directory = self.admitted_directory(&plan.start, id, text(&entry.host));
+        let directory = directory.map_err(|err| failed(&format!("reopen {id}"), err.into()))?;
+        if entry.agent.trim().is_empty() {
+            return Err(format!("session {id} saved no agent to start").into());
+        }
+        let profile = match plan.profile.trim() {
+            "" => self.store.session_profile_id(id).await?,
+            profile => profile.into(),
+        };
+        let live = self.live_launch_profile(&profile).await;
+        live.map_err(|err| failed(&format!("reopen {id}"), err))?;
+
+        self.wait_for_session_teardown(id).await;
+        let phase = self.session_phase(id).await;
+        let lifecycles = self.sessions.lifecycles();
+        let run = match prior.is_some() && phase == SessionPhase::Hidden {
+            true => lifecycles.begin_attached_run(self.life.ctx(), id),
+            false => {
+                let begun = lifecycles.begin_launch(self.life.ctx(), id);
+                begun.map_err(|err| err.to_string())
+            }
+        };
+        let run = run.map_err(|err| format!("reopen {id}: {err}"))?;
+        let prepared = self.show_reopened(&plan, directory.clone()).await;
+        let session = match prepared {
+            Ok(session) => session,
+            Err(err) => {
+                drop(run);
+                self.settle_launch_phase_after_run(id).await;
+                return Err(err);
+            }
+        };
+        let (mut spawn, mut policy) =
+            stored_intent_spawn(&session, intent, plan.start.clone(), COLS, ROWS);
+        policy.from_ledger = true;
+        policy.starts_launching = plan.starts_launching;
+        let conversation = self.store.resume_session_id(id).await;
+        let conversation = conversation.trim();
+        if !conversation.is_empty() {
+            spawn.resume_session_id = Some(conversation.into());
+        }
+        let placed = self
+            .run_spawn_pipeline_locked(protection, spawn, policy, Some(run))
+            .await
+            .map_err(|err| failed("spawn reopened session", err))?;
+        if self.store.session(id).await.is_none() {
+            return Err("reopened session was not persisted".into());
+        }
+        self.logf(&format!(
+            "reopen: session {id} is back in {directory} in profile {profile}"
+        ));
+        Ok(Reopened {
+            session: id.into(),
+            profile,
+            already_running: false,
+            placed: Some(placed),
+        })
+    }
+
+    /// Stores the session as open, under its new name, and gives it a place on a desktop when it has none.
+    async fn show_reopened(
+        self: &Arc<Self>,
+        plan: &ReopenPlan,
+        directory: String,
+    ) -> Result<attn_protocol::Session> {
+        let id = &*plan.session;
+        self.store.clear_session_intentional_close(id).await;
+        self.store.reopen_session(id).await?;
+        self.resolve_supervisor_close(id).await;
+        let session = self.store.session(id).await;
+        let mut session = session.ok_or_else(|| format!("session {id} did not open again"))?;
+        session.directory = directory;
+        self.store
+            .add_checked_unless_teardown(session.clone(), "")
+            .await?;
+        if !plan.label.is_empty() {
+            let label = self.store.update_session_label(id, &plan.label, Vec::new());
+            label.await?;
+        }
+        if self.store.session_placement(id).await?.is_none() {
+            let on_desktop = LaunchPlacement {
+                reopen: true,
+                ..plan.item.clone()
+            };
+            let placement = plan.beside.as_ref().unwrap_or(&on_desktop);
+            self.place_announcing(&session, Some(placement), None, None)
+                .await?;
+        }
+        Ok(session)
+    }
+
+    async fn serve_session_reopen(
+        self: Arc<Self>,
+        _: SocketCaller,
+        m: SessionReopenMessage,
+    ) -> Response {
+        let action = m.action.unwrap_or_default();
+        match self.reopen_session(&m.session_id, &action, None).await {
+            Ok(reopened) => Response {
+                ok: true,
+                session_reopen_result: Some(reopened),
+                ..Response::default()
+            },
+            Err(err) => refused(err.to_string()),
+        }
+    }
+
+    async fn answer_session_reopen(self: Arc<Self>, from: From<Self>, m: SessionReopenMessage) {
+        let action = m.action.unwrap_or_default();
+        let reopened = self.reopen_session(&m.session_id, &action, None).await;
+        let mut reply = SessionReopenResultMessage {
+            request_id: m.request_id.unwrap_or_default(),
+            success: reopened.is_ok(),
+            ..SessionReopenResultMessage::new()
+        };
+        match reopened {
+            Ok(result) => reply.result = Some(result),
+            Err(err) => {
+                let refused = err.downcast_ref::<ReopenRefused>();
+                reply.reopen = refused.map(|refused| refused.verdict.wire());
+                reply.error = Some(err.to_string());
+            }
+        }
+        self.send_to_client(&from.client, &reply);
+    }
+}

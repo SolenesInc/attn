@@ -459,7 +459,7 @@ impl Events for HarnessEvents {
     }
 
     fn compaction<'a>(&'a self, session: &'a str, compaction: Compaction) -> BoxFuture<'a, ()> {
-        Box::pin(async move { self.d().compaction_reported(session, compaction).await })
+        Box::pin(async move { self.d().compaction_reported(session, compaction) })
     }
 
     fn model_called<'a>(
@@ -521,7 +521,7 @@ impl Events for HarnessEvents {
             }
             d.place_returned(session);
             if !reach.up {
-                d.kick_compacting_close(session).await;
+                d.kick_compacting_close(session);
             }
         })
     }

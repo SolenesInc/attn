@@ -47,7 +47,7 @@ use std::sync::Arc;
 pub use adopt_terminal::Adoption;
 pub use agent_conversation::ConversationTransition;
 pub use agent_machine::{AgentLaunch, decode_agent_launch, reviewer_in_loop};
-use app_server_host::AdapterHost;
+pub use app_server_host::AdapterHost;
 pub use app_server_host::HostParts;
 pub use app_server_host::Registered;
 use attn_harness::harness::Host;
@@ -66,7 +66,7 @@ pub use session_close::SessionTeardown;
 use session_cost::CostWindows;
 use session_lifecycle::SessionLifecycles;
 pub use session_lifecycle::SessionPhase;
-pub use session_profile::LaunchPlacement;
+pub use session_profile::{LaunchPlacement, Placed};
 pub use session_resolve::{NotOneSession, SessionMatch, several_named};
 pub use spawn_pipeline::{SpawnPolicy, SpawnRequest};
 

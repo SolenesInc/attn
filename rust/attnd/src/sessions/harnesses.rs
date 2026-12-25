@@ -208,12 +208,10 @@ impl Daemon {
         self.harnesses().adapter_of(&agent, kind)
     }
 
-    #[expect(dead_code, reason = "no command steers or compacts an agent yet")]
     pub async fn conversation(&self, session: &str) -> Box<dyn Conversation> {
         self.conversation_for(&self.session_facts(session).await)
     }
 
-    #[expect(dead_code, reason = "no command steers or compacts an agent yet")]
     pub fn conversation_for(&self, facts: &SessionFacts) -> Box<dyn Conversation> {
         let adapter = self.harnesses().adapter_of(&facts.harness, facts.kind);
         adapter.conversation(facts)

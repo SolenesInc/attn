@@ -16,7 +16,7 @@ use attn_session_monitor::{
 use futures_util::future::BoxFuture;
 
 use super::home::MonitorHome;
-use crate::conversations::awaited::PluginCompactTarget;
+use crate::conversations::PluginCompactTarget;
 use crate::daemon::Daemon;
 use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
@@ -241,8 +241,10 @@ impl Conversation for PluginCompaction {
         Box::pin(async move {
             let id = input.id.clone();
             let daemon = self.daemon.upgrade();
-            let Some(d) = daemon.filter(|d| d.bind_compaction(&self.session, &id, &self.target))
-            else {
+            let Some(d) = daemon.filter(|d| {
+                let compactions = &d.conversations.compactions;
+                compactions.bind_plugin(&self.session, &id, &self.target)
+            }) else {
                 return Custody {
                     reason: "the compact request is no longer pending".into(),
                     ..Custody::default()
@@ -252,7 +254,8 @@ impl Conversation for PluginCompaction {
             let may_run = custody.outcome == Outcome::Taken
                 || (custody.outcome == Outcome::Deferred && custody.uncertain);
             if !may_run {
-                d.unbind_compaction(&self.session, &id, &self.target);
+                let compactions = &d.conversations.compactions;
+                compactions.unbind_plugin(&self.session, &id, &self.target);
             }
             custody
         })

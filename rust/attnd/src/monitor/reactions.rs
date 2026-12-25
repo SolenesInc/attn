@@ -81,7 +81,7 @@ impl Daemon {
             self.place_returned(session);
         }
         if may_close_compacting(previous, view) {
-            self.kick_compacting_close(session).await;
+            self.kick_compacting_close(session);
         }
         let overtime_began = !previous.overtime.began() && view.overtime.began();
         if (changes.state && !state.quiet) || overtime_began {

@@ -4,9 +4,10 @@ use std::time::{Duration, SystemTime};
 use attn_asks::automation::zone::{self, Zone};
 use attn_foundation::command::{
     CODE_AMBIGUOUS_SESSION, CODE_BAD_UNTIL, CODE_NO_ROUTING, CODE_NO_SESSION,
-    CODE_SESSION_NOT_FOUND, CODE_UNKNOWN_SESSION, Caller, HandlerError, SessionBellArgs,
-    SessionListArgs, SessionPriorityArgs, SessionRenameArgs, SessionRoutingArgs, SessionShowArgs,
-    SessionSnoozeArgs, SessionUnsnoozeArgs, Then, refuse, usage,
+    CODE_SESSION_NOT_FOUND, CODE_UNKNOWN_ACTION, CODE_UNKNOWN_SESSION, Caller, HandlerError,
+    SessionBellArgs, SessionListArgs, SessionPriorityArgs, SessionRenameArgs, SessionReopenArgs,
+    SessionRoutingArgs, SessionShowArgs, SessionSnoozeArgs, SessionUnsnoozeArgs, Then, refuse,
+    usage,
 };
 use attn_foundation::protocol::parse_duration;
 use attn_protocol::{
@@ -18,18 +19,25 @@ use attn_rt::golang::{parse_rfc3339, quote, rfc3339, rfc3339_in, rfc3339_nano};
 use attn_store::{PhonePushBell, effective_phone_push_bell, valid_phone_push_level};
 
 use super::session_ledger::{LedgerRefusal, written_offset};
+use super::session_reopen::{FETCH_RECREATE_AND_REOPEN, RECREATE_WORKTREE_AND_REOPEN, REOPEN};
 use crate::daemon::{Daemon, Features};
 use crate::sessions::{NotOneSession, SessionMatch, several_named};
 
 const SATURDAY: i64 = 6;
 const MONDAY: i64 = 1;
 const PRESETS: &str = "30d, 7d, today, yesterday";
+const REOPEN_ACTIONS: [&str; 3] = [
+    REOPEN,
+    RECREATE_WORKTREE_AND_REOPEN,
+    FETCH_RECREATE_AND_REOPEN,
+];
 
 pub fn register(f: &mut Features) {
     f.catalog("session bell", Daemon::run_session_bell);
     f.catalog("session list", Daemon::run_session_list);
     f.catalog("session priority", Daemon::run_session_priority);
     f.catalog("session rename", Daemon::run_session_rename);
+    f.catalog("session reopen", Daemon::run_session_reopen);
     f.catalog("session routing", Daemon::run_session_routing);
     f.catalog("session show", Daemon::run_session_show);
     f.catalog("session snooze", Daemon::run_session_snooze);
@@ -317,6 +325,32 @@ impl Daemon {
         self.decorate_shown_entry(&mut entry).await;
         let reopen = self.shown_reopen(&ctx, &entry).await;
         Then::answer(&SessionShowResult { entry, reopen })
+    }
+
+    async fn run_session_reopen(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: SessionReopenArgs,
+    ) -> Result<Then, HandlerError> {
+        let action = args.action.trim();
+        if !action.is_empty() && !REOPEN_ACTIONS.contains(&action) {
+            let unknown = format!(
+                "{} is not a reopen action; the actions are {}",
+                quote(action),
+                REOPEN_ACTIONS.join(", ")
+            );
+            return Err(refuse(CODE_UNKNOWN_ACTION, unknown).into());
+        }
+        let id = args.id.trim();
+        let not_found = refuse(
+            CODE_SESSION_NOT_FOUND,
+            format!("no session {} in the ledger", quote(id)),
+        );
+        let found = self.resolve_session(id, &caller.profile).await;
+        let entry = self.ledger_entry_in_scope(&caller, id, found, not_found);
+        let id = entry.await?.id;
+        Then::answer(&self.reopen_session(&id, action, None).await?)
     }
 
     async fn run_session_priority(
