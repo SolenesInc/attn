@@ -265,7 +265,7 @@ impl Daemon {
             }
             (None, Some(svg)) => {
                 let svg = svg.clone();
-                let drawing = files::run(move |_| parse_icon_svg(&svg)).await;
+                let drawing = files::outside(move |_| parse_icon_svg(&svg)).await;
                 let drawing = drawing.map_err(invalid)?;
                 member.icon.clear();
                 member.icon_svg = drawing.svg;

@@ -43,3 +43,4 @@ pub const DELEGATION_PREFERENCES_CHANGED: &str = "delegation.preferences.changed
 pub const VENT_CHANGED: &str = "vent.changed";
 pub const SESSION_COST_CHANGED: &str = "session.cost.changed";
 pub const WORKTREE_SESSIONS_REMOVED: &str = "worktree.sessions.removed";
+pub const ARTIFACT_CHANGED: &str = "artifact.changed";

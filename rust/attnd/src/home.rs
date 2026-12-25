@@ -6,7 +6,7 @@ mod analytics_runs;
 mod analytics_samples;
 mod analytics_ship;
 mod awaited;
-mod brout;
+pub mod brout;
 mod brout_manage;
 mod command_usage;
 mod commands_vent;

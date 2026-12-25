@@ -51,6 +51,7 @@ use super::Daemon;
 use super::answers::serve_answers;
 use crate::desktops_files::DocumentTile;
 use crate::garden::ClientGarden;
+use crate::modules::artifact_host;
 use crate::pausepoints;
 use crate::repositories::github_polling::off_reason;
 use attn_machine::daemonctl;
@@ -375,7 +376,7 @@ fn harness_duration(name: &str, fallback: Duration) -> Duration {
         .unwrap_or(fallback)
 }
 
-fn normalize_ws_host(value: &str) -> String {
+pub fn normalize_ws_host(value: &str) -> String {
     let host = value.trim().to_ascii_lowercase();
     if let Some(rest) = host.strip_prefix('[') {
         return rest.split(']').next().unwrap_or_default().to_string();
@@ -606,6 +607,9 @@ impl Daemon {
                 self.ws_port
             );
             return answer(StatusCode::FORBIDDEN, refusal);
+        }
+        if let Some(named) = artifact_host(&host) {
+            return self.answer_artifact_host(request, named).await;
         }
         match request.uri().path() {
             "/health" => self.health().await,

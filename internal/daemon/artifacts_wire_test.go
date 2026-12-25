@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"io"
@@ -10,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -59,7 +59,7 @@ func hostOf(id string) string { return id + ".localhost" }
 
 func pageOf(id string) string { return "attn." + hostOf(id) }
 
-func (a artifactWorld) commentFromPage(host, origin string, comments []protocol.ArtifactComment) (int, string) {
+func (a artifactWorld) pageComment(host, origin string, comments []protocol.ArtifactComment) *http.Request {
 	a.t.Helper()
 	batch, err := json.Marshal(map[string]any{"window": protocol.ArtifactWindow{Width: 1100, Height: 813}, "comments": comments})
 	if err != nil {
@@ -74,7 +74,12 @@ func (a artifactWorld) commentFromPage(host, origin string, comments []protocol.
 	if origin != "" {
 		req.Header.Set("Origin", "http://"+origin+":"+a.port)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	return req
+}
+
+func (a artifactWorld) commentFromPage(host, origin string, comments []protocol.ArtifactComment) (int, string) {
+	a.t.Helper()
+	resp, err := http.DefaultClient.Do(a.pageComment(host, origin, comments))
 	if err != nil {
 		a.t.Fatal(err)
 	}
@@ -83,8 +88,35 @@ func (a artifactWorld) commentFromPage(host, origin string, comments []protocol.
 	return resp.StatusCode, strings.TrimSpace(string(body))
 }
 
+// commentAndLeave sends the comments as a page whose tab closes while the daemon takes them: once it asked for the body
+// and before it answers.
+func (a artifactWorld) commentAndLeave(page string, comments []protocol.ArtifactComment) {
+	a.t.Helper()
+	req := a.pageComment(page, page, comments)
+	req.Header.Set("Expect", "100-continue")
+	var sent bytes.Buffer
+	if err := req.Write(&sent); err != nil {
+		a.t.Fatal(err)
+	}
+	head, batch, _ := bytes.Cut(sent.Bytes(), []byte("\r\n\r\n"))
+	conn, err := net.Dial("tcp", "127.0.0.1:"+a.port)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.Write(append(head, "\r\n\r\n"...)); err != nil {
+		a.t.Fatal(err)
+	}
+	if resp, err := http.ReadResponse(bufio.NewReader(conn), req); err != nil || resp.StatusCode != http.StatusContinue {
+		a.t.Fatalf("a comment that waits to send its body was answered %+v, %v, want 100", resp, err)
+	}
+	if _, err := conn.Write(batch); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
 func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t)
 	app := w.App()
 	_, port, err := net.SplitHostPort(w.WSAddr)
 	if err != nil {
@@ -94,8 +126,7 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 	if err := os.MkdirAll(w.Path("shop"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	agent := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	w.Launched(agent)
+	agent := w.Spawn(app, shellHarness, w.Path("shop"))
 
 	setSetting(t, app, "artifacts_enabled", "false")
 	if _, err := a.publish(agent, "off.html", "<p>off</p>", nil); err == nil || !strings.Contains(err.Error(), "artifacts_enabled") {
@@ -114,6 +145,10 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 	if launcher.Artifact.Name != "launcher" || launcher.Artifact.Version != 1 || launcher.Artifact.Address != "attn://artifact/"+launcher.Artifact.ID || strings.Join(launcher.Artifact.States, ",") != "a,b" {
 		t.Fatalf("first publish answered %+v, want launcher version 1 at its attn://artifact address with states a,b", launcher.Artifact)
 	}
+
+	open := openArtifactStream(t, w, launcher.Artifact.ID)
+	open.awaitEvent("name", "launcher")
+	open.awaitEvent("version", "1")
 
 	t.Run("the publish names where to look at it and states the page never reads", func(t *testing.T) {
 		if launcher.URL != "http://"+hostOf(launcher.Artifact.ID)+":"+port+"/" {
@@ -157,6 +192,7 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 		if replaced.Unchanged || replaced.Artifact.ID != launcher.Artifact.ID || replaced.Artifact.Version != 2 || strings.Join(replaced.Artifact.States, ",") != "a,b" {
 			t.Fatalf("a publish of new bytes answered %+v, want version 2 of the same artifact with states a,b", replaced)
 		}
+		open.awaitEvent("version", "2")
 		for path, want := range map[string]string{"/": "launcher v2", "/v/1": "launcher v1", "/v/2": "launcher v2"} {
 			status, header, body := a.get(hostOf(launcher.Artifact.ID), http.MethodGet, path, nil)
 			if status != http.StatusOK || !strings.Contains(body, want) || header.Get("Content-Security-Policy") != artifactPolicy {
@@ -233,9 +269,15 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 		}
 	})
 
+	t.Run("an app on another profile finds no artifact to comment on", func(t *testing.T) {
+		side := w.AppOn(createProfile(app, "Side").ID)
+		if result := commentFromApp(side, launcher.Artifact.ID, launcherComments); result.Success || protocol.Deref(result.Error) != "no artifact "+launcher.Artifact.ID {
+			t.Fatalf("an app on another profile commenting answered %+v, want no artifact %s", result, launcher.Artifact.ID)
+		}
+	})
+
 	t.Run("names are unique within an owner, and only the publisher withdraws", func(t *testing.T) {
-		neighbor := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-		w.Launched(neighbor)
+		neighbor := w.Spawn(app, shellHarness, w.Path("shop"))
 		theirs, err := a.publish(neighbor, "launcher.html", "<!doctype html><p>their launcher</p>", nil)
 		if err != nil {
 			t.Fatal(err)
@@ -267,6 +309,7 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 		if err := w.Client().RunCommand("artifact withdraw", protocol.SessionID(agent), map[string]any{"artifact": "launcher"}, &withdrawn); err != nil {
 			t.Fatal(err)
 		}
+		open.awaitEvent("withdrawn", "2")
 		if status, _, _ := a.get(hostOf(launcher.Artifact.ID), http.MethodGet, "/v/1", nil); status != http.StatusGone {
 			t.Fatalf("a withdrawn artifact answered %d, want 410", status)
 		}

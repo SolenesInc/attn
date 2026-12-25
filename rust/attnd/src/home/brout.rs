@@ -682,7 +682,7 @@ async fn round_trip_over_channel(
 }
 
 /// Carries bytes both ways until both sides have ended, or `ctx` has.
-async fn splice(ctx: &CancelCtx, conn: UnixStream, channel: Channel) {
+pub async fn splice(ctx: &CancelCtx, conn: UnixStream, channel: Channel) {
     let (mut from_conn, mut to_conn) = conn.into_split();
     let there = async {
         let mut buffer = vec![0; COPY_BUFFER];

@@ -6,12 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
 func TestAnArtifactTileOpensAnArtifactOfItsProfileAndComesBackAfterARestart(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t)
 	app := w.App()
 	_, port, err := net.SplitHostPort(w.WSAddr)
 	if err != nil {
@@ -22,9 +21,8 @@ func TestAnArtifactTileOpensAnArtifactOfItsProfileAndComesBackAfterARestart(t *t
 		t.Fatal(err)
 	}
 	setSetting(t, app, "artifacts_enabled", "true")
-	spawned, desktopID, pane := w.RequestSpawn(app, fakeagent.Claude, w.Path("shop"))
+	spawned, desktopID, pane := w.RequestSpawn(app, shellHarness, w.Path("shop"))
 	agent := string(spawned.ID)
-	w.Launched(agent)
 	card, err := a.publish(agent, "card.html", "<!doctype html><p>card</p>", map[string]any{"states": "a,b"})
 	if err != nil {
 		t.Fatal(err)
