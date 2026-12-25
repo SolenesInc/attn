@@ -1587,3 +1587,5 @@
 ./cmd/attnd TestASnoozeTheDaemonCrashedWhileWakingWakesAfterTheRestart
 ./internal/daemon TestAHelperThatAPluginStartedEndsWithThePlugin
 
+./internal/daemon TestActivityUsesTheLightTierWhenModelDiscoveryFails
+./internal/daemon TestRecreatingAWorktreeChecksPluginStorageAfterProjectSettingsReturn

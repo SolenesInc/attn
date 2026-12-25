@@ -11,7 +11,7 @@ use attn_rt::golang::quote;
 use attn_store::StoreError;
 
 use super::harness_events::refused;
-use crate::daemon::{COMMANDS_INSTEAD, Daemon};
+use crate::daemon::{COMMANDS_INSTEAD, Daemon, Nothing};
 
 impl Daemon {
     /// The version of its harness that a session's conversation ran on last, or "".
@@ -185,7 +185,7 @@ impl Daemon {
             label: label.into(),
             ..LinkRenameMessage::default()
         };
-        let linked: Result<(), Error> = self.call(&CancelCtx::background(), renamed).await;
+        let linked: Result<Nothing, Error> = self.call(&CancelCtx::background(), renamed).await;
         if let Err(err) = linked {
             self.logf(&format!("link rename: session={session}: {err}"));
         }
