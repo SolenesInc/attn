@@ -142,8 +142,8 @@ struct Consumer {
 }
 
 struct Snapshot {
-    /// Also those that show no profile.
-    to_all: bool,
+    /// Clients that show no profile get it too.
+    also_without_profile: bool,
     fields: ReadFields,
 }
 
@@ -213,9 +213,18 @@ impl Features {
     ) where
         F: Future<Output = Result<Map<String, Value>, String>> + Send + 'static,
     {
-        let fields: ReadFields = Box::new(move |d, profile| Box::pin(fields(d, profile)));
-        let to_all = false;
-        once(&mut self.snapshots, event, Snapshot { to_all, fields });
+        self.add_snapshot(event, false, fields);
+    }
+
+    /// As `snapshot`, and a client that shows no profile gets the fields that are read for an empty one.
+    pub fn snapshot_also_without_profile<F>(
+        &mut self,
+        event: &'static str,
+        fields: impl Fn(Arc<Daemon>, String) -> F + Send + Sync + 'static,
+    ) where
+        F: Future<Output = Result<Map<String, Value>, String>> + Send + 'static,
+    {
+        self.add_snapshot(event, true, fields);
     }
 
     /// A snapshot that is the same whatever profile a client shows, also when it shows none.
@@ -226,9 +235,22 @@ impl Features {
     ) where
         F: Future<Output = Result<Map<String, Value>, String>> + Send + 'static,
     {
-        let fields: ReadFields = Box::new(move |d, _| Box::pin(fields(d)));
-        let to_all = true;
-        once(&mut self.snapshots, event, Snapshot { to_all, fields });
+        self.add_snapshot(event, true, move |d, _| fields(d));
+    }
+
+    fn add_snapshot<F>(
+        &mut self,
+        event: &'static str,
+        also_without_profile: bool,
+        fields: impl Fn(Arc<Daemon>, String) -> F + Send + Sync + 'static,
+    ) where
+        F: Future<Output = Result<Map<String, Value>, String>> + Send + 'static,
+    {
+        let snapshot = Snapshot {
+            also_without_profile,
+            fields: Box::new(move |d, profile| Box::pin(fields(d, profile))),
+        };
+        once(&mut self.snapshots, event, snapshot);
     }
 
     /// Fields of the first message that a client gets.
@@ -553,7 +575,7 @@ impl Features {
         let snapshot = self.snapshots.get(event);
         let snapshot =
             snapshot.ok_or_else(|| format!("no feature registers the snapshot {event}"))?;
-        if profile.is_empty() && !snapshot.to_all {
+        if profile.is_empty() && !snapshot.also_without_profile {
             return Ok(None);
         }
         (snapshot.fields)(d.clone(), profile.to_string())

@@ -41,7 +41,7 @@ pub fn register(f: &mut Features) {
             ..Rules::default()
         },
     );
-    f.snapshot(NOTIFICATIONS_UPDATED, Daemon::notifications_updated);
+    f.snapshot_also_without_profile(NOTIFICATIONS_UPDATED, Daemon::notifications_updated);
     f.projections.on(["notification.*"], |d, _| async move {
         d.project_snapshot(NOTIFICATIONS_UPDATED).await
     });

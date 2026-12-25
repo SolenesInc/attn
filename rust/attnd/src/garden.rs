@@ -9,7 +9,7 @@ use crate::daemon::Features;
 const GARDEN_SEED_BELLS: &str = "garden-seed-bells";
 
 pub fn register(f: &mut Features) {
-    f.snapshot(GARDEN_SEEDS_CHANGED, |_, profile| async move {
+    f.snapshot_also_without_profile(GARDEN_SEEDS_CHANGED, |_, profile| async move {
         Ok(Map::from_iter([
             ("closed_counts".into(), awaited::closed_counts()),
             ("order".into(), json!(null)),

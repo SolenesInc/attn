@@ -11,7 +11,7 @@ pub fn register(f: &mut Features) {
     f.step(Step::LoadTerminals, |d, _| async move {
         d.load_terminals().await
     });
-    f.snapshot(TERMINAL_BINDINGS_UPDATED, |d, profile| async move {
+    f.snapshot_also_without_profile(TERMINAL_BINDINGS_UPDATED, |d, profile| async move {
         let bindings = d.terminal_bindings_shown_in(&profile).await;
         Ok(Map::from_iter([(
             "terminal_bindings".into(),
