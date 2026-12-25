@@ -22,60 +22,15 @@ permissions:
   contents: read
 
 jobs:
-  rust:
-    name: ${{ inputs.os }}
+  crates:
+    name: Crates / ${{ inputs.os }}
     runs-on: ${{ inputs.os }}
-    # 2026-12-25: macos-15 had passed every step before the release build of attnd in 36 min, and still built it at 60 min (run 51745456665).
-    timeout-minutes: 180
+    # 2026-12-25: 24 and 31 min on Linux, 30 and 53 min on macos-15 (runs 51757066621, 51761237941, 51757062914, 51761233901).
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
-      - name: Report runner class
-        run: ./scripts/ci-runner-class.sh
-
-      - name: Set up Go and Zig
-        uses: ./.github/actions/setup-toolchains
-        with:
-          go: 'true'
-          go-cache: 'false'
-          zig: ${{ runner.os == 'Linux' }}
-
-      - name: Resolve Go cache paths
-        id: go-cache-paths
-        run: |
-          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-          echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore Go build cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ${{ steps.go-cache-paths.outputs.build }}
-            ${{ steps.go-cache-paths.outputs.modules }}
-          key: go-build-github-hosted-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'go-cgo-cflags') }}
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: '1.100.0'
-          components: clippy, rustfmt
-
-      - name: Cache rust/ builds
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust -> target
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Ensure ghostty-vt artifacts
-        uses: ./.github/actions/cache-ghostty-vt
-
-      - name: Ensure native VT library
-        run: ./scripts/build-libghostty-vt.sh
-
-      - name: Ensure the attn CLI
-        uses: ./.github/actions/cache-attn-cli
-        with:
-          out: ${{ runner.temp }}/attn-cli-out/attn
+      - uses: ./.github/actions/setup-rust-daemon
 
       - name: Rustfmt and clippy
         run: make check-rust
@@ -94,6 +49,22 @@ jobs:
 
       - name: The Claude SDK corpus replayed on the Rust port
         run: make test-rust-claude-sdk
+
+      - name: Upload test receipts
+        if: always()
+        uses: ./.github/actions/upload-test-receipts
+        with:
+          name: rust-crates-${{ inputs.os }}
+
+  daemons:
+    name: Daemons / ${{ inputs.os }}
+    runs-on: ${{ inputs.os }}
+    # 2026-12-25: 31 to 37 min on Linux, 37 min on macos-15 (runs 51757066621, 51761237941, 51773553925, 51761233901).
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-rust-daemon
 
       - name: Read bun pin
         id: bun
@@ -114,12 +85,6 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           scripts/enginecompare-made-up.sh
 
-      - name: A build for glibc 2.28 needs no newer glibc
-        if: runner.os == 'Linux'
-        run: |
-          attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd --target x86_64-unknown-linux-gnu)"
-          scripts/check-binary-glibc.sh --glibc 2.28 "$attnd"
-
       - name: No package takes the Rust attnd
         run: |
           attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd)"
@@ -132,4 +97,20 @@ jobs:
         if: always()
         uses: ./.github/actions/upload-test-receipts
         with:
-          name: rust-${{ inputs.os }}
+          name: rust-daemons-${{ inputs.os }}
+
+  glibc:
+    name: Build for old glibc
+    if: inputs.os == 'ubuntu-24.04'
+    runs-on: ${{ inputs.os }}
+    # 2026-12-25: 20 and 21 min (runs 51761237941, 51757066621).
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-rust-daemon
+
+      - name: A build for glibc 2.28 needs no newer glibc
+        run: |
+          attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd --target x86_64-unknown-linux-gnu)"
+          scripts/check-binary-glibc.sh --glibc 2.28 "$attnd"

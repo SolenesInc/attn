@@ -1,0 +1,56 @@
+name: Set up the Rust daemon's jobs
+description: >-
+  Toolchains, caches and built inputs that every job of rust.yml needs. Check out the
+  repository first. The Rust cache is keyed by the job, so each job keeps its own.
+runs:
+  using: composite
+  steps:
+    - name: Report runner class
+      shell: bash
+      run: ./scripts/ci-runner-class.sh
+
+    - name: Set up Go and Zig
+      uses: ./.github/actions/setup-toolchains
+      with:
+        go: 'true'
+        go-cache: 'false'
+        zig: ${{ runner.os == 'Linux' }}
+
+    - name: Resolve Go cache paths
+      id: go-cache-paths
+      shell: bash
+      run: |
+        echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+        echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore Go build cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ${{ steps.go-cache-paths.outputs.build }}
+          ${{ steps.go-cache-paths.outputs.modules }}
+        key: go-build-github-hosted-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'go-cgo-cflags') }}
+
+    - name: Set up Rust
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: '1.100.0'
+        components: clippy, rustfmt
+
+    - name: Cache rust/ builds
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: rust -> target
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+
+    - name: Ensure ghostty-vt artifacts
+      uses: ./.github/actions/cache-ghostty-vt
+
+    - name: Ensure native VT library
+      shell: bash
+      run: ./scripts/build-libghostty-vt.sh
+
+    - name: Ensure the attn CLI
+      uses: ./.github/actions/cache-attn-cli
+      with:
+        out: ${{ runner.temp }}/attn-cli-out/attn
