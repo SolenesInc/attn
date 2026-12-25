@@ -2,6 +2,7 @@
 //! once, waits while the user is at a computer, and survives a restart while it waits.
 
 use std::collections::{HashMap, HashSet};
+use std::future;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -85,22 +86,6 @@ enum Wake {
 enum Waited {
     Connected,
     Expired,
-}
-
-/// Ends with the link and with the event in hand.
-struct Within<'a> {
-    link: &'a CancelCtx,
-    event: &'a CancelCtx,
-}
-
-impl Within<'_> {
-    async fn done(&self) -> String {
-        let err = tokio::select! {
-            err = self.link.done() => err,
-            err = self.event.done() => err,
-        };
-        err.to_string()
-    }
 }
 
 #[derive(Serialize)]
@@ -234,7 +219,7 @@ impl Pushing {
             let due = wake.waited(&self.d);
             tokio::select! {
                 Some(fact) = self.facts.recv() => {
-                    let done = self.handle_fact(&ctx, &fact).await;
+                    let done = self.push_within(&ctx, &fact).await;
                     let _ = fact.handled.send(done);
                 }
                 () = self.pushes.hold_changed.notified() => {}
@@ -244,29 +229,40 @@ impl Pushing {
         }
     }
 
-    async fn handle_fact(&mut self, link: &CancelCtx, fact: &PushFact) -> Result<(), String> {
-        let ctx = &Within {
-            link,
-            event: &fact.ctx,
+    /// Handles the event under a context that ends with the event's and with the link.
+    async fn push_within(&mut self, link: &CancelCtx, fact: &PushFact) -> Result<(), String> {
+        let (ctx, cancel) = fact.ctx.with_cancel();
+        let link_ended = async {
+            link.done().await;
+            cancel.cancel();
+            future::pending().await
         };
-        let event = &fact.event;
+        tokio::select! {
+            done = self.handle_fact(&ctx, &fact.event) => done,
+            done = link_ended => done,
+        }
+    }
+
+    async fn handle_fact(&mut self, ctx: &CancelCtx, event: &Event) -> Result<(), String> {
+        let now = self.d.clock.wall();
         let subject = &event.subject;
         let session_push = format!("s:{subject}");
         match &event.name[..] {
             ASK_CLOSED => {
                 self.forget(ASK_OPENED, subject).await;
-                self.clear(ctx, &format!("a:{subject}"), |_| true).await
+                self.clear(ctx, &format!("a:{subject}"), now, |_| true)
+                    .await
             }
             ASK_AMENDED => {
-                self.clear(ctx, &format!("a:{subject}"), |sent| sent.inline_reply)
+                self.clear(ctx, &format!("a:{subject}"), now, |sent| sent.inline_reply)
                     .await
             }
             SESSION_CLOSED | SESSION_UNREGISTERED | SESSION_TERMINATED => {
                 self.forget_pushed(subject);
                 self.forget(SESSION_STATE_CHANGED, subject).await;
-                self.clear(ctx, &session_push, |_| true).await
+                self.clear(ctx, &session_push, now, |_| true).await
             }
-            WORKTREE_SESSIONS_REMOVED => self.sweep_removed_sessions(ctx).await,
+            WORKTREE_SESSIONS_REMOVED => self.sweep_removed_sessions(ctx, now).await,
             SESSION_STATE_CHANGED => {
                 let (session, view) = self.d.phone_push_session_for_event(event).await;
                 if let Some(at) = self.held_at(SESSION_STATE_CHANGED, subject) {
@@ -287,7 +283,7 @@ impl Pushing {
                 if owing.is_none() {
                     self.forget_pushed(subject);
                 }
-                self.clear(ctx, &session_push, |_| true).await
+                self.clear(ctx, &session_push, now, |_| true).await
             }
             ASK_OPENED => self.push(ctx, event).await,
             _ => Ok(()),
@@ -311,7 +307,11 @@ impl Pushing {
         self.pushed_agent_turn.remove(session);
     }
 
-    async fn sweep_removed_sessions(&mut self, ctx: &Within<'_>) -> Result<(), String> {
+    async fn sweep_removed_sessions(
+        &mut self,
+        ctx: &CancelCtx,
+        now: SystemTime,
+    ) -> Result<(), String> {
         for held in self.held.clone() {
             if held.fact == SESSION_STATE_CHANGED
                 && self.d.store.session(&held.subject).await.is_none()
@@ -335,7 +335,7 @@ impl Pushing {
                 continue;
             }
             self.forget_pushed(&push.session_id);
-            self.clear(ctx, &push.id, |_| true).await?;
+            self.clear(ctx, &push.id, now, |_| true).await?;
         }
         Ok(())
     }
@@ -343,13 +343,13 @@ impl Pushing {
     /// Takes back the notifications that a phone may still show.
     async fn clear(
         &self,
-        ctx: &Within<'_>,
+        ctx: &CancelCtx,
         id: &str,
+        at: SystemTime,
         wanted: fn(&SentPhonePush) -> bool,
     ) -> Result<(), String> {
         let d = &self.d;
-        let began = d.clock.wall();
-        let until = began + FRESH_FOR;
+        let until = d.clock.wall() + FRESH_FOR;
         loop {
             let mut sent = match d.store.sent_phone_pushes_for_id(id).await {
                 Ok(sent) => sent,
@@ -363,7 +363,7 @@ impl Pushing {
                 return Ok(());
             }
             let connected = self.link.next_connect();
-            let Err(down) = self.send_clear(id, &sent, unix_millis(began)).await else {
+            let Err(down) = self.send_clear(id, &sent, unix_millis(at)).await else {
                 return Ok(());
             };
             d.logf(&format!(
@@ -385,7 +385,7 @@ impl Pushing {
 
     async fn await_connect(
         &self,
-        ctx: &Within<'_>,
+        ctx: &CancelCtx,
         connected: CancellationToken,
         until: SystemTime,
     ) -> Result<Waited, String> {
@@ -393,7 +393,7 @@ impl Pushing {
         tokio::select! {
             () = connected.cancelled() => Ok(Waited::Connected),
             _ = expires.fired() => Ok(Waited::Expired),
-            err = ctx.done() => Err(err),
+            err = ctx.done() => Err(err.to_string()),
         }
     }
 
@@ -450,13 +450,13 @@ impl Pushing {
         Wake::Never
     }
 
-    async fn push(&mut self, ctx: &Within<'_>, event: &Event) -> Result<(), String> {
+    async fn push(&mut self, ctx: &CancelCtx, event: &Event) -> Result<(), String> {
         let Event { name, subject, .. } = event;
         let mut reached = HashSet::new();
         let mut waited = false;
         loop {
             let connected = self.link.next_connect();
-            let Some(note) = self.phone_note(ctx.event, event).await else {
+            let Some(note) = self.phone_note(ctx, event).await else {
                 if waited {
                     self.d.logf(&format!("phone push: dropped {name} {subject} after waiting for the link: it no longer needs a push"));
                 }
