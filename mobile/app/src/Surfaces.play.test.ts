@@ -196,6 +196,34 @@ describe('a surface an ask links', () => {
       ),
   )
 
+  it.effect('keeps the step the person sees when the program adds one before it', () =>
+    onAsk((w) =>
+      Effect.gen(function* () {
+        yield* shows(w, checks)
+        yield* sees(w, '1 of 2')
+        const lint = { lint: node('col', 'review', 'V', { head: 'Lint' }) }
+        yield* shows(w, { ...checks, ...lint })
+        yield* sees(w, '2 of 3')
+        yield* w.press(button('Keep & next'))
+        yield* sees(w, '3 of 3')
+        const docs = { docs: node('col', 'review', 'W', { head: 'Docs' }) }
+        yield* shows(w, { ...checks, ...lint, ...docs })
+        yield* sees(w, '4 of 4')
+        yield* w.press(button('Skip'))
+        yield* w.press(button('Send answers'))
+        const [last] = ran(w).slice(-1)
+        assert.deepStrictEqual(
+          Object.entries(
+            (last!.args as { readonly items: Record<string, { readonly verdict: string }> }).items,
+          )
+            .map(([id, { verdict }]) => `${id} ${verdict}`)
+            .sort(),
+          ['docs unseen', 'lint unseen', 'migration skipped', 'smoke kept'],
+        )
+      }),
+    ),
+  )
+
   it.effect.each(['form', 'steps'])(
     'puts back a pick the program does not take, and leaves it out of what the %s sends',
     (around) =>

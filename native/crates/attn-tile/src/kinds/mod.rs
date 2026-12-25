@@ -22,6 +22,7 @@ use crate::doors::SharedDoors;
 use crate::form::{self, Input};
 use crate::pictures::Shown as MediaShown;
 use crate::screen::Screen;
+use crate::steps::{self, Act, Move, Verdict};
 pub(crate) use catalog_generated as catalog;
 
 /// What one node's event runs, with the event's fields.
@@ -29,14 +30,8 @@ pub(crate) type On<S> = Rc<dyn Fn(&mut S, &mut Tx, Vec<(&'static str, Data)>)>;
 pub(crate) type Edit<S> = Rc<dyn Fn(&mut S) -> &mut rune::TextEdit>;
 pub(crate) type Hook<S> = Rc<dyn Fn(&mut S)>;
 pub(crate) type Pick<S> = Rc<dyn Fn(&mut S, &mut Tx, String)>;
-pub(crate) type Jump<S> = Rc<dyn Fn(&mut S, &mut Tx, usize)>;
+pub(crate) type Step<S> = Rc<dyn Fn(&mut S, &mut Tx, Move)>;
 pub(crate) type KeyAction<S> = Rc<dyn Fn(&mut S, &KeyEvent, &mut Tx) -> bool>;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum StepVerdict {
-    Kept,
-    Skipped,
-}
 
 pub(crate) struct ChoiceParts<S> {
     pub(crate) picked: Vec<String>,
@@ -47,12 +42,9 @@ pub(crate) struct ChoiceParts<S> {
 pub(crate) struct StepsParts<S> {
     pub(crate) index: usize,
     pub(crate) labels: Vec<String>,
-    pub(crate) verdicts: Vec<Option<StepVerdict>>,
-    pub(crate) on_prev: On<S>,
-    pub(crate) on_keep: On<S>,
-    pub(crate) on_skip: On<S>,
+    pub(crate) verdicts: Vec<Option<Verdict>>,
+    pub(crate) on_move: Step<S>,
     pub(crate) on_submit: On<S>,
-    pub(crate) on_jump: Jump<S>,
     pub(crate) on_key: KeyAction<S>,
 }
 
@@ -409,8 +401,11 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         }
         "steps" => {
             let total = children.len();
-            let Some(parts) = steps else {
-                return Ok(Stack::spaced(Apart::Normal).key(key).children(children));
+            let parts = steps.ok_or("steps need the person's place in them")?;
+            let on_move = parts.on_move;
+            let moves = |to: Move| {
+                let on_move = on_move.clone();
+                move |s: &mut S, tx: &mut Tx| on_move(s, tx, to)
             };
             let idx = parts.index.min(total);
             let at_summary = idx >= total;
@@ -427,16 +422,15 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 let verdict = parts.verdicts.get(i).copied().flatten();
                 let color = if i == idx {
                     t.primary
-                } else if verdict == Some(StepVerdict::Kept) {
+                } else if verdict == Some(Verdict::Kept) {
                     t.success
-                } else if verdict == Some(StepVerdict::Skipped) {
+                } else if verdict == Some(Verdict::Skipped) {
                     t.text_muted
                 } else {
                     t.text_tertiary
                 };
-                let jump = parts.on_jump.clone();
                 let pill = tinted_pill(format!("{key}.dot.{i}"), format!("{}", i + 1), color, &t)
-                    .on_press(move |s: &mut S, tx: &mut Tx| jump(s, tx, i));
+                    .on_press(moves(Move::To(i)));
                 dots = dots.child(pill);
             }
             let header = Inline::spaced(Apart::Normal)
@@ -446,12 +440,12 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
             let body: El = if at_summary {
                 let mut summary = Stack::tight();
                 for (i, label) in parts.labels.iter().enumerate() {
-                    let verdict = match parts.verdicts.get(i).copied().flatten() {
-                        Some(StepVerdict::Kept) => ("kept", t.success),
-                        Some(StepVerdict::Skipped) => ("skipped", t.text_muted),
-                        None => ("unseen", t.text_tertiary),
+                    let verdict = parts.verdicts.get(i).copied().flatten();
+                    let ink = match verdict {
+                        Some(Verdict::Kept) => t.success,
+                        Some(Verdict::Skipped) => t.text_muted,
+                        None => t.text_tertiary,
                     };
-                    let jump = parts.on_jump.clone();
                     let row = Inline::spaced(Apart::Small)
                         .key(format!("{key}.sum.{i}"))
                         .child(words(
@@ -461,11 +455,11 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                         ))
                         .child(tinted_pill(
                             format!("{key}.v.{i}"),
-                            verdict.0.to_owned(),
-                            verdict.1,
+                            steps::word(verdict).to_owned(),
+                            ink,
                             &t,
                         ))
-                        .on_press(move |s: &mut S, tx: &mut Tx| jump(s, tx, i));
+                        .on_press(moves(Move::To(i)));
                     summary = summary.child(row);
                 }
                 Card::new(format!("{key}.summary")).push(summary).build(&t)
@@ -473,11 +467,9 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 children.into_iter().nth(idx).unwrap_or_else(rune::el)
             };
 
-            let prev_on = parts.on_prev.clone();
             let mut back_btn = Button::new("Back".to_owned()).look(Look::Quiet);
             if idx > 0 && !busy {
-                back_btn =
-                    back_btn.on_press(move |s: &mut S, tx: &mut Tx| prev_on(s, tx, Vec::new()));
+                back_btn = back_btn.on_press(moves(Move::Back));
             }
             let footer = if at_summary {
                 let submit_label = props.text("submit").unwrap_or("Send answers").to_owned();
@@ -493,8 +485,6 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                     .child(back_el.key(format!("{key}.back")))
                     .child(send_el.key(format!("{key}.send")))
             } else {
-                let skip_on = parts.on_skip.clone();
-                let keep_on = parts.on_keep.clone();
                 let mut skip_btn = Button::new("Skip".to_owned()).look(Look::Quiet);
                 let mut next_btn = Button::new(
                     if idx + 1 == total {
@@ -506,10 +496,8 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 )
                 .look(Look::Primary);
                 if !busy {
-                    skip_btn =
-                        skip_btn.on_press(move |s: &mut S, tx: &mut Tx| skip_on(s, tx, Vec::new()));
-                    next_btn =
-                        next_btn.on_press(move |s: &mut S, tx: &mut Tx| keep_on(s, tx, Vec::new()));
+                    skip_btn = skip_btn.on_press(moves(Move::Decide(Verdict::Skipped)));
+                    next_btn = next_btn.on_press(moves(Move::Decide(Verdict::Kept)));
                 }
                 let back_el: El = back_btn.build(&t).into();
                 let skip_el: El = skip_btn.build(&t).into();
@@ -764,22 +752,30 @@ fn with_values<S: 'static>(
     })
 }
 
-/// `choice` as the person's picks on `screen` have it: a pick stays, then `change` hears it.
-fn picking<S: 'static>(
-    choice: Choice,
-    screen: &Rc<Screen>,
-    change: Option<On<S>>,
-) -> ChoiceParts<S> {
+/// Picks `option` in `choice` on `screen`: the pick stays, then the script's `onChange` hears it.
+fn pick<S: 'static>(
+    choice: &Choice,
+    option: String,
+    (screen, doors): (&Screen, &SharedDoors),
+    s: &mut S,
+    tx: &mut Tx,
+) {
+    let picked = choice::after(screen.picks().of(choice), option, choice.multiple);
+    screen.pick(&choice.key, picked.clone());
+    let change = doors.borrow().changes.get(&choice.key).cloned();
+    if let Some(change) = change {
+        change.run(s, tx, choice::change(picked, choice.multiple));
+    }
+}
+
+/// `choice` as the person's picks on `screen` have it.
+fn picking<S: 'static>(choice: Choice, screen: &Rc<Screen>, doors: &SharedDoors) -> ChoiceParts<S> {
     let picked = screen.picks().of(&choice);
     let options = choice.options.clone();
     let on_pick: Pick<S> = {
-        let screen = screen.clone();
+        let (screen, doors) = (screen.clone(), doors.clone());
         Rc::new(move |s: &mut S, tx: &mut Tx, option| {
-            let picked = choice::after(screen.picks().of(&choice), option, choice.multiple);
-            screen.pick(&choice.key, picked.clone());
-            if let Some(change) = &change {
-                change(s, tx, choice::change(picked, choice.multiple));
-            }
+            pick(&choice, option, (&screen, &doors), s, tx);
         })
     };
     let pick = on_pick.clone();
@@ -790,6 +786,117 @@ fn picking<S: 'static>(
             let option = choice::by_digit(&options, k);
             option.map(|option| pick(s, tx, option)).is_some()
         }),
+    }
+}
+
+/// A child of a script's `ui.steps`: the key the script gave it, what the summary calls it, the
+/// inputs in it, and those among them that a key reaches.
+struct Item {
+    label: String,
+    inputs: Vec<Input>,
+    field: Option<String>,
+    choice: Option<Choice>,
+}
+
+/// The `children` of a script's `ui.steps`, and the key of each, which `lead` leads on its element.
+fn items(children: &[El], lead: &str) -> Result<(Vec<String>, Vec<Item>), String> {
+    let mut keys: Vec<String> = Vec::with_capacity(children.len());
+    let mut items = Vec::with_capacity(children.len());
+    for child in children {
+        let key = (child.key_ref()).ok_or("each child needs a key of its own")?;
+        let key = key.strip_prefix(lead).unwrap_or(key).to_owned();
+        if keys.contains(&key) {
+            return Err(format!("two children have the key {key:?}"));
+        }
+        let drawn = form::drawn(child);
+        items.push(Item {
+            label: child.label_ref().unwrap_or(&key).to_owned(),
+            inputs: form::inputs(std::iter::once(child)),
+            field: drawn.iter().find_map(|input| match input {
+                Input::Field { key } => Some(key.clone()),
+                _ => None,
+            }),
+            choice: drawn.iter().find_map(|input| match input {
+                Input::Choice(choice) => Some(choice.clone()),
+                _ => None,
+            }),
+        });
+        keys.push(key);
+    }
+    Ok((keys, items))
+}
+
+/// The `ui.steps` keyed `key` as the person went through its `items` on `screen`.
+fn stepping<S: 'static>(
+    key: String,
+    (keys, items): (Vec<String>, Vec<Item>),
+    submit: Option<On<S>>,
+    screen: &Rc<Screen>,
+    doors: &SharedDoors,
+) -> StepsParts<S> {
+    let progress = screen.progress(&key, &keys);
+    let labels = items.iter().map(|item| item.label.clone()).collect();
+    let (keys, items) = (Rc::new(keys), Rc::new(items));
+    let on_move: Step<S> = {
+        let (screen, key, keys) = (screen.clone(), key.clone(), keys.clone());
+        Rc::new(move |_: &mut S, _: &mut Tx, to| screen.step(&key, to, &keys))
+    };
+    let on_submit: On<S> = {
+        let (screen, doors) = (screen.clone(), doors.clone());
+        let (key, keys, items) = (key.clone(), keys.clone(), items.clone());
+        Rc::new(move |s: &mut S, tx: &mut Tx, _| {
+            let Some(submit) = &submit else { return };
+            let holds =
+                |inputs: &[Input]| form::values(inputs, &doors.borrow().fields, &screen.picks());
+            let under = |key: &str| {
+                let item = keys.iter().position(|one| one == key);
+                holds(item.map_or(&[], |at| &items[at].inputs))
+            };
+            let answers = screen.progress(&key, &keys).answers(&keys, under);
+            let inputs: Vec<Input> = (items.iter())
+                .flat_map(|item| item.inputs.iter().cloned())
+                .collect();
+            submit(s, tx, vec![("items", answers), ("values", holds(&inputs))]);
+        })
+    };
+    let on_key: KeyAction<S> = {
+        let (screen, doors, keys) = (screen.clone(), doors.clone(), keys.clone());
+        let (moves, submits) = (on_move.clone(), on_submit.clone());
+        Rc::new(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
+            let at = screen.progress(&key, &keys).index(&keys);
+            let item = items.get(at);
+            match steps::act(k, item.is_none()) {
+                None => return false,
+                Some(Act::Go(to)) => moves(s, tx, to),
+                Some(Act::Submit) => submits(s, tx, Vec::new()),
+                Some(Act::Edit) => {
+                    let Some(field) = item.and_then(|item| item.field.as_ref()) else {
+                        return false;
+                    };
+                    let field = doors.borrow().part(field);
+                    doors.borrow_mut().focus = Some((field, false));
+                    crate::host::flush_doors_focus(&doors, &screen, tx);
+                }
+                Some(Act::Pick) => {
+                    let choice = item.and_then(|item| item.choice.as_ref());
+                    let Some((choice, option)) = choice
+                        .and_then(|choice| Some((choice, choice::by_digit(&choice.options, k)?)))
+                    else {
+                        return false;
+                    };
+                    pick(choice, option, (&screen, &doors), s, tx);
+                }
+            }
+            true
+        })
+    };
+    StepsParts {
+        index: progress.index(&keys),
+        labels,
+        verdicts: keys.iter().map(|key| progress.verdict(key)).collect(),
+        on_move,
+        on_submit,
+        on_key,
     }
 }
 
@@ -814,7 +921,7 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec
                 let children = std::mem::take(&mut args.children);
                 let args = &*args;
                 let key = args.string("key").unwrap_or(spec.name).to_owned();
-                let submits = (spec.name == "form").then(|| Rc::new(form::inputs(&children)));
+                let submits = (spec.name == "form").then(|| Rc::new(form::inputs(children.iter())));
                 let on = |event: &str| {
                     let on = luau_on::<S>(args, event)?;
                     Some(match &submits {
@@ -827,6 +934,20 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec
                 let media = (args.string("src"))
                     .filter(|_| spec.name == "media")
                     .and_then(|src| media_shown(&screen, src));
+                let steps = match spec.name {
+                    "steps" => {
+                        let gone_through = items(&children, &doors.borrow().lead)?;
+                        let steps =
+                            stepping(key.clone(), gone_through, on("submit"), &screen, &doors);
+                        let shown = steps.index;
+                        let hidden = (children.iter().enumerate()).filter(|(at, _)| *at != shown);
+                        let hidden: Vec<&El> = hidden.map(|(_, child)| child).collect();
+                        let undrawn = form::undrawn(&hidden);
+                        doors.borrow_mut().leave_out(&hidden);
+                        Some((steps, undrawn))
+                    }
+                    _ => None,
+                };
                 let choice = (spec.name == "choice").then(|| {
                     let props = Props::Luau(args);
                     Choice {
@@ -836,10 +957,15 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec
                         value: props.text("value").map(str::to_owned),
                     }
                 });
+                if let Some(choice) = &choice {
+                    let change = args.press_later("onChange");
+                    doors.borrow_mut().hear_changes(&choice.key, change);
+                }
                 let drawn_as = match &choice {
-                    Some(choice) => doors.borrow().part(&choice.key),
-                    None => key,
+                    None if steps.is_none() => key,
+                    _ => doors.borrow_mut().own_keys(&key),
                 };
+                let (steps, undrawn) = steps.unzip();
                 let el = build::<S>(
                     spec.name,
                     Node {
@@ -851,13 +977,15 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec
                         busy: false,
                         said: None,
                         field: None,
-                        choice: (choice.clone())
-                            .map(|choice| picking(choice, &screen, on("change"))),
-                        steps: None,
+                        choice: (choice.clone()).map(|choice| picking(choice, &screen, &doors)),
+                        steps,
                         media,
                         doors: &doors,
                     },
                 )?;
+                if let Some(undrawn) = undrawn {
+                    return Ok(undrawn.mark(el));
+                }
                 Ok(match (choice, args.string("key")) {
                     (Some(choice), _) => Input::Choice(choice).mark(el),
                     (None, Some(key)) if spec.name == "check" => Input::Check {

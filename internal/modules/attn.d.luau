@@ -436,7 +436,7 @@ declare attn: {
 	-- In any other screen it returns 0, and attn module show lists a warning.
 	giveWay: (asks: { holds: any, at: { number | { at: number, hides: { string }? } } }) -> number,
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing; for a ui.virtualList's row, key is what its rowKey returns
-	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list, ui.choice or ui.keys keyed key
+	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list, ui.choice, ui.steps or ui.keys keyed key
 	-- What the screen's tile or chat card was opened for, kept for its life; nil without one. A file whose
 	-- type the screen's opens in module.toml names, as a lower-case extension, opens the screen for
 	-- { path }, the file's absolute path, unless the user chose another opener in Settings; needs
@@ -542,6 +542,23 @@ declare ui: {
 		submit: string?,
 		gap: string?, -- "none", "small", "normal" or "large"
 		onSubmit: ((event: { values: { [string]: any } }) -> ())?,
+		[string]: any,
+	}, children: { Child }?) -> any,
+	-- Its children one at a time, with Back, Skip and Keep, then a summary of what the person decided about each,
+	-- over a button that submit labels. Each child needs a key of its own; the summary names it by its label prop,
+	-- or by its key. While the steps have the keyboard, Enter keeps, s skips, Left and Right go back and on, 1 to 9
+	-- pick in the child's first ui.choice, e goes to its first ui.field, and Enter on the summary submits. attn.focus
+	-- gives the steps the keyboard. They keep the person's place and verdicts by key, in this drawing and across
+	-- reloads, submitted or not: give a new review a new key. onSubmit hears event.items, by child key, and
+	-- event.values, what ui.form hears, of every child, skipped ones too. Two inputs with one key share their value,
+	-- so key each by its item. Needs surfaces_enabled.
+	steps: (props: {
+		key: string,
+		submit: string?, -- "Send answers" when absent
+		onSubmit: ((event: {
+			items: { [string]: { verdict: "kept" | "skipped" | "unseen", values: { [string]: any } } },
+			values: { [string]: any },
+		}) -> ())?,
 		[string]: any,
 	}, children: { Child }?) -> any,
 	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size = "small", color }: disclose-open and disclose-closed mark what folds; others include file, folder, search, refresh, copy, pencil, trash, plus, check, play, stop, star, pin, bell, eye, chevron-down and arrow-up; a delegation role's is role-search, role-diamond, role-code, role-arrow, role-list, role-bug, role-spark, role-circle, role-layers or role-chain

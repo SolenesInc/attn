@@ -710,3 +710,91 @@ fn a_rows_keys_hear_nothing_while_the_keyboard_is_in_no_row() {
     escape_in(&mut window);
     assert_eq!(heard(&window), "outer outer");
 }
+
+const REVIEWS: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local heard = ""
+
+local function hears(name)
+	return function() heard ..= " " .. name end
+end
+local function controls(name)
+	return ui.keys({ key = "keys-" .. name, keys = { { "x", "Mark" }, { "Escape", "Unmark" } }, onKey = hears("keys-" .. name) }, {
+		ui.col({ w = "full" }, {
+			ui.text("this is " .. name, { key = "in-" .. name }),
+			ui.field({ key = "field-" .. name, label = name, keys = { { "Escape", "Revert" } }, onKey = hears("field-" .. name) }),
+			ui.popover({ anchor = "in-" .. name, open = true }, { ui.text("popover of " .. name, {}) }),
+		}),
+	})
+end
+local function steps(key, second)
+	return ui.steps({ key = key, onSubmit = function(event) heard ..= " " .. event.items[key .. "-1"].verdict end }, {
+		ui.text("start of " .. key, { key = key .. "-1" }),
+		second,
+	})
+end
+
+local rows = store.list("items", {
+	order = function(it) return { it.section, it.id } end,
+	row = function(it) return steps(it.id, controls(it.id)) end,
+})
+local inside = store.list("inside", {
+	order = function(it) return { it.section, it.id } end,
+	row = function(it) return controls(it.id) end,
+})
+
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0, w = "full" }, {
+			ui.text("heard" .. heard, {}),
+			ui.list({ key = "entries", from = rows, rowHeight = 160 }),
+			steps("whole", ui.col({ key = "held", h = 160, w = "full" }, { ui.list({ key = "within", from = inside, rowHeight = 60, grow = 1 }) })),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn a_step_not_shown_opens_nothing_in_a_row_or_around_a_list() {
+    let row = |list: &str, id: &str| {
+        let fields = [("id", Data::from(id)), ("section", Data::from("one"))];
+        Change::put(
+            path(&["s", list, id]),
+            Data::Map(fields.map(|(name, value)| (name.to_owned(), value)).into()),
+        )
+    };
+    let mut window = Window::screens(&[("s", REVIEWS)], (600.0, 700.0), |world| {
+        world.scripts.show_surfaces(true);
+        world
+            .scripts
+            .keep_fields(|world| world.scripts.fields_mut());
+        world
+            .scripts
+            .apply(vec![row("items", "a"), row("inside", "b")]);
+    });
+    window.frames(2);
+    window.frames_until_placed();
+    window.frames(2);
+    let popovers = |window: &mut Window| {
+        window.frames_until_placed();
+        window.frames(2);
+        let mut open = 0;
+        window.update(|world| open = world.scripts.with_popovers().len());
+        let of = |name| drawn(window, &format!("popover of {name}"));
+        (open, of("a"), of("b"))
+    };
+
+    assert!(shows(&window, "start of a") && shows(&window, "start of whole"));
+    assert_eq!(popovers(&mut window), (0, 0, 0));
+
+    click(&mut window, &part_key("s", "a.next"));
+    assert_eq!(popovers(&mut window), (1, 1, 0));
+    click(&mut window, &part_key("s", "a.back"));
+    assert_eq!(popovers(&mut window), (0, 0, 0));
+
+    click(&mut window, &part_key("s", "whole.next"));
+    assert_eq!(popovers(&mut window), (1, 0, 1));
+    click(&mut window, &part_key("s", "whole.back"));
+    assert_eq!(popovers(&mut window), (0, 0, 0));
+}
