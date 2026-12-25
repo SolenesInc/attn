@@ -145,10 +145,10 @@ func TestAPhoneSpeaksWithARustHome(t *testing.T) {
 	echoes(t, resumed(t, phone, qr), "back again")
 
 	home.asked("revoke", map[string]any{"phone": phone.PhoneID()})
+	echoes(t, otherSocket, "said after the relay read who is left")
 	if _, err := phone.Dial(qr); !errors.Is(err, testworld.ErrNotAdmitted) {
 		t.Fatalf("a revoked phone got %v", err)
 	}
-	echoes(t, otherSocket, "not revoked")
 }
 
 func TestARustHomeComesBackAfterItsConnectionIsCut(t *testing.T) {
