@@ -626,3 +626,4 @@
 ./cmd/attnd TestUnreadableCloudKeysAreShownAndKept
 ./cmd/attnd TestUsingAPairingCodeKeepsThePhoneAndDropsOtherHoldersOfIt
 ./internal/daemon TestAClientWhoseProfileIsDeletedWhileItsFirstScreenIsBuiltStartsOnTheProfileThatIsLeft
+./internal/daemon TestACommandFromAChatIsTheChatsOwn

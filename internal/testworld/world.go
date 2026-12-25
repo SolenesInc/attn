@@ -568,6 +568,11 @@ func (w *World) InjectSession(id, label, dir string, agent protocol.SessionAgent
 	return w.inject(session)
 }
 
+// InjectChat registers a session that is a chat, which has no terminal.
+func (w *World) InjectChat(id, label, dir string, agent protocol.SessionAgent) error {
+	return w.inject(protocol.Session{ID: protocol.SessionID(id), Label: label, Directory: dir, Agent: agent, Kind: protocol.SessionKindChat, State: protocol.SessionStateLaunching})
+}
+
 // InjectSessionOn registers a placed session whose terminal runs on the outpost host.
 func (w *World) InjectSessionOn(host, id, label, dir string, agent protocol.SessionAgent) error {
 	return w.inject(protocol.Session{ID: protocol.SessionID(id), Label: label, Directory: dir, Agent: agent, State: protocol.SessionStateLaunching, Host: protocol.Ptr(host)})

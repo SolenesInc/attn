@@ -68,6 +68,32 @@ func TestAnotherProfilesSessionDoesNotExistForACommandsCaller(t *testing.T) {
 	})
 }
 
+func TestACommandFromAChatIsTheChatsOwn(t *testing.T) {
+	inWorld(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		registerSessions(t, w, cli, "planter")
+		if err := w.InjectChat("talker", "talker", w.Path("talker"), "claude"); err != nil {
+			t.Fatalf("register the chat: %v", err)
+		}
+		planted, err := cli.SeedPlant("planter", "Talked about", "", "", "")
+		if err != nil {
+			t.Fatalf("plant: %v", err)
+		}
+		note := func(chat harness.SessionID) (protocol.SeedNoteResult, error) {
+			var noted protocol.SeedNoteResult
+			caller := cli.WithCaller(protocol.TerminalID(harness.ChatAnchor(chat)))
+			err := caller.RunCommand("seed note", "", map[string]any{"seed": planted.ID, "text": "said in " + string(chat)}, &noted)
+			return noted, err
+		}
+		if noted, err := note("talker"); err != nil || noted.Author.Ref != "session:talker" {
+			t.Errorf("a note from a chat = %+v, %v, want the chat as its author", noted, err)
+		}
+		if _, err := note("planter"); err == nil || !strings.Contains(err.Error(), "terminal chat/planter is not showing a session") {
+			t.Errorf("a note from a session in a terminal that calls itself a chat = %v, want a refusal", err)
+		}
+	})
+}
+
 func TestAFramedSessionIsAKnownSessionOfTheAskingProfile(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
