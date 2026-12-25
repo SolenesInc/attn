@@ -12,8 +12,8 @@ use crate::blocks::{
 };
 use crate::colors::{scheme_for, stream_inks};
 use crate::system::{
-    Button, IconSize, Join, Link, ListRow, Look, Size, Space, Tone, Type, door, dot_on_line,
-    icon_button, keys_hint, meter, sparkline, split, tag, words,
+    Button, IconSize, Join, Link, ListRow, Look, Size, SliderLine, SliderLook, Space, Tone, Type,
+    door, dot_on_line, icon_button, keys_hint, meter, slider, sparkline, split, tag, words,
 };
 
 /// What a reading story shows: the state its variant sets.
@@ -851,12 +851,10 @@ fn player_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
                 .build(&t)
                 .into()
         };
-        let position = el()
-            .grow(1.0)
-            .min_w(0.0)
-            .h(14.0)
-            .child(el().absolute(0.0, 5.0).size(80.0, 4.0).fill(t.accent))
-            .child(PlayerFrame::thumb(&t).absolute(74.0, 1.0).size(12.0, 12.0));
+        let mut stands = SliderLine::default();
+        stands.lay_out(92.0);
+        stands.stand(0.82, SliderLook::Thumb);
+        let position = slider(format!("{at}.position"), "Position", &stands, false, &t);
         PlayerFrame::line([
             button("play", &crate::icon::PLAY, "Play"),
             position,

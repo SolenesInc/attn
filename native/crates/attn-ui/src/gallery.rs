@@ -8,9 +8,9 @@ use crate::blocks::{Banner, BannerTone};
 use crate::colors::scheme_for;
 use crate::system::{
     Beside, Button as Action, Choice, ChoicePill, FieldState, IconSize, Look, Segment, Segmented,
-    Size, Space, TextInput, Tone, Trigger, TriggerLook, Type, area_box, arrows, checks, choices,
-    code_box, disclosure, door, expander, icon, icon_box, icon_button, line_box, number_box, pills,
-    press_area, stepper, switch, tag, words,
+    Size, SliderLine, SliderLook, Space, TextInput, Tone, Trigger, TriggerLook, Type, area_box,
+    arrows, checks, choices, code_box, disclosure, door, expander, icon, icon_box, icon_button,
+    line_box, number_box, pills, press_area, slider, stepper, switch, tag, words,
 };
 use crate::{Tokens, kit};
 
@@ -109,6 +109,7 @@ pub const SUBJECTS: &[(&str, &[&str])] = &[
         "Library/Stepper",
         &["stepper.scale", "stepper.match", "stepper.number"],
     ),
+    ("Library/Slider", &["slider.thumb", "slider.quiet"]),
     ("Library/Expander", &["expander"]),
     (
         "Library/Tag",
@@ -168,6 +169,12 @@ fn library<S: 'static>(playground: Playground<S>) -> Playground<S> {
             Story::new("Library/Stepper", Library::default, steppers)
                 .variant("Rest", |_| {})
                 .variant("Wide value", |s| s.number = TextEdit::new("1000000"))
+                .variant("Focus", |s| s.rings = true)
+                .variant("Disabled", |s| s.disabled = true),
+        )
+        .story(
+            Story::new("Library/Slider", Library::default, sliders)
+                .variant("Rest", |_| {})
                 .variant("Focus", |s| s.rings = true)
                 .variant("Disabled", |s| s.disabled = true),
         )
@@ -950,6 +957,30 @@ fn switches(s: &Library, cx: &mut Cx<Library>) -> El {
         ],
     )
 }
+
+fn sliders(s: &Library, cx: &mut Cx<Library>) -> El {
+    if s.rings {
+        cx.force_focus_rings();
+    }
+    let t = library_tokens(cx);
+    let drawn = |key: &str, look: SliderLook| {
+        let mut line = SliderLine::default();
+        line.lay_out(SLIDER);
+        line.stand(0.4, look);
+        let slider = slider(key, "Volume", &line, s.disabled, &t)
+            .on_step(|_: &mut Library, _: i32, _: &mut Tx| {});
+        row().w(SLIDER).child(slider)
+    };
+    stack(
+        &t,
+        [
+            drawn("slider.thumb", SliderLook::Thumb),
+            drawn("slider.quiet", SliderLook::Quiet),
+        ],
+    )
+}
+
+const SLIDER: f32 = 240.0;
 
 /// The column the smallest Settings page keeps: 800×600 at 150% text leaves its page 163
 /// points (`settings_smallest` in the screenshot tour).

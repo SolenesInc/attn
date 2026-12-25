@@ -368,7 +368,7 @@ mod on_the_mac {
             press(&mut world, key);
             assert_eq!(said(&world, TIME).as_deref(), Some(time), "after {key}");
             let [_, _, along, _] = world.rect("player.asks.scrubber");
-            let [_, _, played, _] = world.rect("player.asks.played");
+            let [_, _, played, _] = world.rect("player.asks.scrubber.gone");
             let at = if time.contains("0:10") { 10.0 } else { 15.0 };
             assert!(
                 (played / (along - THUMB) - at / 20.0).abs() < 0.02,

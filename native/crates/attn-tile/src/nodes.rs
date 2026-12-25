@@ -147,6 +147,7 @@ pub(crate) fn nodes<S: 'static>(
         canvas::<S>(doors.clone()),
         button::<S>(doors.clone()),
         toggle::<S>(doors.clone()),
+        crate::slider::node::<S>(doors.clone()),
         words(doors.clone()),
         icon(doors.clone()),
         image(screen.clone(), doors.clone()),

@@ -45,6 +45,7 @@ pub(crate) struct Doors {
     pub(crate) texts: Vec<(String, rune::TextEdit)>,
     pub(crate) root: Option<String>,
     pub(crate) canvases: BTreeMap<String, Shared>,
+    pub(crate) sliders: crate::slider::Sliders,
     pub(crate) drawn: Rc<Cell<usize>>,
     pub(crate) animate: bool,
     pub(crate) has_reappear: bool,
@@ -371,6 +372,7 @@ impl Doors {
             subject: std::mem::take(&mut self.subject),
             standing: std::mem::take(&mut self.standing),
             opened: self.opened,
+            sliders: std::mem::take(&mut self.sliders),
             ..Doors::default()
         };
     }

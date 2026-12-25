@@ -90,6 +90,16 @@ pub(super) struct Playback {
     pub(super) speed: f64,
 }
 
+impl Playback {
+    pub(super) fn share(&self) -> f32 {
+        if self.length > 0.0 {
+            (self.at / self.length) as f32
+        } else {
+            0.0
+        }
+    }
+}
+
 pub(super) struct Video {
     look: Look,
     /// The profile the look's file was asked in. Its ticket ends as the app leaves that profile.

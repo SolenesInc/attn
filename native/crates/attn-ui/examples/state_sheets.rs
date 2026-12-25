@@ -134,6 +134,7 @@ fn sheets() -> Vec<Sheet> {
             &["Rest", "Second chosen", "Focus", "Disabled", "Narrow"],
         ),
         ("stepper", &["Rest", "Wide value", "Focus", "Disabled"]),
+        ("slider", &["Rest", "Focus", "Disabled"]),
         ("expander", &["Closed", "Open", "Focus", "Disabled"]),
         ("tag", &["Rest", "Long"]),
         ("icon-box", &["Rest"]),

@@ -2033,6 +2033,207 @@ fn a_drags_moves_run_their_command_unprompted_and_its_drop_runs_its_own() {
     );
 }
 
+const VOLUME: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local volume, changes, renders = 0.5, 0, 0
+return {
+	render = function()
+		renders += 1
+		local by = store.of("t").read.value("by") or "nobody"
+		return ui.col({ grow = 1, w = "full" }, {
+			ui.row({ w = 212 }, {
+				ui.slider({ key = "volume", label = "Volume", value = volume, onChange = function(event)
+					volume = event.value
+					changes += 1
+				end }),
+			}),
+			ui.row({ w = 212 }, { ui.slider({ key = "off", label = "Off", value = 0.25, disabled = true }) }),
+			ui.text(`{changes} changes to {string.format("%.2f", volume)} by {by} in {renders} renders`, {}),
+		})
+	end,
+}
+"#;
+
+const MIXER_IN_A_COLUMN: &str = r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.col({ grow = 1, w = "full" }, {
+			ui.slider({ key = "volume", label = "Volume", value = 0.5 }),
+			ui.text("below"),
+		})
+	end,
+}
+"#;
+
+fn stands(window: &Window, slider: &str) -> f64 {
+    let node = slider_named(window, slider);
+    (node["range"][0].as_f64()).unwrap_or_else(|| panic!("{slider} says no value: {node}"))
+}
+
+fn slider_named(window: &Window, slider: &str) -> serde_json::Value {
+    fn find<'a>(node: &'a serde_json::Value, name: &str) -> Option<&'a serde_json::Value> {
+        if node["role"] == "slider" && node["name"] == name {
+            return Some(node);
+        }
+        match node {
+            serde_json::Value::Array(all) => all.iter().find_map(|n| find(n, name)),
+            serde_json::Value::Object(all) => all.values().find_map(|n| find(n, name)),
+            _ => None,
+        }
+    }
+    let tree = window.tree();
+    let node = find(&tree, slider);
+    node.cloned()
+        .unwrap_or_else(|| panic!("no slider {slider}: {tree}"))
+}
+
+#[test]
+fn a_slider_follows_a_drag_by_itself_and_tells_the_script_once_as_the_person_lets_go() {
+    let mut window = Window::screen("mixer", VOLUME);
+    window.frames(3);
+    assert_eq!(stands(&window, "Volume"), 0.5);
+    let (x, y) = window.rt.find(&part_key("mixer", "volume")).unwrap();
+    window.rt.pointer_down(x, y);
+    window.frames(1);
+    for along in [20.0, 40.0, 60.0] {
+        window.rt.pointer_move(x + along, y);
+        window.frames(1);
+    }
+    assert!((stands(&window, "Volume") - 0.8).abs() < 0.01);
+    assert!(
+        said(&window).contains("0 changes to 0.50 by nobody in 1 renders"),
+        "{}",
+        said(&window)
+    );
+
+    window.update(|world| {
+        world.scripts.apply(vec![Change::put(
+            path(&["t", "by"]),
+            Data::from("the clock"),
+        )]);
+    });
+    window.frames(3);
+    assert!(said(&window).contains("0 changes to 0.50 by the clock"));
+    assert!((stands(&window, "Volume") - 0.8).abs() < 0.01);
+
+    window.rt.pointer_up(x + 60.0, y);
+    window.frames(3);
+    assert!(
+        said(&window).contains("1 changes to 0.80"),
+        "{}",
+        said(&window)
+    );
+    assert!((stands(&window, "Volume") - 0.8).abs() < 0.01);
+}
+
+#[test]
+fn a_slider_in_a_column_leaves_the_height_to_what_grows() {
+    let mut window = Window::screen("mixer", MIXER_IN_A_COLUMN);
+    window.frames(3);
+    let bounds = slider_named(&window, "Volume")["bounds"].clone();
+    let (width, height) = (bounds[2].as_f64().unwrap(), bounds[3].as_f64().unwrap());
+    assert!(width > 290.0 && height < 30.0, "{width} by {height}");
+}
+
+#[test]
+fn a_slider_stands_where_it_stood_after_a_new_version_of_the_screen() {
+    let mut window = Window::screen("mixer", VOLUME);
+    window.frames(3);
+    let gone = format!("{}.gone", part_key("mixer", "volume"));
+    let stood = window.rt.find(&gone);
+    window.update(|world| {
+        world.screens[0].2 = std::sync::Arc::new(std::collections::BTreeMap::from([(
+            world::SCREEN.to_owned(),
+            VOLUME.replace("nobody", "somebody"),
+        )]))
+    });
+    window.frames(3);
+    assert!(said(&window).contains("somebody"), "{}", said(&window));
+    assert_eq!(window.rt.find(&gone), stood);
+}
+
+#[test]
+fn a_drag_that_the_person_escapes_puts_the_slider_back_and_tells_the_script_nothing() {
+    let mut window = Window::screen("mixer", VOLUME);
+    window.frames(3);
+    let (x, y) = window.rt.find(&part_key("mixer", "volume")).unwrap();
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_move(x + 60.0, y);
+    window.frames(1);
+    assert!((stands(&window, "Volume") - 0.8).abs() < 0.01);
+    window.rt.key(rune::KeyEvent {
+        key: rune::Key::Escape,
+        mods: rune::Mods::default(),
+    });
+    window.rt.pointer_up(x + 60.0, y);
+    window.frames(3);
+    assert_eq!(stands(&window, "Volume"), 0.5);
+    assert!(
+        said(&window).contains("0 changes to 0.50"),
+        "{}",
+        said(&window)
+    );
+}
+
+#[test]
+fn a_slider_moves_with_the_keys_and_a_disabled_one_does_not_move() {
+    let mut window = Window::screen("mixer", VOLUME);
+    window.frames(3);
+    let (x, y) = window.rt.find(&part_key("mixer", "off")).unwrap();
+    window.rt.pointer_down(x + 60.0, y);
+    window.rt.pointer_up(x + 60.0, y);
+    window.frames(2);
+    assert_eq!(stands(&window, "Off"), 0.25);
+
+    for (key, changes, volume) in [
+        (rune::Key::Right, 1, "0.55"),
+        (rune::Key::Left, 2, "0.50"),
+        (rune::Key::Home, 3, "0.00"),
+        (rune::Key::Left, 4, "0.00"),
+        (rune::Key::End, 5, "1.00"),
+    ] {
+        window.update_tx(|_, tx| tx.focus(part_key("mixer", "volume"), true));
+        window.rt.key(rune::KeyEvent {
+            key: key.clone(),
+            mods: rune::Mods::default(),
+        });
+        window.frames(2);
+        let now = said(&window);
+        assert!(
+            now.contains(&format!("{changes} changes to {volume}")),
+            "{key:?}: {now}"
+        );
+    }
+}
+
+#[test]
+fn a_slider_without_what_it_needs_says_so() {
+    for (props, says) in [
+        (r#"label = "L", value = 0"#, "ui.slider needs a key"),
+        (r#"key = "s", value = 0"#, "ui.slider needs label"),
+        (r#"key = "s", label = "L""#, "ui.slider needs value"),
+        (
+            r#"key = "s", label = "L", value = 0 / 0"#,
+            "ui.slider needs value",
+        ),
+    ] {
+        let mut window = Window::screen(
+            "part",
+            &format!(
+                "local ui = require(\"@rune/ui\")\nreturn {{ render = function() return ui.slider({{ {props} }}) end }}"
+            ),
+        );
+        window.frames(2);
+        let problems = problems(&mut window);
+        assert!(
+            problems.iter().any(|p| p.contains(says)),
+            "{props}: {problems:?}"
+        );
+    }
+}
+
 #[test]
 fn module_screen_every_frame_rebuilds_only_on_true() {
     const SOURCE: &str = r#"

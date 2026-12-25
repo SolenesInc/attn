@@ -6,13 +6,12 @@ use attn_client::TileKey;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, PlayerFrame, Refusal, Stack};
 use attn_ui::system::{
-    Button, IconSize, Look as ButtonLook, Size, Type, icon_button, keys_hint, words,
+    Button, IconSize, Look as ButtonLook, Size, SliderLine, SliderLook, Type, icon_button,
+    keys_hint, slider, words,
 };
-use rune::{
-    Drag, El, Icon, Key, KeyEvent, KeyPlatform, Live, Phase, Player, SurfaceFit, Tx, col, el, row,
-};
+use rune::{Drag, El, Icon, Key, KeyEvent, KeyPlatform, Phase, Player, SurfaceFit, Tx, col, el};
 
-use super::videos::{self, Place, Playback, Recording, Shown, Stage, Video, videos};
+use super::videos::{self, Place, Recording, Shown, Stage, Video, videos};
 use crate::State;
 use crate::desktop::layout::LeafKind;
 use crate::focus::{FocusReturn, Overlay};
@@ -27,9 +26,6 @@ const LEAP: f64 = 5.0;
 /// Reading the strip's 11 words takes 2.8 s at 240 words a minute.
 const STRIP_RESTS: f64 = 3.0;
 const USUAL_SIZE: (u32, u32) = (16, 9);
-
-const LINE: f32 = 14.0;
-const THUMB: f32 = 12.0;
 
 fn key_of(place: &Place, part: &str) -> String {
     match place {
@@ -62,31 +58,12 @@ impl Drawn {
     }
 }
 
-#[derive(Clone)]
-struct Bar {
-    width: f32,
-    played: Live<[f32; 4]>,
-    rest: Live<[f32; 4]>,
-    thumb: Live<[f32; 4]>,
-}
-
-impl Default for Bar {
-    fn default() -> Self {
-        Bar {
-            width: 0.0,
-            played: Live::new([0.0; 4]),
-            rest: Live::new([0.0; 4]),
-            thumb: Live::new([0.0; 4]),
-        }
-    }
-}
-
 /// What the player last drew of a video, and what its drawing keeps.
 #[derive(Default)]
 struct Face {
     pointer: bool,
     full: bool,
-    bar: Bar,
+    line: SliderLine,
     drawn: Drawn,
 }
 
@@ -130,30 +107,14 @@ impl Face {
             size: video.size().unwrap_or(USUAL_SIZE),
             time: time_of(video),
         };
-        if let Some(playback) = &playback {
-            self.draw_bar(playback, drawn.away());
+        match &playback {
+            None => self.line.stand(0.0, SliderLook::Empty),
+            Some(playback) if drawn.away() => self.line.stand(playback.share(), SliderLook::Quiet),
+            Some(playback) => self.line.stand(playback.share(), SliderLook::Thumb),
         }
         let changed = drawn != self.drawn;
         self.drawn = drawn;
         changed
-    }
-
-    fn draw_bar(&self, playback: &Playback, away: bool) {
-        let share = if playback.length > 0.0 {
-            (playback.at / playback.length).clamp(0.0, 1.0) as f32
-        } else {
-            0.0
-        };
-        let (thumb, thick) = if away { (0.0, 2.0) } else { (THUMB, 4.0) };
-        let across = (self.bar.width - thumb).max(0.0);
-        let (played, top) = (across * share, (LINE - thick) / 2.0);
-        self.bar.played.set([0.0, top, played, thick]);
-        self.bar
-            .rest
-            .set([played + thumb, top, across - played, thick]);
-        self.bar
-            .thumb
-            .set([played, (LINE - THUMB) / 2.0, thumb, THUMB]);
     }
 }
 
@@ -307,7 +268,7 @@ fn shown(state: &State, vis: &SurfaceVisibility) -> Vec<Shown> {
     let mut shown = Vec::new();
     let faces = faces(state);
     let mut show = |place: Place, recording, seen| {
-        let points = (faces.by_place.get(&place)).map_or(0.0, |face| face.bar.width);
+        let points = (faces.by_place.get(&place)).map_or(0.0, |face| face.line.width());
         shown.push(Shown {
             place,
             recording,
@@ -525,7 +486,7 @@ struct Drawing<'t> {
     place: Place,
     player: Option<Player>,
     drawn: Drawn,
-    bar: Bar,
+    slider: SliderLine,
     time: String,
     t: &'t Tokens,
 }
@@ -540,7 +501,7 @@ impl<'t> Drawing<'t> {
         Drawing {
             player: video.player().cloned(),
             drawn: face.drawn.clone(),
-            bar: face.bar.clone(),
+            slider: face.line.clone(),
             time: time_of(video),
             place,
             t,
@@ -612,46 +573,30 @@ impl<'t> Drawing<'t> {
     }
 
     fn scrubber(&self) -> El {
-        let t = self.t;
         let place = self.place.clone();
-        let line = row()
-            .key(self.key("scrubber"))
-            .role("slider")
-            .label("Position")
-            .grow(1.0)
-            .min_w(0.0)
-            .h(LINE)
-            .on_layout_tx(move |state: &mut State, [_, _, width, _], tx: &mut Tx| {
-                redraw(state, &place, |face| face.bar.width = width);
-                tx.live_only();
-            });
+        let slider = slider(
+            self.key("scrubber"),
+            "Position",
+            &self.slider,
+            false,
+            self.t,
+        )
+        .on_layout_tx(move |state: &mut State, [_, _, width, _], tx: &mut Tx| {
+            redraw(state, &place, |face| face.line.lay_out(width));
+            tx.live_only();
+        });
         if self.opening() {
-            return line
-                .items_center()
-                .child(el().h(4.0).grow(1.0).min_w(0.0).fill(t.border));
+            return slider;
         }
-        let part = |rect: &Live<[f32; 4]>| el().absolute(0.0, 0.0).size(0.0, 0.0).live_rect(rect);
         let place = self.place.clone();
-        line.on_drag(move |state: &mut State, drag: &mut Drag, tx: &mut Tx| {
-            let share = (drag.x - THUMB / 2.0) / (drag.w - THUMB).max(1.0);
+        slider.on_drag(move |state: &mut State, drag: &mut Drag, tx: &mut Tx| {
+            let share = SliderLine::share_at(drag).into();
             let lets_go = drag.phase == Phase::Up;
-            let changed = control(state, &place, |video| video.drag_to(share.into(), lets_go));
+            let changed = control(state, &place, |video| video.drag_to(share, lets_go));
             if drag.phase == Phase::Move && !changed {
                 tx.live_only();
             }
         })
-        .child(
-            part(&self.bar.played)
-                .key(self.key("played"))
-                .fill(t.accent),
-        )
-        .child(part(&self.bar.rest).fill(t.border))
-        .child(
-            PlayerFrame::thumb(t)
-                .absolute(0.0, 0.0)
-                .size(0.0, 0.0)
-                .live_rect(&self.bar.thumb),
-        )
     }
 
     fn time(&self) -> El {

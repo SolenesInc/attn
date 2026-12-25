@@ -1,4 +1,4 @@
-use rune::{El, col, el, row};
+use rune::{El, col, row};
 
 use crate::Tokens;
 use crate::system::{Radius, Space, door};
@@ -37,11 +37,6 @@ impl PlayerFrame {
             Space::S0,
         )
         .children(hints)
-    }
-
-    /// The dot that marks where the recording is on its position line.
-    pub fn thumb(t: &Tokens) -> El {
-        door::corner(el(), Radius::Round).fill(t.text_primary)
     }
 
     /// The controls under the picture.
