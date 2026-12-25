@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Restarting a delegation at a seed fails it against its own live delegate (Rust)",
+  "at": "2026-12-25T15:17:35.617Z",
+  "detail": "Trigger: a delegation at an existing seed without --handover; the daemon restarts before the first turn confirms. launch_delegate runs check_seed_is_free again, which rejects the delegate that already holds the seed. The operation is marked failed and the note tells the caller to delegate again, which starts a second worker.\nFixed on main by e5ea0fe71 before this was recorded.\n"
+}
