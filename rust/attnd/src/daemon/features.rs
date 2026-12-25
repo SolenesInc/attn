@@ -145,6 +145,17 @@ struct Snapshot {
     fields: ReadFields,
 }
 
+/// What a feature puts into a client's first message, and what it does once that message is queued.
+pub struct FirstPart {
+    pub fields: Map<String, Value>,
+    pub sent: Option<Sent>,
+}
+
+pub type Sent = Box<dyn FnOnce() + Send>;
+
+type ReadFirstPart =
+    Box<dyn Fn(Arc<Daemon>, Arc<WsClient>) -> BoxFuture<Result<FirstPart, String>> + Send + Sync>;
+
 #[derive(Default)]
 pub struct Features {
     pub commands: Commands<Daemon>,
@@ -154,7 +165,7 @@ pub struct Features {
     pub reactions: Rules<Daemon>,
     catalog: HashMap<&'static str, RunCatalog>,
     snapshots: HashMap<&'static str, Snapshot>,
-    first_screen: Vec<ReadFields>,
+    first_screen: Vec<ReadFirstPart>,
     steps: HashMap<Step, RunStep>,
     pub jobs: Vec<JobKind>,
     failures: HashMap<&'static str, RenderFailure>,
@@ -258,8 +269,24 @@ impl Features {
     ) where
         F: Future<Output = Result<Map<String, Value>, String>> + Send + 'static,
     {
+        self.first_screen_of_client(move |d, client| {
+            let read = fields(d, client.selected_profile());
+            async move {
+                let fields = read.await?;
+                Ok(FirstPart { fields, sent: None })
+            }
+        });
+    }
+
+    /// As `first_screen`, for a part that the client itself keeps something of.
+    pub fn first_screen_of_client<F>(
+        &mut self,
+        part: impl Fn(Arc<Daemon>, Arc<WsClient>) -> F + Send + Sync + 'static,
+    ) where
+        F: Future<Output = Result<FirstPart, String>> + Send + 'static,
+    {
         self.first_screen
-            .push(Box::new(move |d, profile| Box::pin(fields(d, profile))));
+            .push(Box::new(move |d, client| Box::pin(part(d, client))));
     }
 
     /// One step of the lists in `steps.rs`. An error ends the list, so a step that may fail without harm logs it instead.
@@ -581,15 +608,23 @@ impl Features {
             .map(Some)
     }
 
-    pub async fn first_screen_fields(&self, d: &Arc<Daemon>, profile: &str) -> Map<String, Value> {
+    pub async fn first_screen_fields(
+        &self,
+        d: &Arc<Daemon>,
+        client: &Arc<WsClient>,
+    ) -> (Map<String, Value>, Vec<Sent>) {
         let mut fields = Map::new();
+        let mut sent = Vec::new();
         for read in &self.first_screen {
-            match read(d.clone(), profile.to_string()).await {
-                Ok(read) => fields.extend(read),
+            match read(d.clone(), client.clone()).await {
+                Ok(part) => {
+                    fields.extend(part.fields);
+                    sent.extend(part.sent);
+                }
                 Err(err) => d.logf(&format!("initial state: {err}")),
             }
         }
-        fields
+        (fields, sent)
     }
 
     pub async fn check_setting(

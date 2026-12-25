@@ -256,7 +256,7 @@ impl Daemon {
     async fn send_first_screen(self: &Arc<Self>, client: &Arc<WsClient>) {
         let selected = client.selected_profile();
         let settings = self.settings_snapshot(&selected).await;
-        let mut state = self.features.first_screen_fields(self, &selected).await;
+        let (mut state, sent) = self.features.first_screen_fields(self, client).await;
         for (field, value) in [
             ("event", json!("initial_state")),
             ("protocol_version", json!(attn_protocol::PROTOCOL_VERSION)),
@@ -272,21 +272,22 @@ impl Daemon {
             state.insert(field.into(), value);
         }
         pausepoint::at(pausepoints::DAEMON_INITIAL_STATE_BUILT).await;
-        loop {
+        let queued = loop {
             let Some(arrangement) = self.arrangement_message(&selected).await else {
                 self.logf("initial state: the client starts on no profile");
                 self.select_profile(client, String::new()).await;
-                self.send_to_client(client, &state);
-                break;
+                break self.send_to_client(client, &state);
             };
             state.insert("selected_profile_id".into(), json!(selected));
             state.insert("desktops".into(), arrangement.message["desktops"].clone());
             let mut known = client.arrangements.lock();
             if arrangement.cursor.seq > known.cursor.seq {
-                self.send_to_client(client, &state);
                 known.cursor = arrangement.cursor;
-                break;
+                break self.send_to_client(client, &state);
             }
+        };
+        if queued {
+            sent.into_iter().for_each(|sent| sent());
         }
         let selected = client.selected_profile();
         self.send_module_sources(client);
