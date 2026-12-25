@@ -64,7 +64,7 @@ use session_lifecycle::SessionLifecycles;
 pub use session_lifecycle::SessionPhase;
 pub use session_profile::LaunchPlacement;
 pub use session_resolve::{NotOneSession, SessionMatch, several_named};
-pub use spawn_pipeline::SpawnPolicy;
+pub use spawn_pipeline::{SpawnPolicy, SpawnRequest};
 
 use crate::daemon::Features;
 use crate::plugins::DaemonPlugins;

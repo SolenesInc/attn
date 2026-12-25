@@ -461,6 +461,7 @@ files = [
   "internal/daemon/repository_machine.go",
   "internal/daemon/repository_places.go",
   "internal/daemon/repository_resolve.go",
+  "internal/daemon/repository_start.go",
   "internal/daemon/review.go",
   "internal/daemon/returned_input.go",
   "internal/daemon/route.go",

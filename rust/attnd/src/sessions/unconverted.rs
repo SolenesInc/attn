@@ -38,7 +38,7 @@ pub const UNCONVERTED: Unconverted = Unconverted {
     settings: &[&setting::SESSIONS_FILTERS],
     parts: &[
         (
-            "chats, and starts by the name of a repository, with a command, or in an ask, a move check or a chat sign-in",
+            "chats, and starts with a command, or in an ask, a move check or a chat sign-in",
             "the start is refused, and its error names what is not converted",
         ),
         (

@@ -17,9 +17,9 @@ pub mod pr_details;
 pub mod repository_machine;
 pub mod repository_places;
 pub mod repository_resolve;
+pub mod repository_start;
 pub mod session_pull_request_refresh;
 pub mod session_pull_requests;
-mod unconverted;
 pub mod worktree;
 pub mod worktree_machine;
 pub mod worktree_maintenance;
@@ -68,7 +68,6 @@ pub fn register(f: &mut Features) {
     repository_machine::register(f);
     repository_places::register(f);
     repository_resolve::register(f);
-    f.left_out(&unconverted::UNCONVERTED);
 }
 
 /// The answer to a socket command that has nothing to tell but whether it was done.
