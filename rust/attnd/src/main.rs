@@ -28,6 +28,7 @@ use attn_foundation::{config, faultpoint};
 use attn_machine::daemonctl;
 use attn_rt::files::Fs;
 use commands::output::errprintln;
+use tokio::signal::unix::{SignalKind, signal};
 
 // The rule's numbers, not measured yet: the results file records what they cost.
 const MAX_WORKER_THREADS: usize = 4;
@@ -35,6 +36,12 @@ const MAX_BLOCKING_THREADS: usize = 16;
 // The deepest that a debug build used was 2.2 MB, to close the last tile of a shared Codex session. Memory is taken when used.
 const WORKER_STACK: usize = 16 << 20;
 const THREAD_KEEP_ALIVE: Duration = Duration::from_secs(15);
+
+/// Makes a write past the file size limit fail like one on a full disk, where the signal would end the daemon. The programs
+/// it starts keep the system's default.
+fn outlive_file_size_limit() -> std::io::Result<()> {
+    signal(SignalKind::from_raw(libc::SIGXFSZ)).map(drop)
+}
 
 /// What the process exits with.
 #[allow(clippy::disallowed_methods)]
@@ -77,6 +84,10 @@ fn run_daemon() -> i32 {
         }
     };
     let code = runtime.block_on(async {
+        if let Err(err) = outlive_file_size_limit() {
+            signal.fail(&err.to_string());
+            return 1;
+        }
         let d = match daemon::Daemon::start(&mut signal, by_home_unit, listeners).await {
             Ok(d) => d,
             Err(err) => {
