@@ -923,9 +923,9 @@ impl Launcher {
 
     fn waits_for_rows(&self) -> bool {
         match self.repositories {
-            Reading::Off => false,
+            Reading::Off | Reading::Failed(_) => false,
             Reading::Asking => true,
-            Reading::Read { .. } | Reading::Failed => !self.fresh,
+            Reading::Read { .. } => !self.fresh,
         }
     }
 
@@ -1691,6 +1691,8 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
                         let text = launcher.query.text.clone();
                         let launcher = state.window.launching.launcher_mut(which).expect("open");
                         launcher.enter_waits = Some((text, terminal));
+                    } else if launcher.unread_repositories().is_some() {
+                        routed::try_again(state, which, tx);
                     }
                 }
             }

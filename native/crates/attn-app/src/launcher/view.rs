@@ -75,6 +75,21 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
             notices.push(Prose::lead(format!("{w}.error.reason"), reason.clone()).build(t));
         }
     }
+    if let Some(why) = unread(launcher, listed_ref) {
+        notices.push(
+            Notice::error(format!("{w}.unread"), routed::unread(why))
+                .action(
+                    Button::new("Try again")
+                        .size(Size::Compact)
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
+                            routed::try_again(state, which, tx)
+                        })
+                        .build(t)
+                        .key(format!("{w}.unread.again")),
+                )
+                .build(t),
+        );
+    }
     if let Some(busy) = &launcher.busy {
         notices.push(progress(state, launcher, busy, t));
     }
@@ -96,6 +111,11 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         .child(body)
         .children((!notices.is_empty()).then(|| finder::notices(notices)))
         .child(footer)
+}
+
+fn unread<'a>(launcher: &'a Launcher, listed: Option<(&[Row], &Address)>) -> Option<&'a str> {
+    listed.filter(|(_, address)| matches!(address, Address::Search { .. }))?;
+    launcher.unread_repositories()
 }
 
 fn controls(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El {
@@ -189,28 +209,32 @@ fn moves(state: &State) -> Vec<(Vec<String>, String)> {
 }
 
 fn routed_moves(state: &State) -> Vec<(Vec<String>, String)> {
+    let outposts = outposts(state);
+    let (starts, chooses, chords, keeps) = if outposts.is_empty() {
+        (
+            "starts the repository, and clones it first when it is not here.",
+            "chooses a clone or a worktree.",
+            vec![combo(routed::default_chord())],
+            "there, makes a clone the repository's default.",
+        )
+    } else {
+        (
+            "starts on the least busy machine, or on the machine the repository is pinned to.",
+            "chooses a machine, a clone or a worktree.",
+            vec![combo(routed::pin_chord()), combo(routed::default_chord())],
+            "there, pin the repository to a machine, or make a clone its machine's default.",
+        )
+    };
     let mut moves = vec![
         (
             vec!["type".to_owned()],
             "a repository's name, owner/name to clone one, or any path. ~/ browses folders."
                 .to_owned(),
         ),
-        (
-            vec!["Enter".to_owned()],
-            "starts on the least busy machine, or on the machine the repository is pinned to."
-                .to_owned(),
-        ),
-        (
-            vec!["→".to_owned()],
-            "chooses a machine, a clone or a worktree.".to_owned(),
-        ),
-        (
-            vec![combo(routed::pin_chord()), combo(routed::default_chord())],
-            "there, pin the repository to a machine, or make a clone its machine's default."
-                .to_owned(),
-        ),
+        (vec!["Enter".to_owned()], starts.to_owned()),
+        (vec!["→".to_owned()], chooses.to_owned()),
+        (chords, keeps.to_owned()),
     ];
-    let outposts = outposts(state);
     if let Some(outpost) = outposts.first() {
         let name = machine_name(&offered(state, outposts), Some(&outpost.id));
         moves.push((
@@ -623,6 +647,9 @@ fn locations(
         let empty = match browsed {
             None if launcher.routed() && !launcher.repositories().is_empty() => {
                 Some("Nothing matches. Type owner/name to clone, or ~/ to browse.")
+            }
+            None if launcher.unread_repositories().is_some() => {
+                Some("Type any path to start there. ~/ browses folders.")
             }
             None if launcher.routed() => None,
             None => Some("No recent project matches. Type ~/ to browse folders."),
@@ -1172,7 +1199,11 @@ fn hints(
         hints.push(Hint::keys(
             "",
             "Enter",
-            if place.is_none() && terminal {
+            if unread(launcher, listed).is_some()
+                && listed.is_some_and(|(rows, _)| launcher.selected(rows).is_none())
+            {
+                " try again"
+            } else if place.is_none() && terminal {
                 " open terminal"
             } else {
                 " start"
