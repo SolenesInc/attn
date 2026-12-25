@@ -2610,3 +2610,5 @@
 ./cmd/attnd TestAUserMessageTheOutpostModReturnsWhileWorkingReachesTheAgentWhenItParks
 ./cmd/attnd TestCodexUpdatesRunOnTheChosenMachines
 ./cmd/attnd TestOpeningTheOriginalOfAnOutpostCodexForkShowsItOnTheOutpostBesideTheFork
+./cmd/attnd TestAnOutpostSessionKnowsItselfWhileTheHomeIsDown
+./cmd/attnd TestAnOutpostOnTheReleaseKeepsItsTerminalsWhenTheHomeAddsAndUpdatesIt
