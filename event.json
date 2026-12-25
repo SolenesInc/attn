@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Reopening a closed session changes the store and places a tile before the spawn is admitted (Rust)",
+  "at": "2026-12-25T15:59:29.238Z",
+  "detail": "Trigger: reopen a closed session whose spawn prepare_spawn_prelock refuses, or a closed Codex session while a later live session holds its conversation. show_reopened (runtime.rs:376-405) clears the close record and places a desktop tile before run_spawn_pipeline_locked. A refused reopen is left open with its close record wiped; when the closed session sorts first, the holder check finds itself and two live sessions run one conversation (measured by running TestARefusedReopenLeavesTheSessionClosedAsItWas against attnd at e7957e4e1). Go checks before reopening since a4abbed8c.\n\nFixed on origin/rust-daemon-train by 6e45d3e2c (read, not run), not yet on main.\n"
+}
