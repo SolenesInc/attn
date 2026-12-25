@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Home move tests expected a Linux-only systemd unit on macOS",
+  "at": "2026-12-25T09:14:07.244Z",
+  "fixesBug": "9bea7da96a5751087fbd480ee95889060429fe94"
+}
