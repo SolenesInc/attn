@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_protocol::TerminalReadTextMessage;
+use attn_protocol::{TerminalReadTextMessage, TerminalText};
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, within_profile};
 use serde_json::json;
@@ -30,12 +30,13 @@ pub fn register(f: &mut Features) {
 impl Daemon {
     pub async fn terminal_read_text(self: Arc<Self>, from: From<Self>, m: TerminalReadTextMessage) {
         let (ctx, _done) = CancelCtx::background().with_timeout(TERMINAL_READ_TIMEOUT);
-        let mut reply = json!({"event": "terminal_read_text_result", "request_id": m.request_id.unwrap_or_default()});
-        match self
-            .backend
-            .read_text(&ctx, &m.terminal_id, &m.mode, m.lines)
-            .await
-        {
+        let mut reply = json!({"event": "terminal_read_text_result", "request_id": m.request_id.clone().unwrap_or_default()});
+        let read = TerminalReadTextMessage {
+            request_id: None,
+            ..m
+        };
+        let read: Result<TerminalText, _> = self.call(&ctx, read).await;
+        match read {
             Ok(read) => (reply["success"], reply["text"]) = (json!(true), json!(read.text)),
             Err(err) => (reply["success"], reply["error"]) = (json!(false), json!(err.to_string())),
         }

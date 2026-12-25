@@ -5,22 +5,8 @@ use crate::daemon::{Step, Unconverted};
 pub const UNCONVERTED: Unconverted = Unconverted {
     app: &["support_snapshot"],
     machine: &["codex_machine"],
-    catalog: &[
-        "terminal close",
-        "terminal ls",
-        "terminal move",
-        "terminal open",
-        "terminal read",
-        "terminal run",
-        "terminal send",
-        "terminal wait",
-    ],
     bridge_channels: &["attach"],
-    steps: &[
-        Step::NoticeCommandsCutByRestart,
-        Step::SettleAskTerminals,
-        Step::UpgradeStaleTerminals,
-    ],
+    steps: &[Step::SettleAskTerminals, Step::UpgradeStaleTerminals],
     parts: &[
         (
             "terminals held by an ask or a chat sign-in",
