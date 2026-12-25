@@ -155,9 +155,9 @@ impl Daemon {
                 automation: 0,
             });
         }
-        let runs = self.latest_automation_provenance().await;
+        let runs = self.starting_runs().await;
         for session in self.store.sessions("").await {
-            let Some(run) = runs.get(&session.id) else {
+            let Some(run) = runs.get(&session.id).map(|run| &run.provenance) else {
                 continue;
             };
             if run.superseded.unwrap_or_default() || !self.session_automation_works(&session).await
