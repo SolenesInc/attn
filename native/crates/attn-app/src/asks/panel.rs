@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::hash::Hash;
+use std::hash::{Hash, Hasher};
 
 use attn_client::{Facts, TileKey};
 use attn_protocol::{
@@ -27,11 +27,26 @@ use crate::markdown::links;
 pub(crate) enum Reference {
     Seed(String),
     Markdown { host: Option<String>, path: String },
+    Text(TextFile),
     Video(Recording),
     Web(String),
     Artifact(String),
     Terminal(String),
     Surface { id: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct TextFile {
+    pub(crate) host: Option<String>,
+    pub(crate) path: String,
+}
+
+impl TextFile {
+    fn tile(&self, ask: &str) -> String {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.hash(&mut hasher);
+        format!("{ask}-text-{:016x}", hasher.finish())
+    }
 }
 
 #[derive(Default)]
@@ -50,6 +65,7 @@ impl Reference {
             Reference::Artifact(_) | Reference::Surface { .. } => Some(self.clone()),
             Reference::Seed(_)
             | Reference::Markdown { .. }
+            | Reference::Text(_)
             | Reference::Video(_)
             | Reference::Web(_)
             | Reference::Terminal(_) => None,
@@ -163,6 +179,7 @@ impl Panels {
                 }
                 Reference::Seed(_)
                 | Reference::Markdown { .. }
+                | Reference::Text(_)
                 | Reference::Video(_)
                 | Reference::Web(_)
                 | Reference::Artifact(_)
@@ -205,6 +222,7 @@ impl Panels {
             .filter_map(|tab| match tab {
                 Reference::Markdown { host, path } => Some((host.clone(), path.clone())),
                 Reference::Seed(_)
+                | Reference::Text(_)
                 | Reference::Video(_)
                 | Reference::Web(_)
                 | Reference::Artifact(_)
@@ -262,6 +280,7 @@ pub(crate) fn shown_seed(state: &State) -> Option<String> {
     match panels.of(&shown_ask(state)?)?.shown()? {
         Reference::Seed(id) => Some(id.clone()),
         Reference::Markdown { .. }
+        | Reference::Text(_)
         | Reference::Video(_)
         | Reference::Web(_)
         | Reference::Artifact(_)
@@ -289,6 +308,7 @@ pub(crate) fn shown_web(state: &State) -> Option<String> {
         Reference::Artifact(id) => panel.artifacts.get(id).map(Shown::url),
         Reference::Seed(_)
         | Reference::Markdown { .. }
+        | Reference::Text(_)
         | Reference::Video(_)
         | Reference::Terminal(_)
         | Reference::Surface { .. } => None,
@@ -490,7 +510,70 @@ pub(crate) fn open_artifact(
 fn holds_keys(state: &State, tx: &Tx) -> bool {
     state.window.ephemeral.focus.asks_terminal()
         || state.window.ephemeral.focus.asks_surface().is_some()
-        || tx.focus_within(crate::files::player::PANEL)
+        || view_holds_keys(tx)
+}
+
+pub(super) fn view_holds_keys(tx: &Tx) -> bool {
+    tx.focus_within(crate::files::player::PANEL) || tx.focus_within(TEXT)
+}
+
+pub(crate) fn give_view_keys(state: &State, tx: &mut Tx) -> bool {
+    if let Some(tile) = shown_text(state) {
+        if !crate::notebook::focus_text(state, &tile, tx) {
+            tx.focus_when_shown(TEXT, false);
+        }
+        return true;
+    }
+    crate::files::player::give_panel_keys(state, tx)
+}
+
+pub(crate) fn text_tiles(state: &State) -> Vec<(String, TextFile)> {
+    let mut tiles: Vec<(String, TextFile)> = (state.window.asks.panels.by_ask.iter())
+        .flat_map(|(ask, panel)| panel.tabs.iter().map(move |tab| (ask, tab)))
+        .filter_map(|(ask, tab)| match tab {
+            Reference::Text(file) => Some((file.tile(ask), file.clone())),
+            _ => None,
+        })
+        .collect();
+    tiles.sort_by(|a, b| a.0.cmp(&b.0));
+    tiles
+}
+
+pub(crate) fn has_text(state: &State) -> bool {
+    (state.window.asks.panels.by_ask.values())
+        .any(|panel| (panel.tabs.iter()).any(|tab| matches!(tab, Reference::Text(_))))
+}
+
+pub(crate) fn ask_of_text(state: &State, tile: &str) -> Option<String> {
+    (state.window.asks.panels.by_ask.iter())
+        .find(|(ask, panel)| {
+            (panel.tabs.iter())
+                .any(|tab| matches!(tab, Reference::Text(file) if file.tile(ask) == tile))
+        })
+        .map(|(ask, _)| ask.clone())
+}
+
+pub(crate) fn shown_text(state: &State) -> Option<String> {
+    let ask = shown_ask(state)?;
+    let Reference::Text(file) = state.window.asks.panels.of(&ask)?.shown()? else {
+        return None;
+    };
+    Some(file.tile(&ask))
+}
+
+pub(crate) fn open_text(
+    state: &mut State,
+    ask: &str,
+    file: TextFile,
+    line: Option<u32>,
+    tx: &mut Tx,
+) {
+    let tile = file.tile(ask);
+    open_in(state, ask, Reference::Text(file), tx);
+    crate::notebook::enter_when_read(state, tile, line);
+    if shown_ask(state).as_deref() == Some(ask) {
+        tx.focus_when_shown(TEXT, false);
+    }
 }
 
 pub(crate) fn shown_video(state: &State) -> Option<(String, Recording)> {
@@ -532,6 +615,7 @@ pub(crate) fn open_in(state: &mut State, ask: &str, reference: Reference, tx: &m
     }
     match reference {
         Reference::Markdown { host, path } => read(state, host, path, tx),
+        Reference::Text(file) => crate::notebook::refresh_text(state, file.tile(ask), tx),
         Reference::Seed(_) => crate::garden::follow(state, tx),
         Reference::Video(_)
         | Reference::Web(_)
@@ -871,6 +955,7 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     }
     match shown {
         Some(Reference::Markdown { host, path }) => read(state, host, path, tx),
+        Some(Reference::Text(file)) => crate::notebook::refresh_text(state, file.tile(&ask), tx),
         Some(Reference::Terminal(_)) => {
             if after != before {
                 crate::follow_terminals(state, tx);
@@ -921,8 +1006,7 @@ pub(crate) fn close_tab(state: &mut State, tx: &mut Tx) -> bool {
     panel.shown = panel.shown.min(panel.tabs.len().saturating_sub(1));
     panel.forget_closed_artifacts();
     panels.forget_unread();
-    let left_view = state.window.ephemeral.focus.clear_asks_panel()
-        || tx.focus_within(crate::files::player::PANEL);
+    let left_view = state.window.ephemeral.focus.clear_asks_panel() || view_holds_keys(tx);
     crate::garden::follow(state, tx);
     if left_view {
         super::focus_active(state, tx);
@@ -1024,6 +1108,7 @@ fn icon_of(tab: &Reference) -> &'static rune::Icon {
     match tab {
         Reference::Seed(_) => &attn_ui::icon::GARDEN,
         Reference::Markdown { .. } => &attn_ui::icon::MARKDOWN,
+        Reference::Text(_) => &attn_ui::icon::NOTEBOOK,
         Reference::Video(_) => &attn_ui::icon::VIDEO,
         Reference::Web(_) | Reference::Artifact(_) => &attn_ui::icon::BROWSER,
         Reference::Terminal(_) => &attn_ui::icon::TERMINAL,
@@ -1159,6 +1244,26 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
                     .push(Prose::empty("asks.panel.note", format!("Reading {named}…")).build(t)),
             }
         }
+        Reference::Text(file) => sheet.drawing(
+            holding_text_keys(
+                tab_name(state, &machines, shown),
+                crate::notebook::tile_body(
+                    &state.notebook,
+                    &state.facts,
+                    (&state.drafts, &state.readings),
+                    &file.tile(ask),
+                    (
+                        &crate::notebook::Keys::of(&state.keymap),
+                        crate::notebook::agent::Shown::default(),
+                    ),
+                    state.window.now_ms,
+                    t,
+                ),
+            )
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0),
+        ),
         Reference::Web(_) => sheet.drawing(crate::browser::page_slot(PAGE.to_owned())),
         Reference::Artifact(_) => {
             let sheet = sheet.drawing(crate::browser::page_slot(PAGE.to_owned()));
@@ -1306,6 +1411,21 @@ fn holding_surface_keys(shown: El) -> El {
 
 pub(crate) const SURFACE_KEYS: &str = "asks.panel.surface";
 
+fn holding_text_keys(name: String, shown: El) -> El {
+    col()
+        .key(TEXT)
+        .role("group")
+        .label(name)
+        .focusable(true)
+        .no_focus_ring()
+        .on_key(|_: &mut State, ev: &rune::KeyEvent, _: &mut Tx| {
+            matches!(ev.key, rune::Key::Text(_)) && !ev.mods.cmd && !ev.mods.ctrl
+        })
+        .child(shown)
+}
+
+pub(crate) const TEXT: &str = "asks.panel.text";
+
 pub(crate) const MOVE: &str = "asks.panel.move";
 
 fn show_tab(state: &mut State, at: usize, tx: &mut Tx) {
@@ -1346,7 +1466,9 @@ fn tab_name(state: &State, machines: &crate::machine::Machines, tab: &Reference)
                 }
             })
             .unwrap_or_else(|| "Terminal".to_owned()),
-        Reference::Markdown { host, path } | Reference::Video(Recording { host, path }) => {
+        Reference::Markdown { host, path }
+        | Reference::Text(TextFile { host, path })
+        | Reference::Video(Recording { host, path }) => {
             let name = path.rsplit('/').next().unwrap_or(path).to_owned();
             match machines.away(host.as_deref()) {
                 Some(machine) => format!("{name} · {machine}"),

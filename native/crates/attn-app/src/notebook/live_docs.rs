@@ -482,7 +482,7 @@ pub(crate) fn detach(state: &mut State, id: &SurfaceId, flushed_hash: Option<Str
                 open.hash = hash;
             }
         } else {
-            super::io::refresh_after_detach(state, id, tx);
+            super::io::refresh_tile_document(state, id, tx);
         }
     } else if let Some(slot) = state.notebook.live.slots.get_mut(&key) {
         slot.refresh_surface = Some((id.clone(), load));
@@ -875,7 +875,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
                             s.load == expected_load && s.open().is_some_and(|o| o.live.is_none())
                         })
                     {
-                        super::io::refresh_after_detach(state, &surf_id, tx);
+                        super::io::refresh_tile_document(state, &surf_id, tx);
                     }
                 } else {
                     send_asking(state, key);

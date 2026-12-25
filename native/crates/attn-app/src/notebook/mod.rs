@@ -392,6 +392,48 @@ fn params_for_markdown_file(state: &State, path: &str, host: Option<&str>) -> Pa
     split_markdown_path(path)
 }
 
+pub(crate) fn enter_when_read(state: &mut State, tile: String, line: Option<u32>) {
+    let line = line.map(|line| line.max(1) as usize);
+    state.notebook.entering.insert(tile, line);
+}
+
+pub(crate) fn focus_text(state: &State, tile: &str, tx: &mut Tx) -> bool {
+    let read = (state.notebook.tiles.get(tile)).is_some_and(|surface| surface.open().is_some());
+    if read {
+        tx.focus_when_shown(
+            view::key(&SurfaceId::Tile(tile.to_owned()), "editor"),
+            false,
+        );
+    }
+    read
+}
+
+pub(crate) fn refresh_text(state: &mut State, tile: String, tx: &mut Tx) {
+    io::refresh_tile_document(state, &SurfaceId::Tile(tile), tx);
+}
+
+fn enter_text(state: &mut State, tx: &mut Tx) -> bool {
+    let read: Vec<(String, Option<usize>)> = (state.notebook.entering.iter())
+        .filter(|(tile, _)| {
+            (state.notebook.tiles.get(*tile)).is_some_and(|surface| surface.open().is_some())
+        })
+        .map(|(tile, line)| (tile.clone(), *line))
+        .collect();
+    for (tile, line) in &read {
+        state.notebook.entering.remove(tile);
+        let holds_keys = crate::asks::panel::shown_text(state).as_ref() == Some(tile)
+            && tx.focus_within(crate::asks::panel::TEXT);
+        let key = view::key(&SurfaceId::Tile(tile.clone()), "editor");
+        if let Some(line) = line {
+            put_caret(state, &key, *line);
+        }
+        if holds_keys {
+            focus_text(state, tile, tx);
+        }
+    }
+    !read.is_empty()
+}
+
 pub(crate) type FileOn = (Option<String>, String);
 
 pub(crate) fn land_caret(state: &mut State, at: FileOn, line: usize) {
@@ -479,6 +521,20 @@ fn changes_of(state: &State, root: Option<&str>) -> u64 {
 }
 
 fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
+    let mut shown = desktop_tiles(state);
+    shown.extend(
+        (crate::asks::panel::text_tiles(state).into_iter()).map(|(tile, file)| {
+            let params = Params {
+                host: file.host.clone(),
+                ..split_markdown_path(&file.path)
+            };
+            (tile, params, true, file.host)
+        }),
+    );
+    shown
+}
+
+fn desktop_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
     let vis = crate::visibility::SurfaceVisibility::layout(state);
     let Some((desktop, on_screen)) = vis.screen(&state.facts) else {
         return Vec::new();
@@ -535,6 +591,7 @@ fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
 
 pub(crate) fn has_pending_work(state: &State) -> bool {
     state.notebook.fullscreen.is_some()
+        || crate::asks::panel::has_text(state)
         || !state.notebook.tiles.is_empty()
         || !state.notebook.watches.is_empty()
         || !state.notebook.agents.is_empty()
@@ -557,6 +614,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     changed |= follow_watches(state, tx);
     changed |= follow_notebook(state, tx);
     changed |= land_carets(state, tx);
+    changed |= enter_text(state, tx);
     let ids: Vec<SurfaceId> = state
         .notebook
         .fullscreen
@@ -594,7 +652,8 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         .keys()
         .chain(state.notebook.collab.keys())
         .any(|id| matches!(id, SurfaceId::Tile(_)));
-    if state.notebook.tiles.is_empty() && !may_show && !has_tile_agent {
+    let has_text = crate::asks::panel::has_text(state);
+    if state.notebook.tiles.is_empty() && !may_show && !has_text && !has_tile_agent {
         return false;
     }
     let drawn_owner = drawn.map(|d| (state.facts.profiles.selected.clone(), d.id.clone()));
@@ -689,7 +748,8 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
             .retain(|id, ui| owns_offscreen(id, ui.owner.as_ref()));
     }
     for (tile, params, pinned, host) in shown {
-        if let Some(owner) = drawn_owner.as_ref() {
+        let in_panel = crate::asks::panel::ask_of_text(state, &tile).is_some();
+        if let Some(owner) = drawn_owner.as_ref().filter(|_| !in_panel) {
             state
                 .shared
                 .notebook
@@ -1964,6 +2024,11 @@ fn is_a_note(state: &State, path: &str) -> bool {
 }
 
 fn place_of(state: &State, id: &SurfaceId) -> From {
+    if let SurfaceId::Tile(tile) = id
+        && let Some(ask) = crate::asks::panel::ask_of_text(state, tile)
+    {
+        return From::Ask(ask);
+    }
     tile_desktop(state, id).map_or(From::Desktop, |(desktop, tile)| {
         From::Beside(attn_client::TileKey { desktop, tile })
     })
@@ -2141,14 +2206,21 @@ pub(crate) fn reveal_heading(state: &mut State, id: &SurfaceId, index: usize, tx
     reveal_line(state, &key, line, tx);
 }
 
+fn put_caret<'a>(state: &'a mut State, key: &str, line: usize) -> Option<&'a mut rune::TextEdit> {
+    let id = surface_of_editor(key)?;
+    let open = state.notebook.surface_mut(&id)?.open_mut()?;
+    let model::Draft::Field(field) = &mut open.draft else {
+        return None;
+    };
+    let above = field.text.split_inclusive('\n').take(line - 1);
+    field.set_caret(above.map(str::len).sum());
+    Some(field)
+}
+
 fn reveal_line(state: &mut State, key: &str, line: Option<usize>, tx: &mut Tx) {
     if let Some(line) = line
-        && let Some(id) = surface_of_editor(key)
-        && let Some(open) = state.notebook.surface_mut(&id).and_then(Surface::open_mut)
-        && let model::Draft::Field(field) = &mut open.draft
+        && let Some(field) = put_caret(state, key, line)
     {
-        let above = field.text.split_inclusive('\n').take(line - 1);
-        field.set_caret(above.map(str::len).sum());
         field.focused = true;
         tx.focus(key.to_owned(), false);
     }

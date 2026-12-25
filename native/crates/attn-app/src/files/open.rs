@@ -202,7 +202,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
         .path
         .as_ref()
         .is_some_and(|at| at.host == place.host);
-    if let Some(editor) = editor
+    if let Some(editor) = editor.filter(|_| !from.in_ask())
         && !matches!(with, With::Tile | With::Reader)
         && (with == With::Editor || file.text)
     {

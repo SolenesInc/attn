@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use attn_protocol::{
-    DesktopTileContentMessage, FileBringProgressMessage, InitialStateMessage, OutpostInfo, Session,
-    SettingsUpdatedMessage,
+    AskReference, DesktopTileContentMessage, FileBringProgressMessage, InitialStateMessage,
+    OutpostInfo, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, message};
@@ -508,6 +508,131 @@ fn a_file_that_arrives_late_is_a_tab_of_the_ask_it_was_pressed_in_and_of_no_ask_
     assert!(!has(&world, "asks.panel"));
     assert!(world.daemon.sent_of("open_markdown").is_empty());
     assert_eq!(notice(&world), None);
+}
+
+fn text_beside(host: Option<&str>) -> World {
+    let words = super::asks::prose("[main.go:3](/far/main.go:3) and [run.log](/far/run.log)");
+    let question = super::asks::question("q1", "text", "Ready?", &[]);
+    let mut asked = super::asks::ask("a-1", "api", "First", 5, vec![words, question.clone()]);
+    asked.base_dir = "/far".into();
+    asked.host = host.map(str::to_owned);
+    asked.references = Some(vec![AskReference {
+        kind: "file".into(),
+        text: "/far/main.go:3".into(),
+        host: host.map(str::to_owned),
+        path: "/far/main.go".into(),
+        line: 1,
+    }]);
+    let other = super::asks::ask("a-2", "api", "Second", 4, vec![question]);
+    let mut state = super::queue::one_desktop(vec![super::asks::api_working()]);
+    state.outposts = Some(vec![outpost()]);
+    let mut world = super::asks::start_on(state, vec![asked, other], &[]);
+    world
+        .daemon
+        .on_file_open(|_| Ok(MAIN_GO.as_bytes().to_vec()));
+    world.daemon.on("tile_document_read", |asked| {
+        json!({"event": "tile_document_read_result", "request_id": asked["request_id"], "success": true, "content": MAIN_GO, "hash": "h-1"})
+    });
+    super::asks::open_sheet(&mut world);
+    super::asks::click(&mut world, "asks.row.a-1");
+    super::asks::type_into(&mut world, "asks.q.q1.text.field", "half a ");
+    world
+}
+
+fn written(world: &World) -> Option<String> {
+    let screen = world.screen();
+    screen
+        .find(Target::role("multiline-text-input").name("File contents"))?
+        .value
+}
+
+fn to_the_right() -> &'static str {
+    if crate::wire::mac() {
+        "mod+alt+right"
+    } else {
+        "mod+shift+right"
+    }
+}
+
+fn to_the_left() -> &'static str {
+    if crate::wire::mac() {
+        "mod+alt+left"
+    } else {
+        "mod+shift+left"
+    }
+}
+
+const MINE: &str = "package main\n\n// mine\nfunc main() {}\n";
+
+#[test]
+fn code_pressed_in_an_ask_opens_beside_it_at_its_line_saves_where_it_is_and_gives_the_keys_back() {
+    for host in [None, Some("box")] {
+        let mut world = text_beside(host);
+        world.daemon.on("tile_document_write", |asked| {
+            json!({"event": "tile_document_write_result", "request_id": asked["request_id"], "success": true, "hash": "h-2"})
+        });
+        follow(&mut world, Shown::Ask, "main.go:3", 0);
+        let tab = super::asks::name(&world, "asks.panel.tab.0");
+        assert_eq!(tab, host.map_or("main.go", |_| "main.go · box"));
+        world.gesture(|app| app.type_text("// mine\n"));
+        world.advance(Duration::from_secs(2));
+        assert_eq!(written(&world).as_deref(), Some(MINE), "{host:?}");
+        let saved = world.daemon.sent_of("tile_document_write");
+        assert_eq!(saved.len(), 1, "{host:?}: one save:\n{}", world.screen());
+        assert_eq!(saved[0].get("host").and_then(Value::as_str), host);
+        assert_eq!(saved[0]["path"], "/far/main.go");
+        assert_eq!(saved[0]["content"], MINE);
+        assert_eq!(saved[0]["base_hash"], "h-1");
+
+        world.gesture(|app| app.press("escape"));
+        world.gesture(|app| app.type_text("thou"));
+        world.gesture(|app| app.press(to_the_right()));
+        world.gesture(|app| app.type_text("// and mine\n"));
+        world.gesture(|app| app.press(to_the_left()));
+        world.gesture(|app| app.type_text("ght"));
+        let answer = super::asks::field_text(&world, "asks.q.q1.text.field");
+        assert_eq!(answer, "half a thought", "{host:?}");
+        let both = MINE.replace("// mine\n", "// mine\n// and mine\n");
+        assert_eq!(written(&world), Some(both), "{host:?}");
+        assert!(super::asks::has(&world, "asks.panel.tab.0"), "{host:?}");
+        assert!(edited(&world).is_empty(), "{host:?} docks no tile");
+        world.advance(Duration::from_secs(2));
+        world.advance(Duration::from_secs(3));
+        super::asks::rest_but_for_ages(&mut world);
+    }
+}
+
+#[test]
+fn text_beside_an_ask_that_could_not_be_saved_is_there_after_a_change_of_tab_of_ask_and_closing_it()
+{
+    let mut world = text_beside(None);
+    world.daemon.on("tile_document_write", |asked| {
+        json!({"event": "tile_document_write_result", "request_id": asked["request_id"], "success": false, "error": "no space left on device"})
+    });
+    follow(&mut world, Shown::Ask, "main.go:3", 0);
+    world.gesture(|app| app.type_text("// mine\n"));
+    world.advance(Duration::from_secs(2));
+
+    follow(&mut world, Shown::Ask, "run.log", 0);
+    assert_eq!(written(&world).as_deref(), Some(MAIN_GO));
+    super::asks::click(&mut world, "asks.panel.tab.0");
+    assert_eq!(written(&world).as_deref(), Some(MINE), "another tab");
+
+    super::asks::click(&mut world, "asks.row.a-2");
+    assert_eq!(written(&world), None);
+    super::asks::click(&mut world, "asks.row.a-1");
+    assert_eq!(written(&world).as_deref(), Some(MINE), "another ask");
+
+    super::asks::click(&mut world, "asks.panel.close-tab");
+    assert_eq!(written(&world).as_deref(), Some(MAIN_GO), "run.log is left");
+    follow(&mut world, Shown::Ask, "main.go:3", 0);
+    assert_eq!(
+        written(&world).as_deref(),
+        Some(MINE),
+        "closed and reopened"
+    );
+    let answer = super::asks::field_text(&world, "asks.q.q1.text.field");
+    assert_eq!(answer, "half a ");
 }
 
 const COPIED: &str = "2026-01-02T12:00:00Z";

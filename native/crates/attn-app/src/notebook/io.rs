@@ -277,10 +277,10 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
     );
 }
 
-pub(crate) fn refresh_after_detach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
-    let Some((load, path, home)) = state.notebook.surface(id).and_then(|s| {
+pub(crate) fn refresh_tile_document(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
+    let Some((load, path, home, kind)) = state.notebook.surface(id).and_then(|s| {
         let open = s.open()?;
-        Some((s.load, open.path.clone(), open.home.clone()))
+        Some((s.load, open.path.clone(), open.home.clone(), open.kind))
     }) else {
         return;
     };
@@ -295,6 +295,7 @@ pub(crate) fn refresh_after_detach(state: &mut State, id: &SurfaceId, tx: &mut T
             host,
             path: full,
             profile_id,
+            editor: in_editor(kind),
             request_id: Some(request_id),
             ..TileDocumentReadMessage::new()
         },

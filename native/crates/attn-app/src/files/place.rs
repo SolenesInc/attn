@@ -3,7 +3,7 @@ use rune::Tx;
 
 use super::player::{self, Recording};
 use crate::State;
-use crate::asks::panel::{self, Reference};
+use crate::asks::panel::{self, Reference, TextFile};
 use crate::markdown::links;
 use crate::shell::Holder;
 
@@ -113,10 +113,12 @@ fn in_panel(state: &mut State, ask: &str, thing: Thing, tx: &mut Tx) {
         Thing::Video { recording, start } => {
             return player::open_in_ask(state, ask, recording, start, tx);
         }
-        thing @ (Thing::Text { .. }
-        | Thing::ModuleScreen { .. }
-        | Thing::Web(_)
-        | Thing::Artifact { .. }) => return dock(state, thing, None, tx),
+        Thing::Text { host, path, line } => {
+            return panel::open_text(state, ask, TextFile { host, path }, line, tx);
+        }
+        thing @ (Thing::ModuleScreen { .. } | Thing::Web(_) | Thing::Artifact { .. }) => {
+            return dock(state, thing, None, tx);
+        }
     };
     panel::open_in(state, ask, reference, tx);
 }

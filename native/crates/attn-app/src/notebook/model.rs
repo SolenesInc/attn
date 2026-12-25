@@ -13,6 +13,7 @@ const VISITED_LIMIT: usize = 2 * super::finder::LIMIT;
 pub struct Notebook {
     pub(crate) fullscreen: Option<Surface>,
     pub(crate) tiles: BTreeMap<String, Surface>,
+    pub(crate) entering: BTreeMap<String, Option<usize>>,
     pub(crate) shelf: Shelf,
     pub(crate) visited: BTreeMap<String, Vec<(String, i64)>>,
     pub(crate) watches: BTreeMap<(String, Option<String>), Option<String>>,

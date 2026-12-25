@@ -596,7 +596,7 @@ fn an_amendment_shows_as_an_update_after_the_questions_and_keeps_the_answer_star
 }
 
 /// At rest but for the next minute an age in the open sheet reads differently.
-fn rest_but_for_ages(world: &mut World) {
+pub(super) fn rest_but_for_ages(world: &mut World) {
     world.advance(Duration::from_secs(1));
     let now = world.now().as_secs_f64();
     let wake = world.runtime().wake_deadline();

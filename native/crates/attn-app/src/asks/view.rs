@@ -200,7 +200,7 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
         .key("asks.frame")
         .role("dialog")
         .label("Asks")
-        .modal_tx(true, super::close)
+        .modal_tx(true, leave)
         .on_press_within(|state: &mut State, tx: &mut Tx| {
             crate::browser::asks_page_lets_go(state, tx)
         })
@@ -2507,6 +2507,14 @@ fn toggle_replied(state: &mut State, tx: &mut Tx) {
     super::follow(state, tx);
 }
 
+fn leave(state: &mut State, tx: &mut Tx) {
+    if tx.by_keys() && super::panel::view_holds_keys(tx) {
+        super::focus_active(state, tx);
+    } else {
+        super::close(state, tx);
+    }
+}
+
 fn sheet_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused() == Some(super::panel::TERMINAL) {
         return false;
@@ -2516,7 +2524,7 @@ fn sheet_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if ev.key == Key::Escape {
-        super::close(state, tx);
+        leave(state, tx);
         return true;
     }
     if ev.key == Key::Tab && !(m.cmd || m.ctrl || m.alt) {
@@ -2614,7 +2622,9 @@ pub(crate) fn panel_surface_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -
         return true;
     }
     (super::panel::shown_surface(state).is_some() && surface_key(state, ev, tx))
-        || (super::panel::shown_video(state).is_some() && video_key(state, ev, tx))
+        || ((super::panel::shown_video(state).is_some()
+            || super::panel::shown_text(state).is_some())
+            && view_key(state, ev, tx))
 }
 
 pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -2661,12 +2671,12 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-fn video_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+fn view_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     use crate::action::Action;
     let ctx = crate::keys::context(state, tx, false);
     match state.keymap.resolve(ev, tx, &ctx) {
         Press::Action(Action::TerminalFocusRight) | Press::Held(Action::TerminalFocusRight) => {
-            crate::files::player::give_panel_keys(state, tx)
+            super::panel::give_view_keys(state, tx)
         }
         Press::Action(Action::TerminalFocusLeft) | Press::Held(Action::TerminalFocusLeft) => {
             super::focus_active(state, tx);
