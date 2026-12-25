@@ -2,9 +2,12 @@
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
-use std::io::{BufRead, BufReader};
+use std::fs::Permissions;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::path::Path;
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 /// What the daemon says on its readiness pipe. It is stopped once it has spoken.
@@ -116,18 +119,8 @@ fn only_a_build_for_an_instance_starts_as_it() {
     let production = home.path().join(".attn");
     std::fs::create_dir(&production).unwrap();
     std::fs::write(production.join("home.db"), "production").unwrap();
-    let own = home.path().join(".attn-rust");
-    std::fs::create_dir(&own).unwrap();
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    std::fs::write(own.join("ws-port"), port.to_string()).unwrap();
-    let env = [
-        ("ATTN_INSTANCE", "rust".into()),
-        ("ATTN_TEST_KEYCHAIN", "none".into()),
-    ];
+    let own = own_instance(home.path());
+    let env = rust_env();
     let built_for_it = option_env!("ATTND_BUILT_FOR_INSTANCE") == Some("rust");
     let staged = home.path().display().to_string();
     let updates = [
@@ -135,6 +128,9 @@ fn only_a_build_for_an_instance_starts_as_it() {
         vec!["update", "request"],
     ];
     let (said, answers) = start_then(home.path(), &env, || {
+        if built_for_it {
+            join_a_machine(home.path());
+        }
         let asked = updates.iter().filter(|_| built_for_it);
         asked
             .map(|update| attnd(home.path(), &env, update))
@@ -160,6 +156,55 @@ fn only_a_build_for_an_instance_starts_as_it() {
         std::fs::read_to_string(production.join("home.db")).unwrap(),
         "production"
     );
+}
+
+fn rust_env() -> [(&'static str, String); 2] {
+    [
+        ("ATTN_INSTANCE", "rust".into()),
+        ("ATTN_TEST_KEYCHAIN", "none".into()),
+    ]
+}
+
+fn own_instance(home: &Path) -> PathBuf {
+    let own = home.join(".attn-rust");
+    std::fs::create_dir(&own).unwrap();
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    std::fs::write(own.join("ws-port"), port.to_string()).unwrap();
+    own
+}
+
+/// Has a second daemon dial `home` and stay one of its machines, over an `ssh` that runs the home's end of the bridge.
+fn join_a_machine(home: &Path) {
+    let machine = tempfile::tempdir().unwrap();
+    own_instance(machine.path());
+    let ssh = machine.path().join("ssh");
+    let script = format!(
+        "#!/bin/sh\nHOME='{}' ATTN_INSTANCE=rust ATTN_TEST_KEYCHAIN=none exec '{}' _reverse-bridge\n",
+        home.display(),
+        env!("CARGO_BIN_EXE_attnd")
+    );
+    std::fs::write(&ssh, script).unwrap();
+    std::fs::set_permissions(&ssh, Permissions::from_mode(0o755)).unwrap();
+    let mut env = rust_env().to_vec();
+    env.push((
+        "PATH",
+        format!("{}:/usr/bin:/bin", machine.path().display()),
+    ));
+    let (_, joined) = start_then(machine.path(), &env, || {
+        let socket = machine.path().join(".attn-rust/attn.sock");
+        let mut socket = UnixStream::connect(socket).unwrap();
+        socket
+            .write_all(br#"{"cmd":"join_home","destination":"home","name":"laptop"}"#)
+            .unwrap();
+        let mut answer = String::new();
+        socket.read_to_string(&mut answer).unwrap();
+        answer
+    });
+    assert!(joined.contains("\"state\":\"bridged\""), "{joined}");
 }
 
 fn attnd(home: &Path, env: &[(&str, String)], args: &[&str]) -> Output {

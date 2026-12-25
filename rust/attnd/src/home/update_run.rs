@@ -340,6 +340,7 @@ impl Daemon {
 
     /// The machine that has the source of this build, when this one cannot build the next. `via` is the one whose app asks.
     async fn update_builder(&self, via: &str) -> Result<Option<String>, String> {
+        refuse_build_for_one_instance()?;
         let Err(err) = self.update_plan().await else {
             return Ok(None);
         };
