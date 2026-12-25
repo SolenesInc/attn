@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use attn_rt::files::{self, Fs};
+use attn_rt::golang::text::PathError;
 use attn_rt::golang::{filepath, json_indent, zero_if_null};
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -222,9 +223,27 @@ pub(super) fn write_durably(fs: &Fs, path: &str, content: &[u8]) -> Result<(), E
 }
 
 fn replace_file(fs: &Fs, path: &str, content: &[u8], durably: bool) -> Result<(), Error> {
-    use std::io::Write as _;
+    let staged = stage_file(fs, path, content, durably)?;
+    let renamed = put_in_place(fs, &staged, path);
+    if renamed.is_err() {
+        let _ = fs.remove_file(&staged);
+    }
+    Ok(renamed?)
+}
 
-    use attn_rt::golang::text::PathError;
+pub(super) fn put_in_place(fs: &Fs, staged: &str, path: &str) -> Result<(), PathError> {
+    fs.rename(staged, path)
+        .map_err(|err| PathError::new("rename", &format!("{staged} {path}"), err))
+}
+
+/// Writes the content beside the path, for a rename to put in its place.
+pub(super) fn stage_file(
+    fs: &Fs,
+    path: &str,
+    content: &[u8],
+    durably: bool,
+) -> Result<String, PathError> {
+    use std::io::Write as _;
 
     let folder = filepath::dir(path);
     filepath::mkdir_all(fs, &folder, 0o700)?;
@@ -243,12 +262,11 @@ fn replace_file(fs: &Fs, path: &str, content: &[u8], durably: bool) -> Result<()
             false => Ok(()),
         });
     let closed = files::close(file).map_err(|err| PathError::new("close", &staged, err));
-    let renamed = written.and(closed).and_then(|()| {
-        fs.rename(&staged, path)
-            .map_err(|err| PathError::new("rename", &format!("{staged} {path}"), err))
-    });
-    if renamed.is_err() {
-        let _ = fs.remove_file(&staged);
+    match written.and(closed) {
+        Ok(()) => Ok(staged),
+        Err(err) => {
+            let _ = fs.remove_file(&staged);
+            Err(err)
+        }
     }
-    Ok(renamed?)
 }

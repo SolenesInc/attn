@@ -6,7 +6,8 @@ use attn_rt::golang::filepath;
 use super::folder::{Contents, Files, is_folder, read_folder, remove_all, write_folder};
 use super::manifest::{Error, Manifest, codes, parse_manifest};
 use super::problem::{Problem, problems_of, refused_for};
-use super::store::{FoundFolder, Maker, Module, Store, Version, has_scripts, not_found};
+use super::store::{FoundFolder, Maker, Module, State, Store, Version, has_scripts, not_found};
+use super::versions::History;
 
 /// What a take or an undo did: `ran` says that another version runs than before, and `problems_changed` that the
 /// folder's problems are others than the last take found. `kept` is the version an undo or a push kept the folder's
@@ -124,11 +125,14 @@ impl Store {
         check: Check<'_>,
     ) -> Result<bool, Error> {
         let manifest = parse_runnable(name, &folder.files)?;
+        if !self.is_known(fs, profile, name, &version.hash)? {
+            self.check_scripts(fs, profile, name, folder, &manifest, check)?;
+        }
+        self.may_run(fs, profile, &manifest)?;
         let (known, ran) = self.run_known(fs, profile, name, &version.hash)?;
         if known {
             return Ok(ran);
         }
-        self.check_scripts(fs, profile, name, folder, &manifest, check)?;
         self.run_checked(fs, profile, name, folder, version)?;
         Ok(true)
     }
@@ -177,27 +181,27 @@ impl Store {
     ) -> Result<(bool, bool), Error> {
         let state = self.state();
         let mut history = self.history(fs, profile, name)?;
-        let (mut known, mut number, mut recorded) = (false, 0, history.shipped.clone());
-        let shipped = state.shipped(name);
-        if shipped.is_some_and(|shipped| shipped.hash == hash) {
-            (known, recorded) = (true, hash.to_owned());
-        } else if shipped.is_none() && history.shipped == hash {
-            known = true;
-        } else if let Some(at) = history.holding(hash)
-            && !history.versions[at].not_run
-        {
-            (known, number) = (true, history.versions[at].number);
+        let known = known_version(&state, name, &history, hash);
+        let recorded = match state.shipped(name) {
+            Some(shipped) if shipped.hash == hash => hash.to_owned(),
+            _ => history.shipped.clone(),
+        };
+        let ran = known.filter(|number| *number != history.running());
+        if ran.is_none() && recorded == history.shipped {
+            return Ok((known.is_some(), false));
         }
-        let ran = known && number != history.running();
-        if !ran && recorded == history.shipped {
-            return Ok((known, false));
-        }
-        if ran {
+        if let Some(number) = ran {
             history.run(number);
         }
         history.shipped = recorded;
         self.write_history(fs, profile, name, &history)?;
-        Ok((known, ran))
+        Ok((known.is_some(), ran.is_some()))
+    }
+
+    fn is_known(&self, fs: &Fs, profile: &str, name: &str, hash: &str) -> Result<bool, Error> {
+        let state = self.state();
+        let history = self.history(fs, profile, name)?;
+        Ok(known_version(&state, name, &history, hash).is_some())
     }
 
     /// Runs files that passed their check: as the version that holds them already, or as the next.
@@ -226,6 +230,17 @@ impl Store {
         history.run(number);
         self.write_history(fs, profile, name, &history)
     }
+}
+
+/// The version, or 0 for the shipped module, that runs files hashing to `hash` without a check.
+fn known_version(state: &State, name: &str, history: &History, hash: &str) -> Option<i64> {
+    match state.shipped(name) {
+        Some(shipped) if shipped.hash == hash => return Some(0),
+        None if history.shipped == hash => return Some(0),
+        _ => {}
+    }
+    let held = &history.versions[history.holding(hash)?];
+    (!held.not_run).then_some(held.number)
 }
 
 /// Reads module.toml as a folder that is to run must have it.

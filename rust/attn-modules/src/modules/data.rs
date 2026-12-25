@@ -1,11 +1,12 @@
 use attn_markdown::json::{Map, Value};
 use attn_markdown::nested::deep;
 use attn_rt::files::Fs;
+use attn_rt::golang::text::{PathError, os_error};
 use attn_rt::golang::{compact_json, filepath, json, quote, tolerant_text};
 
 use super::folder::{read_file, remove};
-use super::manifest::{DataName, Error, Manifest, codes, is_missing, refused};
-use super::programs::write_whole;
+use super::manifest::{DataName, Error, Manifest, Refusal, codes, is_missing, refused};
+use super::programs::{put_in_place, stage_file};
 use super::store::{Store, not_found};
 
 /// Prints a module data path as a JSON list of text.
@@ -43,6 +44,32 @@ impl Tree {
     pub fn apply(&mut self, change: Change) -> bool {
         let value = change.value.filter(|value| !value.is_null());
         set(&mut self.0, &change.path, value)
+    }
+
+    /// Each name that the manifest saves and whose value here is not the one in `files`.
+    pub fn not_in_files(&self, files: &Tree, manifest: &Manifest) -> Vec<String> {
+        let saved = manifest.data.iter().filter(|data| data.saved);
+        saved
+            .map(|data| &data.name)
+            .filter(|name| self.0.contains_key(*name) && self.0.get(*name) != files.0.get(*name))
+            .cloned()
+            .collect()
+    }
+
+    /// The values of the names alone, so that changes to them leave this tree as it is.
+    pub fn only<'a>(&self, names: impl Iterator<Item = &'a String>) -> Tree {
+        let held = names.filter_map(|name| Some((name.clone(), self.0.get(name)?.clone())));
+        Tree(held.collect())
+    }
+
+    /// Gives each of the names the value it has in `other`, or none.
+    pub fn take_from<'a>(&mut self, names: impl Iterator<Item = &'a String>, mut other: Tree) {
+        for name in names {
+            match other.0.remove(name) {
+                Some(value) => self.0.insert(name.clone(), value),
+                None => self.0.remove(name),
+            };
+        }
     }
 
     pub fn get<S: AsRef<str>>(&self, path: &[S]) -> Option<&Value> {
@@ -150,39 +177,155 @@ impl Store {
         Ok(tree)
     }
 
-    /// Writes the value of one top-level name whole, replacing its file at once, or removes the file when the tree holds
-    /// no such value.
+    /// Writes the value of each top-level name whole, or removes the file of a name the tree holds no value for: all of
+    /// them, or none.
     pub fn save(
         &self,
         fs: &Fs,
         profile: &str,
         module: &str,
         tree: &Tree,
-        name: &str,
+        names: &[String],
     ) -> Result<(), Error> {
+        if names.is_empty() {
+            return Ok(());
+        }
         let state = self.state();
         let versions = self.versions_folder(profile, module);
         if state.shipped(module).is_none() && fs.metadata(&versions).is_err() {
             return Err(not_found(module).into());
         }
-        let file = self.saved_file(profile, module, name);
-        let Some(value) = tree.0.get(name) else {
-            return match remove(fs, &file) {
-                Err(err) if !is_missing(&err) => Err(err.into()),
-                _ => Ok(()),
-            };
-        };
-        if nests_past(value, MAX_LEVELS) {
-            return Err(Error::Other("exceeded max depth".into()));
+        let mut changes = Vec::with_capacity(names.len());
+        let mut saved = Ok(());
+        for name in names {
+            let mut change = SavedChange::new(name, self.saved_file(profile, module, name));
+            saved = change.stage(fs, tree);
+            changes.push(change);
+            if saved.is_err() {
+                break;
+            }
         }
-        let mut content = String::new();
-        write_indented(value, 0, &mut content);
-        content.push('\n');
-        write_whole(fs, &file, content.as_bytes())
+        let saved = saved.and_then(|()| replace_all(fs, &mut changes));
+        let left = |change: &SavedChange| [change.staged.clone(), change.before.clone()];
+        for left in changes.iter().flat_map(left).flatten() {
+            let _ = fs.remove_file(&left);
+        }
+        saved.map_err(Error::NotSaved)
     }
 
     fn saved_file(&self, profile: &str, module: &str, name: &str) -> String {
         filepath::join(&[&self.data_folder(profile, module), &format!("{name}.json")])
+    }
+}
+
+/// Which name's value could not be written, and why.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SaveError {
+    pub name: String,
+    pub cause: String,
+    reason: String,
+}
+
+impl SaveError {
+    /// Tells the caller that nothing was saved, why, and what holds instead.
+    pub fn refusal(&self, title: &str, holds: &str) -> Refusal {
+        let mut letters = self.reason.chars();
+        let first = letters.next().map(|first| first.to_ascii_uppercase());
+        let reason: String = first.into_iter().chain(letters).collect();
+        let name = quote(&self.name);
+        let message = format!("Could not save {name} in {title}. {reason}. {holds}");
+        refused(codes::NOT_SAVED, message)
+    }
+}
+
+/// One name's file on its way to a new value. `staged` holds the value, and is none for a removal. `before` holds what
+/// the file held, and is none when there was no file or nothing is left to go wrong.
+struct SavedChange {
+    name: String,
+    path: String,
+    staged: Option<String>,
+    before: Option<String>,
+}
+
+impl SavedChange {
+    fn new(name: &str, path: String) -> SavedChange {
+        SavedChange {
+            name: name.into(),
+            path,
+            staged: None,
+            before: None,
+        }
+    }
+
+    fn failed(&self, err: &PathError) -> SaveError {
+        SaveError {
+            name: self.name.clone(),
+            cause: err.to_string(),
+            reason: os_error(&err.err),
+        }
+    }
+
+    fn stage(&mut self, fs: &Fs, tree: &Tree) -> Result<(), SaveError> {
+        let Some(value) = tree.0.get(&self.name) else {
+            return Ok(());
+        };
+        if nests_past(value, MAX_LEVELS) {
+            let reason = "exceeded max depth";
+            return Err(SaveError {
+                name: self.name.clone(),
+                cause: reason.into(),
+                reason: reason.into(),
+            });
+        }
+        let mut content = String::new();
+        write_indented(value, 0, &mut content);
+        content.push('\n');
+        let staged = stage_file(fs, &self.path, content.as_bytes(), false);
+        self.staged = Some(staged.map_err(|err| self.failed(&err))?);
+        Ok(())
+    }
+
+    fn keep_before(&mut self, fs: &Fs) -> Result<(), PathError> {
+        let held = match read_file(fs, &self.path) {
+            Err(err) if is_missing(&err) => return Ok(()),
+            held => held?,
+        };
+        self.before = Some(stage_file(fs, &self.path, &held, false)?);
+        Ok(())
+    }
+}
+
+fn replace_all(fs: &Fs, changes: &mut [SavedChange]) -> Result<(), SaveError> {
+    for at in 0..changes.len() {
+        let kept = match at + 1 < changes.len() {
+            true => changes[at].keep_before(fs),
+            false => Ok(()),
+        };
+        let change = &changes[at];
+        let replaced =
+            kept.and_then(|()| put_or_remove(fs, change.staged.as_deref(), &change.path));
+        if let Err(err) = replaced {
+            let mut failed = change.failed(&err);
+            for done in &changes[..at] {
+                if let Err(err) = put_or_remove(fs, done.before.as_deref(), &done.path) {
+                    failed
+                        .cause
+                        .push_str(&format!("; putting {} back: {err}", done.name));
+                }
+            }
+            return Err(failed);
+        }
+    }
+    Ok(())
+}
+
+fn put_or_remove(fs: &Fs, content: Option<&str>, path: &str) -> Result<(), PathError> {
+    match content {
+        Some(content) => put_in_place(fs, content, path),
+        None => match remove(fs, path) {
+            Err(err) if !is_missing(&err) => Err(err),
+            _ => Ok(()),
+        },
     }
 }
 

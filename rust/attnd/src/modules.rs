@@ -58,6 +58,11 @@ impl Modules {
         store.set_built_in_gate("about", surfaces.clone());
         store.set_built_in_gate("pull-requests", surfaces.clone());
         store.set_plugin_module_gate(surfaces);
+        let home = d.clone();
+        store.set_before_run(Arc::new(move |fs, profile, to| {
+            let home = home.upgrade();
+            home.map_or(Ok(()), |d| d.save_newly_saved_data(fs, profile, to))
+        }));
         Modules {
             store: Arc::new(store),
             data: Arc::default(),

@@ -235,6 +235,7 @@ impl Store {
         if !ran_before {
             self.check_scripts(fs, profile, name, &folder, &manifest, check)?;
         }
+        self.may_run(fs, profile, &manifest)?;
         self.run_pushed(fs, profile, name, copy, version, now, taken)
     }
 
