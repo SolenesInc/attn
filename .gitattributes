@@ -1,2 +1,5 @@
 # Prompt sources retain the trailing newlines emitted by the original builders.
 internal/prompts/content/** whitespace=-blank-at-eof
+# Landings that overlap in time each add lines to these lists.
+rust/converted.toml merge=union
+scripts/rust-target-tests merge=union
