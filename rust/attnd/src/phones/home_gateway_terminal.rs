@@ -576,10 +576,18 @@ impl Daemon {
         pausepoint::at(pausepoints::HOME_GATEWAY_SCREEN_CAPTURED).await;
         let shot = shot.map_err(|err| Unsent::Screen(err.to_string()))?;
         let size = |screen: u16, whole: u16| i64::from(if screen > 0 { screen } else { whole });
+        let has_screen = shot.screen.is_some();
         let (cols, rows, ansi) = match shot.screen {
             Some(screen) => (screen.cols, screen.rows, screen.payload),
             None => (0, 0, Vec::new()),
         };
+        self.logf(&format!(
+            "PTY screen snapshot: id={} running={} last_seq={} snapshot_bytes={} screen={cols}x{rows} have_screen={has_screen}",
+            terminal.id,
+            shot.running,
+            shot.last_seq,
+            ansi.len(),
+        ));
         let frame = frame_of(&TerminalScreen {
             terminal_id: terminal.id.clone(),
             cols: size(cols, shot.cols),

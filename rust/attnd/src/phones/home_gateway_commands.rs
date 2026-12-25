@@ -151,6 +151,7 @@ fn artifact(to: &Address) -> String {
 
 unread! {
     artifact_comment_unread: HomeGatewayArtifactCommentResult { request_id: request, artifact_id: artifact };
+    artifact_get_unread: HomeGatewayArtifactError { request_id: request, artifact_id: artifact }, message;
     ask_answer_unread: HomeGatewayAskAnswerResult { request_id: request, ask_id: ask };
     ask_dismiss_unread: HomeGatewayAskDismissResult { request_id: request, ask_id: ask };
     ask_image_unread: HomeGatewayAskImageError { request_id: request }, message;

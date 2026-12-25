@@ -159,7 +159,7 @@ impl Daemon {
         .await
     }
 
-    async fn artifact_receiver(&self, a: &Artifact) -> Option<Address> {
+    pub async fn artifact_receiver(&self, a: &Artifact) -> Option<Address> {
         if a.withdrawn_at.is_some() {
             return None;
         }

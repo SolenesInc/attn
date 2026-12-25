@@ -28,6 +28,8 @@ use crate::daemon::Daemon;
 use crate::daemon::websocket::{Outbound, WsClient};
 use crate::modules::is_shipped;
 
+const TWO_TO_63: f64 = 9_223_372_036_854_775_808.0;
+
 const SERVED: [&str; 33] = [
     "pr.refresh",
     "pr.open",
@@ -150,7 +152,8 @@ impl CardCall {
 
     fn whole(&self, name: &str) -> Option<i64> {
         let number = self.args.get(name)?.as_f64()?;
-        (number == number.trunc()).then_some(number as i64)
+        let whole = number.trunc() == number && (-TWO_TO_63..TWO_TO_63).contains(&number);
+        whole.then_some(number as i64)
     }
 
     fn flag(&self, name: &str) -> Option<bool> {

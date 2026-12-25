@@ -1,5 +1,6 @@
 mod awaited;
 mod home_gateway;
+mod home_gateway_artifacts;
 mod home_gateway_asks;
 mod home_gateway_card_commands;
 mod home_gateway_card_data;
@@ -29,6 +30,7 @@ use crate::daemon::Features;
 
 pub fn register(f: &mut Features) {
     home_gateway::register(f);
+    home_gateway_artifacts::register(f);
     home_gateway_asks::register(f);
     home_gateway_cards::register(f);
     home_gateway_commands::register(f);

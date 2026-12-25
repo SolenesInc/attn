@@ -56,8 +56,17 @@ pub fn harness_name(id: &str) -> String {
 
 fn capitalized(word: &str) -> String {
     let mut rest = word.chars();
-    let first = rest.next().into_iter().flat_map(char::to_uppercase);
-    first.chain(rest.clone()).collect()
+    let first = rest.next().map(to_upper);
+    first.into_iter().chain(rest).collect()
+}
+
+/// One character for one, as Go does it: "ß" stays as it is.
+pub fn to_upper(c: char) -> char {
+    let mut upper = c.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(upper), None) => upper,
+        _ => c,
+    }
 }
 
 fn crew_display_name(id: &str) -> String {

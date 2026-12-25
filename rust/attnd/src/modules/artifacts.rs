@@ -59,7 +59,7 @@ pub const ARTIFACT_ADDRESS_START: &str = "attn://artifact/";
 const ARTIFACT_CHANNEL: &str = "artifact";
 const PUBLISH_PATH: &str = "/publish";
 const PUBLISH_META: &str = "attn-artifact-publish";
-const POLICY: &str =
+pub const POLICY: &str =
     "default-src data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; base-uri 'none'";
 const MAX_NAME: usize = 64;
 /// Go's own number: the changes that wait for a page that reads slowly.
@@ -107,7 +107,7 @@ fn artifacts_dir(id: &str) -> String {
     filepath::join(&[&config::data_dir(), "artifacts", id])
 }
 
-fn artifact_file(id: &str, sha: &str) -> String {
+pub fn artifact_file(id: &str, sha: &str) -> String {
     filepath::join(&[&artifacts_dir(id), &format!("{sha}.html")])
 }
 

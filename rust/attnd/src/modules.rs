@@ -28,7 +28,10 @@ use attn_rt::Clock;
 use attn_rt::files::{self, Fs};
 
 use crate::daemon::{Daemon, Features};
-pub use artifacts::{ARTIFACT_ADDRESS_START, ARTIFACT_ID_PREFIX, artifact_host};
+pub use artifacts::{
+    ARTIFACT_ADDRESS_START, ARTIFACT_ID_PREFIX, POLICY as ARTIFACT_POLICY, artifact_file,
+    artifact_host,
+};
 pub use module_commands::{ModuleCall, argument_object};
 pub use module_data::raw;
 pub use module_source::{is_shipped, module_tile_of, parse_module_screen};

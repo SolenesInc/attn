@@ -144,6 +144,7 @@ pub struct PhoneConn {
     drafts_changed: Notify,
     changed_drafts: Mutex<BTreeSet<String>>,
     pinged: Notify,
+    pub artifacts: PhoneWatches,
     pub surfaces: PhoneWatches,
     pub surface_results: mpsc::UnboundedSender<SurfaceResult>,
     pub cards: PhoneCards,
@@ -205,6 +206,10 @@ impl HomeGatewayConns {
         });
     }
 
+    fn artifact_changed(&self, artifact: &str) {
+        self.signal(|conn| conn.artifacts.note_changed(artifact));
+    }
+
     pub fn surface_changed(&self, surface: &str) {
         self.signal(|conn| conn.surfaces.note_changed(surface));
     }
@@ -238,6 +243,7 @@ impl PhoneConn {
             id: next_client_id(),
             terminals: PhoneTerminals::default(),
             terminal_order: KeyedOrder::default(),
+            artifacts: PhoneWatches::default(),
             surfaces: PhoneWatches::default(),
             surface_results,
             cards: PhoneCards::default(),
@@ -464,6 +470,9 @@ impl Daemon {
         if is_garden || changes_attn_data(name) {
             conns.card_changed(RESERVED_NAME);
         }
+        if name == ARTIFACT_CHANGED {
+            conns.artifact_changed(&event.subject);
+        }
         if self.home_gateway_garden_changed(event).await {
             conns.nudge_garden();
         }
@@ -557,6 +566,7 @@ impl Daemon {
                     self.home_gateway_send_seed_changes(conn).await
                 }).await,
                 () = conn.drafts_changed.notified() => self.home_gateway_send_draft_changes(conn).await,
+                () = conn.artifacts.pending.notified() => self.home_gateway_send_artifact_changes(conn).await,
                 () = conn.surfaces.pending.notified() => self.home_gateway_send_surface_changes(conn).await,
                 Some(result) = surface_results.recv() => {
                     self.home_gateway_send_surface_changes_then_result(conn, &result).await

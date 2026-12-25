@@ -16,7 +16,7 @@ use serde::Serialize;
 use serde_json::value::{RawValue, to_raw_value};
 use serde_json::{Map, Value, json};
 
-use super::module_facts::{ModuleFacts, display_name, open_wait, wait_conditions};
+use super::module_facts::{ModuleFacts, display_name, open_wait, to_upper, wait_conditions};
 use super::whatsnew;
 use crate::crew::versions_wire;
 use crate::daemon::Daemon;
@@ -160,7 +160,7 @@ fn chain(session: &Session) -> Value {
         true => json!({"icon": format!("role-{icon}")}),
         false => {
             let first = role.name.trim().chars().next();
-            let letter = first.map(|first| first.to_uppercase().to_string());
+            let letter = first.map(|first| to_upper(first).to_string());
             json!({"letter": letter.unwrap_or_else(|| "○".into())})
         }
     };

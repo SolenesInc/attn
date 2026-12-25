@@ -88,13 +88,13 @@ fn is_cross_profile(err: &StoreError) -> bool {
     err.is(Kind::Profile(Code::CrossProfile))
 }
 
-pub(super) fn failed(op: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> PathError {
+pub fn failed(op: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> PathError {
     let path = path.to_string_lossy().into_owned();
     move |err| PathError::new(op, &path, err)
 }
 
 /// For a step that takes two paths. Go's error names both.
-pub(super) fn failed_between(
+pub fn failed_between(
     op: &'static str,
     from: &Path,
     to: &Path,

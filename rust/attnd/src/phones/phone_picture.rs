@@ -3,7 +3,7 @@
 use std::io::{Cursor, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use attn_rt::files::Fs;
+use attn_rt::files::{Fs, close};
 use attn_rt::golang::png;
 use attn_rt::pausepoint;
 use image::imageops::{self, FilterType};
@@ -11,6 +11,7 @@ use image::{ImageFormat, ImageReader, Rgb, RgbImage};
 use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
 
 use super::awaited::PHONE_PICTURE_SUFFIX;
+use crate::asks::{failed, failed_between};
 use crate::pausepoints;
 
 /// On an Android emulator behind 70 ms and 20 Mbit/s, a 2.1 MB PNG took 2.5 to 3.8 s and held the app's thread for 0.5 to
@@ -30,7 +31,7 @@ pub fn phone_picture(
     media_type: &str,
     original: &Path,
 ) -> Result<(String, PathBuf), String> {
-    let source = fs.read(original).map_err(|err| err.to_string())?;
+    let source = (fs.read(original)).map_err(|err| failed("open", original)(err).to_string())?;
     let (width, height) = png::size(&source)?;
     if source.len() <= PHONE_PICTURE_BYTES && width * height <= PHONE_PICTURE_PIXELS {
         return Ok((media_type.into(), original.into()));
@@ -43,7 +44,7 @@ pub fn phone_picture(
             write_phone_picture(fs, &source, &smaller)?;
         }
         found => {
-            found.map_err(|err| err.to_string())?;
+            found.map_err(|err| failed("stat", &smaller)(err).to_string())?;
         }
     }
     Ok(("image/jpeg".into(), smaller))
@@ -55,14 +56,19 @@ fn write_phone_picture(fs: &Fs, source: &[u8], smaller: &Path) -> Result<(), Str
     let (dir, name) = (smaller.parent(), smaller.file_name());
     let prefix = format!("{}.", name.unwrap_or_default().to_string_lossy());
     let created = fs.create_temp(dir.unwrap_or(Path::new("")), &prefix);
-    let (mut file, written) = created.map_err(|err| err.to_string())?;
-    let kept = file.write_all(&encoded).map_err(|err| err.to_string());
-    drop(file);
-    let kept = kept.and_then(|()| fs.rename(&written, smaller).map_err(|err| err.to_string()));
+    let (mut file, written) = created
+        .map_err(failed("open", &smaller.with_added_extension("*")))
+        .map_err(|err| err.to_string())?;
+    let filled = (file.write_all(&encoded)).map_err(failed("write", &written));
+    let closed = close(file).map_err(failed("close", &written));
+    let kept = filled.and(closed).and_then(|()| {
+        fs.rename(&written, smaller)
+            .map_err(failed_between("rename", &written, smaller))
+    });
     if kept.is_err() {
         let _ = fs.remove_file(&written);
     }
-    kept
+    kept.map_err(|err| err.to_string())
 }
 
 /// A PNG as a JPEG on white, no larger than PHONE_PICTURE_PIXELS.
