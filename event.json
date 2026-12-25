@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: macOS: zombies and mid-scan exits count a child's earlier CPU again in ended_cpu_cores",
+  "at": "2026-12-25T13:23:54.396Z",
+  "detail": "Trigger (measured by the reviewer and reproduced by a fresh verifier at 7b23a0412): on macOS a child either sits as a zombie across one reading before its parent calls wait, or exits and is reaped between attn_kinfo_all (internal/machinevitals/processes_darwin.go:95) and attn_task_all (:124). proc_pidinfo fails with ESRCH for both, so :124-128 sets Unreadable and still appends the process with cpu 0 and ended 0. For the zombie, Processes.close overwrites base.spent[child] with zeros, so after wait the next reading counts the child's whole lifetime CPU as EndedCores (reproduced: 0.94 cores with no new CPU). For the reaped child, it stays in now.spent, spentByEnded skips it, and its earlier CPU is counted twice. attn_ended_ticks (:52-58) also returns 0 on ESRCH when the process exits after attn_task_all.\n\nWhy it matters: machine_processes (Machines tile, attn machine ps) can spike ended_cpu_cores, the group total and the CPU ranking by many cores for one window.\n\nFix: tell zombie, reaped and other users' processes apart. When attn_task_all fails, call proc_pid_rusage: success means a zombie, so keep its cpu and ended totals; ESRCH means reaped, so skip the process as Linux does; keep Unreadable only for EPERM. When proc_pid_rusage fails with ESRCH after attn_task_all succeeded, skip it too.\n"
+}
