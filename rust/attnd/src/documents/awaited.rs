@@ -3,6 +3,7 @@ use std::sync::Arc;
 use attn_documents::notebook::seed_files_dir;
 use attn_foundation::command::HandlerError;
 use attn_links::bridge::Conn;
+use attn_protocol::OutpostNotebook;
 use attn_rt::CancelCtx;
 
 use crate::daemon::Daemon;
@@ -32,6 +33,14 @@ impl Daemon {
     /// Go's outpostNotebookCopy. No outpost connects yet, so the home has no copy of one's Notebook folder.
     pub async fn outpost_notebook_copy(&self, _folder: &str) -> Result<String, HandlerError> {
         Err("the home keeps no outpost copy of a Notebook folder".into())
+    }
+
+    /// How far the copies of an outpost are. None has one yet, so each still waits for its first.
+    pub fn notebook_peer_state(&self, _daemon: &str, _name: &str) -> OutpostNotebook {
+        OutpostNotebook {
+            state: "first_sync".into(),
+            ..OutpostNotebook::default()
+        }
     }
 
     /// Go's seedNotebookFolder: the id that the home and its outposts know the Notebook folder of a seed by.

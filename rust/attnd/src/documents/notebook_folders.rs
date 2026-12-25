@@ -96,7 +96,6 @@ impl Daemon {
         Ok(notebooks)
     }
 
-    #[expect(dead_code, reason = "moving the home is not converted")]
     pub async fn notebook_folders(&self) -> Result<Vec<NotebookFolder>, String> {
         let notebooks = self.profile_notebooks().await?;
         let roots = notebooks

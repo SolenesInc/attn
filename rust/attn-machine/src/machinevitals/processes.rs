@@ -161,12 +161,12 @@ pub(super) struct UserNames(HashMap<u32, String>);
 
 impl UserNames {
     pub fn of(&mut self, uid: u32) -> String {
-        let named = || look_up(uid).unwrap_or_else(|| uid.to_string());
+        let named = || user_name(uid).unwrap_or_else(|| uid.to_string());
         self.0.entry(uid).or_insert_with(named).clone()
     }
 }
 
-fn look_up(uid: u32) -> Option<String> {
+pub fn user_name(uid: u32) -> Option<String> {
     let mut words = vec![0; 1 << 10];
     loop {
         let mut user: libc::passwd = unsafe { std::mem::zeroed() };

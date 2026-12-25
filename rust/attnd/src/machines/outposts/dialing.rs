@@ -278,7 +278,7 @@ impl Daemon {
             }
         };
         let mut own = self.bridge_identity();
-        own.moving = self.bridge_move_state();
+        own.moving = self.bridge_move_state().await;
         let (d, id) = (self.clone(), row.id.clone());
         let config = DialConfig {
             life: self.life.clone(),

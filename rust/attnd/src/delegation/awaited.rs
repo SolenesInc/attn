@@ -1,8 +1,22 @@
 use std::collections::HashSet;
+use std::sync::Arc;
 
-use attn_protocol::SessionID;
+use attn_foundation::command::HandlerError;
+use attn_foundation::who::Actor;
+use attn_protocol::{DelegateMessage, DelegationOperation, SessionID};
+use attn_rt::CancelCtx;
 
 impl Daemon {
+    /// Starts an agent on work of its own. This daemon starts none yet.
+    pub async fn start_delegation(
+        self: &Arc<Self>,
+        _: &CancelCtx,
+        _: &DelegateMessage,
+        _: Option<Actor>,
+    ) -> Result<DelegationOperation, HandlerError> {
+        Err("this daemon starts no delegation yet".into())
+    }
+
     /// Whether the caller sent the target's agent, or one above it.
     pub async fn in_delegation_chain(&self, caller: &str, profile: &str, target: &str) -> bool {
         let dispatches = self.dispatches().await;

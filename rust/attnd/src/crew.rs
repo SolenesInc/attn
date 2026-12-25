@@ -71,6 +71,11 @@ pub struct Crew {
 
 impl Daemon {
     /// Keeps automations from being written, and from starting, until the guard goes.
+    /// Holds off every start, end and move of a crew member.
+    pub async fn holding_crew_starts(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.crew.starts.lock().await
+    }
+
     pub async fn holding_automations(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.crew.automations.lock().await
     }
@@ -95,7 +100,7 @@ impl Error for Failed {
     }
 }
 
-fn failed(what: &str, cause: HandlerError) -> HandlerError {
+pub fn failed(what: &str, cause: HandlerError) -> HandlerError {
     let what = what.into();
     Failed { what, cause }.into()
 }

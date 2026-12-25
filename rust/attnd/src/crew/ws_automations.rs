@@ -133,7 +133,7 @@ pub fn register(f: &mut Features) {
 }
 
 impl Daemon {
-    pub(super) async fn require_automation_in_profile(
+    pub async fn require_automation_in_profile(
         &self,
         selected: &str,
         id: i64,

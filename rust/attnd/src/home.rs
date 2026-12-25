@@ -5,11 +5,15 @@ mod analytics_records;
 mod analytics_runs;
 mod analytics_samples;
 mod analytics_ship;
-mod awaited;
 pub mod brout;
 mod brout_manage;
 mod command_usage;
 mod commands_vent;
+mod home_fix;
+mod home_move;
+mod home_move_unit;
+mod home_move_wrap_up;
+mod home_paths;
 mod home_update;
 mod notice_runs;
 mod notifications;
@@ -21,10 +25,12 @@ mod vents;
 mod ws_tasks;
 
 pub use analytics::AppIdentity;
-pub use awaited::settle_home_move_at_start;
+pub use home_move::settle_home_move_at_start;
 pub use notifications::{NOTIFICATIONS_UPDATED, task_failure};
 pub use vents::VENTS_UPDATED;
 pub use ws_tasks::{JobOwners, job_subject};
+
+use parking_lot::Mutex;
 
 use crate::daemon::Features;
 
@@ -34,6 +40,8 @@ pub struct Home {
     pub brout: brout::Brout,
     pub analytics: analytics::Analytics,
     pub updates: update_run::Updates,
+    pub paths_push: Mutex<home_paths::Push>,
+    pub moves: home_move::HomeMoves,
 }
 
 pub fn register(f: &mut Features) {
@@ -46,6 +54,9 @@ pub fn register(f: &mut Features) {
     notifications::register(f);
     vents::register(f);
     commands_vent::register(f);
+    home_paths::register(f);
+    home_fix::register(f);
+    home_move::register(f);
     home_update::register(f);
     update_outposts::register(f);
     update_run::register(f);

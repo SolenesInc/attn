@@ -12,7 +12,7 @@ fn failure_comment(run: &AutomationRun, message: &str) -> String {
 
 impl Daemon {
     /// Ends a run that waits. One that has launched its agent goes on. The caller holds the automations.
-    pub(super) async fn cancel_automation_run(
+    pub async fn cancel_automation_run(
         &self,
         run: &AutomationRun,
         reason: &str,

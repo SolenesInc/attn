@@ -5,6 +5,6 @@ pub mod ask;
 pub mod automation;
 mod disk;
 pub mod homemove;
-mod number;
+pub mod number;
 pub mod reading;
 pub mod review;
