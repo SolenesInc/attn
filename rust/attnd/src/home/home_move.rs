@@ -950,7 +950,7 @@ impl Daemon {
     }
 
     /// Copies the log of the chats, when there is one, and gives the path of the copy.
-    async fn snapshot_chat_log(&self, to: String) -> Result<Option<String>, String> {
+    pub async fn snapshot_chat_log(&self, to: String) -> Result<Option<String>, String> {
         if let Some(log) = self.chat_log() {
             let copied = log.backup_to(&to).await;
             return copied.map(|()| Some(to)).map_err(|err| err.to_string());

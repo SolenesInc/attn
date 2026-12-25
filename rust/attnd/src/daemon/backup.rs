@@ -82,18 +82,21 @@ impl Daemon {
     }
 
     async fn back_up_chat_log(&self, home: &CancelCtx, database: &Path) {
-        let (Some(log), Some(path)) = (self.chat_log(), backup::chat_log_backup(database)) else {
+        let Some(path) = backup::chat_log_backup(database) else {
             return;
         };
-        let path = path.to_string_lossy();
         let copied = match home.err() {
             Some(err) => Err(err.to_string()),
-            None => log.backup_to(&path).await.map_err(|err| err.to_string()),
+            None => {
+                self.snapshot_chat_log(path.to_string_lossy().into_owned())
+                    .await
+            }
         };
-        self.logf(&match copied {
-            Ok(()) => format!("chat log backup written to {path}"),
-            Err(err) => format!("chat log backup failed: {err}"),
-        });
+        match copied {
+            Ok(Some(path)) => self.logf(&format!("chat log backup written to {path}")),
+            Ok(None) => {}
+            Err(err) => self.logf(&format!("chat log backup failed: {err}")),
+        }
     }
 
     /// When the home's database was last copied since the daemon started.
