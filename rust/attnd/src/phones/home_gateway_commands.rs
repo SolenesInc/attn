@@ -41,6 +41,8 @@ impl<'de> Deserialize<'de> for Lenient {
 /// The answer to a message that did not read, or None for one that nothing answers.
 pub type Unread = fn(Address, String) -> Option<Vec<u8>>;
 
+pub const NOTHING: Unread = |_, _| None;
+
 /// A message as it goes to a phone.
 pub fn frame_of(message: &impl Serialize) -> Result<Vec<u8>, String> {
     serde_json::to_vec(message).map_err(|err| err.to_string())
@@ -153,6 +155,7 @@ unread! {
     seed_get_unread: HomeGatewaySeedError { request_id: request }, message;
     seed_lookup_unread: HomeGatewaySeedLookupResult { request_id: request };
     seed_result_unread: HomeGatewaySeedResult { request_id: request, seed_id: seed };
+    surface_action_unread: HomeGatewaySurfaceActionResult { request_id: request };
     sessions_closed_unread: HomeGatewaySessionsClosedResult { request_id: request };
 }
 

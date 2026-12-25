@@ -24,11 +24,13 @@ use base64::Engine;
 use base64::prelude::{BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
-use tokio::sync::{Notify, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 
 use super::home_gateway_commands::{
     crew_start_unread, frame_of, read_address, sessions_closed_unread,
 };
+use super::home_gateway_surfaces::SurfaceResult;
+use super::home_gateway_watches::PhoneWatches;
 use super::phone_push_rules::home_gateway_push_rules;
 use crate::asks::some_text;
 use crate::crew::CrewStartRequest;
@@ -117,6 +119,8 @@ pub struct PhoneConn {
     drafts_changed: Notify,
     changed_drafts: Mutex<BTreeSet<String>>,
     pinged: Notify,
+    pub surfaces: PhoneWatches,
+    pub surface_results: mpsc::UnboundedSender<SurfaceResult>,
 }
 
 /// What the phone was sent last, so that only a change is sent again.
@@ -167,6 +171,10 @@ impl HomeGatewayConns {
         });
     }
 
+    pub fn surface_changed(&self, surface: &str) {
+        self.signal(|conn| conn.surfaces.note_changed(surface));
+    }
+
     pub fn draft_changed(&self, profile: &str, session: &str) {
         self.signal(|conn| {
             if conn.phone.profile_id == profile {
@@ -178,8 +186,14 @@ impl HomeGatewayConns {
 }
 
 impl PhoneConn {
-    fn new(phone: HomeGatewayPhone, stream: Stream) -> PhoneConn {
+    fn new(
+        phone: HomeGatewayPhone,
+        stream: Stream,
+        results: mpsc::UnboundedSender<SurfaceResult>,
+    ) -> PhoneConn {
         PhoneConn {
+            surfaces: PhoneWatches::default(),
+            surface_results: results,
             phone,
             caller: Actor::USER,
             stream,
@@ -406,7 +420,8 @@ impl Daemon {
         phone: HomeGatewayPhone,
         stream: Stream,
     ) -> String {
-        let conn = Arc::new(PhoneConn::new(phone, stream));
+        let (results, surface_results) = mpsc::unbounded_channel();
+        let conn = Arc::new(PhoneConn::new(phone, stream, results));
         let Some(_held) = self.life.hold("home-gateway") else {
             conn.stream.close().await;
             return crate::daemon::STOPPING.into();
@@ -418,7 +433,7 @@ impl Daemon {
         };
         self.phones.conns.add(conn.clone());
         let ended = tokio::select! {
-            ended = self.serve_phone(&conn) => ended,
+            ended = self.serve_phone(&conn, surface_results) => ended,
             ended = closing_at_stop => ended,
         };
         self.phones.conns.remove(&conn);
@@ -426,7 +441,11 @@ impl Daemon {
         ended.err().unwrap_or_default()
     }
 
-    async fn serve_phone(self: &Arc<Self>, conn: &Arc<PhoneConn>) -> Result<(), String> {
+    async fn serve_phone(
+        self: &Arc<Self>,
+        conn: &Arc<PhoneConn>,
+        mut surface_results: mpsc::UnboundedReceiver<SurfaceResult>,
+    ) -> Result<(), String> {
         let mut sent = Sent::default();
         self.home_gateway_welcome(conn, &mut sent).await?;
         let (tell_ended, mut ended) = oneshot::channel();
@@ -452,6 +471,10 @@ impl Daemon {
                     self.home_gateway_send_seed_changes(conn).await
                 }).await,
                 () = conn.drafts_changed.notified() => self.home_gateway_send_draft_changes(conn).await,
+                () = conn.surfaces.pending.notified() => self.home_gateway_send_surface_changes(conn).await,
+                Some(result) = surface_results.recv() => {
+                    self.home_gateway_send_surface_changes_then_result(conn, &result).await
+                }
                 () = conn.pinged.notified() => conn.send(&HomeGatewayPong::new()).await,
                 left = &mut ended => {
                     received = true;
