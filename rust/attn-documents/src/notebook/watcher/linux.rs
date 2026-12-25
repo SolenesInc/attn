@@ -84,6 +84,17 @@ impl Folder {
     pub fn changes(&mut self, fs: &Fs, events: Vec<EventOwned>) -> (Vec<TreeEvent>, bool) {
         let mut changes = Vec::new();
         for event in events {
+            if event.mask.contains(EventMask::Q_OVERFLOW) {
+                if self.watch_afresh(fs).is_err() {
+                    return (changes, true);
+                }
+                changes.push(TreeEvent {
+                    path: self.root.clone(),
+                    is_dir: true,
+                    rescan: true,
+                });
+                continue;
+            }
             let Some(path) = self.path_of(&event) else {
                 continue;
             };
@@ -115,6 +126,17 @@ impl Folder {
             });
         }
         (changes, false)
+    }
+
+    /// Watches the folders that are there now, after the system dropped the events that told of them.
+    fn watch_afresh(&mut self, fs: &Fs) -> io::Result<()> {
+        self.held.clear();
+        let canonical = self.canonical.clone();
+        self.add(&canonical)?;
+        if self.is_tree {
+            let _ = self.add_tree(fs, &canonical);
+        }
+        Ok(())
     }
 
     /// Where the event happened, unless another event tells of it or nothing changed. It lets go of a folder that left.

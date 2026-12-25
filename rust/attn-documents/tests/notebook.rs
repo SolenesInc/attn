@@ -159,6 +159,32 @@ async fn changes_are_told_while_more_of_them_keep_coming() {
     assert!(told.is_some());
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_watch_that_missed_changes_tells_so_and_watches_the_folders_made_meanwhile() {
+    use std::io::Write as _;
+
+    let folder = tempfile::tempdir().unwrap();
+    let root = linked(folder.path());
+    let mut watch = watch(&root, false).await;
+
+    let queued = std::fs::read_to_string("/proc/sys/fs/inotify/max_queued_events").unwrap();
+    let mut busy = ["a.md", "b.md"].map(|name| std::fs::File::create(root.join(name)).unwrap());
+    for change in 0..queued.trim().parse().unwrap() {
+        busy[change % 2].write_all(b".").unwrap();
+    }
+    put(&root.join("made/deep/missed.md"), "no room to tell of it");
+    let mut told = BTreeSet::from_iter(watch.told.recv().await.expect("the watch ended"));
+    put(&root.join("next.md"), "told again");
+    told.extend(watch.told_until("next.md").await);
+    assert!(told.contains("."), "{told:?}");
+
+    put(&root.join("made/deep/later.md"), "in a folder it missed");
+    put(&root.join("last.md"), "last");
+    let told = watch.told_until("last.md").await;
+    assert!(told.contains("made/deep/later.md"), "{told:?}");
+}
+
 #[tokio::test]
 async fn a_watch_closes_while_no_file_outside_answers() {
     let folder = tempfile::tempdir().unwrap();
