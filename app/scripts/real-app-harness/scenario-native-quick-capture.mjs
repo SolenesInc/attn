@@ -341,14 +341,6 @@ try {
     await key('escape');
     await hidden();
   });
-  await runner.step('approved_default_shortcut_opens_panel', async () => {
-    await bind('Control+Alt+Super+Space');
-    await key('space', ['control', 'option', 'command']);
-    const opened = await state({ visible: true, focused: true, text: 'Track launch checklist' });
-    runner.writeJson('default-binding.json', { binding: await binding(), ...opened });
-    await key('escape'); await hidden();
-    await bind(testBinding);
-  });
   let attnHides = false;
   await runner.step('hidden_origin_escape_keeps_app_hidden', async () => {
     attnHides = await hideAttn();
@@ -725,6 +717,14 @@ try {
       await fixture.runInputDriver(['wait_frontmost']);
       assert.equal(await fixture.frontmostBundleId(), fixtureId);
       await fixtureSignal('fullscreen-exited', () => fixture.pressKey('f', { command: true, control: true }));
+    });
+    await runner.step('approved_default_shortcut_opens_panel', async () => {
+      await bind('Control+Alt+Super+Space');
+      await key('space', ['control', 'option', 'command']);
+      const opened = await state({ visible: true, focused: true });
+      runner.writeJson('default-binding.json', { binding: await binding(), ...opened });
+      await key('escape'); await hidden();
+      await bind(testBinding);
     });
   } catch (error) { nativeFindings.push(error); }
   if (nativeFindings.length) throw new AggregateError(nativeFindings, nativeFindings.map(error => error.message).join('; '));

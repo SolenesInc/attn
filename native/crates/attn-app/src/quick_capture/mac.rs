@@ -10,6 +10,7 @@ use objc2_foundation::{NSMouseInRect, NSPoint, NSRect};
 use rune::{AppHandle, DisplayTarget, OverlayPlacement, Shortcut, ShortcutId, WindowOptions};
 
 use super::{HandBack, Panel, SIZE, Update, Window};
+use crate::browser::mac::content_view;
 
 const MODAL_PANEL_LEVEL: isize = 8;
 const CAN_JOIN_ALL_SPACES: usize = 1 << 0;
@@ -65,7 +66,7 @@ pub fn open(
         automation: Mutex::default(),
     });
     let window: Arc<dyn Window> = panel.clone();
-    let app = app.on_ready({
+    let app = app.on_window(shows_while_attn_stays_hidden).on_ready({
         let mut running = Some(running);
         move |_| {
             if let Some(running) = running.take() {
@@ -103,6 +104,12 @@ pub fn open(
         }
     }
     window
+}
+
+fn shows_while_attn_stays_hidden(panel: &rune::WindowHandle) {
+    if let Some(panel) = content_view(panel).and_then(|content| content.window()) {
+        panel.setCanHide(false);
+    }
 }
 
 impl Window for MacPanel {

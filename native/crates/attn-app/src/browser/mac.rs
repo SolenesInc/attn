@@ -71,7 +71,7 @@ thread_local! {
 
 type PendingLoad = (Retained<WKWebView>, String);
 
-pub(super) fn content_view(window: &rune::WindowHandle) -> Option<Retained<NSView>> {
+pub(crate) fn content_view(window: &rune::WindowHandle) -> Option<Retained<NSView>> {
     let content = window.with_raw_handle(|handle| match handle.as_raw() {
         raw_window_handle::RawWindowHandle::AppKit(appkit) => Some(appkit.ns_view.as_ptr()),
         _ => None,
