@@ -297,7 +297,12 @@ fn a_working_chat_rests_while_covered_and_moves_and_counts_again_once_its_tile_s
         (vec![Action::UiOpenSettings], Some("escape"), None),
         (vec![Action::SessionGoToDashboard], None, Some(desktop())),
     ] {
-        let mut world = opened(Daemon::scripted());
+        let mut world = start_with(Daemon::scripted(), chat_session(None), |mut state| {
+            (state.settings.get_or_insert_default()).extend(super::garden::garden_settings());
+            state
+        });
+        world.open_desktop();
+        emit(&mut world, 1, true, timeline(rows(), idle()));
         let ops = json!([
             ["s", ["state", "status"], "working"],
             ["s", ["state", "since"], attn_testkit::WALL_START_MS]

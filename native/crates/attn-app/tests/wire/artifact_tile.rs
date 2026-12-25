@@ -616,7 +616,7 @@ fn an_artifact_link_in_a_markdown_tile_or_a_seed_tile_docks_its_tile_beside_that
             pane("a"),
             json!({"type": "tile", "tile_id": "t", "tile_kind": "seed", "tile_params": "s-linked1"}),
         ]),
-        &[],
+        &[("garden_v2_enabled", "true")],
     );
     initial.seeds_total = Some(1);
     initial.seeds = Some(vec![seed.clone()]);

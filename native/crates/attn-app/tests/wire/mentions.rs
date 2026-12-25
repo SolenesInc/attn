@@ -78,6 +78,7 @@ fn start(tile: Value, asks: Vec<attn_protocol::Ask>) -> World {
     state.seeds = Some(vec![mapped(), other_seed("planted")]);
     state.seeds_total = Some(2);
     state.asks = Some(asks);
+    (state.settings.get_or_insert_default()).extend(super::garden::garden_settings());
     let daemon = ledger_daemon(state, vec![mapper()]);
     daemon.on("seed_document_get", |r| {
         let page = |id: &str, body: String| Seed {

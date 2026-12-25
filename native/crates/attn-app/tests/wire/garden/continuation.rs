@@ -213,6 +213,7 @@ fn on_desktop(tiles: Vec<Value>, active: &str, sessions: Vec<Session>) -> World 
     let mut world = World::start_sized(world_daemon, (1248.0, 800.0));
     world.open_desktop();
     world.gesture(|app| app.key(board()));
+    list_all(&mut world);
     open_row(&mut world, "Cache store migration");
     world
 }

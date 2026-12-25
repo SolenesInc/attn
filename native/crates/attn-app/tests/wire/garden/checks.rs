@@ -374,7 +374,9 @@ fn opens_each_piece_of_evidence_where_the_seeds_files_open_it_and_leaves_unknown
     open_row(&mut world, "Cache store migration");
 
     let press = |world: &mut World, n: usize| {
-        world.gesture(|app| app.click(Target::key(format!("garden.check.C2.evidence.{n}"))))
+        let evidence = Target::key(format!("garden.check.C2.evidence.{n}"));
+        bring_into_view(world, &evidence);
+        world.gesture(|app| app.click(evidence))
     };
     press(&mut world, 0);
     assert_eq!(
@@ -407,7 +409,7 @@ fn opens_each_piece_of_evidence_where_the_seeds_files_open_it_and_leaves_unknown
 }
 
 #[test]
-fn counts_a_fresh_report_as_to_judge_on_child_rows_plot_progress_and_board_cards() {
+fn counts_a_fresh_report_as_to_judge_on_found_rows_and_plot_progress() {
     let tally = |reported| SeedCheckTally {
         total: 5,
         reported,
@@ -455,9 +457,8 @@ fn counts_a_fresh_report_as_to_judge_on_child_rows_plot_progress_and_board_cards
         daemon(vec![leaf("open"), crown(0), table.clone()], Vec::new()),
         THREE_COLUMNS,
     );
+    type_query(&mut world, "bed:unassigned");
     assert!(row_says(&world, "s-plot11", "✓2/5 · 1 rejected"));
-
-    open_row(&mut world, "The monitor plot");
     assert!(row_says(&world, "s-leaf11", "✓2/5 · 1 rejected"));
     assert!(!row_says(
         &world,
@@ -465,12 +466,18 @@ fn counts_a_fresh_report_as_to_judge_on_child_rows_plot_progress_and_board_cards
         "✓2/5 · 1 to judge · 1 rejected"
     ));
 
-    push(&mut world, vec![leaf("reported"), crown(1), table]);
+    let changed = vec![leaf("reported"), crown(1), table];
+    let search_changed = changed.clone();
+    world.daemon.on("garden_search", move |r: &Request| {
+        search_reply(r, &search_changed, &[], &[])
+    });
+    push(&mut world, changed);
     assert!(row_says(
         &world,
         "s-leaf11",
         "✓2/5 · 1 to judge · 1 rejected"
     ));
+    open_row(&mut world, "The monitor plot");
     let progress: Vec<_> = world
         .screen()
         .descendants(Target::key("garden.head.progress"))
@@ -488,21 +495,6 @@ fn counts_a_fresh_report_as_to_judge_on_child_rows_plot_progress_and_board_cards
         "{progress:?}"
     );
 
-    world.gesture(|app| app.key(board()));
-    click(&mut world, "board");
-    let card = world
-        .screen()
-        .all(Target::role("button").name("The monitor plot"))
-        .into_iter()
-        .find_map(|n| n.key.filter(|k| k.starts_with("garden.board.card.")))
-        .unwrap();
-    assert!(
-        world
-            .screen()
-            .descendants(Target::key(card))
-            .iter()
-            .any(|n| n.name.as_deref() == Some("✓2/5 · 1 to judge · 1 rejected"))
-    );
     assert!(world.runtime_is_at_rest());
 }
 

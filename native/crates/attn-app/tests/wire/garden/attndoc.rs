@@ -29,7 +29,9 @@ fn a1_seed(id: &str) -> Seed {
 }
 
 fn a1_settings() -> BTreeMap<String, String> {
-    BTreeMap::from([("attn_docs_enabled".into(), "true".into())])
+    let mut settings = garden_settings();
+    settings.insert("attn_docs_enabled".into(), "true".into());
+    settings
 }
 
 fn snapshot_reply(request: &Request, doc_id: &str, client_id: &str, doc_json: &str) -> Value {
@@ -537,7 +539,6 @@ fn flag_off_opens_existing_a1_seed_from_document_get_and_escape_does_not_climb_c
             attn_testkit::tree::row(vec![attn_testkit::tree::pane("a"), seed_tile("s-child-a1")]),
             1,
         )]),
-        settings: Some(BTreeMap::new()),
         ..initial(vec![parent], vec![session("agent", "Agent a")])
     });
     let doc_seed = full_child.clone();

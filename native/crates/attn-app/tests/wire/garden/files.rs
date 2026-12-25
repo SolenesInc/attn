@@ -114,14 +114,11 @@ fn choose(world: &mut World, file_type: &str, opener: &str) {
         "chosen": opener,
         "options": ["notebook", "system"],
     }});
+    let mut settings = garden_settings();
+    settings.insert("tile_calls_enabled".into(), "true".into());
+    settings.insert("file_openers.effective".into(), openers.to_string());
     world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some(
-            [
-                ("tile_calls_enabled".to_owned(), "true".to_owned()),
-                ("file_openers.effective".to_owned(), openers.to_string()),
-            ]
-            .into(),
-        ),
+        settings: Some(settings),
         ..SettingsUpdatedMessage::new()
     });
     world.settle();

@@ -503,8 +503,10 @@ fn garden() -> Vec<Seed> {
 fn start_garden(vim: bool, size: (f32, f32), tiles: serde_json::Value, active: &str) -> World {
     let seeds = garden();
     let known = seeds.clone();
+    let mut settings = super::garden::garden_settings();
+    settings.insert("vim_mode_enabled".into(), vim.to_string());
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        settings: Some([("vim_mode_enabled".to_owned(), vim.to_string())].into()),
+        settings: Some(settings),
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![profile(DESKTOP)]),
         desktops: Some(vec![Desktop {
@@ -583,6 +585,7 @@ fn open_garden(vim: bool, full: bool) -> World {
     };
     let mut world = start_garden(vim, size, pane("a"), "a");
     world.gesture(|app| app.key(super::sidebar::chord(Action::BoardOpen)));
+    super::garden::list_all(&mut world);
     world.settle();
     if full {
         world.gesture(|app| app.click(Target::role("button").name("Expand the garden")));
@@ -722,17 +725,14 @@ fn saved_shortcuts_take_precedence_over_garden_reading_keys() {
 }
 
 fn bind_keyboard_shortcuts(world: &mut World, binding: serde_json::Value) {
+    let mut settings = super::garden::garden_settings();
+    settings.insert("vim_mode_enabled".into(), "true".into());
+    settings.insert(
+        "keybindings_config".into(),
+        json!({"version": 1, "overrides": {"ui.showShortcuts": binding}}).to_string(),
+    );
     world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
-        settings: Some(
-            [
-                ("vim_mode_enabled".into(), "true".into()),
-                (
-                    "keybindings_config".into(),
-                    json!({"version": 1, "overrides": {"ui.showShortcuts": binding}}).to_string(),
-                ),
-            ]
-            .into(),
-        ),
+        settings: Some(settings),
         ..attn_protocol::SettingsUpdatedMessage::new()
     });
     world.settle();
