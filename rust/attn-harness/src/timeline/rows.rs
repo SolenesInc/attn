@@ -4,7 +4,7 @@ use super::project::{Hiding, RunStart, call_row};
 use super::source::READ_PAGE;
 use super::{Options, PAGE_ROWS, Page, Row, rows};
 use crate::Error;
-use crate::chatlog::{Chat, Data, Entry, Kind, Outcome};
+use crate::chatlog::{Chat, Data, Entry, Kind, Outcome, Texts};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Query {
@@ -20,10 +20,10 @@ pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
     if query.waiting {
         return waiting_rows(chat).await;
     }
-    let (mut over, mut hides) = run_at(chat, query.to).await?;
+    let (mut over, mut hides, mut tail) = run_at(chat, query.to).await?;
     if query.from != 0 {
         let entries = span(chat, query.from, query.to).await?;
-        if !query.work.is_empty() {
+        if !query.work.is_empty() && hides == Hiding::All {
             hides = Hiding::Nothing;
         }
         let options = Options {
@@ -31,6 +31,7 @@ pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
             live: false,
             run: run_before(chat, query.from).await?,
             hides,
+            tail,
             work: query.work,
         };
         return Ok(Page {
@@ -47,6 +48,7 @@ pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
         let options = Options {
             over,
             hides,
+            tail: std::mem::take(&mut tail),
             ..Options::default()
         };
         found.splice(0..0, rows(run, &options));
@@ -108,11 +110,13 @@ pub(super) async fn run_before(chat: &Chat, before: i64) -> Result<RunStart, Err
         run.learn(&entry);
     }
     run.speech = chat.speech_before(before).await?;
+    run.texts = chat.texts_before(before).await?;
     Ok(run)
 }
 
-/// Whether the run that holds the entry at that place has ended, and what of it a person does not see.
-async fn run_at(chat: &Chat, to: i64) -> Result<(bool, Hiding), Error> {
+/// Whether the run that holds the entry at that place has ended, what of it a person does not see, and which of its texts
+/// are messages.
+async fn run_at(chat: &Chat, to: i64) -> Result<(bool, Hiding, Texts), Error> {
     if to != 0
         && let Some(entry) = chat.first(to, Kind::End).await?
         && let Data::End(end) = &*entry.data
@@ -121,9 +125,10 @@ async fn run_at(chat: &Chat, to: i64) -> Result<(bool, Hiding), Error> {
             true => Hiding::All,
             false => Hiding::Nothing,
         };
-        return Ok((true, hides));
+        return Ok((true, hides, chat.texts_until(&entry).await?));
     }
-    Ok((false, Hiding::of(&chat.speech().await?)))
+    let hides = Hiding::of(&chat.speech().await?);
+    Ok((false, hides, chat.open_texts().await?))
 }
 
 async fn waiting_rows(chat: &Chat) -> Result<Page, Error> {

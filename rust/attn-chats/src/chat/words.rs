@@ -13,7 +13,11 @@ impl Words {
     pub fn entry(self, text: &str, at: i64) -> Data {
         let text = text.into();
         match self {
-            Words::Assistant => Data::Assistant(Assistant { text, at }),
+            Words::Assistant => Data::Assistant(Assistant {
+                text,
+                at,
+                ..Assistant::default()
+            }),
             Words::Reasoning => Data::Reasoning(Reasoning { text, at }),
         }
     }

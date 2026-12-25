@@ -9,12 +9,14 @@ mod entry;
 mod migrate;
 mod pictures;
 mod silence;
+mod texts;
 
 pub use backup::*;
 pub use entry::*;
 pub use migrate::migrations;
 pub use pictures::*;
 pub use silence::*;
+pub use texts::*;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -183,6 +185,9 @@ pub struct Desired {
     /// The mode the person picked, empty until they pick one. It outlives a switch to a harness without it.
     #[serde(skip_serializing_if = "is_default")]
     pub permission_mode: ChatPermissionMode,
+    /// The value of bot_chat_shows in a bot's own chat, and empty in every other chat.
+    #[serde(skip_serializing_if = "is_default")]
+    pub shows: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -215,6 +220,9 @@ pub struct Applied {
     /// The agent's own word for the mode attn last put it in.
     #[serde(skip_serializing_if = "is_default")]
     pub agent_mode: String,
+    /// The desired shows as it was when this agent started.
+    #[serde(skip_serializing_if = "is_default")]
+    pub shows: String,
 }
 
 stored_names! {

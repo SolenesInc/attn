@@ -22,7 +22,7 @@
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
     "rows": [
-      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=281 | out_seq=1 | desired.harness=codex | desired.instructions_version=1 | desired.tools_hash=320528009f1955be33273b09f98555d6 | desired_gen=1",
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=281 | out_seq=1 | journal_state.launched.tools_hash=320528009f1955be33273b09f98555d6 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=codex | desired.instructions_version=1 | desired.tools_hash=320528009f1955be33273b09f98555d6 | desired_gen=1",
       "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
     ],
     "at": [
@@ -46,7 +46,7 @@
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[],\"systemPrompt\":{\"mode\":\"append\",\"content\":[{\"type\":\"text\",\"text\":\"You run inside attn.\\ntools: true\\nUse them.\"}]}}}"
     ],
     "rows": [
-      "chat chat: position=7 | journal_offset=1355 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.sessionCapabilities.systemPrompt={} | journal_state.steering=true",
+      "chat chat: position=7 | journal_offset=1355 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.sessionCapabilities.systemPrompt={} | journal_state.steering=true | journal_state.sessionCapabilities=",
       "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input.instructed=true | input.instructions_in_session=true | input.instructions_version=1 | input.tools_hash=320528009f1955be33273b09f98555d6",
       "gone waiting chat 1"
     ],

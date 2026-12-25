@@ -333,9 +333,15 @@ impl Harness {
                 modes: modes.map(str::to_string).collect(),
             })
         };
+        let of = chat.clone();
+        let shows = move || -> attn_rt::BoxFuture<String> {
+            let chat = of.clone();
+            Box::pin(async move { chat.shows().await })
+        };
         let harnesses = Harnesses {
             compact_threshold: Some(Arc::new(compact_threshold)),
             permission: Some(Arc::new(permission)),
+            shows: Some(Arc::new(shows)),
         };
         Ok(timeline::source(chat.log.clone(), session, harnesses))
     }

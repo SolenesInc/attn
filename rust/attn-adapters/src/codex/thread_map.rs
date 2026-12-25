@@ -75,7 +75,7 @@ impl CodexShared {
     ) -> Result<(), Error> {
         const FIELD: &str = "developerInstructions";
         let sessions = self.host.sessions();
-        let instructions = sessions.instructions(launch_as, tools.offered, &tools.launch_map);
+        let instructions = sessions.instructions(launch_as, tools.offered, &tools.launch_map, "");
         let (instructions, _) = instructions.await;
         if instructions.is_empty() {
             return Ok(());

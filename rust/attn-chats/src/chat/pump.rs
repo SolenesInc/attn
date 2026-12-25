@@ -140,7 +140,7 @@ pub async fn pump(
     if let Some(owed) = owed
         && !is_compact
     {
-        let has_attn = chat.tools().await.attn.is_some();
+        let has_attn = chat.tools(&st.desired.shows).await.attn.is_some();
         let told = catch_up(chat.log(), owed, has_attn).await?;
         if !told.is_empty() {
             preface.push(told);

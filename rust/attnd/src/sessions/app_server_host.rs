@@ -32,6 +32,7 @@ use attn_protocol::{
     CodexMachineMessage, Response, Session, StopMessage,
 };
 use attn_rt::bus::Event;
+use attn_rt::golang::url::query_escape;
 use attn_rt::socket::listen_atomically;
 use attn_rt::{CancelCtx, Clock, Lifetime as Life, process};
 use attn_session_monitor::Origin;
@@ -251,8 +252,19 @@ impl Host for AdapterHost {
         Box::pin(async move { self.d().tools_of_terminal(terminal).await })
     }
 
-    fn chat_tools<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Option<AgentTools>> {
-        Box::pin(async move { self.d().tools_of_chat(session).await })
+    fn chat_tools<'a>(
+        &'a self,
+        session: &'a str,
+        shows: &'a str,
+    ) -> BoxFuture<'a, Option<AgentTools>> {
+        Box::pin(async move {
+            let mut tools = self.d().tools_of_chat(session).await?;
+            if !shows.is_empty() {
+                let shows = query_escape(shows);
+                tools.url.push_str(&format!("?shows={shows}"));
+            }
+            Some(tools)
+        })
     }
 
     fn executable_health<'a>(
@@ -537,15 +549,23 @@ impl HostSessions for AdapterHost {
         })
     }
 
+    fn bot_chat_shows<'a>(&'a self, id: &'a str) -> BoxFuture<'a, String> {
+        Box::pin(async move { self.d().bot_chat_shows(id).await })
+    }
+
     fn instructions<'a>(
         &'a self,
         id: &'a str,
         agent_tools: bool,
         launch_map: &'a str,
+        shows: &'a str,
     ) -> BoxFuture<'a, (String, i64)> {
         Box::pin(async move {
             let d = self.d();
-            match d.prepare_launch_context(id, false, agent_tools).await {
+            let prepared = d
+                .prepare_launch_context(id, false, agent_tools, shows)
+                .await;
+            match prepared {
                 Ok(prepared) => {
                     let mut launch = prepared.launch;
                     launch.agent_tools = agent_tools;
@@ -554,14 +574,14 @@ impl HostSessions for AdapterHost {
                 }
                 Err(err) => {
                     d.logf(&format!("no attn instructions for session {id}: {err}"));
-                    (launch_map.into(), d.instructions_version(id).await)
+                    (launch_map.into(), d.instructions_version(id, shows).await)
                 }
             }
         })
     }
 
-    fn instructions_version<'a>(&'a self, id: &'a str) -> BoxFuture<'a, i64> {
-        Box::pin(async move { self.d().instructions_version(id).await })
+    fn instructions_version<'a>(&'a self, id: &'a str, shows: &'a str) -> BoxFuture<'a, i64> {
+        Box::pin(async move { self.d().instructions_version(id, shows).await })
     }
 
     fn bot_notes<'a>(

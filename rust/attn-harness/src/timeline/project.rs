@@ -13,7 +13,7 @@ use super::{Row, nonzero};
 use crate::RawJson;
 use crate::chatlog::{
     self, Approval, ApprovalChoice, ApprovalState, Author, Call, CallStatus, Card, CompactTrigger,
-    Compaction, Data, End, Entry, Kind, Notice, NoticeEvent, Outcome, Speech, ToolKind,
+    Compaction, Data, End, Entry, Kind, Notice, NoticeEvent, Outcome, Speech, Texts, ToolKind,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -25,6 +25,8 @@ pub struct Options {
     pub(super) run: RunStart,
     /// What a person does not see of the run that the entries end inside.
     pub(super) hides: Hiding,
+    /// What the texts of that run are told of beyond the entries.
+    pub(super) tail: Texts,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,11 +57,12 @@ impl Hiding {
 }
 
 /// The entry that began the open run, 0 when none is open, with when that was and what the run has said.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct RunStart {
     pub entry: i64,
     pub at: i64,
     pub speech: Speech,
+    pub texts: Texts,
 }
 
 impl RunStart {
@@ -73,6 +76,7 @@ impl RunStart {
             self.at = started_at(&entry.data);
         }
         self.speech.hear(&entry.data);
+        self.texts.hear(entry);
     }
 
     fn lasted(&self, end: i64) -> Option<i64> {
@@ -121,6 +125,8 @@ struct Placed {
     end: bool,
     message: bool,
     folds: bool,
+    /// It is a text that is no message.
+    text: bool,
     /// What the call used, and on what.
     call: Option<(ToolKind, String)>,
     began: i64,
@@ -161,10 +167,14 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
     let mut parents = HashMap::new();
     let mut held: HashMap<String, Vec<Placed>> = HashMap::new();
     let mut items: Vec<Placed> = Vec::with_capacity(entries.len());
-    let mut next = options.run;
+    let mut next = options.run.clone();
+    let shows = messages(entries, options);
     for (i, entry) in entries.iter().enumerate() {
-        let run = next;
-        next.learn(entry);
+        let mut ended = RunStart::default();
+        match entry.data.kind() {
+            Kind::End => ended = std::mem::take(&mut next),
+            _ => next.learn(entry),
+        }
         if entry.data.is_taken_back() {
             continue;
         }
@@ -193,6 +203,7 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                     ..ChatUserRow::default()
                 });
                 placed.message = true;
+                placed.began = said.at;
             }
             Data::Attn(said) => {
                 placed.row = drawn(&ChatAttnRow {
@@ -204,8 +215,15 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                     ..ChatAttnRow::default()
                 });
                 placed.message = true;
+                placed.began = said.at;
             }
             Data::Assistant(said) => {
+                placed.message = shows[i];
+                (placed.text, placed.folds) = (!shows[i], !shows[i]);
+                placed.began = said.at;
+                if placed.text && !chatlog::has_words(&said.text) {
+                    continue;
+                }
                 placed.row = drawn(&ChatAssistantRow {
                     id,
                     entry: nonzero(seq),
@@ -214,8 +232,6 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                     at: nonzero(said.at),
                     ..ChatAssistantRow::default()
                 });
-                placed.message = true;
-                placed.began = said.at;
             }
             Data::Reasoning(thought) => {
                 placed.row = drawn(&ChatReasoningRow {
@@ -255,9 +271,11 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                     continue;
                 }
                 placed.row = drawn(&notice_row(entry, notice));
+                placed.began = notice.at;
             }
             Data::Card(card) => {
                 placed.row = drawn(&CardRow::new(entry, card));
+                placed.began = card.at;
                 if !card.run.is_empty() {
                     cards.push(placed);
                     continue;
@@ -268,17 +286,18 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                     id: id.clone(),
                     seq,
                     end: true,
+                    began: end.at,
                     ..Placed::default()
                 });
                 if end.outcome != Outcome::ANSWERED {
-                    placed.row = drawn(&end_row(entry, end, &run));
+                    placed.row = drawn(&end_row(entry, end, &ended));
                     items.push(placed);
-                } else if run.entry != 0 {
+                } else if ended.entry != 0 {
                     placed.row = drawn(&ChatTurnRow {
                         id,
                         entry: seq,
                         at: nonzero(end.at),
-                        ms: run.lasted(end.at),
+                        ms: ended.lasted(end.at),
                         ..ChatTurnRow::default()
                     });
                     items.push(placed);
@@ -291,6 +310,26 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
     }
     items.append(&mut cards);
     (items, held)
+}
+
+/// Tells for each entry whether it is a text that shows as a message, by its whole run.
+fn messages(entries: &[Entry], options: &Options) -> Vec<bool> {
+    let mut shows = Vec::with_capacity(entries.len());
+    let mut texts = options.run.texts.clone();
+    let run_to = |shows: &mut Vec<bool>, end: usize, texts: &Texts| {
+        let run = &entries[shows.len()..end];
+        shows.extend(run.iter().map(|entry| texts.message(entry)));
+    };
+    for (i, entry) in entries.iter().enumerate() {
+        texts.hear(entry);
+        if entry.data.kind() == Kind::End {
+            run_to(&mut shows, i + 1, &texts);
+            texts = Texts::default();
+        }
+    }
+    texts.join(&options.tail);
+    run_to(&mut shows, entries.len(), &texts);
+    shows
 }
 
 fn some_of<T: Clone>(list: &[T]) -> Option<Vec<T>> {
@@ -511,13 +550,16 @@ pub(super) fn author(author: Option<&Author>) -> Option<ChatAuthor> {
     })
 }
 
-/// Puts one row in the place of each stretch of settled calls and thoughts that has two calls or more, and gives beside
-/// the rows what each such row stands for.
+/// Puts one row in the place of each stretch of settled steps that has two calls or more, or a text, and gives beside the
+/// rows what each such row stands for.
 fn fold(items: Vec<Placed>, over: bool) -> (Vec<Placed>, HashMap<String, Vec<Placed>>) {
-    let settles = |placed: &Placed| placed.end || placed.message;
+    let settles = |placed: &Placed| placed.end || placed.message || placed.text;
     let settled = match over {
         true => items.len(),
-        false => items.iter().rposition(settles).unwrap_or(0),
+        false => items
+            .iter()
+            .rposition(settles)
+            .map_or(0, |last| last + usize::from(items[last].text)),
     };
     let (mut rows, mut made) = (Vec::new(), HashMap::new());
     let mut stretch = Vec::new();
@@ -526,26 +568,28 @@ fn fold(items: Vec<Placed>, over: bool) -> (Vec<Placed>, HashMap<String, Vec<Pla
             stretch.push(placed);
             continue;
         }
-        close(&mut stretch, &mut rows, &mut made);
+        close(&mut stretch, placed.began, &mut rows, &mut made);
         if placed.row.is_some() {
             rows.push(placed);
         }
     }
-    close(&mut stretch, &mut rows, &mut made);
+    close(&mut stretch, 0, &mut rows, &mut made);
     (rows, made)
 }
 
 fn close(
     stretch: &mut Vec<Placed>,
+    next: i64,
     rows: &mut Vec<Placed>,
     made: &mut HashMap<String, Vec<Placed>>,
 ) {
+    let text = stretch.iter().any(|placed| placed.text);
     let calls = stretch.iter().filter(|placed| placed.call.is_some());
-    if calls.count() < 2 {
+    if calls.count() < 2 && !text {
         rows.append(stretch);
         return;
     }
-    let work = work_row(stretch);
+    let work = work_row(stretch, text.then_some(next));
     rows.push(Placed {
         row: drawn(&work),
         id: work.id.clone(),
@@ -555,23 +599,27 @@ fn close(
     made.insert(work.id, std::mem::take(stretch));
 }
 
-fn work_row(stretch: &[Placed]) -> ChatWorkRow {
+/// Lasts from its first call to its last. One that holds a text lasts from its first step until next, when the item after
+/// it began.
+fn work_row(stretch: &[Placed], next: Option<i64>) -> ChatWorkRow {
     let mut calls: BTreeMap<String, i64> = BTreeMap::new();
     let mut files = HashSet::new();
     let (mut began, mut ended) = (0, 0);
     for placed in stretch {
-        let Some((tool, subject)) = &placed.call else {
+        if let Some((tool, subject)) = &placed.call {
+            *calls.entry(tool.to_string()).or_default() += 1;
+            if *tool == ToolKind::EDIT && !subject.is_empty() {
+                files.insert(subject);
+            }
+        } else if next.is_none() {
             continue;
-        };
-        *calls.entry(tool.to_string()).or_default() += 1;
-        if *tool == ToolKind::EDIT && !subject.is_empty() {
-            files.insert(subject);
         }
         if began == 0 {
             began = placed.began;
         }
         ended = ended.max(placed.began).max(placed.ended_at);
     }
+    ended = ended.max(next.unwrap_or(0));
     let seq = |placed: Option<&Placed>| placed.map_or(0, |placed| placed.seq);
     let from = seq(stretch.first());
     ChatWorkRow {

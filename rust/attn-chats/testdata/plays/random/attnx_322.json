@@ -1018,7 +1018,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/2\",\"claude-opus-5-6\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent2>/9\",\"claude-opus-5-6\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent2>/14\",\"claude-opus-5-6\",\"13000 50 300 20 0 0 0.000000000\"],[\"end/<agent2>/20\",\"claude-opus-5-6\",\"19000 50 300 20 0 0 0.000000000\"],[\"end/<agent2>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"],[\"end/<agent2>/26\",\"claude-opus-5-6\",\"25000 50 300 0 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=93 | journal_host=<host>/<agent5> | journal_offset=283 | out_seq=30 | harness=codex | owed=0 | leaving_for.harness= | leaving_for.model=",
+      "chat chat: position=93 | journal_host=<host>/<agent5> | journal_offset=283 | out_seq=30 | harness=codex | owed=0 | journal_state.launched.tools_hash= | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | leaving_for.harness= | leaving_for.model=",
       "new table=waiting | chat=chat | rpc_id=30 | method=initialize | input="
     ],
     "at": [
@@ -1251,7 +1251,7 @@
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
     "rows": [
-      "new table=chat | id=chat | position=5 | journal_host=<host>/<agent6> | journal_offset=281 | out_seq=1 | harness=codex | desired.harness=codex | desired.instructions_version=4 | desired.tools_hash=320528009f1955be33273b09f98555d6 | desired_gen=1",
+      "new table=chat | id=chat | position=5 | journal_host=<host>/<agent6> | journal_offset=281 | out_seq=1 | harness=codex | journal_state.launched.tools_hash=320528009f1955be33273b09f98555d6 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=codex | desired.instructions_version=4 | desired.tools_hash=320528009f1955be33273b09f98555d6 | desired_gen=1",
       "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
     ],
     "at": [

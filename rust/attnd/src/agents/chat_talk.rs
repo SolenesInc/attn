@@ -103,6 +103,14 @@ pub fn register(f: &mut Features) {
         ];
         one_of("chat idle compaction", &value, &choices)
     });
+    f.setting_check(&setting::BOT_CHAT_SHOWS, |_, _, value| async move {
+        let choices = [
+            setting::BOT_CHAT_SHOWS_LAST,
+            setting::BOT_CHAT_SHOWS_SENT,
+            setting::BOT_CHAT_SHOWS_ALL,
+        ];
+        one_of("bot chat shows", &value, &choices)
+    });
     f.setting_check(&setting::MODEL_TIER_OVERRIDES, |_, _, value| async move {
         modeltiers::parse_overrides(&value).map(drop)
     });

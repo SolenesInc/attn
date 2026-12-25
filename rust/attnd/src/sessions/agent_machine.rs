@@ -165,7 +165,7 @@ impl Daemon {
         let self_report = !self.signals_of(agent, kind).reports_tools;
         let tools = self.carries_agent_tools(agent, kind).await;
         let prepared = self
-            .prepare_launch_context(session, self_report, tools)
+            .prepare_launch_context(session, self_report, tools, "")
             .await?;
         Ok(AgentLaunch {
             context: prepared.launch,

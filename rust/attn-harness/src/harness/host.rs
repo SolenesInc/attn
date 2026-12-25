@@ -76,7 +76,12 @@ pub trait Host: Send + Sync {
 
     fn terminal_tools<'a>(&'a self, terminal: &'a str) -> BoxFuture<'a, Option<AgentTools>>;
 
-    fn chat_tools<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Option<AgentTools>>;
+    /// attn's tools for a chat whose agent starts with shows, as bot_chat_shows gives it.
+    fn chat_tools<'a>(
+        &'a self,
+        session: &'a str,
+        shows: &'a str,
+    ) -> BoxFuture<'a, Option<AgentTools>>;
 
     fn executable_health<'a>(
         &'a self,
@@ -289,15 +294,19 @@ pub trait HostSessions: Send + Sync {
 
     fn launch_info<'a>(&'a self, id: &'a str, agent: &'a str) -> BoxFuture<'a, SessionLaunchInfo>;
 
+    /// The value of bot_chat_shows for a bot's own chat, and empty for every other session.
+    fn bot_chat_shows<'a>(&'a self, id: &'a str) -> BoxFuture<'a, String>;
+
     /// The session's instructions, and their version.
     fn instructions<'a>(
         &'a self,
         id: &'a str,
         agent_tools: bool,
         launch_map: &'a str,
+        shows: &'a str,
     ) -> BoxFuture<'a, (String, i64)>;
 
-    fn instructions_version<'a>(&'a self, id: &'a str) -> BoxFuture<'a, i64>;
+    fn instructions_version<'a>(&'a self, id: &'a str, shows: &'a str) -> BoxFuture<'a, i64>;
 
     /// What a prompt says of the changes that others made to the session's bot since told, and what its agent has been told
     /// with them.

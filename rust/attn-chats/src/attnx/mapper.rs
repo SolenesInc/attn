@@ -355,7 +355,7 @@ impl Fx<'_> {
         {
             return Ok(());
         }
-        let tools = self.m.chat.tools().await;
+        let tools = self.m.chat.tools(&want.shows).await;
         let same_tools = want.tools_hash == has.tools_hash;
         let (setup, mut applied) = self.m.setup(&want, &tools, &self.s.dir, has).await?;
         if !model_waits && same_tools {
