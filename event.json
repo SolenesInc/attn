@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A slow batch of stats deletes existing files from the recent files history (Rust)",
+  "at": "2026-12-25T17:37:59.923Z",
+  "detail": "Trigger: the recent files picker asks for a large batch (the app asks 50; after a deleted worktree forget_missing_files doubles to 100, 200, 400) or the host is loaded. find_missing_files_here starts one OS thread per path under one shared 500 ms deadline (recent_files.rs:159-200; rust/attn-rt/src/files.rs:67-126). When the timer fires, every path still pending, including files that exist, is returned as missing and deleted from file_activity (:109-134).\n\nWhy it matters: healthy recent files are deleted for good.\n\nFix: bound the concurrent stats and forget only a path whose own stat failed or timed out. Fixed on origin/rust-daemon-train by 769b91fad0; still on origin/main d1ceea3c19.\n"
+}
