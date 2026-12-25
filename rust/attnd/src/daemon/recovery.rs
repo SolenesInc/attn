@@ -510,7 +510,7 @@ impl Daemon {
                 continue;
             }
             if !closing.contains(&session) {
-                let recovered = self.recover_live_terminal(&ctx, previous, &session, &terminal);
+                let recovered = self.recover_live_terminal(&ctx, &session, &terminal);
                 reconciled.note(&session, recovered.await);
             }
             live.insert(session);
@@ -519,7 +519,8 @@ impl Daemon {
         for session in &closing {
             let shown = live.contains(session);
             let waits = !complete && self.store.session(session).await.is_some();
-            if !shown && (waits || linked.contains(session)) {
+            let left_alone = waits || linked.contains(session) || !self.closes_here(session).await;
+            if !shown && left_alone {
                 continue;
             }
             let closed = self.finish_interrupted_close(session, shown, complete);
@@ -539,6 +540,15 @@ impl Daemon {
             reconciled.note(session, recovered.await);
         }
         reconciled
+    }
+
+    /// Whether this machine finishes a cut close of the session. An outpost that runs the session, or a home that owns
+    /// the copy here, finishes its own.
+    async fn closes_here(&self, session: &str) -> bool {
+        match self.store.session_host(session).await {
+            None => true,
+            Some((host, copied)) => !copied && self.machine_for(&host).outpost().is_empty(),
+        }
     }
 
     async fn recover_missing_session(
@@ -633,7 +643,6 @@ impl Daemon {
     async fn recover_live_terminal(
         self: &Arc<Self>,
         ctx: &CancelCtx,
-        previous: &PreviousRun,
         id: &str,
         terminal: &str,
     ) -> Settling {
@@ -661,11 +670,7 @@ impl Daemon {
             return Settling::Unchanged;
         }
         match self.store.session(id).await {
-            Some(session)
-                if previous.sessions.contains(id) && self.resume_monitor(&session, live).await =>
-            {
-                Settling::StateUpdated
-            }
+            Some(session) if self.resume_monitor(&session, live).await => Settling::StateUpdated,
             _ => Settling::Unchanged,
         }
     }
