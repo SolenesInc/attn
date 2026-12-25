@@ -219,16 +219,17 @@ func collectOrderedBlockIDs(blocks []Block) []string {
 	return ids
 }
 
+type inlineMatch struct {
+	blk Block
+	idx int
+	md  string
+}
+
 func PlanStrReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op, error) {
 	if oldStr == "" {
 		return nil, fmt.Errorf("%w: old text is empty", ErrInvalidOp)
 	}
 
-	type inlineMatch struct {
-		blk Block
-		idx int
-		md  string
-	}
 	var plainMatches []inlineMatch
 	var mdMatches []inlineMatch
 
@@ -258,7 +259,19 @@ func PlanStrReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op, error) {
 	}
 	walk(doc.Blocks)
 
-	if len(plainMatches) == 1 && !strings.Contains(newStr, "\n\n") && (isVerbatimBlock(plainMatches[0].blk.T) || !containsInlineMarkdown(newStr)) {
+	startsBlock := func(m inlineMatch, text string) bool {
+		if isVerbatimBlock(m.blk.T) || m.blk.T == BlockTableCell || !strings.Contains(newStr, "\n") {
+			return false
+		}
+		before, after := text[:m.idx], text[m.idx+len(oldStr):]
+		return !isOneParagraph(strings.ReplaceAll(before, "\n", " ") + newStr + strings.ReplaceAll(after, "\n", " "))
+	}
+
+	if len(plainMatches) == 1 && startsBlock(plainMatches[0], RunsPlainText(plainMatches[0].blk.C)) {
+		return planBlocksInPassage(doc, plainMatches[0], oldStr, newStr, guard)
+	}
+
+	if len(plainMatches) == 1 && (isVerbatimBlock(plainMatches[0].blk.T) || !containsInlineMarkdown(newStr)) {
 		m := plainMatches[0]
 		if !guard.AllowDelete && IsRichBlock(m.blk.T) && newStr == "" && m.idx == 0 && len(oldStr) == len(RunsPlainText(m.blk.C)) {
 			return nil, fmt.Errorf("%w: block %s (%s)", ErrRichBlockDeleteRefused, m.blk.ID, m.blk.T)
@@ -266,8 +279,11 @@ func PlanStrReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op, error) {
 		return spliceKeepingReplacedMarks(m.blk.ID, m.idx, len(oldStr), newStr), nil
 	}
 
-	if len(mdMatches) == 1 && !strings.Contains(newStr, "\n\n") {
+	if len(mdMatches) == 1 && !startsBlock(mdMatches[0], mdMatches[0].md) {
 		m := mdMatches[0]
+		if m.blk.T == BlockTableCell {
+			newStr = strings.ReplaceAll(newStr, "\n", "<br>")
+		}
 		updatedMD := m.md[:m.idx] + newStr + m.md[m.idx+len(oldStr):]
 		if !guard.AllowDelete && IsRichBlock(m.blk.T) && strings.TrimSpace(updatedMD) == "" {
 			return nil, fmt.Errorf("%w: block %s (%s)", ErrRichBlockDeleteRefused, m.blk.ID, m.blk.T)
@@ -300,6 +316,42 @@ func spliceKeepingReplacedMarks(blockID string, at, del int, ins string) []Op {
 		{Op: OpSplice, BlockID: blockID, At: at + del, Ins: ins},
 		{Op: OpSplice, BlockID: blockID, At: at, Del: del},
 	}
+}
+
+const passageMark = "\x00"
+
+func planBlocksInPassage(doc Doc, m inlineMatch, oldStr, newStr string, guard Guard) ([]Op, error) {
+	same := 0
+	for same < min(len(oldStr), len(newStr)) && oldStr[same] == newStr[same] {
+		same++
+	}
+	for !isUTF8Start(oldStr, same) || !isUTF8Start(newStr, same) {
+		same--
+	}
+	marked := CloneDoc(doc)
+	blk := findBlockPtr(marked.Blocks, m.blk.ID)
+	blk.C = markPassage(blk.C, m.idx+same, m.idx+len(oldStr))
+	before, after, found := strings.Cut(joinSegments(exportTopLevelSegments(marked.Blocks)), passageMark)
+	if !found {
+		return nil, ErrPassageNotFound
+	}
+	segs := exportTopLevelSegments(doc.Blocks)
+	return planBodyDiff(doc, segs, joinSegments(segs), before+newStr[same:]+after, guard)
+}
+
+func markPassage(runs []Run, start, end int) []Run {
+	var before, after []Run
+	pos := 0
+	for _, r := range runs {
+		if pos < start {
+			before = append(before, Run{Text: r.Text[:min(len(r.Text), start-pos)], Marks: r.Marks})
+		}
+		if pos+len(r.Text) > end {
+			after = append(after, Run{Text: r.Text[max(0, end-pos):], Marks: r.Marks})
+		}
+		pos += len(r.Text)
+	}
+	return slices.Concat(before, []Run{{Text: passageMark}}, after)
 }
 
 func planTopLevelSpanReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op, error) {
@@ -450,18 +502,9 @@ func planBodyDiff(doc Doc, segs []topLevelSegment, oldBody, newBody string, guar
 				return nil, fmt.Errorf("%w: %s", ErrRichBlockDeleteRefused, richType)
 			}
 		}
-		for _, oldBlk := range oldSlice {
-			for id := range collectBlockIDs([]Block{oldBlk}) {
-				delete(existingIDs, id)
-			}
-		}
 		for i := range newBlocks {
 			if i < len(oldSlice) && newBlocks[i].T == oldSlice[i].T {
-				newBlocks[i].ID = oldSlice[i].ID
-				existingIDs[newBlocks[i].ID] = true
-				for k := range newBlocks[i].Kids {
-					ensureFreshBlockIDs(&newBlocks[i].Kids[k], existingIDs, fmt.Sprintf("diff_%d_%d_%d", rIdx, i, k))
-				}
+				keepUnchangedParts(oldSlice[i], readBack(oldSlice[i]), &newBlocks[i], existingIDs, fmt.Sprintf("diff_%d_%d", rIdx, i))
 			} else {
 				ensureFreshBlockIDs(&newBlocks[i], existingIDs, fmt.Sprintf("diff_%d_%d", rIdx, i))
 			}
@@ -483,6 +526,47 @@ func planBodyDiff(doc Doc, segs []topLevelSegment, oldBody, newBody string, guar
 		}
 	}
 	return ops, nil
+}
+
+func keepUnchangedParts(was, wasRead Block, now *Block, used map[string]bool, seed string) {
+	if sameMarkdown(wasRead, *now) {
+		*now = CloneBlock(was)
+		return
+	}
+	now.ID = was.ID
+	wasText := exportProseRuns(was.C, "")
+	if wasText == exportProseRuns(wasRead.C, "") && wasText == exportProseRuns(now.C, "") {
+		now.C = CloneBlock(was).C
+	}
+	wasEnd, nowEnd := len(was.Kids), len(now.Kids)
+	sameType := func(a, b Block) bool { return a.T == b.T }
+	if was.T == BlockTable || !slices.EqualFunc(was.Kids, wasRead.Kids, sameType) {
+		wasEnd = 0
+	}
+	for min(wasEnd, nowEnd) > 0 && sameMarkdown(wasRead.Kids[wasEnd-1], now.Kids[nowEnd-1]) {
+		wasEnd--
+		nowEnd--
+		now.Kids[nowEnd] = CloneBlock(was.Kids[wasEnd])
+	}
+	for i := range nowEnd {
+		kidSeed := seed + "_" + strconv.Itoa(i)
+		if i < wasEnd && was.Kids[i].T == now.Kids[i].T {
+			keepUnchangedParts(was.Kids[i], wasRead.Kids[i], &now.Kids[i], used, kidSeed)
+		} else {
+			ensureFreshBlockIDs(&now.Kids[i], used, kidSeed)
+		}
+	}
+}
+
+func readBack(blk Block) Block {
+	if read := importBlocks(exportBlock(blk, 0)); len(read) == 1 && read[0].T == blk.T {
+		return read[0]
+	}
+	return Block{T: blk.T}
+}
+
+func sameMarkdown(a, b Block) bool {
+	return a.T == b.T && exportBlock(a, 0) == exportBlock(b, 0)
 }
 
 func PlanPatch(doc Doc, patches []PatchOp, guard Guard) ([]Op, error) {
@@ -742,7 +826,8 @@ func replaceRunsMarkdownSpan(blk Block, mStart, mEnd int, newStr string) []Run {
 	sliceMD := segBuf.String()
 	localStart := mStart - spans[firstGroup].start
 	localEnd := mEnd - spans[firstGroup].start
-	replacedSlice := sliceMD[:localStart] + newStr + sliceMD[localEnd:]
+	keepBreaks := strings.NewReplacer("\\\n", "<br>")
+	replacedSlice := keepBreaks.Replace(sliceMD[:localStart]) + newStr + keepBreaks.Replace(sliceMD[localEnd:])
 	parsedMid := parseStrictInlineRuns(replacedSlice)
 	out := make([]Run, 0, len(blk.C)-(lastRun-firstRun)+len(parsedMid))
 	for _, r := range blk.C[:firstRun] {
@@ -755,12 +840,32 @@ func replaceRunsMarkdownSpan(blk Block, mStart, mEnd int, newStr string) []Run {
 	return coalesceRuns(out)
 }
 
+const inlineSentinel = "ATTNDOCINLINE"
+
+func isOneParagraph(text string) bool {
+	if strings.Contains(text, "\n\n") {
+		return false
+	}
+	text = unindented(text)
+	alone := importBlocks(inlineSentinel + text)
+	inNumberedList := importBlocks("1. " + inlineSentinel + text)
+	return len(alone) == 1 && alone[0].T == BlockParagraph &&
+		len(inNumberedList) == 1 && len(inNumberedList[0].Kids) == 1 && len(inNumberedList[0].Kids[0].Kids) == 0
+}
+
+func unindented(text string) string {
+	lines := strings.Split(text, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimLeft(lines[i], " \t")
+	}
+	return strings.Join(lines, "\n")
+}
+
 func parseStrictInlineRuns(md string) []Run {
 	if md == "" {
 		return nil
 	}
-	const sentinel = "ATTNDOCINLINE"
-	imported := ImportMarkdown(sentinel + md)
+	imported := ImportMarkdown(inlineSentinel + md)
 	if len(imported.Blocks) == 0 {
 		return nonEmptyPlainRun(md)
 	}
@@ -771,8 +876,8 @@ func parseStrictInlineRuns(md string) []Run {
 		}
 		runs = append(runs, blk.C...)
 	}
-	runs = trimLeadingRunBytes(runs, len(sentinel))
-	return coalesceRuns(runs)
+	runs = trimLeadingRunBytes(runs, len(inlineSentinel))
+	return coalesceRuns(append(runs, Run{Text: md[len(strings.TrimRight(md, " ")):]}))
 }
 
 func trimLeadingRunBytes(runs []Run, drop int) []Run {
