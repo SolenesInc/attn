@@ -6,6 +6,12 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-25]
+
+### Changed
+- **A link in an ask stays in the ask.** Text and code now open beside the
+  question instead of closing Asks.
+
 ## [2026-12-24]
 
 ### Added

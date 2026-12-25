@@ -558,8 +558,7 @@ window (1..n)           one macOS app window
 ├─ asks view (0..1)     the list of asks and the ask you answer, filling the
 │  │                    window below the title bar; like a mail reader
 │  └─ panel (0..1)      the column beside the question that shows what the
-│                       ask names, one tab each: a seed, a markdown file, a
-│                       recording, a web page or one of the ask's terminals
+│                       ask links, and the ask's terminals, one tab each
 ├─ dialog (0..1)        a modal window that waits for an answer: settings,
 │                       confirmations
 └─ callout (0..1)       short text from an agent that points at part of the
