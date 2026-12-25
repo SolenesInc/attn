@@ -37,10 +37,6 @@ impl<R> Default for AppRequests<R> {
     }
 }
 
-#[expect(
-    dead_code,
-    reason = "the browser, callouts, app performance and tiles, which ask, are not converted"
-)]
 impl<R> AppRequests<R> {
     pub async fn ask(
         &self,

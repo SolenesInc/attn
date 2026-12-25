@@ -511,7 +511,7 @@ struct Peek<'a> {
     cmd: Option<&'a RawValue>,
 }
 
-fn peek_cmd(frame: &[u8]) -> Result<String, String> {
+pub fn peek_cmd(frame: &[u8]) -> Result<String, String> {
     let peek: Peek = serde_json::from_slice(frame).map_err(|err| err.to_string())?;
     let cmd: Option<String> = peek
         .cmd

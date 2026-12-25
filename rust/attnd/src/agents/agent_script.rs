@@ -176,7 +176,6 @@ impl Daemon {
 }
 
 /// Refuses what a caller that only reads asked for, unless it reads.
-#[expect(dead_code, reason = "modules and tiles are not converted")]
 pub fn refuse_unless_it_reads(caller: &Caller, effect: &Effect, what: &str) -> Result<(), Refusal> {
     if !caller.only_reads || *effect == Effect::READ {
         return Ok(());

@@ -579,7 +579,7 @@ impl Daemon {
         msg: OpenSentFilesMessage,
     ) -> Response {
         let session = match (&msg.terminal_id, msg.session_id) {
-            (Some(terminal), _) => self.terminals.showing(terminal.trim()).unwrap_or_default(),
+            (Some(terminal), _) => self.session_in_terminal(terminal.trim()).await,
             (None, Some(session)) if !session.is_empty() => session,
             (None, _) => caller.session,
         };

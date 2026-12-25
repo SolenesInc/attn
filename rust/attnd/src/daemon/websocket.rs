@@ -6,8 +6,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use attn_foundation::{buildinfo, config};
+use attn_protocol::{
+    AppPerformanceResultMessage, BrowserControlResultMessage, CalloutResultMessage, Command,
+    TileResultMessage,
+};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::os_error;
+use attn_rt::receive::peek_cmd;
 use attn_rt::{
     CancelCtx, CancelGuard, ClientQueue, KeyedOrder, Offer, Outbox, clock, files, golang,
     pausepoint,
@@ -286,9 +291,31 @@ impl WsHub {
         self.0.lock().clients.values().cloned().collect()
     }
 
+    pub fn newest_client_matching(
+        &self,
+        matches: impl Fn(&WsClient) -> bool,
+    ) -> Option<Arc<WsClient>> {
+        let hub = self.0.lock();
+        let matching = hub.clients.values().filter(|client| matches(client));
+        matching.max_by_key(|client| client.id).cloned()
+    }
+
     pub fn client(&self, id: u64) -> Option<Arc<WsClient>> {
         self.0.lock().connections.get(&id).cloned()
     }
+}
+
+/// Whether a request of the daemon waits for the frame, whose client may already be hanging up.
+fn is_app_result(data: &str) -> bool {
+    peek_cmd(data.as_bytes()).is_ok_and(|cmd| {
+        [
+            BrowserControlResultMessage::CMD,
+            CalloutResultMessage::CMD,
+            AppPerformanceResultMessage::CMD,
+            TileResultMessage::CMD,
+        ]
+        .contains(&cmd.as_str())
+    })
 }
 
 fn harness_duration(name: &str, fallback: Duration) -> Duration {
@@ -812,7 +839,7 @@ impl Daemon {
         mut receiving: mpsc::Receiver<String>,
     ) {
         while let Some(data) = receiving.recv().await {
-            if client.queue.closed() {
+            if client.queue.closed() && !is_app_result(&data) {
                 continue;
             }
             let arrived = Instant::now();
@@ -835,6 +862,7 @@ impl Daemon {
             }
         }
         self.release_pty_sizes(client).await;
+        self.features.tell_client_drained(self, client).await;
         self.logf("WebSocket message pump exited");
     }
 

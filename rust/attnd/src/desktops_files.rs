@@ -10,6 +10,8 @@
 //!   `publish_arrangement_changed`. The edit gets the arrangement as it is at that moment, so nothing read before is
 //!   written back.
 //! - Closes one: `remove_tile`, then `publish_arrangement_changed`. It tells the surfaces of a tile that showed one.
+//! - Says something through one: `desktops_files.tile_waits.said` answers who waits with `attn tile wait`.
+//! - Opens files with one: once the screens of a module change, `send_file_openers` tells the apps.
 //! - What the params of a kind of tile may be is in `tile_kinds.rs`. A kind of a feature's own names one function there
 //!   that checks new params, and one that decides whether an open tile may change them.
 //! - A client that asks for any of these gets its answer from `run_profile_action`: the arrangement first, then the result,
@@ -18,7 +20,9 @@
 mod agent_tiles;
 mod browser;
 pub mod caller_paths;
+mod callouts;
 mod code_nav;
+mod commands_browser;
 mod desktop_tile_content;
 mod desktop_tiles;
 mod desktops;
@@ -33,9 +37,12 @@ mod fs_watch;
 mod home_desktop;
 mod notebooks_of_others;
 mod review;
+mod tile_commands;
 mod tile_documents;
 mod tile_kinds;
+mod tile_requests;
 mod tile_subjects;
+mod tile_waits;
 mod tilecontent;
 mod unconverted;
 mod ws_picker;
@@ -45,9 +52,11 @@ use std::sync::Weak;
 
 use attn_documents::files::Cache;
 use attn_garden::profiles::{self, Code};
+use attn_protocol::{CalloutResultMessage, TileResultMessage};
 use attn_rt::Clock;
 use attn_store::{Store, StoreError};
 
+use crate::daemon::app_requests::AppRequests;
 use crate::daemon::{Daemon, Features};
 pub use desktop_tile_content::DocumentTile;
 pub use notebooks_of_others::FolderOnDisk;
@@ -55,6 +64,10 @@ pub use notebooks_of_others::FolderOnDisk;
 pub struct DesktopsFiles {
     /// Held while tiles are looked up and changed, so that two callers do not open the same one.
     opening_tiles: tokio::sync::Mutex<()>,
+    browser_pages: AppRequests<Result<String, String>>,
+    callouts: AppRequests<Result<CalloutResultMessage, String>>,
+    tile_requests: AppRequests<Result<TileResultMessage, String>>,
+    pub tile_waits: tile_waits::TileWaits,
     empty_desktops: empty_desktops::EmptyDesktopRemoval,
     stores: fs::FsStores,
     watches: fs_watch::FsWatches,
@@ -75,6 +88,10 @@ impl DesktopsFiles {
     ) -> DesktopsFiles {
         DesktopsFiles {
             opening_tiles: Default::default(),
+            browser_pages: Default::default(),
+            callouts: Default::default(),
+            tile_requests: Default::default(),
+            tile_waits: Default::default(),
             empty_desktops: Default::default(),
             stores: Default::default(),
             watches: Default::default(),
@@ -117,11 +134,17 @@ macro_rules! profile_action {
 }
 use profile_action;
 
+/// Why everyone may send the answer of a request.
+const ANSWERS_A_REQUEST: &str = "request-correlated reply from the connected app";
+
 pub fn register(f: &mut Features) {
     desktops::register(f);
     desktop_tiles::register(f);
+    browser::register(f);
     caller_paths::register(f);
+    callouts::register(f);
     code_nav::register(f);
+    commands_browser::register(f);
     desktop_tile_content::register(f);
     empty_desktops::register(f);
     file_bring::register(f);
@@ -133,8 +156,21 @@ pub fn register(f: &mut Features) {
     fs_watch::register(f);
     home_desktop::register(f);
     review::register(f);
+    tile_commands::register(f);
     tile_documents::register(f);
+    tile_requests::register(f);
+    tile_waits::register(f);
     tilecontent::register(f);
     ws_picker::register(f);
+    f.client_drained(|d, client| async move {
+        let asked = &d.desktops_files;
+        let host_gone = || Err("the in-app browser host disconnected".into());
+        asked.browser_pages.fail_for(&client, host_gone);
+        let app_gone = "the attn app disconnected";
+        asked.callouts.fail_for(&client, || Err(app_gone.into()));
+        asked
+            .tile_requests
+            .fail_for(&client, || Err(app_gone.into()));
+    });
     f.left_out(&unconverted::UNCONVERTED);
 }

@@ -3,20 +3,21 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use attn_foundation::command::HandlerError;
+use attn_foundation::command::{Caller, HandlerError};
 use attn_foundation::setting::{MODULES_ENABLED, SURFACES_ENABLED, Setting, parse_bool};
 use attn_garden::layouttree::TileLeaf;
 use attn_garden::profiles::{self, Code, Desktop};
 use attn_modules::modules::{Source, valid_name};
-use attn_protocol::LeafMoved;
+use attn_protocol::{LeafMoved, ModuleCommandRunResult, ModuleRunTile};
+use attn_rt::CancelCtx;
 use attn_rt::files;
 use attn_rt::gojson;
 use attn_rt::golang::filepath::join;
 use attn_rt::golang::text::os_error;
 use attn_rt::golang::{self, quote};
 use attn_store::StoreError;
-use serde_json::json;
 use serde_json::value::RawValue;
+use serde_json::{Map, Value, json};
 
 use crate::daemon::Daemon;
 use crate::daemon::websocket::WsClient;
@@ -26,10 +27,14 @@ use crate::daemon::websocket::WsClient;
 const MODULE_TILE_SUBJECT_MAX_BYTES: usize = 4 << 10;
 
 gojson::from_json! {
-    struct ModuleTile {
-        module: String,
-        screen: String,
+    pub struct ModuleTile {
+        pub module: String,
+        pub screen: String,
         | subject,
+    }
+
+    struct ModuleTileSubject {
+        path: String,
     }
 
     pub struct SurfaceTile {
@@ -37,6 +42,37 @@ gojson::from_json! {
         pub title: String,
         pub host: String,
     }
+}
+
+impl ModuleTile {
+    /// The screen, and the file that it shows.
+    pub fn title(&self) -> String {
+        let subject = gojson::read::<ModuleTileSubject>(self.subject.text().as_bytes());
+        let path = subject.unwrap_or_default().path;
+        let file = match path.is_empty() {
+            true => "",
+            false => golang::filepath::base(&path),
+        };
+        let shown = format!("{}/{} {file}", self.module, self.screen);
+        shown.trim().into()
+    }
+}
+
+/// What the tile of a module shows, or None when its params are not a module's.
+pub fn module_tile_of(params: &str) -> Option<ModuleTile> {
+    let tile: Option<Option<ModuleTile>> = gojson::read(params.as_bytes());
+    tile.map(Option::unwrap_or_default)
+}
+
+/// A call of a command that a module's program runs.
+#[expect(dead_code, reason = "the programs of modules are not converted")]
+pub struct ModuleCall {
+    pub module: String,
+    pub command: String,
+    pub run_id: String,
+    pub args: Map<String, Value>,
+    /// The tile that it was called from.
+    pub tile: Option<ModuleRunTile>,
 }
 
 pub fn parse_module_screen(value: &str) -> Result<(&str, &str), String> {
@@ -215,6 +251,34 @@ impl Daemon {
     pub fn module_folder(&self, profile: &str, name: &str) -> String {
         let modules = self.data_root.join("modules");
         join(&[&modules.to_string_lossy(), profile, name])
+    }
+
+    /// The profile of a caller that names a module, once what was changed in the module's folder is taken.
+    pub async fn named_module(&self, caller: &Caller, _: &str) -> Result<String, HandlerError> {
+        if !parse_bool(&self.setting(&MODULES_ENABLED)) {
+            return Err(MODULES_ENABLED.refusal().into());
+        }
+        let profile = self
+            .resolve_garden_profile(&caller.session, &caller.profile, "")
+            .await?;
+        Ok(profile.id)
+    }
+
+    /// Hands the call to the program that runs the command. None runs yet.
+    pub async fn run_module_command(
+        &self,
+        _: &CancelCtx,
+        _: &Caller,
+        profile: &str,
+        call: ModuleCall,
+    ) -> Result<ModuleCommandRunResult, HandlerError> {
+        self.require_running_module(profile, &call.module).await?;
+        Ok(ModuleCommandRunResult::default())
+    }
+
+    /// Whether a program of the module is started. None runs yet.
+    pub async fn runs_a_module_program(&self, _profile: &str, _: &Source) -> bool {
+        false
     }
 
     /// The version of the module that the profile runs. None is loaded yet.

@@ -444,7 +444,7 @@ impl Daemon {
     }
 }
 
-fn artifact_of_link(link: &str) -> &str {
+pub fn artifact_of_link(link: &str) -> &str {
     let rest = link.strip_prefix(ARTIFACT_ADDRESS_START).unwrap_or(link);
     rest.split_once('#').map_or(rest, |(id, _)| id)
 }

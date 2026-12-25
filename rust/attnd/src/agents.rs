@@ -5,6 +5,8 @@ mod awaited;
 mod commands_agent;
 mod unconverted;
 
+pub use agent_script::refuse_unless_it_reads;
+pub use agent_tools::{AgentTool, check_arguments, tool_catalog};
 pub use awaited::reads_inbox_doorbells;
 
 use crate::daemon::Features;

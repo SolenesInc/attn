@@ -1,6 +1,7 @@
 //! Which tile opens a file of each type: the one that the user chose, or the first that says it does.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use attn_documents::notebook;
 use attn_foundation::command::HandlerError;
@@ -162,6 +163,15 @@ impl Daemon {
             return String::new();
         }
         golang::json(&openers).unwrap_or_default()
+    }
+
+    /// Tells the apps which tiles open which files, after the screens of the modules changed.
+    #[expect(dead_code, reason = "modules are not converted")]
+    pub async fn send_file_openers(self: &Arc<Self>) {
+        if self.on(&setting::TILE_CALLS_ENABLED) {
+            let key = &setting::FILE_OPENERS_EFFECTIVE.key;
+            self.project_settings_updated(key).await;
+        }
     }
 
     /// Opens the file in the tile that the user or a module chose for its type. False when there is none, or no such file.

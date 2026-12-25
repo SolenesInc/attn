@@ -1,6 +1,6 @@
 //! attn's tools, which an agent calls over HTTP with the rights of its session.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Instant;
 
@@ -58,6 +58,10 @@ pub struct ToolDefinition {
     pub signature: String,
     effect: Effect,
     input_schema: Raw,
+    /// The type of each argument by its name, which ends with a question mark when it is optional.
+    pub args: BTreeMap<String, Value>,
+    /// The type of what it answers.
+    pub result: Option<Value>,
     setting: String,
     receipt: Vec<String>,
     pub picture: String,
@@ -139,6 +143,7 @@ impl ToolDefinition {
             return self.clone();
         }
         let mut input: Value = self.input_schema.read().unwrap_or_default();
+        let mut args = self.args.clone();
         if let Some(properties) = input.get_mut("properties").and_then(Value::as_object_mut) {
             let kept: HashSet<&str> = command.args.iter().map(|arg| &arg.name[..]).collect();
             for arg in whole
@@ -147,10 +152,12 @@ impl ToolDefinition {
                 .filter(|arg| !kept.contains(&arg.name[..]))
             {
                 properties.remove(&arg.name);
+                args.remove(&format!("{}?", arg.name));
             }
         }
         ToolDefinition {
             input_schema: Raw::of(&input),
+            args,
             signature: tool_catalog().signature(&command),
             ..self.clone()
         }
@@ -341,7 +348,7 @@ pub fn tool_json(answer: &impl serde::Serialize) -> String {
     golang::json_unescaped(answer).unwrap_or_default()
 }
 
-fn check_arguments(name: &str, raw: &Raw, schema: &Schema) -> Result<Value, Refusal> {
+pub fn check_arguments(name: &str, raw: &Raw, schema: &Schema) -> Result<Value, Refusal> {
     let refuse = |message: String| Refusal {
         code: CODE_USAGE.into(),
         message,

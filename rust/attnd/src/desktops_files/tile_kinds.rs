@@ -19,11 +19,38 @@ pub struct TileKindRules {
     opens: &'static [&'static [&'static str]],
     /// Whether it opens a file only when the user chose it for that type.
     pub opens_when_chosen: bool,
+    /// The commands that act on what it shows.
+    pub methods: MethodFamily,
+    /// Whether an app's browser draws it, and so pictures it.
+    pub browser_page: bool,
+    /// Why an agent may not press in it, when it may not.
+    pub refuses_press: &'static str,
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct MethodFamily {
+    pub family: &'static str,
+    /// The argument that names what the tile shows, which the tile fills in. Empty when none does.
+    pub filled_arg: &'static str,
+}
+
+const fn methods(family: &'static str, filled_arg: &'static str) -> MethodFamily {
+    MethodFamily { family, filled_arg }
+}
+
+pub const TILE_KIND_TERMINAL: &str = "terminal";
+pub const TILE_KIND_CHAT: &str = "chat";
+
+const PRESS_COUNTS_AS_THE_USERS: &str = "a press in this tile would count as the user's own; {attn tile show} lists its methods, and {attn tile call} runs one";
 
 impl TileKindRules {
     pub fn opens(&self, file_type: &str) -> bool {
         self.opens.iter().any(|types| types.contains(&file_type))
+    }
+
+    pub fn file_types(&self) -> Vec<String> {
+        let types = self.opens.iter().copied().flatten();
+        types.map(|file_type| (*file_type).into()).collect()
     }
 }
 
@@ -34,35 +61,83 @@ const fn plain(kind: &'static str) -> TileKindRules {
         has_tabs: false,
         opens: &[],
         opens_when_chosen: false,
+        methods: methods("", ""),
+        browser_page: false,
+        refuses_press: "",
     }
 }
+
+/// The kinds of a tile that shows a session, which the arrangement keeps as a pane.
+const PANE_KINDS: &[TileKindRules] = &[
+    TileKindRules {
+        methods: methods("terminal", "terminal"),
+        refuses_press: "a terminal's keys go through {attn terminal send}, which checks who may type there",
+        ..plain(TILE_KIND_TERMINAL)
+    },
+    TileKindRules {
+        methods: methods("agent", "target"),
+        refuses_press: "a press in a chat could answer a question that is for the user; message its agent with {attn agent msg}",
+        ..plain(TILE_KIND_CHAT)
+    },
+];
 
 pub const TILE_KINDS: &[TileKindRules] = &[
     TileKindRules {
         opens: &[filetypes::MARKDOWN],
+        methods: methods("doc", "path"),
+        refuses_press: PRESS_COUNTS_AS_THE_USERS,
         ..plain(TILE_KIND_MARKDOWN)
     },
     TileKindRules {
         may_drop_params: true,
         has_tabs: true,
+        browser_page: true,
+        methods: methods("browser", "tile"),
+        refuses_press: "a browser page takes its input through {attn browser click}, {attn browser type} and {attn browser press}, which take the tile too",
         ..plain(TILE_KIND_BROWSER)
     },
-    plain(TILE_KIND_SEED),
+    TileKindRules {
+        methods: methods("seed", "seed"),
+        refuses_press: PRESS_COUNTS_AS_THE_USERS,
+        ..plain(TILE_KIND_SEED)
+    },
     TileKindRules {
         may_drop_params: true,
         opens: &[filetypes::MARKDOWN, filetypes::TEXT],
         opens_when_chosen: true,
+        methods: methods("doc", "path"),
+        refuses_press: PRESS_COUNTS_AS_THE_USERS,
         ..plain(TILE_KIND_NOTEBOOK)
     },
-    plain(TILE_KIND_MACHINES),
-    plain(TILE_KIND_ARTIFACT),
+    TileKindRules {
+        methods: methods("machine", ""),
+        refuses_press: PRESS_COUNTS_AS_THE_USERS,
+        ..plain(TILE_KIND_MACHINES)
+    },
+    TileKindRules {
+        browser_page: true,
+        methods: methods("artifact", "artifact"),
+        refuses_press: "an artifact's page takes no input from agents; ask the user to try it",
+        ..plain(TILE_KIND_ARTIFACT)
+    },
     plain(TILE_KIND_MODULE),
-    plain(TILE_KIND_SURFACE),
+    TileKindRules {
+        methods: methods("surface", "surface"),
+        ..plain(TILE_KIND_SURFACE)
+    },
     plain(TILE_KIND_VIDEO),
 ];
 
 pub fn rules_of_tile_kind(kind: &str) -> Option<&'static TileKindRules> {
     TILE_KINDS.iter().find(|rules| rules.kind == kind)
+}
+
+/// The rules of any tile, with those that show a session.
+pub fn rules_of_placed_kind(kind: &str) -> &'static TileKindRules {
+    const UNKNOWN: &TileKindRules = &plain("");
+    let mut panes = PANE_KINDS.iter();
+    let pane = panes.find(|rules| rules.kind == kind);
+    pane.or_else(|| rules_of_tile_kind(kind)).unwrap_or(UNKNOWN)
 }
 
 fn tile_kind_names() -> String {

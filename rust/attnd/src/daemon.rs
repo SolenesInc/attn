@@ -1,5 +1,5 @@
 pub mod answers;
-mod app_requests;
+pub mod app_requests;
 mod backup;
 mod bus;
 mod bus_pin_alarm;
@@ -90,7 +90,7 @@ use crate::terminals::Terminals;
 use attn_machine::daemonctl::StartupSignal;
 use attn_network::enrollment::{Status, ensure_daemon_id};
 
-const STOPPING: &str = "the daemon is stopping; retry once it is back";
+pub const STOPPING: &str = "the daemon is stopping; retry once it is back";
 
 pub use bus::COMPACTABLE;
 

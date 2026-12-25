@@ -3,40 +3,7 @@
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    app: &[
-        "artifact_comment",
-        "browser_control_result",
-        "callout_result",
-        "code_nav_setup",
-        "tile_result",
-    ],
-    machine: &["tile_shot_write"],
-    catalog: &[
-        "browser back",
-        "browser click",
-        "browser command",
-        "browser cookies",
-        "browser find",
-        "browser forward",
-        "browser open",
-        "browser pdf",
-        "browser press",
-        "browser reload",
-        "browser screenshot",
-        "browser scroll",
-        "browser snapshot",
-        "browser type",
-        "browser wait",
-        "callout anchors",
-        "callout show",
-        "tile call",
-        "tile close",
-        "tile ls",
-        "tile press",
-        "tile shot",
-        "tile show",
-        "tile wait",
-    ],
+    app: &["artifact_comment", "code_nav_setup"],
     gateway: &["file_chunk", "file_close", "file_open"],
     parts: &[
         (

@@ -401,7 +401,7 @@ impl Daemon {
         }
     }
 
-    async fn project_settings_updated(self: &Arc<Self>, changed_key: &str) {
+    pub async fn project_settings_updated(self: &Arc<Self>, changed_key: &str) {
         let (d, changed) = (Arc::downgrade(self), changed_key.to_string());
         self.snapshots
             .send(&format!("settings:{changed_key}"), move || async move {
