@@ -23,10 +23,11 @@ run_marked() {
   local mark="$1" names package packages=() failed=0
   shift
   while IFS= read -r package; do packages+=("$package"); done < <(awk -v mark="$mark" '!/^#/ && NF >= 2 && $3 == mark && !seen[$1]++ { print $1 }' scripts/rust-target-tests)
-  # Linux caps one argument at 131,072 bytes; all 2,300 names fill 145,000.
+  # Linux caps one argument at 131,072 bytes; all 2,300 names fill 145,000. 800 at a time ran for 1,097 s of
+  # test-go.sh's 1,200 s on CI (2026-12-25).
   while IFS= read -r names; do
     ./scripts/test-go.sh --packages -count 1 "$@" -run "^(${names// /|})\$" "${packages[@]}" </dev/null || failed=1
-  done < <(awk -v mark="$mark" '!/^#/ && NF >= 2 && $3 == mark { print $2 }' scripts/rust-target-tests | xargs -r -n 800)
+  done < <(awk -v mark="$mark" '!/^#/ && NF >= 2 && $3 == mark { print $2 }' scripts/rust-target-tests | xargs -r -n 500)
   return "$failed"
 }
 
