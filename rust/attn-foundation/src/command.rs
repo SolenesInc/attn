@@ -153,7 +153,7 @@ where
 }
 
 /// Go names an unknown field its own way.
-fn as_go_says(err: &serde_json::Error) -> String {
+pub fn as_go_says(err: &serde_json::Error) -> String {
     let said = err.to_string();
     let unknown = said.strip_prefix("unknown field `");
     match unknown.and_then(|rest| rest.split_once('`')) {

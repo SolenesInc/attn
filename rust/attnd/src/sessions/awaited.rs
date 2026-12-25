@@ -4,6 +4,7 @@ use attn_foundation::launchenv::{look_path, merge_environment};
 use attn_foundation::protocol::cli_text;
 use attn_foundation::who::Actor;
 use attn_garden::profiles::Placement;
+use attn_harness::harness::{Adapter, ResolvedCaller};
 use attn_harness::harness::{Kind, environ};
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::quote;
@@ -16,6 +17,30 @@ use crate::daemon::Daemon;
 use crate::daemon::websocket::WsClient;
 
 impl Daemon {
+    /// Who a harness says a caller is. No harness is converted.
+    pub async fn resolve_caller(&self, _caller: &str) -> Option<ResolvedCaller> {
+        None
+    }
+
+    /// The adapter whose server a credential names.
+    pub fn credential_owner(&self, _subject: &str) -> Option<Arc<dyn Adapter>> {
+        None
+    }
+
+    /// Go's terminalLive.
+    pub async fn terminal_live(&self, terminal: &str) -> bool {
+        self.backend.terminal_ids().iter().any(|id| *id == terminal)
+    }
+
+    pub async fn session_in_terminal(&self, terminal: &str) -> String {
+        self.terminals.showing(terminal).unwrap_or_default()
+    }
+
+    /// The ToolImages fact of the adapter that a session runs on.
+    pub async fn session_shows_tool_images(&self, _session: &str) -> bool {
+        false
+    }
+
     /// Why the session may not close: it is the chat of a bot or of a routine. Go protects the members of the crew too,
     /// once their collection is declared, and this daemon does not declare it yet.
     pub async fn session_close_error(&self, session: &str) -> Result<(), String> {

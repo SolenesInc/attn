@@ -188,6 +188,22 @@ pub fn json(value: &impl serde::Serialize) -> serde_json::Result<String> {
     Ok(escape_html(&tolerant_text(&written)))
 }
 
+/// Go's json.Encoder with SetEscapeHTML(false), which still escapes the two line separators.
+pub fn json_unescaped(value: &impl serde::Serialize) -> serde_json::Result<String> {
+    let mut written = Vec::new();
+    value.serialize(&mut serde_json::Serializer::with_formatter(
+        &mut written,
+        GoNumbers,
+    ))?;
+    let mut text = tolerant_text(&written).into_owned();
+    for separator in ['\u{2028}', '\u{2029}'] {
+        if text.contains(separator) {
+            text = text.replace(separator, &format!("\\u{:04x}", u32::from(separator)));
+        }
+    }
+    Ok(text)
+}
+
 struct GoNumbers;
 
 impl serde_json::ser::Formatter for GoNumbers {

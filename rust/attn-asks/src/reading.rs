@@ -20,7 +20,7 @@ pub fn handlers(
     [("skill", skill), ("guide", guide)]
 }
 
-fn run_skill(
+pub fn run_skill(
     args: &SkillArgs,
     command_rules: impl Fn(&str) -> Option<String>,
     through_tools: bool,
@@ -58,7 +58,7 @@ fn run_skill(
     Then::teach(tolerant_text(content))
 }
 
-fn run_guide(args: &GuideArgs) -> Result<Then, HandlerError> {
+pub fn run_guide(args: &GuideArgs) -> Result<Then, HandlerError> {
     if args.topic.is_empty() {
         return Then::answer(&guide::index());
     }

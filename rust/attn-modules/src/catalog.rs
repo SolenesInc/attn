@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use attn_rt::golang::{filepath, quote};
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 mod mention;
@@ -37,7 +37,7 @@ pub const MAX_GROUP_DOC_CHARS: usize = 1300;
 macro_rules! words {
     ($($(#[$doc:meta])* $name:ident),+) => {$(
         $(#[$doc])*
-        #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+        #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
         #[serde(transparent)]
         pub struct $name(pub Cow<'static, str>);
 

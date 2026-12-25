@@ -40,10 +40,6 @@ struct RunsAfter(Arc<Mutex<Option<Follow>>>);
 
 /// Starts the work once the whole answer is on the wire, or once nobody can get it anymore. The next request of the
 /// connection waits for it.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the agents' tools use it and are not converted")
-)]
 pub fn runs_after(
     life: &Lifetime,
     mut response: Response<Full<Bytes>>,

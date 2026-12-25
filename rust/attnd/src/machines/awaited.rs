@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use attn_foundation::command::{Caller, Refusal, Then};
 use attn_links::bridge::Conn;
 use attn_machine::machinevitals::{Sampler, Vitals};
 use attn_protocol::{MachineAgents, MachineReading};
@@ -60,6 +61,27 @@ impl Daemon {
     /// Has the home answer a socket command that belongs there.
     pub async fn forward(&self, _: &str, _: &[u8], _: &mut socket::Conn) -> Result<(), PartError> {
         self.home_conn().await.map(|_| ())
+    }
+
+    /// Go's forwardCommand: has the home run a command of the catalog.
+    pub async fn forward_command(
+        &self,
+        _ctx: &CancelCtx,
+        _caller: &Caller,
+        _name: &str,
+        _args: &str,
+    ) -> Result<Then, Refusal> {
+        let status = self.enrollment_status();
+        let home = match status.home_name.as_str() {
+            "" => status.copied_from(),
+            name => name,
+        };
+        Err(Refusal {
+            code: "home_unreachable".into(),
+            message: format!("{home} is unreachable; this needs it now"),
+            fix: format!("Nothing ran. Make the same call again once {home} is reachable."),
+            arguments: false,
+        })
     }
 
     pub async fn machine_vitals(

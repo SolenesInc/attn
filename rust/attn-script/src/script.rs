@@ -10,7 +10,7 @@ use tokio::process::Child;
 
 pub const COMMAND: &str = "_run-script";
 
-pub type Search = Box<dyn FnMut(&str) -> Answer + Send>;
+pub type Search = Box<dyn FnMut(&str) -> Answer + Send + Sync>;
 
 #[derive(Serialize, Deserialize)]
 pub struct Job {

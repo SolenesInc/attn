@@ -193,6 +193,8 @@ files = [
   "internal/client/senders.go",
   "internal/client/settings.go",
   "internal/client/worktree.go",
+  "internal/daemon/agent_script.go",
+  "internal/daemon/agent_tools.go",
   "internal/daemon/attachments.go",
   "internal/daemon/backup.go",
   "internal/daemon/branch.go",

@@ -1,4 +1,4 @@
-mod answers;
+pub mod answers;
 mod backup;
 mod bus;
 mod bus_pin_alarm;
@@ -71,6 +71,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::net::UnixListener;
 
+use crate::agents::Agents;
 use crate::asks::Asks;
 use crate::delegation::Delegation;
 use crate::desktops_files::DesktopsFiles;
@@ -96,7 +97,7 @@ pub struct Daemon {
     pub bus: Arc<Bus>,
     pub documents: Arc<DocStore>,
     pub features: Features,
-    catalog: Layer,
+    pub catalog: Layer,
     pub role: home_role::HomeRole,
     enrollment: Mutex<Status>,
     pub jobs: job_queue::JobQueue,
@@ -116,6 +117,7 @@ pub struct Daemon {
     pub repositories: Repositories,
     pub delegation: Delegation,
     pub desktops_files: DesktopsFiles,
+    pub agents: Agents,
     pub snapshots: Snapshots,
     recovery: Mutex<recovery::Recovery>,
     pub login_env: Arc<login_env::LoginEnv>,
@@ -517,6 +519,7 @@ impl Daemon {
             run: OnceLock::new(),
             last_backup_at: Mutex::default(),
             desktops_files: Default::default(),
+            agents: Agents::default(),
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
             transports: Lifetime::new(),

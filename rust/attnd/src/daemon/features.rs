@@ -434,7 +434,6 @@ impl Features {
     }
 
     /// An HTTP path, or everything under one that ends with a slash.
-    #[expect(dead_code, reason = "only the core's own paths are converted")]
     pub fn http<F: Future<Output = Response<Full<Bytes>>> + Send + 'static>(
         &mut self,
         path: &'static str,
