@@ -511,7 +511,10 @@ impl Daemon {
             true => &caller.session,
             false => &named,
         };
-        let host = msg.host.unwrap_or_default();
+        let host = match self.origin_of(&caller.ctx) {
+            Some(origin) => origin.host.clone(),
+            None => msg.host.unwrap_or_default(),
+        };
         let opening = self.open_markdown_tile(&host, &msg.path, session, false, &caller.profile);
         answered(match opening.await {
             Ok(opened) => {

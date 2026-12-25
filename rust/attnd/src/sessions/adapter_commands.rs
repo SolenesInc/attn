@@ -61,9 +61,9 @@ pub fn register(f: &mut Features) {
         Recovery::Served,
     );
     f.commands.socket(
-        |d: Arc<Daemon>, from, mut m: CodexMachinesMessage| async move {
+        |d: Arc<Daemon>, from: SocketCaller, mut m: CodexMachinesMessage| async move {
             in_caller_profile(&mut m.profile, &from);
-            d.answer_for_adapter(d.life.ctx().clone(), &m).await
+            d.answer_for_adapter(from.ctx, &m).await
         },
         within_profile(|d: &Daemon, profile, m: &CodexMachinesMessage| {
             Box::pin(d.require_codex_caller(profile, &m.profile, &m.caller_session_id))

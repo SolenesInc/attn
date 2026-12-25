@@ -448,7 +448,7 @@ impl Daemon {
         let report: Report = Arc::new(move |progress| {
             let _ = tell.send(progress);
         });
-        let moves = self.home_move_command(self.life.ctx(), &m, report);
+        let moves = self.home_move_command(&caller.ctx, &m, report);
         let shows = async {
             while let Some(progress) = told.recv().await {
                 let waiting = progress.waiting.as_deref().unwrap_or_default();

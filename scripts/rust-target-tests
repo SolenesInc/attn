@@ -2577,3 +2577,4 @@
 ./cmd/attnd TestAnOutpostSessionKnowsItselfWhileTheHomeIsDown
 ./cmd/attnd TestAnOutpostOnTheReleaseKeepsItsTerminalsWhenTheHomeAddsAndUpdatesIt
 ./cmd/attnd TestEveryStepOfAnOutpostsReviewActsOnTheOutpostAndNotTheHome
+./cmd/attnd TestACallFromAnOutpostMeansItsOwnFilesWhateverMachineItNames

@@ -349,8 +349,7 @@ impl Daemon {
             source => source.to_string(),
         };
         let by = self.session_or_owner(&asks).await;
-        let ctx = self.life.ctx().clone();
-        match self.start_delegation(&ctx, m, by).await {
+        match self.start_delegation(&caller.ctx, m, by).await {
             Ok(operation) => told(operation),
             Err(err) => refused(&format!("delegate: {err}")),
         }
