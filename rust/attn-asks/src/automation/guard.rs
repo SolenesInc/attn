@@ -1,3 +1,4 @@
+use std::pin::pin;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -35,13 +36,29 @@ async fn run_within(
     env: Option<&[String]>,
     command: &str,
 ) -> GuardResult {
-    let ended = tokio::select! {
-        biased;
-        why = ctx.done() => Err(format!("guard cancelled: {why}")),
-        ended = shell(limit, dir, env, command) => ended,
-        () = tokio::time::sleep(limit) => {
-            Err(format!("guard timed out after {}", in_seconds(limit)))
+    let mut stopped = pin!(async {
+        tokio::select! {
+            biased;
+            why = ctx.done() => format!("guard cancelled: {why}"),
+            () = tokio::time::sleep(limit) => format!("guard timed out after {}", in_seconds(limit)),
         }
+    });
+    let started = tokio::select! {
+        biased;
+        why = &mut stopped => Err(why),
+        started = start(limit, dir, env, command) => started,
+    };
+    let ended = match started {
+        Ok(mut group) => {
+            let ended = tokio::select! {
+                biased;
+                why = &mut stopped => Err(why),
+                ended = group.output() => ended,
+            };
+            group.end().await;
+            ended
+        }
+        Err(failure) => Err(failure),
     };
     match ended {
         Ok(output) => GuardResult {
@@ -62,29 +79,45 @@ fn in_seconds(limit: Duration) -> String {
     }
 }
 
-/// The guard's process group until its shell has been waited for. After that its number may be another's.
-struct Group {
-    shell: Child,
-    id: Option<i32>,
-}
+/// The shell of a guard, which leads the group of what it starts.
+struct Group(Child);
 
-impl Drop for Group {
-    fn drop(&mut self) {
-        if let Some(id) = self.id {
-            // SAFETY: kill takes no pointers.
-            unsafe {
-                libc::kill(-id, libc::SIGKILL);
-            }
+impl Group {
+    async fn output(&mut self) -> Result<String, String> {
+        let (stdout, stderr) = (self.0.stdout.take(), self.0.stderr.take());
+        let (output, errors) = tokio::try_join!(output(stdout), async { Ok(tail(stderr).await) })?;
+        let ended = self.0.wait().await.map_err(|err| os_error(&err))?;
+        if ended.success() {
+            return Ok(tolerant_text(&output).trim().into());
+        }
+        let failure = format!("exit {}", ended.code().unwrap_or(-1));
+        match tolerant_text(&errors).trim() {
+            "" => Err(failure),
+            errors => Err(format!("{failure}: {errors}")),
+        }
+    }
+
+    /// Ends what still runs of a guard that was given up. What a guard that ended left behind goes on.
+    async fn end(&mut self) {
+        if self.0.id().is_some() {
+            process::kill_group(&self.0);
+            let _ = process::reap_group(&mut self.0).await;
         }
     }
 }
 
-async fn shell(
+impl Drop for Group {
+    fn drop(&mut self) {
+        process::kill_group(&self.0);
+    }
+}
+
+async fn start(
     limit: Duration,
     dir: &str,
     env: Option<&[String]>,
     command: &str,
-) -> Result<String, String> {
+) -> Result<Group, String> {
     let mut starting = process::command("/bin/sh");
     starting
         .args(["-c", command])
@@ -98,24 +131,10 @@ async fn shell(
         let entries = env.iter().filter_map(|entry| entry.split_once('='));
         starting.env_clear().envs(entries);
     }
-    let mut shell = process::spawn(limit, starting)
+    let shell = process::spawn(limit, starting)
         .await
         .map_err(|err| format!("guard start: fork/exec /bin/sh: {}", os_error(&err)))?;
-    let (stdout, stderr) = (shell.stdout.take(), shell.stderr.take());
-    let id = shell.id().and_then(|id| i32::try_from(id).ok());
-    let mut group = Group { shell, id };
-    let (output, errors) = tokio::try_join!(output(stdout), async { Ok(tail(stderr).await) })?;
-    let ended = group.shell.wait().await;
-    group.id = None;
-    let ended = ended.map_err(|err| os_error(&err))?;
-    if ended.success() {
-        return Ok(tolerant_text(&output).trim().into());
-    }
-    let failure = format!("exit {}", ended.code().unwrap_or(-1));
-    match tolerant_text(&errors).trim() {
-        "" => Err(failure),
-        errors => Err(format!("{failure}: {errors}")),
-    }
+    Ok(Group(shell))
 }
 
 async fn output(pipe: Option<impl AsyncRead + Unpin>) -> Result<Vec<u8>, String> {
