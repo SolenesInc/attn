@@ -415,6 +415,282 @@ fn a_field_takes_the_programs_new_value_after_submit_or_removal() {
     );
 }
 
+fn backspace(window: &mut Window, times: usize) {
+    for _ in 0..times {
+        window.rt.key(KeyEvent {
+            key: Key::Backspace,
+            mods: Mods::default(),
+        });
+        window.frames(1);
+    }
+}
+
+fn the_only_call(window: &mut Window) -> attn_tile::Called {
+    let mut runs = calls(window);
+    assert_eq!(runs.len(), 1, "one call waits: {runs:?}");
+    runs.remove(0)
+}
+
+fn answer(window: &mut Window, run: attn_tile::Called, give: impl FnOnce(attn_tile::Outcome)) {
+    window.update(|_| give(run.outcome));
+    window.frames(3);
+}
+
+fn clearing_entry() -> Change {
+    node(
+        "entry",
+        "field",
+        "f",
+        "a",
+        map(&[
+            ("clears", Data::Bool(true)),
+            ("actions", map(&[("submit", Data::from("send"))])),
+        ]),
+    )
+}
+
+fn clearing_form() -> Vec<Change> {
+    vec![
+        node("f", "form", "", "a", map(&[("submit", Data::from("Read"))])),
+        clearing_entry(),
+    ]
+}
+
+/// What a press on the form `f` of `tile` sends now.
+fn form_values(window: &mut Window, tile: &str) -> BTreeMap<String, Data> {
+    press_at(window, &format!("{tile}/kanban.board/f.submit"));
+    let run = the_only_call(window);
+    let values = values_of(&run);
+    answer(window, run, attn_tile::Outcome::ok);
+    values
+}
+
+fn values_of(run: &attn_tile::Called) -> BTreeMap<String, Data> {
+    let Data::Map(args) = &run.args else {
+        panic!("args are a map: {:?}", run.args)
+    };
+    let Some(Data::Map(values)) = args.get("values") else {
+        panic!("a submission carries values: {args:?}")
+    };
+    values.clone()
+}
+
+#[test]
+fn a_field_that_clears_keeps_what_the_person_typed_after_the_submission_that_the_answer_is_for() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    apply(&mut window, clearing_form());
+
+    press_at(&mut window, "board/kanban.board/entry");
+    type_text(&mut window, "First");
+    press_return(&mut window);
+    let first = the_only_call(&mut window);
+    backspace(&mut window, "First".len());
+    type_text(&mut window, "Second");
+    answer(&mut window, first, attn_tile::Outcome::ok);
+    assert_eq!(
+        drawn_field(&window, "board", "entry"),
+        ("Second".to_owned(), true),
+        "the answer to First leaves Second"
+    );
+    assert_eq!(
+        form_values(&mut window, "board").get("entry"),
+        Some(&Data::from("Second"))
+    );
+
+    let refused = |outcome: attn_tile::Outcome| outcome.refused("Not now");
+    let unknown = |outcome: attn_tile::Outcome| outcome.unknown(Some("Not now".to_owned()));
+    let failures: [fn(attn_tile::Outcome); 2] = [refused, unknown];
+    for give in failures {
+        press_at(&mut window, "board/kanban.board/entry");
+        end_of_line(&mut window);
+        press_return(&mut window);
+        let run = the_only_call(&mut window);
+        type_text(&mut window, "+");
+        let typed = drawn_field(&window, "board", "entry").0;
+        answer(&mut window, run, give);
+        assert_eq!(drawn_field(&window, "board", "entry").0, typed);
+        assert!(said(&window).contains("Not now"), "{}", said(&window));
+        assert_eq!(
+            form_values(&mut window, "board").get("entry"),
+            Some(&Data::from(typed.as_str()))
+        );
+    }
+
+    press_at(&mut window, "board/kanban.board/entry");
+    press_return(&mut window);
+    let last = the_only_call(&mut window);
+    answer(&mut window, last, attn_tile::Outcome::ok);
+    assert_eq!(
+        drawn_field(&window, "board", "entry").0,
+        "",
+        "an ok empties a field that nobody typed in since"
+    );
+    assert_eq!(
+        form_values(&mut window, "board").get("entry"),
+        Some(&Data::from(""))
+    );
+}
+
+#[test]
+fn an_answer_reaches_only_the_drawing_and_the_node_that_sent_the_submission() {
+    let _turn = pointer();
+    let mut window = boards(&["left", "right"]);
+    apply(&mut window, clearing_form());
+    press_at(&mut window, "right/kanban.board/entry");
+    type_text(&mut window, "First");
+    press_at(&mut window, "left/kanban.board/entry");
+    type_text(&mut window, "First");
+    press_return(&mut window);
+    let left = the_only_call(&mut window);
+    answer(&mut window, left, attn_tile::Outcome::ok);
+    assert_eq!(drawn_field(&window, "left", "entry").0, "");
+    assert_eq!(drawn_field(&window, "right", "entry").0, "First");
+
+    press_at(&mut window, "right/kanban.board/entry");
+    press_return(&mut window);
+    let before = the_only_call(&mut window);
+    apply(&mut window, vec![Change::remove(at("entry"))]);
+    apply(&mut window, vec![clearing_entry()]);
+    press_at(&mut window, "right/kanban.board/entry");
+    type_text(&mut window, "Other");
+    press_return(&mut window);
+    let now = the_only_call(&mut window);
+    answer(&mut window, before, attn_tile::Outcome::ok);
+    assert_eq!(
+        drawn_field(&window, "right", "entry").0,
+        "Other",
+        "the answer to the removed node leaves the node that took its id"
+    );
+    press_return(&mut window);
+    assert!(
+        calls(&mut window).is_empty(),
+        "the new node still waits for its own answer"
+    );
+    answer(&mut window, now, attn_tile::Outcome::ok);
+    assert_eq!(drawn_field(&window, "right", "entry").0, "");
+}
+
+fn choice(id: &str, position: &str, options: &[&str], props: &[(&str, Data)]) -> Change {
+    let options = Data::List(options.iter().map(|option| Data::from(*option)).collect());
+    let props: Vec<(&str, Data)> = [("options", options)]
+        .into_iter()
+        .chain(props.iter().cloned())
+        .collect();
+    node(id, "choice", "item", position, map(&props))
+}
+
+/// Presses the option `option` of the choice `id`.
+fn pick(window: &mut Window, id: &str, option: usize) {
+    press_at(window, &format!("board/kanban.board/{id}.opt.{option}"));
+}
+
+fn picked(window: &Window, id: &str, options: usize) -> Vec<usize> {
+    (0..options)
+        .filter(|option| checked(window, "board", &format!("{id}.opt.{option}")))
+        .collect()
+}
+
+#[test]
+fn a_pick_the_program_does_not_take_goes_back_and_stays_out_of_the_next_submission() {
+    let _turn = pointer();
+    let refused = |outcome: attn_tile::Outcome| outcome.refused("Ink unavailable");
+    let unknown = |outcome: attn_tile::Outcome| outcome.unknown(Some("Ink unavailable".to_owned()));
+    let failures: [fn(attn_tile::Outcome); 2] = [refused, unknown];
+    for (around, give) in ["form", "steps"]
+        .into_iter()
+        .flat_map(|around| failures.map(|give| (around, give)))
+    {
+        let mut window = boards_sized(&["board"], (300.0, 800.0));
+        let changes = |action: &str| ("actions", map(&[("change", Data::from(action))]));
+        apply(
+            &mut window,
+            vec![
+                node("f", around, "", "a", map(&[("submit", Data::from("Read"))])),
+                node("item", "col", "f", "a", map(&[])),
+                choice(
+                    "ink",
+                    "a",
+                    &["Teal", "Ochre"],
+                    &[("value", Data::from("Teal")), changes("pick")],
+                ),
+                choice(
+                    "tags",
+                    "b",
+                    &["core", "apps"],
+                    &[("multiple", Data::Bool(true)), changes("tag")],
+                ),
+                choice(
+                    "draft",
+                    "c",
+                    &["Gray", "Green"],
+                    &[("value", Data::from("Gray"))],
+                ),
+            ],
+        );
+        let submitted = |window: &mut Window| {
+            if around == "steps" {
+                press_at(window, "board/kanban.board/f.next");
+                window.frames(60);
+                press_at(window, "board/kanban.board/f.send");
+                let run = the_only_call(window);
+                let values = values_of(&run);
+                answer(window, run, attn_tile::Outcome::ok);
+                press_at(window, "board/kanban.board/f.dot.0");
+                window.frames(60);
+                return values;
+            }
+            form_values(window, "board")
+        };
+        let values = |ink: &str, tags: &[&str], draft: &str| {
+            BTreeMap::from([
+                ("ink".to_owned(), Data::from(ink)),
+                (
+                    "tags".to_owned(),
+                    Data::List(tags.iter().map(|tag| Data::from(*tag)).collect()),
+                ),
+                ("draft".to_owned(), Data::from(draft)),
+            ])
+        };
+
+        pick(&mut window, "ink", 1);
+        assert_eq!(picked(&window, "ink", 2), [1], "the pick shows at once");
+        let run = the_only_call(&mut window);
+        pick(&mut window, "draft", 1);
+        answer(&mut window, run, give);
+        assert_eq!(picked(&window, "ink", 2), [0], "Teal is back");
+        assert!(
+            said(&window).contains("Ink unavailable"),
+            "{}",
+            said(&window)
+        );
+        assert_eq!(submitted(&mut window), values("Teal", &[], "Green"));
+
+        pick(&mut window, "tags", 0);
+        let run = the_only_call(&mut window);
+        answer(&mut window, run, attn_tile::Outcome::ok);
+        for option in [1, 0] {
+            pick(&mut window, "tags", option);
+            let run = the_only_call(&mut window);
+            answer(&mut window, run, give);
+            assert_eq!(picked(&window, "tags", 2), [0], "only core was taken");
+        }
+        assert_eq!(submitted(&mut window), values("Teal", &["core"], "Green"));
+
+        pick(&mut window, "ink", 1);
+        let run = the_only_call(&mut window);
+        answer(&mut window, run, attn_tile::Outcome::ok);
+        pick(&mut window, "ink", 0);
+        let run = the_only_call(&mut window);
+        answer(&mut window, run, give);
+        assert_eq!(
+            submitted(&mut window),
+            values("Ochre", &["core"], "Green"),
+            "a refusal goes back to the last pick the program took"
+        );
+    }
+}
+
 fn bounds(window: &Window, key: &str) -> (f32, f32, f32, f32) {
     let tree = window.tree();
     let node = find_key(&tree, key).unwrap_or_else(|| panic!("no node {key}"));
