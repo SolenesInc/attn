@@ -389,8 +389,8 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	if resolved == nil && msg.Effort == nil {
 		effort = d.defaultDelegationEffort(msg, agent, kind, model)
 	}
-	if handover == nil && msg.Assignment.Kind != protocol.DelegateAssignmentKindNew {
-		seedID := strings.TrimSpace(protocol.Deref(msg.Plot))
+	seedID := strings.TrimSpace(protocol.Deref(msg.Plot))
+	if handover == nil && msg.Assignment.Kind != protocol.DelegateAssignmentKindNew && !d.sentToSeed(operationID, sessionID, seedID) {
 		if err := d.validateDispatchCrown(seedID, sourceSessionID); err != nil {
 			return nil, err
 		}
@@ -413,7 +413,6 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 			existing.Label = name
 		}
 		var watch *launchWatch
-		seedID := strings.TrimSpace(protocol.Deref(msg.Plot))
 		if msg.Handover != nil {
 			seedID = strings.TrimSpace(msg.Handover.SeedID)
 		} else if bound, ok := d.gardenDispatchCrown(sessionID); ok {
@@ -540,7 +539,6 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 		}
 	}
 	seedTitle := cmp.Or(msg.SeedTitle, name)
-	seedID := strings.TrimSpace(protocol.Deref(msg.Plot))
 	if handover != nil {
 		seedID = strings.TrimSpace(msg.Handover.SeedID)
 	}

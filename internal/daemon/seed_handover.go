@@ -18,10 +18,14 @@ type seedHandoverPlan struct {
 	alreadyBound bool
 }
 
-func (d *Daemon) handoverAlreadyBound(operationID string, sessionID protocol.SessionID, seedID string) bool {
+func (d *Daemon) sentToSeed(operationID string, sessionID protocol.SessionID, seedID string) bool {
 	dispatch, ok := d.gardenDispatch(sessionID)
-	if !ok || strings.TrimSpace(dispatch.OperationID) != strings.TrimSpace(operationID) ||
-		activeDispatchCrown(dispatch) != strings.TrimSpace(seedID) {
+	return ok && strings.TrimSpace(dispatch.OperationID) == strings.TrimSpace(operationID) &&
+		activeDispatchCrown(dispatch) == strings.TrimSpace(seedID)
+}
+
+func (d *Daemon) handoverAlreadyBound(operationID string, sessionID protocol.SessionID, seedID string) bool {
+	if !d.sentToSeed(operationID, sessionID, seedID) {
 		return false
 	}
 	seed, _, err := d.readSeed(seedID)

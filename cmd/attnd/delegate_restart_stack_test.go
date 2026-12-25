@@ -124,6 +124,55 @@ func TestAHandoverInterruptedByARestartFinishesOnTheSuccessorThatOutlivedIt(t *t
 	}
 }
 
+func TestADelegationOfASeedInterruptedByARestartFinishesOnItsAgentThatOutlivedIt(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	s.AskAtEveryPoint()
+	s.Start()
+	cwd := s.Path("api")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.SetCodexFolderTrust(cwd, "trusted")
+	planted, err := s.Client().SeedPlant("", "Say hello", "Say hello to the team.", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := protocol.DelegateMessage{
+		Cmd: protocol.CmdDelegate, RequestID: "seeded", Cwd: cwd, Agent: protocol.Ptr("codex"),
+		Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindSeed, SeedID: protocol.Ptr(planted.ID)},
+	}
+	boot := s.HoldNextBoot()
+	started := s.PauseAt(pausepoint.LaunchTerminalStarted)
+	accepted, err := s.Client().StartDelegation(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started.Await()
+	boot.Await()
+
+	s.Kill()
+	s.Start()
+	boot.Release()
+	s.Launched(string(accepted.SessionID))
+	result, err := s.Client().Delegate(request)
+	if err != nil || result.SessionID != accepted.SessionID {
+		t.Fatalf("after the restart the delegation = %+v, %v; want it finished on %s", result, err, accepted.SessionID)
+	}
+	shown, err := s.Client().SeedShow("", planted.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tender := stackTenderSession(shown.Seed); tender != accepted.SessionID {
+		t.Errorf("after the restart the seed is tended by %q, want %s", tender, accepted.SessionID)
+	}
+	for _, note := range shown.Notes {
+		if note.Kind == "note" {
+			t.Errorf("after the restart the seed carries the note %q, want none", note.Body)
+		}
+	}
+}
+
 func TestAfterACrashADelegationNeverAdoptsAWorktreeItCannotProveItCreated(t *testing.T) {
 	t.Parallel()
 	for _, row := range []struct {
