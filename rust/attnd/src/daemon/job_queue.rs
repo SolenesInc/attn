@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_foundation::buildinfo;
-use attn_machine::jobs::{Job, Options, Runner, State};
+use attn_machine::jobs::{CRON_KEY, EnqueueOptions, HandlerConfig, Job, Options, Runner, State};
 use attn_store::JobStore;
 use parking_lot::Mutex;
 use tokio::sync::{mpsc, oneshot};
@@ -150,7 +150,11 @@ impl Daemon {
         let kinds: Vec<_> = kinds.collect();
         let root = self.data_root.to_string_lossy();
         let mut store = JobStore::new(self.store.clone(), &root, log.clone());
-        let names: Vec<String> = kinds.iter().map(|(job, _)| job.kind.to_string()).collect();
+        let harness_crons = self.sessions.registered().crons.lock().clone();
+        let names = kinds.iter().map(|(job, _)| job.kind.to_string());
+        let names: Vec<String> = names
+            .chain(harness_crons.iter().map(|cron| cron.kind.clone()))
+            .collect();
         if role != Role::Home || self.features.leaves_out_jobs() {
             store.only_kinds(&names);
         }
@@ -171,12 +175,36 @@ impl Daemon {
                 self.logf(&format!("background jobs: register {}: {err}", job.kind));
             }
         }
+        for cron in &harness_crons {
+            let registered = runner.register_cron(
+                &cron.kind,
+                cron.interval,
+                cron.handler(),
+                HandlerConfig::default(),
+            );
+            if let Err(err) = registered {
+                self.logf(&format!("background jobs: register {}: {err}", cron.kind));
+            }
+        }
         self.follow_jobs(&runner).await;
         runner
             .start()
             .await
             .map_err(|err| format!("start background jobs: {err}"))?;
         *self.jobs.runner.lock() = Some(runner.clone());
+        for cron in harness_crons.iter().filter(|cron| cron.run_on_start) {
+            let now = EnqueueOptions {
+                unique_key: CRON_KEY.into(),
+                run_now: true,
+                ..EnqueueOptions::default()
+            };
+            if let Err(err) = runner.enqueue(&cron.kind, now).await {
+                self.logf(&format!(
+                    "background jobs: queue {} at start: {err}",
+                    cron.kind
+                ));
+            }
+        }
         if role == Role::Home {
             self.keep_conversations_at_start(&runner).await;
             self.settle_harvest_conditions().await;
