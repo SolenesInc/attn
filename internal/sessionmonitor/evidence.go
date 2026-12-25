@@ -651,16 +651,19 @@ func (m *Monitor) recordClassifierStarted(at time.Time) {
 	}
 }
 
-func (m *Monitor) concludeClassification(verdict func(*Evidence), judgedThrough time.Time) {
+func (m *Monitor) concludeClassification(started time.Time, verdict func(*Evidence), judgedThrough time.Time) {
 	if m.current() {
 		m.SyncAutoSettle()
 	}
 	m.RecordEvidence(m.registry.host.Clock().Wall(), func(e *Evidence) {
-		if verdict != nil {
+		laterVerdict := e.LastClassifier != nil && e.LastClassifier.ObservedAt.After(started)
+		if verdict != nil && !laterVerdict {
 			verdict(e)
 		}
 		m.judged.observeLocked(judgedThrough)
-		e.ClassifyingSince = time.Time{}
+		if laterStarted := e.ClassifyingSince.After(started); !laterStarted {
+			e.ClassifyingSince = time.Time{}
+		}
 	})
 }
 

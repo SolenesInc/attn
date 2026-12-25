@@ -118,7 +118,7 @@ func (m *Monitor) classifyTranscript(ctx context.Context, transcriptPath string,
 		m.logf("classifySessionState: transcript read failed for %s: %v (transcript=%s)", label, err, resolvedTranscriptPath)
 	}
 	if reply.Turn != "" && err == nil {
-		defer m.clearClassifyingTurn()
+		defer m.clearClassifyingTurn(reply.Turn)
 	}
 	m.classifyReply(classificationStartTime, reply, err, stop)
 }
@@ -166,7 +166,7 @@ func (m *Monitor) classifyReply(classificationStartTime time.Time, reply harness
 	}
 	decision = classifyVerdict(state, err, stop)
 	if reply.Turn != "" {
-		m.setClassifiedTurnID(reply.Turn)
+		m.finishClassifyingTurn(reply.Turn)
 	}
 	m.applyClassification(classificationStartTime, judgedThrough, decision)
 }
@@ -177,12 +177,12 @@ func (m *Monitor) applyClassification(classificationStartTime, judgedThrough tim
 	if decision.action != classifyApply {
 		m.logf("classifySessionState: session=%s no state applied reason=%s", label, decision.reason)
 		m.Trace(statetrace.Observation{Source: StateSourceClassifier, Reason: decision.reason, Outcome: statetrace.OutcomeSkipped})
-		m.concludeClassification(nil, time.Time{})
+		m.concludeClassification(classificationStartTime, nil, time.Time{})
 		return
 	}
 	m.logf("classifySessionState: session=%s state=%s reason=%s", label, decision.state, decision.reason)
 	m.Trace(statetrace.Observation{Source: StateSourceClassifier, Detail: decision.reason, ObservedAt: classificationStartTime, Claim: decision.state, Outcome: statetrace.OutcomeObserved})
-	m.concludeClassification(classifierVerdictMutation(decision.state, classificationStartTime), judgedThrough)
+	m.concludeClassification(classificationStartTime, classifierVerdictMutation(decision.state, classificationStartTime), judgedThrough)
 	pausepoint.At(pausepoint.ClassifierVerdictApplied)
 }
 

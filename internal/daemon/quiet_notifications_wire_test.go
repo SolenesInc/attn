@@ -716,6 +716,33 @@ func TestAClaudeRunThatEndsBeforeAttnResolvesItStillOpensTheUsersTurn(t *testing
 	}
 }
 
+func TestASlowVerdictOnAnEarlierTurnLeavesTheLaterTurnsVerdictStanding(t *testing.T) {
+	w, app, cli := quietNotificationsWorld(t, true)
+	session, agent, _ := owingIdleAgent(t, w, app, cli)
+
+	slow := w.PauseAt(pausepoint.ClassifierVerdictReached)
+	app.TypeLine(session, "is the review green?")
+	agent.Prompted()
+	agent.Reply("The review is green. <!-- attn:state=idle -->")
+	slow.Await()
+
+	w.elapse(time.Second)
+	app.TypeLine(session, "then merge it")
+	agent.Prompted()
+	agent.Reply("Squash or rebase? <!-- attn:state=waiting_input -->")
+	asking := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+
+	applied := w.PauseAt(pausepoint.ClassifierVerdictApplied)
+	slow.Release()
+	applied.Await()
+	applied.Release()
+	w.settle()
+	if shown := queriedSession(t, cli, session); shown.State != protocol.SessionStateWaitingInput || shown.StateSince != asking.StateSince {
+		t.Fatalf("after the earlier turn's verdict came the agent shows %s since %s, want it still waiting on the user since %s",
+			shown.State, shown.StateSince, asking.StateSince)
+	}
+}
+
 func TestAClaudeRunThatEndsBeforeAttnResolvesItShowsNoWorkingWhileItsVerdictIsPending(t *testing.T) {
 	w, app, cli := quietNotificationsWorld(t, true)
 	setSetting(t, app, "state_replay_enabled", "true")

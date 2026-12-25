@@ -134,6 +134,23 @@ func TestClassifyPostTranscript(t *testing.T) {
 	}
 }
 
+func TestAnEarlierTurnsVerdictLeavesTheTurnThatIsClassifiedAlone(t *testing.T) {
+	var m Monitor
+	m.beginClassifyingTurn("first")
+	m.beginClassifyingTurn("second")
+	m.finishClassifyingTurn("first")
+	m.clearClassifyingTurn("first")
+
+	if m.beginClassifyingTurn("second") {
+		t.Fatal("the second turn is classified a second time while its classifier still runs")
+	}
+	m.finishClassifyingTurn("second")
+	m.clearClassifyingTurn("second")
+	if m.beginClassifyingTurn("second") {
+		t.Fatal("the second turn is classified again after its verdict")
+	}
+}
+
 func TestClassifyVerdict(t *testing.T) {
 	cases := []struct {
 		name       string

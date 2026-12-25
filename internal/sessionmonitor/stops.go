@@ -8,10 +8,12 @@ func (m *Monitor) classifiedTurnID() string {
 	return m.classifiedTurn
 }
 
-func (m *Monitor) setClassifiedTurnID(turnID string) {
+func (m *Monitor) finishClassifyingTurn(turnID string) {
 	m.mu.Lock()
-	m.classifiedTurn = turnID
-	m.mu.Unlock()
+	defer m.mu.Unlock()
+	if m.classifyingTurn == turnID {
+		m.classifiedTurn = turnID
+	}
 }
 
 func (m *Monitor) beginClassifyingTurn(turnID string) bool {
@@ -24,10 +26,12 @@ func (m *Monitor) beginClassifyingTurn(turnID string) bool {
 	return true
 }
 
-func (m *Monitor) clearClassifyingTurn() {
+func (m *Monitor) clearClassifyingTurn(turnID string) {
 	m.mu.Lock()
-	m.classifyingTurn = ""
-	m.mu.Unlock()
+	defer m.mu.Unlock()
+	if m.classifyingTurn == turnID {
+		m.classifyingTurn = ""
+	}
 }
 
 const forcedStopSuppressTTL = 30 * time.Second
