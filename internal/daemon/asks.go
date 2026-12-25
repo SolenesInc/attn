@@ -216,16 +216,18 @@ func (d *Daemon) askAmend(msg *protocol.AskAmendMessage) (protocol.Ask, error) {
 	if err := refuseImagesPastTheAsksLimit(shown.stored.ID, images); err != nil {
 		return protocol.Ask{}, err
 	}
-	for _, image := range images {
-		if err := writeAskImage(shown.stored.ID, image); err != nil {
-			return protocol.Ask{}, fmt.Errorf("keep the amendment's images: %v", err)
-		}
+	added, err := addAskImages(shown.stored.ID, images)
+	if err != nil {
+		return protocol.Ask{}, fmt.Errorf("keep the amendment's images: %v", err)
 	}
+	pausepoint.At(pausepoint.AskAmendmentImagesWritten)
 	fact := busFact(FactAskAmended, shown.stored.ID)
 	ps := d.profileStore(shown.profileID)
 	err = ps.AmendAsk(shown.stored.ID, store.AskAmendment{Markdown: msg.Markdown, AmendedAt: d.clock.Wall(), References: references}, fact)
 	if errors.Is(err, store.ErrAskNotOpen) {
-		d.forgetAskImages([]string{shown.stored.ID})
+		if err := removeAddedAskImages(shown.stored.ID, added); err != nil {
+			d.logf("asks: removing the images of an amendment that %s no longer takes: %v", shown.stored.ID, err)
+		}
 		return protocol.Ask{}, errAskGone
 	}
 	if err != nil {

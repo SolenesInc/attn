@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/testworld"
@@ -1118,6 +1119,45 @@ func TestAnAgentAmendsItsOpenAskAndTheUserSeesTheUpdateUnderTheSameQuestions(t *
 		}
 		if got := savedImage(w.Path("shop", "other.png")); !bytes.Equal(got, replacement) {
 			t.Errorf("the new image holds %d bytes, want its %d", len(got), len(replacement))
+		}
+	})
+}
+
+func TestAnAmendmentThatLosesToTheAnswerLeavesTheAnsweredAsksPictures(t *testing.T) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
+		app := w.TrustedApp()
+		setSetting(t, app, "asks_enabled", "true")
+		asker := w.terminalClaude(t, app, "shop")
+		before, after := []byte("the banner before"), []byte("the banner after")
+		for name, data := range map[string][]byte{"before.png": before, "after.png": after} {
+			if err := os.WriteFile(w.Path("shop", name), data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		asked, err := asker.cli.AskOpen(protocol.SessionID(asker.id), "", "The banner:\n\n![before](before.png)\n\n"+cacheAsk, "", w.Path("shop"),
+			protocol.AskImage{Path: w.Path("shop", "before.png"), DataBase64: base64.StdEncoding.EncodeToString(before)})
+		if err != nil {
+			t.Fatalf("ask: %v", err)
+		}
+
+		written := w.PauseAt(pausepoint.AskAmendmentImagesWritten)
+		amended := make(chan error, 1)
+		go func() {
+			_, err := asker.cli.AskAmend(protocol.SessionID(asker.id), asked.ID, "Moved it: ![after](after.png)", w.Path("shop"))
+			amended <- err
+		}()
+		written.Await()
+		answerCacheAsk(t, app, asked.ID)
+		written.Release()
+		if err := <-amended; err == nil || !strings.Contains(err.Error(), "already answered or withdrawn") {
+			t.Fatalf("the amendment that lost to the answer = %v, want it refused", err)
+		}
+
+		if got := w.ReadFile(app, testworld.PictureOf(asked.ID, w.Path("shop", "before.png"))); !bytes.Equal(got, before) {
+			t.Errorf("the answered ask shows %q as its picture, want %q", got, before)
+		}
+		if kept, err := os.ReadDir(filepath.Join(filepath.Dir(w.Socket), "asks", asked.ID)); err != nil || len(kept) != 1 {
+			t.Errorf("the answered ask holds the files %v (%v), want only the picture it was opened with", kept, err)
 		}
 	})
 }

@@ -99,6 +99,34 @@ func writeAskImages(askID string, images []askImage) error {
 	return nil
 }
 
+func addAskImages(askID string, images []askImage) (added []string, err error) {
+	for _, image := range images {
+		file := askImageFile(askID, image.path)
+		_, held := os.Stat(file)
+		if err := writeAskImage(askID, image); err != nil {
+			return nil, errors.Join(err, removeAddedAskImages(askID, added))
+		}
+		if errors.Is(held, os.ErrNotExist) {
+			added = append(added, file)
+		}
+	}
+	return added, nil
+}
+
+func removeAddedAskImages(askID string, added []string) error {
+	var failed error
+	for _, file := range added {
+		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+			failed = errors.Join(failed, err)
+		}
+	}
+	entries, err := os.ReadDir(askImagesDir(askID))
+	if err == nil && len(entries) == 0 {
+		failed = errors.Join(failed, os.Remove(askImagesDir(askID)))
+	}
+	return failed
+}
+
 func writeAskImage(askID string, image askImage) error {
 	if err := os.MkdirAll(askImagesDir(askID), 0o700); err != nil {
 		return err

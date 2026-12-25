@@ -223,6 +223,7 @@ const (
 	AttachmentRowRead              = "attachment-row-read"
 	AttachmentOwnerChecked         = "attachment-owner-checked"
 	AskFilesDiscarding             = "ask-files-discarding"
+	AskAmendmentImagesWritten      = "ask-amendment-images-written"
 	ChatWatchCarried               = "chat-watch-carried"
 	ChatRowsRead                   = "chat-rows-read"
 	ChatPictureCopying             = "chat-picture-copying"
