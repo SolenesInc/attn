@@ -11,6 +11,10 @@ pub struct Machine {
 }
 
 impl Machine {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
     pub fn known(&self) -> bool {
         self.known
     }

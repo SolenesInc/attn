@@ -10,6 +10,7 @@ use attn_rt::{
     CancelCtx, CancelGuard, ClientQueue, KeyedOrder, Offer, Outbox, clock, files, golang,
     pausepoint,
 };
+use attn_store::ArrangementCursor;
 use bytes::Bytes;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
@@ -81,7 +82,7 @@ pub struct Arrangements {
     pub held: usize,
     pub missed: bool,
     pub print: [u8; 32],
-    pub seq: i64,
+    pub cursor: ArrangementCursor,
 }
 
 /// The ping that waits for its answer. A pong answers it only by carrying its payload back.

@@ -94,5 +94,9 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         Step::SettleAllRoutines,
     ],
     jobs: &["automation_retention_sweep", "automation_schedule"],
+    parts: &[(
+        "protecting the sessions of crew members from closing",
+        "such a session closes as any other does",
+    )],
     ..Unconverted::NOTHING
 };

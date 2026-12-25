@@ -351,7 +351,6 @@ impl Features {
     }
 
     /// Runs after one of the settings got a new value.
-    #[expect(dead_code, reason = "the settings are not converted")]
     pub fn setting_changed<F: Future<Output = ()> + Send + 'static>(
         &mut self,
         settings: &'static [&'static Setting],

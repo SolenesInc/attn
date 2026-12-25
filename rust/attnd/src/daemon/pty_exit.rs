@@ -169,6 +169,14 @@ impl Daemon {
             ));
         }
         let stopped = self.terminals.take_stop(&info.id);
+        if self.others_run(&session_id, std::slice::from_ref(&info.id)) {
+            self.drop_terminal(&info.id).await;
+            drop(ends);
+            return self.logf(&format!(
+                "terminal {} exited; session {session_id} runs on in its other terminals",
+                info.id
+            ));
+        }
         if info.runtime_lost() && !stopped && self.store.session(&session_id).await.is_some() {
             drop(ends);
             return self.bring_back_lost_runtime(&session_id, info).await;
@@ -271,6 +279,9 @@ impl Daemon {
     }
 
     async fn close_normally_exited_session(self: &Arc<Self>, session_id: &str) {
+        if self.session_close_error(session_id).await.is_err() {
+            return;
+        }
         let closed = SessionClose {
             by: Some(Party::session(session_id).actor()),
             reason: "exited normally".into(),

@@ -54,10 +54,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
             "terminals stay on the host that started them until they end",
         ),
         ("program titles", "a session is named for its folder"),
-        (
-            "a session's terminal ending while another of its terminals runs, which only a plugin harness opens",
-            "the session is taken as ended: it shows not running, a clean exit closes it, and its other terminals go with it",
-        ),
     ],
     ..Unconverted::NOTHING
 };

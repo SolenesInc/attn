@@ -15,7 +15,13 @@ impl Daemon {
     }
 
     pub async fn require_session_in_profile(&self, selected: &str, id: &str) -> Result<(), Denied> {
-        let owner = self.session_profile_owner(id).await;
+        let mut owner = self.session_profile_owner(id).await;
+        if owner.is_empty()
+            && !id.trim().is_empty()
+            && let Ok(named) = self.resolve_session(id, "").await
+        {
+            owner = named.profile;
+        }
         if owner.is_empty() || owner == selected {
             Ok(())
         } else {
@@ -63,6 +69,19 @@ impl Daemon {
                 quote(selected)
             ),
         })
+    }
+
+    pub async fn require_tile_in_profile(&self, selected: &str, tile: &str) -> Result<(), Denied> {
+        let tile = tile.trim();
+        if tile.is_empty() || selected.is_empty() {
+            return Ok(());
+        }
+        let denied = |reason: String| Err(Denied { reason });
+        match self.store.tile_profile_id(tile).await {
+            Ok(owner) if owner.is_empty() || owner == selected => Ok(()),
+            Ok(_) => denied(format!("tile {tile} belongs to another profile")),
+            Err(err) => denied(err.to_string()),
+        }
     }
 
     pub async fn require_desktop_in_profile(

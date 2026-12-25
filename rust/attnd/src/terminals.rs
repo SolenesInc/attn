@@ -1,3 +1,4 @@
+mod awaited;
 mod bindings;
 mod pty_size_owner;
 mod registry;

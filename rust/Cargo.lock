@@ -609,6 +609,7 @@ dependencies = [
  "attn-harness",
  "attn-links",
  "attn-machine",
+ "attn-modules",
  "attn-network",
  "attn-protocol",
  "attn-rt",

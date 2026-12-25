@@ -6,7 +6,7 @@ use attn_garden::layouttree::{encode_layout, layout_empty};
 use attn_garden::profiles;
 use attn_protocol::{Desktop, DesktopPane, Profile};
 use attn_rt::pausepoint;
-use attn_store::StoreError;
+use attn_store::{ArrangementCursor, StoreError};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
@@ -29,7 +29,7 @@ impl Drop for HoldingArrangements<'_> {
 struct Arrangement {
     profile_id: String,
     message: Value,
-    seq: i64,
+    cursor: ArrangementCursor,
     print: [u8; 32],
 }
 
@@ -41,34 +41,6 @@ pub fn protocol_profile(profile: profiles::Profile) -> Profile {
         revision: profile.revision,
         last_used_at: Some(profile.last_used_at).filter(|at| !at.is_empty()),
     }
-}
-
-fn protocol_desktop(desktop: profiles::Desktop) -> Result<Desktop, String> {
-    let panes = desktop.panes.into_iter().map(|pane| DesktopPane {
-        pane_id: pane.pane_id,
-        desktop_id: desktop.id.clone(),
-        kind: pane.kind,
-        session_id: pane.session_id,
-        runtime_id: pane.runtime_id,
-        title: pane.title,
-    });
-    Ok(Desktop {
-        panes: panes.collect(),
-        tree_json: match layout_empty(&desktop.tree) {
-            true => String::new(),
-            false => encode_layout(&desktop.tree)?,
-        },
-        id: desktop.id,
-        profile_id: desktop.profile_id,
-        name: desktop.name,
-        kind: desktop.kind,
-        order_key: desktop.order_key,
-        active_pane_id: desktop.active_pane_id,
-        revision: desktop.revision,
-        shortcut_slot: Some(desktop.shortcut_slot).filter(|slot| *slot != 0),
-        ephemeral: desktop.ephemeral.then_some(true),
-        narrowest_cols: Some(desktop.narrowest_cols).filter(|cols| *cols != 0),
-    })
 }
 
 pub fn register(f: &mut Features) {
@@ -145,15 +117,45 @@ impl Daemon {
         Ok(live.into_iter().map(protocol_profile).collect())
     }
 
+    pub fn protocol_desktop(&self, desktop: profiles::Desktop) -> Result<Desktop, String> {
+        let panes = desktop.panes.into_iter().map(|pane| DesktopPane {
+            pane_id: pane.pane_id,
+            desktop_id: desktop.id.clone(),
+            kind: pane.kind,
+            session_id: pane.session_id,
+            runtime_id: pane.runtime_id,
+            title: pane.title,
+        });
+        Ok(Desktop {
+            panes: panes.collect(),
+            tree_json: match layout_empty(&desktop.tree) {
+                true => String::new(),
+                false => encode_layout(&self.wire_tree(desktop.tree))?,
+            },
+            id: desktop.id,
+            profile_id: desktop.profile_id,
+            name: desktop.name,
+            kind: desktop.kind,
+            order_key: desktop.order_key,
+            active_pane_id: desktop.active_pane_id,
+            revision: desktop.revision,
+            shortcut_slot: Some(desktop.shortcut_slot).filter(|slot| *slot != 0),
+            ephemeral: desktop.ephemeral.then_some(true),
+            narrowest_cols: Some(desktop.narrowest_cols).filter(|cols| *cols != 0),
+        })
+    }
+
     async fn arrangement_message(&self, profile_id: &str) -> Option<Arrangement> {
         let read = async {
             let (profile, desktops, cursor) =
                 self.store.profile_arrangement_seq(profile_id).await?;
-            let desktops = desktops.into_iter().map(protocol_desktop);
+            let desktops = desktops
+                .into_iter()
+                .map(|desktop| self.protocol_desktop(desktop));
             let desktops = desktops.collect::<Result<Vec<_>, String>>()?;
-            Ok::<_, StoreError>((protocol_profile(profile), desktops, cursor.seq))
+            Ok::<_, StoreError>((protocol_profile(profile), desktops, cursor))
         };
-        let (profile, desktops, seq) = read
+        let (profile, desktops, cursor) = read
             .await
             .inspect_err(|err| {
                 self.logf(&format!("arrangement: reading profile {profile_id}: {err}"))
@@ -168,7 +170,7 @@ impl Daemon {
         Some(Arrangement {
             profile_id: profile.id,
             message,
-            seq,
+            cursor,
             print,
         })
     }
@@ -189,21 +191,24 @@ impl Daemon {
         arrangement: &Arrangement,
         request_id: &str,
     ) {
-        if arrangement.seq <= known.seq || client.selected_profile() != arrangement.profile_id {
+        let cursor = &arrangement.cursor;
+        if cursor.seq <= known.cursor.seq || client.selected_profile() != arrangement.profile_id {
             return;
         }
-        let payload = if !request_id.is_empty() {
-            let mut answer = arrangement.message.clone();
-            answer["request_id"] = json!(request_id);
-            answer.to_string()
-        } else if arrangement.print == known.print {
-            known.seq = arrangement.seq;
+        let moved = cursor.moves_since(&known.cursor);
+        if request_id.is_empty() && moved.is_empty() && arrangement.print == known.print {
+            known.cursor = cursor.clone();
             return;
-        } else {
-            arrangement.message.to_string()
-        };
-        if self.send_outbound(client, Outbound::Text(payload)) {
-            (known.print, known.seq) = (arrangement.print, arrangement.seq);
+        }
+        let mut message = arrangement.message.clone();
+        if !moved.is_empty() {
+            message["moved_leaves"] = json!(moved);
+        }
+        if !request_id.is_empty() {
+            message["request_id"] = json!(request_id);
+        }
+        if self.send_outbound(client, Outbound::Text(message.to_string())) {
+            (known.print, known.cursor) = (arrangement.print, cursor.clone());
         }
     }
 
@@ -275,9 +280,9 @@ impl Daemon {
             state.insert("selected_profile_id".into(), json!(selected));
             state.insert("desktops".into(), arrangement.message["desktops"].clone());
             let mut known = client.arrangements.lock();
-            if arrangement.seq > known.seq {
+            if arrangement.cursor.seq > known.cursor.seq {
                 self.send_to_client(client, &state);
-                known.seq = arrangement.seq;
+                known.cursor = arrangement.cursor;
                 break;
             }
         }

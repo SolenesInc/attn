@@ -1,9 +1,112 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use attn_foundation::setting::{MODULES_ENABLED, SURFACES_ENABLED, Setting, parse_bool};
+use attn_garden::layouttree::TileLeaf;
+use attn_garden::profiles::{self, Code, Desktop};
+use attn_modules::modules::valid_name;
+use attn_protocol::LeafMoved;
+use attn_rt::gojson;
+use attn_rt::golang::{self, quote};
+use attn_store::StoreError;
 use serde_json::json;
+use serde_json::value::RawValue;
 
 use crate::daemon::Daemon;
 use crate::daemon::websocket::WsClient;
+
+// Go's own number and receipt: a subject is a small JSON identifier such as {"item":"a","kind":"page"}, ~27 bytes; 4 KiB
+// sits past real use as a tripwire against oversized tile parameters.
+const MODULE_TILE_SUBJECT_MAX_BYTES: usize = 4 << 10;
+
+gojson::from_json! {
+    struct ModuleTile {
+        module: String,
+        screen: String,
+        | subject,
+    }
+
+    pub struct SurfaceTile {
+        pub surface: String,
+        pub title: String,
+        pub host: String,
+    }
+}
+
+pub fn parse_module_screen(value: &str) -> Result<(&str, &str), String> {
+    let (module, screen) = value.trim().split_once('/').unwrap_or((value.trim(), ""));
+    if valid_name(module) && valid_name(screen) {
+        return Ok((module, screen));
+    }
+    Err(format!(
+        "a module screen is <module>/<screen>, such as sessions/sessions, not {}",
+        quote(value)
+    ))
+}
+
+fn canonical_module_subject(raw: &str) -> Result<Option<String>, String> {
+    let too_long = |bytes: usize| {
+        format!(
+            "module tile subject is {bytes} bytes; at most {MODULE_TILE_SUBJECT_MAX_BYTES} are supported"
+        )
+    };
+    if raw.is_empty() || raw == "null" {
+        return Ok(None);
+    }
+    if raw.len() > MODULE_TILE_SUBJECT_MAX_BYTES {
+        return Err(too_long(raw.len()));
+    }
+    let canonical = canonical_json(raw).map_err(|err| err.to_string())?;
+    match canonical.len() {
+        bytes if bytes > MODULE_TILE_SUBJECT_MAX_BYTES => Err(too_long(bytes)),
+        _ => Ok(Some(canonical)),
+    }
+}
+
+/// The JSON with its names in order and without spaces. A number keeps its spelling.
+fn canonical_json(raw: &str) -> serde_json::Result<String> {
+    match raw.as_bytes().first() {
+        Some(b'{') => {
+            let fields: BTreeMap<String, Box<RawValue>> = serde_json::from_str(raw)?;
+            let fields = fields.iter().map(|(name, value)| {
+                Ok(format!(
+                    "{}:{}",
+                    golang::json(name)?,
+                    canonical_json(value.get())?
+                ))
+            });
+            let fields: Vec<String> = fields.collect::<serde_json::Result<_>>()?;
+            Ok(format!("{{{}}}", fields.join(",")))
+        }
+        Some(b'[') => {
+            let items: Vec<Box<RawValue>> = serde_json::from_str(raw)?;
+            let items = items.iter().map(|item| canonical_json(item.get()));
+            let items: Vec<String> = items.collect::<serde_json::Result<_>>()?;
+            Ok(format!("[{}]", items.join(",")))
+        }
+        Some(b'"') => golang::json(&serde_json::from_str::<String>(raw)?),
+        _ => Ok(raw.into()),
+    }
+}
+
+pub fn parse_surface_tile_params(raw: &str) -> Result<SurfaceTile, String> {
+    let tile: Option<Option<SurfaceTile>> = gojson::read(raw.as_bytes());
+    let tile = tile
+        .ok_or_else(|| format!("surface tile_params {raw} are not {{\"surface\", \"title\"?}}"))?;
+    let tile = tile.unwrap_or_default();
+    let id = tile.surface.strip_prefix("sf-").unwrap_or_default();
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+    {
+        let named = quote(&tile.surface);
+        return Err(format!(
+            "surface tile_params name {named}, expected an id such as sf-7k3f9m"
+        ));
+    }
+    Ok(tile)
+}
 
 impl Daemon {
     /// The modules that the client's profile shows. None is loaded yet.
@@ -13,4 +116,57 @@ impl Daemon {
             &json!({"event": "module_sources", "modules": [], "profile_id": client.selected_profile()}),
         );
     }
+
+    fn needs_on(&self, tile: &str, setting: &Setting) -> Result<(), StoreError> {
+        if parse_bool(&self.setting(setting)) {
+            return Ok(());
+        }
+        let reason = format!("a {tile} tile needs the setting {} on", setting.key);
+        Err(profiles::Error::new(Code::Invalid, reason).into())
+    }
+
+    /// The params that a module's tile keeps. A tile opens on a screen that no module has yet, as in Go.
+    pub fn module_tile_params(&self, params: &str) -> Result<String, StoreError> {
+        self.needs_on("module", &MODULES_ENABLED)?;
+        let invalid =
+            |reason: String| StoreError::from(profiles::Error::new(Code::Invalid, reason));
+        let tile: Option<Option<ModuleTile>> = gojson::read(params.as_bytes());
+        let tile = tile.ok_or_else(|| {
+            invalid(format!(
+                "module tile_params {params} are not {{\"module\", \"screen\"}}"
+            ))
+        })?;
+        let ModuleTile {
+            module,
+            screen,
+            subject,
+        } = tile.unwrap_or_default();
+        let named = format!("{module}/{screen}");
+        let (module, screen) = parse_module_screen(&named).map_err(invalid)?;
+        let mut kept = format!(r#"{{"module":"{module}","screen":"{screen}""#);
+        if let Some(subject) = canonical_module_subject(subject.text()).map_err(invalid)? {
+            kept.push_str(r#","subject":"#);
+            kept.push_str(&subject);
+        }
+        kept.push('}');
+        Ok(kept)
+    }
+
+    /// The params that the tile of a surface keeps. No surface is open yet.
+    pub fn surface_tile_params(&self, _profile: &str, params: &str) -> Result<String, StoreError> {
+        self.needs_on("surface", &SURFACES_ENABLED)?;
+        let tile = parse_surface_tile_params(params)
+            .map_err(|reason| profiles::Error::new(Code::Invalid, reason))?;
+        let reason = format!("no surface {} in this profile", tile.surface);
+        Err(profiles::Error::new(Code::NotFound, reason).into())
+    }
+
+    /// The open surfaces go with their tiles. None is open yet.
+    pub fn surface_tiles_moved(&self, _moved: &[LeafMoved]) {}
+
+    /// Closes the surface that the tile showed, unless an ask shows it. `shown` is the tile when it was a surface's.
+    pub async fn surface_tile_closed(&self, _: &Desktop, _tile: &str, _shown: Option<TileLeaf>) {}
+
+    /// Closes the surfaces that the desktop showed, unless an ask shows them.
+    pub async fn close_desktop_surfaces(&self, _: &Desktop) {}
 }

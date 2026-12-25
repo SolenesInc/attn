@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_foundation::command::{HandlerError, Refusal};
@@ -7,6 +8,7 @@ use attn_garden::profiles::Profile;
 use attn_rt::docstore::Collection;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::equal_fold;
+use attn_store::StoreError;
 use serde_json::{Value, json};
 
 use crate::daemon::Daemon;
@@ -71,6 +73,23 @@ impl Daemon {
             quote(&asked.name),
             asked.id
         )))
+    }
+
+    /// Who dispatched each delegate that still runs. No garden is declared, so no dispatch is known.
+    pub async fn live_delegate_dispatchers(&self) -> HashMap<String, String> {
+        HashMap::new()
+    }
+
+    /// Refuses a seed of another profile. No garden is declared, so there is no seed to refuse for its profile.
+    pub async fn require_seed_in_profile(
+        &self,
+        seed: &str,
+        _profile: &str,
+        _archive: bool,
+    ) -> Result<(), StoreError> {
+        let read = self.read_seed(seed).await;
+        read.map(|_| ())
+            .map_err(|err| StoreError::new(err.to_string()))
     }
 
     /// Harvests the seeds whose conditions came true.

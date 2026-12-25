@@ -17,7 +17,8 @@ mod login_env;
 mod machine_names;
 mod machine_path;
 mod migration_failure;
-mod projections;
+mod profile_action;
+pub mod projections;
 mod pty_exit;
 mod recovery;
 mod route;
@@ -35,6 +36,7 @@ mod ws_bus;
 mod ws_hello;
 
 pub use features::{Features, Runs, Unconverted};
+pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
 pub use steps::Step;
 
 use std::fs::{File, OpenOptions};
@@ -61,6 +63,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::net::UnixListener;
 
+use crate::desktops_files::DesktopsFiles;
 use crate::monitor::Monitors;
 use crate::pausepoints;
 use crate::repositories::Repositories;
@@ -97,6 +100,7 @@ pub struct Daemon {
     pub sessions: Sessions,
     pub monitors: Monitors,
     pub repositories: Repositories,
+    pub desktops_files: DesktopsFiles,
     pub snapshots: Snapshots,
     recovery: Mutex<recovery::Recovery>,
     pub login_env: Arc<login_env::LoginEnv>,
@@ -433,6 +437,7 @@ impl Daemon {
             login_env: login_env::LoginEnv::new(life.clone(), run_logf),
             run: OnceLock::new(),
             last_backup_at: Mutex::default(),
+            desktops_files: Default::default(),
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
             transports: Lifetime::new(),
