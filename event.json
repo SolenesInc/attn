@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestTheRustDaemonsSharedCodexActsAsGos restart status race",
+  "at": "2026-12-25T14:30:14.067Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51790922890",
+  "repairs": "c2a5f807d8146751dde992194622a082bdaa8655"
+}
