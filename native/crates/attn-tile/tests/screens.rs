@@ -2,6 +2,7 @@
 mod world;
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use attn_tile::store::{Change, path};
 use attn_tile::{Data, Keep, Kept, Report, Saved, part_key};
@@ -4569,4 +4570,44 @@ fn a_card_shown_builds_again_only_the_rows_it_marks() {
         [Some(2), Some(2), Some(1)]
     );
     assert_eq!(show(None, None), [Some(3), Some(3), Some(1)]);
+}
+/// Works enough as it renders to take 20 ms of a clock that goes on by 10 µs a reading.
+const TYPED_INTO: &str = r#"
+local ui = require("@rune/ui")
+return { render = function()
+	local sum = 0
+	for i = 1, 500000 do
+		sum += i % 7
+	end
+	return ui.col({}, { ui.field({ key = "title", label = "Title" }) })
+end }
+"#;
+
+#[test]
+fn a_field_keeps_all_that_is_typed_when_one_render_is_slow() {
+    let type_at = |window: &mut Window, text: &str, step: Duration| {
+        rune_luau::clock::count_time(step);
+        for c in text.chars() {
+            (window.rt).key(key_event(rune::Key::Text(c.to_string()), false));
+            window.frames(1);
+        }
+        rune_luau::clock::count_time(Duration::ZERO);
+    };
+    rune_luau::clock::count_time(Duration::ZERO);
+    let mut window = Window::sized(&[("form", TYPED_INTO)], (300.0, 400.0));
+    window.update(|world| {
+        (world.scripts).keep_fields(|world: &mut World| world.scripts.fields_mut());
+    });
+    window.frames(3);
+    let (x, y) = (window.rt.find(&part_key("form", "title.input"))).expect("the field is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(2);
+    type_at(&mut window, "Call", Duration::ZERO);
+    type_at(&mut window, " ", Duration::from_micros(10));
+    type_at(&mut window, "the dentist", Duration::ZERO);
+    window.frames(2);
+    let drawn = said(&window);
+    assert!(drawn.contains("Call the dentist"), "{drawn}");
+    assert_eq!(window.stats("form").strikes, 1, "one render was slow");
 }

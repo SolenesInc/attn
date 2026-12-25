@@ -4,7 +4,8 @@ mod world;
 use std::collections::HashSet;
 use std::time::Duration;
 
-use attn_tile::Report;
+use attn_tile::store::Change;
+use attn_tile::{Data, Report};
 use world::{Window, example, files, hostile};
 
 const NEIGHBOR: &str = "motion";
@@ -14,7 +15,7 @@ fn beside_motion(name: &str) -> Window {
 }
 
 /// What a script is charged for each reading of its clock, about what the watchdog's checks inside a
-/// long built-in are apart: a loop that never ends reaches its limit after 800 of them.
+/// long built-in are apart: a loop that never ends reaches its limit after 10,000 of them.
 const STEP: Duration = Duration::from_micros(10);
 
 #[test]
@@ -76,11 +77,15 @@ fn every_hostile_tile_ends_stopped_with_its_reason_and_its_neighbor_runs_on() {
 
 #[test]
 fn a_render_cut_at_the_node_limit_strikes_once_however_long_it_took() {
-    rune_luau::clock::count_time(Duration::from_millis(13));
+    rune_luau::clock::count_time(STEP);
     let source = r#"
 local ui = require("@rune/ui")
 local words = table.create(4001, "word")
-return { render = function() return ui.col({}, words) end }
+return { render = function()
+    local x = 0
+    for i = 1, 500000 do x += i % 7 end
+    return ui.col({}, words)
+end }
 "#;
     let mut window = Window::new(&[("words", source)]);
     let mut strikes = Vec::new();
@@ -94,8 +99,133 @@ return { render = function() return ui.col({}, words) end }
     assert!(stopped.contains("(node limit)"), "{stopped}");
 }
 
+/// Its `work` takes 20 ms of the clock that [`STEP`] counts: past what strikes, under what stops an entry.
+const SLOW: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local store = require("@attn/store")
+local done = 0
+local function work()
+    local x = 0
+    for i = 1, 500000 do x += i % 7 end
+    done += 1
+end
+local function nothing() end
+local at = { render = nothing, frame = nothing, timer = nothing, handler = nothing, order = nothing, row = nothing, head = nothing }
+at.KIND = work
+attn.everyFrame(at.render == work or at.frame == work)
+local items = store.of("t").list("items", {
+    order = function(it) at.order() return { "shown", it.rank, it.id } end,
+    head = function(section, read) at.head() return ui.text("head " .. read.count(section)) end,
+    row = function(it) at.row() return ui.text("row " .. it.rank) end,
+})
+if at.timer == work then
+    task.spawn(function() while true do task.wait(0.05) at.timer() end end)
+end
+return {
+    frame = function() at.frame() return true end,
+    render = function()
+        at.render()
+        return ui.col({ grow = 1 }, {
+            ui.text("done " .. done),
+            ui.button({ key = "press", label = "Press", onPress = function() at.handler() end }),
+            ui.list({ key = "items", from = items }),
+        })
+    end,
+}
+"#;
+
+#[test]
+fn a_list_whose_rows_never_end_costs_no_more_than_three_cut_entries() {
+    rune_luau::clock::count_time(STEP);
+    let lists = [
+        r#"ui.list({ key = "rows", from = items })"#,
+        r#"ui.virtualList({ key = "rows", grow = 1, count = 20, estimatedRowHeight = 20, renderRow = loop })"#,
+    ];
+    for list in lists {
+        let source = format!(
+            r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local function loop() while true do end end
+local items = store.of("t").list("items", {{
+    order = function(it) return {{ "shown", it.rank, it.id }} end,
+    row = loop,
+}})
+return {{ render = function() return ui.col({{ grow = 1 }}, {{ {list} }}) end }}
+"#
+        );
+        let mut window = Window::new(&[("rows", &source)]);
+        let item = |rank: i64| {
+            let id = format!("item-{rank}");
+            let at = vec!["t".into(), "items".into(), id.clone()];
+            let item = [
+                ("id".to_owned(), Data::from(id)),
+                ("rank".to_owned(), Data::Integer(rank)),
+            ];
+            Change::put(at, Data::Map(item.into()))
+        };
+        window.update(|world| world.scripts.apply((0..20).map(item).collect()));
+        window.frames(30);
+        let stats = window.stats("rows");
+        assert!(stats.stopped.is_some(), "{list}: {stats:?}");
+        assert_eq!(stats.strikes, 3, "{list}: {stats:?}");
+    }
+}
+
+#[test]
+fn an_entry_of_any_kind_that_is_slow_each_time_is_kept_and_stops_the_tile_at_the_third() {
+    rune_luau::clock::count_time(STEP);
+    let kinds = [
+        ("render", "render()"),
+        ("frame", "frame()"),
+        ("timer", "a timer or task"),
+        ("handler", "a handler"),
+        ("order", "a list's order function"),
+        ("row", "a list's row function"),
+        ("head", "a list's head function"),
+    ];
+    let mut wrong = Vec::new();
+    for (kind, named) in kinds {
+        let mut window = Window::new(&[("slow", &SLOW.replace("KIND", kind))]);
+        if kind == "handler" {
+            window.frames(1);
+        }
+        let mut seen = vec![(0, false)];
+        for step in 0..60 {
+            window.update(|world| {
+                let item = [
+                    ("id".to_owned(), Data::from("a")),
+                    ("rank".to_owned(), Data::Integer(step)),
+                ];
+                let at = vec!["t".into(), "items".into(), "a".to_owned()];
+                if step % 6 == 0 {
+                    world
+                        .scripts
+                        .apply(vec![Change::put(at, Data::Map(item.into()))]);
+                }
+            });
+            if kind == "handler" && step % 6 == 0 && window.stats("slow").stopped.is_none() {
+                window.rt.click(&attn_tile::part_key("slow", "press"));
+            }
+            window.frames(1);
+            let stats = window.stats("slow");
+            let state = (stats.strikes, stats.stopped.is_some());
+            if seen.last() != Some(&state) {
+                seen.push(state);
+            }
+        }
+        let stopped = window.stats("slow").stopped.unwrap_or_default();
+        let last = format!("Last: {named} took 20 ms (limit 12 ms)");
+        if seen != [(0, false), (1, false), (2, false), (3, true)] || !stopped.ends_with(&last) {
+            wrong.push(format!("{kind}: {seen:?} {stopped}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// 10,000 steps take at most 0.4 ms of CPU on ai-sandbox with 44 busy threads on its 22 cores,
-/// 20 times under the watchdog's cut, and still dwarf a light tile's frame.
+/// 30 times under what strikes, and still dwarf a light tile's frame.
 const HEAVY: &str = r#"
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")

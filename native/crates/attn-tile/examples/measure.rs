@@ -1,7 +1,7 @@
 //! Measures attn-tile on a windowless runtime: script time a frame for each example module, an animated neighbor beside each hostile tile, 20 animated
 //! tiles with and without their accounts, canvas operations, and a hidden tile's CPU.
 //!
-//!     cargo run --release -p attn-tile --example measure -- [frames|hostile|twenty|desktop|ops|hidden|list|shipped|nested|surface|cards]... [--reps N]
+//!     cargo run --release -p attn-tile --example measure -- [frames|hostile|slow|twenty|desktop|ops|hidden|list|shipped|nested|surface|cards]... [--reps N]
 //!
 //! "update" is the drawing thread's CPU time for one `Runtime::frame`: poll, scripts, view,
 //! commit, layout and paint lists, before any GPU work. It is fed back to the tiles' accounts as
@@ -152,6 +152,94 @@ fn beside_hostile() {
             stats.worst_entry_ms,
             neighbor.turns - turns,
             neighbor.skipped,
+        );
+    }
+}
+
+/// A tile that animates and takes `steps` loop turns to render.
+fn slow_render(steps: usize) -> String {
+    format!(
+        r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local n = 0
+attn.everyFrame(true)
+return {{
+    frame = function() n += 1 return true end,
+    render = function()
+        local x = 0
+        for i = 1, {steps} do x += i % 7 end
+        return ui.text(`{{n}} {{x}}`)
+    end,
+}}
+"#
+    )
+}
+
+fn steps_a_ms() -> f64 {
+    const STEPS: usize = 200_000;
+    let mut window = Window::new(&[("slow", &slow_render(STEPS))]);
+    frame(&mut window);
+    let costs: Vec<f64> = (0..60)
+        .map(|_| {
+            let before = window.stats("slow").script_ms;
+            frame(&mut window);
+            window.world_mut().update_ms = 0.0;
+            window.stats("slow").script_ms - before
+        })
+        .collect();
+    STEPS as f64 / quantile(&costs, 0.5)
+}
+
+/// What a slow tile costs the window: a frame that takes longer than a display's holds up the next
+/// ones, so the clock goes on by the display frames each one takes.
+fn slow() {
+    let rate = steps_a_ms();
+    println!(
+        "\n## A tile that animates, by what its render takes, beside Motion ({FRAMES} frames)\n"
+    );
+    println!(
+        "| Render, ms | Frame p50 / p90 / worst, ms | Frames a second | Time in frames over 16.7 ms | Its draws a second | Motion's turns a second | Its CPU until stopped, ms | Stopped |"
+    );
+    println!("|---|---|---|---|---|---|---|---|");
+    let kinds = [2.0, 6.0, 20.0, 40.0]
+        .map(|ms| (format!("{ms}"), slow_render((ms * rate) as usize)))
+        .into_iter()
+        .chain(
+            ["hostile-loop", "hostile-pcall"]
+                .map(|name| (format!("never ({name})"), hostile(name))),
+        );
+    for (name, script) in kinds {
+        let mut window = Window::new(&[("slow", &script), ("motion", &example("motion"))]);
+        let (mut frames, mut late_s, mut clock) = (Vec::new(), 0.0, 0.0);
+        let mut dt = FRAME;
+        for _ in 0..FRAMES {
+            let ms = cpu_ms(|| {
+                window.rt.frame(dt);
+            });
+            window.world_mut().update_ms = ms;
+            dt = (ms / 1e3 / FRAME).ceil().max(1.0) * FRAME;
+            clock += dt;
+            if dt > FRAME * 1.5 {
+                late_s += dt;
+            }
+            frames.push(ms);
+        }
+        let (stats, motion) = (window.stats("slow"), window.stats("motion"));
+        println!(
+            "| {name} | {:.1} / {:.1} / {:.1} | {:.0} | {:.0}% | {:.1} | {:.0} | {} | {} |",
+            quantile(&frames, 0.5),
+            quantile(&frames, 0.9),
+            quantile(&frames, 1.0),
+            FRAMES as f64 / clock,
+            100.0 * late_s / clock,
+            stats.turns as f64 / clock,
+            motion.turns as f64 / clock,
+            stats
+                .stopped
+                .as_ref()
+                .map_or("-".into(), |_| format!("{:.0}", stats.script_ms)),
+            stats.stopped.as_ref().map_or("no", |_| "yes"),
         );
     }
 }
@@ -413,7 +501,7 @@ fn main() {
     let run = |name: &str| all || asked.iter().any(|a| a == name);
     if asked.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "measure [frames|hostile|twenty|desktop|ops|hidden|list|shipped|nested|surface|cards]... [--reps N]: prints markdown tables; no section runs all"
+            "measure [frames|hostile|slow|twenty|desktop|ops|hidden|list|shipped|nested|surface|cards]... [--reps N]: prints markdown tables; no section runs all"
         );
         return;
     }
@@ -422,6 +510,9 @@ fn main() {
     }
     if run("hostile") {
         beside_hostile();
+    }
+    if run("slow") {
+        slow();
     }
     if run("twenty") {
         twenty();

@@ -3,7 +3,7 @@ export type Sign = "added" | "removed" | "kept" | "skipped"
 export type Run = { sign: Sign, lines: { string } }
 
 local AROUND = 1
-local MATCHED_CELLS = 40000 -- 200 by 200 changed lines take 1.9 ms on oma, 2026-12-22; a script entry may take 8 ms
+local MATCHED_CELLS = 40000 -- 200 by 200 changed lines take 1.9 ms on oma, 2026-12-22; an entry past 12 ms counts against its screen
 
 local function lines_of(text: string): { string }
 	if text == "" then

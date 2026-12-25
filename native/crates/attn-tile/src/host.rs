@@ -15,7 +15,7 @@ use crate::cards::{CardShown, PartAt, Parts, PartsOf};
 use crate::controls::Controls;
 use crate::doors::{self, Done, Doors, Failure, Popover, SharedDoors};
 use crate::drawn_by::{DrawnBy, HostDrawn};
-use crate::fences::{self, Account};
+use crate::fences::{self, Account, entered};
 use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
 use crate::give_way::GivesWay;
 use crate::kinds;
@@ -1084,7 +1084,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 match &*tile.source.borrow() {
                     Source::Module { .. } => {
                         if tile.doors.borrow().has_reappear {
-                            let (result, cpu_ms) = entered(&tile.doors, || {
+                            let (result, cpu_ms) = entered(&tile.doors, "reappear()", || {
                                 script.query("reappear", [Data::Number(away)])
                             });
                             tile.doors.borrow().publish_canvases();
@@ -1097,13 +1097,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                                         error.summary()
                                     )));
                                 }
-                                Err(_) => {}
-                                Ok(_) if cpu_ms > fences::OVERRUN_MS => {
-                                    tile.doors.borrow_mut().fence_hits.push(format!(
-                                        "reappear used {cpu_ms:.0} ms in one built-in call"
-                                    ));
-                                }
-                                Ok(_) => {}
+                                _ => {}
                             }
                             follow.changed = true;
                         }
@@ -1116,15 +1110,16 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 tile.screen.resized();
                 follow.changed = true;
             }
-            follow.changed |= entered(&tile.doors, || script.poll(now, tx)).0;
+            follow.changed |= entered(&tile.doors, "a timer or task", || script.poll(now, tx)).0;
             if tile.doors.borrow().animate {
                 let dt = tile
                     .last_frame
                     .replace(Some(now))
                     .map_or(0.0, |last| (now - last).clamp(0.0, 0.1));
                 let version = script.version();
-                let (result, cpu_ms) =
-                    entered(&tile.doors, || script.query("frame", [Data::Number(dt)]));
+                let (result, cpu_ms) = entered(&tile.doors, "frame()", || {
+                    script.query("frame", [Data::Number(dt)])
+                });
                 if !matches!(&result, Ok(Data::Bool(true)) | Err(_)) {
                     tile.quiet
                         .set(tile.quiet.get() + script.version().wrapping_sub(version));
@@ -1138,14 +1133,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                     Err(error) if !fences::is_fence(&error.message) => {
                         tile.end(Life::Failed(format!("frame: {}", error.summary())));
                     }
-                    Err(_) => {}
-                    Ok(_) if cpu_ms > fences::OVERRUN_MS => {
-                        tile.doors
-                            .borrow_mut()
-                            .fence_hits
-                            .push(format!("frame used {cpu_ms:.0} ms in one built-in call"));
-                    }
-                    Ok(_) => {}
+                    _ => {}
                 }
                 waiting = true;
             }
@@ -1392,7 +1380,9 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let mut placed_any = false;
         let mut spent_ms = 0.0;
         for tile in placing {
-            let (placed, ms) = entered(&tile.doors, || tile.screen.place(budget_ms));
+            let (placed, ms) = entered(&tile.doors, "a list's order function", || {
+                tile.screen.place(budget_ms)
+            });
             waiting |= placed.waiting;
             placed_any |= placed.items > 0;
             spent_ms += ms;
@@ -1790,12 +1780,14 @@ pub(crate) fn options<S: 'static>(
             handled(&around, &around_screen, persons_act, tx, run);
         })
         .around_read(move |_, run| {
+            if fences::stops(&read) {
+                return;
+            }
             let within = (read.try_borrow_mut())
                 .is_ok_and(|mut d| std::mem::replace(&mut d.building_a_part, true));
-            let ((), ms) = fences::cpu_ms(run);
+            entered(&read, "a list's row function", run);
             if let Ok(mut d) = read.try_borrow_mut() {
                 d.building_a_part = within;
-                d.spent_ms += ms;
             }
         })
         .on_log(move |level, line| {
@@ -1865,7 +1857,6 @@ fn surface<S: 'static, K>(
     let id = rendered(&tile.name.borrow());
     rune::memo::memo_with_hash(id.clone(), hash, || {
         let outside = tile.doors.borrow_mut().error.take();
-        let hits = tile.doors.borrow().fence_hits.len();
         tile.doors.borrow_mut().fields = typed;
         let in_bar = tile.doors.borrow().bar_step.is_some();
         if in_bar || tile.screen.asks().names_at(RENDER) || tile.screen.render_drew_parts() {
@@ -1905,13 +1896,6 @@ fn surface<S: 'static, K>(
         let failed = std::mem::replace(&mut tile.doors.borrow_mut().error, outside);
         let mut account = tile.account.borrow_mut();
         account.worst_entry_ms = account.worst_entry_ms.max(cpu_ms);
-        let cut = tile.doors.borrow().fence_hits.len() > hits;
-        if cpu_ms > fences::OVERRUN_MS && failed.is_none() && !cut {
-            tile.doors
-                .borrow_mut()
-                .fence_hits
-                .push(format!("render used {cpu_ms:.0} ms in one built-in call"));
-        }
         *tile.render_error.borrow_mut() = failed.map(|failed| failed.text);
         el
     })
@@ -1938,7 +1922,9 @@ pub(crate) fn render<S: 'static>(
         *doors.rows.borrow_mut() = doors.bar_step.map(|_| Vec::new());
     }
     screen.rendering();
-    let drawn = entered(doors, || script.render_uncached::<S>("render", dark));
+    let drawn = entered(doors, "render()", || {
+        script.render_uncached::<S>("render", dark)
+    });
     {
         let mut doors = doors.borrow_mut();
         doors.drawing = false;
@@ -2006,22 +1992,12 @@ fn handled(
     run: &mut dyn FnMut(Option<&mut Tx>),
 ) {
     doors.borrow_mut().user_event = persons_act;
-    let ((), ms) = fences::cpu_ms(|| run(tx.as_deref_mut()));
+    entered(doors, "a handler", || run(tx.as_deref_mut()));
     doors.borrow().publish_canvases();
-    {
-        let mut d = doors.borrow_mut();
-        d.spent_ms += ms;
-        d.user_event = false;
-    }
+    doors.borrow_mut().user_event = false;
     if let Some(tx) = tx {
         flush_doors_focus(doors, screen, tx);
     }
-}
-
-fn entered<T>(doors: &SharedDoors, f: impl FnOnce() -> T) -> (T, f64) {
-    let (out, ms) = fences::cpu_ms(f);
-    doors.borrow_mut().spent_ms += ms;
-    (out, ms)
 }
 
 fn card<S: 'static, K>(tile: &Tile<K>, title: &str, said: &str, again: &str, dark: bool) -> El {

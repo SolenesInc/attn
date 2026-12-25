@@ -1640,6 +1640,9 @@ impl Screen {
 
     /// The row of `key` in list `id`, as its row function builds it, recording what it read.
     pub(crate) fn build_row<S: 'static>(&self, id: usize, key: &str, selected: bool) -> El {
+        if fences::stops(&self.doors) {
+            return rune::el();
+        }
         let Some(script) = self.script.borrow().upgrade() else {
             return rune::el();
         };
@@ -1650,12 +1653,11 @@ impl Screen {
         self.drawn_parts.borrow_mut().remove(&self.built_by());
         let dark = self.doors.borrow().dark;
         self.doors.borrow_mut().drawing = true;
-        let (el, ms) = fences::cpu_ms(|| script.render_uncached::<S>(ROW, dark));
+        let (el, ms) = fences::entered(&self.doors, "a list's row function", || {
+            script.render_uncached::<S>(ROW, dark)
+        });
         self.doors.borrow_mut().drawing = false;
         *self.building.borrow_mut() = None;
-        if let Ok(mut doors) = self.doors.try_borrow_mut() {
-            doors.spent_ms += ms;
-        }
         self.shared.row_ms.set(self.shared.row_ms.get() + ms);
         let reads = std::mem::take(&mut *self.reads.borrow_mut());
         let mut lists = self.lists.borrow_mut();
@@ -1677,6 +1679,9 @@ impl Screen {
     /// The head of `section` in list `id`, as the list's head function builds it, recording what
     /// it read.
     pub(crate) fn build_head<S: 'static>(&self, id: usize, section: &str) -> El {
+        if fences::stops(&self.doors) {
+            return rune::el();
+        }
         let Some(script) = self.script.borrow().upgrade() else {
             return rune::el();
         };
@@ -1686,12 +1691,11 @@ impl Screen {
         self.drawn_parts.borrow_mut().remove(&self.built_by());
         let dark = self.doors.borrow().dark;
         self.doors.borrow_mut().drawing = true;
-        let (el, ms) = fences::cpu_ms(|| script.render_uncached::<S>(HEAD, dark));
+        let (el, _) = fences::entered(&self.doors, "a list's head function", || {
+            script.render_uncached::<S>(HEAD, dark)
+        });
         self.doors.borrow_mut().drawing = false;
         *self.heading.borrow_mut() = None;
-        if let Ok(mut doors) = self.doors.try_borrow_mut() {
-            doors.spent_ms += ms;
-        }
         let reads = std::mem::take(&mut *self.reads.borrow_mut());
         let key = format!("{HEAD_ROW}{section}");
         if let Some(list) = self.lists.borrow_mut().get_mut(id) {

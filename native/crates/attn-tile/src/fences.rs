@@ -1,11 +1,14 @@
 use std::time::Duration;
 
+use crate::doors::SharedDoors;
+
 // Receipts: `cargo run --release -p attn-tile --example measure` on an i9-12900F (oma),
 // 2026-12-05, load 8 to 11, and the prototype's report on ai-sandbox (software GPU, load 6 to 19).
 
-/// Honest entries: at most 1.2 ms here (Board while dragging), 4.6 ms in the prototype under
-/// load. A cut lands at 8.0 to 8.3 ms, and an animated neighbor's worst update beside it was 9.1 ms.
-pub(crate) const ENTRY: Duration = Duration::from_millis(8);
+/// Past every healthy entry: the bot page with its routine form open took 37.5 ms at worst in
+/// 154,560 renders, and 0.8 ms at the median, in a debug build at load 116 on 22 cores
+/// (ai-sandbox, 2026-12-25).
+pub(crate) const ENTRY: Duration = Duration::from_millis(100);
 /// Reference tiles start in 0.1 ms here, and in 31 to 37 ms in the prototype's browser build.
 pub(crate) const START: Duration = Duration::from_millis(150);
 /// The drawing thread's update time a frame that all shown tiles together may cause, shared by
@@ -22,12 +25,12 @@ pub(crate) const ANSWER_EVERY_S: f64 = 0.1;
 /// of 1,000 agents takes 6.0 ms at p99 and 6.5 ms at worst on an M5 (`measure shipped`, 2026-12-23).
 pub(crate) const PLACE_MS: f64 = 4.0;
 /// Honest tiles build at most 383 nodes a frame (Board); 4,000 boxes a frame cost 12 ms of update
-/// in the prototype. Building 20,000 took 7.4 of an entry's 8 ms; at 4,000 the cut lands at 1.4 ms.
+/// in the prototype. Building 20,000 took 7.4 ms; at 4,000 the cut lands at 1.4 ms.
 pub(crate) const NODES: usize = 4_000;
 /// 48,000 moving circles cost 7.9 ms of update a frame; a canvas held at 200,000 cost 26.6 ms.
 pub(crate) const OPS: usize = 50_000;
-/// The worst frame beside a cut entry was 9.1 ms. A frame past this was late for more than the
-/// tiles' doing, such as a first layout, a resize or waking from sleep, so no tile pays the rest.
+/// The most a tile is charged for one frame, so one slow entry costs it a few turns and no more: an
+/// entry past [`OVERRUN_MS`] is stopped by its strikes, not by what it is charged.
 pub(crate) const CHARGE_MS: f64 = 16.0;
 /// The least time between two saves of what screens keep on the machine. A save rewrites the
 /// preferences file: 6 ms median and 60 ms p99 on an M5 Mac under load (2026-12-22), so a timer
@@ -45,8 +48,8 @@ pub(crate) const WARNINGS: usize = 400;
 /// A looping script costs three cut entries, then nothing.
 pub(crate) const STRIKES: usize = 3;
 pub(crate) const STRIKE_WINDOW_S: f64 = 10.0;
-/// Above where the watchdog's own cuts land (8.0 to 8.3 ms) and far above an honest entry: an
-/// entry that returns past it without an error spent its time inside one built-in call.
+/// An entry that returns past it keeps what it did and strikes, so a rare slow one costs nothing and
+/// a screen that is slow each time stops: 4 renders passed it, in 4 windows, by the receipt of [`ENTRY`].
 pub(crate) const OVERRUN_MS: f64 = 12.0;
 /// Honest tiles peak at 831 to 920 KB, 48,000 moving circles at 1,452 KB, and an empty VM holds
 /// about 650 KB. A small heap also keeps a cut short: unwinding a 2M-element table took 20 ms.
@@ -61,6 +64,28 @@ pub(crate) fn is_fence(message: &str) -> bool {
     ]
     .iter()
     .any(|fence| message.contains(fence))
+}
+
+/// Whether the strikes that wait to be counted stop the screen by themselves. A frame builds many
+/// rows, so the rest of a list whose rows are slow stays empty instead of taking its time too.
+pub(crate) fn stops(doors: &SharedDoors) -> bool {
+    (doors.try_borrow()).is_ok_and(|doors| doors.fence_hits.len() >= STRIKES)
+}
+
+/// Runs `what` of a screen's script, adds the drawing thread's time it took to what the screen
+/// spent, and strikes when that is past [`OVERRUN_MS`] and no fence struck it already.
+pub(crate) fn entered<T>(doors: &SharedDoors, what: &str, f: impl FnOnce() -> T) -> (T, f64) {
+    let hits = doors.try_borrow().map(|doors| doors.fence_hits.len());
+    let (out, ms) = cpu_ms(f);
+    if let Ok(mut doors) = doors.try_borrow_mut() {
+        doors.spent_ms += ms;
+        if ms > OVERRUN_MS && hits.is_ok_and(|hits| hits == doors.fence_hits.len()) {
+            doors
+                .fence_hits
+                .push(format!("{what} took {ms:.0} ms (limit {OVERRUN_MS:.0} ms)"));
+        }
+    }
+    (out, ms)
 }
 
 pub(crate) fn cpu_ms<T>(f: impl FnOnce() -> T) -> (T, f64) {
