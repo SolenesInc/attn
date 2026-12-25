@@ -793,10 +793,12 @@ impl Vt {
         }
     }
 
-    /// `text` as a paste reaches the program: line breaks become
+    /// `text` as a paste reaches the program: `without_control_characters`, its line breaks
     /// carriage returns, wrapped in bracketed-paste marks when the program asked for them.
     pub fn encode_paste(&mut self, text: &str) -> Vec<u8> {
-        let body = text.replace("\r\n", "\r").replace('\n', "\r");
+        let body = without_control_characters(text)
+            .replace("\r\n", "\r")
+            .replace('\n', "\r");
         if self.dec_mode(BRACKETED_PASTE) {
             format!("\x1b[200~{body}\x1b[201~").into_bytes()
         } else {
@@ -809,6 +811,14 @@ impl Drop for Vt {
     fn drop(&mut self) {
         unsafe { attn_term_free(self.raw.as_ptr()) }
     }
+}
+
+/// `text` with tabs and line breaks as its only control characters, so nothing in it presses a key
+/// or ends a bracketed paste.
+pub fn without_control_characters(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r'))
+        .collect()
 }
 
 fn cell(raw: &RawCell, grapheme: crate::grid::Grapheme, fg: Rgb, bg: Rgb) -> Cell {

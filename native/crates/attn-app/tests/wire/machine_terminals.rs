@@ -919,7 +919,8 @@ fn a_peek_at_this_machines_shelved_agent_reads_and_replies_on_its_own_daemon() {
     assert_eq!(screen, "screen of r-c");
     world.gesture(|app| {
         app.click(Target::key("shelf.peek.c.field"));
-        app.type_text("ship it");
+        app.type_text("ship it ");
+        app.runtime.paste("to\x1b[201~\x03day");
     });
     world.gesture(|app| {
         app.key(rune::KeyEvent {
@@ -931,7 +932,7 @@ fn a_peek_at_this_machines_shelved_agent_reads_and_replies_on_its_own_daemon() {
     assert!(
         typed(machine(&world))
             .iter()
-            .any(|(id, data)| id == "r-c" && data.contains("ship it")),
+            .any(|(id, data)| id == "r-c" && data == "ship it to[201~day"),
         "{:?}",
         typed(machine(&world))
     );

@@ -20,5 +20,6 @@ pub use grid::{
 };
 pub use render::Cells;
 pub use vt::{
-    Found, KeyInput, LinkRow, Mark, OptionAsAlt, PromptEvent, PromptStep, SNAPSHOT_FORMAT, Vt, mods,
+    Found, KeyInput, LinkRow, Mark, OptionAsAlt, PromptEvent, PromptStep, SNAPSHOT_FORMAT, Vt,
+    mods, without_control_characters,
 };

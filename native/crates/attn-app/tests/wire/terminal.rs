@@ -351,18 +351,20 @@ fn keys_reach_the_pty_encoded_for_the_modes_the_program_set() {
 }
 
 #[test]
-fn a_paste_is_bracketed_only_when_the_program_asked() {
+fn a_paste_is_bracketed_only_when_the_program_asked_and_presses_no_keys_but_tabs_and_line_breaks() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
+    let copied = "make\tall\x1b[201~\nrm\x03 -r\x7f\u{9b}201~\r\nls\0";
+    let pasted = "make\tall[201~\rrm -r201~\rls";
 
-    world.gesture(|app| app.runtime.paste("one\ntwo"));
+    world.gesture(|app| app.runtime.paste(copied));
     output(&world, 1, b"\x1b[?2004h");
     world.settle();
-    world.gesture(|app| app.runtime.paste("three\r\nfour"));
+    world.gesture(|app| app.runtime.paste(copied));
 
     assert_eq!(
         inputs(&world),
-        [typed("one\rtwo"), typed("\x1b[200~three\rfour\x1b[201~")]
+        [typed(pasted), typed(&format!("\x1b[200~{pasted}\x1b[201~"))]
     );
 }
 

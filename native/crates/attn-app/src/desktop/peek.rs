@@ -505,7 +505,7 @@ fn deliver(state: &mut State, runtime: String, title: String, reply: Reply, tx: 
         press_return(state, runtime, title, text, tx);
         return;
     }
-    let data = text.clone();
+    let data = attn_term::without_control_characters(&text);
     write(
         state,
         &runtime.clone(),
