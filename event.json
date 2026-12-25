@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: machine_commands fixture misses each and expand",
+  "at": "2026-12-25T19:56:14.782Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51824693476",
+  "repairs": "def3611b9"
+}
