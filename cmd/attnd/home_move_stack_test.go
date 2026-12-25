@@ -14,6 +14,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1265,6 +1266,13 @@ func requireRefusedBy(t *testing.T, move protocol.HomeMove, name, cause string) 
 	}
 }
 
+func requireLingerCheck(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("only a Linux target has the linger check")
+	}
+}
+
 func TestHomeMovePreflightRefusesNamingTheCauseAndHoldsAFixShellUntilTheCheckPasses(t *testing.T) {
 	t.Parallel()
 	home, outpost, third := testworld.NewStack(t), testworld.NewStack(t), testworld.NewStack(t)
@@ -1310,6 +1318,7 @@ func TestHomeMovePreflightRefusesNamingTheCauseAndHoldsAFixShellUntilTheCheckPas
 		requireRefusedBy(t, check(), "gh", "not logged into any GitHub hosts")
 	})
 	t.Run("linger is off on the target", func(t *testing.T) {
+		requireLingerCheck(t)
 		swapTool(t, "loginctl", "echo no")
 		requireRefusedBy(t, check(), "linger", "loginctl enable-linger")
 	})
@@ -1319,6 +1328,7 @@ func TestHomeMovePreflightRefusesNamingTheCauseAndHoldsAFixShellUntilTheCheckPas
 		requireRefusedBy(t, check(), "ssh third", "No route to host")
 	})
 	t.Run("a failed check's fix is typed in a shell on the target that the check holds until it passes, and the move ends it", func(t *testing.T) {
+		requireLingerCheck(t)
 		loginctl := filepath.Join(tools, "loginctl")
 		setLinger := func(answer string) {
 			t.Helper()
