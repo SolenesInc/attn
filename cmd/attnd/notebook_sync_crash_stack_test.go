@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -292,6 +293,7 @@ func TestANotebookSyncProgramKilledInTheMiddleOfASyncStartsAgainAndLosesNoText(t
 	}
 	for _, stack := range []*testworld.Stack{n.pair.Outpost, n.pair.Home} {
 		go stack.Clock().FireEach(t.Context(), "notebook-sync-restart")
+		go stack.Clock().FireEach(t.Context(), daemon.NotebookStreamRetryTimer)
 	}
 	for round, stack := range []*testworld.Stack{n.pair.Outpost, n.pair.Home} {
 		resume := n.startSending(fmt.Sprintf("large-%d.md", round))
@@ -337,10 +339,10 @@ func TestNoProgramOfADaemonHoldsItsLockOrTheConnectionsOfItsNotebookSync(t *test
 	n.pair.App.TypeLine(shell, "echo started")
 	n.pair.App.AwaitScreen(shell, "started")
 
-	daemon, syncs := home.DaemonPID(), notebookSyncProgram(t, home.DaemonPID())
+	attnd, syncs := home.DaemonPID(), notebookSyncProgram(t, home.DaemonPID())
 	lock := filepath.Join(home.Dir, "attn.pid")
 	private := map[string]bool{lock: true}
-	for _, pid := range []int{daemon, syncs} {
+	for _, pid := range []int{attnd, syncs} {
 		if pid == 0 {
 			continue
 		}
@@ -355,7 +357,7 @@ func TestNoProgramOfADaemonHoldsItsLockOrTheConnectionsOfItsNotebookSync(t *test
 		}
 	}
 	others := 0
-	for pid, name := range childrenOf(t, daemon) {
+	for pid, name := range childrenOf(t, attnd) {
 		if pid == syncs {
 			continue
 		}
