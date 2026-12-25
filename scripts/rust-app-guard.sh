@@ -16,7 +16,7 @@ fail() {
   exit 1
 }
 
-in_rust() { (cd rust && env -u RUSTUP_TOOLCHAIN ATTND_BUILT_FOR_INSTANCE="$1" cargo "${@:2}" --locked) >"$work/out" 2>&1; }
+in_rust() { (cd rust && env -u RUSTUP_TOOLCHAIN ATTND_BUILT_FOR_INSTANCE="$1" ATTN_CHANNEL=source cargo "${@:2}" --locked) >"$work/out" 2>&1; }
 
 for production in "" default; do
   if in_rust "$production" check -p attnd; then fail "attnd was built for '$production'"; fi
