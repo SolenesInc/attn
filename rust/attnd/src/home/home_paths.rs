@@ -25,6 +25,7 @@ use futures_util::future::join_all;
 
 use crate::crew::CrewAsker;
 use crate::daemon::facts::{AUTOMATION_CHANGED, CREW_REGISTERED, CREW_UPDATED};
+use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
 use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
@@ -349,6 +350,14 @@ impl Daemon {
                 }
             }
         });
+    }
+
+    pub async fn send_home_paths(&self, client: &Arc<WsClient>, profile: &str) {
+        if self.role.active()
+            && let Ok(result) = self.home_paths_result(profile).await
+        {
+            self.send_to_client(client, &result);
+        }
     }
 
     async fn send_home_paths_to_each_app(self: &Arc<Self>) {

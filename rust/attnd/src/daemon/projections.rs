@@ -169,6 +169,7 @@ impl Daemon {
         ] {
             send(event).await;
         }
+        self.send_home_paths(client, &profile_id).await;
         self.send_module_sources(client).await;
     }
 
