@@ -305,6 +305,24 @@ pub fn answer(status: StatusCode, body: impl Into<Bytes>) -> Response<Full<Bytes
     response
 }
 
+/// An answer in JSON that nobody may keep.
+pub fn fresh_json(body: &impl Serialize) -> Response<Full<Bytes>> {
+    let mut response = match golang::json(body) {
+        Ok(body) => answer(StatusCode::OK, format!("{body}\n")),
+        Err(err) => return answer(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    };
+    let headers = response.headers_mut();
+    for (name, value) in [
+        (CONTENT_TYPE, "application/json"),
+        (CACHE_CONTROL, "no-store, max-age=0"),
+        (PRAGMA, "no-cache"),
+        (EXPIRES, "0"),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    response
+}
+
 /// Binds the address, or takes the listener for it that a test harness hands over in the file descriptor `inherited` names.
 #[allow(clippy::disallowed_types)]
 pub async fn listener(address: &str, inherited: &str) -> Result<TcpListener, String> {
@@ -410,17 +428,7 @@ impl Daemon {
             "socket_path": socket_path,
             "port": self.ws_port,
         });
-        let mut response = answer(StatusCode::OK, format!("{health}\n"));
-        let headers = response.headers_mut();
-        for (name, value) in [
-            (CONTENT_TYPE, "application/json"),
-            (CACHE_CONTROL, "no-store, max-age=0"),
-            (PRAGMA, "no-cache"),
-            (EXPIRES, "0"),
-        ] {
-            headers.insert(name, HeaderValue::from_static(value));
-        }
-        response
+        fresh_json(&health)
     }
 
     async fn serve_http(

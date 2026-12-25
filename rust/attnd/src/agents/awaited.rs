@@ -85,9 +85,6 @@ impl Daemon {
     /// Delivers what waits in the mailbox. No delivery is converted, so it waits for the Go daemon.
     pub fn kick_inbox(&self, _: &Address) {}
 
-    /// Installs attn's skills for the agents of this machine. None can be launched yet.
-    pub async fn ensure_available_agent_skills(&self) {}
-
     /// Whom the mailbox belongs to now. No crew member runs yet.
     pub async fn inbox_recipient(&self, of: &Address) -> Result<Recipient, HandlerError> {
         let seed = match of.as_tender_of() {

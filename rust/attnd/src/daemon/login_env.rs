@@ -212,7 +212,6 @@ impl Daemon {
         }
     }
 
-    #[expect(dead_code, reason = "no launch of an agent is converted")]
     pub async fn latest_login_env(&self) -> Vec<String> {
         self.login_env.latest(self.life.ctx()).await
     }

@@ -1,10 +1,12 @@
 use std::sync::Arc;
 
-use attn_harness::harness::{Kind, McpServer, PluginDriver, PluginHealth, PluginHost};
+use attn_foundation::launchenv::merge_environment;
+use attn_harness::harness::{Kind, McpServer, PluginDriver, PluginHealth, PluginHost, environ};
 use attn_harness::{Error, RawJson};
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_store::{PluginSetup, SavedCheckout, SetupPlugins, Worktree};
+use attn_transcript::attnskill::{PluginSkill, SkillsDirs};
 use futures_util::future::BoxFuture;
 use serde::Serialize;
 use serde_json::Value;
@@ -262,5 +264,44 @@ impl Daemon {
         _: &str,
     ) -> Result<(), Error> {
         Ok(())
+    }
+}
+
+/// The skills of plugins, and where the harnesses read skills.
+impl Daemon {
+    /// The skills that the enabled plugins bring. None is installed yet.
+    pub fn enabled_plugin_skills(&self) -> Vec<PluginSkill> {
+        Vec::new()
+    }
+
+    pub async fn workflow_skills_dirs(
+        &self,
+        harnesses: Vec<String>,
+    ) -> impl FnOnce(&str) -> SkillsDirs + Send + 'static {
+        let env = merge_environment(&environ(), &self.latest_login_env().await);
+        let folders = harnesses.into_iter();
+        let folders = folders.filter_map(|id| self.harnesses().harness_of(&id).skill_dirs);
+        let folders: Vec<_> = folders.collect();
+        move |home| {
+            let lookup = |key: &str| {
+                let mut entries = env.iter().rev().filter_map(|entry| entry.split_once('='));
+                let found = entries.find(|(name, _)| *name == key);
+                found
+                    .map(|(_, value)| value.to_string())
+                    .unwrap_or_default()
+            };
+            let (mut dirs, mut refusals) = (Vec::new(), Vec::new());
+            for resolve in folders {
+                match resolve(&lookup, home) {
+                    Ok(resolved) => dirs.extend(resolved),
+                    Err(err) => refusals.push(err.to_string()),
+                }
+            }
+            let resolved = match refusals.is_empty() {
+                true => Ok(()),
+                false => Err(refusals.join("\n")),
+            };
+            (dirs, resolved)
+        }
     }
 }

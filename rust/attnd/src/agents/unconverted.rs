@@ -18,7 +18,7 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "workflow install",
     ],
     bridge_channels: &["courier"],
-    http: &["/agents", "/mcp"],
+    http: &["/mcp"],
     steps: &[
         Step::AgentKey,
         Step::PauseInbox,
