@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use attn_foundation::who::{Address, Party};
+use attn_foundation::who::{Address, MemberKey, Party};
 use attn_garden::garden::events::{
     self, Interpreted, NOTE_ADDED, NoteAddedPayload, Occurrence, recipient_eligible, recipients,
     seed_parties,
@@ -463,8 +463,10 @@ impl Daemon {
         }
         if let Some(seed) = address.as_tender_of() {
             let (seed, _) = self.read_seed(seed).await?;
-            let tender = seed.tender.as_ref().and_then(Party::as_session);
-            return Ok(tender.unwrap_or_default().into());
+            let member = seed.tender.as_ref().and_then(Party::as_member);
+            let session = seed.tender.as_ref().and_then(Party::as_session);
+            let name = member.map(MemberKey::as_str).or(session);
+            return Ok(name.unwrap_or_default().into());
         }
         Ok(address.as_session().unwrap_or_default().into())
     }

@@ -105,6 +105,7 @@ impl Daemon {
     ) {
         let dispatcher = dispatches.dispatchers.get(&session.id);
         let crown = dispatches.crowns.get(&session.id);
+        session.delegated_from_chief = dispatches.from_chief.contains(&session.id).then_some(true);
         session.seed_id = None;
         if let Some(crown) = crown {
             let seed = self.read_seed(crown).await;

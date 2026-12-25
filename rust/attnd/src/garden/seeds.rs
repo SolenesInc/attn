@@ -62,13 +62,18 @@ impl GardenSeeds {
 
     /// The garden with one seed as it is about to be.
     pub fn with_seed(&self, next: &Seed, stamp: Stamp) -> Arc<GardenSeeds> {
-        let mut out = self.clone();
-        for seed in out.seeds.iter_mut().filter(|seed| seed.id == next.id) {
+        let mut seeds = self.seeds.clone();
+        for seed in seeds.iter_mut().filter(|seed| seed.id == next.id) {
             *seed = Arc::new(next.clone());
         }
-        out.stamps.insert(next.id.clone(), stamp);
-        out.plots = PlotTree::new(&out.seeds);
-        Arc::new(out)
+        let mut stamps = self.stamps.clone();
+        stamps.insert(next.id.clone(), stamp);
+        Arc::new(GardenSeeds {
+            plots: PlotTree::new(&seeds),
+            seeds,
+            stamps,
+            unreadable: self.unreadable.clone(),
+        })
     }
 
     pub fn in_profile(self: &Arc<Self>, profile: &str) -> Arc<GardenSeeds> {

@@ -12,14 +12,17 @@ use attn_machine::jobs::HandlerConfig;
 use attn_protocol::{
     GardenBedDeleteMessage, GardenBedDeleteResultMessage, GardenBedSaveMessage,
     GardenBedSaveResultMessage, SeedBedSetMessage, SeedBedSetResultMessage,
-    SeedFileTransferHereMessage,
+    SeedFileTransferHereMessage, SeedTransitionMessage,
 };
 use attn_rt::bus::Gap;
 use attn_rt::docstore::{CHANGED, COLLECTION_REDECLARED, COLLECTION_REMOVED};
 use attn_rt::golang::quote;
-use attn_rt::receive::{Beside, Holds, Recovery, Refusal, Rules, Scope, everyone, within_profile};
+use attn_rt::receive::{
+    Beside, Holds, Recovery, Refusal, Rules, Scope, Way, everyone, within_profile,
+};
 use serde_json::{Map, json};
 
+use super::harvest_when::harvest_when_requested;
 use super::push::{is_beds_fact, is_garden_setting, is_seeds_fact};
 use super::roles::{SEED_BELL_CONSUMER, SEED_EVENTS};
 use super::unconverted::UNCONVERTED;
@@ -185,7 +188,19 @@ fn app(f: &mut Features) {
             )
         };
     }
-    serve!(seed_transition_from_app, Holds);
+    f.commands.app(
+        Daemon::seed_transition_from_app,
+        |d: &Daemon, m: &SeedTransitionMessage| {
+            let session = m.source_session_id.as_deref().unwrap_or_default().trim();
+            match harvest_when_requested(m) && !d.session_host(session).is_empty() {
+                true => Way::InOrderBeside(d.session_order(session)),
+                false => Way::Holds,
+            }
+        },
+        scoped(),
+        Recovery::Served,
+        Rules::default(),
+    );
     serve!(seed_file_transfer_from_app, Beside);
     serve!(seed_resume_from_app, Beside);
     serve!(seed_send_to_chief_from_app, Beside);

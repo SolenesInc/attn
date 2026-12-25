@@ -18,6 +18,7 @@ pub const GARDEN_SEEDS_READING: &str = "garden-seeds-reading";
 pub const SEED_ROLLBACK_READ: &str = "seed-rollback-read";
 pub const SEED_BODIES_ADOPTING: &str = "seed-bodies-adopting";
 pub const SEED_WAIT_READ: &str = "seed-wait-read";
+pub const SEED_WAIT_SAVING: &str = "seed-wait-saving";
 pub const SAVED_CHECKOUT_BEGUN: &str = "saved-checkout-begun";
 pub const SAVED_CHECKOUT_RECORDED: &str = "saved-checkout-recorded";
 pub const SAVED_CHECKOUT_REMOVED: &str = "saved-checkout-removed";

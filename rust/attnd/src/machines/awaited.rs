@@ -260,6 +260,11 @@ impl Daemon {
         String::new()
     }
 
+    /// The outpost that a session is on, empty for this machine. No session of an outpost is known here yet.
+    pub fn session_host(&self, _session: &str) -> String {
+        String::new()
+    }
+
     /// Whether the session is another machine's that is out of touch now. None is copied here yet.
     pub fn away_from_home(&self, _session: &str) -> bool {
         false

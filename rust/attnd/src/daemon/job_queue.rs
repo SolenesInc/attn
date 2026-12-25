@@ -180,6 +180,7 @@ impl Daemon {
         if role == Role::Home {
             self.keep_conversations_at_start(&runner).await;
             self.settle_harvest_conditions().await;
+            self.settle_seed_waits().await;
         }
         Ok(())
     }

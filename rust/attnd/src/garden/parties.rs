@@ -213,7 +213,7 @@ impl Daemon {
             views: self.monitors.live_views(),
             closing: self.sessions.lifecycles().tearing_down_set(),
             launching: self.sessions.lifecycles().launching_set(),
-            starting: self.is_recovering(),
+            starting: !self.terminals_found(),
         };
         for claim in claims {
             let party = SessionParty {

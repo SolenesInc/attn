@@ -14,7 +14,7 @@ use rusqlite::{Connection, OptionalExtension, ToSql, params, params_from_iter};
 use crate::automations::{RFC3339_NANO_LAYOUT, parse_time_as};
 use crate::error::{Result, StoreError};
 use crate::garden_nudges::scanned_who;
-use crate::inbox::{InboxKey, put_inbox, withdraw_inbox};
+use crate::inbox::{InboxKey, notice_of, put_inbox, withdraw_inbox};
 use crate::sql::{Row, Sql};
 use crate::store::Store;
 
@@ -389,23 +389,25 @@ impl Store {
             .read(move |files| {
                 let marks = vec!["?"; ids.len()].join(",");
                 let query = format!(
-                    "SELECT id, address, kind, source_id, coalesce_key, hint, text FROM inbox_items WHERE id IN ({marks})"
+                    "SELECT id, address, kind, source_id, coalesce_key, hint, text, notice FROM inbox_items WHERE id IN ({marks})"
                 );
                 let found = files.home().all(&query, params_from_iter(ids), |row| {
                     let address: String = row.get(1)?;
-                    let fields: [String; 6] = [
+                    let fields: [String; 7] = [
                         row.get(0)?,
                         row.get(2)?,
                         row.get(3)?,
                         row.get(4)?,
                         row.get(5)?,
                         row.get(6)?,
+                        row.get(7)?,
                     ];
                     Ok((address, fields))
                 })?;
                 let mut items = Vec::with_capacity(found.len());
-                for (address, [id, kind, source, key, hint, text]) in found {
+                for (address, [id, kind, source, key, hint, text, notice]) in found {
                     items.push(Item {
+                        notice: notice_of(&id, &notice)?,
                         id,
                         to: Address::parse(&address)?,
                         kind,
@@ -413,7 +415,6 @@ impl Store {
                         key,
                         hint,
                         text,
-                        notice: None,
                     });
                 }
                 Ok(items)

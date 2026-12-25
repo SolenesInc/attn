@@ -36,7 +36,7 @@ use super::parties::wait_of;
 use super::scope::Scope;
 use super::waits::Scrutiny;
 use crate::daemon::Daemon;
-use crate::pausepoints::SEED_WAIT_READ;
+use crate::pausepoints::{SEED_WAIT_READ, SEED_WAIT_SAVING};
 
 pub const DEADLINE_SOURCE: &str = "seed-wait-deadline";
 const DEADLINE_HINT: &str = "wait deadline";
@@ -320,6 +320,9 @@ impl Daemon {
         setter: Option<&Actor>,
         watched: &[SessionPullRequestRecord],
     ) -> Result<SeedWaitResult> {
+        if wait.is_some() {
+            pausepoint::at(SEED_WAIT_SAVING).await;
+        }
         for _ in 0..ATTEMPTS {
             let (seed, stamp) = self.read_seed(id).await?;
             let current = self.open_wait_of(&seed).await?;
@@ -403,6 +406,9 @@ impl Daemon {
                 })?;
             }
             self.unblock_tender_resume(&seed.id).await;
+            if let Some(wait) = wait {
+                self.post_awaited_seeds_already_closed(wait).await;
+            }
             return Ok(SeedWaitResult {
                 seed: self.seed_wire(&seed, written.stamp).await,
                 changed: true,
@@ -787,6 +793,28 @@ impl Daemon {
             self.deliver_saved_inbox(&to, &id, before_save).await;
         }
         Ok(posted)
+    }
+
+    /// Tells the open waits of the seeds that closed while the daemon could not tell them.
+    pub async fn settle_seed_waits(&self) {
+        let waits = match self.store.seed_waits(self.clock.now()).await {
+            Ok(waits) => waits,
+            Err(err) => {
+                return self.logf(&format!("seed waits: list the open waits: {err}"));
+            }
+        };
+        for row in waits.values().filter(|row| row.open()) {
+            self.post_awaited_seeds_already_closed(&row.wait).await;
+        }
+    }
+
+    async fn post_awaited_seeds_already_closed(&self, wait: &Wait) {
+        for awaited in wait.seeds_awaited() {
+            match self.read_seed(awaited).await {
+                Ok((seed, _)) => self.post_awaited_seed_closed(&seed).await,
+                Err(err) => self.logf(&format!("seed waits: look whether {awaited} closed: {err}")),
+            }
+        }
     }
 
     /// Tells the waits that name a seed that it closed.
