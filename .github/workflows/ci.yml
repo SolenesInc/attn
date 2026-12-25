@@ -352,10 +352,12 @@ jobs:
         with:
           toolchain: '1.100.0'
 
-      - name: Cache pty-host test builds
+      - name: Cache pty-host and attnd test builds
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: pty-host -> target
+          workspaces: |
+            pty-host -> target
+            rust -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Ensure ghostty-vt artifacts

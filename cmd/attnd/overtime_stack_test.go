@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -93,9 +92,6 @@ func TestADaemonRestartDropsOvertimeAndTheRunCountsItsTwentyMinutesAgain(t *test
 }
 
 func TestAReasonThatChangesWhileTheConversationSettlesReachesTheApp(t *testing.T) {
-	if os.Getenv("ATTN_E2E_GO_BIN") == "" {
-		t.Skip("the Go daemon drops this reason and is about to be removed: run scripts/rust-target-tests.sh")
-	}
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	settling := s.PauseAt(pausepoint.ConversationSettled)

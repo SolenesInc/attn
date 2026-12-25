@@ -11,9 +11,7 @@ use attn_rt::golang::{filepath, url};
 use attn_rt::process::std_command;
 
 use super::analytics::exit;
-use super::instance::AppAt;
 use super::{disk, errprintln, instance_suffix, run_tool};
-use crate::isolation;
 
 /// `args` are all words after the program's name.
 pub fn open_app(args: &[String]) {
@@ -40,10 +38,7 @@ pub fn open_app(args: &[String]) {
 
 fn launch_deep_link(link: &str) -> Result<(), String> {
     let instance = config::instance();
-    let data_dir = config::data_dir_for_instance(&instance);
-    disk(|fs| isolation::refuse_real_folders(fs, &[data_dir]))?;
     if cfg!(target_os = "macos") {
-        AppAt::new(&instance, "").refuse_users()?;
         return run_tool("open", &[link]).map(drop);
     }
     launch_instance_app(&instance, &[link])

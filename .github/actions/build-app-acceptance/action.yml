@@ -70,6 +70,7 @@ runs:
         workspaces: |
           native
           pty-host
+          rust
 
     - name: Ensure the attn CLI
       uses: ./.github/actions/cache-attn-cli

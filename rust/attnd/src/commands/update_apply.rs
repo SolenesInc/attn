@@ -20,7 +20,7 @@ use attn_rt::{CancelCtx, pausepoint};
 use super::instance::AppAt;
 use super::outpost_install::{remove_if_there, rename, replace_keeping_previous};
 use super::{block_on, disk, errprint, errprintln, tool_output};
-use crate::{isolation, pausepoints};
+use crate::pausepoints;
 
 const LOOSE_BINARIES: [&str; 3] = [HOST_BINARY, "attnd", "attn"];
 
@@ -38,8 +38,7 @@ struct Apply {
 
 pub fn run(args: &[String]) {
     let apply = parse(args);
-    let refused =
-        disk(|fs| config::validate_session_home(fs)).and_then(|()| apply.refuse_users_install());
+    let refused = disk(|fs| config::validate_session_home(fs));
     if let Err(err) = refused {
         errprintln!("{err}");
         std::process::exit(1);
@@ -94,25 +93,6 @@ fn parse(args: &[String]) -> Apply {
 }
 
 impl Apply {
-    fn refuse_users_install(&self) -> Result<(), String> {
-        let folders = [
-            config::data_dir_for_instance(&self.instance),
-            self.root.clone(),
-            self.dir.clone(),
-        ];
-        let programs = [
-            // make install-staged installs here, whatever the root is.
-            config::app_path_for_instance(&self.instance),
-            self.root.clone(),
-            self.dir.clone(),
-        ];
-        disk(|fs| {
-            isolation::refuse_real_folders(fs, &folders)?;
-            isolation::refuse_installed_programs(fs, &programs)
-        })?;
-        self.app().refuse_users()
-    }
-
     fn app(&self) -> AppAt {
         AppAt::new(&self.instance, &self.root)
     }

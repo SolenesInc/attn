@@ -14,7 +14,6 @@ use attn_rt::process::std_command;
 
 use super::{Instance, exists, fatal, print_help, unknown_flag};
 use crate::commands::{disk, is_help_arg, outprintln, run_tool};
-use crate::isolation;
 
 const QUIT_WAIT: Duration = Duration::from_secs(15);
 const SIGTERM_WAIT: Duration = Duration::from_secs(5);
@@ -29,8 +28,6 @@ pub fn run_stop(args: &[String]) {
     }
     let stopped = instance_to_stop(&config::instance(), args).and_then(|name| {
         let instance = Instance::named(&name);
-        instance.refuse_real()?;
-        refuse_users_app(&instance)?;
         stop(&instance)
     });
     match stopped {
@@ -57,26 +54,6 @@ fn instance_to_stop(active: &str, args: &[String]) -> Result<String, String> {
         ));
     }
     Ok(name)
-}
-
-/// macOS quits an app by its bundle identifier and opens one by its links. An app in a scratch HOME shares both with the
-/// user's own.
-pub fn refuse_users_app(instance: &Instance) -> Result<(), String> {
-    if !MAC || instance.is_own_build() {
-        return Ok(());
-    }
-    let home = isolation::account_home().unwrap_or_default();
-    let app = format!("{}.app", instance.app_name);
-    let places = [
-        filepath::join(&[&home, "Applications", &app]),
-        filepath::join(&["/Applications", &app]),
-    ];
-    match places.iter().find(|app| exists(app)) {
-        Some(app) => Err(format!(
-            "refusing to run: macOS would reach {app}, the user's own app, and this program is not released"
-        )),
-        None => Ok(()),
-    }
 }
 
 pub fn pid_path(instance: &Instance) -> String {
@@ -128,10 +105,6 @@ impl AppAt {
             app_executable: disk(|fs| config::app_executable_in_tree(fs, root)),
             ..Instance::named(instance)
         })
-    }
-
-    pub fn refuse_users(&self) -> Result<(), String> {
-        refuse_users_app(&self.0)
     }
 
     pub fn stop(&self) -> Result<String, String> {

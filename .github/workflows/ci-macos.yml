@@ -161,7 +161,8 @@ jobs:
     permissions:
       contents: read
     runs-on: macos-15
-    timeout-minutes: 40
+    # 2026-12-26: 9 min while attnd was the Go one (run 51903896642); attnd's own cold build took 846s on Linux.
+    timeout-minutes: 120
     env:
       ATTN_INSTANCE: app-acceptance
       ATTN_HARNESS_INSTANCE: app-acceptance
@@ -258,7 +259,8 @@ jobs:
     permissions:
       contents: read
     runs-on: macos-15
-    timeout-minutes: 60
+    # 2026-12-26: 12 min while attnd was the Go one (run 51903896642); attnd's own cold build took 846s on Linux.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -284,6 +286,7 @@ jobs:
           workspaces: |
             native
             pty-host
+            rust
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build the native release app

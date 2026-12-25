@@ -9,7 +9,6 @@ use attn_rt::CancelCtx;
 use super::analytics::{OnFlagError, exit, parse_flags};
 use super::output::{write_stderr, write_stdout};
 use super::{block_on, errprintln, outprint, try_print_json};
-use crate::isolation;
 
 const HELP: &str = "usage: attn preflight [options]
 
@@ -40,10 +39,6 @@ pub fn run(args: &[String]) {
             exit(2);
         }
     };
-    if let Err(err) = isolation::refuse_unnamed_port() {
-        errprintln!("preflight: {err}");
-        exit(1);
-    }
     let report = block_on(preflight::run(&CancelCtx::background(), &opts));
     if !json {
         outprint!("{}", as_text(&report));

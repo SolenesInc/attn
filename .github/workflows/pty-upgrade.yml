@@ -41,6 +41,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
+      - name: Cache attnd builds
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Ensure ghostty-vt artifacts
         uses: ./.github/actions/cache-ghostty-vt
       - name: Ensure the attn CLI

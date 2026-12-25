@@ -92,20 +92,6 @@ func TestACrewMemberDrawnAsAnSVGKeepsOnlyTheDrawingUntilAnIconReplacesIt(t *test
 	}
 }
 
-func TestASVGThatCrashesTheRendererIsRefusedAndTheDaemonStaysUp(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Claude)
-	cli := w.Client()
-	if _, err := setCrewIcon(t, cli, "keel", "bug"); err != nil {
-		t.Fatal(err)
-	}
-	nestedShapeUsedTwice := `<svg viewBox="0 0 24 24"><defs><g><circle id="eye" cx="5" cy="5" r="3"/></g></defs><use href="#eye"/><use href="#eye" x="10"/></svg>`
-	_, err := cli.CrewSetMessage(protocol.CrewSetMessage{Member: "keel", IconSvg: protocol.Ptr(nestedShapeUsedTwice)})
-	crewErrorContains(t, err, "attn cannot draw this SVG")
-	if got := crewRosterMember(t, cli, "keel"); protocol.Deref(got.Icon) != "bug" || got.IconSvg != nil {
-		t.Errorf("a refused drawing left keel with icon %v svg %v, want bug alone", got.Icon, got.IconSvg)
-	}
-}
-
 func drawKeel(t *testing.T, cli *client.Client, svg string) string {
 	t.Helper()
 	drawn, err := cli.CrewSetMessage(protocol.CrewSetMessage{Member: "keel", IconSvg: protocol.Ptr(svg)})

@@ -100,15 +100,14 @@ Tests in the crates under `rust/attnd-linked` run in the landing group
 `attnd-linked` and in CI's `Native` jobs on Linux and macOS. By hand:
 `scripts/landing-tests.sh attnd-linked`.
 
-The `rust/` workspace holds the Rust daemon. No package or release may carry it
-(`scripts/check-attnd-is-go.sh`); only the app of one named instance may, built
-with `make rust-app`. The workspace runs in the landing group `rust` with
+The `rust/` workspace holds the daemon that `make build`, apps, outposts and
+releases carry. No target builds the Go daemon in `cmd/attnd` into one of them. The
+workspace runs in the landing group `rust` with
 `make check-rust`, and in CI's `Rust` jobs on Linux and macOS. By hand:
 `scripts/landing-tests.sh rust`; the Go tests that the Rust `attnd` passes,
 `scripts/rust-target-tests.sh`; the comparer on made-up data,
 `scripts/enginecompare-made-up.sh`; the comparer of the commands of both
-`attnd`s, `scripts/attnd-compare/run.sh`; the limits of a build for one
-instance, which the landing gate does not run, `scripts/rust-app-guard.sh`. The
+`attnd`s, `scripts/attnd-compare/run.sh`. The
 landing gate runs on Linux only, so run the macOS job on a pushed branch before
 landing a change to `rust/`:
 

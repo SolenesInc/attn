@@ -38,8 +38,9 @@ jobs:
       actions: read
       contents: read
     runs-on: ${{ inputs.os }}
-    # 521s with a cold Rust cache on run 44194763596. 30m is slack.
-    timeout-minutes: 30
+    # 2026-12-26: 1529s for the app tree with a cold Rust cache on Linux, 846s of it attnd and 519s the app; the tests
+    # after it took 78s and more than 194s (run 51928090058).
+    timeout-minutes: 120
     env:
       ATTN_INSTANCE: app-acceptance
     steps:
@@ -72,7 +73,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           app_name="$(./attn instance resolve --instance "${{ env.ATTN_INSTANCE }}" --field appName)"
-          ATTN_MODULE_CHECK_BIN="$PWD/native/target/staged/linux-tree/${app_name}/bin/attn-module-check" \
+          bin_dir="$PWD/native/target/staged/linux-tree/${app_name}/bin"
+          ATTN_MODULE_CHECK_BIN="$bin_dir/attn-module-check" \
+          ATTN_E2E_BIN="$bin_dir/attn" \
             ./scripts/test-go.sh --packages -run '^TestModules' -v ./internal/daemon
 
       - name: Upload native app stack receipts

@@ -24,7 +24,6 @@ use super::analytics::{
 };
 use super::output::{write_stderr, write_stdout};
 use super::{block_on, disk, errprint, errprintln, print_json};
-use crate::isolation;
 
 pub const USAGE: &str = "usage: attn plugin <command> [arguments]
 
@@ -260,7 +259,6 @@ fn ask_daemon(
     action: Option<&str>,
     limit: Duration,
 ) -> Result<Value, String> {
-    isolation::refuse_unnamed_port()?;
     let port = disk(|fs| config::ws_port(fs));
     let token = disk(|fs| config::client_token(fs));
     let hello = json!({

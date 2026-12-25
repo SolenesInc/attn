@@ -11,9 +11,7 @@
 # Inputs (env):
 #   INSTANCE                  instance name ("" = default/prod)
 #   ATTN_BIN                 path to the freshly built attn binary (the authority + sidecar)
-#   ATTND_BIN                path to the freshly built attnd binary (sidecar):
-#                            the Go one, or for a named instance a Rust one
-#                            built for it (make rust-app)
+#   ATTND_BIN                path to the freshly built attnd binary (sidecar)
 #   ATTN_PTY_HOST_BIN        path to the freshly built attn-pty-host binary (sidecar)
 #   VERSION GIT_COMMIT BUILD_TIME   build-identity stamp
 #   MACOS_CODESIGN_IDENTITY  optional; else discovered, else ad-hoc ("-")
@@ -37,7 +35,7 @@ pty_host="${ATTN_PTY_HOST_BIN:?ATTN_PTY_HOST_BIN is required}"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
-bash ./scripts/check-attnd-is-go.sh --or-built-for "$instance" "$attnd"
+bash ./scripts/check-attnd-carries-sync.sh "$attnd"
 
 app_name="$("$attn" instance resolve --instance "$instance" --field appName)"
 bundle_id="$("$attn" instance resolve --instance "$instance" --field bundleId)"
