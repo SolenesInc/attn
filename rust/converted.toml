@@ -301,6 +301,7 @@ files = [
   "internal/daemon/checkout_coordinator.go",
   "internal/daemon/checkout_machine.go",
   "internal/daemon/client_presence.go",
+  "internal/daemon/code_nav_setup.go",
   "internal/daemon/command_registry.go",
   "internal/daemon/command_scope.go",
   "internal/daemon/command_usage.go",

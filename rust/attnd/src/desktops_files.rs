@@ -22,6 +22,7 @@ mod browser;
 pub mod caller_paths;
 mod callouts;
 mod code_nav;
+mod code_nav_setup;
 mod commands_browser;
 mod desktop_tile_content;
 mod desktop_tiles;
@@ -45,7 +46,6 @@ mod tile_requests;
 mod tile_subjects;
 mod tile_waits;
 mod tilecontent;
-mod unconverted;
 mod ws_picker;
 
 use std::path::Path;
@@ -75,6 +75,7 @@ pub struct DesktopsFiles {
     callouts: AppRequests<Result<CalloutResultMessage, String>>,
     tile_requests: AppRequests<Result<TileResultMessage, String>>,
     pub tile_waits: tile_waits::TileWaits,
+    code_nav_setups: code_nav_setup::CodeNavSetups,
     empty_desktops: empty_desktops::EmptyDesktopRemoval,
     stores: fs::FsStores,
     watches: fs_watch::FsWatches,
@@ -100,6 +101,7 @@ impl DesktopsFiles {
             callouts: Default::default(),
             tile_requests: Default::default(),
             tile_waits: Default::default(),
+            code_nav_setups: Default::default(),
             empty_desktops: Default::default(),
             stores: Default::default(),
             watches: Default::default(),
@@ -153,6 +155,7 @@ pub fn register(f: &mut Features) {
     caller_paths::register(f);
     callouts::register(f);
     code_nav::register(f);
+    code_nav_setup::register(f);
     commands_browser::register(f);
     desktop_tile_content::register(f);
     empty_desktops::register(f);
@@ -182,5 +185,4 @@ pub fn register(f: &mut Features) {
             .tile_requests
             .fail_for(&client, || Err(app_gone.into()));
     });
-    f.left_out(&unconverted::UNCONVERTED);
 }

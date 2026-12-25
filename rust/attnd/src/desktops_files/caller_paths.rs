@@ -268,7 +268,9 @@ impl Daemon {
         let (folder, session_folder) = self.caller_folder(caller).await;
         let git_environment = &caller.git_environment;
         let names_repository = !ask.commit.is_empty() && !git_environment.is_empty();
+        let host = self.origin_host(ctx);
         let message = InspectCallerPathsMessage {
+            host: Some(host).filter(|host| !host.is_empty()),
             folder,
             session_folder: session_folder.then_some(true),
             paths: (!ask.paths.is_empty()).then_some(ask.paths),
