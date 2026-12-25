@@ -1,3 +1,4 @@
+use crate::reads::Reads as _;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -909,7 +910,7 @@ fn drag(state: &mut State, id: &str, d: &rune::Drag, tx: &mut Tx) {
                 walk.selected = Some(id);
                 walk.menu_for = None;
             }
-            tx.element_at_in(BOARD, at[0], at[1], |state: &mut State, picked, _| {
+            tx.topmost_under(BOARD, at, |state: &mut State, picked, _| {
                 if let Some(held) = board(state).drag.as_mut() {
                     let (column, zone) = under(picked.as_ref().map(rune::Picked::path));
                     held.column = column;
@@ -924,7 +925,7 @@ fn drag(state: &mut State, id: &str, d: &rune::Drag, tx: &mut Tx) {
             if d.cancelled() || !held.armed {
                 return;
             }
-            tx.element_at_in(BOARD, at[0], at[1], move |state: &mut State, picked, tx| {
+            tx.topmost_under(BOARD, at, move |state: &mut State, picked, tx| {
                 let (column, zone) = under(picked.as_ref().map(rune::Picked::path));
                 if let (Some(column), Some(verb)) = (column, zone)
                     && legal_verbs(&held.seed.status, column).contains(&verb)

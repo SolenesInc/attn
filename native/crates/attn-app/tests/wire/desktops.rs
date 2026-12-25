@@ -1606,6 +1606,7 @@ fn in_queue_flow_desktop_chips_take_a_dragged_tile_in_the_sidebar_and_in_the_tit
         ..InitialStateMessage::new()
     });
     let mut world = World::start_sized(daemon, TWO_FIT);
+    world.advance(super::markdown_ids::OPEN_A_WHILE);
     world.gesture(|app| app.click(Target::key("queue.desktop.1")));
     world.settle();
     assert!(shows(&world, "Agent a"));

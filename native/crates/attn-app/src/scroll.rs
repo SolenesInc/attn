@@ -1,3 +1,4 @@
+use crate::reads::Reads as _;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -14,7 +15,7 @@ pub(crate) fn by(view: &str, dy: f32, tx: &mut Tx) {
 /// Moves the viewport `view` by `share` of its own height, down for positive.
 pub(crate) fn by_share(view: &str, share: f32, tx: &mut Tx) {
     let key = view.to_owned();
-    tx.read_scroll_offset_erased(view, move |_, at, tx| {
+    tx.scrolled_to(view, move |at, tx| {
         if let Some(at) = at {
             by(&key, at.viewport[1] * share, tx);
         }
@@ -47,7 +48,7 @@ pub(crate) fn to_adjacent(
     tx: &mut Tx,
 ) {
     let (landing, view) = (landing.clone(), view.to_owned());
-    tx.read_elements_erased(move |_, elements, tx| {
+    tx.elements_alone(move |elements, tx| {
         let undrawn = (landing.of(&view))
             .and_then(|path| elements.iter().find(|e| !e.exiting && e.path == path));
         let Some(from) = undrawn
@@ -78,8 +79,8 @@ pub(crate) fn row_into_view(scope: impl Into<String>, key: impl Into<String>, tx
     let (scope, key) = (scope.into(), key.into());
     let viewport: Rc<Cell<Option<ScrollPos>>> = Rc::default();
     let seen = viewport.clone();
-    tx.read_scroll_offset_erased(scope.as_str(), move |_, at, _| seen.set(at));
-    tx.read_elements_erased(move |_, elements, tx| {
+    tx.scrolled_to(scope.as_str(), move |at, _| seen.set(at));
+    tx.elements_alone(move |elements, tx| {
         let room = viewport.get().map(|at| at.viewport[1]);
         match within(elements, &scope, &key) {
             Some(row) if room.is_some_and(|room| row.rect[3] > room) => {
@@ -88,7 +89,7 @@ pub(crate) fn row_into_view(scope: impl Into<String>, key: impl Into<String>, tx
             Some(_) => tx.scroll_into_view_in(scope, key),
             None => {
                 tx.scroll_into_view_in(scope.as_str(), key.as_str());
-                tx.read_elements_erased(move |_, elements, tx| {
+                tx.elements_alone(move |elements, tx| {
                     let row = within(elements, &scope, &key);
                     if let Some(row) = row.filter(|row| room.is_some_and(|room| row.rect[3] > room))
                     {
@@ -105,7 +106,7 @@ pub(crate) fn keep_focus_in_place(tx: &mut Tx) {
     let Some(focused) = tx.focused_path().map(str::to_owned) else {
         return;
     };
-    tx.read_elements_erased(move |_, elements, tx| {
+    tx.elements_alone(move |elements, tx| {
         let whole = elements
             .iter()
             .any(|e| !e.exiting && e.path == focused && e.visible == e.rect);

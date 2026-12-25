@@ -1,3 +1,4 @@
+use crate::reads::Reads as _;
 use attn_client::{Desktop, Reply, TileKey};
 use attn_protocol::{TilePoint, TileRequestMessage, TileResultMessage};
 use base64::Engine as _;
@@ -384,7 +385,7 @@ fn shoot(requests: &mut Requests, id: String, target: Target, place: &TileKey, t
     tx.settle_keep_scroll();
     let key = picture_key(target, &place.tile);
     if target.kind == TargetKind::Drawn && !target.unseen {
-        return tx.read_layout(key, move |state: &mut State, rect, tx: &mut Tx| {
+        return tx.layout_of(key, move |state: &mut State, rect, tx: &mut Tx| {
             let Some(rect) = rect else {
                 return answer(state, &id, refused("not_shown"));
             };
@@ -507,7 +508,7 @@ fn press(
         }
     };
     let tile = picture_key(target, &place.tile);
-    tx.read_layout(tile.clone(), move |state: &mut State, rect, tx: &mut Tx| {
+    tx.layout_of(tile.clone(), move |state: &mut State, rect, tx: &mut Tx| {
         let Some([x, y, ..]) = rect else {
             return answer(state, &id, refused("not_shown"));
         };
@@ -522,7 +523,7 @@ fn press(
 }
 
 fn answer_once_given(id: String, tile: String, tx: &mut Tx) {
-    tx.read_layout(tile, move |state: &mut State, _, _| {
+    tx.layout_of(tile, move |state: &mut State, _, _| {
         answer(
             state,
             &id,

@@ -1,3 +1,4 @@
+use crate::reads::Reads as _;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
@@ -377,7 +378,7 @@ pub(crate) fn pointed(reading: El, cards: Cards) -> El {
                 return;
             }
             state.window.ephemeral.words.inside = true;
-            tx.find_links(HREF, move |state: &mut State, links, tx| {
+            tx.shown_links(HREF, move |state: &mut State, links, tx| {
                 state.window.ephemeral.words.links = links;
                 point(state, at, cards, tx);
             });
@@ -431,7 +432,7 @@ pub(crate) fn open(state: &mut State, href: &str, mention: Mention, tx: &mut Tx)
         }
         _ => return cannot_find(state, href, tx),
     };
-    tx.find_links(href, move |state: &mut State, links, tx| {
+    tx.shown_links(href, move |state: &mut State, links, tx| {
         let pressed = links.iter().find(|link| link.hovered);
         let pressed = pressed.or_else(|| links.iter().find(|link| link.focused));
         let line = pressed

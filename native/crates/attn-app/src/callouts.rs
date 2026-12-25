@@ -1,3 +1,4 @@
+use crate::reads::Reads as _;
 use attn_client::Reply;
 use attn_protocol::{
     CalloutAnchorsRequestMessage, CalloutResultMessage, CalloutShowRequestMessage, CalloutStep,
@@ -166,7 +167,7 @@ fn on_screen(
         .flat_map(|(i, anchor)| fixed_keys(state, anchor).into_iter().map(move |k| (i, k)))
         .collect();
     let (owners, keys): (Vec<usize>, Vec<String>) = keys.into_iter().unzip();
-    tx.read_elements(move |state: &mut State, all: &[ElementInfo], tx| {
+    tx.shown_elements(move |state: &mut State, all: &[ElementInfo], tx| {
         let mut shown = [false; FIXED.len()];
         for (owner, key) in owners.into_iter().zip(&keys) {
             let info = all

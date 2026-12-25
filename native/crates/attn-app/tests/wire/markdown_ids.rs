@@ -172,9 +172,13 @@ fn a_press_on_a_documents_id_opens_a_live_agent_a_closed_ones_card_and_a_seed_as
     assert_eq!(inputs(&world), []);
 }
 
+/// Longer than any wait for a resting pointer, so a wait counted from the window's opening is over.
+pub(super) const OPEN_A_WHILE: Duration = Duration::from_secs(60);
+
 #[test]
 fn a_documents_id_shows_its_card_under_a_resting_pointer_and_takes_the_keyboard() {
     let mut world = start(&format!("# Plan\n\n{BUILDER_SHORT} on {SEED}\n\nand more"));
+    world.advance(OPEN_A_WHILE);
     point_at(&mut world, TO_BUILDER);
     world.advance(Duration::from_millis(100));
     assert!(

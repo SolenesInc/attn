@@ -25,6 +25,7 @@ pub mod mac;
 #[cfg(target_os = "macos")]
 pub mod safe_storage;
 
+use crate::reads::Reads as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -1984,7 +1985,7 @@ fn read_element(
     key: String,
     read: impl FnOnce(&mut State, Option<rune::ElementInfo>, &mut Tx) + 'static,
 ) {
-    tx.read_elements(move |state: &mut State, elements, tx| {
+    tx.shown_elements(move |state: &mut State, elements, tx| {
         let area = elements
             .iter()
             .find(|e| !e.exiting && e.key.as_deref() == Some(&key));

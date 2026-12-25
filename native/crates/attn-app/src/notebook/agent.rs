@@ -1,3 +1,4 @@
+use crate::reads::Reads as _;
 use attn_protocol::{DesktopUpdateTileMessage, MarkdownAnnotationAnchor, Session};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Card, Inline, Standing};
@@ -533,7 +534,7 @@ pub(crate) fn start(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
     state.notebook.revision += 1;
     match cell {
         Some(cell) => tx.scroll_into_view(cell),
-        None => tx.read_layout(line.clone(), move |_: &mut State, laid_out, tx| {
+        None => tx.layout_of(line.clone(), move |_: &mut State, laid_out, tx| {
             if laid_out.is_none() {
                 tx.scroll_into_view(line);
             }

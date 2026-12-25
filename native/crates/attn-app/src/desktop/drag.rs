@@ -1,3 +1,4 @@
+use crate::reads::Reads as _;
 use attn_protocol::DesktopMoveLeafMessage;
 use attn_ui::Tokens;
 use attn_ui::blocks::DesktopMark;
@@ -220,10 +221,9 @@ pub(crate) fn gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, owner: Owner
             state.window.desk.drag = None;
             super::peek::dismiss(state, tx);
             tx.live_only();
-            tx.elements_at_in(
+            tx.all_under(
                 owner.element(),
-                at[0],
-                at[1],
+                at,
                 move |state: &mut State, stack: Vec<rune::Picked>, _: &mut Tx| {
                     let source = stack.iter().find_map(|p| owner.source_at(state, p.path()));
                     state.window.desk.drag = source.map(|source| LeafDrag {
@@ -246,12 +246,7 @@ pub(crate) fn gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, owner: Owner
             drag.active |= drag.source.movable() && distance(drag.start, at) >= ACTIVATION;
             if drag.active {
                 drag.target = target(state, &drag);
-                tx.element_at_in(
-                    crate::sidebar::drop_scope(state, at),
-                    at[0],
-                    at[1],
-                    over_sidebar,
-                );
+                tx.topmost_under(crate::sidebar::drop_scope(state, at), at, over_sidebar);
             } else {
                 tx.live_only();
             }
@@ -269,10 +264,9 @@ pub(crate) fn gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, owner: Owner
                 let target = target(state, &LeafDrag { at, ..drag.clone() });
                 let drag = LeafDrag { at, target, ..drag };
                 let with_delegates = tx.mods().alt;
-                tx.element_at_in(
+                tx.topmost_under(
                     crate::sidebar::drop_scope(state, at),
-                    at[0],
-                    at[1],
+                    at,
                     move |state: &mut State, picked, tx: &mut Tx| {
                         let drag = match picked.and_then(|p| sidebar_target(state, &drag, p.path()))
                         {

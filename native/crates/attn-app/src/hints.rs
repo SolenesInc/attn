@@ -1,3 +1,4 @@
+use crate::reads::Reads as _;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -195,7 +196,7 @@ pub(crate) fn start(state: &mut State, tx: &mut Tx) -> bool {
     let links = links_read(&keys);
     if !keys.is_empty() {
         let into = found.clone();
-        tx.read_elements(move |_: &mut State, all: &[ElementInfo], _| {
+        tx.shown_elements(move |_: &mut State, all: &[ElementInfo], _| {
             *into.borrow_mut() = keys
                 .iter()
                 .map(|key| {
@@ -206,7 +207,7 @@ pub(crate) fn start(state: &mut State, tx: &mut Tx) -> bool {
                 .collect();
         });
     }
-    tx.find_links(links, move |state: &mut State, links, tx| {
+    tx.shown_links(links, move |state: &mut State, links, tx| {
         if !covers(tx.mods(), mods) {
             state.window.ephemeral.hints = Hints::Ended;
             return;

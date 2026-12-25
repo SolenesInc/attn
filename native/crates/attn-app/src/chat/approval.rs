@@ -1,3 +1,4 @@
+use crate::reads::Reads as _;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -221,10 +222,10 @@ fn answer_in_sight(
     let (pane, session, key) = (pane.to_owned(), session.to_owned(), key.to_owned());
     let answers_rect = Rc::new(Cell::new(None));
     let capture = answers_rect.clone();
-    tx.read_layout(answers, move |_: &mut State, laid: Option<[f32; 4]>, _| {
+    tx.layout_of(answers, move |_: &mut State, laid: Option<[f32; 4]>, _| {
         capture.set(laid);
     });
-    tx.read_layout(
+    tx.layout_of(
         card.clone(),
         move |state: &mut State, laid: Option<[f32; 4]>, tx: &mut Tx| {
             let Some(tile) = state.window.desk.chats.tiles.get(&session) else {
@@ -257,7 +258,7 @@ fn reveal_card(
     } else {
         tx.scroll_into_view_in(view, key.to_owned());
         let (session, card) = (session.to_owned(), card.to_owned());
-        tx.read_layout(
+        tx.layout_of(
             card.clone(),
             move |state: &mut State, laid: Option<[f32; 4]>, tx: &mut Tx| {
                 let Some(tile) = state.window.desk.chats.tiles.get(&session) else {

@@ -74,6 +74,7 @@ mod presence;
 mod profile_switcher;
 pub mod prompts;
 pub mod quick_capture;
+mod reads;
 mod requests;
 mod review;
 mod routing;
