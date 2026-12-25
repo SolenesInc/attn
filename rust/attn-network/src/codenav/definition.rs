@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use attn_foundation::launchenv::look_path;
-use attn_rt::files::Fs;
+use attn_rt::files::{Fs, Outside};
 use attn_rt::golang::filepath::{dir as folder_of, ext, is_abs, join, split_list};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::to_lower;
@@ -204,7 +204,7 @@ impl std::error::Error for Missing {}
 
 pub const SEARCH_PATH_ENV: &str = "ATTN_CODE_NAVIGATION_PATH";
 
-fn search(fs: &Fs, program: &str) -> Option<String> {
+fn search(fs: &Outside, program: &str) -> Option<String> {
     let Some(dirs) = std::env::var_os(SEARCH_PATH_ENV) else {
         return look_path(fs, program);
     };
@@ -213,7 +213,7 @@ fn search(fs: &Fs, program: &str) -> Option<String> {
     dirs.find_map(|dir| look_path(fs, &join(&[dir, program])))
 }
 
-pub fn locate(fs: &Fs, bin_dir: &str, program: &str) -> Result<String, Missing> {
+pub fn locate(fs: &Outside, bin_dir: &str, program: &str) -> Result<String, Missing> {
     let missing = || Missing {
         program: program.into(),
         bin_dir: bin_dir.into(),

@@ -297,7 +297,7 @@ impl Daemon {
             here.evidence(fs, &evidence);
             here
         };
-        let mut here = files::outside(look).await;
+        let mut here = files::outside(move |fs| look(fs)).await;
         let commit = msg.commit.unwrap_or_default();
         let commit = commit.trim();
         if !commit.is_empty() {

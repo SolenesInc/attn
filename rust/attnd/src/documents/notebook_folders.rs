@@ -163,7 +163,7 @@ impl Daemon {
         }
         notebooks.sort_by(|a, b| a.profile_name.cmp(&b.profile_name));
         notebooks.push(ProfileNotebook {
-            path: files::outside(notebook::instance_root).await?,
+            path: files::outside(move |fs| notebook::instance_root(fs)).await?,
             ..ProfileNotebook::default()
         });
         let of_profile = |notebook: &ProfileNotebook| notebook.profile_id == *profile_id;

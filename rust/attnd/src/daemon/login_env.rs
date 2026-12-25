@@ -119,7 +119,7 @@ impl LoginEnv {
     }
 
     async fn capture(&self) -> Answer {
-        let shell = files::outside(user_login_shell).await;
+        let shell = files::outside(move |fs| user_login_shell(fs)).await;
         let read = match shell.is_empty() {
             true => Ok(Vec::new()),
             false => read_login_shell_env(self.life.ctx(), &shell).await,

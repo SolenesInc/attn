@@ -217,7 +217,7 @@ impl Daemon {
             list_directory_entries(fs, &directory, &prefix, &extensions, &others)
                 .map_err(|err| (err, false))
         };
-        match files::outside(look).await {
+        match files::outside(move |fs| look(fs)).await {
             Ok(entries) => (answer.success, answer.entries) = (true, entries),
             Err((err, refused)) => {
                 answer.error = Some(err);

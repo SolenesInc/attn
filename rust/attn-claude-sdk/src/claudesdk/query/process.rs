@@ -23,7 +23,7 @@ const SPAWN_LIMIT: Duration = Duration::from_secs(30);
 pub async fn exec(o: SpawnOptions) -> Result<Spawned, Error> {
     let cwd = o.cwd.clone();
     let name = o.command.clone();
-    let (cwd_is_missing, command) = files::run(move |fs| {
+    let (cwd_is_missing, command) = files::outside(move |fs| {
         let missing = !cwd.is_empty()
             && fs
                 .metadata(&cwd)
@@ -82,7 +82,7 @@ pub async fn exec(o: SpawnOptions) -> Result<Spawned, Error> {
 }
 
 /// Go's exec.LookPath: a name without a slash is found on this process's PATH, not on the child's.
-fn look_path(fs: &files::Fs, name: &str) -> Result<Option<PathBuf>, Error> {
+fn look_path(fs: &files::Outside, name: &str) -> Result<Option<PathBuf>, Error> {
     if name.contains('/') {
         return Ok(Some(PathBuf::from(name)));
     }

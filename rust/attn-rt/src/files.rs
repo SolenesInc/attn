@@ -13,6 +13,18 @@ use tokio::sync::{Semaphore, SemaphorePermit, oneshot};
 /// make one.
 pub struct Fs(());
 
+/// [Fs] on a thread that nothing else needs. What searches the folders of the user's PATH asks for it, because one of them
+/// can lie on a disk that never answers.
+pub struct Outside(Fs);
+
+impl std::ops::Deref for Outside {
+    type Target = Fs;
+
+    fn deref(&self) -> &Fs {
+        &self.0
+    }
+}
+
 /// Runs on a thread of its own and, once started, to its end, whether or not the caller still waits. For files in attn's
 /// own folders: a path that a client names goes through `outside`.
 pub async fn run<T: Send + 'static>(work: impl FnOnce(&Fs) -> T + Send + 'static) -> T {
@@ -100,12 +112,12 @@ fn clean_up_what_is_left() {
 
 /// For a path that a client names. It can lead to a disk that never answers, so the work gets a thread that nothing else
 /// needs, and that no stop waits for. Like `run`, what has started goes on when the caller leaves.
-pub async fn outside<T: Send + 'static>(work: impl FnOnce(&Fs) -> T + Send + 'static) -> T {
+pub async fn outside<T: Send + 'static>(work: impl FnOnce(&Outside) -> T + Send + 'static) -> T {
     let running = crate::panics::running_job();
     let thread = Thread::free().await;
     let (hand_over, done) = oneshot::channel();
     thread.run(move || {
-        let _ = hand_over.send(crate::panics::carrying(running, || work(&Fs(()))));
+        let _ = hand_over.send(crate::panics::carrying(running, || work(&Outside(Fs(())))));
     });
     match done.await {
         Ok(done) => done,
@@ -241,8 +253,8 @@ fn on_own_thread(work: impl FnOnce() + Send + 'static) {
 }
 
 /// For a thread that may block: the one that starts the process, a database's, or one of the caller's own.
-pub fn here<T>(work: impl FnOnce(&Fs) -> T) -> T {
-    work(&Fs(()))
+pub fn here<T>(work: impl FnOnce(&Outside) -> T) -> T {
+    work(&Outside(Fs(())))
 }
 
 #[allow(clippy::disallowed_methods)]

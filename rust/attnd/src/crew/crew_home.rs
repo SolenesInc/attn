@@ -524,7 +524,7 @@ impl Daemon {
             let homes = members.iter().map(|member| member.home_dir(&data_root));
             homes.filter(|home| fs.metadata(home).is_ok()).count()
         };
-        Ok(files::outside(homes).await as i64)
+        Ok(files::outside(move |fs| homes(fs)).await as i64)
     }
 
     /// Gives the profile the Notebook folder that was picked while its Chief was set up, and moves the Chief's home into it.

@@ -34,7 +34,7 @@ use std::process::Stdio;
 use attn_foundation::config;
 use attn_machine::run::{Ran, combined_output, start_error};
 use attn_machine::supervise::exit_of;
-use attn_rt::files::{self, Fs};
+use attn_rt::files::{self, Outside};
 use attn_rt::golang::text::os_error;
 use attn_rt::process::std_command;
 use attn_rt::{CancelCtx, golang};
@@ -240,7 +240,7 @@ fn check_instance(checks: InstanceChecks) {
         return;
     }
     let routing = |()| match checks {
-        InstanceChecks::InstanceAndRouting => disk(config::validate_instance_routing),
+        InstanceChecks::InstanceAndRouting => disk(|fs| config::validate_instance_routing(fs)),
         _ => Ok(()),
     };
     if let Err(err) = config::validate_instance().and_then(routing) {
@@ -313,7 +313,7 @@ fn stdin_error(err: &std::io::Error) -> String {
 /// Files on the calling thread, which is this program's first and may wait for a disk. Work inside a runtime that also has
 /// something else to do calls attn_rt::files::run.
 #[allow(clippy::disallowed_methods)]
-pub fn disk<T>(work: impl FnOnce(&Fs) -> T) -> T {
+pub fn disk<T>(work: impl FnOnce(&Outside) -> T) -> T {
     files::here(work)
 }
 

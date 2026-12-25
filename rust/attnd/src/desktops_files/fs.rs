@@ -313,7 +313,7 @@ impl Daemon {
                         })
                         .collect()
                 };
-                let found = files::outside(look).await;
+                let found = files::outside(move |fs| look(fs)).await;
                 answer.success = true;
                 answer.results = (!found.is_empty()).then_some(found);
             }

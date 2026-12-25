@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 use attn_foundation::{config, launchenv, toolhome};
-use attn_rt::files::{Fs, here};
+use attn_rt::files::{Fs, Outside, here};
 use serde_json::{Value, json};
 
 /// Names the file that this binary, run again with the environment of one case, writes its answers to.
@@ -92,7 +92,7 @@ fn plant(case: &Case, concrete: &dyn Fn(&str) -> String) {
     }
 }
 
-fn answer(test: fn(&Fs, &str) -> BTreeMap<String, Value>) -> bool {
+fn answer(test: fn(&Outside, &str) -> BTreeMap<String, Value>) -> bool {
     let Ok(file) = std::env::var(ANSWERS) else {
         return false;
     };
@@ -104,7 +104,7 @@ fn answer(test: fn(&Fs, &str) -> BTreeMap<String, Value>) -> bool {
 /// The corpus that the CLI's own copy of these rules is held to.
 #[test]
 fn an_instance_is_routed_as_go_routes_it() {
-    fn answers(fs: &Fs, _: &str) -> BTreeMap<String, Value> {
+    fn answers(fs: &Outside, _: &str) -> BTreeMap<String, Value> {
         let instance = config::instance();
         let mut banner = Vec::new();
         config::print_instance_banner(fs, &mut banner);
@@ -201,7 +201,7 @@ fn of_instance(fs: &Fs, instance: &str) -> [(String, Value); 2] {
 
 #[test]
 fn the_environment_is_read_as_go_reads_it() {
-    fn answers(fs: &Fs, root: &str) -> BTreeMap<String, Value> {
+    fn answers(fs: &Outside, root: &str) -> BTreeMap<String, Value> {
         let below = |path: &str| format!("{root}{path}");
         let holding = |port, except| config::instances_holding_ws_port(fs, port, except);
         let holders = [holding("23456", "a2"), holding("9849", "x")]

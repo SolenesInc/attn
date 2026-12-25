@@ -18,7 +18,7 @@ fn the_machines_time_zone_is_named_as_the_zone_database_names_it() {
     ] {
         // SAFETY: no other thread of this process reads the environment.
         unsafe { std::env::set_var("TZ", set) };
-        let zone = files::here(machine_time_zone);
+        let zone = files::here(|fs| machine_time_zone(fs));
         assert_eq!(zone.as_deref(), Ok(want), "with TZ={set:?}");
     }
 }

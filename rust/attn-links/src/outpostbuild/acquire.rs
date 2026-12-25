@@ -195,7 +195,7 @@ impl Request {
             _ => "x86_64-unknown-linux-gnu",
         };
         let platform = &self.platform;
-        if files::run(|fs| launchenv::look_path(fs, "cargo"))
+        if files::outside(|fs| launchenv::look_path(fs, "cargo"))
             .await
             .is_none()
         {

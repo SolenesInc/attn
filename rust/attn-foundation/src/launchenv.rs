@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::ffi::CString;
 use std::os::unix::fs::PermissionsExt;
 
-use attn_rt::files::Fs;
+use attn_rt::files::{Fs, Outside};
 use attn_rt::golang::filepath;
 
 use crate::config;
@@ -54,7 +54,7 @@ pub fn attn_beside(fs: &Fs, daemon_binary: &str) -> String {
 }
 
 /// PATH comes last and is read only when nothing before it runs: a folder on it can lie on a disk that never answers.
-pub fn active_attn_executable(fs: &Fs) -> String {
+pub fn active_attn_executable(fs: &Outside) -> String {
     let mut candidates = vec![config::env(WRAPPER_PATH_ENV)];
     if let Some(executable) = config::executable() {
         let beside = filepath::join(&[&filepath::dir(executable), ATTN_BINARY_NAME]);
@@ -69,7 +69,7 @@ pub fn active_attn_executable(fs: &Fs) -> String {
 }
 
 /// Go's exec.LookPath: the program of that name on PATH. A match in a relative folder of PATH ends the search with none.
-pub fn look_path(fs: &Fs, name: &str) -> Option<String> {
+pub fn look_path(fs: &Outside, name: &str) -> Option<String> {
     let runs = |path: &str| {
         let is_file = fs.metadata(path).is_ok_and(|info| !info.is_dir());
         is_file && CString::new(path).is_ok_and(|path| may_execute(&path))

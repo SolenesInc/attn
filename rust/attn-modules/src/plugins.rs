@@ -694,7 +694,7 @@ impl Staged {
     async fn replace(mut self, plugin_dir: &str) -> Result<(Manifest, SwapHandle), Error> {
         let plugin_dir = plugin_dir.to_owned();
         let linked = matches!(self.placing, Placing::Link(_));
-        let publish = move |fs: &Fs| {
+        let mut publish = move |fs: &Fs| {
             let published = self.publish(fs, &plugin_dir);
             self.discard(fs);
             published.map(|(manifest, handle)| Unclaimed {
@@ -703,7 +703,7 @@ impl Staged {
             })
         };
         let published = match linked {
-            true => files::outside(publish).await,
+            true => files::outside(move |fs| publish(fs)).await,
             false => files::run(publish).await,
         };
         published.map(Unclaimed::claim)

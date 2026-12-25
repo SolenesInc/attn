@@ -85,7 +85,7 @@ pub(crate) async fn start(
     pipes: [Stdio; 3],
 ) -> Result<Child, Failure> {
     let (name, program) = (tool.program, tool.program.to_string());
-    let found = files::run(move |fs| match program.contains('/') {
+    let found = files::outside(move |fs| match program.contains('/') {
         true => Some(program),
         false => launchenv::look_path(fs, &program),
     });

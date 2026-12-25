@@ -51,7 +51,7 @@ fn run_daemon() -> i32 {
         return 1;
     }
     let checked =
-        daemonctl::exit_when_harness_goes().and_then(|()| attn_rt::files::here(preflight));
+        daemonctl::exit_when_harness_goes().and_then(|()| attn_rt::files::here(|fs| preflight(fs)));
     if let Err(err) = checked {
         signal.fail(&err);
         errprintln!("{err}");

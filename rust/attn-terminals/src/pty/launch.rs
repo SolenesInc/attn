@@ -3,7 +3,7 @@ use attn_foundation::launchenv::{
     self, active_attn_executable, first_executable_path, look_path, merge_environment, without,
 };
 use attn_harness::harness::environ;
-use attn_rt::files::{self, Fs};
+use attn_rt::files::{self, Outside};
 use attn_rt::golang::filepath::{base, dir, join, split_list};
 use attn_rt::golang::text::to_lower;
 use attn_rt::pausepoint;
@@ -45,7 +45,7 @@ pub struct Machine {
 }
 
 impl Machine {
-    pub fn this(fs: &Fs) -> Machine {
+    pub fn this(fs: &Outside) -> Machine {
         Machine {
             env: environ(),
             attn: active_attn_executable(fs),
@@ -89,7 +89,7 @@ impl Drop for PreparedLaunch {
 
 /// `known` says whether attn has a harness of that name.
 pub fn prepare_launch(
-    fs: &Fs,
+    fs: &Outside,
     machine: &Machine,
     opts: &SpawnOptions,
     known: impl Fn(&str) -> bool,
@@ -162,7 +162,7 @@ impl Command {
 }
 
 /// Go's exec.Command: a bare name runs the program of that name on the daemon's own PATH.
-fn executable_of(fs: &Fs, name: &str) -> String {
+fn executable_of(fs: &Outside, name: &str) -> String {
     let found = (base(name) == name).then(|| look_path(fs, name)).flatten();
     found.unwrap_or_else(|| name.into())
 }
@@ -187,7 +187,7 @@ fn launch_agent(
     Err(format!("a launch of agent {agent} has no command to run"))
 }
 
-fn build_spawn_command(fs: &Fs, opts: &SpawnOptions, shell: &str, env: &[String]) -> Command {
+fn build_spawn_command(fs: &Outside, opts: &SpawnOptions, shell: &str, env: &[String]) -> Command {
     if opts.agent_login_shell {
         let path = env.iter().find(|entry| entry.starts_with("PATH="));
         let path: Vec<String> = path.into_iter().cloned().collect();
@@ -243,7 +243,7 @@ fn is_shell_variable(name: &str) -> bool {
 }
 
 /// The program that a bare name runs on the PATH of that environment.
-pub fn resolve_command_path(fs: &Fs, command: &str, env: &[String]) -> Option<String> {
+pub fn resolve_command_path(fs: &Outside, command: &str, env: &[String]) -> Option<String> {
     let command = command.trim();
     if command.is_empty() || command.contains('/') {
         return None;

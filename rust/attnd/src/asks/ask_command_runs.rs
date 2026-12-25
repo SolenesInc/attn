@@ -210,7 +210,7 @@ impl Daemon {
         m: AskCommandCheckMessage,
     ) -> Result<AskCommandCheckResult, PartError> {
         let shell = match m.shell.as_deref().unwrap_or_default() {
-            "" => files::outside(user_login_shell).await,
+            "" => files::outside(|fs| user_login_shell(fs)).await,
             named => self.find_shell(&ctx, named).await?,
         };
         let mut result = AskCommandCheckResult {

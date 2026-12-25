@@ -348,7 +348,7 @@ impl Manager {
         start: &Start,
     ) -> Option<(Arc<Server>, super::server::Started, bool)> {
         let (bin_dir, name) = (self.cfg.bin_dir.clone(), def.command[0].clone());
-        let program = match files::run(move |fs| locate(fs, &bin_dir, &name)).await {
+        let program = match files::outside(move |fs| locate(fs, &bin_dir, &name)).await {
             Ok(program) => program,
             Err(missing) => {
                 let mut held = entry.held.lock();

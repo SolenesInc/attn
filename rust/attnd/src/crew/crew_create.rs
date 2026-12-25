@@ -128,7 +128,7 @@ impl Daemon {
                 }
             }
         };
-        Ok(files::outside(made).await?)
+        Ok(files::outside(move |fs| made(fs)).await?)
     }
 
     pub(super) async fn remove_crew_home(&self, home: &str) {

@@ -38,7 +38,8 @@ struct Apply {
 
 pub fn run(args: &[String]) {
     let apply = parse(args);
-    let refused = disk(config::validate_session_home).and_then(|()| apply.refuse_users_install());
+    let refused =
+        disk(|fs| config::validate_session_home(fs)).and_then(|()| apply.refuse_users_install());
     if let Err(err) = refused {
         errprintln!("{err}");
         std::process::exit(1);

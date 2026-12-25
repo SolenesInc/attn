@@ -188,7 +188,7 @@ impl Daemon {
                 false => Err(format!("root {folder} is not a directory")),
             }
         };
-        let others = files::outside(look).await?;
+        let others = files::outside(move |fs| look(fs)).await?;
         let wanted = normalize_extensions(extensions);
         let folder = root.clone();
         let task = GitTask::interactive(GitTaskKind::FileIndex);
@@ -216,7 +216,7 @@ impl Daemon {
             }
             Ok(listed) => {
                 let index = move |fs: &Fs| index_of_git(fs, &root, &listed, &others, &wanted);
-                Ok(files::outside(index).await)
+                Ok(files::outside(move |fs| index(fs)).await)
             }
         }
     }

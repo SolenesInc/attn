@@ -18,7 +18,7 @@ use attn_harness::headless::{
     context_window_cap,
 };
 use attn_harness::{Error, RawJson};
-use attn_rt::files::{self, Fs};
+use attn_rt::files::{self, Fs, Outside};
 use attn_rt::golang::text::equal_fold;
 use attn_rt::golang::{self, filepath, quote, tolerant_text};
 use attn_rt::{CancelCtx, Lifetime, clock, gojson};
@@ -245,7 +245,10 @@ fn raw_text(result: &ResultMessage) -> &str {
     result.raw.as_ref().map_or("", |raw| raw.get())
 }
 
-pub(super) fn claude_headless_options(fs: &Fs, request: &TaskRequest) -> Result<Options, Error> {
+pub(super) fn claude_headless_options(
+    fs: &Outside,
+    request: &TaskRequest,
+) -> Result<Options, Error> {
     let set = |text: &str| Some(text.trim().to_string()).filter(|text| !text.is_empty());
     let mut options = Options::default();
     options.path_to_claude_code_executable = Some(request.executable.clone());

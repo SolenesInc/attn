@@ -261,8 +261,8 @@ fn ask_daemon(
     limit: Duration,
 ) -> Result<Value, String> {
     isolation::refuse_unnamed_port()?;
-    let port = disk(config::ws_port);
-    let token = disk(config::client_token);
+    let port = disk(|fs| config::ws_port(fs));
+    let token = disk(|fs| config::client_token(fs));
     let hello = json!({
         "cmd": "client_hello",
         "client_kind": "attn-cli",

@@ -645,7 +645,7 @@ impl Daemon {
                 _ => Err(format!("{path} {outside}")),
             }
         };
-        outside(allowed).await
+        outside(move |fs| allowed(fs)).await
     }
 
     async fn write_tile_document(

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use attn_foundation::launchenv;
 use attn_machine::supervise::{START_DEADLINE, exit_of};
-use attn_rt::files::{self, Fs};
+use attn_rt::files::{self, Outside};
 use attn_rt::golang::text::{os_error, to_lower};
 use attn_rt::{CancelCtx, golang, process};
 use futures_util::future::{BoxFuture, join3};
@@ -156,7 +156,7 @@ async fn run_group(
         ..
     } = command;
     let name = executable.clone();
-    let (program, env) = files::run(move |fs| {
+    let (program, env) = files::outside(move |fs| {
         let program = match name.contains('/') {
             true => Some(name),
             false => launchenv::look_path(fs, &name),
@@ -319,7 +319,7 @@ const BASE_NAMES: [&str; 22] = [
 ];
 
 impl Env {
-    pub fn environment(&self, fs: &Fs, user: &[String]) -> Vec<String> {
+    pub fn environment(&self, fs: &Outside, user: &[String]) -> Vec<String> {
         let allowed = |name: &str| {
             let mut prefixes = self.prefixes.iter().map(String::as_str).chain(["LC_"]);
             BASE_NAMES.contains(&name)

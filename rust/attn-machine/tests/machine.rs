@@ -164,7 +164,7 @@ async fn a_process_is_listed_with_who_started_it_and_ends_only_by_its_own_start(
     );
     let user = Command::new("id").arg("-un").output().unwrap().stdout;
     assert_eq!(process.user, String::from_utf8(user).unwrap().trim());
-    let boot = here(boot_time).unwrap();
+    let boot = here(|fs| boot_time(fs)).unwrap();
     assert!(process.started > boot && process.started < SystemTime::now());
 
     let another = process.started - Duration::from_secs(1);

@@ -10,7 +10,7 @@ use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
 use attn_rt::CancelCtx;
-use attn_rt::files::{self, Fs};
+use attn_rt::files::{self, Fs, Outside};
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::os_error;
 use bstr::BString;
@@ -76,7 +76,7 @@ async fn run_into(
     out: &mut Vec<u8>,
 ) -> Result<(), Error> {
     let program = process.program.to_string();
-    let resolved = files::run(move |fs| look_path(fs, &program)).await?;
+    let resolved = files::outside(move |fs| look_path(fs, &program)).await?;
     if let Some(err) = ctx.err() {
         return Err(Error::ended(err));
     }
@@ -329,7 +329,7 @@ fn signal_text(signal: i32) -> String {
 }
 
 /// Go's exec.LookPath. A program is never taken from the folder it would run in.
-fn look_path(fs: &Fs, program: &str) -> Result<PathBuf, Error> {
+fn look_path(fs: &Outside, program: &str) -> Result<PathBuf, Error> {
     if program.contains('/') {
         return Ok(program.into());
     }

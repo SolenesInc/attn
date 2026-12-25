@@ -9,7 +9,7 @@ use attn_adapters::claude;
 use attn_claude_sdk::claudesdk::query::{self, Params, Prompt};
 use attn_claude_sdk::claudesdk::{Float, Options, ResultMessage, ToolsOption, UserMessage, to_raw};
 use attn_foundation::{config, launchenv};
-use attn_rt::files::Fs;
+use attn_rt::files::{Fs, Outside};
 use attn_rt::golang::text::{PathError, to_lower};
 use attn_rt::golang::{self, filepath, quote};
 use attn_rt::{CancelCtx, Lifetime, gojson};
@@ -201,7 +201,7 @@ fn message(question: &str, media_type: &str, data: &str) -> UserMessage {
     }
 }
 
-fn find_claude(fs: &Fs) -> Option<String> {
+fn find_claude(fs: &Outside) -> Option<String> {
     launchenv::look_path(fs, "claude").or_else(|| {
         let home = config::user_home_dir()?;
         [".npm-global", ".local"]

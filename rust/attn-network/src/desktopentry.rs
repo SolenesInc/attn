@@ -111,7 +111,7 @@ fn write_entry(fs: &Fs, dir: &str, name: &str, body: &str) -> Result<String, Str
 }
 
 async fn has_tool(name: &'static str) -> bool {
-    files::run(move |fs| look_path(fs, name).is_some()).await
+    files::outside(move |fs| look_path(fs, name).is_some()).await
 }
 
 pub async fn install(entry: &Entry) -> Result<Report, String> {

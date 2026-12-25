@@ -33,6 +33,10 @@ fn the_default_notebook_lies_inside_a_temporary_data_folder_and_beside_an_instan
         ] {
             unsafe { std::env::set_var(name, value) };
         }
-        assert_eq!(here(instance_root), Ok(want), "{instance:?} on {data_dir}");
+        assert_eq!(
+            here(|fs| instance_root(fs)),
+            Ok(want),
+            "{instance:?} on {data_dir}"
+        );
     }
 }

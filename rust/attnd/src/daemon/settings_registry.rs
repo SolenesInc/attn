@@ -8,7 +8,7 @@ use attn_foundation::launchenv::look_path;
 use attn_foundation::setting::{self, Class, Kind, Setting};
 use attn_foundation::{colors, config};
 use attn_modules::modules::valid_name;
-use attn_rt::files::{self, Fs};
+use attn_rt::files::{self, Fs, Outside};
 use attn_rt::golang::text::{os_error, to_lower};
 use attn_rt::golang::url::Url;
 use attn_rt::golang::{filepath, quote};
@@ -43,7 +43,7 @@ pub fn check_text(
 fn check_files(
     f: &mut Features,
     setting: &'static Setting,
-    check: fn(&Fs, &str, &str) -> Result<(), String>,
+    check: fn(&Outside, &str, &str) -> Result<(), String>,
 ) {
     f.setting_check(setting, move |_, key, value| async move {
         files::outside(move |fs| check(fs, &key, &value)).await
@@ -107,7 +107,9 @@ pub fn register(f: &mut Features) {
         &setting::NEW_SESSION_DESTINATION,
         check_new_session_destination,
     );
-    check_files(f, &setting::NOTEBOOK_ROOT, check_notebook_root);
+    check_files(f, &setting::NOTEBOOK_ROOT, |fs, key, value| {
+        check_notebook_root(fs, key, value)
+    });
     check_files(f, &setting::PROJECTS_DIRECTORY, |fs, _, value| {
         check_projects_directory(fs, value)
     });
@@ -417,7 +419,7 @@ fn command_binary(command: &str) -> &str {
     quoted.map_or("", |(binary, _)| binary)
 }
 
-fn check_editor(fs: &Fs, value: &str) -> Result<(), String> {
+fn check_editor(fs: &Outside, value: &str) -> Result<(), String> {
     let editor = value.trim();
     if editor.is_empty() {
         return Ok(());

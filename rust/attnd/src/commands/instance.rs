@@ -9,7 +9,6 @@ mod scheme;
 use attn_documents::notebook;
 use attn_foundation::config;
 use attn_network::desktopentry;
-use attn_rt::files::Fs;
 use attn_rt::golang::quote;
 
 pub use app::AppAt;
@@ -148,7 +147,7 @@ impl Instance {
 }
 
 fn exists(path: &str) -> bool {
-    disk(|fs: &Fs| fs.metadata(path).is_ok())
+    disk(|fs| fs.metadata(path).is_ok())
 }
 
 fn status() {
@@ -175,7 +174,7 @@ fn status() {
     }
     outprint!("  mock gh    {}\n\n", instance.mock_github_port);
 
-    if let Err(err) = disk(config::validate_instance_routing) {
+    if let Err(err) = disk(|fs| config::validate_instance_routing(fs)) {
         outprint!("CONFLICT — every other attn command refuses to run here:\n{err}\n\n");
     }
 

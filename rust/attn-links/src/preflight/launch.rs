@@ -125,7 +125,7 @@ impl Launch {
 async fn check_tools(mut tools: Vec<String>) -> Vec<Check> {
     tools.sort();
     tools.dedup();
-    files::run(move |fs| {
+    files::outside(move |fs| {
         let check = |tool: &String| {
             let name = format!("tool.{}", filepath::base(tool));
             match launchenv::look_path(fs, tool) {
