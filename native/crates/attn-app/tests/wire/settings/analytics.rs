@@ -824,6 +824,10 @@ fn forgetting_an_install_with_a_damaged_token_says_that_the_server_copy_stays() 
     press(&mut world, "m");
     click(&mut world, "settings.analytics.forget");
     click(&mut world, "settings.analytics.confirm.yes");
+    assert_eq!(
+        named(&world, "settings.analytics.toast"),
+        "Started a new install"
+    );
     assert!(said(&world).contains("what the server holds stays there"));
 }
 

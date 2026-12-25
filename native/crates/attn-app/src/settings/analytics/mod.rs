@@ -675,12 +675,18 @@ fn forget(state: &mut State, tx: &mut Tx) {
         |state, reply, tx| {
             let result = reply.parse::<ForgetAnalyticsInstallResultMessage>();
             let kept = result.is_some_and(|r| r.server_copy_kept == Some(true));
-            let detail = if kept {
-                "Started a new install. The file with the old one's token was damaged, so what the server holds stays there."
+            let (title, detail) = if kept {
+                (
+                    "Started a new install",
+                    "The file with the old one's token was damaged, so what the server holds stays there.",
+                )
             } else {
-                "Forgot this install. The next upload starts a new one."
+                (
+                    "Forgot this install",
+                    "Forgot this install. The next upload starts a new one.",
+                )
             };
-            say(state, "Forgot this install", Some(detail.into()), None);
+            say(state, title, Some(detail.into()), None);
             refresh(state, tx);
         },
         tx,
