@@ -1,5 +1,5 @@
 use attn_foundation::command::HandlerError;
-use attn_protocol::{HomeMoveCheck, TerminalText};
+use attn_protocol::TerminalText;
 use attn_rt::CancelCtx;
 use std::collections::HashSet;
 
@@ -17,31 +17,16 @@ pub fn typed_shell_input(text: &str, _reads_pastes: bool) -> String {
 impl Daemon {
     pub fn kick_ask_terminal_settling(&self) {}
 
-    pub fn kick_move_check_terminal_settling(&self) {}
-
     pub async fn live_sessions(&self) -> HashSet<SessionID> {
         let live = self.backend.terminal_ids().into_iter();
         live.filter_map(|terminal| self.terminals.showing(&terminal))
             .collect()
     }
 
-    /// Ends the shells that a check of a home's move to the machine holds open, unless the check still fails. No terminal
-    /// is held for one yet.
-    pub async fn settle_move_check_terminals(&self, _machine: &str, _checks: &[HomeMoveCheck]) {}
-
-    /// Ends the shells that any check of a home's move holds open, because the move to the machine began. No terminal is
-    /// held for one yet.
-    pub async fn end_move_check_terminals(&self, _machine: &str) {}
-
     /// The key under which a client's commands to the session run one after the other.
     pub fn session_order(&self, session: &str) -> String {
         let first = self.terminals.of(session).into_iter().next();
         first.unwrap_or_else(|| format!("session/{session}"))
-    }
-
-    /// Whether attn itself holds every terminal of the session, for a check of a move of the home. No move runs here yet.
-    pub fn held_in_place_of_panes(&self, _session: &str) -> bool {
-        false
     }
 
     /// Runs `write` once the shell drew its first prompt. No terminal waits for a prompt yet.

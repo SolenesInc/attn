@@ -81,6 +81,7 @@ pub fn register(f: &mut Features) {
         if let Some(session) = d.decode_fact::<Value>(&event) {
             d.publish_session_message(
                 session["profile_id"].as_str().unwrap_or_default(),
+                &event.subject,
                 &json!({"event": "session_unregistered", "session": session}),
             );
         }
@@ -124,7 +125,7 @@ pub fn register(f: &mut Features) {
     );
     rules.on([SESSION_CLOSED], |d, event| async move {
         if let Some(entry) = d.decode_fact::<Value>(&event) {
-            d.publish_session_message(
+            d.publish_to_profile(
                 entry["profile_id"].as_str().unwrap_or_default(),
                 &json!({"event": "session_closed", "session_ledger_entry": entry}),
             );
@@ -158,17 +159,28 @@ pub fn register(f: &mut Features) {
 
 /// The field is left out when there is no session. An outpost shows those of every profile.
 async fn sessions_of(d: Arc<Daemon>, profile: String) -> Result<Map<String, Value>, String> {
-    let sessions = if d.enrollment_status().is_outpost() {
-        d.store.sessions("").await
-    } else {
-        d.store.sessions_of_profile(&profile, "").await
-    };
+    let outpost = d.enrollment_status().is_outpost();
+    let sessions = d.sessions_shown_in(&profile, outpost).await;
     let sessions = d.sessions_for_broadcast(sessions).await;
     let shown = (!sessions.is_empty()).then(|| ("sessions".into(), json!(sessions)));
     Ok(shown.into_iter().collect())
 }
 
 impl Daemon {
+    /// The sessions that a client of the profile sees: its own, and those that a check of a home's move holds.
+    pub async fn sessions_shown_in(&self, profile: &str, machine_wide: bool) -> Vec<Session> {
+        if !machine_wide && profile.is_empty() {
+            return Vec::new();
+        }
+        let mut sessions = self.store.sessions("").await;
+        sessions.retain(|session| {
+            machine_wide
+                || session.profile_id == profile
+                || self.terminals.has_move_check_session(&session.id)
+        });
+        sessions
+    }
+
     pub async fn session_for_broadcast(&self, session: Session) -> Session {
         self.session_with_view(session, None).await
     }
@@ -310,7 +322,7 @@ impl Daemon {
 
     async fn publish_to_session_owner(&self, session: &str, message: &Value) {
         match self.store.session_profile_id(session).await {
-            Ok(owner) => self.publish_session_message(&owner, message),
+            Ok(owner) => self.publish_session_message(&owner, session, message),
             Err(err) => self.logf(&format!("the profile of session {session}: {err}")),
         }
     }
@@ -328,6 +340,7 @@ impl Daemon {
             let session = self.session_with_view(session, Some(&view)).await;
             self.publish_session_message(
                 &session.profile_id,
+                &session.id,
                 &json!({"event": STATE_CHANGED, "session": session}),
             );
         }
@@ -338,6 +351,7 @@ impl Daemon {
             let session = self.session_for_broadcast(session).await;
             self.publish_session_message(
                 &session.profile_id,
+                &session.id,
                 &json!({"event": event, "session": session}),
             );
         }

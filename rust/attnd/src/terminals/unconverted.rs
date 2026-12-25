@@ -30,12 +30,11 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         Step::NoticeCommandsCutByRestart,
         Step::ReviveRecoverableAgents,
         Step::SettleAskTerminals,
-        Step::SettleStartupMoveCheckTerminals,
         Step::UpgradeStaleTerminals,
     ],
     parts: &[
         (
-            "terminals held by an ask, a home move check or a chat sign-in",
+            "terminals held by an ask or a chat sign-in",
             "the start is refused, naming the holder",
         ),
         (

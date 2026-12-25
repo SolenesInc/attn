@@ -190,7 +190,7 @@ impl CardCall {
     /// The seed that the card names and who waits on it.
     async fn waiting_seed(&self) -> Said<(String, String)> {
         let id = self.needs("id", "the seed's id")?;
-        let sessions = self.d.store.sessions_of_profile(&self.profile, "").await;
+        let sessions = self.d.sessions_shown_in(&self.profile, false).await;
         let facts = ModuleFacts {
             sessions: self.d.sessions_for_broadcast(sessions).await,
             seeds: self.d.card_seeds(&self.profile).await,

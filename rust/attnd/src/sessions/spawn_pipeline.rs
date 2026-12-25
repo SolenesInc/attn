@@ -285,10 +285,6 @@ impl Daemon {
             ),
             (given(&placement.ask_id), "a terminal that an ask holds"),
             (
-                given(&placement.move_check),
-                "a terminal that a home move check holds",
-            ),
-            (
                 placement.chat_sign_in.is_some(),
                 "a terminal that a chat sign-in holds",
             ),

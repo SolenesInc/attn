@@ -204,6 +204,23 @@ impl Daemon {
             .map(Some)
     }
 
+    /// As `begin_session_close`, but only the record closes when the machine that runs the session is out of reach.
+    pub async fn begin_session_close_or_abandon(
+        self: &Arc<Self>,
+        id: &str,
+        closed: SessionClose,
+    ) -> Result<Option<SessionTeardown>, PartError> {
+        let begun = self.begin_session_close(id, closed.clone(), None).await;
+        match begun {
+            Err(err) if self.outpost_unreachable(&err) => {
+                self.close_session_record(id, closed).await?;
+                self.mark_session_closed(id);
+                Ok(None)
+            }
+            begun => begun,
+        }
+    }
+
     pub async fn commit_session_close(
         self: &Arc<Self>,
         teardown: SessionTeardown,
