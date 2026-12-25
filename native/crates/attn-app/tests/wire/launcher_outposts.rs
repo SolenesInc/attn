@@ -1,4 +1,4 @@
-//! The launcher with outposts attached: recents from every machine, `<machine>:` addresses,
+//! The launcher with outposts attached: a repository's places on each machine, `<machine>:` addresses,
 //! each machine's harnesses, and starts on a machine that stops answering.
 
 use std::collections::BTreeMap;
@@ -11,8 +11,9 @@ use attn_protocol::{
     DelegationPreferences, DelegationPreferencesResultMessage, DeleteWorktreeResultMessage,
     Desktop, DesktopPane, DirectoryEntry, GetRepoInfoResultMessage, Harness, InitialStateMessage,
     InspectPathResultMessage, OutpostInfo, OutpostsUpdatedMessage, PathInspection, Profile,
-    RecentLocation, RecentLocationsResultMessage, RepoInfo, SettingsUpdatedMessage,
-    SpawnResultMessage, Worktree,
+    RecentLocation, RecentLocationsResultMessage, RepoInfo, RepositoriesReadResultMessage,
+    Repository, RepositoryCheckout, RepositoryPlace, SettingsUpdatedMessage, SpawnResultMessage,
+    Worktree,
 };
 use attn_testkit::{Daemon, Node, Request, Target, World, key_event, message};
 use rune::{Chord, Key, KeyEvent, Mods};
@@ -67,6 +68,49 @@ fn recents() -> Vec<RecentLocation> {
         recent(Some(FIELD), SENSOR, false, 1),
         recent(None, NOTES, false, 0),
     ]
+}
+
+/// The shop repository, cloned on this machine and on ai-sandbox, while field-lab does not answer.
+fn repositories() -> Value {
+    let place = |machine: &str, name: &str, unanswered: Option<&str>| RepositoryPlace {
+        machine: machine.into(),
+        name: name.into(),
+        reach: if unanswered.is_some() {
+            "unreachable"
+        } else {
+            "reachable"
+        }
+        .into(),
+        checkouts: unanswered
+            .is_none()
+            .then(|| RepositoryCheckout {
+                path: REPO.into(),
+                branch: "main".into(),
+                main_repo: None,
+                origin: "git@github.com:acme/shop.git".into(),
+                other_remotes: None,
+            })
+            .into_iter()
+            .collect(),
+        default_clone: None,
+        opens: unanswered.is_none().then(|| REPO.into()),
+        unanswered: unanswered.map(str::to_owned),
+    };
+    message(RepositoriesReadResultMessage {
+        success: true,
+        repositories: vec![Repository {
+            identity: "github.com/acme/shop".into(),
+            name: "shop".into(),
+            last_used: Some("2026-05-16T16:03:00Z".into()),
+            pinned_to: None,
+            places: vec![
+                place("machine-here", "Mac", None),
+                place(SANDBOX, "ai-sandbox", None),
+                place(FIELD, "field-lab", Some("lost")),
+            ],
+        }],
+        ..RepositoriesReadResultMessage::new()
+    })
 }
 
 fn absolute(path: &str) -> String {
@@ -272,10 +316,13 @@ fn local_with(overrides: &[(&str, &str)]) -> Vec<Harness> {
 
 /// A desktop with an agent and `setup`'s outposts attached; ⌘N not pressed.
 fn world(setup: Setup) -> World {
-    let mut settings: BTreeMap<String, String> = [("new_session_agent", "claude")]
-        .iter()
-        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-        .collect();
+    let mut settings: BTreeMap<String, String> = [
+        ("new_session_agent", "claude"),
+        ("repository_resolver_enabled", "true"),
+    ]
+    .iter()
+    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+    .collect();
     settings.extend(setup.settings);
     let state = InitialStateMessage {
         selected_profile_id: Some("work".into()),
@@ -348,6 +395,7 @@ fn world(setup: Setup) -> World {
                 ..RecentLocationsResultMessage::new()
             })
         })
+        .on("repositories_read", |_| repositories())
         .on("browse_directory", move |r| browsed(&browse_disks, r))
         .on("inspect_path", move |r| inspected(&inspect_disks, r))
         .on("get_repo_info", |_| {
@@ -462,31 +510,16 @@ fn row_nodes(world: &World) -> Vec<Node> {
         .collect()
 }
 
-/// Each row's name, its machine badge and whether it is highlighted.
-fn rows(world: &World) -> Vec<(String, Option<String>, bool)> {
-    row_nodes(world)
-        .into_iter()
-        .map(|n| {
-            let key = n.key.clone().unwrap();
-            let machine = super::drawn_words(world, &format!("{key}.machine"));
-            (
-                n.name.clone().unwrap_or_default(),
-                machine,
-                n.is("selected"),
-            )
-        })
-        .collect()
+/// ai-sandbox's clone of the shop repository, highlighted among the repository's places.
+fn open_sandbox_clone(world: &mut World) {
+    press(world, Key::Tab);
+    world.gesture(|app| app.type_text("sandbox"));
 }
 
 fn names(world: &World) -> Vec<String> {
-    rows(world).into_iter().map(|(name, ..)| name).collect()
-}
-
-fn named(rows: &[(&str, Option<&str>, bool)]) -> Vec<(String, Option<String>, bool)> {
-    rows.iter()
-        .map(|(name, machine, selected)| {
-            ((*name).to_owned(), machine.map(str::to_owned), *selected)
-        })
+    row_nodes(world)
+        .into_iter()
+        .filter_map(|n| n.name)
         .collect()
 }
 
@@ -580,19 +613,10 @@ fn rest(world: &mut World) {
 }
 
 #[test]
-fn every_machines_recents_carry_their_badge_and_only_reachable_outposts_are_asked_for_harnesses() {
+fn opening_asks_every_machine_for_recents_and_only_reachable_outposts_for_harnesses() {
     let mut world = open(Setup::default());
 
-    let here = super::this_machine_title();
-    assert_eq!(
-        rows(&world),
-        named(&[
-            ("shop", Some("ai-sandbox"), true),
-            ("shop", Some(here), false),
-            ("sensor-hub", Some("field-lab"), false),
-            ("notes", Some(here), false),
-        ])
-    );
+    assert_eq!(names(&world), ["shop", "sensor-hub", "notes"]);
     let asked = world.daemon.sent_of("get_recent_locations");
     assert_eq!(asked.len(), 1);
     assert!(asked[0].get("home_only").is_none());
@@ -605,28 +629,11 @@ fn every_machines_recents_carry_their_badge_and_only_reachable_outposts_are_aske
             .collect::<Vec<_>>(),
         [SANDBOX]
     );
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("new-session.row.2.machine"))
-            .description
-            .as_deref(),
-        Some("unreachable")
-    );
-
-    type_path(&mut world, "ai-s");
-    assert_eq!(
-        rows(&world),
-        named(&[
-            ("ai-sandbox:", None, true),
-            ("shop", Some("ai-sandbox"), false)
-        ])
-    );
     rest(&mut world);
 }
 
 #[test]
-fn enter_starts_a_remote_recent_on_its_machine_where_that_machine_last_started_it() {
+fn enter_starts_a_browsed_recent_on_its_machine_where_that_machine_last_started_it() {
     for memory in ["main_repo", "new_worktree"] {
         let mut world = open(Setup {
             settings: vec![(
@@ -635,6 +642,8 @@ fn enter_starts_a_remote_recent_on_its_machine_where_that_machine_last_started_i
             )],
             ..Setup::default()
         });
+        type_path(&mut world, "ai-sandbox:~/projects/");
+        press(&mut world, Key::Down);
 
         press(&mut world, Key::Enter);
 
@@ -655,9 +664,10 @@ fn enter_starts_a_remote_recent_on_its_machine_where_that_machine_last_started_i
 }
 
 #[test]
-fn the_where_list_terminal_and_delete_run_on_the_rows_machine_and_memory_is_per_machine() {
+fn the_where_list_terminal_and_delete_run_on_the_clones_machine_and_memory_is_per_machine() {
     let mut world = open(Setup::default());
-    press(&mut world, Key::Tab);
+    open_sandbox_clone(&mut world);
+    press(&mut world, Key::Right);
     let infos = world.daemon.sent_of("get_repo_info");
     assert_eq!((infos.len(), host(&infos[0])), (1, SANDBOX.to_owned()));
     type_path(&mut world, "feature");
@@ -701,6 +711,7 @@ fn the_where_list_terminal_and_delete_run_on_the_rows_machine_and_memory_is_per_
     );
 
     press_action(&mut world, &Action::SessionNew);
+    open_sandbox_clone(&mut world);
     chord(&mut world, "mod+enter");
     assert_eq!(
         spawns(&world)[1],
@@ -755,6 +766,9 @@ fn a_harness_the_target_machine_lacks_reads_as_missing_and_is_refused() {
         sandbox_harnesses: vec!["codex"],
         ..Setup::default()
     });
+    press(&mut world, Key::Tab);
+    type_path(&mut world, "shop");
+    down(&mut world, 1);
     assert_eq!(
         harness(&world, "claude").description.as_deref(),
         Some("Claude Code is not installed on ai-sandbox")
@@ -767,16 +781,16 @@ fn a_harness_the_target_machine_lacks_reads_as_missing_and_is_refused() {
         alert(&world)
     );
     assert!(spawns(&world).is_empty());
-    down(&mut world, 1);
-    assert_eq!(harness(&world, "claude").description, None);
     press(&mut world, Key::Up);
+    assert_eq!(harness(&world, "claude").description, None);
+    down(&mut world, 1);
     chord(&mut world, "alt+2");
     let codex = harness(&world, "codex");
     assert!(codex.is("checked"));
     assert!(!codex.is("disabled"));
     assert_eq!(codex.description, None);
 
-    down(&mut world, 1);
+    press(&mut world, Key::Up);
     let here = super::this_machine_title();
     let codex = harness(&world, "codex");
     assert_eq!(
@@ -790,7 +804,7 @@ fn a_harness_the_target_machine_lacks_reads_as_missing_and_is_refused() {
     );
     assert!(spawns(&world).is_empty());
 
-    press(&mut world, Key::Up);
+    down(&mut world, 1);
     press(&mut world, Key::Enter);
     assert_eq!(
         spawns(&world),
@@ -812,13 +826,8 @@ fn a_machines_name_suggests_it_and_tab_browses_it_from_what_the_opening_fetched(
     assert!(hints(&world).contains("name: machine"));
 
     type_path(&mut world, "ai");
-    assert_eq!(
-        rows(&world),
-        named(&[
-            ("ai-sandbox:", None, true),
-            ("shop", Some("ai-sandbox"), false)
-        ])
-    );
+    assert_eq!(names(&world), ["ai-sandbox:"]);
+    assert!(row_nodes(&world)[0].is("selected"));
     assert!(
         world
             .screen()
@@ -852,67 +861,11 @@ fn a_machines_name_suggests_it_and_tab_browses_it_from_what_the_opening_fetched(
 }
 
 #[test]
-fn an_aimed_search_asks_the_machine_and_keeps_the_highlight_while_confirmed_rows_arrive() {
-    let mut world = world(Setup::default());
-    let asked = hold(&world, "inspect_path");
-    press_action(&mut world, &Action::SessionNew);
-    type_path(&mut world, "ai-sandbox:e");
-    let asked = asked.lock().unwrap().clone();
-    assert_eq!(
-        asked
-            .iter()
-            .map(|r| (r["path"].as_str().unwrap().to_owned(), host(r)))
-            .collect::<Vec<_>>(),
-        [
-            ("~/projects/shop".to_owned(), SANDBOX.to_owned()),
-            (SENSOR.to_owned(), SANDBOX.to_owned()),
-            ("~/notes".to_owned(), SANDBOX.to_owned())
-        ]
-    );
-    assert_eq!(rows(&world), named(&[("shop", Some("ai-sandbox"), true)]));
-
-    let answer = |world: &mut World, i: usize, exists: bool| {
-        let path = asked[i]["path"].as_str().unwrap();
-        world.daemon.reply_to(
-            &asked[i],
-            inspection(path, exists, (i == 0).then_some(REPO)),
-        );
-        world.settle();
-    };
-    answer(&mut world, 2, true);
-    press(&mut world, Key::Down);
-    assert_eq!(
-        rows(&world),
-        named(&[
-            ("shop", Some("ai-sandbox"), false),
-            ("notes", Some("ai-sandbox"), true)
-        ])
-    );
-    answer(&mut world, 1, false);
-    answer(&mut world, 0, true);
-    assert_eq!(
-        rows(&world),
-        named(&[
-            ("shop", Some("ai-sandbox"), false),
-            ("notes", Some("ai-sandbox"), true)
-        ])
-    );
-
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        spawns(&world),
-        [(NOTES.into(), "claude".into(), SANDBOX.into())]
-    );
-}
-
-#[test]
 fn a_folder_the_target_lacks_is_found_on_another_machine_and_enter_aims_the_text_there() {
     let mut world = open(Setup::default());
     type_path(&mut world, "~/scratch/");
-    assert_eq!(
-        rows(&world),
-        named(&[("~/scratch/ is on ai-sandbox", Some("ai-sandbox"), false)])
-    );
+    assert_eq!(names(&world), ["~/scratch/ is on ai-sandbox"]);
+    assert!(!row_nodes(&world)[0].is("selected"));
     assert_eq!(
         row_nodes(&world)[0].description.as_deref(),
         Some("Enter browses ai-sandbox:~/scratch/")
@@ -929,8 +882,7 @@ fn a_folder_the_target_lacks_is_found_on_another_machine_and_enter_aims_the_text
         Some("~/notes is not on ai-sandbox")
     );
     let here = super::this_machine_title();
-    let found = format!("~/notes/ is on {here}");
-    assert_eq!(rows(&world), named(&[(found.as_str(), Some(here), false)]));
+    assert_eq!(names(&world), [format!("~/notes/ is on {here}")]);
     press(&mut world, Key::Down);
     press(&mut world, Key::Tab);
     assert_eq!(field(&world), "~/notes/");

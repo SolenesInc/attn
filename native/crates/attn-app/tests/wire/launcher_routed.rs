@@ -8,9 +8,10 @@ use std::sync::{Arc, Mutex};
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     AgentCatalogResult, AgentCatalogResultMessage, Desktop, DesktopPane, GetRepoInfoResultMessage,
-    Harness, InitialStateMessage, OutpostInfo, Profile, RecentLocation,
-    RecentLocationsResultMessage, RepoInfo, RepositoriesReadResultMessage, Repository,
-    RepositoryCheckout, RepositoryChoiceResultMessage, RepositoryPlace, SpawnResultMessage,
+    Harness, InitialStateMessage, InspectPathResultMessage, OutpostInfo, PathInspection, Profile,
+    RecentLocation, RecentLocationsResultMessage, RepoInfo, RepositoriesReadResultMessage,
+    Repository, RepositoryCheckout, RepositoryChoiceResultMessage, RepositoryPlace,
+    SpawnResultMessage,
 };
 use attn_testkit::{Answer, Daemon, Node, Request, Target, World, key_event, message};
 use rune::{Chord, Key, KeyEvent, Mods};
@@ -984,5 +985,220 @@ fn a_pin_made_while_a_machine_lists_its_clones_stays_when_the_earlier_wait_answe
     assert!(
         shown.iter().any(|p| p == "# lab pinned"),
         "the wait sent before the pin answers last and changes nothing: {shown:?}"
+    );
+}
+
+const UNREAD: &str = "new-session.unread";
+
+/// The launcher whose first repositories_read failed with `why`; the next one answers.
+fn world_failing(why: &str) -> World {
+    let mut world = world_reading(true, false);
+    let again = message(all_listed(&Choices::default()));
+    world
+        .daemon
+        .answer_in_turn("repositories_read", [Answer::Reply(again)]);
+    let read = world.daemon.sent_of("repositories_read").remove(0);
+    world.daemon.reply_to(&read, refused(why));
+    world.settle();
+    world
+}
+
+fn refused(why: &str) -> RepositoriesReadResultMessage {
+    RepositoriesReadResultMessage {
+        success: false,
+        error: Some(why.into()),
+        ..RepositoriesReadResultMessage::new()
+    }
+}
+
+#[test]
+fn a_failed_read_says_why_and_enter_or_its_button_reads_again() {
+    for by_button in [false, true] {
+        let mut world = world_failing("database is locked");
+        let said = super::drawn_words(&world, UNREAD).unwrap_or_default();
+        assert!(
+            said.contains("attn could not read your repositories: database is locked"),
+            "{said}"
+        );
+        assert_eq!(rows(&world), [], "no row stands in for the repositories");
+        world.advance(std::time::Duration::from_secs(6));
+        assert!(
+            world.runtime_is_at_rest(),
+            "a failed read draws nothing while idle"
+        );
+
+        if by_button {
+            world.gesture(|app| app.click(Target::key(format!("{UNREAD}.again"))));
+        } else {
+            press(&mut world, Key::Enter);
+        }
+
+        assert_eq!(world.daemon.sent_of("repositories_read").len(), 2);
+        assert!(world.screen().find(Target::key(UNREAD)).is_none());
+        let names: Vec<String> = rows(&world).into_iter().map(|(name, _)| name).collect();
+        assert_eq!(names, ["attn", "notes"]);
+        assert!(spawns(&world).is_empty(), "reading again starts nothing");
+    }
+}
+
+#[test]
+fn a_typed_path_starts_after_a_failed_read() {
+    let mut world = world_failing("database is locked");
+    world.daemon.on("inspect_path", |r| {
+        let path = r["path"].as_str().unwrap();
+        message(InspectPathResultMessage {
+            success: true,
+            inspection: Some(PathInspection {
+                input_path: path.into(),
+                resolved_path: path.into(),
+                home_path: Some(HOME.into()),
+                exists: true,
+                is_directory: true,
+                repo_root: None,
+            }),
+            ..InspectPathResultMessage::new()
+        })
+    });
+    type_text(&mut world, NOTES);
+    assert!(
+        world.screen().find(Target::key(UNREAD)).is_none(),
+        "a path needs no repositories"
+    );
+
+    press(&mut world, Key::Enter);
+
+    let sent = spawns(&world);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["cwd"], NOTES);
+    assert_eq!(world.daemon.sent_of("repositories_read").len(), 1);
+}
+
+/// What the home answers while ai-sandbox lists its clones again.
+fn sandbox_listing(choices: &Choices) -> RepositoriesReadResultMessage {
+    let mut listed = repositories(choices);
+    for p in listed[0].places.iter_mut().filter(|p| p.machine == SANDBOX) {
+        p.checkouts.clear();
+        p.opens = None;
+        p.unanswered = Some("still listing its clones".into());
+    }
+    RepositoriesReadResultMessage {
+        success: true,
+        repositories: listed,
+        listing: Some(vec!["ai-sandbox".into()]),
+        ..RepositoriesReadResultMessage::new()
+    }
+}
+
+fn all_listed(choices: &Choices) -> RepositoriesReadResultMessage {
+    RepositoriesReadResultMessage {
+        success: true,
+        repositories: repositories(choices),
+        ..RepositoriesReadResultMessage::new()
+    }
+}
+
+/// The places of attn, pinned to ai-sandbox, with ai-sandbox's clone highlighted among every
+/// machine's, after `spec` was pressed on it. The read that follows waits for `reply_to`.
+fn world_choosing_on_the_sandbox(spec: &str) -> World {
+    let mut world = world_reading(true, false);
+    world
+        .daemon
+        .answer_in_turn("repositories_read", [Answer::Hold, Answer::Hold]);
+    let first = world.daemon.sent_of("repositories_read").remove(0);
+    let pinned = Choices {
+        pinned_to: Some(SANDBOX.into()),
+        ..Choices::default()
+    };
+    world.daemon.reply_to(&first, all_listed(&pinned));
+    world.settle();
+    press(&mut world, Key::Right);
+    for _ in 0..3 {
+        press(&mut world, Key::Down);
+    }
+    assert_eq!(highlighted_machine(&world).as_deref(), Some("ai-sandbox"));
+    chord(&mut world, spec);
+    assert_eq!(world.daemon.sent_of("repositories_read").len(), 2);
+    world
+}
+
+/// The machine whose place is highlighted, by the heading above it.
+fn highlighted_machine(world: &World) -> Option<String> {
+    let selected = options(world, "new-session.places.row.")
+        .into_iter()
+        .find(|n| n.is("selected"))?
+        .key?;
+    let at: usize = selected.rsplit('.').next()?.parse().ok()?;
+    (0..=at).rev().find_map(|i| {
+        super::drawn_words(world, &format!("new-session.places.machine.{i}"))
+            .map(|words| words.trim().to_owned())
+    })
+}
+
+#[test]
+fn a_choice_on_a_machine_that_lists_its_clones_late_keeps_the_highlight_and_enter_starts_there() {
+    for spec in [default_chord(), pin_chord()] {
+        for answered in [false, true] {
+            let mut world = world_choosing_on_the_sandbox(spec);
+            let chosen = Choices::default();
+            let read = world.daemon.sent_of("repositories_read").remove(1);
+            world.daemon.reply_to(&read, sandbox_listing(&chosen));
+            world.settle();
+            if answered {
+                let wait = world.daemon.sent_of("repositories_read").remove(2);
+                world.daemon.reply_to(&wait, all_listed(&chosen));
+                world.settle();
+            }
+            assert_eq!(
+                highlighted_machine(&world).as_deref(),
+                Some("ai-sandbox"),
+                "after {spec}, answered: {answered}"
+            );
+
+            press(&mut world, Key::Enter);
+
+            let sent = spawns(&world);
+            assert_eq!(sent.len(), 1, "after {spec}, answered: {answered}");
+            assert_eq!(sent[0]["host"], SANDBOX);
+            assert_eq!(sent[0]["cwd"], ATTN);
+        }
+    }
+}
+
+#[test]
+fn a_machine_that_never_lists_its_clones_again_keeps_the_highlight_and_enter_starts_nowhere_else() {
+    let mut world = world_choosing_on_the_sandbox(default_chord());
+    let read = world.daemon.sent_of("repositories_read").remove(1);
+    world
+        .daemon
+        .reply_to(&read, sandbox_listing(&Choices::default()));
+    world.settle();
+    let wait = world.daemon.sent_of("repositories_read").remove(2);
+    world.daemon.reply_to(
+        &wait,
+        RepositoriesReadResultMessage {
+            listing: None,
+            ..sandbox_listing(&Choices::default())
+        },
+    );
+    world.settle();
+
+    assert_eq!(highlighted_machine(&world).as_deref(), Some("ai-sandbox"));
+    press(&mut world, Key::Enter);
+    assert!(spawns(&world).is_empty());
+}
+
+#[test]
+fn a_read_that_fails_after_a_choice_keeps_the_places_and_says_why() {
+    let mut world = world_choosing_on_the_sandbox(default_chord());
+    let before = places(&world);
+    let read = world.daemon.sent_of("repositories_read").remove(1);
+    world.daemon.reply_to(&read, refused("database is locked"));
+    world.settle();
+
+    assert_eq!(places(&world), before);
+    assert_eq!(highlighted_machine(&world).as_deref(), Some("ai-sandbox"));
+    assert_eq!(
+        super::drawn_words(&world, "new-session.error").as_deref(),
+        Some("attn could not read your repositories: database is locked")
     );
 }
