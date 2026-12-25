@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A Notebook folder that leaves the sync and returns reads in sync from its old status (Rust)",
+  "at": "2026-12-25T20:23:49.897Z",
+  "detail": "Trigger: a Notebook folder leaves a running engine and returns (a profile switches notebook_root away from F and back) before the sync program's status report after set_folders is applied.\n\nWhy it matters: apply_notebook_sync prunes run.conflicts but not run.statuses (Go does, internal/daemon/notebook_sync.go:306-310), and program.go can suppress the fresh status against sentStatus. folder_state then reads the old scan_complete and sequences, marks the folder in_sync and persists completed, so notebook_ready() lets an agent start on the outpost before the new scan and sync.\n\nFixed on main by 2a297defc5.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/documents/notebook_sync.rs",
+    "line": 362
+  },
+  "culprit": "4c94964b6fac6fad5b746191a0f80f1db6372ff5"
+}
