@@ -1,14 +1,22 @@
 //! Who holds an ask, waits on a seed or runs in a session, in the words that attn's own data gives a module.
 
-use attn_adapters::builtinfacts;
+use std::collections::HashMap;
+
 use attn_asks::ask::awaits_answer;
 use attn_protocol::go_values::STATUS_GROWING;
 use attn_protocol::{Ask, CrewMember, Seed, SeedWaitView, Session, WaitTender};
 use attn_rt::golang::text::to_lower;
 
+use crate::daemon::Daemon;
+
+/// The name of each harness by its id.
+#[derive(Default)]
+pub struct HarnessNames(pub HashMap<String, String>);
+
 #[derive(Default)]
 pub struct ModuleFacts {
     pub profile: String,
+    pub harnesses: HarnessNames,
     pub sessions: Vec<Session>,
     pub crew: Vec<CrewMember>,
     pub asks: Vec<Ask>,
@@ -33,25 +41,44 @@ fn pull_request_number(id: &str) -> &str {
     id.rfind('#').map_or(id, |at| &id[at..])
 }
 
-pub fn display_name(session: &Session) -> String {
-    let title = session.title.as_deref().unwrap_or_default();
-    match (&session.label[..], title) {
-        ("", "") => harness_name(&session.agent),
-        ("", title) => title.into(),
-        (label, _) => label.into(),
+impl HarnessNames {
+    pub fn display_name(&self, session: &Session) -> String {
+        let title = session.title.as_deref().unwrap_or_default();
+        match (&session.label[..], title) {
+            ("", "") => self.name_of(&session.agent),
+            ("", title) => title.into(),
+            (label, _) => label.into(),
+        }
+    }
+
+    fn name_of(&self, id: &str) -> String {
+        let id = to_lower(id.trim());
+        if id.is_empty() {
+            return "Unknown harness".into();
+        }
+        let known = self.0.get(&id).map(|name| name.trim());
+        known.filter(|name| !name.is_empty()).map_or_else(
+            || {
+                let words = id.split(['-', '_', ' ']).filter(|word| !word.is_empty());
+                words.map(capitalized).collect::<Vec<_>>().join(" ")
+            },
+            String::from,
+        )
+    }
+
+    fn tender_name(&self, tender: &WaitTender) -> String {
+        match &tender.label[..] {
+            "" => self.name_of(&tender.agent),
+            label => label.into(),
+        }
     }
 }
 
-pub fn harness_name(id: &str) -> String {
-    let id = to_lower(id.trim());
-    if id.is_empty() {
-        return "Unknown harness".into();
+impl Daemon {
+    pub fn harness_names(&self) -> HarnessNames {
+        let all = self.harnesses().all().into_iter();
+        HarnessNames(all.map(|h| (h.id, h.display_name)).collect())
     }
-    let known = builtinfacts::harness(&id).map(|harness| harness.display_name.trim().to_owned());
-    known.filter(|name| !name.is_empty()).unwrap_or_else(|| {
-        let words = id.split(['-', '_', ' ']).filter(|word| !word.is_empty());
-        words.map(capitalized).collect::<Vec<_>>().join(" ")
-    })
 }
 
 fn capitalized(word: &str) -> String {
@@ -83,7 +110,7 @@ fn text(field: &Option<String>) -> &str {
 impl ModuleFacts {
     pub fn waiter_name(&self, seed: &Seed) -> String {
         if let Some(waiter) = seed.wait.as_ref().and_then(|wait| wait.tender.as_ref()) {
-            return tender_name(waiter);
+            return self.harnesses.tender_name(waiter);
         }
         let Some(tender) = &seed.tender else {
             return seed.id.clone();
@@ -91,7 +118,10 @@ impl ModuleFacts {
         let id = tender.session_id.as_deref().unwrap_or_default();
         let mut sessions = self.sessions.iter();
         let session = sessions.find(|session| !id.is_empty() && session.id == *id);
-        session.map_or_else(|| tender.name.clone(), display_name)
+        session.map_or_else(
+            || tender.name.clone(),
+            |session| self.harnesses.display_name(session),
+        )
     }
 
     pub fn ask_holder(&self, ask: &Ask) -> Option<&Session> {
@@ -140,10 +170,10 @@ impl ModuleFacts {
             };
         }
         if let Some(holder) = holder {
-            return display_name(holder);
+            return self.harnesses.display_name(holder);
         }
         if let Some(tender) = self.waiting_tender(ask) {
-            return format!("{} · waiting", tender_name(tender));
+            return format!("{} · waiting", self.harnesses.tender_name(tender));
         }
         match (text(&ask.seed_id), text(&ask.seed_title)) {
             ("", _) => "Closed agent".into(),
@@ -155,12 +185,5 @@ impl ModuleFacts {
     fn waiting_tender(&self, ask: &Ask) -> Option<&WaitTender> {
         let wait = self.seed(text(&ask.seed_id))?.wait.as_ref()?;
         wait.tender.as_ref().filter(|_| wait.ended.is_none())
-    }
-}
-
-fn tender_name(tender: &WaitTender) -> String {
-    match &tender.label[..] {
-        "" => harness_name(&tender.agent),
-        label => label.into(),
     }
 }

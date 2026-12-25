@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use super::home_gateway::PhoneConn;
 use super::home_gateway_cards::{CardResult, ended};
-use super::module_facts::{ModuleFacts, display_name, open_wait};
+use super::module_facts::{ModuleFacts, open_wait};
 use super::whatsnew;
 use crate::asks::some_text;
 use crate::conversations::session_snooze_instant;
@@ -192,6 +192,7 @@ impl CardCall {
         let id = self.needs("id", "the seed's id")?;
         let sessions = self.d.sessions_shown_in(&self.profile, false).await;
         let facts = ModuleFacts {
+            harnesses: self.d.harness_names(),
             sessions: self.d.sessions_for_broadcast(sessions).await,
             seeds: self.d.card_seeds(&self.profile).await,
             ..ModuleFacts::default()
@@ -221,7 +222,7 @@ impl CardCall {
         let recovers = self.name == "session.close" && session.state == "recoverable";
         let host = session.host.as_deref().unwrap_or_default();
         if !host.is_empty() && !recovers && self.d.outpost_conn(host).await.is_err() {
-            let name = display_name(&session);
+            let name = self.d.harness_names().display_name(&session);
             return Err(format!("{name} is on a machine attn cannot reach").into());
         }
         Ok(session)
@@ -323,7 +324,7 @@ impl CardCall {
 
     async fn session_message(&self) -> Said<String> {
         let session = self.agent().await?;
-        let name = display_name(&session);
+        let name = self.d.harness_names().display_name(&session);
         let session_id = session.id.clone();
         let request_id = self.request();
         match &self.name[..] {

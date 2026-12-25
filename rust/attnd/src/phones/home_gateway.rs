@@ -3,7 +3,6 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
-use attn_adapters::builtinfacts;
 use attn_foundation::protocol::{AGENT_SHELL, FRAME_PART, HOME_GATEWAY_PARTS_API};
 use attn_foundation::setting::{GARDEN_TENDER_RESUME, GARDEN_V2_ENABLED, PHONE_ACCESS_ENABLED};
 use attn_foundation::who::Actor;
@@ -852,6 +851,7 @@ impl Daemon {
             {
                 continue;
             }
+            self.decorate_session_with_monitor_state(&mut session);
             let id = &session.id[..];
             let state = state_of(&session.state);
             let launch = launches.remove(id);
@@ -889,9 +889,8 @@ impl Daemon {
             }
             if api >= CHAT_API {
                 out.kind = Some(session.kind.clone());
-                let name =
-                    builtinfacts::harness(&session.agent).map(|harness| harness.display_name);
-                out.agent_name = some_text(&name.unwrap_or_else(|| session.agent.clone()));
+                let harness = self.harnesses().harness_of(&session.agent);
+                out.agent_name = some_text(&harness.display_name);
             }
             if api >= MENTIONS_API {
                 out.bot = bots.get(id).cloned();
@@ -899,9 +898,9 @@ impl Daemon {
             if api >= PUSH_CLEAR_API && turn_owed(&session) {
                 out.turn_owed = Some(true);
             }
-            let facts = Kind::read(&session.kind)
-                .and_then(|kind| builtinfacts::adapter(&session.agent, kind));
-            out.scroll_to_bottom = facts.and_then(|facts| some_text(&facts.scroll_to_bottom));
+            let kind = Kind::read(&session.kind).unwrap_or(Kind::Terminal);
+            let adapter = self.harnesses().adapter_of(&session.agent, kind);
+            out.scroll_to_bottom = some_text(&adapter.facts().scroll_to_bottom);
             if let Some(bells) = bells.get(id) {
                 out.push_bell = effective_phone_push_bell(bells, &phone.id).map(bell_of);
             }
