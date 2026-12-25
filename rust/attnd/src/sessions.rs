@@ -76,7 +76,6 @@ use crate::plugins::DaemonPlugins;
 pub struct Sessions {
     lifecycles: Arc<SessionLifecycles>,
     harnesses: Harnesses,
-    #[expect(dead_code, reason = "the commands of the adapters are not served yet")]
     registered: Arc<Registered>,
     launch_watches: LaunchWatches,
     fork_offers: ForkOffers,
@@ -101,7 +100,6 @@ impl Sessions {
     }
 
     /// The commands, snapshots and jobs that the adapters gave as they were built.
-    #[expect(dead_code, reason = "the commands of the adapters are not served yet")]
     pub fn registered(&self) -> &Registered {
         &self.registered
     }

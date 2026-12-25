@@ -25,7 +25,7 @@ use attn_harness::harness::{OneShotFailure, OneShotRequest, OneShotResult};
 use attn_harness::headless::Task;
 use attn_harness::sessionstate::{Claim, Source};
 use attn_harness::{Error, RawJson};
-use attn_machine::jobs::{CRON_KEY, EnqueueOptions};
+use attn_machine::jobs::{self, CRON_KEY, EnqueueOptions};
 use attn_machine::supervise::describe;
 use attn_protocol::{
     ApprovalRule, ApprovalRulesKeepMessage, ApprovalRulesKeepResult, BackgroundTask,
@@ -58,13 +58,27 @@ pub struct Registered {
     pub crons: Mutex<Vec<HarnessCron>>,
 }
 
-#[expect(dead_code, reason = "the jobs of the adapters do not run yet")]
 #[derive(Clone)]
 pub struct HarnessCron {
     pub kind: String,
     pub interval: Duration,
     pub run_on_start: bool,
-    pub run: CronJob,
+    run: CronJob,
+}
+
+impl HarnessCron {
+    pub fn handler(&self) -> jobs::Handler {
+        let run = self.run.clone();
+        Arc::new(move |ctx, _| {
+            let run = run(ctx);
+            Box::pin(async move {
+                match run.await {
+                    Ok(()) => Ok(String::new()),
+                    Err(err) => Err(err.to_string().into()),
+                }
+            })
+        })
+    }
 }
 
 /// What each host of one daemon shares.

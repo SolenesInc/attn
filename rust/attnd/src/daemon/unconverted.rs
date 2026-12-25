@@ -3,6 +3,7 @@
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
+    jobs: &["attnx_release_check"],
     parts: &[
         (
             "a client that leaves its profile ends its chats there",
