@@ -219,6 +219,9 @@ impl Pushing {
             let due = wake.waited(&self.d);
             tokio::select! {
                 Some(fact) = self.facts.recv() => {
+                    if fact.ctx.err().is_some() {
+                        continue;
+                    }
                     let done = self.push_within(&ctx, &fact).await;
                     let _ = fact.handled.send(done);
                 }
