@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -121,60 +122,50 @@ func TestScenarioSaveAndDefinitionsRevision(t *testing.T) {
 	}
 }
 
-func TestRefreshReloadsChangedGoDeclarationsWithoutRestart(t *testing.T) {
-	e := testEditor(t)
-	files, err := filepath.Glob("../../internal/prompts/*.go")
+func copyGenerator(t *testing.T, repo string) {
+	t.Helper()
+	list := exec.Command("go", "list", "-deps", "-f", `{{if and .Module .Module.Main}}{{$dir := slice .ImportPath (len .Module.Path)}}{{range .GoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}{{range .EmbedFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}{{end}}`, "./cmd/promptgen")
+	list.Dir = "../.."
+	list.Env = append(os.Environ(), "CGO_ENABLED=0")
+	list.Stderr = os.Stderr
+	built, err := list.Output()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("list what promptgen is built from: %v", err)
 	}
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		data, err := os.ReadFile(name)
+	for _, name := range append(strings.Fields(string(built)), "go.mod", "go.sum") {
+		data, err := os.ReadFile(filepath.Join("../..", name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		writeTest(t, e, filepath.Base(name), string(data))
-	}
-	protocolDir := filepath.Join(e.repo, "internal/protocol")
-	if err := os.MkdirAll(protocolDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	protocolTypes, err := os.ReadFile("../../internal/protocol/generated.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(protocolDir, "generated.go"), protocolTypes, 0644); err != nil {
-		t.Fatal(err)
-	}
-	generator, err := os.ReadFile("../promptgen/main.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"cmd/promptgen", "native/crates/attn-app/prompts"} {
-		if err := os.MkdirAll(filepath.Join(e.repo, name), 0755); err != nil {
+		target := filepath.Join(repo, name)
+		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, data, 0644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(e.repo, "cmd/promptgen/main.go"), generator, 0644); err != nil {
+	if err := os.MkdirAll(filepath.Join(repo, "native/crates/attn-app/prompts"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(e.repo, "go.mod"), []byte("module github.com/victorarias/attn\n\ngo 1.25.3\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
+}
+
+func TestRefreshReloadsChangedGoDeclarationsWithoutRestart(t *testing.T) {
+	e := testEditor(t)
+	copyGenerator(t, e.repo)
 	operate(t, e, operationRequest{Op: "refresh"})
+	files, err := fs.Glob(e.root.FS(), "*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var declaration string
 	for _, name := range files {
-		data, err := e.root.ReadFile(filepath.Base(name))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
+		data, err := e.root.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if strings.Contains(string(data), `On("new-session",`) {
-			declaration = filepath.Base(name)
+			declaration = name
 			writeTest(t, e, declaration, strings.Replace(string(data), `On("new-session",`, `On("new-session-renamed",`, 1))
 			break
 		}

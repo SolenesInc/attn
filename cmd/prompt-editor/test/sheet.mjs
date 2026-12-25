@@ -411,16 +411,12 @@ try {
   assert.equal(await asked, "beforeunload");
 
   // C16: a Go definition change shows the freshness diagnostic on open and after a disk change; the refresh redraws and keeps unsaved edits.
-  const goSource = (name) => path.join(repo, name);
-  for (const name of await fs.readdir(goSource("internal/prompts")))
-    if (name.endsWith(".go") && !name.endsWith("_test.go")) await fs.copyFile(goSource(path.join("internal/prompts", name)), path.join(root, name));
-  for (const name of ["internal/protocol/generated.go", "cmd/promptgen/main.go"]) {
-    await fs.mkdir(path.dirname(path.join(fixture, name)), { recursive: true });
-    await fs.copyFile(goSource(name), path.join(fixture, name));
-  }
+  const listFiles = '{{if and .Module .Module.Main}}{{$dir := slice .ImportPath (len .Module.Path)}}{{range .GoFiles}}{{$dir}}/{{.}}{{"\\n"}}{{end}}{{range .EmbedFiles}}{{$dir}}/{{.}}{{"\\n"}}{{end}}{{end}}';
+  const generatorFiles = execFileSync("go", ["list", "-deps", "-f", listFiles, "./cmd/promptgen"], { cwd: repo, encoding: "utf8", env: { ...process.env, CGO_ENABLED: "0" } }).trim().split("\n");
+  for (const name of [...generatorFiles, "go.mod", "go.sum"])
+    await fs.cp(path.join(repo, name), path.join(fixture, name), { force: false });
   await fs.mkdir(path.join(fixture, "native/crates/attn-app/prompts"), { recursive: true });
-  await fs.writeFile(path.join(fixture, "go.mod"), "module github.com/victorarias/attn\n\ngo 1.25.3\n");
-  execFileSync(binary, ["refresh", "--repo", fixture], { stdio: "ignore" });
+  execFileSync(binary, ["refresh", "--repo", fixture], { stdio: ["ignore", "ignore", "inherit"] });
   commit("Go definitions");
   const declarations = path.join(root, "crew.go");
   const describe = async (from, to) => {
