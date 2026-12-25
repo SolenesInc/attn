@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A refused reload_session never sends its result",
+  "at": "2026-12-25T09:35:46.489Z",
+  "detail": "- **Trigger:** A client sends `reload_session` for a session outside its selected profile or before selecting a profile (`within_profile` -> `Refusal::Denied`), including from a native pop-out window (which claims replies by session `id`) or a phone/gateway caller sending `request_id` expecting `command_outcome`.\n   - **Why it matters:** `reload.rs:44` registers `Rules::default()` (`refuses: None`), so `App::refuse` (`rust/attn-rt/src/receive.rs:256-264`) sends only `command_error` without `id` or `request_id` (unlike Go `internal/daemon/command_scope.go:1831-1833` and `reload_session_of_app` at `reload.rs:75-83`). Callers awaiting `reload_session_result` or `command_outcome` never get a matching reply, pop-out window `request_owners` are not released, and `requests.rs:128-132` (`oldest_waiting`) can misattribute the `command_error` to a different in-flight reload. (Note: `Refusal::Recovering` sending `command_error` matches Go `websocket.go:955-961`.)\n   - **What a fix needs:** Add a `refuses` callback to `reload.rs:44` (mirroring `refuse_spawn` / `refuse_unregister`) that on `Refusal::Denied` sends `ReloadSessionResultMessage { id: m.id, error: Some(reason), .. }` and calls `answer_command(client, m.request_id.as_deref(), Err(reason))`, while keeping `send_command_error` for `Refusal::Recovering`.\n"
+}
