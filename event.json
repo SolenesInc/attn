@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A stale work or machine scope hides Show all while the tile stays filtered",
+  "at": "2026-12-25T20:04:33.029Z",
+  "detail": "Trigger: click a work tint to scope the tile to Scope::Work, then let that work lose its ink (below 0.05 cores and replaced by a busier sixth work, or aged out of the hour); or scope to an outpost (Scope::Machine) and remove the outpost.\n\nWhy it matters: columns() draws the scope label and Show all only while the work is in works.inked() or the machine is in cards. After that both vanish while machines.scope stays set: in_scope() keeps hiding other processes (\"No processes to show\") and every river stream and legend tint stays faded, with no visible way out.\n\nFix: clear machines.scope when a Scope::Work root leaves works.inked() (follow_works) and when a Scope::Machine id leaves cards (machines::receive), or always show Show all while a scope is set.\n\nAlso see native/crates/attn-app/src/machines/mod.rs:66 and :94, machines/river.rs:173. Confirmed by the reviewer and a fresh verifier at 11d43e37d; still on origin/main 351e296028.\n"
+}
