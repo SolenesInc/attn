@@ -54,8 +54,17 @@ impl Daemon {
                 }
             }
         });
+        let d = Arc::downgrade(self);
+        let reacting = self.bus.subscribe(Filter::all(), move |event| {
+            let d = d.upgrade();
+            async move {
+                if let Some(d) = d {
+                    d.features.reactions.apply(&d, &event).await;
+                }
+            }
+        });
         let waking = self.documents.listen(&self.bus);
-        self.listeners.lock().extend([projecting, waking]);
+        self.listeners.lock().extend([projecting, reacting, waking]);
         let started = async {
             self.features.register_consumers(self).await?;
             self.bus.start().await.map_err(|err| err.to_string())

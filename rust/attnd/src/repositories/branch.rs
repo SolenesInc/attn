@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use attn_git::Result;
 use attn_git::git::Client;
 use attn_protocol::{GetRepoInfoMessage, GetRepoInfoResultMessage, RepoInfo};
@@ -6,9 +8,35 @@ use attn_rt::CancelCtx;
 use super::checkout_coordinator::canonical;
 use super::git_executor::{GitTask, GitTaskKind};
 use super::worktree::{listed_worktrees, stored_worktrees};
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Features, Step};
+
+const MONITOR_TIMER: &str = "daemon-branch-monitor";
+// Go's own number.
+const MONITOR_EVERY: Duration = Duration::from_secs(15);
+
+pub fn register(f: &mut Features) {
+    f.step(Step::MonitorBranches, |d, _| async move {
+        let monitoring = d.clone();
+        d.life.go("monitorBranches", async move {
+            monitoring.logf("Branch monitoring started (15s interval)");
+            monitoring.check_all_branches().await;
+            let check = || monitoring.check_all_branches();
+            monitoring.every(MONITOR_TIMER, MONITOR_EVERY, check).await;
+        });
+        Ok(())
+    });
+}
 
 impl Daemon {
+    async fn check_all_branches(&self) {
+        let checking = async {
+            for monitor in self.monitors.each() {
+                monitor.check_branch().await;
+            }
+        };
+        self.snapshots.coalesce(checking).await;
+    }
+
     pub async fn read_repo_info_here(
         &self,
         ctx: &CancelCtx,

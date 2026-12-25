@@ -42,6 +42,7 @@ use attn_git::git::CloneIndex;
 use crate::daemon::Features;
 
 pub fn register(f: &mut Features) {
+    branch::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }
 

@@ -151,6 +151,9 @@ struct Snapshot {
 pub struct Features {
     pub commands: Commands<Daemon>,
     pub projections: Rules<Daemon>,
+    /// What the daemon itself does about an event, whether or not a client is connected. The publisher waits for it, so it
+    /// must not publish.
+    pub reactions: Rules<Daemon>,
     catalog: HashMap<&'static str, RunCatalog>,
     snapshots: HashMap<&'static str, Snapshot>,
     first_screen: Vec<ReadFields>,
