@@ -609,6 +609,7 @@ impl Daemon {
             Ok(home) => home,
             Err(err) => {
                 d.remove_unserved_socket().await;
+                d.release_pid_lock();
                 return Err(err.into());
             }
         };
@@ -616,7 +617,10 @@ impl Daemon {
         d.go_held("startupRecovery", |_| async move {
             recovering.startup_recovery(recovered).await
         });
-        d.run_steps(steps::AFTER_START, home.as_ref()).await?;
+        if let Err(err) = d.run_steps(steps::AFTER_START, home.as_ref()).await {
+            d.release_pid_lock();
+            return Err(err.into());
+        }
         Ok(d)
     }
 
@@ -641,6 +645,11 @@ impl Daemon {
         let home = self.role.context();
         self.run_steps(steps::START, home.as_ref()).await?;
         Ok(home)
+    }
+
+    /// Before anyone hears that the start failed: whoever starts the next daemon at once would find this one still running.
+    fn release_pid_lock(&self) {
+        unsafe { libc::flock(self.pid_file.as_raw_fd(), libc::LOCK_UN) };
     }
 
     /// Whoever sees the socket takes the daemon for one that serves it.
