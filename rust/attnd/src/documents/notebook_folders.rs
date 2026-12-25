@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use attn_documents::notebook;
 use attn_foundation::setting;
@@ -180,7 +181,7 @@ impl Daemon {
     }
 
     /// Follows the folders that the profiles chose.
-    pub async fn notebook_folders_changed(&self) {
+    pub async fn notebook_folders_changed(self: &Arc<Self>) {
         self.prune_root_watchers().await;
     }
 }

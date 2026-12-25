@@ -442,7 +442,8 @@ fn check_notebook_root(fs: &Fs, key: &str, value: &str) -> Result<(), String> {
     }
     let root = expand_notebook_root(value).map_err(|err| format!("{key} {err}"))?;
     if config::harness_notebook_root().is_empty() {
-        return check_external_root(fs, value).map_err(|err| format!("{key} {err}"));
+        let root = normalize_external_root(fs, value);
+        return root.map(drop).map_err(|err| format!("{key} {err}"));
     }
     if !filepath::is_abs(&root) {
         return Err(format!("{key} must be an absolute path"));
@@ -450,21 +451,27 @@ fn check_notebook_root(fs: &Fs, key: &str, value: &str) -> Result<(), String> {
     config::require_within_harness(fs, key, &root)
 }
 
-fn check_external_root(fs: &Fs, path: &str) -> Result<(), String> {
-    let path = in_home(path)?;
+/// The folder that somebody named, as an absolute path outside attn's own data folder. Empty for an empty one.
+pub fn normalize_external_root(fs: &Fs, value: &str) -> Result<String, String> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(String::new());
+    }
+    let path = in_home(value)?;
     if !filepath::is_abs(&path) {
         return Err("must be an absolute path".into());
     }
-    if in_data_folder(fs, &filepath::clean(&path)) {
+    let clean = filepath::clean(&path);
+    if in_data_folder(fs, &clean) {
         return Err(format!(
             "must be outside the attn data dir ({})",
             config::data_dir()
         ));
     }
-    Ok(())
+    Ok(clean)
 }
 
-fn in_data_folder(fs: &Fs, path: &str) -> bool {
+pub fn in_data_folder(fs: &Fs, path: &str) -> bool {
     let data_folder = FolderOnDisk::at(fs, &config::data_dir());
     data_folder.holds(fs, path) || data_folder.holds(fs, &canonicalize_for_comparison(fs, path))
 }

@@ -1,7 +1,9 @@
 use attn_garden::layouttree::{
     self, Node, TILE_KIND_MARKDOWN, TILE_KIND_NOTEBOOK, TILE_KIND_VIDEO,
 };
+use attn_garden::profiles::Desktop;
 use attn_rt::{gojson, golang};
+use attn_store::StoreError;
 use serde::Serialize;
 
 use super::tile_subjects::notebook_file_of;
@@ -54,6 +56,45 @@ impl Daemon {
             path: document.path.clone(),
         };
         golang::json(&located).unwrap_or_default()
+    }
+
+    /// Shows the file at its new path in the tiles that show it.
+    pub async fn move_file_tiles(
+        &self,
+        profile: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<(), StoreError> {
+        let _opening = self.desktops_files.opening_tiles.lock().await;
+        let store = self.store.for_profile(profile);
+        let (_, desktops) = store.arrangement().await?;
+        let shown = self.file_tile_document(from).ok();
+        let params = self.stored_tile_params(&TileDocument {
+            host: String::new(),
+            path: to.into(),
+        });
+        let mut moved = false;
+        for desktop in desktops {
+            for leaf in layouttree::tile_leaves(&desktop.tree) {
+                let shows = self.file_tile_document(&leaf.tile_params).ok();
+                if leaf.tile_kind != TILE_KIND_MARKDOWN || shows.is_none() || shows != shown {
+                    continue;
+                }
+                let params = params.clone();
+                let show = move |desktop: Desktop| {
+                    let tree =
+                        layouttree::update_tile_params(&desktop.tree, &leaf.tile_id, &params);
+                    let tree = tree.unwrap_or_else(|| desktop.tree.clone());
+                    Ok::<_, StoreError>(Desktop { tree, ..desktop })
+                };
+                store.edit_desktop_arrangement(&desktop.id, show).await?;
+                moved = true;
+            }
+        }
+        if moved {
+            self.publish_arrangement_changed(profile).await;
+        }
+        Ok(())
     }
 
     /// The app gets the path alone for a file of this machine.

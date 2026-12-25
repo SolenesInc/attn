@@ -9,6 +9,7 @@
 # does, take the mark off. scripts/rust-target-tests.sh runs them.
 ./cmd/attnd TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal go-daemon
 ./cmd/attnd TestACommandWithNoDaemonNamesTheSocketAndInstanceItTried
+./cmd/attnd TestAConfirmedOpSurvivesADaemonKilledBeforeItsWriteOut
 ./cmd/attnd TestACrashDuringABackupLeavesNothingForDBRestoreToPick go-daemon
 ./cmd/attnd TestADaemonPatchedWithAnotherBuildReportsItAndRunsShellsOnTheHostOfItsSnapshotFormat
 ./cmd/attnd TestAConfirmedOpSurvivesADaemonKilledBeforeItsWriteOut
@@ -68,6 +69,7 @@
 ./cmd/attnd TestHomeMoveToAMachineThatDialsTheHome go-daemon
 ./cmd/attnd TestAnOutsideWriteToAFileTheDaemonWasCutOffWritingIsOneEditOfItsChangedWords
 ./cmd/attnd TestInsideASessionAttnReportsPresenceAndRefusesWhatItCannotLaunch
+./cmd/attnd TestAnOutsideWriteToAFileTheDaemonWasCutOffWritingIsOneEditOfItsChangedWords
 ./cmd/attnd TestInstanceEnvLeavesTheShellOnTheChosenInstanceWithNoRoutingOverrideBehind
 ./cmd/attnd TestJoinRefusesWhileTheMachineHasOpenSessionsAndLeaveBringsItsOwnHomeBack go-daemon
 ./cmd/attnd TestLaunchingLocalShellDoesNotKeepForwardedSocketOpen go-daemon
@@ -135,6 +137,7 @@
 ./internal/daemon TestASubscriberThatHangsUpReleasesItsLiveQuery
 ./internal/daemon TestASweepByUpdatedAtFindsExactlyWhatChangedSinceItsBound
 ./internal/daemon TestATileStepsOutOfItsStackBesideASiblingAndJoinsTheBottomOfAColumnSharingItEvenly
+./internal/daemon TestAWatchedRootStaysWatchedUntilItsLastClientUnwatches
 ./internal/daemon TestAWriteThatChangedNothingAnnouncesNothing
 ./internal/daemon TestAWriterNeverWaitsOnASubscriberThatStoppedReading
 ./internal/daemon TestAnAppThatStopsReadingAFloodingShellIsDroppedWhileAnotherAppKeepsWorking
@@ -145,6 +148,7 @@
 ./internal/daemon TestAttnDocBlockOTSidecarAndConcurrentCells
 ./internal/daemon TestAttnDocExternalRewriteRefusesStaleEditorOpsAndTellsAttachedClients
 ./internal/daemon TestAttnDocOneWayImportAndExport
+./internal/daemon TestAttnDocSyncConflictTwoWayMerge
 ./internal/daemon TestAttributionSpanCoversTextAnAgentStrReplaceInserted
 ./internal/daemon TestBackupsTakenWithinOneSecondKeepTheLaterStateThroughRotation
 ./internal/daemon TestBadDocumentRequestsAreRefusedUpFrontWithWhatToDo
@@ -161,6 +165,14 @@
 ./internal/daemon TestDroppingAConnectionWritesOutAndEvictsItsDocuments
 ./internal/daemon TestEmptyInputLeavesTheTerminalTakingInput
 ./internal/daemon TestEveryDocumentAnswerIsPositionedOnTheLogItsSubscribersFollow
+./internal/daemon TestExplicitFsRootsAreOnlyForTheAuthenticatedAppAndNeverTheDataDir
+./internal/daemon TestFsChangedTellsTheAppsWhoChangedAFileUnderWhichRoot
+./internal/daemon TestFsIndexListsWhatAnEditorWouldOpen
+./internal/daemon TestFsIndexStopsAtItsCapAfterFilteringAndSaysItTruncated
+./internal/daemon TestFsWatchRefusesPastItsCapAndGuardsExplicitRoots
+./internal/daemon TestFsWatchReportsExternalEditsOnlyToItsSubscribers
+./internal/daemon TestFsWatchReportsNewAndMovedTreesWithoutHiddenDirectories
+./internal/daemon TestFsWatchSingleFileReportsOnlyNamedFileRejectsNestedAndAvoidsDuplicates
 ./internal/daemon TestInputBeyondTheQueueLimitIsRefusedNamingTheLimit
 ./internal/daemon TestJournalAppendKeepsEveryEntryInItsDaysFileAndRefusesMalformedOnes
 ./internal/daemon TestKittyPlacementsReachOnlyClientsThatAskedForThem
@@ -169,7 +181,9 @@
 ./internal/daemon TestMovingATileInItsStackPassesOverATilePoppedOutOfIt
 ./internal/daemon TestNamespacesAndCollectionsAreIsolated
 ./internal/daemon TestNotebookRootSettingIsValidatedAndItsEffectiveValueIsReadOnly
+./internal/daemon TestNotebookFileCommandsRoundTripThroughTheApp
 ./internal/daemon TestOnlyATrustedAppMaySendFramesPastTheSocketFrameLimit
+./internal/daemon TestOwnWritesAndNotebookNotesSurfaceWithTheRightOrigin
 ./internal/daemon TestPeriodicDutiesStayOutOfTheTaskListAndNeverTellTheAppTheyRan
 ./internal/daemon TestProfileSwitchTearsDownAttachedPTYStream
 ./internal/daemon TestPullRequestDetailsPublishAChangeOnlyWhenGitHubReportsOne
@@ -190,6 +204,7 @@
 ./internal/daemon TestTheDashboardKeepsWhatTheUserDidAcrossRefreshesAndRestarts
 ./internal/daemon TestTheFirstScreenCarriesTheWarningOfASlowGHCheck
 ./internal/daemon TestTheFirstScreenDoesNotWaitForGitHubHostDiscovery
+./internal/daemon TestTheDataFolderIsClosedInAnyLetterCaseItsDiskAccepts
 ./internal/daemon TestTheGenericDocumentCommandsCannotChangeTheGarden
 ./internal/daemon TestTwoEditorsTypingAgainstStaleRevsConvergeAndTheFileHoldsTheText
 ./internal/daemon TestTwoOpensOnOneConnectionTypeAtOnceAndCloseApart

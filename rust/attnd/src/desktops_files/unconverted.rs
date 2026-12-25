@@ -7,20 +7,10 @@ use crate::daemon::{Step, Unconverted};
 pub const UNCONVERTED: Unconverted = Unconverted {
     app: &[
         "artifact_comment",
-        "browse_directory",
         "browser_control_result",
         "callout_result",
         "code_nav",
         "code_nav_setup",
-        "fs_exists",
-        "fs_exists_many",
-        "fs_index",
-        "fs_list",
-        "fs_read",
-        "fs_unwatch",
-        "fs_watch",
-        "fs_write",
-        "inspect_path",
         "open_markdown",
         "open_seed",
         "review_edit",
@@ -32,10 +22,7 @@ pub const UNCONVERTED: Unconverted = Unconverted {
     ],
     socket: &["open_markdown", "open_seed", "open_sent_files"],
     machine: &[
-        "browse_directory",
         "code_nav",
-        "inspect_caller_paths",
-        "inspect_path",
         "review_edit",
         "review_file",
         "review_search",
@@ -99,5 +86,9 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         &setting::CODE_NAV_SETUP_OFFER,
         &setting::FILE_OPENERS,
     ],
+    parts: &[(
+        "reading a relative path or evidence on the outpost that the caller runs on",
+        "no outpost is connected, so every caller runs on this machine",
+    )],
     ..Unconverted::NOTHING
 };

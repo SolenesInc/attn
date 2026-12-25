@@ -47,7 +47,7 @@ mod ws_settings;
 pub use features::{Features, Runs, Unconverted};
 pub use machine_names::refuse_machine_name;
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
-pub use settings_registry::canonicalize_for_comparison;
+pub use settings_registry::{canonicalize_for_comparison, in_data_folder, normalize_external_root};
 pub use steps::Step;
 
 use std::fs::{File, OpenOptions};
@@ -100,7 +100,6 @@ pub struct Daemon {
     pub bus: Arc<Bus>,
     pub documents: Arc<DocStore>,
     pub open_documents: crate::documents::OpenDocuments,
-    pub watched_folders: crate::desktops_files::WatchedFolders,
     pub features: Features,
     pub catalog: Layer,
     pub role: home_role::HomeRole,
@@ -509,7 +508,6 @@ impl Daemon {
             bus,
             documents,
             open_documents: Default::default(),
-            watched_folders: Default::default(),
             listeners: Default::default(),
             backend,
             client_token,
