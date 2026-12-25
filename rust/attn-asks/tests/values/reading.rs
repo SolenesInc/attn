@@ -19,7 +19,7 @@ fn reading() {
             ..Caller::default()
         };
         match runtime.block_on(handler(CancelCtx::background(), caller, args)) {
-            Ok(then) => format!("{} {}", then.teaching, quote(then.result.as_str().unwrap())),
+            Ok(then) => format!("{} {}", then.teaching, quote(&then.text().unwrap())),
             Err(err) => {
                 let refusal = as_refusal(err.as_ref());
                 format!("{}: {}", refusal.code, refusal.message)

@@ -7,7 +7,7 @@ use attn_foundation::command::{
     caller_role, refuse, session_flag_names_target,
 };
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
-use attn_protocol::{Response, RunCommandMessage, Session};
+use attn_protocol::{RunCommandMessage, Session};
 use attn_rt::golang::quote;
 use attn_rt::receive::{Recovery, SocketCaller, within_profile};
 use attn_rt::socket::Conn;
@@ -41,7 +41,7 @@ impl Daemon {
         let mut caller = match self.framed_caller(&from, &m).await {
             Ok(caller) => caller,
             Err(err) => {
-                let _ = conn.send(&command::response(Err(as_refusal(&*err)))).await;
+                let _ = conn.send(&command::refused(as_refusal(&*err))).await;
                 return;
             }
         };
@@ -63,16 +63,7 @@ impl Daemon {
                 run.await
             }
         };
-        let (reply, after) = match ran {
-            Ok(then) => {
-                let reply = Response {
-                    command_shown_once: then.shown_once.then_some(true),
-                    ..command::response(Ok(then.result))
-                };
-                (reply, then.after)
-            }
-            Err(refusal) => (command::response(Err(refusal)), None),
-        };
+        let (reply, after) = command::Reply::of(ran);
         let _held = after.is_some().then(|| self.clock.hold());
         if let Err(err) = conn.send(&reply).await {
             self.logf(&format!(

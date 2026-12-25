@@ -71,7 +71,7 @@ fn answer(
             put(ask, &mut response);
             response
         }
-        Err(err) => command::response(Err(as_refusal(&*err))),
+        Err(err) => command::refused(as_refusal(&*err)),
     }
 }
 

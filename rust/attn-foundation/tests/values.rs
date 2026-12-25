@@ -520,8 +520,7 @@ fn commands(go: &mut Go) {
         }));
         let caller = Caller::default();
         let ran = wait(layer.run(CancelCtx::background(), caller, "agent msg", ""));
-        let response = command::response(ran.map(|then| then.result));
-        golang::json(&response).unwrap()
+        golang::json(&command::Reply::of(ran).0).unwrap()
     });
     go.agrees("command.typed", |raw| {
         let handler = command::typed(|_, _, args: command::BotSetArgs| async move {
@@ -531,7 +530,7 @@ fn commands(go: &mut Go) {
             Then::answer(&told)
         });
         let ran = wait(handler(CancelCtx::background(), Caller::default(), raw));
-        told(ran.map(|then| then.result.as_str().unwrap().to_string()))
+        told(ran.map(|then| then.text().unwrap()))
     });
     go.agrees("command.json_argument", |raw| {
         let handler = command::typed(|_, _, args: command::AutomationRunArgs| async move {
@@ -539,7 +538,7 @@ fn commands(go: &mut Go) {
             Then::answer(&input.unwrap_or_default())
         });
         let ran = wait(handler(CancelCtx::background(), Caller::default(), raw));
-        told(ran.map(|then| then.result.as_str().unwrap().to_string()))
+        told(ran.map(|then| then.text().unwrap()))
     });
 }
 

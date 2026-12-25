@@ -1,5 +1,5 @@
 use attn_asks::reading;
-use attn_foundation::command::{Caller, Layer, response};
+use attn_foundation::command::{Caller, Layer, Reply};
 use attn_protocol::RunCommandMessage;
 use attn_rt::{CancelCtx, gojson, golang};
 
@@ -29,7 +29,7 @@ pub fn run(_: &[String]) {
         golang::json(&args).unwrap_or_else(|err| panic!("write the arguments again: {err}"))
     });
     let answer = block_on(layer.run(background, Caller::default(), &message.command, &args));
-    let written = golang::json(&response(answer.map(|then| then.result)))
+    let written = golang::json(&Reply::of(answer).0)
         .map_err(|err| err.to_string())
         .and_then(|reply| {
             try_write_stdout((reply + "\n").as_bytes()).map_err(|err| stdout_error(&err))
