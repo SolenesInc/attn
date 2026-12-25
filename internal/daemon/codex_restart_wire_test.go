@@ -511,6 +511,18 @@ func sharedCodexOwedAConfigRestart(t *testing.T) (w *world, app *testworld.Peer,
 	return w, app, codex, old, configFile, strings.TrimSpace(string(originalHash))
 }
 
+func TestAnAppThatChangesProfileIsShownThatProfilesSharedCodex(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	home := app.SelectedProfile()
+	other := createProfile(app, "Other")
+	selectProfile(app, home)
+
+	mark := len(app.Log())
+	selectProfile(app, other.ID)
+	testworld.AwaitSince(app, mark, protocol.EventSharedCodexChanged, func(m protocol.SharedCodexChangedMessage) bool { return m.ProfileID == other.ID })
+}
+
 func TestAnAppThatConnectsAsASharedCodexRestartBeginsIsNotToldNoneIsOwed(t *testing.T) {
 	w, app, _, _, _, _ := sharedCodexOwedAConfigRestart(t)
 

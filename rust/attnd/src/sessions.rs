@@ -53,6 +53,7 @@ mod ws_session;
 
 use std::sync::Arc;
 
+pub use adapter_commands::SHARED_CODEX_SNAPSHOT;
 pub use adopt_terminal::Adoption;
 pub use agent_conversation::ConversationTransition;
 pub use agent_machine::{AgentLaunch, decode_agent_launch, reviewer_in_loop};

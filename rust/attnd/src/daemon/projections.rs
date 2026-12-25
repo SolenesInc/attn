@@ -22,7 +22,7 @@ use crate::desktops_files::DocumentTile;
 use crate::home::{NOTIFICATIONS_UPDATED, VENTS_UPDATED};
 use crate::pausepoints;
 use crate::phones::{PHONES_UPDATED, SENDERS_UPDATED};
-use crate::sessions::SESSIONS_UPDATED;
+use crate::sessions::{SESSIONS_UPDATED, SHARED_CODEX_SNAPSHOT};
 use crate::terminals::TERMINAL_BINDINGS_UPDATED;
 
 const PROFILES_CHANGED: &str = "profiles_changed";
@@ -176,6 +176,9 @@ impl Daemon {
         }
         self.send_home_paths(client, &profile_id).await;
         self.send_module_sources(client).await;
+        if !profile_id.is_empty() {
+            send(SHARED_CODEX_SNAPSHOT).await;
+        }
     }
 
     pub async fn live_protocol_profiles(&self) -> Result<Vec<Profile>, StoreError> {
