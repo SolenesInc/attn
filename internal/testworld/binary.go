@@ -93,11 +93,15 @@ func attnBinarySnapshotFormat() string {
 // runs a build of its own keeps that build's daemon.
 func (s *Stack) daemonBinary() string {
 	daemon := os.Getenv("ATTN_E2E_DAEMON_BIN")
-	if tested, err := attnBinary(); daemon == "" || err != nil || s.binary != tested {
+	if tested, err := attnBinary(); daemon == "" || err != nil || s.binary != tested || s.switched {
 		return s.binary
 	}
 	return daemon
 }
+
+// SwitchDaemon has the next start run the other daemon: the one of the attn under test after the one that
+// ATTN_E2E_DAEMON_BIN names, and that one again after the next call. Without the variable both are one build.
+func (s *Stack) SwitchDaemon() { s.switched = !s.switched }
 
 func FakeAgentBinary(t testing.TB) string {
 	t.Helper()
