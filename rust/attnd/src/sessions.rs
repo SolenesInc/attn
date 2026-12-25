@@ -40,6 +40,7 @@ mod session_resolve;
 mod session_state;
 mod session_words;
 mod sessions_filters;
+mod shell_tile;
 mod snooze;
 pub mod spawn_pipeline;
 mod stop_hook;

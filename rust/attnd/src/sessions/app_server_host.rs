@@ -313,19 +313,21 @@ impl Host for AdapterHost {
 
     fn run_in_shell_tile<'a>(
         &'a self,
-        _: &'a CancelCtx,
+        ctx: &'a CancelCtx,
         tile: ShellTile<'a>,
-        _: &'a str,
+        command: &'a str,
     ) -> BoxFuture<'a, ShellRun> {
-        let refusal = format!(
-            "open a terminal tile for {}: {}",
-            tile.label,
-            crate::daemon::COMMANDS_INSTEAD
-        );
-        Box::pin(ready(ShellRun {
-            ran: false,
-            ended: Err(refusal.into()),
-        }))
+        Box::pin(async move {
+            let d = self.d();
+            let (ran, ended) = match d.open_shell_tile(ctx, tile).await {
+                Ok(opened) => {
+                    let run = d.run_in_opened_tile(ctx, &opened, tile.label, command);
+                    (true, run.await)
+                }
+                Err(err) => (false, Err(err)),
+            };
+            ShellRun { ran, ended }
+        })
     }
 
     fn listen_agent_socket<'a>(

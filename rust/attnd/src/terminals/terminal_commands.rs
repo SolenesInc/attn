@@ -234,7 +234,8 @@ impl Daemon {
         Ok(())
     }
 
-    /// `kept` says that the store keeps the command, which is marked before the first key.
+    /// Gives the block that was the last before. `kept` says that the store keeps the command, which is marked before the
+    /// first key.
     pub async fn type_first_command(
         self: &Arc<Self>,
         ctx: &CancelCtx,
@@ -242,7 +243,8 @@ impl Daemon {
         session: &str,
         line: &str,
         kept: bool,
-    ) -> Result<(), HandlerError> {
+    ) -> Result<String, HandlerError> {
+        let mut last = String::new();
         let typed = self.at_first_prompt(ctx, terminal, session, async |ctx: &CancelCtx| {
             let screen = self.read_terminal_screen(ctx, terminal).await?;
             if kept {
@@ -253,9 +255,12 @@ impl Daemon {
                     .await?;
             }
             self.type_input(ctx, terminal, &screen, format!("{line}\r"))
-                .await
+                .await?;
+            last = screen.last_block_id;
+            Ok(())
         });
-        typed.await
+        typed.await?;
+        Ok(last)
     }
 
     /// Types the command that the store keeps, and tells its opener when that fails.
@@ -271,7 +276,7 @@ impl Daemon {
             let ctx = d.life.ctx();
             let typed = d.type_first_command(ctx, &terminal, &session, &line, true);
             match typed.await {
-                Ok(()) => {
+                Ok(_) => {
                     pausepoint::at(pausepoints::TERMINAL_OPEN_COMMAND_TYPED).await;
                     if let Err(err) = d.store.forget_terminal_open_command(&terminal).await {
                         d.logf(&format!("terminal open: command for {terminal} typed; forgetting it: {err}"));
