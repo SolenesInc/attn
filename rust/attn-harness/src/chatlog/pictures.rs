@@ -1,4 +1,4 @@
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 
 use attn_protocol::{ChatPicture, SessionPlacePicture};
 use attn_rt::files::{self, Fs};
@@ -64,17 +64,15 @@ fn keep_picture(fs: &Fs, path: &str, encoded: &str) -> Result<(), Error> {
     let data = decode_base64(encoded)?;
     let folder = filepath::dir(path);
     filepath::mkdir_all(fs, &folder, 0o700)?;
-    let (mut file, unfinished) = fs
+    let (file, unfinished) = fs
         .create_temp(&folder, ".unfinished-")
         .map_err(|err| PathError::new("open", &folder, err))?;
     let named = unfinished.to_string_lossy();
-    let written = file.write_all(&data);
-    drop(file);
-    let kept = match written {
+    let kept = match files::write_and_close(file, &data) {
         Ok(()) => fs
             .rename(&unfinished, path)
             .map_err(|err| format!("rename {named} {path}: {}", os_error(&err)).into()),
-        Err(err) => Err(PathError::new("write", &named, err).into()),
+        Err((call, err)) => Err(PathError::new(call, &named, err).into()),
     };
     if kept.is_err() {
         let _ = fs.remove_file(&unfinished);

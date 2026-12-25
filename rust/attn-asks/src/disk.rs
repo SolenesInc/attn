@@ -1,10 +1,10 @@
 //! File operations whose errors name the step that failed, as Go's os package words them.
 
 use std::fs::OpenOptions;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Read};
 use std::os::unix::fs::OpenOptionsExt;
 
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::PathError;
 
@@ -22,11 +22,11 @@ pub(crate) fn read(fs: &Fs, path: &str) -> Result<Vec<u8>, PathError> {
 pub(crate) fn write(fs: &Fs, path: &str, content: impl AsRef<[u8]>) -> Result<(), PathError> {
     let mut how = OpenOptions::new();
     how.write(true).create(true).truncate(true).mode(0o600);
-    let mut file = fs
+    let file = fs
         .open(&how, path)
         .map_err(|err| PathError::new("open", path, err))?;
-    file.write_all(content.as_ref())
-        .map_err(|err| PathError::new("write", path, err))
+    files::write_and_close(file, content.as_ref())
+        .map_err(|(call, err)| PathError::new(call, path, err))
 }
 
 /// The folders that it makes are the user's alone.

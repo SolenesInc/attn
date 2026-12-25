@@ -1,4 +1,4 @@
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 
 use attn_rt::files::{self, Fs};
@@ -68,9 +68,9 @@ fn write_new(fs: &Fs, path: &PathBuf, content: &[u8]) -> io::Result<Scratch> {
     use std::os::unix::fs::OpenOptionsExt;
 
     let mut how = std::fs::OpenOptions::new();
-    let mut file = fs.open(how.write(true).create_new(true).mode(0o600), path)?;
+    let file = fs.open(how.write(true).create_new(true).mode(0o600), path)?;
     let made = Scratch::at(path.clone());
-    file.write_all(content)?;
+    files::write_and_close(file, content).map_err(|(_, err)| err)?;
     Ok(made)
 }
 

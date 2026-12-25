@@ -244,6 +244,17 @@ pub fn close(file: File) -> Result<()> {
     }
 }
 
+/// Writes the whole content and closes the file. A failure names the call that failed.
+pub fn write_and_close(
+    mut file: File,
+    content: &[u8],
+) -> std::result::Result<(), (&'static str, Error)> {
+    use std::io::Write;
+    let written = file.write_all(content).map_err(|err| ("write", err));
+    let closed = close(file).map_err(|err| ("close", err));
+    written.and(closed)
+}
+
 #[allow(clippy::disallowed_methods)]
 fn on_own_thread(work: impl FnOnce() + Send + 'static) {
     std::thread::Builder::new()

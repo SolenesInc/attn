@@ -188,9 +188,10 @@ fn write_atomically(fs: &Fs, path: &str, content: &[u8]) -> Result<(), PathError
         .create_temp(&folder, &prefix)
         .map_err(|err| PathError::new("open", &format!("{folder}/{prefix}"), err))?;
     let made = made.to_string_lossy().into_owned();
-    let mut put = || {
+    let put = || {
         file.write_all(content)
             .map_err(|err| PathError::new("write", &made, err))?;
+        files::close(file).map_err(|err| PathError::new("close", &made, err))?;
         fs.set_permissions(&made, PermissionsExt::from_mode(mode))
             .map_err(|err| PathError::new("chmod", &made, err))?;
         disk::rename(fs, &made, path)

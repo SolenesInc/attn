@@ -1,6 +1,6 @@
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use attn_rt::golang::text::{PathError, os_error};
 use attn_rt::golang::{self, filepath};
 use serde::{Deserialize, Serialize};
@@ -60,15 +60,13 @@ pub fn remove_stop_note(fs: &Fs, pid_path: &str) -> Result<(), String> {
 pub fn write_file_atomically(fs: &Fs, path: &str, data: &[u8]) -> Result<(), String> {
     let prefix = format!("{}.", filepath::base(path));
     let created = fs.create_temp(filepath::dir(path), &prefix);
-    let (mut file, draft) = created.map_err(|err| {
+    let (file, draft) = created.map_err(|err| {
         let err = PathError::new("open", &format!("{path}.*"), err);
         format!("write {path}: {err}")
     })?;
-    let written = file.write_all(data);
-    drop(file);
     let at = draft.display();
-    let moved = match written {
-        Err(err) => Err(format!("write {at}: {}", os_error(&err))),
+    let moved = match files::write_and_close(file, data) {
+        Err((call, err)) => Err(format!("{call} {at}: {}", os_error(&err))),
         Ok(()) => fs
             .rename(&draft, path)
             .map_err(|err| format!("rename {at} {path}: {}", os_error(&err))),

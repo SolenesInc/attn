@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::{FileType, Permissions};
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
 
 use attn_foundation::toolhome;
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath::{
     Walk, base, clean, dir, eval_symlinks, join, mkdir_all, rel, walk_dir,
 };
@@ -161,12 +161,11 @@ fn save_ledger(fs: &Fs, path: &str, mut ledger: Ledger, existed: bool) -> Result
     let folder = dir(path);
     mkdir_all(fs, &folder, 0o755)
         .map_err(|err| format!("create plugin skill ledger dir {folder}: {err}"))?;
-    let (mut file, written) = fs
+    let (file, written) = fs
         .create_temp(&folder, ".plugin-skills-")
         .map_err(|err| format!("create plugin skill ledger temp file: {}", os_error(&err)))?;
-    let replaced = file
-        .write_all(format!("{encoded}\n").as_bytes())
-        .map_err(|err| format!("write plugin skill ledger temp file: {}", os_error(&err)))
+    let replaced = files::write_and_close(file, format!("{encoded}\n").as_bytes())
+        .map_err(|(call, err)| format!("{call} plugin skill ledger temp file: {}", os_error(&err)))
         .and_then(|()| {
             fs.rename(&written, path)
                 .map_err(|err| format!("replace plugin skill ledger {path}: {}", os_error(&err)))

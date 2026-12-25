@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::PathError;
 
@@ -39,8 +39,8 @@ fn write_whole(
         file.set_permissions(mode)
             .map_err(|err| refused("chmod", err))
     });
-    drop(file);
-    let written = filled.and_then(|()| {
+    let closed = files::close(file).map_err(|err| refused("close", err));
+    let written = filled.and(closed).and_then(|()| {
         fs.rename(&staging, target).map_err(|err| {
             let ways = format!("{} {target}", staging.display());
             PathError::new("rename", &ways, err).to_string()

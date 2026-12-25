@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use attn_rt::golang::{filepath, json_indent, zero_if_null};
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -242,8 +242,8 @@ fn replace_file(fs: &Fs, path: &str, content: &[u8], durably: bool) -> Result<()
                 .map_err(|err| PathError::new("sync", &staged, err)),
             false => Ok(()),
         });
-    drop(file);
-    let renamed = written.and_then(|()| {
+    let closed = files::close(file).map_err(|err| PathError::new("close", &staged, err));
+    let renamed = written.and(closed).and_then(|()| {
         fs.rename(&staged, path)
             .map_err(|err| PathError::new("rename", &format!("{staged} {path}"), err))
     });

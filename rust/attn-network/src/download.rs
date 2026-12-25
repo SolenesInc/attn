@@ -212,6 +212,8 @@ async fn receive(
         .await
         .map_err(|err| os_error(&err))?;
         if !more {
+            let closed = files::run(move |_| files::close(file)).await;
+            closed.map_err(|err| os_error(&err))?;
             return Ok(Some(sum.hex()));
         }
     }
@@ -311,5 +313,5 @@ fn place(fs: &Fs, into: &str, name: &str, mode: u32, from: &mut impl Read) -> Re
         .open(&how, &path)
         .map_err(|err| PathError::new("open", &path, err).to_string())?;
     std::io::copy(from, &mut out).map_err(|err| os_error(&err))?;
-    Ok(())
+    files::close(out).map_err(|err| os_error(&err))
 }

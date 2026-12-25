@@ -3,7 +3,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath::{self, join};
 use attn_rt::golang::text::{PathError, os_error};
 use attn_rt::{golang, process};
@@ -178,7 +178,8 @@ pub fn import_artifact(
         staged
             .sync_all()
             .map_err(|err| failed("flush PTY host artifact", on_staged("sync", err)))?;
-        drop(staged);
+        files::close(staged)
+            .map_err(|err| failed("flush PTY host artifact", on_staged("close", err)))?;
         let artifact = Artifact {
             id: id.into(),
             path: artifact_path(dir, id),

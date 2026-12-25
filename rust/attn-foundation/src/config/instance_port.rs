@@ -1,6 +1,4 @@
-use std::io::Write;
-
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::PathError;
 
@@ -106,13 +104,13 @@ impl<'a> Ports<'a> {
         let dir = self.dir(name);
         filepath::mkdir_all(self.fs, &dir, 0o700)?;
         let prefix = format!("{INSTANCE_PORT_FILE_NAME}.");
-        let (mut file, staging) = self
+        let (file, staging) = self
             .fs
             .create_temp(&dir, &prefix)
             .map_err(|err| PathError::new("open", &format!("{dir}/{prefix}*"), err))?;
         let target = filepath::join(&[&dir, INSTANCE_PORT_FILE_NAME]);
-        let written = writeln!(file, "{port}")
-            .map_err(|err| PathError::new("write", &staging.to_string_lossy(), err))
+        let written = files::write_and_close(file, format!("{port}\n").as_bytes())
+            .map_err(|(call, err)| PathError::new(call, &staging.to_string_lossy(), err))
             .and_then(|()| {
                 self.fs.rename(&staging, &target).map_err(|err| {
                     let ways = format!("{} {target}", staging.display());

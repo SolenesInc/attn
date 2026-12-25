@@ -1,10 +1,10 @@
 //! JSON files that another process reads while they are replaced.
 
 use std::fs::OpenOptions;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Read};
 use std::os::unix::fs::OpenOptionsExt;
 
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use attn_rt::gojson;
 use attn_rt::golang::text::{PathError, os_error};
 use attn_rt::golang::{self, filepath};
@@ -67,10 +67,9 @@ pub fn write_atomic(fs: &Fs, path: &str, value: &impl Serialize) -> Result<(), (
     let failed = |what, err| (Step::Write, PathError::new(what, &staged, err).to_string());
     let mut how = OpenOptions::new();
     how.write(true).create(true).truncate(true).mode(0o600);
-    let mut to = fs.open(&how, &staged).map_err(|err| failed("open", err))?;
-    to.write_all((payload + "\n").as_bytes())
-        .map_err(|err| failed("write", err))?;
-    drop(to);
+    let to = fs.open(&how, &staged).map_err(|err| failed("open", err))?;
+    files::write_and_close(to, (payload + "\n").as_bytes())
+        .map_err(|(call, err)| failed(call, err))?;
     fs.rename(&staged, path).map_err(|err| {
         let _ = fs.remove_file(&staged);
         let why = os_error(&err);

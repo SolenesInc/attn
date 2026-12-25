@@ -1,8 +1,8 @@
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 use std::time::SystemTime;
 
 use attn_protocol::SessionID;
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use attn_rt::gojson::{self, from_json, to_json};
 use attn_rt::golang::text::PathError;
 use attn_rt::golang::{self, filepath};
@@ -60,7 +60,7 @@ pub fn file_handoff(
     filepath::mkdir_all(fs, &dir, 0o755)
         .map_err(|err| format!("making the handoffs directory at {dir}: {err}"))?;
     let prefix = format!(".{}", stamp(at, member));
-    let (mut file, pending) = fs.create_temp(&dir, &prefix).map_err(|err| {
+    let (file, pending) = fs.create_temp(&dir, &prefix).map_err(|err| {
         let pattern = filepath::join(&[&dir, &format!("{prefix}*")]);
         let err = PathError::new("open", &pattern, err);
         format!("filing letter in {dir}: {err}")
@@ -72,13 +72,16 @@ pub fn file_handoff(
     if !text.ends_with('\n') {
         text.push('\n');
     }
-    let written = file.write_all(text.as_bytes());
-    drop(file);
-    let filed = match written {
+    let filed = match files::write_and_close(file, text.as_bytes()) {
         Ok(()) => publish(fs, &pending, &path, session_id),
-        Err(err) => {
-            let err = PathError::new("write", &pending, err);
-            Err(format!("writing letter at {path}: {err}"))
+        Err((call, err)) => {
+            let doing = if call == "close" {
+                "closing"
+            } else {
+                "writing"
+            };
+            let err = PathError::new(call, &pending, err);
+            Err(format!("{doing} letter at {path}: {err}"))
         }
     };
     if filed.is_err() {

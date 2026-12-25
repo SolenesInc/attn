@@ -2,7 +2,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, ErrorKind, Read};
 use std::os::unix::fs::OpenOptionsExt;
 
-use attn_rt::files::Fs;
+use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::{PathError, os_error};
@@ -132,7 +132,7 @@ fn write_archive_file(
     if written < size {
         return Err("unexpected EOF".into());
     }
-    Ok(())
+    files::close(target).map_err(|err| PathError::new("close", target_path, err).to_string())
 }
 
 pub(super) fn archive_plugin_root(fs: &Fs, extract_root: &str) -> Result<String, Error> {
