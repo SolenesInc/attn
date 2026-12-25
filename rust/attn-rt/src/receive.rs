@@ -29,6 +29,14 @@ pub trait Host: Sized + Send + Sync + 'static {
     fn socket_caller<'a>(&'a self, frame: &'a [u8]) -> Borrowed<'a, SocketCaller>;
     /// Go's sessionProfileOwner: the profile of the session, or empty when there is none.
     fn session_profile<'a>(&'a self, session: &'a str) -> Borrowed<'a, String>;
+    /// Serves a connection whose first frame opens a conversation instead of being a command. None once it has.
+    fn converse<'a>(
+        self: &'a Arc<Self>,
+        _frame: &'a [u8],
+        conn: Conn,
+    ) -> Borrowed<'a, Option<Conn>> {
+        Box::pin(async move { Some(conn) })
+    }
     /// Whether the command's place is another machine, which then has answered it, or this daemon has refused it.
     fn forward_socket<'a>(
         &'a self,

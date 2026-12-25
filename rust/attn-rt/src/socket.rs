@@ -188,6 +188,9 @@ async fn handle_connection<D: Host>(d: Arc<D>, conn: UnixStream, limits: Arc<Lim
         Ok(Err(err)) => return refuse_frame(&mut conn, &err.to_string()).await,
         Ok(Ok(frame)) => frame,
     };
+    let Some(mut conn) = d.converse(&frame, conn).await else {
+        return;
+    };
     let Some(_held) = d.life().hold("handleConnection") else {
         return refuse_frame(&mut conn, STOPPING).await;
     };

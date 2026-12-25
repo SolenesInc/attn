@@ -16,7 +16,7 @@ use attn_machine::jobs::Failure;
 use attn_machine::machinevitals::{ENV_VITALS, Sampler};
 use attn_machine::procreap::Entry;
 use attn_machine::statetrace::{Observation, Outcome, Ring};
-use attn_machine::supervise::{Exit, start_command};
+use attn_machine::supervise::{Exit, Process, start_command};
 use attn_machine::{diag, machinehealth};
 use attn_rt::files::here;
 use attn_rt::golang::{json, parse_rfc3339};
