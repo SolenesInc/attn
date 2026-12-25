@@ -934,9 +934,10 @@ func hashFile(path string) (string, int64, error) {
 
 func (d *Daemon) snapshotChatLog(ctx context.Context, to string) (string, error) {
 	d.chatAgents.mu.Lock()
-	defer d.chatAgents.mu.Unlock()
-	if d.chatAgents.log != nil {
-		return to, d.chatAgents.log.BackupTo(ctx, to)
+	log := d.chatAgents.log
+	d.chatAgents.mu.Unlock()
+	if log != nil {
+		return to, log.BackupTo(ctx, to)
 	}
 	if live := chatLogPath(); fileExists(live) {
 		return to, chatlog.Snapshot(ctx, live, to)

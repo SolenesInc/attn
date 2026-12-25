@@ -78,18 +78,13 @@ func (d *Daemon) performDatabaseBackup() {
 }
 
 func (d *Daemon) backUpChatLog(ctx context.Context, attnBackup string) {
-	d.chatAgents.mu.Lock()
-	log := d.chatAgents.log
-	d.chatAgents.mu.Unlock()
-	if log == nil {
-		return
-	}
-	path := store.ChatLogBackup(attnBackup)
-	if err := log.BackupTo(ctx, path); err != nil {
+	path, err := d.snapshotChatLog(ctx, store.ChatLogBackup(attnBackup))
+	switch {
+	case err != nil:
 		d.logf("chat log backup failed: %v", err)
-		return
+	case path != "":
+		d.logf("chat log backup written to %s", path)
 	}
-	d.logf("chat log backup written to %s", path)
 }
 
 func (d *Daemon) pruneEligibleDatabaseBackups() {

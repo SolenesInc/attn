@@ -115,6 +115,34 @@ func TestTheDaemonBacksUpEveryIntervalAndTheAppsSettingsShowIt(t *testing.T) {
 	})
 }
 
+func TestABackupAfterARestartTakesTheChatLogAlongBeforeAnyChatIsOpened(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Codex, "find the flaky test")
+	idleRows(t, app, session, 0)
+	closeSessions(t, app, session)
+	awaitClosed(app, session)
+	backups := filepath.Join(w.Dir, "backups")
+	w.advance(0)
+	earlier := backupsNamed(t, backups, "chatlog-")
+
+	w.restart()
+	w.advance(0)
+
+	taken := slices.DeleteFunc(backupsNamed(t, backups, "chatlog-"), func(name string) bool { return slices.Contains(earlier, name) })
+	if len(taken) != 1 {
+		t.Fatalf("with its chat closed before the restart, the backup at start took the chat log as %v, want one copy", taken)
+	}
+	copied, err := chatlog.Open(filepath.Join(backups, taken[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copied.Close()
+	if head, err := copied.Chat(session).Head(context.Background()); err != nil || head.Position == 0 {
+		t.Errorf("the chat log's copy holds the closed chat at %+v (%v), want its commits", head, err)
+	}
+}
+
 func TestABackupTakesTheChatLogAlongOnceAChatHasOpenedItAndRotatesItWithItsTwin(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
