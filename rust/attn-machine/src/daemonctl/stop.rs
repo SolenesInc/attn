@@ -74,6 +74,11 @@ fn find_holder(fs: &Fs, pid_path: &str) -> Result<Holder, String> {
     Ok(Holder::Some(String::from_utf8_lossy(&said).trim().into()))
 }
 
+/// Whether a daemon holds the lock of a pid file.
+pub fn is_held(fs: &Fs, pid_path: &str) -> bool {
+    matches!(find_holder(fs, pid_path), Ok(Holder::Some(_)))
+}
+
 /// Stops the daemon that holds the lock of a pid file: asks it, and kills it when it does not end.
 pub async fn stop(pid_path: &str, reason: &str) -> Result<StopResult, String> {
     let at = pid_path.to_string();

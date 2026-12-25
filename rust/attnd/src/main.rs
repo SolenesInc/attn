@@ -1,5 +1,7 @@
 mod agents;
 mod asks;
+mod client;
+mod commands;
 mod conversations;
 mod crew;
 mod daemon;
@@ -20,43 +22,40 @@ mod repositories;
 mod sessions;
 mod terminals;
 
-use std::process::ExitCode;
 use std::time::Duration;
 
-use attn_foundation::{buildinfo, config, faultpoint};
+use attn_foundation::{config, faultpoint};
 use attn_machine::daemonctl;
-use serde_json::json;
+use attn_rt::files::Fs;
+use commands::output::errprintln;
 
 // The rule's numbers, not measured yet: the results file records what they cost.
 const MAX_WORKER_THREADS: usize = 4;
 const MAX_BLOCKING_THREADS: usize = 16;
 const THREAD_KEEP_ALIVE: Duration = Duration::from_secs(15);
 
+/// What the process exits with.
 #[allow(clippy::disallowed_methods)]
-fn run() -> ExitCode {
+fn run_daemon() -> i32 {
     let mut signal = match daemonctl::take_startup_signal() {
         Ok(signal) => signal,
         Err(err) => {
-            eprintln!("{err}");
-            return ExitCode::from(1);
+            errprintln!("{err}");
+            return 1;
         }
     };
     let by_home_unit = daemonctl::take_home_unit_start();
     if let Err(err) = unsafe { faultpoint::connect() } {
         signal.fail(&err);
-        eprintln!("{err}");
-        return ExitCode::from(1);
+        errprintln!("{err}");
+        return 1;
     }
-    let checked = attn_rt::files::here(|fs| {
-        isolation::check(fs)?;
-        attn_foundation::pathutil::ensure_gui_path(fs);
-        Ok(())
-    });
-    let checked = checked.and_then(|()| daemonctl::exit_when_harness_goes());
+    let checked =
+        daemonctl::exit_when_harness_goes().and_then(|()| attn_rt::files::here(preflight));
     if let Err(err) = checked {
         signal.fail(&err);
-        eprintln!("{err}");
-        return ExitCode::from(1);
+        errprintln!("{err}");
+        return 1;
     }
     attn_rt::panics::install(config::data_dir().as_ref());
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
@@ -70,7 +69,7 @@ fn run() -> ExitCode {
         Ok(runtime) => runtime,
         Err(err) => {
             signal.fail(&err.to_string());
-            return ExitCode::from(1);
+            return 1;
         }
     };
     let code = runtime.block_on(async {
@@ -81,8 +80,8 @@ fn run() -> ExitCode {
                     daemon::StartError::AlreadyRunning(_) => signal.already_running(),
                     daemon::StartError::Failed(_) => signal.fail(&err.to_string()),
                 }
-                eprintln!("daemon error: {err}");
-                return ExitCode::from(1);
+                errprintln!("daemon error: {err}");
+                return 1;
             }
         };
         let _daemon = d;
@@ -92,31 +91,18 @@ fn run() -> ExitCode {
     code
 }
 
-fn main() -> ExitCode {
+fn preflight(fs: &Fs) -> Result<(), String> {
+    config::validate_instance()?;
+    isolation::check(fs)?;
+    attn_foundation::pathutil::ensure_gui_path(fs);
+    config::validate_instance_routing(fs)?;
+    config::validate_daemon_isolation(fs, &config::socket_path())
+}
+
+fn main() {
     attn_rt::process::launch_if_asked();
     attn_rt::process::raise_open_files();
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let identity = |name: &str| args.iter().any(|arg| arg == name);
-    if identity("--build-info-json") {
-        println!(
-            "{}",
-            json!({"version": buildinfo::get().version, "sourceFingerprint": buildinfo::get().source_fingerprint, "protocolVersion": attn_protocol::PROTOCOL_VERSION})
-        );
-        return ExitCode::SUCCESS;
-    }
-    let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    match words[..] {
-        [] | ["daemon"] => run(),
-        ["version", ..] => {
-            println!(
-                "{}",
-                json!({"version": buildinfo::get().version, "sourceFingerprint": buildinfo::get().source_fingerprint, "protocolVersion": attn_protocol::PROTOCOL_VERSION, "snapshotFormat": buildinfo::get().snapshot_format})
-            );
-            ExitCode::SUCCESS
-        }
-        _ => {
-            eprintln!("attnd: {} is not converted", words.join(" "));
-            ExitCode::from(2)
-        }
-    }
+    let args = std::env::args_os().skip(1);
+    let args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
+    commands::run(&args)
 }

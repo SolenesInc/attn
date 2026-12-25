@@ -3,6 +3,7 @@ pub mod html;
 pub mod mime;
 pub mod pathmatch;
 pub mod png;
+pub mod regexp;
 pub mod text;
 pub mod timeparse;
 pub mod url;
@@ -291,12 +292,26 @@ pub fn stamp(t: SystemTime) -> String {
     )
 }
 
-/// In the machine's time zone, as Go formats a time.Now().
-pub fn log_time(t: SystemTime) -> String {
-    let seconds = t.duration_since(SystemTime::UNIX_EPOCH);
-    let seconds = seconds.unwrap_or_default().as_secs() as libc::time_t;
+fn local(seconds: i64) -> libc::tm {
+    let seconds = seconds as libc::time_t;
     let mut local: libc::tm = unsafe { std::mem::zeroed() };
     unsafe { libc::localtime_r(&raw const seconds, &raw mut local) };
+    local
+}
+
+/// Go's time.ParseInLocation of time.DateTime in the machine's time zone.
+pub fn parse_local_date_time(text: &str) -> Option<SystemTime> {
+    let written = text
+        .split_once(' ')
+        .map(|(day, time)| format!("{day}T{time}Z"))?;
+    let shown = unix(parse_rfc3339(&written)?).0;
+    let past_utc = |seconds| local(seconds).tm_gmtoff;
+    Some(at_unix(shown - past_utc(shown - past_utc(shown)), 0))
+}
+
+/// In the machine's time zone, as Go formats a time.Now().
+pub fn log_time(t: SystemTime) -> String {
+    let local = local(unix(t).0);
     format!(
         "{}-{:02}-{:02} {:02}:{:02}:{:02}",
         full_year(i64::from(local.tm_year) + 1900),
@@ -308,12 +323,14 @@ pub fn log_time(t: SystemTime) -> String {
     )
 }
 
+/// The time that Go's log package puts before a line.
+pub fn log_stamp(t: SystemTime) -> String {
+    log_time(t).replace('-', "/")
+}
+
 /// In the machine's time zone, as Go formats a time.Unix() with time.RFC3339.
 pub fn rfc3339_local(t: SystemTime) -> String {
-    let seconds = unix(t).0 as libc::time_t;
-    let mut local: libc::tm = unsafe { std::mem::zeroed() };
-    unsafe { libc::localtime_r(&raw const seconds, &raw mut local) };
-    let past_utc = local.tm_gmtoff;
+    let past_utc = local(unix(t).0).tm_gmtoff;
     let written = rfc3339(at_unix(unix(t).0 + past_utc, 0));
     if past_utc == 0 {
         return written;

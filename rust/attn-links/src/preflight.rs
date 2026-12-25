@@ -158,7 +158,7 @@ async fn check_paths(opts: &Options, routing: &Routing) -> Vec<Check> {
     let (data_dir, app_path) = (routing.data_dir.clone(), routing.app_path.clone());
     files::outside(move |fs| {
         let working_dir = if named.is_empty() {
-            machine::working_dir(fs)
+            filepath::working_dir().unwrap_or_default()
         } else {
             named
         };

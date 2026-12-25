@@ -101,7 +101,7 @@ pub fn validate_config(mode: &Mode, reviewer: &str) -> Result<()> {
 }
 
 /// Go's time.Time in JSON, whose zero time is written too.
-pub(crate) mod go_time {
+pub mod go_time {
     use std::time::SystemTime;
 
     use attn_rt::golang::{parse_rfc3339, rfc3339_nano, zero_time};

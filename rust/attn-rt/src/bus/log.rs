@@ -308,6 +308,17 @@ impl EventLog {
             .await
     }
 
+    /// How many events the log holds, and their bytes.
+    pub async fn size(&self) -> Result<(i64, i64)> {
+        self.db
+            .read(|tx| {
+                Ok(tx
+                    .prepare_cached(&format!("SELECT COUNT(*), {SIZE} FROM bus_events"))?
+                    .query_row([], |row| Ok((row.get(0)?, row.get(1)?)))?)
+            })
+            .await
+    }
+
     /// Removes events older than the cutoff that every enabled consumer has read.
     pub async fn trim(&self, cutoff: SystemTime) -> Result<usize> {
         let trimmed = self.trimmed.clone();
@@ -356,7 +367,7 @@ impl EventLog {
                 pausepoint::at_blocking(PRODUCERS_READING);
                 while let Some(row) = next {
                     producers.push(ProducerRow {
-                        name: row.get(0)?,
+                        name: scan(row, 0)?,
                         events: row.get(1)?,
                         bytes: row.get(2)?,
                         subjects: row.get(3)?,

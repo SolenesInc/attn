@@ -9,7 +9,7 @@ use serde::de::DeserializeOwned;
 use super::steps::Step;
 use super::{Daemon, Features};
 
-const COMPACTABLE: &[&str] = &[
+pub const COMPACTABLE: &[&str] = &[
     "session.title.changed",
     "document.changed",
     "document.collection.removed",

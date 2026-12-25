@@ -12,8 +12,10 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+attn = { path = "../../cli/attn" }
 attn-adapters = { path = "../attn-adapters" }
 attn-asks = { path = "../attn-asks" }
+attn-claude-sdk = { path = "../attn-claude-sdk" }
 attn-documents = { path = "../attn-documents" }
 attn-foundation = { path = "../attn-foundation" }
 attn-garden = { path = "../attn-garden" }
@@ -26,9 +28,12 @@ attn-network = { path = "../attn-network" }
 attn-protocol = { path = "../../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
 attn-schema = { path = "../attn-schema" }
+attn-script = { path = "../attn-script" }
 attn-session-monitor = { path = "../attn-session-monitor" }
 attn-store = { path = "../attn-store" }
+attn-ptyhost = { path = "../attn-ptyhost" }
 attn-terminals = { path = "../attn-terminals" }
+attn-transcript = { path = "../attn-transcript" }
 base64 = "0.23.1"
 bstr = "1.14.0"
 bytes = "1.12.2"
@@ -42,7 +47,7 @@ rusqlite = "0.42.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.1"
-tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "process", "signal"] }
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-std", "io-util", "time", "sync", "process", "signal"] }
 tokio-tungstenite = "0.30.0"
 tokio-util = "0.7.20"
 uuid = { version = "1.29.3", features = ["v4", "v5"] }

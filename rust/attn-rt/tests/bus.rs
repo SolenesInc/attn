@@ -250,7 +250,7 @@ async fn trimming_waits_for_enabled_consumers_and_a_consumer_it_passed_goes_on_a
     let old = SystemTime::now() - DEFAULT_RETENTION - DAY;
     second.commit("note.added", "old", old).await;
     second.commit("note.added", "new", SystemTime::now()).await;
-    assert_eq!(second.bus.trim().await.unwrap(), 0);
+    assert_eq!(second.bus.trim().await, (0, Ok(())));
     let pins = second.bus.pins().await.unwrap();
     assert_eq!(
         pins.iter().map(|pin| &pin.consumer[..]).collect::<Vec<_>>(),
@@ -260,7 +260,7 @@ async fn trimming_waits_for_enabled_consumers_and_a_consumer_it_passed_goes_on_a
     log.set_consumer_enabled("saver", false, SystemTime::now())
         .await
         .unwrap();
-    assert_eq!(second.bus.trim().await.unwrap(), 1);
+    assert_eq!(second.bus.trim().await, (1, Ok(())));
     log.set_consumer_enabled("saver", true, SystemTime::now())
         .await
         .unwrap();
@@ -290,7 +290,7 @@ async fn compaction_keeps_the_newest_event_about_each_subject() {
     ] {
         life.publish(name, subject).await;
     }
-    assert_eq!(life.bus.trim().await.unwrap(), 1);
+    assert_eq!(life.bus.trim().await, (1, Ok(())));
     let left = life.bus.log().since(0, 10).await.unwrap();
     let seqs: Vec<i64> = left.iter().map(|event| event.seq).collect();
     assert_eq!(seqs, [2, 3, 4, 5]);
@@ -388,7 +388,7 @@ async fn a_consumer_that_refuses_a_gap_keeps_its_place_and_shows_why() {
     log.set_consumer_enabled("bells", false, SystemTime::now())
         .await
         .unwrap();
-    assert_eq!(second.bus.trim().await.unwrap(), 1);
+    assert_eq!(second.bus.trim().await, (1, Ok(())));
     log.set_consumer_enabled("bells", true, SystemTime::now())
         .await
         .unwrap();

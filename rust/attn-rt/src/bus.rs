@@ -889,7 +889,8 @@ impl Bus {
     }
 
     /// Removes what is past the retention window, then compacts. Both run even when the first fails.
-    pub async fn trim(&self) -> Result<usize> {
+    /// What one retention pass removed, which is not nothing when only a part of it failed.
+    pub async fn trim(&self) -> (usize, Result<()>) {
         let trimmed = match self.log.trim(self.now() - self.retention).await {
             Ok(removed) => {
                 if removed > 0 {
@@ -906,7 +907,11 @@ impl Bus {
             }
         };
         let compacted = self.compact().await;
-        Ok(trimmed? + compacted?)
+        let removed = |pass: &Result<usize>| *pass.as_ref().unwrap_or(&0);
+        (
+            removed(&trimmed) + removed(&compacted),
+            trimmed.and(compacted).map(|_| ()),
+        )
     }
 
     async fn compact(&self) -> Result<usize> {

@@ -2,6 +2,8 @@
 
 use std::fs::FileType;
 use std::io::{Error, ErrorKind};
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 
 use super::text::PathError;
 use crate::files::Fs;
@@ -60,12 +62,24 @@ pub fn is_abs(path: &str) -> bool {
     path.starts_with('/')
 }
 
+/// Go's os.Getwd: the name that the shell gave the folder, while it still is that folder.
+#[allow(clippy::disallowed_methods)]
+pub fn working_dir() -> std::io::Result<String> {
+    let place = |info: std::fs::Metadata| (info.dev(), info.ino());
+    if let Some(named) = std::env::var_os("PWD").filter(|named| Path::new(named).is_absolute())
+        && let (Ok(there), Ok(here)) = (std::fs::metadata(&named), std::fs::metadata("."))
+        && place(there) == place(here)
+    {
+        return Ok(named.to_string_lossy().into_owned());
+    }
+    Ok(std::env::current_dir()?.to_string_lossy().into_owned())
+}
+
 pub fn abs(path: &str) -> std::io::Result<String> {
     if is_abs(path) {
         return Ok(clean(path));
     }
-    let here = std::env::current_dir()?;
-    Ok(join(&[&here.to_string_lossy(), path]))
+    Ok(join(&[&working_dir()?, path]))
 }
 
 pub fn rel(from: &str, to: &str) -> Result<String, String> {

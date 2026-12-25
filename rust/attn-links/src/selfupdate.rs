@@ -13,7 +13,8 @@ pub use marker::{
 };
 pub use plan::{
     BUILD_TIMEOUT_ENV, Plan, STEP_TIMEOUT_ENV, StagedBuild, build_timeout_from_env, check_database,
-    install_root, limited_step, make_args, read_staged_build, step_timeout_from_env,
+    install_root, install_staged, limited_step, make_args, read_staged_build,
+    step_timeout_from_env,
 };
 pub use release::{BUNDLE_NAME, Release, find_latest, is_newer};
 

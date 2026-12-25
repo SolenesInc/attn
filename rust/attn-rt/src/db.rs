@@ -127,6 +127,7 @@ impl std::fmt::Display for DbError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             DbError::Closed => f.write_str("sql: database is closed"),
+            DbError::Sqlite(rusqlite::Error::SqlInputError { msg, .. }) => f.write_str(msg),
             DbError::Sqlite(err) => err.fmt(f),
         }
     }
@@ -194,10 +195,25 @@ pub fn writing_copies<T, E: From<rusqlite::Error>>(
 
 /// For a database that may belong to another build: it is read and never changed, as Go's CheckSchema reads one.
 #[allow(clippy::disallowed_methods)]
-pub fn connect_read_only(_: &Fs, path: &Path) -> rusqlite::Result<Connection> {
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+pub fn connect_read_only(fs: &Fs, path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|err| naming_the_cause(fs, path, err))?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
     Ok(conn)
+}
+
+/// go-sqlite3 ends the words of a file that SQLite cannot open with the system's error, where rusqlite puts the path.
+fn naming_the_cause(fs: &Fs, path: &Path, err: rusqlite::Error) -> rusqlite::Error {
+    let rusqlite::Error::SqliteFailure(failure, Some(said)) = err else {
+        return err;
+    };
+    let words = said.strip_suffix(&format!(": {}", path.display()));
+    let cause = fs.open(std::fs::OpenOptions::new().read(true), path).err();
+    let named = words.zip(cause).map(|(words, cause)| {
+        let cause = golang::text::os_error(&cause);
+        format!("{words}: {cause}")
+    });
+    rusqlite::Error::SqliteFailure(failure, Some(named.unwrap_or(said)))
 }
 
 /// For a database that no one has open and that may be of any build: nothing about it is set or changed.

@@ -19,7 +19,7 @@ use attn_rt::golang::text::{PathError, os_error};
 pub use birth_env::birth_env;
 pub use ensure::{EnsureResult, HEALTH_TIMER, ensure};
 pub use handoff::{StartupSignal, close_on_exec, exit_when_harness_goes, take_startup_signal};
-pub use stop::{NON_DAEMON_HOLDER, StopResult, stop};
+pub use stop::{NON_DAEMON_HOLDER, StopResult, is_held, stop};
 pub use stop_note::{
     StopNote, read_stop_note, remove_stop_note, write_file_atomically, write_stop_note,
 };

@@ -48,17 +48,29 @@ pub struct ReapResult {
     pub err: Option<String>,
 }
 
+pub fn registry_paths(fs: &Fs, data_dir: &str) -> Vec<String> {
+    files_of_daemons(
+        fs,
+        &filepath::join(&[data_dir, "workers"]),
+        "registry",
+        is_json,
+    )
+}
+
+/// Every record of a terminal under the data folder, those in quarantine too.
+pub fn record_paths(fs: &Fs, data_dir: &str) -> Vec<String> {
+    let root = filepath::join(&[data_dir, "workers"]);
+    let mut paths = registry_paths(fs, data_dir);
+    let quarantined = |name: &str| name.contains(".json.");
+    paths.extend(files_of_daemons(fs, &root, "quarantine", quarantined));
+    paths.sort();
+    paths
+}
+
 /// Ends the terminal of every record under the data folder, one after another.
 pub async fn reap_data_dir(data_dir: &str) -> Vec<ReapResult> {
-    let root = filepath::join(&[data_dir, "workers"]);
-    let paths = files::run(move |fs| {
-        let mut paths = files_of_daemons(fs, &root, "registry", is_json);
-        let quarantined = |name: &str| name.contains(".json.");
-        paths.extend(files_of_daemons(fs, &root, "quarantine", quarantined));
-        paths.sort();
-        paths
-    })
-    .await;
+    let listed = data_dir.to_string();
+    let paths = files::run(move |fs| record_paths(fs, &listed)).await;
 
     let mut results = Vec::with_capacity(paths.len());
     for path in paths {
@@ -84,7 +96,7 @@ fn unreadable(path: &str, registry_path: &str, err: &ReadError) -> ReapResult {
 }
 
 /// The path that the worker was started with, which its record no longer has once it is in quarantine.
-fn started_registry_path(path: &str) -> String {
+pub fn started_registry_path(path: &str) -> String {
     let dir = filepath::dir(path);
     if filepath::base(&dir) != "quarantine" {
         return path.into();
@@ -193,7 +205,8 @@ async fn accepted(
     }
 }
 
-async fn process_has_arg(pid: i32, want: &str) -> bool {
+/// Whether a process runs with this argument.
+pub async fn process_has_arg(pid: i32, want: &str) -> bool {
     if want.is_empty() {
         return false;
     }

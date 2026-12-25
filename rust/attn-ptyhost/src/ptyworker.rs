@@ -5,5 +5,8 @@ mod reap;
 mod registry;
 
 pub use protocol::*;
-pub use reap::{ReapOutcome, ReapResult, reap_data_dir};
+pub use reap::{
+    ReapOutcome, ReapResult, process_has_arg, reap_data_dir, record_paths, registry_paths,
+    started_registry_path,
+};
 pub use registry::{RegistryEntry, read_registry, write_registry_atomic};

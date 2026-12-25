@@ -118,22 +118,3 @@ fn a_link_to_the_default_data_is_refused_too() {
     );
     assert_eq!(files_in(&data), Vec::<String>::new());
 }
-
-#[test]
-fn a_daemon_subcommand_does_not_start_a_daemon() {
-    let home = tempfile::tempdir().unwrap();
-    for words in [["daemon", "ensure"], ["daemon", "stop"]] {
-        let ran = Command::new(env!("CARGO_BIN_EXE_attnd"))
-            .args(words)
-            .env_clear()
-            .env("HOME", home.path())
-            .env("ATTN_DATA_DIR", home.path().join("own"))
-            .env("ATTN_WS_PORT", "1")
-            .output()
-            .unwrap();
-        let said = String::from_utf8_lossy(&ran.stderr);
-        assert_eq!(ran.status.code(), Some(2), "{said}");
-        assert!(said.contains("is not converted"), "{said}");
-        assert_eq!(files_in(home.path()), Vec::<String>::new());
-    }
-}

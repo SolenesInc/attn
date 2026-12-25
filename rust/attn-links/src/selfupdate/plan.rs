@@ -1,3 +1,4 @@
+use std::process::Stdio;
 use std::time::Duration;
 
 use attn_foundation::config;
@@ -8,7 +9,7 @@ use tokio::io::AsyncReadExt;
 
 use super::{BUNDLE_NAME, Install, Kind, Log};
 use crate::disk;
-use crate::process::{Tool, combined, finish, output, start_combined};
+use crate::process::{Tool, combined, finish, output, start, start_combined};
 
 pub const BUILD_TIMEOUT_ENV: &str = "ATTN_UPDATE_BUILD_TIMEOUT";
 const DEFAULT_BUILD_TIMEOUT: Duration = Duration::from_hours(1);
@@ -246,6 +247,24 @@ pub fn make_args(target: &str, instance: &str) -> Vec<String> {
         args.push(format!("INSTANCE={instance}"));
     }
     args
+}
+
+/// Puts the staged tree in `dir` in the place of the instance's installed app. What make prints goes to this process's own
+/// output.
+pub async fn install_staged(ctx: &CancelCtx, dir: &str, instance: &str) -> Result<(), String> {
+    let done = limited_step(ctx, "make install-staged", async |ctx| {
+        let tool = Tool {
+            dir: Some(dir).filter(|dir| !dir.is_empty()),
+            group: true,
+            ..Tool::new("make", make_args("install-staged", instance))
+        };
+        let pipes = [Stdio::null(), Stdio::inherit(), Stdio::inherit()];
+        let child = start(ctx, &tool, pipes).await.map_err(|err| err.text)?;
+        let (ended, _) = finish(ctx, child, true, None, async {}).await;
+        ended.map_err(|err| err.text)
+    });
+    done.await
+        .map_err(|err| format!("make install-staged: {err}"))
 }
 
 gojson::from_json! {

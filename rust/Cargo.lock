@@ -116,6 +116,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
+name = "attn"
+version = "0.0.0"
+dependencies = [
+ "attn-protocol",
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "attn-adapters"
 version = "0.0.0"
 dependencies = [
@@ -497,6 +507,7 @@ dependencies = [
  "libc",
  "libyaml-safer",
  "parking_lot",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",
@@ -629,8 +640,10 @@ dependencies = [
 name = "attnd"
 version = "0.0.0"
 dependencies = [
+ "attn",
  "attn-adapters",
  "attn-asks",
+ "attn-claude-sdk",
  "attn-documents",
  "attn-foundation",
  "attn-garden",
@@ -641,11 +654,14 @@ dependencies = [
  "attn-modules",
  "attn-network",
  "attn-protocol",
+ "attn-ptyhost",
  "attn-rt",
  "attn-schema",
+ "attn-script",
  "attn-session-monitor",
  "attn-store",
  "attn-terminals",
+ "attn-transcript",
  "base64 0.23.1",
  "bstr",
  "bytes",

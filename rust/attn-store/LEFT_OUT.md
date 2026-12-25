@@ -26,7 +26,6 @@ Each thing that Go has and this crate has not, with what happens in its place. A
 
 - The log and its consumers. They are `attn_rt::bus::log::EventLog`, over `Store::database` and with `trim_garden_receipts`. The comparer and the scenes of this crate play them too.
 - `AdvanceBusConsumerCursor`, which only Go's tests call.
-- `BusLogSize`, which only `attn bus trim` calls. That command stays Go's, and the method comes with it.
 - A limit of 0 for `BusEventsSince`, which Go reads as 100. No caller gives it.
 - The time of a single event given to `AppendBusEvents`. Go writes `now` for it, and the log here writes the event's own time. `sqlBusStore` hands on no such time.
 

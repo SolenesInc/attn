@@ -1,5 +1,5 @@
 use std::io::ErrorKind;
-use std::os::unix::fs::{FileTypeExt, MetadataExt};
+use std::os::unix::fs::FileTypeExt;
 use std::time::Duration;
 
 use attn_foundation::config;
@@ -13,21 +13,6 @@ use crate::process::{Tool, output};
 
 /// The app only prints a constant.
 const PRINTS_WITHIN: Duration = Duration::from_secs(2);
-
-/// Go's os.Getwd: the name that the shell gave the folder, while it still is that folder.
-pub(super) fn working_dir(fs: &Fs) -> String {
-    let named = config::env("PWD");
-    let same =
-        |a: std::fs::Metadata, b: std::fs::Metadata| (a.dev(), a.ino()) == (b.dev(), b.ino());
-    if filepath::is_abs(&named)
-        && let (Ok(named), Ok(here)) = (fs.metadata(&named), fs.metadata("."))
-        && same(named, here)
-    {
-        return config::env("PWD");
-    }
-    let here = std::env::current_dir().unwrap_or_default();
-    here.to_string_lossy().into_owned()
-}
 
 pub(super) fn writable(fs: &Fs, dir: &str) -> Result<(), String> {
     let info = stat(fs, dir).map_err(|err| err.to_string())?;

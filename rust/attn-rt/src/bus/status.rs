@@ -6,7 +6,7 @@ use crate::golang;
 
 pub const RECENT_WINDOW: Duration = Duration::from_secs(60 * 60);
 pub const BASELINE_WINDOW: Duration = Duration::from_secs(24 * 60 * 60);
-const SURGE_WINDOW: Duration = Duration::from_secs(6 * 60 * 60);
+pub const SURGE_WINDOW: Duration = Duration::from_secs(6 * 60 * 60);
 pub const SURGE_RATE_PER_HOUR: f64 = 1000.0;
 const STALL_AGE: Duration = Duration::from_secs(5 * 60);
 

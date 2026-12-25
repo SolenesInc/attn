@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use attn_foundation::{buildinfo, config};
+use attn_rt::golang::quote;
+use attn_rt::golang::text::os_error;
 use attn_rt::{
     CancelCtx, CancelGuard, ClientQueue, KeyedOrder, Offer, Outbox, clock, files, golang,
     pausepoint,
@@ -310,7 +312,7 @@ pub async fn listener(address: &str, inherited: &str) -> Result<TcpListener, Str
     if named.trim().is_empty() {
         return TcpListener::bind(address)
             .await
-            .map_err(|err| format!("listen on {address}: {err}"));
+            .map_err(|err| format!("listen tcp {address}: bind: {}", os_error(&err)));
     }
     let fd: i32 = named
         .trim()
@@ -335,14 +337,30 @@ pub async fn listener(address: &str, inherited: &str) -> Result<TcpListener, Str
 /// only one of them would split the two.
 pub async fn bind(port: &str) -> Result<TcpListener, String> {
     let address = format!("{}:{port}", config::ws_bind_address());
-    listener(&address, "ATTN_HARNESS_WS_LISTENER_FD")
-        .await
-        .map_err(|err| {
-            format!(
-                "refusing to start: cannot bind the WebSocket address of instance {:?}: {err}",
-                config::instance_label()
-            )
-        })
+    match listener(&address, "ATTN_HARNESS_WS_LISTENER_FD").await {
+        Ok(listener) => Ok(listener),
+        Err(err) => Err(bind_error(&address, port, &err).await),
+    }
+}
+
+async fn bind_error(address: &str, port: &str, err: &str) -> String {
+    let taken = port.to_string();
+    let holders =
+        files::run(move |fs| config::instances_holding_ws_port(fs, &taken, &config::instance()));
+    let holders = holders.await;
+    let refused = format!(
+        "refusing to start: cannot bind the WebSocket address {address} for instance {}: {err}.",
+        quote(&config::instance_label())
+    );
+    if holders.is_empty() {
+        return format!(
+            "{refused} No other attn instance on this machine uses that port, so the usual owner is a daemon for the same instance running somewhere else — notably on a VM whose listener OrbStack forwards onto host localhost while the host port is free. Starting anyway would leave this daemon split-brained: the app routes by WebSocket port and would attach to the foreign listener, the CLI routes by the unix socket and would talk to this process, and every command sent from the app would silently miss these sessions. Free {address} (stop whatever holds it, including a forwarding VM) or run this daemon under another instance with ATTN_INSTANCE"
+        );
+    }
+    format!(
+        "{refused} Port {port} is also used by attn instance: {}. Each instance keeps its port in ws-port in its data dir. Run `attn instance claim-port --instance <name>` for whichever of this instance or those has no ws-port yet, then reinstall its app. Or stop the other instance",
+        holders.join(", ")
+    )
 }
 
 pub fn serve(d: &Arc<Daemon>, listener: TcpListener) {

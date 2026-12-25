@@ -4,22 +4,96 @@
 # settings and the analytics that are not converted. Converting a feature adds
 # its tests here. Those of ./internal/ptybackend run on the Rust backend through
 # its driver, and those of ./internal/bridge have a Rust daemon's side on the
-# other end of a Go one. scripts/rust-target-tests.sh runs them.
+# other end of a Go one. Those marked go-daemon judge the commands of the Rust
+# attnd beside a Go daemon, because the Rust one does not serve them yet. When it
+# does, take the mark off. scripts/rust-target-tests.sh runs them.
+./cmd/attnd TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal go-daemon
 ./cmd/attnd TestACommandWithNoDaemonNamesTheSocketAndInstanceItTried
+./cmd/attnd TestACrashDuringABackupLeavesNothingForDBRestoreToPick go-daemon
+./cmd/attnd TestADaemonPatchedWithAnotherBuildReportsItAndRunsShellsOnTheHostOfItsSnapshotFormat
 ./cmd/attnd TestADaemonRunsTasksOnlyWhereNoOtherProcessHoldsTheTaskRunnerLock
 ./cmd/attnd TestADaemonStartedWhileAnotherTakesOverFromAGoneOneFindsItRunning
 ./cmd/attnd TestADaemonStoppedWhileItsShellsPrintAndTakeInputFindsThemRunningAgain
+./cmd/attnd TestADaemonThatEnsureStartsCarriesNothingOfItsCallersSession
 ./cmd/attnd TestADaemonThatFailsToStartLeavesThePIDLockToAProcessAlreadyHoldingTheFile
 ./cmd/attnd TestADaemonThatFindsTheLockFreeArmsNoWaitForIt
+./cmd/attnd TestADaemonThatStartsWhileEnsureLooksKeepsItsSocket
 ./cmd/attnd TestADaemonWaitsOutTheLockAGoneDaemonLeftWithItsChild
 ./cmd/attnd TestADaemonWhoseBackgroundJobsAlreadyRunElsewhereExitsBeforeReadyAndLetsTheNextOneStart
+./cmd/attnd TestADisabledPluginStaysDisabledOnTheNewHome go-daemon
+./cmd/attnd TestAKilledScriptFailsItsRunAndNoMore
+./cmd/attnd TestAMachinePairedBeforeMLDSAMovesItsBridgeKeyToMLDSAWithoutRePairing go-daemon
+./cmd/attnd TestAMoveChecksEveryPathAndTheNewHomeListsTheOnesItLacksUntilTheyAreFixed go-daemon
+./cmd/attnd TestAMoveThatLeavesTwoClonesBehindHandsThemToAnAgentAsOneSeed go-daemon
+./cmd/attnd TestARefusedBuildLeavesTheSessionsDaemonRunning
+./cmd/attnd TestARemoteShellExitReachesItsHomeAfterTheOutpostStopsListening go-daemon
+./cmd/attnd TestARemoteShellExitingAsItsHomeClosesItEndsOnlyOnItsOutpost go-daemon
+./cmd/attnd TestARemoteShellThatOutlivesItsCloseEndsOnlyOnItsOutpost go-daemon
+./cmd/attnd TestAReverseOutpostDialsItsHomeAndRedialsAfterEitherRestarts go-daemon
+./cmd/attnd TestAReverseOutpostShowsItsDialAndBothWaysOutEndIt go-daemon
+./cmd/attnd TestARolledBackHomeMoveKeepsOneHomeAtATimeAndGivesBackThePathsInTheNotebook go-daemon
+./cmd/attnd TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt go-daemon
+./cmd/attnd TestAScriptEndsWithItsContext
+./cmd/attnd TestAScriptRunsCommandsAndEndsAsTheAgentIsTold
+./cmd/attnd TestAScriptWaitingForAnAnswerSpendsNoneOfItsCompute
+./cmd/attnd TestAScriptsChildExitsWhenItsPipeCloses
+./cmd/attnd TestASessionMayStartADaemonOnItsHomeOnlyFromThatHomesBinary
 ./cmd/attnd TestAShellCommandThatEndedWhileTheDaemonWasDownComesBackIdle
+./cmd/attnd TestAShellFromBeforeTheHomeAddedItsMachineTakesInputThereWithoutTheBridgeAndAcrossARestart go-daemon
+./cmd/attnd TestAStrandedPluginThatIgnoresSIGTERMIsKilledWithItsChildrenWhenAttnStartsAgain go-daemon
 ./cmd/attnd TestATerminalWhoseDaemonFallsBehindAFloodIsToldToResync
+./cmd/attnd TestAnAppAwayFromItsHomeReadsAndRollsBackThisMachinesMove go-daemon
 ./cmd/attnd TestAnAppConnectingDuringRestartRecoveryWaitsForTheRecoveredSessions
+./cmd/attnd TestAnAuthorsHarnessTakesQueuedInputAfterRecovery go-daemon
+./cmd/attnd TestAnAuthorsInstalledHarnessLaunchesTakesInputAndSurvivesADaemonRestart go-daemon
+./cmd/attnd TestAnOutpostDisablesAndEnablesItsOwnPlugins go-daemon
+./cmd/attnd TestAnOutpostLeavesItsCopiedSessionsToTheHomeAcrossAReboot go-daemon
+./cmd/attnd TestBridgeExitsWhenDaemonClosesWhileStdinStaysOpen go-daemon
+./cmd/attnd TestDBRestoreBringsBackTheChatLogTakenWithTheSnapshotAndKeepsTheOneItReplaces
+./cmd/attnd TestDBRestoreSwapsInTheNewestBackupAndKeepsEveryDatabaseItReplaces
+./cmd/attnd TestDaemonEnsureLeavesAPausedDaemonAndItsShellRunning
+./cmd/attnd TestDaemonEnsureStartsOneDaemonForRacingCallersAndSaysWhyOneCannotStart
+./cmd/attnd TestDaemonRestartRestoresThePreviousPluginWhenReplacementHasNotConnected go-daemon
+./cmd/attnd TestDaemonStopKeepsTerminalsRunningUntilAskedToEndThem go-daemon
+./cmd/attnd TestDaemonStopSignalsOnlyTheProcessThatHoldsTheDaemonLock
+./cmd/attnd TestDatabaseRestorePreservesConversationArchivesFromAfterTheSnapshot go-daemon
+./cmd/attnd TestDocQueryPutAndWatchHonourTheirFlags
+./cmd/attnd TestEachPathTheHomeListsIsFixedOnItsOwnWhileTheOthersStayMissing go-daemon
+./cmd/attnd TestHomeMoveKeepsTerminalsAndClosedSessionsAndMovesBack go-daemon
+./cmd/attnd TestHomeMovePreflightRefusesNamingTheCauseAndHoldsAFixShellUntilTheCheckPasses go-daemon
+./cmd/attnd TestHomeMoveRollbackCannotAbortATargetThatIsCommitting go-daemon
+./cmd/attnd TestHomeMoveSurvivesAKillAtEachStep go-daemon
+./cmd/attnd TestHomeMoveTakesTheWholeHomeAlong go-daemon
+./cmd/attnd TestHomeMoveToAMachineThatDialsTheHome go-daemon
 ./cmd/attnd TestInsideASessionAttnReportsPresenceAndRefusesWhatItCannotLaunch
+./cmd/attnd TestInstanceEnvLeavesTheShellOnTheChosenInstanceWithNoRoutingOverrideBehind
+./cmd/attnd TestJoinRefusesWhileTheMachineHasOpenSessionsAndLeaveBringsItsOwnHomeBack go-daemon
+./cmd/attnd TestLaunchingLocalShellDoesNotKeepForwardedSocketOpen go-daemon
+./cmd/attnd TestOutpostCopyFollowsTheHomeForItsTerminalsOnly go-daemon
+./cmd/attnd TestOutpostForwardCallerHangupCancelsTerminalWaitAtHome go-daemon
+./cmd/attnd TestOutpostForwardPreservesHalfCloseStreamsSubscriptionsAndReportsBridgeLoss go-daemon
+./cmd/attnd TestOutpostForwardRefusalsNameTheHostAndHome go-daemon
+./cmd/attnd TestOutpostForwardReportsUnreachableWhenHomeDropsBeforeChannelOpens go-daemon
+./cmd/attnd TestOutpostRefusesAnotherInstanceBeforeEnrollment go-daemon
+./cmd/attnd TestOutpostSocketCommandsReachHome go-daemon
+./cmd/attnd TestOutpostsAddressAliasDoesNotReplaceTheWorkingBridge go-daemon
+./cmd/attnd TestOutpostsChangedIdentityRequiresRepair go-daemon
+./cmd/attnd TestOutpostsFrozenPeerStallsLosesAndRecovers go-daemon
+./cmd/attnd TestPluginCommandsInstallLinkAndRemoveThroughTheRunningDaemon go-daemon
+./cmd/attnd TestPluginCommandsReplaceReloadAndUpdateAHarnessWhileItsSessionTakesInput go-daemon
+./cmd/attnd TestReconnectRestoresTheCopyAfterAnOutpostLeaves go-daemon
+./cmd/attnd TestRoutedStartsSpreadOverTheMachinesCloneWhereTheyLandAndFollowAPin go-daemon
+./cmd/attnd TestSSHConnectionTerminalIsCancelledByRemove go-daemon
+./cmd/attnd TestSSHInstallRefusalsKeepTheBinary go-daemon
+./cmd/attnd TestSSHStagedInstallRefusalsKeepTheInstalledBinary
+./cmd/attnd TestStageFleetOpensOneRunForEachBuildTheHomeWillRestartOn go-daemon
+./cmd/attnd TestTerminalTimeoutBoundsACallTheOutpostForwardHolds go-daemon
 ./cmd/attnd TestTheCLIWarnsWhenItsProtocolDiffersFromTheRunningDaemons
 ./cmd/attnd TestTheDaemonKeepsItsLogBoundedAndWritingAcrossAStart
 ./cmd/attnd TestTheDaemonSocketAcceptsOnceItExistsAndReplacesAStaleOne
+./cmd/attnd TestTheSampleHarnessCallsAttnsToolsAsItsSessionEvenAfterATypo go-daemon
+./cmd/attnd TestUpdateStatusOnAnOutpostAnswersFromTheHome go-daemon
+./cmd/attnd TestVisionCheckAnswersAsTheHeadlessRecordingShows
 ./cmd/attnd TestWhatTheUserTypesAtAHiddenPromptStaysOutOfEveryLog
 ./internal/bridge TestABridgeCarriesEverythingBothWays
 ./internal/bridge TestABridgeCutAnywhereEndsBothSidesAndTheNextCarriesOn

@@ -63,9 +63,16 @@ async fn fetch<T: DeserializeOwned>(ctx: &CancelCtx, port: &str, path: &str) -> 
     let url = format!("http://127.0.0.1:{port}{path}");
     let client = client(Proxies::default()).await?;
     let (ctx, _cancel) = ctx.with_timeout(ANSWERS_WITHIN);
-    let ended = |err| format!("Get {}: {err}", golang::quote(&url));
-    let answer = ctx.wait(client.get(&url).send()).await.map_err(ended)?;
-    let answer = answer.map_err(|err| unanswered("Get", &url, &err))?;
+    let ended = |err: &dyn std::fmt::Display| format!("Get {}: {err}", golang::quote(&url));
+    let answer = ctx.wait(client.get(&url).send()).await;
+    let answer = answer.map_err(|err| ended(&err))?;
+    let answer = answer.map_err(|err| match err.is_connect() {
+        true => ended(&format!(
+            "dial tcp 127.0.0.1:{port}: connect: {}",
+            innermost(&err)
+        )),
+        false => unanswered("Get", &url, &err),
+    })?;
     if answer.status() != StatusCode::OK {
         return Err(format!("HTTP {}", status_line(&answer)));
     }

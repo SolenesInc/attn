@@ -21,7 +21,13 @@ pub mod storage_split;
 /// Go's log.Printf, which goes on when the log cannot be written.
 pub(crate) fn log(line: std::fmt::Arguments<'_>) {
     use std::io::Write;
-    let _ = writeln!(std::io::stderr(), "{line}");
+    let now = attn_rt::golang::log_stamp(attn_rt::clock::process().wall());
+    let _ = writeln!(std::io::stderr(), "{now} {line}");
+}
+
+/// Why Go's json.Unmarshal refuses a text that is not JSON, in Go's words. None for JSON of any shape.
+pub fn json_syntax_error(text: &[u8]) -> Option<String> {
+    go_json::unmarshal(text).err().map(|err| err.to_string())
 }
 
 pub use error::{Error, Result};

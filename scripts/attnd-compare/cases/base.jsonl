@@ -1,0 +1,51 @@
+{"name":"version","args":["version"]}
+{"name":"version json","args":["version","--json"]}
+{"name":"version json with a word too many","args":["version","--json","x"]}
+{"name":"version unknown word","args":["version","x"]}
+{"name":"bare version","args":["--version"]}
+{"name":"protocol version","args":["--protocol-version"]}
+{"name":"build info json","args":["--build-info-json"]}
+{"name":"unknown command","args":["nope"]}
+{"name":"unknown command with quotes","args":["a\"b é"]}
+{"name":"profile was renamed","args":["profile","list","--profile","dev"]}
+{"name":"profile env was renamed","args":["profile-env","dev"]}
+{"name":"a bad instance name","args":["db","info"],"env":{"ATTN_INSTANCE":"Bad Name"}}
+{"name":"an instance whose data dir is elsewhere","args":["db","info"],"env":{"ATTN_INSTANCE":"dev","ATTN_DATA_DIR":"$HOME/other"}}
+{"name":"no arguments without an app","args":[]}
+{"name":"a flag opens the app","args":["-s","name"]}
+{"name":"a flag without its value opens the app","args":["-s"]}
+{"name":"no arguments in a named instance","args":[],"env":{"ATTN_INSTANCE":"dev"}}
+{"name":"daemon help","args":["daemon","help"]}
+{"name":"daemon -h","args":["daemon","-h"]}
+{"name":"daemon unknown","args":["daemon","nope"]}
+{"name":"daemon ensure unknown argument","args":["daemon","ensure","x"]}
+{"name":"daemon ensure help","args":["daemon","ensure","--help"]}
+{"name":"daemon stop unknown argument","args":["daemon","stop","x"]}
+{"name":"daemon stop help","args":["daemon","stop","-h"]}
+{"name":"daemon stop with both","args":["daemon","stop","--terminals","x"]}
+{"name":"daemon stop with nothing running","args":["daemon","stop"]}
+{"name":"daemon stop terminals with nothing running","args":["daemon","stop","--terminals"]}
+{"name":"daemon stop with a stale pid file","args":["daemon","stop"],"setup":"mkdir -p \"$DATA\"; echo 999999 > \"$DATA/attn.pid\""}
+{"name":"daemon stop with a broken pid file","args":["daemon","stop"],"setup":"mkdir -p \"$DATA\"; echo words > \"$DATA/attn.pid\""}
+{"name":"daemon in a bad instance","args":["daemon"],"env":{"ATTN_INSTANCE":"Bad Name"}}
+{"name":"daemon ensure in a bad instance","args":["daemon","ensure"],"env":{"ATTN_INSTANCE":"Bad Name"}}
+{"name":"run-command empty","args":["_run-command"]}
+{"name":"run-command cut short","args":["_run-command"],"stdin":"{\"cmd\":\"run_command\""}
+{"name":"run-command unknown","args":["_run-command"],"stdin":"{\"cmd\":\"run_command\",\"command\":\"nope\"}"}
+{"name":"run-command with a daemon command","args":["_run-command"],"stdin":"{\"cmd\":\"run_command\",\"command\":\"seed show\",\"args\":{\"seed\":\"x\"}}"}
+{"name":"surface-plain empty","args":["_surface-plain"]}
+{"name":"surface-plain bad","args":["_surface-plain"],"stdin":"nope"}
+{"name":"surface-plain no file","args":["_surface-plain","missing.json"]}
+{"name":"probe-tui unknown style","args":["_probe-tui","--style","x"]}
+{"name":"probe-tui no style","args":["_probe-tui"]}
+{"name":"probe-tui help","args":["_probe-tui","--help"]}
+{"name":"probe-tui unknown flag","args":["_probe-tui","--nope"]}
+{"name":"probe-tui bad interval","args":["_probe-tui","--interval","x"]}
+{"name":"probe-tui no terminal","args":["_probe-tui","--style","codex"]}
+{"name":"run-script empty","args":["_run-script"]}
+{"name":"run-script bad","args":["_run-script"],"stdin":"nope\n","differs":"the words for broken JSON are of each language","rust":"exit status 1: _run-script: read the job: expected ident"}
+{"name":"instance: set-origin through a linked folder","args":["instance","set-origin","x","--worktree","."],"env":{"PWD":"$ROOT/link"},"setup":"ln -s h \"$ROOT/link\"; mkdir -p \"$HOME/.attn-x\""}
+{"name":"instance: clean a copied folder","args":["instance","clean","x"],"setup":"mkdir -p \"$HOME/.attn-x/workers/d1/registry\"","env":{"ATTN_HARNESS_DATA_DIR":"$ROOT/hd","ATTN_HARNESS_CONTROL_ROOT":"$ROOT/m"},"differs":"this program refuses a copy of a running folder until it is released","serve":"python3 -uc 'import json,os,time; open(os.environ[\"HOME\"]+\"/.attn-x/workers/d1/registry/a.json\",\"w\").write(json.dumps({\"session_id\":\"s\",\"worker_pid\":os.getpid()})); print(\"ready\"); time.sleep(60)'","rust":"exit status 1: .attn-x is a copy, and this would end process"}
+{"name":"surface-plain a folder","args":["_surface-plain","/"]}
+{"name":"run-command only spaces","args":["_run-command"],"stdin":" \n"}
+{"name":"instance: clean a copied folder whose terminal is in quarantine","args":["instance","clean","x"],"setup":"mkdir -p \"$HOME/.attn-x/workers/d1/quarantine\"","env":{"ATTN_HARNESS_DATA_DIR":"$ROOT/hd","ATTN_HARNESS_CONTROL_ROOT":"$ROOT/m"},"differs":"this program refuses a copy of a running folder until it is released","serve":"python3 -uc 'import json,os,time; open(os.environ[\"HOME\"]+\"/.attn-x/workers/d1/quarantine/a.json.1\",\"w\").write(json.dumps({\"session_id\":\"s\",\"worker_pid\":os.getpid()})); print(\"ready\"); time.sleep(60)'","rust":"exit status 1: .attn-x is a copy, and this would end process"}

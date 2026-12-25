@@ -83,6 +83,8 @@ use attn_network::enrollment::{Status, ensure_daemon_id};
 
 const STOPPING: &str = "the daemon is stopping; retry once it is back";
 
+pub use bus::COMPACTABLE;
+
 pub struct Daemon {
     pub data_root: PathBuf,
     pub clock: Clock,

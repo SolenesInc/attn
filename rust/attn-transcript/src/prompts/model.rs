@@ -1,63 +1,75 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;
 
+use attn_rt::gojson;
 use attn_rt::golang::quote;
 use regex::Regex;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::content::Files;
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Field {
     pub name: String,
     pub kind: String,
     pub description: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "gojson::is_default")]
     pub trim_space: bool,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "gojson::is_default")]
     pub from: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Condition {
     pub field: Field,
     pub test: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Binding {
     pub name: String,
     pub node: Node,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Node {
     pub kind: String,
+    #[serde(skip_serializing_if = "gojson::is_default")]
     pub id: String,
+    #[serde(skip_serializing_if = "gojson::is_default")]
     pub source: String,
+    #[serde(skip_serializing_if = "gojson::is_default")]
     pub field: Option<Field>,
+    #[serde(skip_serializing_if = "gojson::is_default")]
     pub quote: bool,
+    #[serde(skip_serializing_if = "gojson::is_default")]
     pub verbatim: bool,
+    #[serde(skip_serializing_if = "gojson::is_default")]
     pub keep_final_newline: bool,
+    #[serde(skip_serializing_if = "gojson::is_default")]
     pub separator: String,
+    #[serde(skip_serializing_if = "gojson::is_default")]
     pub condition: Option<Condition>,
+    #[serde(skip_serializing_if = "gojson::is_default")]
     pub bindings: Vec<Binding>,
+    #[serde(skip_serializing_if = "gojson::is_default")]
     pub children: Vec<Node>,
+    #[serde(skip_serializing_if = "gojson::is_default")]
     pub part: Option<SourcePart>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourcePart {
     pub marker: String,
     pub index: i64,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Event {
     pub id: String,
@@ -66,7 +78,7 @@ pub struct Event {
     pub body: Node,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Recipient {
     pub id: String,
@@ -76,7 +88,7 @@ pub struct Recipient {
 
 pub type Values<'a> = &'a [(&'a str, &'a str)];
 
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Trace {
     pub kind: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -92,7 +104,7 @@ pub struct Trace {
     pub children: Vec<Trace>,
 }
 
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Rendered {
     pub recipient: String,
     pub event: String,
