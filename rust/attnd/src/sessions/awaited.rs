@@ -47,7 +47,7 @@ impl Daemon {
         session: &str,
         closed: SessionClose,
         client: Option<&Arc<WsClient>>,
-    ) -> Result<SessionTeardown, String> {
+    ) -> Result<Option<SessionTeardown>, String> {
         if let Err(err) = self.session_close_error(session).await {
             self.logf(&format!(
                 "refusing to close protected session {session}: {err}"
@@ -55,12 +55,6 @@ impl Daemon {
             return Err(err);
         }
         self.begin_session_close(session, closed, client).await
-    }
-
-    /// Whether the conversation of the session goes on in a server while nothing shows it. This daemon runs no such server,
-    /// so none does.
-    pub async fn hidden(&self, _session: &str) -> bool {
-        false
     }
 
     /// Starts what shows the session's conversation again, focused, and beside the placement when there is one. Only a
@@ -109,7 +103,7 @@ impl Daemon {
             ..SessionClose::default()
         };
         let teardown = self.begin_session_close(id, closed, None).await?;
-        self.terminate_session_async(teardown).await;
+        self.finish_session_close(teardown).await;
         Ok(())
     }
 

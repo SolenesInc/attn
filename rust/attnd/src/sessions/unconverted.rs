@@ -51,7 +51,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         Step::RecoverChatHarnesses,
         Step::RecoverHarnessMonitors,
         Step::ResumeLaunches,
-        Step::SeedSessionLifecycles,
         Step::StartHarnesses,
         Step::WatchRecoveredLaunches,
     ],

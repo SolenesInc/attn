@@ -14,6 +14,7 @@ use super::steps::{self, Step};
 use super::websocket::WsClient;
 use super::{Daemon, Features};
 use crate::pausepoints;
+use crate::sessions::BeginClosing;
 
 // Go's own numbers, unmeasured there too.
 const RECOVERY_TIMEOUT: Duration = Duration::from_secs(10);
@@ -262,8 +263,8 @@ impl Daemon {
         running: Result<bool, Error>,
         settle: bool,
     ) -> bool {
-        let _gate = self.sessions.lifecycles().lock(id).await;
-        if self.sessions.lifecycles().closing(id) || self.sessions.lifecycles().launching(id) {
+        let _lease = self.lock_session_lifecycle(id).await;
+        if self.session_teardown_in_flight(id) || self.sessions.lifecycles().launch_active(id) {
             return true;
         }
         let Some(session) = self.store.session(id).await else {
@@ -322,7 +323,12 @@ impl Daemon {
     /// The caller holds the session's lock in `monitors`.
     pub async fn recover_runtime(&self, session: &str, state: &str, live: bool) {
         match self.save_session_runtime(session, state, live, None).await {
-            Ok(true) => self.announce_committed().await,
+            Ok(true) => {
+                if state == "recoverable" {
+                    self.mark_session_recoverable(session).await;
+                }
+                self.announce_committed().await
+            }
             Ok(false) => {}
             Err(err) => self.logf(&format!("worker reconciliation: session {session}: {err}")),
         }
@@ -356,8 +362,8 @@ impl Daemon {
     }
 
     async fn recover_live_session(&self, id: &str) {
-        let _gate = self.sessions.lifecycles().lock(id).await;
-        if self.sessions.lifecycles().closing(id) || self.sessions.lifecycles().launching(id) {
+        let _lease = self.lock_session_lifecycle(id).await;
+        if self.session_teardown_in_flight(id) || self.sessions.lifecycles().launch_active(id) {
             return;
         }
         let _monitor = self.monitors.lock_state(id.to_string()).await;
@@ -375,7 +381,7 @@ impl Daemon {
     }
 
     async fn finish_interrupted_close(self: &Arc<Self>, session: &str, complete: bool) {
-        if self.sessions.lifecycles().closing(session) {
+        if self.session_teardown_in_flight(session) {
             return;
         }
         if self.store.session(session).await.is_some() {
@@ -384,15 +390,16 @@ impl Daemon {
                 ..SessionClose::default()
             };
             return match self.begin_session_close(session, closed, None).await {
-                Ok(teardown) => self.terminate_session_async(teardown).await,
+                Ok(teardown) => self.finish_session_close(teardown).await,
                 Err(err) => self.logf(&format!("finishing the close of session {session}: {err}")),
             };
         }
-        let gate = self.sessions.lifecycles().lock(session).await;
-        let Some(_closing) = self.sessions.lifecycles().begin_closing(session) else {
+        let lease = self.lock_session_lifecycle(session).await;
+        let closing = self.sessions.lifecycles().begin_closing(session);
+        let Ok(BeginClosing::Begun(_closing)) = closing else {
             return;
         };
-        drop(gate);
+        drop(lease);
         let now = self.clock.wall();
         let prepared = self
             .store

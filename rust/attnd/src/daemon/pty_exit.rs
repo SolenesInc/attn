@@ -288,7 +288,7 @@ impl Daemon {
             ..SessionClose::default()
         };
         match self.begin_session_close(session_id, closed, None).await {
-            Ok(teardown) => self.terminate_session_async(teardown).await,
+            Ok(teardown) => self.finish_session_close(teardown).await,
             Err(err) => self.logf(&format!(
                 "closing normally exited session {session_id}: {err}"
             )),

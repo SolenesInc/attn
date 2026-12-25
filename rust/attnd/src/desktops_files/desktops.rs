@@ -616,7 +616,7 @@ impl Daemon {
         };
         let closing = self.begin_session_close_as_user(&session, closed, Some(client));
         let teardown = closing.await.map_err(StoreError::new)?;
-        self.terminate_session_async(teardown).await;
+        self.finish_session_close(teardown).await;
         Ok(session)
     }
 

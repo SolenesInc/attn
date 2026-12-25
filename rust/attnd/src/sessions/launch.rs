@@ -17,6 +17,7 @@ use crate::daemon::facts::*;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
 use crate::pausepoints;
+use crate::sessions::session_lifecycle::SessionPhase;
 
 const MAX_PTY_DIM_VALUE: i64 = 65535;
 
@@ -240,22 +241,37 @@ impl Daemon {
             &from.client,
             Self::normalize_spawn_request(&from.profile, id, m)?,
         );
-        let _gate = self.sessions.lifecycles().lock(id).await;
-        let run = self
-            .sessions
-            .lifecycles()
-            .begin_launch(self.life.ctx(), id)?;
-        let placed = self.begin_launch(client, &request).await?;
+        let _lease = self.lock_session_lifecycle(id).await;
+        if self.store.session(id).await.is_some() {
+            return Err(format!(
+                "persist the launch of session {id}: session {id} is open already"
+            ));
+        }
+        let run = self.sessions.lifecycles().begin_launch(self.life.ctx(), id);
+        let run = run.map_err(|err| err.to_string())?;
+        let placed = self.launch_new_session(&run.ctx, client, &request).await;
+        drop(run);
+        self.settle_launch_phase_after_run(id).await;
+        placed
+    }
+
+    async fn launch_new_session(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        client: &Arc<WsClient>,
+        request: &SpawnRequest,
+    ) -> Result<Placed, String> {
+        let id = &request.session.id;
+        let placed = self.begin_launch(client, request).await?;
         let mut step = launch_step("running");
         step.started_at = Some(golang::rfc3339_nano(self.clock.wall()));
         self.mark_launch_step(id, 0, step.clone()).await;
-        if let Err(err) = self.run_launch(&run.ctx, &request).await {
-            if !self.sessions.lifecycles().closing(id) {
+        if let Err(err) = self.run_launch(ctx, request).await {
+            if !self.sessions.lifecycles().launch_closing(id) {
                 self.fail_launch_step(id, 0, step, &err).await;
             }
             return Err(err);
         }
-        drop(run);
         Ok(placed)
     }
 
@@ -266,9 +282,6 @@ impl Daemon {
     ) -> Result<Placed, String> {
         let session = &request.session;
         let failed = |err: String| format!("persist the launch of session {}: {err}", session.id);
-        if self.store.session(&session.id).await.is_some() {
-            return Err(failed(format!("session {} is open already", session.id)));
-        }
         let launch = SessionLaunch {
             request: golang::json(&request.launch).map_err(|err| failed(err.to_string()))?,
             steps: vec![launch_step("pending")],
@@ -359,7 +372,11 @@ impl Daemon {
             .remove_session_launch(id, vec![Event::new(SESSION_LAUNCH_CHANGED, id)])
             .await
         {
-            Ok(_) => self.announce_committed().await,
+            Ok(true) => {
+                self.mark_session_live(id);
+                self.announce_committed().await
+            }
+            Ok(false) => {}
             Err(err) => self.logf(&format!("launch of {id}: {err}")),
         }
     }
@@ -495,11 +512,7 @@ impl Daemon {
             .terminals
             .showing(terminal)
             .ok_or("session not recoverable")?;
-        let _gate = self.sessions.lifecycles().lock(&id).await;
-        let run = self
-            .sessions
-            .lifecycles()
-            .begin_launch(self.life.ctx(), &id)?;
+        let _lease = self.lock_session_lifecycle(&id).await;
         let session = self
             .store
             .session(&id)
@@ -517,8 +530,23 @@ impl Daemon {
         if session.state != "recoverable" {
             return Err("session not recoverable".into());
         }
-        self.start_on_machine(&run.ctx, &session, terminal, cols, rows)
-            .await?;
+        self.ensure_lifecycle_seeded(&id).await;
+        self.sessions
+            .lifecycles()
+            .observe_runtime_phase(&id, SessionPhase::Recoverable);
+        let run = self
+            .sessions
+            .lifecycles()
+            .begin_launch(self.life.ctx(), &id);
+        let run = run.map_err(|err| err.to_string())?;
+        let started = self.start_on_machine(&run.ctx, &session, terminal, cols, rows);
+        let started = started.await;
+        if started.is_ok() {
+            self.mark_session_live(&id);
+        }
+        drop(run);
+        self.settle_launch_phase_after_run(&id).await;
+        started?;
         self.publish_fact_with(SESSION_RESPAWNED, &id, &json!({"terminal": terminal}))
             .await;
         self.record_recent_location(&session).await;

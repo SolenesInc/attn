@@ -1,12 +1,13 @@
 use std::sync::Arc;
 
 use attn_foundation::who::{Actor, Party};
-use attn_protocol::{KillSessionMessage, Session, UnregisterMessage};
+use attn_protocol::{KillSessionMessage, UnregisterMessage};
 use attn_rt::receive::{From, Holds, Recovery, Refusal, Rules, within_profile};
-use attn_rt::{CancelCtx, KeyedGuard, pausepoint};
+use attn_rt::{CancelCtx, pausepoint};
 use attn_store::{AgentDriverReportCursor, SessionClose, default_session_label};
 use serde_json::json;
 
+use super::session_lifecycle::{BeginClosing, SessionLease};
 use crate::daemon::facts::*;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
@@ -40,7 +41,7 @@ pub fn register(f: &mut Features) {
 pub struct SessionTeardown {
     id: String,
     terminals: Vec<String>,
-    gate: KeyedGuard<String>,
+    lease: SessionLease,
 }
 
 impl Daemon {
@@ -77,7 +78,7 @@ impl Daemon {
             Ok(teardown) => {
                 self.answer_session_close(client, id, None);
                 self.answer_command(client, m.request_id.as_deref(), Ok(()));
-                self.terminate_session_async(teardown).await;
+                self.finish_session_close(teardown).await;
             }
             Err(err) => {
                 if !self.answer_command(client, m.request_id.as_deref(), Err(&err)) {
@@ -88,33 +89,33 @@ impl Daemon {
         }
     }
 
+    pub async fn finish_session_close(self: &Arc<Self>, teardown: Option<SessionTeardown>) {
+        if let Some(teardown) = teardown {
+            self.terminate_session_async(teardown).await;
+        }
+    }
+
+    /// None when nothing is left to end.
     pub async fn begin_session_close(
         self: &Arc<Self>,
         id: &str,
         closed: SessionClose,
         client: Option<&Arc<WsClient>>,
-    ) -> Result<SessionTeardown, String> {
-        let gate = self.sessions.lifecycles().acquire_close(id).await;
-        let session = self.store.session(id).await;
-        let launching = self.store.session_launch(id).await.is_some();
-        if session.is_none() || launching {
-            if let Some(session) = session {
-                self.drop_launch_session(session).await;
-            }
-            return Ok(SessionTeardown {
-                id: id.into(),
-                terminals: Vec::new(),
-                gate,
-            });
+    ) -> Result<Option<SessionTeardown>, String> {
+        let Some(lease) = self.acquire_session_close_lock(id).await else {
+            return Ok(None);
+        };
+        if self.store.session(id).await.is_none() {
+            return Ok(None);
         }
-        let teardown = self.prepare_session_teardown_locked(id, gate).await?;
+        let teardown = self.prepare_session_teardown_locked(id, lease).await?;
         if let Err(err) = self.commit_session_close(&teardown, closed, client).await {
             if let Err(err) = self.store.cancel_session_teardown(id).await {
                 self.logf(&format!("cancel session teardown failed for {id}: {err}"));
             }
             return Err(err);
         }
-        Ok(teardown)
+        Ok(Some(teardown))
     }
 
     async fn profile_placed_in(&self, id: &str) -> Option<String> {
@@ -134,12 +135,15 @@ impl Daemon {
     pub async fn discard_spawn_session(&self, id: &str) {
         self.store.remove_session(id, "").await;
         self.monitors.forget(id).await;
+        self.mark_session_closed(id);
     }
 
     /// A session whose terminal never started leaves no closed session behind.
-    async fn drop_launch_session(&self, session: Session) {
+    pub async fn drop_launch_session(&self, id: &str) {
+        let Some(session) = self.store.session(id).await else {
+            return;
+        };
         let session = self.session_for_broadcast(session).await;
-        let id = &session.id;
         let placed_in = self.profile_placed_in(id).await;
         self.discard_spawn_session(id).await;
         self.announce_unplacement(id, placed_in).await;
@@ -150,7 +154,7 @@ impl Daemon {
     async fn prepare_session_teardown_locked(
         &self,
         id: &str,
-        gate: KeyedGuard<String>,
+        lease: SessionLease,
     ) -> Result<SessionTeardown, String> {
         let terminals = self.terminals.of(id);
         let terminal = terminals.first().map_or("", String::as_str);
@@ -163,7 +167,7 @@ impl Daemon {
         Ok(SessionTeardown {
             id: id.into(),
             terminals,
-            gate,
+            lease,
         })
     }
 
@@ -218,11 +222,17 @@ impl Daemon {
         let SessionTeardown {
             id,
             terminals,
-            gate,
+            lease,
         } = teardown;
         let closing = self.sessions.lifecycles().begin_closing(&id);
-        drop(gate);
-        let Some(closing) = closing else { return };
+        drop(lease);
+        let closing = match closing {
+            Ok(BeginClosing::Begun(closing)) => closing,
+            Ok(BeginClosing::Already(_)) => return,
+            Err(err) => {
+                return self.logf(&format!("session teardown begin closing {id}: {err}"));
+            }
+        };
         let d = self.clone();
         let terminate = async move {
             pausepoint::at(pausepoints::SESSION_TEARDOWN_KILLING).await;
