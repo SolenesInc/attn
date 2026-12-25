@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Renamed Go test left stale in scripts/rust-target-tests",
+  "at": "2026-12-25T16:39:59.316Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51807324564",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "7f44a42eb14b22cbc6a2abac43e0a468d098967f"
+}
