@@ -49,12 +49,14 @@ static int attn_task_all(int pid, struct proc_taskallinfo *info) {
 	return proc_pidinfo(pid, PROC_PIDTASKALLINFO, 0, info, sizeof(*info)) == sizeof(*info) ? 0 : -1;
 }
 
-static uint64_t attn_ended_ticks(int pid) {
+static int attn_ticks(int pid, uint64_t *own, uint64_t *ended) {
 	struct rusage_info_v1 usage;
 	if (proc_pid_rusage(pid, RUSAGE_INFO_V1, (rusage_info_t *)&usage) != 0) {
-		return 0;
+		return errno;
 	}
-	return usage.ri_child_user_time + usage.ri_child_system_time;
+	*own = usage.ri_user_time + usage.ri_system_time;
+	*ended = usage.ri_child_user_time + usage.ri_child_system_time;
+	return 0;
 }
 
 static int attn_args_max(void) {
@@ -82,13 +84,15 @@ import (
 	"bytes"
 	"fmt"
 	"strings"
+	"syscall"
 	"time"
 	"unsafe"
 )
 
 // readProcesses lists every process from the kernel's process list. CPU time, resident memory, the long name and the
 // command line come from calls macOS answers only for the daemon's own user's processes; another user's process
-// shows its short name with no CPU or memory.
+// shows its short name with no CPU or memory. A process that ended and waits for its parent to collect it still has
+// its CPU time, and one that is gone since the list was read is left out.
 func readProcesses(users userNames) ([]sample, error) {
 	var count C.int
 	list := C.attn_kinfo_all(&count)
@@ -120,15 +124,23 @@ func readProcesses(users userNames) ([]sample, error) {
 			User:    users.of(uint32(proc.kp_eproc.e_ucred.cr_uid)),
 		}}
 		s.Command = s.Name
-		var all C.struct_proc_taskallinfo
-		if C.attn_task_all(pid, &all) != 0 {
+		var own, ended C.uint64_t
+		switch syscall.Errno(C.attn_ticks(pid, &own, &ended)) {
+		case 0:
+		case syscall.ESRCH:
+			continue
+		default:
 			s.Unreadable = true
 			out = append(out, s)
 			continue
 		}
-		ticks := uint64(all.ptinfo.pti_total_user) + uint64(all.ptinfo.pti_total_system)
-		s.cpu = time.Duration(ticks * uint64(numer) / uint64(denom))
-		s.ended = time.Duration(uint64(C.attn_ended_ticks(pid)) * uint64(numer) / uint64(denom))
+		s.cpu = time.Duration(uint64(own) * uint64(numer) / uint64(denom))
+		s.ended = time.Duration(uint64(ended) * uint64(numer) / uint64(denom))
+		var all C.struct_proc_taskallinfo
+		if C.attn_task_all(pid, &all) != 0 {
+			out = append(out, s)
+			continue
+		}
 		s.Memory = uint64(all.ptinfo.pti_resident_size)
 		if name := C.GoString(&all.pbsd.pbi_name[0]); name != "" {
 			s.Name, s.Command = name, name

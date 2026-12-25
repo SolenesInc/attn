@@ -122,6 +122,30 @@ func TestAMachineListsAShellsProcessUnderItsSessionAndSignalsAProcessOnlyByItsPi
 	}
 }
 
+func TestAProcessWhoseParentCollectsItLateCountsItsCPUOnce(t *testing.T) {
+	shell := fakeagent.Harness(protocol.SessionAgentShell)
+	w := newWorld(t, shell)
+	app := w.App()
+	endEachWindow(w, machinevitals.ProcessWindowTimer)
+	setSetting(t, app, "machines_enabled", "true")
+	session := w.Spawn(app, shell, w.Path("shop"))
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	listProcesses(app, "", 100000)
+
+	app.TypeLine(session, `perl -e '$| = 1; $SIG{CHLD} = sub { $ended = 1 }; if (!($child = fork)) { $i++ while $i < 1e7; exit }`+
+		` select undef, undef, undef, 1 until $ended; print "ended-", 1 + 1, "\n"; <STDIN>; waitpid $child, 0; print "collected-", 1 + 1, "\n"; <STDIN>'`)
+	app.AwaitScreen(session, "ended-2")
+	w.clock.Advance(time.Second)
+	used := sessionGroup(listProcesses(app, "", 100000), session).CpuCores
+	app.TypeLine(session, "")
+	app.AwaitScreen(session, "collected-2")
+	w.clock.Advance(time.Second)
+	collected := sessionGroup(listProcesses(app, "", 100000), session)
+	if used < 0.05 || protocol.Deref(collected.EndedCpuCores) > used/4 {
+		t.Errorf("a process that ended counts %.2f cores until its parent collects it and %.2f cores as ended after; want its CPU counted once, before", used, protocol.Deref(collected.EndedCpuCores))
+	}
+}
+
 func TestAMachineRecordsItsLoadPerSessionEveryTenSecondsWhileMachinesAreOn(t *testing.T) {
 	shell := fakeagent.Harness(protocol.SessionAgentShell)
 	w := newWorld(t, shell)
