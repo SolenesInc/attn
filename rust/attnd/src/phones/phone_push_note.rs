@@ -345,8 +345,7 @@ impl Daemon {
     }
 
     pub(super) async fn phone_push_session(&self, id: &str) -> (Option<Session>, Option<View>) {
-        let view = self.session_runtime_view(id).await;
-        self.phone_push_session_with(id, view).await
+        self.phone_push_session_with(id, None).await
     }
 
     /// The session as it was when the fact was told, when the fact carries that.
@@ -354,20 +353,21 @@ impl Daemon {
         &self,
         event: &Event,
     ) -> (Option<Session>, Option<View>) {
-        let told = self.carried_view(event);
-        if told.is_none() {
-            return self.phone_push_session(&event.subject).await;
-        }
-        self.phone_push_session_with(&event.subject, told).await
+        self.phone_push_session_with(&event.subject, self.carried_view(event))
+            .await
     }
 
     async fn phone_push_session_with(
         &self,
         id: &str,
-        view: Option<View>,
+        told: Option<View>,
     ) -> (Option<Session>, Option<View>) {
         let Some(mut session) = self.store.session(id).await else {
             return (None, None);
+        };
+        let view = match told {
+            Some(view) => Some(view),
+            None => self.session_runtime_view(id).await,
         };
         if let Some(view) = &view {
             apply_committed_view(&mut session, view);
