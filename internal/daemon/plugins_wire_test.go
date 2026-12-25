@@ -231,6 +231,28 @@ func TestInstallingAndRemovingAPluginFromGit(t *testing.T) {
 	}
 }
 
+func TestAHelperThatAPluginStartedEndsWithThePlugin(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	for _, end := range []struct{ name, leader string }{
+		{"removed", "exec sleep 3600 3>&-"},
+		{"crashed", "exit 17"},
+	} {
+		alive := filepath.Join(t.TempDir(), "alive")
+		if err := syscall.Mkfifo(alive, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		script := "#!/bin/sh\nexec 3>'" + alive + "'\nsleep 3600 &\n" + end.leader + "\n"
+		checkout := pluginsCheckout(t, w.Path("checkouts", end.name), end.name, "0.1.0", script)
+		pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout, Link: protocol.Ptr(true)}, "link", end.name)
+		helper := pluginsHolding(t, alive)
+		if end.name == "removed" {
+			pluginsAct(t, app, protocol.UninstallPluginMessage{Cmd: protocol.CmdUninstallPlugin, Name: end.name}, "uninstall", end.name)
+		}
+		pluginsAwaitExit(t, helper)
+	}
+}
+
 func pluginsCheckout(t *testing.T, dir, name, version, script string) string {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -295,7 +317,7 @@ func pluginsAwaitExit(t *testing.T, held *os.File) {
 			t.Errorf("reading the plugin's pipe: %v", err)
 		}
 	case <-time.After(fakeagent.HangGuard):
-		t.Fatalf("the removed plugin still holds its pipe after %s", fakeagent.HangGuard)
+		t.Fatalf("a process of the plugin still holds its pipe after %s", fakeagent.HangGuard)
 	}
 }
 

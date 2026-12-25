@@ -5,7 +5,6 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
-	"syscall"
 
 	"github.com/victorarias/attn/internal/plugins"
 	"github.com/victorarias/attn/internal/procreap"
@@ -45,7 +44,6 @@ func (l execPluginProcessLauncher) Start(manifest pluginManifest, env []string, 
 	}
 	cmd.Dir = manifest.Dir
 	cmd.Env = env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	process, err := supervise.StartCommand(cmd, log)
 	if err != nil {
 		return nil, fmt.Errorf("start %s plugin process: %w", manifest.Plugin.Kind, err)
