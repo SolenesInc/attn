@@ -1,8 +1,9 @@
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_foundation::sessionref;
-use attn_protocol::SessionID;
 use attn_protocol::go_values::MAX_NOTE_BYTES;
+use attn_protocol::{SessionID, TerminalReadTextMessage, TerminalText};
 use attn_rt::golang::rfc3339_nano;
 use attn_rt::{CancelCtx, clock};
 use attn_store::SessionExitScreen;
@@ -70,7 +71,7 @@ pub fn screen_tail(text: &str) -> String {
 impl Daemon {
     /// Waits until the delegate starts its first turn. An agent that says nothing for too long is up all the same.
     pub async fn confirm_delegated_launch(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         operation_id: &str,
         session: &SessionID,
@@ -167,18 +168,26 @@ impl Daemon {
         self.note_on_crown(session, "exit", &text).await;
     }
 
-    async fn delegate_screen(&self, session: &str) -> String {
+    async fn delegate_screen(self: &Arc<Self>, session: &str) -> String {
         if self.store.session(session).await.is_none() {
             return String::new();
         }
         let (ctx, _done) = CancelCtx::background().with_timeout(SCREEN_TIMEOUT);
-        let terminal = self.primary_terminal(session).await;
-        let read = self.backend.read_text(&ctx, &terminal, "screen", 0).await;
+        let asked = TerminalReadTextMessage {
+            terminal_id: self.primary_terminal(session).await,
+            mode: "screen".into(),
+            ..TerminalReadTextMessage::new()
+        };
+        let read: Result<TerminalText, _> = self.call(&ctx, asked).await;
         read.map(|read| read.text).unwrap_or_default()
     }
 
     /// The question that the delegate is stopped at, or the empty string, and its screen.
-    pub async fn delegate_stopped_at(&self, agent: &str, session: &str) -> (String, String) {
+    pub async fn delegate_stopped_at(
+        self: &Arc<Self>,
+        agent: &str,
+        session: &str,
+    ) -> (String, String) {
         let screen = self.delegate_screen(session).await;
         let adapter = self
             .harnesses()
@@ -197,7 +206,7 @@ impl Daemon {
     }
 
     async fn note_delegated_stall(
-        &self,
+        self: &Arc<Self>,
         agent: &str,
         session: &SessionID,
         unconfirmed: String,

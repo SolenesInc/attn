@@ -926,12 +926,9 @@ impl Daemon {
         from: From<Self>,
         m: DelegateStatusMessage,
     ) {
-        let gone = async {
-            from.ctx.done().await;
-        };
-        let selected = from.client.selected_profile();
+        let gone = from.client.gone.cancelled();
         let mut reply = DelegationOperationMessage::new();
-        match self.delegation_status(&m, &selected, gone).await {
+        match self.delegation_status(&m, &from.profile, gone).await {
             Ok(operation) => {
                 reply.success = true;
                 reply.operation = Some(operation);
