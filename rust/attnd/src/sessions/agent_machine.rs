@@ -9,7 +9,7 @@ use attn_git::checkout::Ready;
 use attn_git::foldertrust::{self, Worked};
 use attn_harness::Error;
 use attn_harness::harness::{
-    ConversationRef, Kind, LaunchOptions, LaunchRequest, Lifetime, Reason, Recovery, RunEnd,
+    self, ConversationRef, Kind, LaunchOptions, LaunchRequest, Lifetime, Reason, Recovery, RunEnd,
     RunEndReason, StateAuthority, TerminalEvent, TitleKind, TurnStarts,
 };
 use attn_harness::sessionstate::STATE_RECOVERABLE;
@@ -21,13 +21,14 @@ use attn_rt::golang::quote;
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, pausepoint};
 use attn_schema::sqlite::hostname;
-use attn_session_monitor::{ConversationProposal, Evidence, Monitor};
+use attn_session_monitor::{self as monitor, ConversationProposal, Evidence, Monitor};
 use attn_terminals::ptybackend::SpawnOptions;
 use attn_transcript::prompts::Launch;
 use serde::{Deserialize, Serialize};
 
 use super::runtime_facts::moment;
 use crate::daemon::{COMMANDS_INSTEAD, Daemon, Features, Nothing};
+use crate::monitor::with_seed;
 use crate::pausepoints;
 use crate::repositories::git_executor::{GitTask, GitTaskKind};
 
@@ -43,18 +44,19 @@ pub fn register(f: &mut Features) {
 #[serde(rename_all = "PascalCase", default)]
 pub struct AgentLaunch {
     pub context: Launch,
+    #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
     pub awareness_dirs: Vec<String>,
     pub initial_prompt: String,
-    #[serde(with = "named_lifetime")]
+    #[serde(with = "harness::named_lifetime")]
     pub lifetime: Option<Lifetime>,
-    #[serde(with = "named_lifetime")]
+    #[serde(with = "harness::named_lifetime")]
     pub previous_lifetime: Option<Lifetime>,
     pub profile: String,
     pub owner: String,
     #[serde(with = "named_kind")]
     pub kind: Kind,
-    /// What the plugin of the last run noted for itself.
-    pub note: String,
+    /// What the home knows of the session, for a machine that has not run it before.
+    pub monitor: monitor::Launch,
     pub install_workflow_skill: bool,
     pub require_workflow_skill: bool,
     pub install_attn_stack: bool,
@@ -64,21 +66,6 @@ pub struct AgentLaunch {
     pub started_at: Option<SystemTime>,
     pub worked_folders: Worked,
     pub keeps_failed_start: bool,
-}
-
-mod named_lifetime {
-    use attn_harness::harness::Lifetime;
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(of: &Option<Lifetime>, to: S) -> Result<S::Ok, S::Error> {
-        to.collect_str(&of.map(|of| of.to_string()).unwrap_or_default())
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Lifetime>, D::Error> {
-        let named = String::deserialize(from)?;
-        let known = [Lifetime::InTerminal, Lifetime::InServer];
-        Ok(known.into_iter().find(|known| known.to_string() == named))
-    }
 }
 
 mod named_kind {
@@ -148,7 +135,7 @@ pub fn launch_request_of(
         unattended: options.unattended_launch.clone(),
         guidance: launch.context.clone(),
         awareness_dirs: launch.awareness_dirs.clone(),
-        note: serde_json::from_str(launch.note.trim()).unwrap_or_default(),
+        note: serde_json::from_str(launch.monitor.run_record.note.trim()).unwrap_or_default(),
         lifecycle: options.lifecycle_id.clone(),
         owner: launch.owner.clone(),
         keeps_failed_start: launch.keeps_failed_start,
@@ -290,7 +277,11 @@ impl Daemon {
         fresh.conversation.initial_prompt_owed = launch.prompted()
             && (signals.turn_starts == TurnStarts::Reported
                 || signals.state_authority == StateAuthority::ByHarness);
-        let seed = self.monitor_launch_seeded(session).await;
+        let known = match self.store.has_session_runtime(&session.id).await {
+            true => self.monitor_launch(&session.id).await,
+            false => launch.monitor.clone(),
+        };
+        let seed = with_seed(known, session);
         let Some(monitor) = self.start_session_monitor(&session.id).await else {
             return;
         };
@@ -569,5 +560,34 @@ impl Daemon {
                 Err(format!("agent {agent} is not available on {}", catalog.machine).into())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use serde_json::Value;
+
+    use super::*;
+
+    #[test]
+    fn a_launch_crosses_between_the_go_and_the_rust_daemon() {
+        let launches: HashMap<String, Value> =
+            serde_json::from_str(include_str!("../../testdata/agent_launch.json")).unwrap();
+        let read = |name: &str| {
+            let launch = decode_agent_launch(Some(&launches[name].to_string()));
+            launch.unwrap().unwrap()
+        };
+        assert_eq!(
+            serde_json::to_value(read("full")).unwrap(),
+            launches["full"]
+        );
+        let empty = read("empty");
+        assert_eq!(
+            serde_json::to_value(&empty).unwrap(),
+            serde_json::to_value(AgentLaunch::default()).unwrap()
+        );
+        assert!(empty.awareness_dirs.is_empty() && !empty.monitor.known);
     }
 }

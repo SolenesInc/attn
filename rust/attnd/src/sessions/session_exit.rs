@@ -3,6 +3,8 @@
 use std::sync::Arc;
 
 use attn_foundation::who::Party;
+use attn_protocol::TerminalExit;
+use attn_rt::golang::rfc3339_nano;
 use attn_rt::pausepoint;
 use attn_session_monitor::Exit;
 use attn_store::SessionClose;
@@ -22,6 +24,18 @@ struct PtyExit<'a> {
 }
 
 impl Daemon {
+    /// The exit that the session's monitor holds. What the store has counts only for a session without a view.
+    pub async fn shown_exit(&self, session: &str) -> Option<TerminalExit> {
+        let Some(view) = self.session_runtime_view(session).await else {
+            return self.store.session_exit(session).await;
+        };
+        view.exit.map(|exit| TerminalExit {
+            code: exit.code,
+            at: exit.at.map(rfc3339_nano).unwrap_or_default(),
+            signal: Some(exit.signal.clone()).filter(|signal| !signal.is_empty()),
+        })
+    }
+
     pub async fn react_session_exit(self: &Arc<Self>, session: &str, exit: Exit) {
         self.release_exited_crew_binding(session).await;
         let ran_command = self.announce_run_exit(session, &exit).await;

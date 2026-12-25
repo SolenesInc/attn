@@ -75,31 +75,43 @@ pub struct Policy {
 }
 
 /// What the store knows of a session when its monitor starts.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct Launch {
     pub known: bool,
     pub agent: String,
     pub profile: String,
+    #[serde(with = "attn_harness::harness::named_lifetime")]
     pub lifetime: Option<Lifetime>,
+    #[serde(with = "go_time")]
     pub started_at: Option<SystemTime>,
     pub directory: String,
     pub branch: BranchInfo,
     pub harness_title: String,
     pub state: SessionState,
+    #[serde(with = "go_time")]
     pub state_since: Option<SystemTime>,
+    #[serde(with = "go_time")]
     pub state_updated: Option<SystemTime>,
+    #[serde(with = "go_time")]
     pub last_model_request_at: Option<SystemTime>,
     pub turn: TurnStamps,
     pub run_record: RunRecord,
     pub cost: Checkpoint,
     pub exit: Option<Exit>,
     pub conversation: ConversationObservation,
+    #[serde(with = "go_time")]
     pub last_seen: Option<SystemTime>,
+    #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
     pub pending_conversations: Vec<SavedConversation>,
+    #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
     pub pull_requests: BTreeMap<String, PullRequest>,
+    #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
     pub sent_files: BTreeMap<String, FileReport>,
+    #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
     pub edited_files: BTreeMap<String, FileReport>,
     pub server_completion: i64,
+    #[serde(with = "go_time")]
     pub judged_through: Option<SystemTime>,
     pub background: Background,
     pub notification_stop: bool,

@@ -186,13 +186,10 @@ impl Daemon {
             };
             let prepared = self.prepare_session_teardown_locked(&m.id, lease).await;
             let teardown = prepared.map_err(|err| format!("prepare session teardown: {err}"))?;
-            match self.close_session(&m.id, closed).await {
-                Ok(()) => Ok(Some(teardown)),
-                Err(err) => {
-                    self.cancel_session_teardown(teardown).await;
-                    Err(format!("close session: {err}"))
-                }
-            }
+            let committed = self.commit_session_close(teardown, closed, None).await;
+            committed
+                .map(Some)
+                .map_err(|err| format!("close session: {err}"))
         };
         let begun = Box::pin(begun).await;
         let answer = match &begun {

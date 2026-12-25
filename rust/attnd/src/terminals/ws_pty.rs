@@ -467,7 +467,8 @@ impl Daemon {
         let Some(session) = self.terminals.showing(terminal) else {
             return false;
         };
-        let Some(screen) = self.store.session_exit_screen(&session).await else {
+        let store = self.client_store(client);
+        let Some(screen) = store.session_exit_screen(&session).await else {
             return false;
         };
         let exit = screen.terminal_exit();

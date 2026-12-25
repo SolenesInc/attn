@@ -23,6 +23,7 @@ use super::launch_request::{LaunchPolicy, LaunchRequest};
 use super::session_lifecycle::{LaunchRun, SessionPhase};
 use super::session_profile::{LaunchPlacement, Placed};
 use super::spawn_pipeline::{SpawnPolicy, SpawnRequest, deref, expand_home, names_home};
+use crate::crew::failed;
 use crate::daemon::facts::*;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{COMMANDS_INSTEAD, Daemon, Features, Step as StartStep};
@@ -458,7 +459,7 @@ impl Daemon {
             Ok::<_, Error>(())
         };
         let stored = stored.await;
-        stored.map_err(|err| format!("persist the launch of session {id}: {err}"))?;
+        stored.map_err(|err| failed(&format!("persist the launch of session {id}"), err))?;
         pausepoint::at(pausepoints::LAUNCH_SESSION_STORED).await;
         req.recorded = true;
         let placement = req.placement.as_ref();
@@ -500,8 +501,8 @@ impl Daemon {
             return Ok(());
         }
         let recorded = self.record_changed_launch(req, was).await;
-        recorded
-            .map_err(|err| format!("record the changed launch of session {}: {err}", req.msg.id))?;
+        let recording = format!("record the changed launch of session {}", req.msg.id);
+        recorded.map_err(|err| failed(&recording, err))?;
         self.announce_committed().await;
         Ok(())
     }
@@ -986,7 +987,11 @@ impl Daemon {
                 &session.directory,
             )
             .await?;
-        let (msg, policy) = stored_intent_spawn(&session, intent, start, cols, rows);
+        let (mut msg, policy) = stored_intent_spawn(&session, intent, start, cols, rows);
+        let owed = self.owed_initial_prompt(id);
+        if !owed.is_empty() {
+            msg.initial_prompt = Some(owed);
+        }
         self.run_spawn_pipeline_locked(&protection, msg, policy, None)
             .await
             .map(Some)
@@ -1075,6 +1080,13 @@ pub fn stored_intent_spawn(
 impl Daemon {
     async fn allow_spawn(&self, selected: &str, m: &SpawnSessionMessage) -> Result<(), Denied> {
         self.require_client_profile(selected, &m.profile_id).await?;
+        let owner = self.session_profile_owner(&m.id).await;
+        if !owner.is_empty() && owner != selected {
+            return Err(Denied {
+                reason: format!("session {} belongs to another profile", m.id.trim()),
+                refusal: None,
+            });
+        }
         self.require_session_in_profile(selected, m.spawned_from.as_deref().unwrap_or_default())
             .await?;
         match m

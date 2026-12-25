@@ -529,6 +529,7 @@ impl Daemon {
         let life = Lifetime::new();
         let ws_port = files::run(config::ws_port).await;
         let root = data_root.to_string_lossy().into_owned();
+        let data_dir = root.clone();
         let routing_env = files::run(move |fs| spawn_routing_env(fs, &root)).await;
         let mut features = features::all();
         let d = Arc::new_cyclic(|d| Daemon {
@@ -575,7 +576,7 @@ impl Daemon {
                 life: life.clone(),
                 clock: clock::process(),
                 log: log.clone(),
-                data_dir: config::data_dir(),
+                data_dir: data_dir.clone(),
                 socket: config::socket_path(),
                 routing_env,
                 registered: Arc::default(),

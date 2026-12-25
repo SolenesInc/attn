@@ -125,20 +125,25 @@ pub struct AutoSettleView {
     pub dismiss_armed: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct RunRecord {
     pub route: String,
     pub owner: String,
+    #[serde(rename = "ID")]
     pub id: String,
     pub sequence: u64,
     pub note: String,
     pub path: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct ConversationObservation {
+    #[serde(rename = "NativeID")]
     pub native_id: String,
     pub transcript_path: String,
+    #[serde(skip_serializing_if = "attn_rt::gojson::is_default")]
     pub forked: bool,
 }
 
@@ -157,8 +162,10 @@ pub struct Conversation {
     pub run: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct Exit {
+    #[serde(rename = "LifecycleID")]
     pub lifecycle_id: String,
     pub terminal: TerminalID,
     pub stopped: bool,
@@ -168,6 +175,7 @@ pub struct Exit {
     pub rows: i64,
     pub code: i64,
     pub signal: String,
+    #[serde(with = "go_time")]
     pub at: Option<SystemTime>,
 }
 

@@ -524,7 +524,8 @@ impl Daemon {
                 Ok(opened) => opened,
                 Err(err) => {
                     let why = format!("lost the terminal and could not reopen it: {err}");
-                    return self.phone_terminal_error(conn, &terminal.id, &why).await;
+                    self.phone_terminal_error(conn, &terminal.id, &why).await;
+                    return self.end_phone_terminal(conn, terminal).await;
                 }
             };
             if !terminal.reopened(&opened.0) {

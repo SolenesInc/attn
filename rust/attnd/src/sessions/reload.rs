@@ -265,7 +265,7 @@ impl Daemon {
         Ok(())
     }
 
-    fn owed_initial_prompt(&self, id: &str) -> String {
+    pub(super) fn owed_initial_prompt(&self, id: &str) -> String {
         let monitor = self.session_monitor(id);
         monitor
             .map(|monitor| monitor.owed_initial_prompt())
@@ -579,7 +579,7 @@ impl Daemon {
         Ok(AgentLaunch {
             profile: profile.into(),
             lifetime: Some(lifetime),
-            note: self.monitor_launch(id).await.run_record.note,
+            monitor: self.monitor_launch(id).await,
             worked_folders: self.worked_folders(profile).await,
             initial_prompt: self.owed_initial_prompt(id),
             ..context
