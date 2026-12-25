@@ -38,6 +38,7 @@ use super::session_profile::{
     LaunchCompletion, LaunchPlacement, Placed, check_chat_sign_in_placement,
     check_move_check_placement,
 };
+use crate::crew::failed;
 use crate::daemon::facts::*;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{COMMANDS_INSTEAD, Daemon, Nothing};
@@ -505,7 +506,8 @@ impl Daemon {
         }
         if let Some(start) = &req.policy.start {
             let directory = self.admitted_directory(start, &id, req.host());
-            req.cwd = directory.map_err(|err| format!("start session {id}: {err}"))?;
+            req.cwd =
+                directory.map_err(|err| failed(&format!("start session {id}"), err.into()))?;
         }
         check_geometry(req.msg.cols, req.msg.rows)?;
         req.resume_session_id = deref(&req.msg.resume_session_id).into();
@@ -928,10 +930,7 @@ impl Daemon {
             Ok(session) => session,
             Err(err) => {
                 self.rollback_plan(&id, Some(plan)).await;
-                return Err(crate::crew::failed(
-                    "persist session launch intent",
-                    err.into(),
-                ));
+                return Err(failed("persist session launch intent", err.into()));
             }
         };
         if let Err(err) = self.keep_launch_intent(req, plan).await {
@@ -939,10 +938,7 @@ impl Daemon {
             if req.discards_session_on_failure() {
                 self.discard_spawn_session(&id).await;
             }
-            return Err(crate::crew::failed(
-                "persist terminal launch intent",
-                err.into(),
-            ));
+            return Err(failed("persist terminal launch intent", err.into()));
         }
         self.store
             .set_session_launched_at(&id, req.started_at)
@@ -1092,7 +1088,7 @@ impl Daemon {
             initial_prompt: req.initial_prompt.clone(),
             lifetime: Some(req.lifetime),
             profile: req.profile.id.clone(),
-            note: self.monitor_launch(id).await.run_record.note,
+            monitor: self.monitor_launch(id).await,
             started_at: Some(req.started_at),
             install_workflow_skill: policy.install_workflow_skill,
             require_workflow_skill: policy.require_workflow_skill,

@@ -331,11 +331,8 @@ impl Daemon {
 
     async fn answer_session_list(self: Arc<Self>, from: From<Self>, mut m: SessionListMessage) {
         let request_id = m.request_id.take().unwrap_or_default();
-        if text(&m.profile_id).trim().is_empty() {
-            let selected = from.client.selected_profile();
-            if !selected.is_empty() {
-                m.profile_id = Some(selected);
-            }
+        if text(&m.profile_id).trim().is_empty() && !from.profile.is_empty() {
+            m.profile_id = Some(from.profile.clone());
         }
         let (result, error) = match self.session_ledger_page(m, true).await {
             Ok(result) => (Some(result), None),
@@ -353,7 +350,7 @@ impl Daemon {
 
     async fn answer_session_show(self: Arc<Self>, from: From<Self>, m: SessionShowMessage) {
         let id = m.session_id.trim();
-        let store = self.store.for_profile(&from.client.selected_profile());
+        let store = self.store.for_profile(&from.profile);
         let mut entry = store.session_ledger_entry(id).await;
         if let Some(entry) = &mut entry {
             self.decorate_shown_entry(entry).await;
@@ -376,8 +373,7 @@ impl Daemon {
             ..ResolveSessionsResultMessage::new()
         };
         for r#ref in m.refs {
-            let selected = from.client.selected_profile();
-            let id = match self.resolve_session(&r#ref, &selected).await {
+            let id = match self.resolve_session(&r#ref, &from.profile).await {
                 Ok(found) => found.id,
                 Err(NotOneSession::Failed(err)) => {
                     (reply.success, reply.error) = (false, Some(err.to_string()));

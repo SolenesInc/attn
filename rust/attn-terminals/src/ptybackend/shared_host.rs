@@ -489,7 +489,7 @@ impl WorkerBackend {
                 }
                 Err(failed) => failed,
             };
-            self.sessions.write().remove(id);
+            self.drop_session(&session);
             self.release_incarnation_if_unused(&Incarnation::of(&session))
                 .await;
             match failed {

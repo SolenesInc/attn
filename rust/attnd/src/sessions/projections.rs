@@ -259,7 +259,7 @@ impl Daemon {
         view: Option<&View>,
         launch: Option<SessionLaunch>,
     ) -> Session {
-        session.terminal_exit = self.store.session_exit(&session.id).await;
+        session.terminal_exit = self.shown_exit(&session.id).await;
         match view {
             Some(view) => apply_committed_view(&mut session, view),
             None => self.decorate_session_with_monitor_state(&mut session),

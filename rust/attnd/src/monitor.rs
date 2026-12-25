@@ -28,6 +28,7 @@ mod trace;
 pub(crate) use calls::apply_committed_view;
 pub(crate) use headless::HeadlessCall;
 pub(crate) use saver::decode_pending;
+pub(crate) use starts::with_seed;
 
 use std::collections::HashMap;
 use std::sync::Arc;

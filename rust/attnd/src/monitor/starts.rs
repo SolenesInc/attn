@@ -34,7 +34,8 @@ pub(crate) fn branch_from_session(session: &Session) -> BranchInfo {
     }
 }
 
-fn with_seed(launch: Launch, seed: &Session) -> Launch {
+/// What is known of a session, with the state that the seed gives it.
+pub(crate) fn with_seed(launch: Launch, seed: &Session) -> Launch {
     let updated = time_of(&seed.state_updated_at);
     let requested = seed.last_model_request_at.as_deref().and_then(time_of);
     Launch {
@@ -67,11 +68,6 @@ impl Daemon {
         session: &str,
     ) -> Option<Arc<Monitor>> {
         self.start_session_monitor_from(session, "", None).await
-    }
-
-    /// What the store knows of the session, with the state that the seed gives it.
-    pub(crate) async fn monitor_launch_seeded(&self, seed: &Session) -> Launch {
-        with_seed(self.monitor_launch(&seed.id).await, seed)
     }
 
     pub(crate) async fn start_session_monitor_seeded(

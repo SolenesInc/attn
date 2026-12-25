@@ -589,6 +589,23 @@ names! {
     }
 }
 
+/// A lifetime in JSON as Go writes it, whose zero is an empty text.
+pub mod named_lifetime {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    use super::Lifetime;
+
+    pub fn serialize<S: Serializer>(of: &Option<Lifetime>, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_str(&of.map(|of| of.to_string()).unwrap_or_default())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Lifetime>, D::Error> {
+        let named = String::deserialize(from)?;
+        let known = [Lifetime::InTerminal, Lifetime::InServer];
+        Ok(known.into_iter().find(|known| known.to_string() == named))
+    }
+}
+
 /// Who keeps a session whose terminal is lost: attn, from the terminal's last claim, or the harness's server.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Recovery {

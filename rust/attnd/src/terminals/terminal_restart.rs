@@ -76,14 +76,13 @@ impl Daemon {
                     true,
                 )
                 .await?;
-                Box::pin(self.restart_prepared_terminal(&ctx, &m, options, Ok(()))).await
+                Box::pin(self.restart_prepared_terminal(&ctx, &m, options)).await
             };
             checkout::with_ready(&cwd, ready).await
         }
         .await;
         if !started {
-            Box::pin(self.restart_prepared_terminal(&ctx, &m, options, restarted)).await?;
-            return Ok(Nothing {});
+            self.abort_launch(&m.session_id).await;
         }
         restarted.map(|()| Nothing {})
     }
@@ -93,14 +92,22 @@ impl Daemon {
         ctx: &CancelCtx,
         m: &TerminalRestartMessage,
         options: SpawnOptions,
-        ready: Result<(), Error>,
     ) -> Result<(), Error> {
         let mut activated = false;
+        let mut ended = None;
         let restarted = self
-            .replace_program(ctx, m, options, ready, &mut activated)
+            .replace_program(ctx, m, options, &mut activated, &mut ended)
             .await;
         if !activated {
             self.abort_launch(&m.session_id).await;
+        }
+        if let Some(ended) = ended {
+            self.end_run(&m.session_id, RunEndReason::ReloadFailed, None, "")
+                .await;
+            let d = self.clone();
+            self.life.go("handleFailedTerminalRestart", async move {
+                d.handle_pty_exit(ended).await;
+            });
         }
         restarted
     }
@@ -110,8 +117,8 @@ impl Daemon {
         ctx: &CancelCtx,
         m: &TerminalRestartMessage,
         mut options: SpawnOptions,
-        ready: Result<(), Error>,
         activated: &mut bool,
+        failed: &mut Option<ExitInfo>,
     ) -> Result<(), Error> {
         let (terminal, id) = (&*m.terminal_id, &*m.session_id);
         options.login_shell_env = self.launch_env(ctx).await?;
@@ -149,20 +156,13 @@ impl Daemon {
             ..ExitInfo::default()
         };
         let in_loop = reviewer_in_loop(&options);
-        let running = match ready {
-            Ok(()) => self.spawn_terminal(ctx, options).await,
-            Err(err) => Err(err),
-        };
-        if let Err(err) = running {
+        if let Err(err) = self.spawn_terminal(ctx, options).await {
             drop(replacing);
             self.logf(&format!(
                 "reload: respawn failed for {id}: {err}; finalizing as exited"
             ));
             self.note_relaunch_failed(id, &err.to_string());
-            let d = self.clone();
-            self.life.go("handleFailedTerminalRestart", async move {
-                d.handle_pty_exit(ended).await;
-            });
+            *failed = Some(ended);
             return Err(format!("respawn failed for {id}: {err}").into());
         }
         let monitor = self.session_monitor(id);
@@ -178,11 +178,7 @@ impl Daemon {
                 _ = self.backend.kill(ctx, terminal, libc::SIGTERM).await;
                 _ = self.backend.remove(ctx, terminal).await;
                 drop(replacing);
-                self.end_run(id, RunEndReason::ReloadFailed, None, "").await;
-                let d = self.clone();
-                self.life.go("handleFailedLaunchActivation", async move {
-                    d.handle_pty_exit(ended).await;
-                });
+                *failed = Some(ended);
                 return Err(format!("activate the reloaded run for {id}: {err}").into());
             }
         };
