@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use attn_foundation::command::HandlerError;
 use attn_garden::garden::Execution;
 use attn_git::checkout::{Admission, Inspector, Resolver, Target, Verdict};
 use attn_git::git::{Operation, generate_worktree_path};
@@ -11,7 +12,7 @@ use attn_protocol::{
     CheckoutDirectory, CheckoutInspectMessage, CheckoutInspection, CheckoutRef, DelegateCheckout,
 };
 use attn_rt::CancelCtx;
-use attn_rt::golang::{filepath, rfc3339_nano};
+use attn_rt::golang::{filepath, quote, rfc3339_nano};
 
 use super::checkout_coordinator::canonical;
 use super::error_of;
@@ -29,6 +30,31 @@ pub fn register(f: &mut Features) {
             Ok(d.inspect_checkout_whole(&ctx, m).await?)
         },
     );
+}
+
+impl Daemon {
+    /// The id of the machine that was asked for, else of the one that the session runs on. Refuses one out of reach.
+    pub async fn resolve_caller_host(
+        &self,
+        source: &str,
+        requested: Option<&str>,
+    ) -> Result<String, HandlerError> {
+        let place = match requested.map(str::trim).filter(|name| !name.is_empty()) {
+            Some(name) => self.read_machine(name).await?,
+            None => {
+                let source = self.store.session(source).await;
+                let host = source.and_then(|session| session.host);
+                self.machine_for(&host.unwrap_or_default())
+            }
+        };
+        if !place.outpost().is_empty() {
+            if self.machine_by_id(place.id()).await?.is_none() {
+                return Err(format!("outpost {} does not exist", quote(place.id())).into());
+            }
+            self.outpost_conn(place.id()).await?;
+        }
+        Ok(place.id().into())
+    }
 }
 
 async fn canonical_checkout_path(path: &str) -> Result<String> {

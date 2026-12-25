@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use attn_links::bridge::Conn;
 use attn_machine::machinevitals::{Sampler, Vitals};
@@ -102,6 +103,20 @@ impl Daemon {
         Ok(std::iter::once(reading(own, HERE))
             .chain(outposts)
             .collect())
+    }
+
+    /// Reads the vitals of the machines. None answers yet, so no machine can be picked.
+    pub async fn answer_vitals(
+        self: &Arc<Self>,
+        _: &CancelCtx,
+        readings: &mut [MachineReading],
+        _at_once: bool,
+    ) {
+        for reading in readings {
+            let why = unanswered_reason(&reading.reach);
+            reading.health = UNREACHABLE.into();
+            reading.reason = Some(why.unwrap_or("machine_vitals is not converted").into());
+        }
     }
 
     /// The name of an outpost. None is paired yet.

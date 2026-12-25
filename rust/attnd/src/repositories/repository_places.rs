@@ -3,12 +3,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
-use attn_git::git::{Identity, OwnerName, parse_identity};
+use attn_git::git::{Identity, OwnerName, RepoArg, parse_identity, parse_repo_arg};
 use attn_protocol::{
     MachineReading, RecentLocation, RepositoriesReadMessage, RepositoriesReadResultMessage,
     Repository, RepositoryChoiceResultMessage, RepositoryDefaultCloneMessage, RepositoryPinMessage,
     RepositoryPlace,
 };
+use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, From, Holds, Recovery, Rules, everyone};
 use attn_store::RepositoryChoice;
 
@@ -163,6 +164,62 @@ impl Daemon {
         let locations = self.recent_locations_by_host().await;
         let repositories = list_repositories(&readings, &choices, &scans, &locations, &unanswered);
         Ok((repositories, names))
+    }
+}
+
+/// The repository that a delegation names, and where it goes.
+pub struct NamedRepository {
+    pub identity: String,
+    pub host: String,
+    pub pinned: bool,
+}
+
+impl Daemon {
+    /// Reads the repository that a delegation names. It goes to `host`, or to the machine that the repository is pinned to
+    /// unless the caller named the host: `explicit`.
+    pub async fn delegation_repository(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        text: &str,
+        host: &str,
+        explicit: bool,
+    ) -> Result<NamedRepository, HandlerError> {
+        let on_host = [host.to_string()];
+        let arg = match parse_repo_arg(text) {
+            Ok(arg) if !explicit => arg,
+            _ => {
+                let found = self.identify_repository(ctx, text, &on_host).await?;
+                return Ok(NamedRepository {
+                    identity: found.identity.to_string(),
+                    host: host.into(),
+                    pinned: false,
+                });
+            }
+        };
+        let (identity, in_full) = match arg {
+            RepoArg::Identity(identity) => (identity, true),
+            RepoArg::Short(short) => {
+                let pinned = pin_hosts_of(&self.store.repository_choices().await?, &short);
+                let pinned = pinned.into_iter().filter(|pin| pin != host);
+                let hosts: Vec<String> = on_host.into_iter().chain(pinned).collect();
+                let found = self.identify_repository(ctx, text, &hosts).await?;
+                (found.identity, false)
+            }
+        };
+        let pin = pin_of(&self.store.repository_choices().await?, &identity);
+        let to = match &pin {
+            Some(pin) => self.resolve_caller_host("", Some(pin)).await?,
+            None => host.into(),
+        };
+        if in_full {
+            let on = std::slice::from_ref(&to);
+            self.identify_repository(ctx, text, on).await?;
+        }
+        Ok(NamedRepository {
+            identity: identity.to_string(),
+            host: to,
+            pinned: pin.is_some(),
+        })
     }
 }
 
