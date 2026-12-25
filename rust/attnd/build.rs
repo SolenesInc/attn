@@ -7,6 +7,9 @@ use sha2::{Digest, Sha256};
 
 #[allow(clippy::disallowed_methods)]
 fn main() {
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "linux") {
+        println!("cargo::rustc-link-arg-bins=-no-pie");
+    }
     println!("cargo::rerun-if-env-changed=ATTN_NOTEBOOK_SYNC_PROGRAM");
     let program = match std::env::var_os("ATTN_NOTEBOOK_SYNC_PROGRAM") {
         Some(path) => {
