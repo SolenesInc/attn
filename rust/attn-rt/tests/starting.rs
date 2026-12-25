@@ -37,11 +37,7 @@ async fn what_joins_the_group_after_its_first_kill_ends_with_the_leader() {
     leader.args(["-c", "echo $$; exec sleep 3600"]).stdout(to);
     leader.process_group(0);
     let mut starting = Box::pin(process::spawn(Duration::from_secs(60), leader));
-    tokio::select! {
-        biased;
-        _ = &mut starting => panic!("it started while it was polled once"),
-        () = std::future::ready(()) => {}
-    }
+    polled_once(&mut starting).await;
     let mut said = BufReader::new(said);
     let mut group = String::new();
     said.read_line(&mut group).unwrap();
@@ -116,16 +112,22 @@ fn hand_over_copies(command: &mut Command, handed: std::io::PipeWriter) {
     unsafe { command.pre_exec(into_place) };
 }
 
+/// Polls a start once while nothing can start, so that it cannot be over already.
+async fn polled_once(starting: &mut (impl Future + Unpin)) {
+    let _held = process::hold_starts();
+    tokio::select! {
+        biased;
+        _ = starting => panic!("it started while it was polled once"),
+        () = std::future::ready(()) => {}
+    }
+}
+
 /// What a script says after its first line, when who starts it leaves at that line and before it was handed over.
 async fn said_after_leaving(mut command: Command, script: &str) -> String {
     let (said, to) = std::io::pipe().unwrap();
     command.args(["-c", script]).stdout(to);
     let mut starting = Box::pin(process::spawn(Duration::from_secs(60), command));
-    tokio::select! {
-        biased;
-        _ = &mut starting => panic!("it started while it was polled once"),
-        () = std::future::ready(()) => {}
-    }
+    polled_once(&mut starting).await;
     let mut said = BufReader::new(said);
     said.read_line(&mut String::new()).unwrap();
     drop(starting);
