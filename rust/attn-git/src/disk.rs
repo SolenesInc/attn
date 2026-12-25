@@ -150,6 +150,18 @@ pub fn rename(fs: &Fs, from: &str, to: &str) -> Result<()> {
     })
 }
 
+/// Go's os.Remove: a file, a link itself, or an empty folder.
+pub fn remove(fs: &Fs, path: impl AsRef<Path>) -> Result<()> {
+    let path = path.as_ref();
+    let Err(as_file) = fs.remove_file(path) else {
+        return Ok(());
+    };
+    fs.remove_dir(path).map_err(|as_dir| {
+        let not_a_dir = as_dir.kind() == ErrorKind::NotADirectory;
+        failed("remove", path, if not_a_dir { as_file } else { as_dir })
+    })
+}
+
 /// Go's os.Remove for a file, or nothing when it is not there.
 pub fn remove_file_if_any(fs: &Fs, path: impl AsRef<Path>) -> Result<()> {
     let path = path.as_ref();

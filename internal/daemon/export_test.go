@@ -2029,3 +2029,57 @@ func PullRequestNews(c PullRequestNewsCase, prID, createdAt string) PullRequestN
 	c.ID, c.Hint, c.Text = item.ID, item.Hint, item.Text
 	return c
 }
+
+type RepositoryPlacementCase struct {
+	Identity     string                  `json:"identity"`
+	DefaultClone string                  `json:"default_clone,omitempty"`
+	Uses         map[string]int          `json:"uses,omitempty"`
+	Scan         protocol.RepositoryScan `json:"scan"`
+	Opened       []string                `json:"opened"`
+	Landing      []string                `json:"landing"`
+	Transport    string                  `json:"transport"`
+}
+
+func RepositoryPlacementOf(c RepositoryPlacementCase) RepositoryPlacementCase {
+	id, err := git.ParseIdentity(c.Identity)
+	if err != nil {
+		panic(err)
+	}
+	_, checkouts := clonesOf(c.Scan, id)
+	path, rule := openedClone(id, checkouts, c.DefaultClone, c.Uses)
+	c.Opened = []string{path, rule}
+	path, rule = landingFolder(c.Scan, id)
+	c.Landing = []string{path, rule}
+	c.Transport = transportPrefix(c.Scan, id.Host)
+	return c
+}
+
+type MachinePickCase struct {
+	TieTo    string                             `json:"tie_to"`
+	Offers   map[string]string                  `json:"offers,omitempty"`
+	Readings []protocol.MachineReading          `json:"readings"`
+	Scans    map[string]protocol.RepositoryScan `json:"scans"`
+	Picked   string                             `json:"picked"`
+	Reason   string                             `json:"reason"`
+	Refusal  string                             `json:"refusal"`
+}
+
+func MachinePickOf(c MachinePickCase, identity string) MachinePickCase {
+	id, err := git.ParseIdentity(identity)
+	if err != nil {
+		panic(err)
+	}
+	offers := map[string]machineAnswer[struct{}]{}
+	for host, refusal := range c.Offers {
+		answer := machineAnswer[struct{}]{}
+		if refusal != "" {
+			answer.err = errors.New(refusal)
+		}
+		offers[host] = answer
+	}
+	c.Picked, c.Reason, err = pickMachine(c.Readings, foundRepository{Identity: id, Scans: c.Scans}, c.Offers != nil, offers, c.TieTo)
+	if err != nil {
+		c.Refusal = err.Error()
+	}
+	return c
+}

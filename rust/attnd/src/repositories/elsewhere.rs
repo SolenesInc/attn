@@ -3,6 +3,7 @@
 use std::time::SystemTime;
 
 use attn_foundation::command::HandlerError;
+use attn_foundation::setting::Setting;
 use attn_foundation::who::Address;
 use attn_garden::garden::Seed;
 use attn_machine::jobs::Runner;
@@ -16,6 +17,11 @@ impl Daemon {
     /// The life of this daemon as home. This daemon runs only as home.
     pub fn home_context(&self) -> Result<CancelCtx, String> {
         Ok(self.life.ctx().clone())
+    }
+
+    pub fn setting(&self, setting: &Setting) -> String {
+        let set = self.store.setting(&setting.key);
+        setting.with_default(&set).to_string()
     }
 
     pub fn add_warning(&self, code: &str, message: &str) {
