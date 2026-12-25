@@ -93,6 +93,12 @@ struct Held {
     session: String,
 }
 
+enum Holding {
+    AppGone(Held),
+    OutsideProfile(Held),
+    Replacing(Vec<Held>),
+}
+
 /// The couriers of one app, by the names it gave them. None once the app has gone.
 pub struct ChatWatches(Mutex<Option<HashMap<String, Held>>>);
 
@@ -103,16 +109,19 @@ impl Default for ChatWatches {
 }
 
 impl ChatWatches {
-    /// Gives back the courier when the app has gone, or else the ones that it replaces.
-    fn hold(&self, id: &str, held: Held) -> Result<Vec<Held>, Held> {
+    /// Tells under one lock whether the app has gone or left the profile, so that neither can happen in between.
+    fn hold(&self, id: &str, held: Held, profile_ctx: &CancelCtx) -> Holding {
         let mut couriers = self.0.lock();
         let Some(couriers) = couriers.as_mut() else {
-            return Err(held);
+            return Holding::AppGone(held);
         };
+        if profile_ctx.err().is_some() {
+            return Holding::OutsideProfile(held);
+        }
         let over = couriers.extract_if(|_, held| held.ended.load(Ordering::Acquire));
         let mut replaced: Vec<Held> = over.map(|(_, held)| held).collect();
         replaced.extend(couriers.insert(id.into(), held));
-        Ok(replaced)
+        Holding::Replacing(replaced)
     }
 
     fn route(&self, id: &str) -> Option<Arc<dyn CourierHold>> {
@@ -258,19 +267,19 @@ impl Daemon {
             }
         };
         pausepoint::at(pausepoints::CHAT_WATCH_CARRIED).await;
-        if from.ctx.err().is_some() {
-            route.close();
-            return self.send_courier_ended(client, id, LEFT_PROFILE, "");
-        }
         let held = Held {
             route,
             ended,
             profile: from.profile.clone(),
             session: m.session_id.to_string(),
         };
-        match client.chats.hold(id, held) {
-            Err(held) => held.route.leave(),
-            Ok(replaced) => {
+        match client.chats.hold(id, held, &from.ctx) {
+            Holding::AppGone(held) => held.route.leave(),
+            Holding::OutsideProfile(held) => {
+                held.route.close();
+                self.send_courier_ended(client, id, LEFT_PROFILE, "");
+            }
+            Holding::Replacing(replaced) => {
                 self.settle_seen_bot_chats().await;
                 for held in replaced {
                     held.route.leave();
