@@ -5,6 +5,8 @@
 
 #include <ghostty/vt.h>
 
+enum { ATTN_VT100_ADVANCED_VIDEO = 2 };
+
 extern bool attn_decode_png(void *userdata,
                             const GhosttyAllocator *allocator,
                             const uint8_t *data, size_t data_len,
@@ -48,6 +50,7 @@ typedef struct {
   AttnProgramStatus *program_status;
   size_t program_status_len;
   size_t program_status_cap;
+  bool light;
 } AttnGhosttyTerminal;
 
 static void attn_write_pty(GhosttyTerminal terminal, void *userdata,
@@ -119,6 +122,25 @@ static void attn_program_status(GhosttyTerminal terminal, void *userdata,
   slot->message_len = report->message.len;
 }
 
+static bool attn_color_scheme(GhosttyTerminal terminal, void *userdata,
+                              GhosttyColorScheme *scheme) {
+  (void)terminal;
+  AttnGhosttyTerminal *attn = userdata;
+  *scheme = attn->light ? GHOSTTY_COLOR_SCHEME_LIGHT : GHOSTTY_COLOR_SCHEME_DARK;
+  return true;
+}
+
+static bool attn_device_attributes(GhosttyTerminal terminal, void *userdata,
+                                   GhosttyDeviceAttributes *attributes) {
+  (void)terminal;
+  (void)userdata;
+  attributes->primary.conformance_level = GHOSTTY_DA_CONFORMANCE_VT100;
+  attributes->primary.features[0] = ATTN_VT100_ADVANCED_VIDEO;
+  attributes->primary.num_features = 1;
+  attributes->secondary.device_type = GHOSTTY_DA_DEVICE_TYPE_VT220;
+  return true;
+}
+
 static GhosttyColorRgb attn_rgb(uint32_t value) {
   GhosttyColorRgb color = {
       .r = (uint8_t)(value >> 16),
@@ -149,6 +171,13 @@ static GhosttyResult attn_configure(AttnGhosttyTerminal *attn,
   if (rc != GHOSTTY_SUCCESS) return rc;
   rc = ghostty_terminal_set(attn->terminal, GHOSTTY_TERMINAL_OPT_WRITE_PTY,
                             (const void *)attn_write_pty);
+  if (rc != GHOSTTY_SUCCESS) return rc;
+  rc = ghostty_terminal_set(attn->terminal, GHOSTTY_TERMINAL_OPT_COLOR_SCHEME,
+                            (const void *)attn_color_scheme);
+  if (rc != GHOSTTY_SUCCESS) return rc;
+  rc = ghostty_terminal_set(attn->terminal,
+                            GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES,
+                            (const void *)attn_device_attributes);
   if (rc != GHOSTTY_SUCCESS) return rc;
   return ghostty_terminal_set(attn->terminal,
                               GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS,
@@ -363,31 +392,23 @@ int attn_ghostty_resize(AttnGhosttyTerminal *attn, uint16_t cols,
   return rc;
 }
 
-int attn_ghostty_set_theme(AttnGhosttyTerminal *attn, bool has_foreground,
-                           uint32_t foreground, bool has_background,
-                           uint32_t background, bool has_cursor,
-                           uint32_t cursor, bool has_palette,
-                           const uint32_t *colors) {
+int attn_ghostty_set_theme(AttnGhosttyTerminal *attn, uint32_t foreground,
+                           uint32_t background, uint32_t cursor, bool light,
+                           bool has_palette, const uint32_t *colors) {
   if (attn == NULL) return GHOSTTY_INVALID_VALUE;
-  GhosttyResult rc;
-  if (has_foreground) {
-    GhosttyColorRgb value = attn_rgb(foreground);
-    rc = ghostty_terminal_set(attn->terminal,
-                              GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, &value);
-    if (rc != GHOSTTY_SUCCESS) return rc;
-  }
-  if (has_background) {
-    GhosttyColorRgb value = attn_rgb(background);
-    rc = ghostty_terminal_set(attn->terminal,
-                              GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, &value);
-    if (rc != GHOSTTY_SUCCESS) return rc;
-  }
-  if (has_cursor) {
-    GhosttyColorRgb value = attn_rgb(cursor);
-    rc = ghostty_terminal_set(attn->terminal,
-                              GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, &value);
-    if (rc != GHOSTTY_SUCCESS) return rc;
-  }
+  attn->light = light;
+  GhosttyColorRgb value = attn_rgb(foreground);
+  GhosttyResult rc = ghostty_terminal_set(
+      attn->terminal, GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, &value);
+  if (rc != GHOSTTY_SUCCESS) return rc;
+  value = attn_rgb(background);
+  rc = ghostty_terminal_set(attn->terminal,
+                            GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, &value);
+  if (rc != GHOSTTY_SUCCESS) return rc;
+  value = attn_rgb(cursor);
+  rc = ghostty_terminal_set(attn->terminal, GHOSTTY_TERMINAL_OPT_COLOR_CURSOR,
+                            &value);
+  if (rc != GHOSTTY_SUCCESS) return rc;
   if (has_palette && colors != NULL) {
     GhosttyColorRgb palette[256];
     rc = ghostty_terminal_get(attn->terminal,

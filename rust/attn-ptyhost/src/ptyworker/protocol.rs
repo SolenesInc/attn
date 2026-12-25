@@ -292,6 +292,11 @@ pub struct InputParams {
     pub data: String,
     #[serde(skip_serializing_if = "is_default")]
     pub place_within_ms: i64,
+    /// A view answered the program's query. A host that answers every query itself drops the input,
+    /// and an older host, which leaves some of them to the views, does not know the field and
+    /// writes it.
+    #[serde(skip_serializing_if = "is_default")]
+    pub view_reply: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

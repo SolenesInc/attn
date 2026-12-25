@@ -2,6 +2,11 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::OnceLock;
 
+use crate::color_scheme::ColorScheme;
+
+const DEFAULT_FOREGROUND: u32 = 0x00d4_d4d4;
+const DEFAULT_BACKGROUND: u32 = 0x001e_1e1e;
+const DEFAULT_CURSOR: u32 = 0x00d4_d4d4;
 const DEFAULT_SCROLLBACK_BYTES: u64 = 8 << 20;
 const DEFAULT_KITTY_BYTES: u64 = 320_000_000;
 const SNAPSHOT_ENVELOPE_BYTES: usize = 10;
@@ -111,12 +116,10 @@ unsafe extern "C" {
     ) -> i32;
     fn attn_ghostty_set_theme(
         terminal: *mut c_void,
-        has_foreground: bool,
         foreground: u32,
-        has_background: bool,
         background: u32,
-        has_cursor: bool,
         cursor: u32,
+        light: bool,
         has_palette: bool,
         palette: *const u32,
     ) -> i32;
@@ -401,9 +404,6 @@ impl Terminal {
     }
 
     pub fn set_theme(&mut self, theme: &Theme) -> Result<(), String> {
-        let foreground = parse_color(&theme.foreground);
-        let background = parse_color(&theme.background);
-        let cursor = parse_color(&theme.cursor);
         let mut palette = [0_u32; 16];
         let has_palette = theme.ansi_palette.len() == 16
             && theme
@@ -414,12 +414,10 @@ impl Terminal {
         let rc = unsafe {
             attn_ghostty_set_theme(
                 self.raw.as_ptr(),
-                foreground.is_some(),
-                foreground.unwrap_or_default(),
-                background.is_some(),
-                background.unwrap_or_default(),
-                cursor.is_some(),
-                cursor.unwrap_or_default(),
+                parse_color(&theme.foreground).unwrap_or(DEFAULT_FOREGROUND),
+                theme.background(),
+                parse_color(&theme.cursor).unwrap_or(DEFAULT_CURSOR),
+                theme.color_scheme() == ColorScheme::Light,
                 has_palette,
                 palette.as_ptr(),
             )
@@ -776,6 +774,16 @@ pub struct Theme {
     pub ansi_palette: Vec<String>,
 }
 
+impl Theme {
+    fn background(&self) -> u32 {
+        parse_color(&self.background).unwrap_or(DEFAULT_BACKGROUND)
+    }
+
+    pub fn color_scheme(&self) -> ColorScheme {
+        ColorScheme::of_background(self.background())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Terminal;
@@ -821,6 +829,62 @@ mod tests {
 
     use super::Theme;
     use crate::wire::WireFeeder;
+
+    #[test]
+    fn every_query_is_answered_once_and_in_the_order_asked() {
+        let exchanges = [
+            ("\x1b[c", "\x1b[?1;2c"),
+            ("ab\x1b[6n", "\x1b[1;3R"),
+            ("\x1b[>c", "\x1b[>1;0;0c"),
+            ("\x1b[=c", "\x1bP!|00000000\x1b\\"),
+            ("\x1b[?6n", "\x1b[?1;3;1R"),
+            ("cd\x1b[6n", "\x1b[1;5R"),
+            ("\x1b]10;?\x1b\\", "\x1b]10;rgb:d4d4/d4d4/d4d4\x1b\\"),
+            ("\x1b]11;?\x1b\\", "\x1b]11;rgb:1010/2020/3030\x1b\\"),
+            ("\x1b[?996n", "\x1b[?997;1n"),
+            ("\x1b[5n", "\x1b[0n"),
+            (
+                "\x1b]7501;?\x1b\\",
+                "\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\",
+            ),
+            ("\x1b[0c", "\x1b[?1;2c"),
+        ];
+        let (asked, answers): (String, String) = exchanges.into_iter().unzip();
+        let theme = Theme {
+            background: "#102030".to_owned(),
+            ..Theme::default()
+        };
+        for size in [1, asked.len()] {
+            let mut terminal = screen(b"");
+            terminal.set_theme(&theme).expect("theme");
+            for part in asked.as_bytes().chunks(size) {
+                terminal.write(part);
+            }
+            let replies = String::from_utf8(terminal.drain_responses()).expect("text");
+            assert_eq!(replies, answers, "output read {size} bytes at a time");
+        }
+    }
+
+    #[test]
+    fn a_colour_query_is_answered_with_the_colour_shown() {
+        let mut terminal = screen(b"");
+        let mut background = |theme: &str, output: &[u8]| {
+            let theme = Theme {
+                background: theme.to_owned(),
+                ..Theme::default()
+            };
+            terminal.set_theme(&theme).expect("theme");
+            terminal.write(output);
+            terminal.write(b"\x1b]11;?\x07\x1b[?996n");
+            String::from_utf8(terminal.drain_responses()).expect("text")
+        };
+        let dark = "\x1b]11;rgb:1e1e/1e1e/1e1e\x07\x1b[?997;1n";
+        assert_eq!(background("", b""), dark);
+        let light = "\x1b]11;rgb:f0f0/f0f0/f0f0\x07\x1b[?997;2n";
+        assert_eq!(background("#f0f0f0", b""), light);
+        let set = "\x1b]11;rgb:1111/2222/3333\x07\x1b[?997;2n";
+        assert_eq!(background("#f0f0f0", b"\x1b]11;#112233\x07"), set);
+    }
 
     const COLS: u16 = 40;
     const ROWS: u16 = 10;

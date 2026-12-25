@@ -119,6 +119,8 @@ pub struct InputParams {
     pub data: String,
     #[serde(default)]
     pub place_within_ms: u64,
+    #[serde(default)]
+    pub view_reply: bool,
 }
 
 #[derive(Deserialize)]
