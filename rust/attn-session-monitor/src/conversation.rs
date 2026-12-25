@@ -270,7 +270,7 @@ impl Monitor {
             let recorded = locked.conversation == *native;
             (
                 locked.conversation_input.observation == proposed.observation,
-                locked.conversation.is_empty() || recorded,
+                locked.takes_in_place(native),
                 recorded,
                 locked.watch.linked,
                 locked.profile.clone(),
@@ -301,6 +301,9 @@ impl Monitor {
         let (owner, view, receipt) = {
             let mut known = registry.known.lock();
             self.still_has(&known, &terminal)?;
+            if in_place && !self.lock().takes_in_place(native) {
+                return Err(self.clone());
+            }
             if linked && let Some(existing) = known.conversation(&profile, native) {
                 candidate = existing;
             }
@@ -449,6 +452,12 @@ impl Monitor {
                 owner.save_pending_in_order().await;
             }
         }
+    }
+
+    /// A monitor that has stopped proposes nothing more: the session may have another one by then.
+    pub fn still_proposes(self: &Arc<Self>, proposed: &Conversation) -> bool {
+        let locked = self.lock();
+        !locked.stopped && locked.pending_head() == *proposed
     }
 
     pub fn pending_conversation(self: &Arc<Self>) -> Option<Conversation> {
@@ -797,6 +806,10 @@ impl Monitor {
 }
 
 impl Locked<'_> {
+    fn takes_in_place(&self, native: &str) -> bool {
+        self.conversation.is_empty() || self.conversation == native
+    }
+
     pub(crate) fn pending_head(&self) -> Conversation {
         let head = self.pending_conversations.first();
         head.map(|head| head.saved.conversation.clone())

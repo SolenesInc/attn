@@ -46,9 +46,9 @@ async fn the_user_types_only_after_the_enter_of_a_text_on_a_lane_that_was_reset(
     assert_eq!(*world.typed.lock(), ["mail", "\r", "x"]);
 }
 
-/// Two texts, the second on the lane that replaced the first's. The second is let on it before the first is pasted, or while
+/// Two texts, the second on the lane that replaced the first's. The second is asked for before the first is pasted, or while
 /// the first waits for its Enter.
-async fn a_second_text_waits_for_the_enter_of_the_first(begins_before_the_paste: bool) {
+async fn a_second_text_waits_for_the_enter_of_the_first(asked_before_the_paste: bool) {
     let Session { world, monitor, .. } = session(Policy::default()).await;
     let (paste, enter, live) = (Gate::new(), Gate::new(), Gate::new());
     *world.paste.lock() = Some(paste.clone());
@@ -61,9 +61,13 @@ async fn a_second_text_waits_for_the_enter_of_the_first(begins_before_the_paste:
 
     let ctx = CancelCtx::background();
     let mut second = Box::pin(monitor.place(&ctx, mail("second")));
-    if begins_before_the_paste {
+    if asked_before_the_paste {
         assert!(waits(&mut second).await);
-        live.reached().await;
+        assert_eq!(
+            live.waiting(),
+            0,
+            "a second placement began beside the first"
+        );
     }
     paste.open();
     enter.reached().await;
@@ -71,9 +75,7 @@ async fn a_second_text_waits_for_the_enter_of_the_first(begins_before_the_paste:
     live.open();
     assert!(waits(&mut second).await);
     assert_eq!(paste.waiting(), 0, "a text pasted into the one before it");
-    if !begins_before_the_paste {
-        assert_eq!(*world.offered.lock(), ["first"]);
-    }
+    assert_eq!(*world.offered.lock(), ["first"]);
 
     paste.open();
     enter.open();
@@ -89,7 +91,7 @@ async fn a_text_on_a_fresh_lane_waits_for_the_enter_on_the_lane_before_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_text_let_on_a_fresh_lane_before_the_paste_waits_for_that_enter_too() {
+async fn a_text_asked_for_on_a_fresh_lane_before_the_paste_waits_for_that_enter_too() {
     a_second_text_waits_for_the_enter_of_the_first(true).await;
 }
 

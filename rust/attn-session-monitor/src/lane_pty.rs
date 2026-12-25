@@ -62,6 +62,9 @@ impl Monitor {
             if locked.awaiting_harness {
                 return Attempt::deferred(InputError::HarnessStarting);
             }
+            if locked.lane(lane).stopped {
+                return Attempt::deferred(InputError::LaneClosed);
+            }
             if !locked.delivery_target_matches(delivery) {
                 return Attempt::failed(InputError::other(TARGET_CHANGED));
             }

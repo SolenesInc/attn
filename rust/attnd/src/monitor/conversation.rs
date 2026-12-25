@@ -10,11 +10,6 @@ use crate::daemon::Daemon;
 use crate::pausepoints;
 use crate::sessions::{ConversationTransition, LiveTerminal};
 
-fn still_pending(source: Option<&Arc<Monitor>>, proposed: &Conversation) -> bool {
-    let Some(source) = source else { return true };
-    source.pending_conversation().unwrap_or_default() == *proposed
-}
-
 impl Daemon {
     pub(crate) async fn resolve_monitor_conversation(
         self: &Arc<Self>,
@@ -42,7 +37,9 @@ impl Daemon {
         let _lifecycle;
         let accepted = if terminal.is_empty() {
             _lifecycle = self.lock_session_lifecycles([session]).await;
-            if !still_pending(source, proposed) || self.store.session(session).await.is_none() {
+            if source.is_some_and(|source| !source.still_proposes(proposed))
+                || self.store.session(session).await.is_none()
+            {
                 return outcome;
             }
             let transition = match proposed.proposal {
@@ -117,7 +114,7 @@ impl Daemon {
         let _ends = self.terminals.lock_end(shown.clone()).await;
         let current = source.candidate(native);
         let same = current.is_some_and(|current| Arc::ptr_eq(&current, candidate));
-        if !same || !still_pending(Some(source), &proposed) {
+        if !same || source.pending_conversation() != Some(proposed.clone()) {
             return;
         }
         if !terminal.is_empty() && showing() != shown {

@@ -114,7 +114,7 @@ pub enum ConversationTransition {
 
 fn still_pending(source: Option<&Arc<Monitor>>, proposed: &Conversation) -> bool {
     let Some(source) = source else { return true };
-    source.pending_conversation().unwrap_or_default() == *proposed
+    source.still_proposes(proposed)
 }
 
 impl Daemon {
