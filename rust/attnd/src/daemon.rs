@@ -1,4 +1,5 @@
 pub mod answers;
+mod app_requests;
 mod backup;
 mod bus;
 mod bus_pin_alarm;
@@ -12,6 +13,7 @@ mod enrollment;
 pub mod facts;
 mod features;
 mod held_work;
+mod home_name;
 mod home_role;
 mod job_queue;
 mod legacy_task_import;
