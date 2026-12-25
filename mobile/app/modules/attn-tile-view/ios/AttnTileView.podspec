@@ -12,7 +12,7 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
   s.source_files = '*.swift', 'attn_tile.h'
   s.public_header_files = 'attn_tile.h'
-  s.frameworks = 'Metal', 'QuartzCore', 'CoreText', 'CoreGraphics', 'UIKit', 'Foundation', 'Security'
+  s.frameworks = 'Metal', 'QuartzCore', 'CoreText', 'CoreGraphics', 'UIKit', 'PhotosUI', 'Foundation', 'Security'
   s.libraries = 'c++'
   library = File.expand_path('../build', __dir__)
   s.script_phases = [{
