@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Rust block transform drops kid old_texts on a Replace without old_text and loses typed text",
+  "at": "2026-12-25T17:25:06.309Z",
+  "detail": "Measured by the reviewer and a fresh verifier at 4ad02a7ee0; still on origin/main 4e594b75a9 and rust-daemon-train e8e3cd60eb. The native app uses this crate, and so does the Rust daemon.\n\nTrigger: toggle b1 with empty kid k1. Client 1 types in k1, splits it into k2 and types \"Hello\". Client 2 concurrently sends a Replace of b1 without old_text that turns k1 into a divider. Go and TypeScript keep kid old_texts without old_text; with_rewritten_kids in Rust (ops.rs:1491-1499) returns None when old_text is None, so Split(k1) sees \"\" as the old text, fails the boundary check and drops k2 and \"Hello\".\n\nFix: keep rewritten kids on BlockOp::Replace independently of old_text, with a regression vector.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attn-markdown/src/attndoc/ops.rs",
+    "line": 1491
+  },
+  "culprit": "c331de54ead5a78b4aeac92881e1b0790b426bf8"
+}
