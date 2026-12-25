@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An open bot chat keeps the old bot_chat_shows after its idle agent ends",
+  "at": "2026-12-25T18:44:48.676Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51819060972",
+  "severity": "p2",
+  "source": "ci",
+  "location": {
+    "path": "internal/timeline/source.go",
+    "line": 378
+  },
+  "culprit": "3d87ef0df1bbb7509341258124377f80c09908a9"
+}
