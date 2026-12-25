@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Forgetting an install with a broken token says the server copy is deleted (Rust)",
+  "at": "2026-12-25T17:35:34.920Z",
+  "detail": "Trigger: analytics-token is damaged and the user picks Forget this install, or start_new_install fails after it. forget_analytics_install returns Result<(), String> (analytics_ship.rs:332-359), so handle_forget_analytics_install leaves server_copy_kept unset (analytics.rs:443-457), and a failed new install says the server copy is deleted although attn-ingest was never called.\n\nWhy it matters: the app tells the user their data was removed while the server still holds it. Go sets server_copy_kept (52cd5c570).\n\nFixed on origin/rust-daemon-train by 76b9dc2aa8.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/home/analytics_ship.rs",
+    "line": 332
+  },
+  "culprit": "97510b40656cc588ad25138a87d0b1374c8948c6"
+}
