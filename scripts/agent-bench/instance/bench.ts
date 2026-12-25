@@ -5,6 +5,7 @@ import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, mkdtemp
 import { homedir, tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { ASK_TASKS, OUTPOST_ASK_TASKS } from "./asks.ts"
+import { GO_AHEAD_TASKS } from "./go-ahead.ts"
 import { GRID_PROBES, PROBES } from "./probes.ts"
 import { HARDER_TASKS, SCRIPT_TASKS, UNGROUPED_TASKS, TASKS } from "./tasks.ts"
 import { attnCalls, blockedRuns, type Call, type Check, claudeLatch, claudeNotSent, claudeRequests, claudeThinking, cliRuns, codexRequests, codexRuns, isCommand, metrics, type Metrics, opencodeRequests, opencodeThinking, type Records, type Requests, retryWaitMs, run, shellRuns, takesProfile, type Task, toolOutcomes, unrecorded, type World } from "./world.ts"
@@ -60,13 +61,14 @@ const keep = flag("keep")
 const connectors = arg("connectors") ?? "off"
 if (connectors !== "on" && connectors !== "off") throw new Error(`--connectors takes on or off, not ${connectors}`)
 
-const ALL = [...TASKS, ...HARDER_TASKS, ...UNGROUPED_TASKS, ...SCRIPT_TASKS, ...ASK_TASKS, ...OUTPOST_ASK_TASKS, ...PROBES]
+const ALL = [...TASKS, ...HARDER_TASKS, ...UNGROUPED_TASKS, ...SCRIPT_TASKS, ...ASK_TASKS, ...OUTPOST_ASK_TASKS, ...GO_AHEAD_TASKS, ...PROBES]
 const byId = (ids: string[]) => ids.map((id) => ALL.find((t) => t.id === id)!)
 /** The thirteen tasks of c6-final.md on the plot s-ct56cj, which the four tools are proven on. */
 const C6_FINAL = byId(["progress", "ask", "msg-delegate", "coding", "seed-lifecycle", "plot-order", "open-ask-refusal", "coding-tests", "read-agent", "close-self", "add-crew", "chief-journal", "present-change"])
 const groups: Record<string, Task[]> = {
   probes: PROBES,
   asks: ASK_TASKS,
+  "go-ahead": GO_AHEAD_TASKS,
   harder: HARDER_TASKS,
   scripts: SCRIPT_TASKS,
   "c6-final": C6_FINAL,
@@ -108,9 +110,9 @@ if (cells.some((c) => c.place.ssh) && homeOnly.length > 0) throw new Error(`${ho
 for (const t of tasks)
   if (t.outpost && !outposts.some((o) => o.name === t.outpost)) throw new Error(`${t.id} names the outpost ${t.outpost} to the agent: pass --outpost ${t.outpost}=<ssh destination>`)
 const runsAt = (task: Task, cell: Cell) => !(task.outpost && cell.place.ssh)
-const codexDelegates = (onOutpost: boolean) => tasks.some((t) => t.id === "msg-delegate") && cells.some((c) => c.harness.agent === "codex" && Boolean(c.place.ssh) === onOutpost)
+const codexDelegates = (onOutpost: boolean) => tasks.some((t) => t.trustsForCodex) && cells.some((c) => c.harness.agent === "codex" && Boolean(c.place.ssh) === onOutpost)
 if ((!toolHome && codexDelegates(false)) || (!outpostToolHome && codexDelegates(true)))
-  throw new Error("msg-delegate saves its delegate's folder as trusted in the Codex home, so with codex it runs only with --tool-home <dir>, and on an outpost with --outpost-tool-home <dir>, never on your own ~/.codex")
+  throw new Error("a task that delegates, such as msg-delegate, saves its delegate's folder as trusted in the Codex home, so with codex it runs only with --tool-home <dir>, and on an outpost with --outpost-tool-home <dir>, never on your own ~/.codex")
 cells.sort((a, b) => Number(a.harness.codeMode) - Number(b.harness.codeMode))
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-")
@@ -306,6 +308,7 @@ async function atPrompt(session: string, profile: string) {
   while (Date.now() < deadline) {
     const shown = screen(session)
     if (/❯ No, exit\s+Yes, I trust this folder/.test(shown)) wsctl(["input", "--id", session, "--text", "\x1b[B"], { profile })
+    else if (/esc to keep browser tools off/.test(shown)) wsctl(["input", "--id", session, "--text", "\x1b"], { profile })
     else if (/❯ Yes, I trust this folder/.test(shown)) wsctl(["input", "--id", session, "--enter"], { profile })
     else if (!trusted && /Trust this folder\?|Do you trust the files in this folder\?/.test(shown)) {
       wsctl(["input", "--id", session, "--enter"], { profile })
@@ -434,7 +437,7 @@ function harnessRecord(cell: Cell, directory: string, startedAt: number, profile
   return onPlace(cell.place, `find ${home}/projects/${folder} -maxdepth 1 -name '*.jsonl' ${newer} -print0 2>/dev/null | xargs -0 -r cat`).split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line))
 }
 
-/** Whether the conversation started with attn's tools, as Claude Code's `mcp_instructions_delta` or `deferred_tools_delta`,
+/** Whether the conversation started with attn's tools, as Claude Code's `api-request-shape`, `mcp_instructions_delta` or `deferred_tools_delta`,
  * Codex's `additional_tools`, or the daemon's MCP `tools/list` log for OpenCode's profile server shows. */
 function toolsHeld(cell: Cell, record: any[], profile: string, daemonLog: string): "on" | "off" | "unknown" {
   if (cell.harness.agent === "opencode") {
@@ -450,7 +453,8 @@ function toolsHeld(cell: Cell, record: any[], profile: string, daemonLog: string
   }
   if (record.length === 0) return "unknown"
   const added = record.map((l) => l.attachment).filter((a) => a?.type === "mcp_instructions_delta" || a?.type === "deferred_tools_delta")
-  return added.some((a) => (a.addedNames ?? []).some((n: string) => n === "attn" || n.startsWith("mcp__attn"))) ? "on" : "off"
+  const requested = record.flatMap((l) => (l.type === "api-request-shape" ? (l.shape?.tools ?? []) : []))
+  return added.some((a) => (a.addedNames ?? []).some((n: string) => n === "attn" || n.startsWith("mcp__attn"))) || requested.some((t) => t.name?.startsWith("mcp__attn")) ? "on" : "off"
 }
 
 /** A Codex that does not load the user's own skills, which it reads from HOME whatever CODEX_HOME says, and whose commands

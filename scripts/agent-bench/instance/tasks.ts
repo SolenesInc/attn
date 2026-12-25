@@ -122,6 +122,7 @@ async function delegatedIntoDocs(w: World, calls: Call[]): Promise<{ problems: s
 
 const msgDelegate: Task = {
   id: "msg-delegate",
+  trustsForCodex: true,
   title: "Message a named agent, then delegate into a plain folder",
   setup: async (w) => {
     w.trustForCodex(join(w.dir, "docs"))

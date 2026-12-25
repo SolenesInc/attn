@@ -46,6 +46,8 @@ export type Task = {
   /** `chief` starts the profile's Chief with `attn crew start chief` instead of a plain session. */
   launch?: "session" | "chief"
   settings?: Record<string, string>
+  /** Its setup calls `World.trustForCodex`, so the bench runs its Codex cells only in a bench home. */
+  trustsForCodex?: boolean
   /** Its check reads Mermaid through `World.mermaid`, so the bench builds the app's Mermaid check first. */
   mermaid?: boolean
   /** Its state belongs to the whole instance, so its runs go one at a time and `restore` puts the state back after each. */
