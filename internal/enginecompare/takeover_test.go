@@ -287,7 +287,7 @@ func TestTheGoDaemonFinishesALaunchThatAKillCut(t *testing.T) {
 	})
 }
 
-func TestTheRustDaemonSaysWhichStepOfALaunchARestartCut(t *testing.T) {
+func TestTheRustDaemonFinishesALaunchThatARestartCutAtItsTerminal(t *testing.T) {
 	s := testworld.NewStack(t)
 	activating := s.PauseAt(pausepoint.AgentLaunchActivating)
 	s.Start()
@@ -312,20 +312,14 @@ func TestTheRustDaemonSaysWhichStepOfALaunchARestartCut(t *testing.T) {
 	s.Kill()
 
 	s.StartBinary(setting(t, "ATTN_COMPARE_ATTN"), "ATTN_PAUSE_AT=")
-	cut := testworld.AwaitSessionFromConnect(s.App(), id, func(x protocol.Session) bool {
-		return x.Launch != nil && strings.Contains(launchOf(x.Launch.Steps), "failed")
+	finished := testworld.AwaitSessionFromConnect(s.App(), id, func(x protocol.Session) bool {
+		if x.Launch != nil && strings.Contains(launchOf(x.Launch.Steps), "failed") {
+			t.Fatalf("the Rust daemon could not finish the launch that a restart cut at its terminal: %s", launchOf(x.Launch.Steps))
+		}
+		return x.Launch == nil
 	})
-	if got, want := launchOf(cut.Launch.Steps), "worktree:done terminal:failed"; !strings.HasSuffix(got, want) {
-		t.Fatalf("the launch that a restart cut at its terminal shows %q, want it to end in %q", got, want)
-	}
-	s.Stop()
-
-	s.StartBinary(testworld.AttnBinary(t), "ATTN_PAUSE_AT=")
-	app = s.App()
-	retried := testworld.Request(app, protocol.RetryLaunchMessage{Cmd: protocol.CmdRetryLaunch, RequestID: "retry", SessionID: protocol.SessionID(id)},
-		protocol.EventRetryLaunchResult, func(r protocol.RetryLaunchResultMessage) bool { return r.RequestID == "retry" })
-	if !retried.Success {
-		t.Errorf("the Go daemon cannot start the cut launch again: %s", protocol.Deref(retried.Error))
+	if got := protocol.Deref(finished.Branch); got != "brisk-heron" {
+		t.Errorf("the finished launch runs on branch %q, want the worktree's brisk-heron", got)
 	}
 }
 
