@@ -1103,6 +1103,9 @@ func (d *Daemon) reconcileStartupWorkerSessions(recoveryReport ptybackend.Recove
 				time.Sleep(startupRecoveryRetryDelay)
 			}
 		}
+		if !allowIdleDemotion {
+			pausepoint.At(pausepoint.DaemonTerminalHostSilent)
+		}
 	}
 
 	reconcile := d.recoverSessions(context.Background(), recoveryRules{
@@ -1175,7 +1178,7 @@ func (d *Daemon) reconcileStartupWorkerSessions(recoveryReport ptybackend.Recove
 			fmt.Sprintf("Retained %d sessions in non-idle state because they were updated after recovery started.", reconcile.SkippedRecent),
 		)
 	}
-	if reconcile.SkippedIdle > 0 || reconcile.SkippedRecent > 0 || reconcile.LivenessUnknown > 0 || reconcile.MissingMetadata > 0 {
+	if reconcile.SkippedIdle > 0 || reconcile.SkippedRecent > 0 || reconcile.LikelyAlive > 0 || reconcile.LivenessUnknown > 0 || reconcile.MissingMetadata > 0 {
 		d.scheduleDeferredWorkerReconciliation(previousRunSessions, recoveryStartedAt)
 	}
 }

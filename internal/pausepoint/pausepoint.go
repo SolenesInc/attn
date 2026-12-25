@@ -62,6 +62,7 @@ const (
 	PRPollSaving                   = "pr-poll-saving"
 	DaemonStartupRecovery          = "daemon-startup-recovery"
 	DaemonTerminalsFound           = "daemon-terminals-found"
+	DaemonTerminalHostSilent       = "daemon-terminal-host-silent"
 	ModuleProgramLaunched          = "module-program-launched"
 	ModuleProgramEnded             = "module-program-ended"
 	ModuleCallAwaitsEnd            = "module-call-awaits-end"

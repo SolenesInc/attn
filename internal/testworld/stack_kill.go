@@ -2,6 +2,8 @@ package testworld
 
 import (
 	"github.com/victorarias/attn/internal/procwait"
+	"net"
+	"os"
 	"path/filepath"
 	"syscall"
 
@@ -60,5 +62,34 @@ func (s *Stack) KillRuntimeOf(terminal string) {
 	}
 	if err := syscall.Kill(entry.WorkerPID, syscall.SIGKILL); err != nil {
 		s.T.Fatalf("killing runtime %d of terminal %s: %v", entry.WorkerPID, terminal, err)
+	}
+}
+
+// SilenceRuntimeOf keeps a terminal's runtime running where no daemon reaches it, until answer is called.
+func (s *Stack) SilenceRuntimeOf(terminal string) (answer func()) {
+	s.T.Helper()
+	path, err := s.registryPath(terminal)
+	if err != nil {
+		s.T.Fatalf("finding the runtime of terminal %s: %v", terminal, err)
+	}
+	entry, err := ptyworker.ReadRegistry(path)
+	if err != nil {
+		s.T.Fatalf("reading the registry of terminal %s: %v", terminal, err)
+	}
+	answering := entry.SocketPath + ".answering"
+	if err := os.Rename(entry.SocketPath, answering); err != nil {
+		s.T.Fatal(err)
+	}
+	refusing, err := net.ListenUnix("unix", &net.UnixAddr{Name: entry.SocketPath, Net: "unix"})
+	if err != nil {
+		s.T.Fatal(err)
+	}
+	refusing.SetUnlinkOnClose(false)
+	refusing.Close()
+	return func() {
+		s.T.Helper()
+		if err := os.Rename(answering, entry.SocketPath); err != nil {
+			s.T.Fatal(err)
+		}
 	}
 }

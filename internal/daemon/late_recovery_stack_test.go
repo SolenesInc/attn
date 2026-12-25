@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/daemon"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyworker"
@@ -100,6 +101,27 @@ func leaveATerminalThatDoesNotAnswer(t *testing.T, s *testworld.Stack) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Remove(filepath.Join(root, "registry", terminal+".json")) })
+}
+
+func TestAnAgentNobodyOpensEndsAlthoughItsTerminalHostAnsweredTooLateAtTheStart(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s.Start()
+	app := s.App()
+	session := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
+	run := s.Launched(session)
+	terminal := app.Terminal(session)
+	s.Stop()
+
+	answer := s.SilenceRuntimeOf(terminal)
+	silent := s.PauseAt(pausepoint.DaemonTerminalHostSilent)
+	s.StartHeldAt(silent)
+	answer()
+	silent.Release()
+
+	app = s.App()
+	run.Exit(0)
+	awaitClosed(app, session)
 }
 
 func TestClosingAShellWhoseTerminalJustStartedLeavesNoTerminal(t *testing.T) {
