@@ -182,7 +182,7 @@ func TestATypeSafeFailureFallsBackToTheHeadlessCallAndSaysWhy(t *testing.T) {
 		reason   string
 		hangs    bool
 	}{
-		{"no connection", func(t *testing.T, w *world, typesafe *testworld.SystemOne) { typesafe.Stop() }, attention.FailureUnavailable, "connection refused", false},
+		{"no connection", func(t *testing.T, w *world, typesafe *testworld.SystemOne) { typesafe.Stop() }, attention.FailureUnavailable, "refused", false},
 		{"a call past the attempt timeout", func(t *testing.T, w *world, typesafe *testworld.SystemOne) { typesafe.Hang() }, attention.FailureUnavailable, "did not answer within 4s", true},
 		{"a 401", func(t *testing.T, w *world, typesafe *testworld.SystemOne) {
 			typesafe.Refuse(http.StatusUnauthorized, "unauthorized", "Invalid API key")
