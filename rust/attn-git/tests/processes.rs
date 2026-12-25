@@ -75,7 +75,9 @@ async fn a_context_that_ends_stops_git() {
 async fn a_process_that_holds_the_pipes_of_a_git_that_ended_does_not_hold_the_call() {
     let held = Held::new();
     let ctx = CancelCtx::background();
-    let args = ["-c", "alias.held=!echo done; cat pipe &", "held"];
+    let after_git = "(while kill -0 $PPID; do sleep 0.01; done; exec cat pipe) 2>/dev/null &";
+    let alias = format!("alias.held=!echo done; {after_git}");
+    let args = ["-c", &alias, "held"];
     let call = Client.output(&ctx, Operation::Metadata, held.dir(), &args);
     let started = async {
         let pipe = held.started().await;
