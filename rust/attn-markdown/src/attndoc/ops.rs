@@ -1,5 +1,5 @@
 use crate::nested::{Nested, deep};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use super::codec::{decode_block, decode_mark, write_block, write_mark};
@@ -19,6 +19,7 @@ pub enum BlockOp {
         parent_id: String,
         index: usize,
         deleted_ids: Vec<String>,
+        split_off: Vec<String>,
     },
     Move {
         block_id: String,
@@ -36,7 +37,7 @@ pub enum BlockOp {
         block_id: String,
         block: Block,
         deleted_ids: Vec<String>,
-        old_text: Option<String>,
+        old_text: Option<OldText>,
     },
     Splice {
         block_id: String,
@@ -60,6 +61,12 @@ pub enum BlockOp {
         index: usize,
     },
     Join(JoinOp),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct OldText {
+    pub text: String,
+    pub rewritten_kids: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -228,6 +235,17 @@ impl<'a> Fields<'a> {
             .unwrap_or_default())
     }
 
+    fn texts_by_id(&self, key: &str) -> Result<BTreeMap<String, String>, OpError> {
+        let Some(value) = self.get(key).filter(|value| !value.is_null()) else {
+            return Ok(BTreeMap::new());
+        };
+        let texts = Fields::of(value)?;
+        texts
+            .names()
+            .map(|id| Ok((id.clone(), texts.text(id)?)))
+            .collect()
+    }
+
     pub fn block(&self, key: &str) -> Result<Option<Block>, OpError> {
         self.get(key)
             .map(|value| decode_block(value).map_err(OpError::invalid))
@@ -266,6 +284,7 @@ pub fn decode_op(value: &Value) -> Result<BlockOp, OpError> {
             parent_id: fields.text("parent_id")?,
             index: fields.index("index")?,
             deleted_ids: fields.texts("deleted_ids")?,
+            split_off: Vec::new(),
         },
         "move" => BlockOp::Move {
             block_id: fields.text("block_id")?,
@@ -291,7 +310,13 @@ pub fn decode_op(value: &Value) -> Result<BlockOp, OpError> {
                 block_id,
                 block,
                 deleted_ids: fields.texts("deleted_ids")?,
-                old_text: fields.optional_text("old_text")?,
+                old_text: match fields.optional_text("old_text")? {
+                    Some(text) => Some(OldText {
+                        text,
+                        rewritten_kids: fields.texts_by_id("old_texts")?,
+                    }),
+                    None => None,
+                },
             }
         }
         "splice" => BlockOp::Splice {
@@ -410,6 +435,20 @@ impl OpWriter<'_> {
         }
     }
 
+    fn texts_by_id(&mut self, key: &str, texts: &BTreeMap<String, String>) {
+        if texts.is_empty() {
+            return;
+        }
+        let out = self.field(key);
+        for (i, (id, text)) in texts.iter().enumerate() {
+            out.push(if i == 0 { '{' } else { ',' });
+            write_string(out, id);
+            out.push(':');
+            write_string(out, text);
+        }
+        out.push('}');
+    }
+
     fn block(&mut self, key: &str, block: &Block) {
         write_block(self.field(key), block);
     }
@@ -434,6 +473,7 @@ fn encode_op(out: &mut String, op: &BlockOp) {
             parent_id,
             index,
             deleted_ids,
+            ..
         } => {
             op_out.text("block_id", block_id);
             op_out.text("parent_id", parent_id);
@@ -476,7 +516,8 @@ fn encode_op(out: &mut String, op: &BlockOp) {
             op_out.block("block", block);
             op_out.texts("deleted_ids", deleted_ids);
             if let Some(old_text) = old_text {
-                write_string(op_out.field("old_text"), old_text);
+                write_string(op_out.field("old_text"), &old_text.text);
+                op_out.texts_by_id("old_texts", &old_text.rewritten_kids);
             }
         }
         BlockOp::Splice {
@@ -590,6 +631,7 @@ pub fn apply_op(doc: &mut Doc, op: BlockOp) -> Result<BlockOp, OpError> {
                 parent_id,
                 index,
                 deleted_ids,
+                split_off: Vec::new(),
             })
         }
         BlockOp::Move {
@@ -716,7 +758,10 @@ pub fn apply_op(doc: &mut Doc, op: BlockOp) -> Result<BlockOp, OpError> {
             }
             let blk =
                 find_block_mut(&mut doc.blocks, &block_id).ok_or_else(|| not_found(&block_id))?;
-            let old_text = runs_plain_text(&blk.c);
+            let old_text = OldText {
+                text: runs_plain_text(&blk.c),
+                rewritten_kids: rewritten_kid_texts(&blk.kids, &block.kids),
+            };
             let deleted_ids: Vec<String> = old_ids
                 .into_iter()
                 .filter(|id| id != &block_id && !new_ids.contains(id))
@@ -987,6 +1032,7 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
             parent_id: del_parent,
             index: del_idx,
             deleted_ids,
+            ..
         },
     ) = (&a, &b)
         && !id_in_deleted(mv_id, del_id, deleted_ids)
@@ -1011,6 +1057,7 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
             parent_id: del_parent,
             index: del_idx,
             deleted_ids,
+            ..
         },
         BlockOp::Move {
             block_id: mv_id,
@@ -1036,6 +1083,16 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
         };
         return (vec![evacuate, a], Vec::new());
     }
+    if let BlockOp::Join(join) = &a
+        && removes_one_side_of_join(&b, join)
+    {
+        return (Vec::new(), removal_after_join(b, join));
+    }
+    if let BlockOp::Join(join) = &b
+        && removes_one_side_of_join(&a, join)
+    {
+        return (removal_after_join(a, join), Vec::new());
+    }
     if let BlockOp::Delete {
         block_id,
         deleted_ids,
@@ -1043,7 +1100,7 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
     } = &b
         && op_targets_any(&a, block_id, deleted_ids)
     {
-        return (Vec::new(), vec![b]);
+        return (Vec::new(), vec![delete_after_dropping(b, &a)]);
     }
     if let BlockOp::Delete {
         block_id,
@@ -1052,7 +1109,7 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
     } = &a
         && op_targets_any(&b, block_id, deleted_ids)
     {
-        return (vec![a], Vec::new());
+        return (vec![delete_after_dropping(a, &b)], Vec::new());
     }
 
     if let (BlockOp::Replace { block_id: a_id, .. }, BlockOp::Replace { block_id: b_id, .. }) =
@@ -1091,6 +1148,12 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
     {
         let (b_after, a_after) = transform_inline_vs_replace(b, a, !a_first);
         return (a_after, b_after);
+    }
+    if let Some((a_after, b_after)) = transform_op_inside_replace(&a, &b, a_first) {
+        return (a_after, vec![b_after]);
+    }
+    if let Some((b_after, a_after)) = transform_op_inside_replace(&b, &a, !a_first) {
+        return (vec![a_after], b_after);
     }
 
     match (a, b) {
@@ -1371,6 +1434,170 @@ fn drop_inline_against_replace(
     (Vec::new(), vec![repl])
 }
 
+fn rewritten_kid_texts(before: &[Block], after: &[Block]) -> BTreeMap<String, String> {
+    let mut old = block_texts(before);
+    block_texts(after)
+        .into_iter()
+        .filter_map(|(id, text)| Some((old.remove(&id).filter(|was| *was != text)?, id)))
+        .map(|(was, id)| (id, was))
+        .collect()
+}
+
+fn block_texts(blocks: &[Block]) -> BTreeMap<String, String> {
+    fn walk(list: &[Block], out: &mut BTreeMap<String, String>) {
+        deep(|| {
+            for b in list {
+                out.insert(b.id.clone(), runs_plain_text(&b.c));
+                walk(&b.kids, out);
+            }
+        })
+    }
+    let mut texts = BTreeMap::new();
+    walk(blocks, &mut texts);
+    texts
+}
+
+fn old_kid_text(old_text: &OldText, kid: &Block) -> String {
+    match old_text.rewritten_kids.get(&kid.id) {
+        Some(old) => old.clone(),
+        None => runs_plain_text(&kid.c),
+    }
+}
+
+fn transform_op_inside_replace(
+    c: &BlockOp,
+    repl: &BlockOp,
+    c_first: bool,
+) -> Option<(Vec<BlockOp>, BlockOp)> {
+    let BlockOp::Replace {
+        block_id: repl_id,
+        block,
+        deleted_ids,
+        old_text: Some(old_text),
+    } = repl
+    else {
+        return None;
+    };
+    let keeps = |id: &str| !id.is_empty() && find_block(&block.kids, id).is_some();
+    let holds = |parent_id: &str| parent_id == repl_id || keeps(parent_id);
+    let mut root = block.clone();
+    root.id = repl_id.clone();
+    let mut blocks = vec![root];
+    match c {
+        BlockOp::Splice { block_id, .. }
+        | BlockOp::Format { block_id, .. }
+        | BlockOp::Split { block_id, .. } => {
+            return keeps(block_id)
+                .then(|| transform_inline_inside_replace(c, block_id, repl, c_first))
+                .flatten();
+        }
+        BlockOp::SetAttr { block_id, .. }
+        | BlockOp::Delete { block_id, .. }
+        | BlockOp::Replace { block_id, .. }
+            if keeps(block_id) => {}
+        BlockOp::Insert { parent_id, .. } if holds(parent_id) => {}
+        BlockOp::Move {
+            block_id,
+            parent_id,
+            ..
+        } if keeps(block_id) && holds(parent_id) => {}
+        BlockOp::Join(join) if keeps(&join.target_id) && join.source_id != *repl_id => {
+            if !keeps(&join.source_id) {
+                blocks.push(join.source.clone());
+            }
+        }
+        _ => return None,
+    }
+    let before = Doc {
+        v: SCHEMA_VERSION,
+        page: None,
+        blocks,
+        extra: Map::new(),
+    };
+    let (mut after, mut committed) = apply_ops(&before, std::slice::from_ref(c)).ok()?;
+    let mut old_text = old_text.clone();
+    match (c, committed.first_mut()) {
+        (BlockOp::Join(join), Some(BlockOp::Join(done))) => {
+            if !keeps(&join.source_id) {
+                done.parent_id.clone_from(&join.parent_id);
+                done.index = join.index;
+            }
+            let target = find_block(&before.blocks, &join.target_id)?;
+            let source = find_block(&before.blocks, &join.source_id)?;
+            let joined = old_kid_text(&old_text, target) + &old_kid_text(&old_text, source);
+            old_text
+                .rewritten_kids
+                .insert(join.target_id.clone(), joined);
+        }
+        (BlockOp::Replace { .. }, Some(BlockOp::Replace { block, .. })) => {
+            let texts = block_texts(std::slice::from_ref(block));
+            old_text.rewritten_kids.extend(texts);
+        }
+        _ => {}
+    }
+    let next = BlockOp::Replace {
+        block_id: repl_id.clone(),
+        block: after.blocks.swap_remove(0),
+        deleted_ids: deleted_ids.clone(),
+        old_text: Some(old_text),
+    };
+    Some((committed, next))
+}
+
+fn transform_inline_inside_replace(
+    c: &BlockOp,
+    kid_id: &str,
+    repl: &BlockOp,
+    c_first: bool,
+) -> Option<(Vec<BlockOp>, BlockOp)> {
+    let mut next = repl.clone();
+    let BlockOp::Replace {
+        block,
+        deleted_ids,
+        old_text: Some(old_text),
+        ..
+    } = &mut next
+    else {
+        return None;
+    };
+    let (parent_id, index) = find_slot(&block.kids, "", kid_id)?;
+    let siblings = if parent_id.is_empty() {
+        &mut *block.kids
+    } else {
+        &mut *find_block_mut(&mut block.kids, &parent_id)?.kids
+    };
+    let kid = siblings[index].clone();
+    let kid_repl = BlockOp::Replace {
+        block_id: kid.id.clone(),
+        deleted_ids: deleted_ids.clone(),
+        old_text: Some(OldText {
+            text: old_kid_text(old_text, &kid),
+            rewritten_kids: BTreeMap::new(),
+        }),
+        block: kid,
+    };
+    let (c_after, kid_after) = transform_inline_vs_replace(c.clone(), kid_repl, c_first);
+    for op in kid_after {
+        let BlockOp::Replace {
+            block_id,
+            block: rewritten,
+            deleted_ids: removed,
+            old_text: Some(old),
+        } = op
+        else {
+            continue;
+        };
+        if block_id == kid_id {
+            siblings[index] = rewritten;
+            *deleted_ids = removed;
+        } else {
+            siblings.insert(index + 1, rewritten);
+        }
+        old_text.rewritten_kids.insert(block_id, old.text);
+    }
+    Some((c_after, next))
+}
+
 fn transform_inline_vs_replace(
     inline_op: BlockOp,
     repl: BlockOp,
@@ -1385,12 +1612,13 @@ fn transform_inline_vs_replace(
     else {
         unreachable!()
     };
-    let Some(old_text) = old_text.as_deref() else {
+    let Some(OldText {
+        text: old_text,
+        rewritten_kids,
+    }) = old_text
+    else {
         return drop_inline_against_replace(&inline_op, repl);
     };
-    if !supports_inline_text_block_type(&block.t) {
-        return drop_inline_against_replace(&inline_op, repl);
-    }
     match &inline_op {
         BlockOp::Splice { at, del, .. } => {
             let end = at.saturating_add(*del);
@@ -1417,7 +1645,22 @@ fn transform_inline_vs_replace(
 
     let new_text = runs_plain_text(&block.c);
     let diff_ops = diff_replace_text_ops(block_id, old_text, &new_text);
-    let (rebased_inline, _) = transform_op_seq(vec![inline_op.clone()], diff_ops, inline_first);
+    let (mut rebased_inline, _) = transform_op_seq(vec![inline_op.clone()], diff_ops, inline_first);
+    if !supports_inline_text_block_type(&block.t) {
+        rebased_inline.clear();
+        if let mut split @ BlockOp::Split { .. } = inline_op.clone() {
+            if let BlockOp::Split { at, .. } = &mut split {
+                *at = new_text.len();
+            }
+            rebased_inline.push(split);
+        }
+    }
+    let replaced = |text: String| {
+        Some(OldText {
+            text,
+            rewritten_kids: rewritten_kids.clone(),
+        })
+    };
 
     match inline_op {
         BlockOp::Splice { at, del, ins, .. } => {
@@ -1447,7 +1690,7 @@ fn transform_inline_vs_replace(
                     block_id: block_id.clone(),
                     block: next_block,
                     deleted_ids: deleted_ids.clone(),
-                    old_text: Some(next_old),
+                    old_text: replaced(next_old),
                 }],
             )
         }
@@ -1476,7 +1719,7 @@ fn transform_inline_vs_replace(
                     block_id: block_id.clone(),
                     block: next_block,
                     deleted_ids: deleted_ids.clone(),
-                    old_text: Some(old_text.to_owned()),
+                    old_text: replaced(old_text.clone()),
                 }],
             )
         }
@@ -1534,15 +1777,18 @@ fn transform_inline_vs_replace(
                 block_id: block_id.clone(),
                 block: left_block,
                 deleted_ids: deleted_ids.clone(),
-                old_text: Some(old_left),
+                old_text: replaced(old_left),
             };
             let right_repl = BlockOp::Replace {
                 block_id: new_id.clone(),
                 block: right_block,
                 deleted_ids: Vec::new(),
-                old_text: Some(old_right),
+                old_text: Some(OldText {
+                    text: old_right,
+                    rewritten_kids: BTreeMap::new(),
+                }),
             };
-            (rebased_inline, vec![left_repl, right_repl])
+            (rebased_inline, vec![right_repl, left_repl])
         }
         _ => (Vec::new(), vec![repl]),
     }
@@ -1898,6 +2144,100 @@ fn transform_op_vs_join(c: BlockOp, j: JoinOp) -> (Vec<BlockOp>, Vec<BlockOp>) {
     }
 }
 
+fn removes(op: &BlockOp, id: &str) -> bool {
+    match op {
+        BlockOp::Delete {
+            block_id,
+            deleted_ids,
+            split_off,
+            ..
+        } => id_in_deleted(id, block_id, deleted_ids) || split_off.iter().any(|new| new == id),
+        BlockOp::Replace { deleted_ids, .. } => deleted_ids.iter().any(|removed| removed == id),
+        _ => false,
+    }
+}
+
+fn removes_one_side_of_join(removal: &BlockOp, j: &JoinOp) -> bool {
+    let target = removes(removal, &j.target_id);
+    let source = removes(removal, &j.source_id);
+    source != target && (source || matches!(removal, BlockOp::Delete { .. }))
+}
+
+fn delete_after_dropping(mut delete: BlockOp, dropped: &BlockOp) -> BlockOp {
+    if let (BlockOp::Delete { split_off, .. }, BlockOp::Split { new_id, .. }) =
+        (&mut delete, dropped)
+    {
+        split_off.push(new_id.clone());
+    }
+    delete
+}
+
+fn removal_after_join(removal: BlockOp, j: &JoinOp) -> Vec<BlockOp> {
+    if !removes(&removal, &j.source_id) {
+        let mut out = separate_join_source(j);
+        out.push(removal);
+        return out;
+    }
+    let mut out = splice_joined_text(j, "");
+    out.extend(delete_joined_kids(j));
+    if !matches!(&removal, BlockOp::Delete { block_id, .. } if *block_id == j.source_id) {
+        out.push(removal);
+    }
+    out
+}
+
+fn separate_join_source(j: &JoinOp) -> Vec<BlockOp> {
+    if !fill_same_slots(&j.target_type, &j.source.t) {
+        let mut out = splice_joined_text(j, "");
+        out.extend(delete_joined_kids(j));
+        out.push(insert_join_source(j, j.source.clone()));
+        return out;
+    }
+    let mut out = vec![BlockOp::Split {
+        block_id: j.target_id.clone(),
+        at: j.target_len,
+        new_id: j.source_id.clone(),
+        new_type: j.source.t.clone(),
+        parent_id: String::new(),
+        index: 0,
+    }];
+    out.extend(moves_under(&j.source.kids, &j.source_id));
+    if !j.source.attrs.is_empty() || !j.source.extra.is_empty() {
+        out.push(BlockOp::Replace {
+            block_id: j.source_id.clone(),
+            block: j.source.clone(),
+            deleted_ids: Vec::new(),
+            old_text: Some(OldText {
+                text: runs_plain_text(&j.source.c),
+                rewritten_kids: BTreeMap::new(),
+            }),
+        });
+    }
+    out.push(BlockOp::Move {
+        block_id: j.source_id.clone(),
+        parent_id: j.parent_id.clone(),
+        index: j.index,
+        from_parent_id: String::new(),
+        from_index: None,
+    });
+    out
+}
+
+fn moves_under(kids: &[Block], parent_id: &str) -> impl Iterator<Item = BlockOp> {
+    kids.iter().enumerate().map(|(index, kid)| BlockOp::Move {
+        block_id: kid.id.clone(),
+        parent_id: parent_id.to_owned(),
+        index,
+        from_parent_id: String::new(),
+        from_index: None,
+    })
+}
+
+fn fill_same_slots(a: &str, b: &str) -> bool {
+    let only_in_tables = |t: &str| matches!(t, "tr" | "td" | "col");
+    a == b || (!only_in_tables(a) && !only_in_tables(b))
+}
+
 fn join_holds(target_type: &str, source: &Block) -> bool {
     supports_inline_text_block_type(target_type)
         && supports_inline_text_block_type(&source.t)
@@ -1937,12 +2277,31 @@ fn join_after_join(mut c: JoinOp, j: &JoinOp) -> Vec<BlockOp> {
 fn transform_replace_vs_join_target(
     block: Block,
     mut deleted_ids: Vec<String>,
-    old_text: Option<String>,
+    old_text: Option<OldText>,
     mut j: JoinOp,
 ) -> (Vec<BlockOp>, Vec<BlockOp>) {
     let block_id = j.target_id.clone();
-    let old_text = old_text.map(|old| old + &runs_plain_text(&j.source.c));
+    let old_text = old_text.map(|old| OldText {
+        text: old.text + &runs_plain_text(&j.source.c),
+        ..old
+    });
     if !join_holds(&block.t, &j.source) {
+        if holds_nothing(&j.source) {
+            let replace = BlockOp::Replace {
+                block_id,
+                block,
+                deleted_ids,
+                old_text,
+            };
+            let delete = BlockOp::Delete {
+                block_id: j.source_id.clone(),
+                parent_id: j.parent_id,
+                index: j.index,
+                deleted_ids: vec![j.source_id],
+                split_off: Vec::new(),
+            };
+            return (vec![replace], vec![delete]);
+        }
         deleted_ids.extend(collect_ordered_ids(&j.source.kids));
         let source = j.source.clone();
         return (
@@ -1999,6 +2358,10 @@ fn transform_replace_vs_join_source(
     (out, vec![BlockOp::Join(j)])
 }
 
+fn holds_nothing(b: &Block) -> bool {
+    supports_inline_text_block_type(&b.t) && runs_plain_text(&b.c).is_empty() && b.kids.is_empty()
+}
+
 fn insert_join_source(j: &JoinOp, source: Block) -> BlockOp {
     BlockOp::Insert {
         parent_id: j.parent_id.clone(),
@@ -2026,6 +2389,7 @@ fn delete_joined_kids(j: &JoinOp) -> Vec<BlockOp> {
             parent_id: j.target_id.clone(),
             index: j.target_kids_len,
             deleted_ids: collect_ordered_ids(std::slice::from_ref(kid)),
+            split_off: Vec::new(),
         })
         .collect()
 }
@@ -2082,19 +2446,9 @@ fn transform_split_vs_join_target(split: BlockOp, mut j: JoinOp) -> (Vec<BlockOp
     j.target_type = new_type.clone();
     j.target_len = j.target_len.saturating_sub(*at);
     j.target_kids_len = 0;
-    let moves = j
-        .source
-        .kids
-        .iter()
-        .enumerate()
-        .map(|(index, kid)| BlockOp::Move {
-            block_id: kid.id.clone(),
-            parent_id: j.target_id.clone(),
-            index,
-            from_parent_id: String::new(),
-            from_index: None,
-        });
-    let out = std::iter::once(split.clone()).chain(moves).collect();
+    let out = std::iter::once(split.clone())
+        .chain(moves_under(&j.source.kids, &j.target_id))
+        .collect();
     (out, vec![BlockOp::Join(j)])
 }
 

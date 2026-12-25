@@ -11,6 +11,8 @@ import {
 } from './codec'
 import { utf8ToUtf16Offset } from './offsets'
 
+type OldKidTexts = Readonly<Record<string, string>>
+
 export type BlockOp =
   | { readonly op: 'insert'; readonly parent_id: string; readonly index: number; readonly block: Block }
   | {
@@ -19,6 +21,7 @@ export type BlockOp =
       readonly parent_id?: string
       readonly index?: number
       readonly deleted_ids?: ReadonlyArray<string>
+      readonly split_off?: ReadonlyArray<string>
     }
   | {
       readonly op: 'move'
@@ -35,6 +38,7 @@ export type BlockOp =
       readonly block: Block
       readonly deleted_ids?: ReadonlyArray<string>
       readonly old_text?: string
+      readonly old_texts?: OldKidTexts
     }
   | {
       readonly op: 'splice'
@@ -73,10 +77,21 @@ export type BlockOp =
       readonly source?: Block
     }
 
+type DeleteOp = Extract<BlockOp, { op: 'delete' }>
+type ReplaceOp = Extract<BlockOp, { op: 'replace' }>
+type InlineOp = Extract<BlockOp, { op: 'splice' | 'format' | 'split' }>
+type JoinOp = Extract<BlockOp, { op: 'join' }>
 type CommittedJoin = Required<Extract<BlockOp, { op: 'join' }>>
 
 const encoder = new TextEncoder()
 const utf8ByteLength = (s: string): number => encoder.encode(s).byteLength
+
+const decodeOldKidTexts = (raw: unknown): OldKidTexts =>
+  typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+    ? Object.fromEntries(
+        Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+      )
+    : {}
 
 export const decodeBlockOp = (raw: unknown): BlockOp => {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
@@ -133,6 +148,7 @@ export const decodeBlockOp = (raw: unknown): BlockOp => {
         block,
         deleted_ids: strArr('deleted_ids'),
         ...(oldText !== undefined ? { old_text: oldText } : {}),
+        ...(oldText !== undefined ? { old_texts: decodeOldKidTexts(obj['old_texts']) } : {}),
       }
     }
     case 'splice':
@@ -216,7 +232,10 @@ const collectOrderedIds = (blocks: ReadonlyArray<MutableBlock>, out: string[] = 
   return out
 }
 
-const findBlock = (blocks: ReadonlyArray<MutableBlock>, id: string): MutableBlock | undefined => {
+const findBlock = <B extends { readonly id: string; readonly kids?: ReadonlyArray<B> }>(
+  blocks: ReadonlyArray<B>,
+  id: string,
+): B | undefined => {
   for (const b of blocks) {
     if (b.id === id) return b
     if (b.kids) {
@@ -582,8 +601,15 @@ export const applyBlockOps = (
           if (otherIds.has(id)) throw new Error(`duplicate block id ${id}`)
         }
         const deletedIds = oldIds.filter((id) => id !== op.block_id && !newIds.has(id))
+        const oldTexts = rewrittenKidTexts(oldBlock.kids ?? [], repl.kids ?? [])
         list[slot.index] = repl
-        committed.push({ ...op, block: cloneBlock(repl), deleted_ids: deletedIds, old_text: oldText })
+        committed.push({
+          ...op,
+          block: cloneBlock(repl),
+          deleted_ids: deletedIds,
+          old_text: oldText,
+          old_texts: oldTexts,
+        })
         break
       }
       case 'splice': {
@@ -813,12 +839,134 @@ const dropInlineAgainstReplace = (
   return [[], [repl]]
 }
 
+const blockTexts = (blocks: ReadonlyArray<Block>, out = new Map<string, string>()): Map<string, string> => {
+  for (const b of blocks) {
+    out.set(b.id, runsPlainText(b.c))
+    blockTexts(b.kids ?? [], out)
+  }
+  return out
+}
+
+const rewrittenKidTexts = (before: ReadonlyArray<Block>, after: ReadonlyArray<Block>): OldKidTexts => {
+  const old = blockTexts(before)
+  const rewritten: Array<[string, string]> = []
+  for (const [id, text] of blockTexts(after)) {
+    const was = old.get(id)
+    if (was !== undefined && was !== text) rewritten.push([id, was])
+  }
+  return Object.fromEntries(rewritten)
+}
+
+const oldKidText = (oldTexts: OldKidTexts, kid: Block): string =>
+  Object.hasOwn(oldTexts, kid.id) ? oldTexts[kid.id]! : runsPlainText(kid.c)
+
+const withOldKidTexts = (oldTexts: OldKidTexts, more: Iterable<readonly [string, string]>): OldKidTexts =>
+  Object.fromEntries([...Object.entries(oldTexts), ...more])
+
+const staysInsideReplace = (c: BlockOp, repl: ReplaceOp): boolean => {
+  const keeps = (id: string): boolean => id !== '' && findBlock(repl.block.kids ?? [], id) !== undefined
+  const holds = (parentId: string): boolean => parentId === repl.block_id || keeps(parentId)
+  switch (c.op) {
+    case 'insert':
+      return holds(c.parent_id)
+    case 'move':
+      return keeps(c.block_id) && holds(c.parent_id)
+    case 'join':
+      return keeps(c.target_id) && c.source_id !== repl.block_id
+    default:
+      return keeps(c.block_id)
+  }
+}
+
+const transformOpInsideReplace = (
+  c: BlockOp,
+  repl: ReplaceOp,
+  cFirst: boolean,
+): [BlockOp[], BlockOp] | undefined => {
+  if (repl.old_text === undefined || !staysInsideReplace(c, repl)) return undefined
+  if (c.op === 'splice' || c.op === 'format' || c.op === 'split') {
+    return transformInlineInsideReplace(c, repl, cFirst)
+  }
+  const blocks: Block[] = [{ ...repl.block, id: repl.block_id }]
+  const outsideJoin =
+    c.op === 'join' && findBlock(repl.block.kids ?? [], c.source_id) === undefined
+      ? committedJoin(c)
+      : undefined
+  if (outsideJoin) blocks.push(outsideJoin.source)
+  let after: ReturnType<typeof applyBlockOps>
+  try {
+    after = applyBlockOps({ v: ATTN_DOC_SCHEMA_VERSION, blocks }, [c])
+  } catch {
+    return undefined
+  }
+  let oldTexts = repl.old_texts ?? {}
+  let committed = after.committed[0]!
+  if (outsideJoin) {
+    committed = {
+      ...(committed as CommittedJoin),
+      parent_id: outsideJoin.parent_id,
+      index: outsideJoin.index,
+    }
+  }
+  if (c.op === 'join') {
+    const joined =
+      oldKidText(oldTexts, findBlock(blocks, c.target_id)!) +
+      oldKidText(oldTexts, findBlock(blocks, c.source_id)!)
+    oldTexts = withOldKidTexts(oldTexts, [[c.target_id, joined]])
+  } else if (committed.op === 'replace') {
+    oldTexts = withOldKidTexts(oldTexts, blockTexts([committed.block]))
+  }
+  return [[committed], { ...repl, block: after.doc.blocks[0]!, old_texts: oldTexts }]
+}
+
+const transformInlineInsideReplace = (
+  c: InlineOp,
+  repl: ReplaceOp,
+  cFirst: boolean,
+): [BlockOp[], BlockOp] => {
+  const root = cloneBlock(repl.block)
+  const { parentId, index } = findSlot(root.kids!, '', c.block_id)!
+  const siblings = parentId === '' ? root.kids! : findBlock(root.kids!, parentId)!.kids!
+  const kid = siblings[index]!
+  const deletedIds = repl.deleted_ids ?? []
+  const [cAfter, kidAfter] = transformInlineVsReplace(
+    c,
+    {
+      op: 'replace',
+      block_id: kid.id,
+      block: kid,
+      deleted_ids: deletedIds,
+      old_text: oldKidText(repl.old_texts ?? {}, kid),
+    },
+    cFirst,
+  )
+  let deletedAfter = deletedIds
+  const oldTexts: Array<readonly [string, string]> = []
+  for (const op of kidAfter) {
+    if (op.op !== 'replace') continue
+    if (op.block_id === kid.id) {
+      siblings[index] = cloneBlock(op.block)
+      deletedAfter = op.deleted_ids ?? []
+    } else {
+      siblings.splice(index + 1, 0, cloneBlock(op.block))
+    }
+    oldTexts.push([op.block_id, op.old_text ?? ''])
+  }
+  const next: ReplaceOp = {
+    ...repl,
+    block: root,
+    deleted_ids: deletedAfter,
+    old_texts: withOldKidTexts(repl.old_texts ?? {}, oldTexts),
+  }
+  return [cAfter, next]
+}
+
 const transformInlineVsReplace = (
   inlineOp: Extract<BlockOp, { op: 'splice' | 'format' | 'split' }>,
   repl: Extract<BlockOp, { op: 'replace' }>,
   inlineFirst: boolean,
 ): [BlockOp[], BlockOp[]] => {
-  if (repl.old_text === undefined || !supportsInlineTextBlockType(repl.block.t)) {
+  if (repl.old_text === undefined) {
     return dropInlineAgainstReplace(inlineOp, repl)
   }
   const oldText = repl.old_text
@@ -864,7 +1012,10 @@ const transformInlineVsReplace = (
 
   const newText = runsPlainText(repl.block.c)
   const diffOps = diffReplaceTextSplices(repl.block_id, oldText, newText)
-  const [rebasedInline] = transformOpSeq([inlineOp], diffOps, inlineFirst)
+  let [rebasedInline] = transformOpSeq([inlineOp], diffOps, inlineFirst)
+  if (!supportsInlineTextBlockType(repl.block.t)) {
+    rebasedInline = inlineOp.op === 'split' ? [{ ...inlineOp, at: utf8ByteLength(newText) }] : []
+  }
 
   switch (inlineOp.op) {
     case 'splice': {
@@ -928,7 +1079,7 @@ const transformInlineVsReplace = (
         deleted_ids: [],
         old_text: oldRight,
       }
-      return [rebasedInline, [leftRepl, rightRepl]]
+      return [rebasedInline, [rightRepl, leftRepl]]
     }
   }
 }
@@ -1035,6 +1186,62 @@ const blocksSliceEqual = (
   )
 }
 
+const removes = (op: BlockOp, id: string): boolean => {
+  if (op.op === 'delete') {
+    return idInDeleted(id, op.block_id, op.deleted_ids) || (op.split_off ?? []).includes(id)
+  }
+  return op.op === 'replace' && (op.deleted_ids ?? []).includes(id)
+}
+
+const removesOneSideOfJoin = (removal: BlockOp, j: JoinOp): boolean => {
+  const target = removes(removal, j.target_id)
+  const source = removes(removal, j.source_id)
+  return source !== target && (source || removal.op === 'delete')
+}
+
+const deleteAfterDropping = (del: DeleteOp, dropped: BlockOp): BlockOp =>
+  dropped.op === 'split' ? { ...del, split_off: [...(del.split_off ?? []), dropped.new_id] } : del
+
+const removalAfterJoin = (removal: BlockOp, join: JoinOp): BlockOp[] => {
+  if (join.source === undefined) return [removal]
+  const j = committedJoin(join)
+  if (!removes(removal, j.source_id)) return [...separateJoinSource(j), removal]
+  const out = [...spliceJoinedText(j, ''), ...deleteJoinedKids(j)]
+  return removal.op === 'delete' && removal.block_id === j.source_id ? out : [...out, removal]
+}
+
+const separateJoinSource = (j: CommittedJoin): BlockOp[] => {
+  if (!fillSameSlots(j.target_type, j.source.t)) {
+    return [...spliceJoinedText(j, ''), ...deleteJoinedKids(j), insertJoinSource(j, j.source)]
+  }
+  const { attrs, extra } = j.source
+  const holdsMore = Object.keys(attrs ?? {}).length > 0 || Object.keys(extra ?? {}).length > 0
+  const restore: BlockOp = {
+    op: 'replace',
+    block_id: j.source_id,
+    block: j.source,
+    deleted_ids: [],
+    old_text: runsPlainText(j.source.c),
+  }
+  return [
+    { op: 'split', block_id: j.target_id, at: j.target_len, new_id: j.source_id, new_type: j.source.t },
+    ...movesUnder(j.source.kids ?? [], j.source_id),
+    ...(holdsMore ? [restore] : []),
+    { op: 'move', block_id: j.source_id, parent_id: j.parent_id, index: j.index },
+  ]
+}
+
+const movesUnder = (kids: ReadonlyArray<Block>, parentId: string): BlockOp[] =>
+  kids.map((kid, index) => ({ op: 'move', block_id: kid.id, parent_id: parentId, index }))
+
+const fillSameSlots = (a: string, b: string): boolean => {
+  const onlyInTables = (t: string): boolean => t === 'tr' || t === 'td' || t === 'col'
+  return a === b || (!onlyInTables(a) && !onlyInTables(b))
+}
+
+const holdsNothing = (b: Block): boolean =>
+  supportsInlineTextBlockType(b.t) && runsPlainText(b.c) === '' && (b.kids ?? []).length === 0
+
 const joinHolds = (targetType: string, source: Block): boolean => {
   if (!supportsInlineTextBlockType(targetType) || !supportsInlineTextBlockType(source.t)) return false
   try {
@@ -1126,6 +1333,16 @@ const transformReplaceVsJoinTarget = (
 ): [BlockOp[], BlockOp[]] => {
   const repl = c.old_text === undefined ? c : { ...c, old_text: c.old_text + runsPlainText(j.source.c) }
   if (!joinHolds(c.block.t, j.source)) {
+    if (holdsNothing(j.source)) {
+      const del: BlockOp = {
+        op: 'delete',
+        block_id: j.source_id,
+        parent_id: j.parent_id,
+        index: j.index,
+        deleted_ids: [j.source_id],
+      }
+      return [[repl], [del]]
+    }
     const deletedIds = [...(c.deleted_ids ?? []), ...collectOrderedIds(cloneBlock(j.source).kids ?? [])]
     return [[{ ...repl, deleted_ids: deletedIds }, insertJoinSource(j, j.source)], []]
   }
@@ -1158,12 +1375,7 @@ const transformSplitVsJoinTarget = (
   c: Extract<BlockOp, { op: 'split' }>,
   j: CommittedJoin,
 ): [BlockOp[], BlockOp[]] => {
-  const moves = (j.source.kids ?? []).map((kid, index): BlockOp => ({
-    op: 'move',
-    block_id: kid.id,
-    parent_id: c.new_id,
-    index,
-  }))
+  const moves = movesUnder(j.source.kids ?? [], c.new_id)
   const join: CommittedJoin = {
     ...j,
     index: shiftedIndex(j.parent_id, j.index, c, false),
@@ -1311,8 +1523,12 @@ const transformOpPair = (a: BlockOp, b: BlockOp, aFirst: boolean): [BlockOp[], B
     const evacuate: BlockOp = { op: 'move', block_id: b.block_id, parent_id: evacParent, index: evacIdx }
     return [[evacuate, a], []]
   }
-  if (b.op === 'delete' && opTargetsAny(a, b.block_id, b.deleted_ids)) return [[], [b]]
-  if (a.op === 'delete' && opTargetsAny(b, a.block_id, a.deleted_ids)) return [[a], []]
+  if (a.op === 'join' && removesOneSideOfJoin(b, a)) return [[], removalAfterJoin(b, a)]
+  if (b.op === 'join' && removesOneSideOfJoin(a, b)) return [removalAfterJoin(a, b), []]
+  if (b.op === 'delete' && opTargetsAny(a, b.block_id, b.deleted_ids))
+    return [[], [deleteAfterDropping(b, a)]]
+  if (a.op === 'delete' && opTargetsAny(b, a.block_id, a.deleted_ids))
+    return [[deleteAfterDropping(a, b)], []]
 
   if (a.op === 'replace' && b.op === 'replace' && a.block_id === b.block_id) {
     return aFirst ? [[a], []] : [[], [b]]
@@ -1329,6 +1545,14 @@ const transformOpPair = (a: BlockOp, b: BlockOp, aFirst: boolean): [BlockOp[], B
   if (a.op === 'replace' && isInlineOpOn(b, a.block_id)) {
     const [bAfter, aAfter] = transformInlineVsReplace(b, a, !aFirst)
     return [aAfter, bAfter]
+  }
+  if (b.op === 'replace') {
+    const inside = transformOpInsideReplace(a, b, aFirst)
+    if (inside) return [inside[0], [inside[1]]]
+  }
+  if (a.op === 'replace') {
+    const inside = transformOpInsideReplace(b, a, !aFirst)
+    if (inside) return [[inside[1]], inside[0]]
   }
 
   if (a.op === 'splice' && b.op === 'splice') {

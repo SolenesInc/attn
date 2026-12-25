@@ -31,6 +31,7 @@ pub(crate) fn diff_doc_for_rebase(base: &Doc, snapshot: &Doc) -> Vec<BlockOp> {
                     parent_id: String::new(),
                     index: 0,
                     deleted_ids: vec![blk.id.clone()],
+                    split_off: Vec::new(),
                 });
             }
         }

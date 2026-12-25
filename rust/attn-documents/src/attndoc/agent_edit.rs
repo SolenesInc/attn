@@ -338,6 +338,7 @@ fn delete_op(block_id: &str) -> BlockOp {
         parent_id: String::new(),
         index: 0,
         deleted_ids: Vec::new(),
+        split_off: Vec::new(),
     }
 }
 

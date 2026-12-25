@@ -1150,6 +1150,7 @@ impl AttnDocEditor {
                 parent_id,
                 index,
                 deleted_ids: Vec::new(),
+                split_off: Vec::new(),
             }],
             true,
             None,
@@ -1448,6 +1449,7 @@ impl AttnDocEditor {
                 parent_id: table_id.to_owned(),
                 index: row_idx,
                 deleted_ids: Vec::new(),
+                split_off: Vec::new(),
             }],
             true,
             None,
@@ -1987,6 +1989,7 @@ fn inverse_single_op(before: &Doc, op: &BlockOp) -> Option<BlockOp> {
             parent_id: parent_id.clone(),
             index: *index,
             deleted_ids: Vec::new(),
+            split_off: Vec::new(),
         }),
         BlockOp::Delete {
             block_id,
