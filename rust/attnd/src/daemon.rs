@@ -18,6 +18,7 @@ mod login_env;
 mod machine_names;
 mod machine_path;
 mod migration_failure;
+mod profile_action;
 pub mod projections;
 mod pty_exit;
 mod recovery;
@@ -36,6 +37,7 @@ mod ws_bus;
 mod ws_hello;
 
 pub use features::{COMMANDS_INSTEAD, Features, Runs, Unconverted};
+pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
 pub use route::{BRIDGE_CALL, Nothing};
 pub use steps::Step;
 
@@ -63,6 +65,8 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::net::UnixListener;
 
+use crate::asks::Asks;
+use crate::desktops_files::DesktopsFiles;
 use crate::monitor::Monitors;
 use crate::pausepoints;
 use crate::repositories::Repositories;
@@ -103,8 +107,10 @@ pub struct Daemon {
     pub monitor: crate::monitor::Monitor,
     pub terminals: Terminals,
     pub sessions: Sessions,
+    pub asks: Asks,
     pub monitors: Monitors,
     pub repositories: Repositories,
+    pub desktops_files: DesktopsFiles,
     pub snapshots: Snapshots,
     recovery: Mutex<recovery::Recovery>,
     pub login_env: Arc<login_env::LoginEnv>,
@@ -331,6 +337,25 @@ pub fn register(f: &mut Features) {
 }
 
 impl Daemon {
+    /// Runs `tick` each time the interval has passed since the one before it ended, until the daemon stops.
+    pub async fn every<F: Future<Output = ()> + Send>(
+        &self,
+        timer: &str,
+        interval: Duration,
+        tick: impl Fn() -> F + Send,
+    ) {
+        let mut timer = self.clock.new_timer(timer, interval);
+        loop {
+            tokio::select! {
+                biased;
+                () = self.life.done().cancelled() => return,
+                _ = timer.fired() => {}
+            }
+            tick().await;
+            timer.reset(interval);
+        }
+    }
+
     pub async fn start(signal: &mut StartupSignal) -> Result<Arc<Daemon>, StartError> {
         let root = PathBuf::from(config::data_dir());
         let log = files::run(move |fs| open_log(fs, &root)).await?;
@@ -430,10 +455,12 @@ impl Daemon {
                 registered: Arc::default(),
             }),
             monitors: Monitors::new(d.clone(), life.clone(), clock::process(), log.clone()),
+            asks: Asks::default(),
             repositories: Repositories::default(),
             login_env: login_env::LoginEnv::new(life.clone(), run_logf),
             run: OnceLock::new(),
             last_backup_at: Mutex::default(),
+            desktops_files: Default::default(),
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
             transports: Lifetime::new(),
@@ -447,7 +474,7 @@ impl Daemon {
         let home = d.role.context();
         d.run_steps(steps::START, home.as_ref()).await?;
         let (recovering, recovered) = (d.clone(), home.clone());
-        d.life.go("startupRecovery", async move {
+        d.go_held("startupRecovery", |_| async move {
             recovering.startup_recovery(recovered).await
         });
         d.run_steps(steps::AFTER_START, home.as_ref()).await?;

@@ -1,14 +1,46 @@
 use std::sync::Arc;
 
+use attn_foundation::protocol::cli_text;
 use attn_foundation::who::Actor;
+use attn_garden::profiles::Placement;
 use attn_harness::Error;
 use attn_harness::harness::{Adoption, Receipt};
-use attn_store::SessionClose;
+use attn_store::{SessionClose, StoreError, StoredBot};
 
 use super::harness_events::refused;
+use super::session_close::SessionTeardown;
+use crate::daemon::websocket::WsClient;
 use crate::daemon::{COMMANDS_INSTEAD, Daemon};
 
 impl Daemon {
+    /// Starts what shows the session's conversation again, focused, and beside the placement when there is one. Only a
+    /// session that `hidden` names needs it.
+    pub async fn show_hidden(
+        self: &Arc<Self>,
+        session: &str,
+        _beside: Option<Placement>,
+    ) -> Result<(), StoreError> {
+        Err(StoreError::new(format!("session {session} is not hidden")))
+    }
+
+    pub async fn placement_beside(&self, session: &str) -> Option<Placement> {
+        match self.store.session_placement(session).await {
+            Ok(placement) => placement,
+            Err(err) => {
+                self.logf(&format!(
+                    "reading the placement of session {session}: {err}"
+                ));
+                None
+            }
+        }
+    }
+
+    /// The key that orders a client's commands about the session.
+    pub fn session_order(&self, session: &str) -> String {
+        let primary = self.terminals.of(session).into_iter().next();
+        primary.unwrap_or_else(|| format!("session/{session}"))
+    }
+
     /// Ends the terminals of a session whose folder goes, and closes it for the user. An agent is not drained first, because
     /// none runs here yet.
     pub async fn close_session_of_deleted_worktree(

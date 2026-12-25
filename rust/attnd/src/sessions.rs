@@ -16,6 +16,7 @@ mod projections;
 mod recovered_evidence;
 mod runtime_facts;
 mod session_close;
+mod session_close_guard;
 mod session_context_cap;
 mod session_cost;
 mod session_exit;

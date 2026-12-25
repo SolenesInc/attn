@@ -37,9 +37,6 @@ impl Daemon {
 }
 
 impl Daemon {
-    /// Removes the pictures that were pasted into a session that closed. None is kept here yet.
-    pub async fn forget_session_pictures(&self, _: &Session) {}
-
     /// Closes the surfaces that the session showed. None is shown yet.
     pub async fn close_session_surfaces(&self, _: &str) {}
 }

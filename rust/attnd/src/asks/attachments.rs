@@ -329,7 +329,6 @@ impl Daemon {
         Ok(())
     }
 
-    #[expect(dead_code, reason = "closing a session does not call it yet")]
     pub async fn forget_session_pictures(&self, closed: &Session) {
         let owner = AttachmentOwner {
             kind: if is_chat(closed) {

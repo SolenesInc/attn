@@ -1,0 +1,55 @@
+//! Which sessions the user may not close.
+
+use attn_foundation::command::refuse;
+use attn_foundation::protocol::cli_text;
+use attn_protocol::go_values::{REFUSAL_WRONG_STATE, STATE_PENDING_APPROVAL, STATE_WORKING};
+use attn_rt::receive::PartError;
+use attn_store::StoredBot;
+
+use crate::daemon::Daemon;
+
+impl Daemon {
+    /// Why the session may not close: it is the chat of a bot or of a routine. Go protects the members of the crew too,
+    /// once their collection is declared, and this daemon does not declare it yet.
+    pub async fn session_close_error(&self, session: &str) -> Result<(), PartError> {
+        if !self.bots_on() {
+            return Ok(());
+        }
+        let id = session.to_string();
+        let bot = self.store.bot_of_session(&id).await;
+        let bot = bot.unwrap_or_else(|err| {
+            self.logf(&format!("bots: read the bot of session {id}: {err}"));
+            None
+        });
+        let refused = |refusal: String| Err(refuse(REFUSAL_WRONG_STATE, cli_text(&refusal)).into());
+        if let Some(StoredBot { bot, .. }) = bot {
+            return refused(format!(
+                "{}'s chat closes only when the bot is removed: {{attn bot remove {}}}",
+                bot.name, bot.id
+            ));
+        }
+        let Some(chat) = self.routine_chat_of_session(&id).await else {
+            return Ok(());
+        };
+        if !chat.removed {
+            return refused(format!(
+                "{}'s routine chat closes only after the routine is removed: {{attn routine remove {}}}",
+                chat.name, chat.routine
+            ));
+        }
+        if self.chat_works(&id).await {
+            return refused(format!(
+                "{}'s routine chat closes only after its run has ended",
+                chat.name
+            ));
+        }
+        Ok(())
+    }
+
+    async fn chat_works(&self, session: &str) -> bool {
+        let view = self.session_runtime_view(session).await;
+        view.is_some_and(|view| {
+            [STATE_WORKING, STATE_PENDING_APPROVAL].contains(&&*view.state.state)
+        })
+    }
+}

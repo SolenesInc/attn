@@ -938,7 +938,10 @@ impl HostProfiles for AdapterHost {
         requested: &'a str,
     ) -> BoxFuture<'a, Result<NamedProfile, Error>> {
         Box::pin(async move {
-            let profile = self.d().resolve_garden_profile(caller, requested).await?;
+            let profile = self
+                .d()
+                .resolve_garden_profile(caller, requested, "")
+                .await?;
             Ok(NamedProfile {
                 id: profile.id,
                 name: profile.name,

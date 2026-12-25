@@ -168,17 +168,10 @@ impl Daemon {
     }
 
     async fn ask_retired_member_to_close(self: &Arc<Self>, key: &str) {
-        let member = match self.crew_member(key).await {
-            Ok(member) => member,
-            Err(err) => {
-                return self.logf(&format!(
-                    "crew: reading whether cleared member {key} is retired: {err}"
-                ));
-            }
-        };
-        if !member.retired {
+        let member = self.crew_member(key).await;
+        let Some(member) = member.filter(|member| member.retired) else {
             return;
-        }
+        };
         pausepoint::at(pausepoints::MEMBER_RETIRED_CLEAR_CLOSE).await;
         let asked = format!("{CREW_KEY_REF_PREFIX}{key}");
         if let Err(err) = self.crew_close(&member.profile_id, &asked).await {

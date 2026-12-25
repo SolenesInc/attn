@@ -161,7 +161,7 @@ impl Daemon {
             }
             return self.announce_shell_exit(&session_id, info).await;
         }
-        let ends = self.terminals.lock_end(session_id.clone()).await;
+        let ends = self.lock_terminal_ends(&session_id).await;
         if self.exit_of_superseded_runtime(info) {
             return self.logf(&format!(
                 "ignoring exit of a replaced runtime in terminal {}",
@@ -169,8 +169,7 @@ impl Daemon {
             ));
         }
         let stopped = self.terminals.take_stop(&info.id);
-        if self.others_run(&session_id, std::slice::from_ref(&info.id)) {
-            self.drop_terminal(&info.id).await;
+        if !ends.end_terminal(&info.id).await {
             drop(ends);
             return self.logf(&format!(
                 "terminal {} exited; session {session_id} runs on in its other terminals",
