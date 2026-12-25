@@ -1757,6 +1757,7 @@ fn surface<S: 'static, K>(
     let id = rendered(&tile.name.borrow());
     rune::memo::memo_with_hash(id.clone(), hash, || {
         let outside = tile.doors.borrow_mut().error.take();
+        let hits = tile.doors.borrow().fence_hits.len();
         tile.doors.borrow_mut().fields = typed;
         if tile.screen.asks().names_at(RENDER) || tile.screen.render_drew_parts() {
             forget_memos(&script);
@@ -1792,7 +1793,8 @@ fn surface<S: 'static, K>(
         let failed = std::mem::replace(&mut tile.doors.borrow_mut().error, outside);
         let mut account = tile.account.borrow_mut();
         account.worst_entry_ms = account.worst_entry_ms.max(cpu_ms);
-        if cpu_ms > fences::OVERRUN_MS && failed.is_none() {
+        let cut = tile.doors.borrow().fence_hits.len() > hits;
+        if cpu_ms > fences::OVERRUN_MS && failed.is_none() && !cut {
             tile.doors
                 .borrow_mut()
                 .fence_hits

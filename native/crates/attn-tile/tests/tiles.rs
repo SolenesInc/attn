@@ -74,6 +74,26 @@ fn every_hostile_tile_ends_stopped_with_its_reason_and_its_neighbor_runs_on() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+#[test]
+fn a_render_cut_at_the_node_limit_strikes_once_however_long_it_took() {
+    rune_luau::clock::count_time(Duration::from_millis(13));
+    let source = r#"
+local ui = require("@rune/ui")
+local words = table.create(4001, "word")
+return { render = function() return ui.col({}, words) end }
+"#;
+    let mut window = Window::new(&[("words", source)]);
+    let mut strikes = Vec::new();
+    for _ in 0..30 {
+        window.frames(1);
+        strikes.push(window.stats("words").strikes);
+    }
+    strikes.dedup();
+    assert_eq!(strikes, [0, 1, 2, 3]);
+    let stopped = window.stats("words").stopped.unwrap_or_default();
+    assert!(stopped.contains("(node limit)"), "{stopped}");
+}
+
 /// 10,000 steps take at most 0.4 ms of CPU on ai-sandbox with 44 busy threads on its 22 cores,
 /// 20 times under the watchdog's cut, and still dwarf a light tile's frame.
 const HEAVY: &str = r#"
