@@ -418,6 +418,7 @@ files = [
   "internal/daemon/home_desktop.go",
   "internal/daemon/home_gateway.go",
   "internal/daemon/home_gateway_artifacts.go",
+  "internal/daemon/home_gateway_ask_commands.go",
   "internal/daemon/home_gateway_asks.go",
   "internal/daemon/home_gateway_card_commands.go",
   "internal/daemon/home_gateway_card_data.go",

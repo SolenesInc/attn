@@ -3,7 +3,6 @@
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    gateway: &["ask_command_open"],
     parts: &[
         (
             "watching a chat from a phone",
