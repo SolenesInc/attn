@@ -6,63 +6,26 @@ use attn_asks::automation::{
 };
 use attn_foundation::command::HandlerError;
 use attn_foundation::crashpoint;
-use attn_foundation::sessionref::short;
 use attn_foundation::who::Party;
 use attn_harness::harness::{Kind, LaunchRequest, Lifetime, Reason};
 use attn_protocol::SpawnSessionMessage;
-use attn_protocol::go_values::{LAUNCH_DESKTOP_KIND_AUTOMATION, MAX_NOTE_BYTES, STATUS_GROWING};
+use attn_protocol::go_values::{LAUNCH_DESKTOP_KIND_AUTOMATION, STATUS_GROWING};
 use attn_rt::CancelCtx;
 use attn_rt::golang::{filepath, parse_rfc3339, quote};
 use attn_store::{
     AUTOMATION_CANCEL_REASON_REVIEW_WITHDRAWN, AUTOMATION_RUN_STATE_CANCELLED,
-    AUTOMATION_RUN_STATE_PENDING, AutomationRun, SessionExitScreen,
+    AUTOMATION_RUN_STATE_PENDING, AutomationRun,
 };
 use attn_transcript::prompts::render_text;
 
 use super::automations_deliver::{TriedAgain, context_of};
 use super::automations_seed::review_names;
 use crate::daemon::Daemon;
+use crate::delegation::{exit_error, screen_tail};
 use crate::garden::ReopenPlan;
 use crate::sessions::{LaunchOutcome, LaunchPlacement, LaunchWatch, SpawnPolicy};
 
 const LAUNCH_CONFIRMED: &str = "automation-launch-confirmed";
-
-/// How much of an agent's last screen an error or a note repeats.
-const SCREEN_MAX_BYTES: usize = MAX_NOTE_BYTES as usize / 2;
-
-/// The end of a screen, which says why the agent ended.
-fn screen_tail(text: &str) -> String {
-    let text = text.trim_end_matches('\n');
-    let Some(over) = text
-        .len()
-        .checked_sub(SCREEN_MAX_BYTES)
-        .filter(|&over| over > 0)
-    else {
-        return text.into();
-    };
-    let kept = String::from_utf8_lossy(&text.as_bytes()[over..]);
-    format!("[first {over} bytes omitted]\n{kept}")
-}
-
-fn launch_exit_error(agent: &str, session: &str, exit: &SessionExitScreen) -> HandlerError {
-    let code = match &exit.exit_signal[..] {
-        "" => format!("code {}", exit.exit_code),
-        signal => format!("code {} ({signal})", exit.exit_code),
-    };
-    let session = short(session);
-    let mut why = format!("{agent} exited with {code} before its first turn (session {session})");
-    if exit.exit_code != 0 || !exit.exit_signal.is_empty() {
-        why += &format!("; `attn agent peek {session}` shows what it left");
-    }
-    let text = exit.text.trim_end_matches('\n');
-    if !text.is_empty() {
-        why += "\nscreen at exit:";
-        for line in text.split('\n') {
-            why += &format!("\n  {line}");
-        }
-    }
-    why.trim_end_matches('\n').into()
-}
 
 fn placement(request: &WorkRequest) -> LaunchPlacement {
     LaunchPlacement {
@@ -478,7 +441,7 @@ impl Daemon {
             LaunchOutcome::Unconfirmed(why) => return Err(why.into()),
             LaunchOutcome::Exited(mut exit) => {
                 exit.text = screen_tail(&exit.text);
-                return Err(launch_exit_error(agent, &result.session_id, &exit));
+                return Err(exit_error(agent, &result.session_id, &exit).into());
             }
             LaunchOutcome::Started(_) => {}
         }
