@@ -5,7 +5,7 @@ use crate::daemon::Unconverted;
 pub const UNCONVERTED: Unconverted = Unconverted {
     parts: &[
         (
-            "a client that leaves its profile ends its chats, pairing codes, file watches, block docs and live docs there",
+            "a client that leaves its profile ends its chats and pairing codes there",
             "no client can hold one yet: the feature that converts them registers a left_profile",
         ),
         (
@@ -13,7 +13,7 @@ pub const UNCONVERTED: Unconverted = Unconverted {
             "no such client is let in",
         ),
         (
-            "the crew, senders, phones, vents, bots, home paths and agents' own state for a client that changes its profile",
+            "the senders, phones, vents, bots, home paths and agents' own state for a client that changes its profile",
             "the app keeps showing those of the profile it left",
         ),
         (

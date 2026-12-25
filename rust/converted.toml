@@ -297,6 +297,7 @@ files = [
   "internal/daemon/home_lifecycle.go",
   "internal/daemon/home_name.go",
   "internal/daemon/job_queue.go",
+  "internal/daemon/job_store.go",
   "internal/daemon/launch.go",
   "internal/daemon/launch_desktops.go",
   "internal/daemon/launch_worktree.go",

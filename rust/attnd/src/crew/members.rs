@@ -23,7 +23,7 @@ use super::launch_desktops::wire_launch_setting;
 use crate::daemon::facts::*;
 use crate::daemon::{Daemon, Features, Step};
 
-const CREW_UPDATED_EVENT: &str = "crew_updated";
+pub const CREW_UPDATED_EVENT: &str = "crew_updated";
 const UPDATE_ATTEMPTS: usize = 3;
 
 pub type RosterError = HandlerError;

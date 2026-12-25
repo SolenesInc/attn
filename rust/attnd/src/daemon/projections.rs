@@ -16,6 +16,7 @@ use super::facts::{
 use super::websocket::{Arrangements, Outbound, Stages, WsClient};
 use super::{Daemon, Features};
 use crate::asks::{ASKS_UPDATED, DRAFTS_UPDATED};
+use crate::crew::members::CREW_UPDATED_EVENT;
 use crate::desktops_files::DocumentTile;
 use crate::home::NOTIFICATIONS_UPDATED;
 use crate::pausepoints;
@@ -146,6 +147,7 @@ impl Daemon {
             Err(err) => self.logf(&format!("{event}: {err}")),
         };
         send(SESSIONS_UPDATED).await;
+        send(CREW_UPDATED_EVENT).await;
         let settings = SettingsUpdatedMessage {
             settings: Some(self.settings_snapshot(&profile_id).await),
             profile_id: Some(profile_id.clone()),

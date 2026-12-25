@@ -477,6 +477,23 @@ func TestPhonePairingsQRCodesAndPushBellsAreIsolatedPerProfile(t *testing.T) {
 	})
 }
 
+func TestAClientThatChangesItsProfileIsShownTheCrewOfTheNewOne(t *testing.T) {
+	w := newCrewWorld(t)
+	app := w.App()
+	home := app.SelectedProfile()
+	other := createProfile(app, "Other").ID
+	for _, want := range []struct {
+		profile string
+		keel    bool
+	}{{other, false}, {home, true}} {
+		mark := len(app.Log())
+		selectProfile(app, want.profile)
+		testworld.AwaitSince(app, mark, protocol.EventCrewUpdated, func(shown protocol.CrewUpdatedMessage) bool {
+			return want.keel == slices.ContainsFunc(shown.Members, func(m protocol.CrewMember) bool { return m.ID == "keel" })
+		})
+	}
+}
+
 func TestProfileSwitchSendsBotsAndHomePathsSnapshots(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

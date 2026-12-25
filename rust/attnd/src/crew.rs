@@ -16,7 +16,7 @@ mod crew_retire;
 mod crew_set;
 mod crew_start;
 mod launch_desktops;
-mod members;
+pub mod members;
 mod onboarding;
 mod unconverted;
 
