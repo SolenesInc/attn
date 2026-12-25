@@ -584,6 +584,28 @@ func drawData(t *rapid.T, label string, kind chatlog.Kind) chatlog.Data {
 	return e
 }
 
+func TestAChatThatNoHarnessEverHeldMovesToThePickedOne(t *testing.T) {
+	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+	ctx := context.Background()
+	chat := log.Chat("c")
+	pickB := harness.Choice{Harness: "b", Model: "m1"}
+	notStarted := chatlog.Add{ID: "start", Data: chatlog.End{Outcome: chatlog.Failed, NotStarted: true, Message: "a is off", Harness: "a"}}
+	if _, err := chat.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{notStarted}, Leaving: &pickB}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, to, err := chat.Park(ctx, "a"); err != nil || to == nil || *to != pickB {
+		t.Fatalf("park a, whose agent never started = (%+v, %v), want leaving for %+v", to, err, pickB)
+	}
+	if _, held, err := chat.Hold(ctx, "b"); err != nil || !held {
+		t.Fatalf("hold by b = (%v, %v), want held", held, err)
+	}
+}
+
 func TestHoldRefusesAHarnessTheChatIsNotLeavingFor(t *testing.T) {
 	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
 	if err != nil {

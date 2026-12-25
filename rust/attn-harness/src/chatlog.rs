@@ -555,12 +555,12 @@ impl Chat {
                 return stays;
             };
             if head.harness.is_empty() {
-                let kept: i64 = tx.query_row(
-                    "SELECT count(*) FROM harness_session WHERE chat = ? AND harness = ?",
-                    [chat, &harness],
+                let parked_by_another: bool = tx.query_row(
+                    "SELECT count(*) > 0 AND sum(harness = ?) = 0 FROM harness_session WHERE chat = ?",
+                    [&harness, chat],
                     |row| row.get(0),
                 )?;
-                let to = (kept > 0).then(|| pick.clone());
+                let to = (!parked_by_another).then(|| pick.clone());
                 return Ok(((Mark::default(), to), false));
             }
             if head.harness != harness {

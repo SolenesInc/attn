@@ -211,7 +211,7 @@ type chatStep struct {
 }
 
 func askChats(t *testing.T, ask func(string, func(string) string, ...string)) {
-	scenarios := []string{aSilentRunPastTheWindow(), anAgentHidesItsWordsAndReports(), anAnsweredRunPastTheWindow(), aProgramLeavesTheWindow(), aChatChangesHarness(), longWords(), rowsChangeBehindANewOne(), compactingAndCommands()}
+	scenarios := []string{aSilentRunPastTheWindow(), anAgentHidesItsWordsAndReports(), anAnsweredRunPastTheWindow(), aProgramLeavesTheWindow(), aChatChangesHarness(), aChatThatNeverStartedChangesHarness(), longWords(), rowsChangeBehindANewOne(), compactingAndCommands()}
 	for seed := range uint64(6) {
 		scenarios = append(scenarios, madeUpChat(seed))
 	}
@@ -518,17 +518,22 @@ func aProgramLeavesTheWindow() string {
 	return jsonOf(append(steps, chatStep{Commit: &batchAsked{Entries: []changeAsked{{Set: anEntry("push", push)}}, Answers: []holdAsked{{Call: "push", Choice: chatlog.ChoiceNow}}}}, chatStep{Pull: true}, chatStep{Rows: &rowsAsked{Waiting: true}}))
 }
 
+func leaves(id harness.ID) chatStep {
+	return chatStep{Commit: &batchAsked{Leaving: &harness.Choice{Harness: id, Model: "m", Effort: "high"}}}
+}
+
+func aChatThatNeverStartedChangesHarness() string {
+	return jsonOf([]chatStep{leaves("codex"), {Park: "claude"}, {Park: "codex"}, readsAt(0), {Hold: "codex"}, readsAt(0), leaves("claude"), {Park: "codex"}, {Park: "claude"}, {Park: "opencode"}, readsAt(0)})
+}
+
 func aChatChangesHarness() string {
-	pick := func(id harness.ID) chatStep {
-		return chatStep{Commit: &batchAsked{Leaving: &harness.Choice{Harness: id, Model: "m", Effort: "high"}}}
-	}
 	gen, late := int64(1), int64(0)
 	notice := anEntry("m1", chatlog.Notice{Event: chatlog.NoticeModel, Model: &chatlog.Model{Harness: "codex", ID: "g"}, At: 5})
 	return jsonOf([]chatStep{
 		{Hold: "claude"}, {Hold: "claude"}, {Hold: "codex"}, {Park: "claude"},
 		{Commit: &batchAsked{Session: "s1", Config: "cfg", State: protocol.Ptr("rev 1"), Journal: &markAsked{"h1/a", 40}, Desired: &chatlog.Desired{Harness: "claude", Model: "opus"}, Applied: &chatlog.Applied{Agent: "a", Harness: "claude", Model: "opus", DesiredGen: 1}}},
-		readsAt(0), pick("codex"), {Hold: "codex"}, {Park: "codex"}, {Park: "claude"}, readsAt(0), {Park: "claude"}, {Hold: "opencode"}, {Hold: "codex"}, readsAt(0),
-		{Commit: &batchAsked{Session: "s2"}}, pick("claude"), {Commit: &batchAsked{Stays: true}}, {Park: "codex"}, pick("claude"), {Park: "codex"}, {Hold: "claude"}, readsAt(0), {Commit: &batchAsked{CaughtUp: true}}, readsAt(0),
+		readsAt(0), leaves("codex"), {Hold: "codex"}, {Park: "codex"}, {Park: "claude"}, readsAt(0), {Park: "claude"}, {Hold: "opencode"}, {Hold: "codex"}, readsAt(0),
+		{Commit: &batchAsked{Session: "s2"}}, leaves("claude"), {Commit: &batchAsked{Stays: true}}, {Park: "codex"}, leaves("claude"), {Park: "codex"}, {Hold: "claude"}, readsAt(0), {Commit: &batchAsked{CaughtUp: true}}, readsAt(0),
 		{Commit: &batchAsked{Settle: &settleAsked{Gen: 1, Model: harness.Choice{Harness: "claude", Model: "haiku"}, Notice: notice}}}, readsAt(0),
 		{Commit: &batchAsked{Settle: &settleAsked{Gen: 1, Model: harness.Choice{Harness: "claude", Model: "sonnet"}}}}, {Commit: &batchAsked{Desired: &chatlog.Desired{Harness: "codex"}, ExpectedGen: &late}},
 		{Commit: &batchAsked{Desired: &chatlog.Desired{Harness: "codex", PermissionMode: "auto"}, ExpectedGen: protocol.Ptr(int64(2))}}, {Commit: &batchAsked{Settle: &settleAsked{Gen: 3, Model: harness.Choice{Harness: "claude", Model: "haiku"}}}}, readsAt(gen),

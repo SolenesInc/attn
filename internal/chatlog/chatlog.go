@@ -1136,9 +1136,9 @@ func (c *Chat) Park(ctx context.Context, h harness.ID) (left Mark, to *harness.C
 			return false, nil
 		}
 		if head.Harness == "" {
-			var kept int
-			err := tx.QueryRowContext(ctx, `SELECT count(*) FROM harness_session WHERE chat = ? AND harness = ?`, c.id, string(h)).Scan(&kept)
-			if kept > 0 {
+			var parkedByAnother bool
+			err := tx.QueryRowContext(ctx, `SELECT count(*) > 0 AND sum(harness = ?) = 0 FROM harness_session WHERE chat = ?`, string(h), c.id).Scan(&parkedByAnother)
+			if err == nil && !parkedByAnother {
 				to = head.LeavingFor
 			}
 			return false, err
