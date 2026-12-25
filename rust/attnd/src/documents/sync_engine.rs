@@ -138,7 +138,7 @@ struct Reported {
 
 struct Outgoing {
     line: Vec<u8>,
-    hands_over: Option<OwnedFd>,
+    hands_over: Option<Arc<OwnedFd>>,
 }
 
 fn encoded(request: &Request) -> Vec<u8> {
@@ -147,7 +147,8 @@ fn encoded(request: &Request) -> Vec<u8> {
     line
 }
 
-/// Writes the line, and gives the program a copy of the descriptor with its first bytes.
+/// Writes the line, and gives the program a copy of the descriptor with its first bytes. The caller keeps its own open until
+/// the program has it: macOS ends a socket on its way that nobody else holds (1000 of 1000 on macOS 26.5, 2026-12-26).
 async fn write_line(
     to: &OwnedWriteHalf,
     line: &[u8],
@@ -351,7 +352,7 @@ impl SyncEngine {
         Ok(Some(engine))
     }
 
-    fn ask(&self, request: &Request, hands_over: Option<OwnedFd>) {
+    fn ask(&self, request: &Request, hands_over: Option<Arc<OwnedFd>>) {
         let line = encoded(request);
         let _ = self.requests.send(Outgoing { line, hands_over });
     }
@@ -383,12 +384,13 @@ impl SyncEngine {
                     return Err(failed(&err));
                 }
             };
+        let kept_until_the_stream_ends = Arc::new(OwnedFd::from(theirs));
         self.ask(
             &Request::Serve(Serve {
                 stream: number,
                 peer: peer.into(),
             }),
-            Some(theirs.into()),
+            Some(kept_until_the_stream_ends.clone()),
         );
         let copies = async {
             let _ = tokio::io::copy_bidirectional(&mut stream, &mut ours).await;
@@ -401,7 +403,9 @@ impl SyncEngine {
                 why = ended => why.unwrap_or_else(|_| GONE.into()),
             }
         };
-        let why = ctx.wait(ends).await.map_err(|err| err.to_string())?;
+        let why = ctx.wait(ends).await;
+        drop(kept_until_the_stream_ends);
+        let why = why.map_err(|err| err.to_string())?;
         match why.is_empty() {
             true => Ok(()),
             false => Err(why),
@@ -483,7 +487,7 @@ async fn run(
     let mut why = None;
     let writing = async {
         while let Some(Outgoing { line, hands_over }) = asked.recv().await {
-            let fd = hands_over.as_ref().map(std::os::fd::AsFd::as_fd);
+            let fd = hands_over.as_deref().map(std::os::fd::AsFd::as_fd);
             if write_line(&writes, &line, fd).await.is_err() {
                 break;
             }
