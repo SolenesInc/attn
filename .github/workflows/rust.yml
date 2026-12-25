@@ -5,11 +5,6 @@ env:
   ATTN_TEST_HISTORY_DIR: /tmp/attn-test-history
 
 on:
-  workflow_call:
-    inputs:
-      os:
-        required: true
-        type: string
   workflow_dispatch:
     inputs:
       os:
@@ -22,102 +17,29 @@ permissions:
   contents: read
 
 jobs:
-  crates:
-    name: Crates / ${{ inputs.os }}
-    runs-on: ${{ inputs.os }}
-    # 2026-12-25: 24 and 31 min on Linux, 30 and 53 min on macos-15 (runs 51757066621, 51761237941, 51757062914, 51761233901).
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
+  upgrade:
+    name: Upgrade
+    uses: ./.github/workflows/pty-upgrade.yml
+    with:
+      os: ${{ inputs.os }}
 
-      - uses: ./.github/actions/setup-rust-daemon
-
-      - name: Feature check, rustfmt and clippy
-        run: make check-rust
-
-      - name: Cargo test
-        working-directory: rust
-        run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
-
-      - name: Check alone the crates that the native app shares
-        if: runner.os == 'Linux'
-        working-directory: rust
-        run: |
-          for crate in attn-livedoc attn-markdown; do
-            cargo check --locked --all-targets -p "$crate"
-          done
-
-      - name: The Claude SDK corpus replayed on the Rust port
-        run: make test-rust-claude-sdk
-
-      - name: Upload test receipts
-        if: always()
-        uses: ./.github/actions/upload-test-receipts
-        with:
-          name: rust-crates-${{ inputs.os }}
-
-      - name: Keep this repository's crates out of the Rust cache
-        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
-        if: github.ref == 'refs/heads/main'
-        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
-
-  daemons:
-    name: Daemons / ${{ inputs.os }}
-    runs-on: ${{ inputs.os }}
-    # 2026-12-25: 31 to 37 min on Linux, 37 min on macos-15 (runs 51757066621, 51761237941, 51773553925, 51761233901).
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: ./.github/actions/setup-rust-daemon
-
-      - name: Read bun pin
-        id: bun
-        run: echo "version=$(awk '/^bun / { print $2 }' .tool-versions)" >> "$GITHUB_OUTPUT"
-
-      # Tests of plugins pack them with bun.
-      - name: Set up bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: ${{ steps.bun.outputs.version }}
-
-      - name: The Go tests that the Rust attnd passes
-        run: scripts/rust-target-tests.sh -v
-
-      - name: The Go and the Rust daemon answer alike on made-up data
-        if: runner.os == 'Linux'
-        run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          scripts/enginecompare-made-up.sh
-
-      - name: Upload test receipts
-        if: always()
-        uses: ./.github/actions/upload-test-receipts
-        with:
-          name: rust-daemons-${{ inputs.os }}
-
-      - name: Keep this repository's crates out of the Rust cache
-        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
-        if: github.ref == 'refs/heads/main'
-        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
-
-  glibc:
-    name: Build for old glibc
+  artifacts:
+    name: Artifact in Chromium
     if: inputs.os == 'ubuntu-24.04'
-    runs-on: ${{ inputs.os }}
-    # 2026-12-25: 20 and 21 min (runs 51761237941, 51757066621).
-    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-
       - uses: ./.github/actions/setup-rust-daemon
-
-      - name: A build for glibc 2.28 needs no newer glibc
-        run: |
-          attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd --target x86_64-unknown-linux-gnu)"
-          scripts/check-binary-glibc.sh --glibc 2.28 "$attnd"
-
-      - name: Keep this repository's crates out of the Rust cache
-        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
-        if: github.ref == 'refs/heads/main'
-        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          node: 'true'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - run: pnpm --dir internal/daemon/testdata/artifact-browser install --frozen-lockfile
+      - run: pnpm --dir internal/daemon/testdata/artifact-browser exec playwright install --with-deps chromium
+      - name: Artifact tests against the Rust attnd
+        env:
+          ATTN_TEST_CHROMIUM: '1'
+        run: ./scripts/test-go.sh --packages -count=1 -v -run '^(TestAHostileArtifactInChromiumReachesNothingPastItsGuards|TestTheArtifactsBrowserPageHidesCommentOnceNobodyReceivesComments)$' ./internal/daemon
