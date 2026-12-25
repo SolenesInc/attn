@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Unfolded process groups collapse on Down arrow, leaving processes past the third unreachable by keyboard",
+  "at": "2026-12-25T20:04:07.842Z",
+  "detail": "Trigger: open the Machines tile with a group of more than 3 processes, press Down onto the group row to unfold it, then Down again onto its first process (or click a process inside the unfolded group).\n\nWhy it matters: processes::shown sets most = known for Pick::Group, but for Pick::Process sets most = EACH.max(at + 1).min(known) with EACH = 3, so the group folds back and picks() (Group plus shown processes) jumps to the next group. Processes 4 and later cannot be reached with the arrows.\n\nFix: keep most = known whenever the picked process belongs to the group, as table.picked_owner() and ask() already do.\n\nConfirmed by the reviewer and a fresh verifier at 11d43e37d; still on origin/main 351e296028.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/machines/processes.rs",
+    "line": 144
+  },
+  "culprit": "b970c11bedc18e232d63b8342c48c7f4cc15035f"
+}
