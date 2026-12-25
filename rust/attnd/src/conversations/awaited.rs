@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::future::ready;
-use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use attn_foundation::command::{CODE_BAD_UNTIL, HandlerError, refuse};
@@ -9,17 +8,12 @@ use attn_harness::Error;
 use attn_harness::harness::{
     AssistantWindow, Availability, Choice, ConversationRef, FileConversations, Resumable,
 };
-use attn_protocol::{
-    AgentCloseResult, Command, ConversationReadinessResult, Session, SessionLedgerEntry,
-    TranscriptActivityResult, VentTranscript,
-};
+use attn_protocol::{AgentCloseResult, Session, TranscriptActivityResult, VentTranscript};
 use attn_rt::golang::text::to_lower;
 use attn_rt::golang::{civil_utc, parse_local_date_time, parse_rfc3339, quote, rfc3339_local};
 use attn_rt::{BoxFuture, CancelCtx};
 use attn_transcript::transcript::{EventPage, PageOptions};
 use futures_util::future::BoxFuture as HarnessFuture;
-use serde::Serialize;
-use serde_json::Value;
 
 use crate::garden::CloseSelf;
 
@@ -130,19 +124,6 @@ impl Daemon {
         };
         let session = self.store.session(&found?.id).await;
         session.ok_or(NotOneSession::NotFound)
-    }
-
-    /// Tells the home what happened here. Only at the home does it arrive yet.
-    pub async fn enqueue_home_report<M>(self: &Arc<Self>, report: M)
-    where
-        M: Command + Serialize + Send + 'static,
-    {
-        let told = self
-            .call::<M, Value>(&CancelCtx::background(), report)
-            .await;
-        if let Err(err) = told {
-            self.logf(&format!("home report {}: {err}", M::CMD));
-        }
     }
 
     /// The transcript that a session's agent writes on this machine. No agent runs yet, so none is written.

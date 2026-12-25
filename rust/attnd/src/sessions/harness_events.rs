@@ -498,8 +498,7 @@ impl Events for HarnessEvents {
                 taken_as,
                 ..InboxRingSettleMessage::default()
             };
-            d.enqueue_home_report(settled).await;
-            done();
+            d.enqueue_home_report_then(settled, done);
         })
     }
 
@@ -516,7 +515,7 @@ impl Events for HarnessEvents {
                 report.change = FIRST_POLL_MISSED.into();
                 report.reason = Some(reach.reason);
             }
-            d.enqueue_home_report(report).await;
+            d.enqueue_home_report(report);
             if missed_poll {
                 return;
             }

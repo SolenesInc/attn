@@ -108,7 +108,7 @@ impl Daemon {
                 profile_id: profile.into(),
                 call,
             };
-            self.enqueue_home_report(report).await;
+            self.enqueue_home_report(report);
             return;
         }
         self.add_model_call(profile, "", call).await;

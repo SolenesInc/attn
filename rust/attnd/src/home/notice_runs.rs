@@ -43,7 +43,7 @@ impl Daemon {
             run,
             ..NoticeRunReportMessage::new()
         };
-        self.enqueue_home_report(report).await;
+        self.enqueue_home_report(report);
     }
 
     async fn receive_notice_run_report(

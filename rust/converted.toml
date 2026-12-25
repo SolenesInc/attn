@@ -36,6 +36,7 @@ packages = [
   "internal/courier",
   "internal/crashpoint",
   "internal/crew",
+  "internal/daemon/home_reports.go",
   "internal/daemon/home_update.go",
   "internal/daemon/internal/checkout",
   "internal/daemonctl",

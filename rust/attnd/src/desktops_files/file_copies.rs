@@ -301,7 +301,7 @@ impl Daemon {
                 paths,
                 ..FilesLinkedMessage::default()
             };
-            self.enqueue_home_report(linked).await;
+            self.enqueue_home_report(linked);
         }
     }
 

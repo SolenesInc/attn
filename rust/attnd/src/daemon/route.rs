@@ -108,6 +108,28 @@ impl Daemon {
         }
     }
 
+    /// The same for a message whose answer nobody reads, whatever its type.
+    pub async fn tell(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        cmd: &str,
+        message: &Value,
+    ) -> Result<(), PartError> {
+        match self.bridge(cmd, message).await? {
+            Some(conn) => {
+                let route = bridge::Route::new();
+                conn.call(ctx, BRIDGE_CALL, message, &route).await?;
+            }
+            None => {
+                let (parts, frame) = (&self.features.commands, message.to_string());
+                parts
+                    .receive_part(self, ctx.clone(), frame.as_bytes())
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
     /// Answers a socket command whose place is the home when this daemon is not it.
     pub async fn forward_to_home(&self, cmd: &str, frame: &[u8], conn: &mut Conn) -> bool {
         if self.enrollment_status().is_home() {
