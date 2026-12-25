@@ -79,6 +79,7 @@
 ./cmd/attnd TestARemoteReloadHealsItsConversationOnTheNextPrompt
 ./cmd/attnd TestARemoteShellExitReachesItsHomeAfterTheOutpostStopsListening
 ./cmd/attnd TestARemoteShellExitingAsItsHomeClosesItEndsOnlyOnItsOutpost
+./cmd/attnd TestARemoteShellReloadedAfterItsExitShowsAsRunningAgain
 ./cmd/attnd TestARemoteShellThatOutlivesItsCloseEndsOnlyOnItsOutpost
 ./cmd/attnd TestARemoteShellsDirectoryIsNeverReadOnTheHomesDisk
 ./cmd/attnd TestAReplacingAttachCrashedAtEachStepKeepsTheOldOrTheNewFile
