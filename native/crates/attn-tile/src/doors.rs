@@ -2,8 +2,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::rc::Rc;
 
+use rune::El;
 use rune_luau::mlua;
-use rune_luau::{Completer, Data, Host};
+use rune_luau::{Completer, Data, Host, Row};
 
 use crate::canvas::{Canvas, List, Shared};
 use crate::fences;
@@ -162,6 +163,49 @@ impl Doors {
     /// The key of the element of the part the script keyed `key`.
     pub(crate) fn part(&self, key: &str) -> String {
         format!("{}{key}", self.lead)
+    }
+
+    /// Keeps where a `ui.keys` drawn as `at` has its `children` among the title bar's rows: under
+    /// `at` when it is `drawn_as_child`, its one child under another key, else as a container.
+    pub(crate) fn shortcut_scope(&self, at: &str, children: &mut [El], drawn_as_child: bool) {
+        let mut rows = self.rows.borrow_mut();
+        let Some(rows) = rows.as_mut() else {
+            return;
+        };
+        if drawn_as_child {
+            let child = children[0].key_ref();
+            if let Some(row) = rows.iter_mut().rfind(|row| Some(&*row.key) == child) {
+                row.key = at.to_owned();
+            }
+            return;
+        }
+        let parts = (children.iter_mut().enumerate())
+            .map(|(i, child)| {
+                if child.key_ref().is_none() {
+                    child.set_key(format!("{at}~{i}"));
+                }
+                child.key_ref().unwrap_or_default().to_owned()
+            })
+            .collect();
+        rows.push(Row {
+            key: at.to_owned(),
+            parts,
+        });
+    }
+
+    /// The parts of which the furthest right ends the drawing whose root is `root`, looked up
+    /// through each shortcut scope that is all another holds.
+    pub(crate) fn ends(&self, rows: &[Row], root: &str) -> Option<Vec<String>> {
+        let last = |rows: &[Row], key: &str| rows.iter().rposition(|row| row.key == key);
+        let mut at = last(rows, root)?;
+        while self.key_owners.contains(&rows[at].key)
+            && let [part] = &*rows[at].parts
+            && self.key_owners.contains(part)
+            && let Some(inner) = last(&rows[..at], part)
+        {
+            at = inner;
+        }
+        Some(rows[at].parts.clone())
     }
 
     /// Keeps that `step` frees a part of attn's in the title bar, and says whether the part is

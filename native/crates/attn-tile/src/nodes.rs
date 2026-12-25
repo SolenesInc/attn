@@ -1304,6 +1304,10 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
             false
         };
         doors.borrow_mut().key_owners.insert(at.clone());
+        let drawn_as_child = children.len() == 1 && !child_owner;
+        doors
+            .borrow()
+            .shortcut_scope(&at, &mut children, drawn_as_child);
         let el = match (children.len(), child_owner) {
             (1, false) => children.remove(0),
             (1, true) => col().w_full().min_h(0.0).child(children.remove(0)),
