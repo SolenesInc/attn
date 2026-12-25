@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "8535750692e221f5874fdd7a4fb147cb6583b7a5",
+  "head": "52cd5c57096d525a68bdadd390be4b48557c6d92",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1860.334,
+    "ranOn": "d66656565fea2668973b2a7cd395319c4c4e72af"
+  },
+  "noMediaReason": "one status line changes, and the note quotes it",
+  "recordings": []
+}
