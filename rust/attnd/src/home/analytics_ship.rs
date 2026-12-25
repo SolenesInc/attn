@@ -328,17 +328,16 @@ impl Daemon {
         Ok(json!({}))
     }
 
-    /// Deletes what attn-ingest has of this install, and starts a new one that nothing links to it.
-    pub(super) async fn forget_analytics_install(self: &Arc<Self>) -> Result<(), String> {
+    /// Deletes what attn-ingest has of this install, and starts a new one that nothing links to it. Answers whether
+    /// that copy stays, because a damaged token file names no install.
+    pub(super) async fn forget_analytics_install(self: &Arc<Self>) -> Result<bool, String> {
         let _run = self.home.analytics.upload.run.lock().await;
         let root = self.data_root.to_string_lossy().into_owned();
         let registration = {
             let root = root.clone();
             files::run(move |fs| read_registration(fs, &root)).await?
         };
-        if let Kept::Broken(why) = &registration {
-            self.logf(&format!("analytics: forgetting an install that attn-ingest cannot be told of, so what it holds of it stays there: {why}"));
-        }
+        let server_copy_kept = matches!(registration, Kept::Broken(_));
         if let Kept::Token(registration) = registration {
             let ingest = Ingest {
                 url: config::analytics_ingest_url(),
@@ -351,11 +350,15 @@ impl Daemon {
         }
         let restarted = self.start_new_install(root).await;
         restarted.map_err(|err| {
-            format!("the server copy is deleted, but starting a new install failed: {err}")
+            let server_copy = match server_copy_kept {
+                true => "the server copy stays, because the token file is damaged",
+                false => "the server copy is deleted",
+            };
+            format!("{server_copy}, but starting a new install failed: {err}")
         })?;
         self.configure_analytics().await;
         self.home.analytics.upload.settle(None, self.clock.wall());
-        Ok(())
+        Ok(server_copy_kept)
     }
 
     async fn start_new_install(&self, root: String) -> Result<(), String> {
