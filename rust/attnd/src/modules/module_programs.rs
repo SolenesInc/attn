@@ -1,0 +1,1511 @@
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fs::{File, OpenOptions};
+use std::io::Write as _;
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
+use std::time::{Duration, SystemTime};
+
+use attn_foundation::command::{self, HandlerError, Then, refuse};
+use attn_foundation::command::{
+    ModuleFilesArgs, ModuleProgramsArgs, ModuleStartArgs, ModuleStopArgs,
+};
+use attn_foundation::launchenv::look_path;
+use attn_foundation::setting::MODULES_ENABLED;
+use attn_machine::procreap::{self, ReapOutcome};
+use attn_machine::run::start_error;
+use attn_machine::supervise::{
+    self, Exit, Phase, START_DEADLINE, Snapshot, StartFunc, SuperviseError, Supervisor, exit_of,
+};
+use attn_modules::modules::{
+    self, Caller, Change, Manifest, Program, RESERVED_NAME, Source, Start, When, codes,
+    decode_value, format_path,
+};
+use attn_protocol::{
+    ModuleFilesResult, ModuleProgramListing, ModuleProgramSetMessage, ModuleProgramSetResultEvent,
+    ModuleProgramsEvent, ModuleProgramsResult, ModuleScreenProgram,
+};
+use attn_rt::clock::FuncTimer;
+use attn_rt::files::{self, Fs};
+use attn_rt::gojson::{self, Raw};
+use attn_rt::golang::text::os_error;
+use attn_rt::golang::{self, duration_string, filepath, rfc3339_local};
+use attn_rt::receive::{Beside, From, Recovery, Rules, everyone};
+use attn_rt::{BoxFuture, CancelCtx, Clock, pausepoint, process};
+use attn_store::{NotificationRecord, NotificationSeverity};
+use parking_lot::Mutex;
+use serde::{Deserialize, Deserializer, Serialize};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::net::unix::pipe;
+use tokio::process::{Child, ChildStdout};
+use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
+
+use super::module_commands::{CommandRun, RunKey};
+use super::module_data::{ModuleKey, Trees, refuse_surface_write};
+use super::module_source::refused_module;
+use crate::daemon::facts::NOTIFICATION_CREATED;
+use crate::daemon::{Daemon, Features, Step};
+use crate::pausepoints;
+use crate::sessions::why_no_executable;
+
+// Go's own number and receipt: the grace that the plugin reaper gives a plugin; the test adapter exits within milliseconds
+// of its stdin closing.
+const STOP_GRACE: Duration = Duration::from_secs(3);
+
+// Go's own number and receipt: Glance's telegram program writes the longest lines, its first put of every chat it shows:
+// 4.3 KB on its fake's four chats, and 2.0 MB on ten chats of fifteen messages each at its own limits (300 four-byte
+// characters, five 2 KB links and six reactions a message).
+const LINE_MAX: usize = 16 << 20;
+
+const STOP_TIMER: &str = "module-program-stop";
+const EVERY_TIMER: &str = "module-program-every";
+
+const NOTIFICATION_PROGRAM_PARKED: &str = "module_program_parked";
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ProgramKey {
+    pub profile: String,
+    pub module: String,
+    pub program: String,
+}
+
+impl ProgramKey {
+    pub fn new(profile: &str, module: &str, program: &str) -> ProgramKey {
+        ProgramKey {
+            profile: profile.into(),
+            module: module.into(),
+            program: program.into(),
+        }
+    }
+
+    fn child(&self) -> String {
+        format!("{}.{}.{}", self.profile, self.module, self.program)
+    }
+}
+
+/// The programs of the modules, and the runs of their commands. A program is somebody's code: it may flood attn, hang, or
+/// leave children behind.
+pub struct Programs {
+    sup: Supervisor,
+    pub(super) state: Mutex<State>,
+}
+
+/// Held for a look or a change, and taken before the lock of a program or of a run.
+#[derive(Default)]
+pub(super) struct State {
+    keys: BTreeMap<String, ProgramKey>,
+    pub processes: HashMap<ProgramKey, Arc<ProgramProcess>>,
+    every: HashMap<ProgramKey, Arc<Mutex<EveryProgram>>>,
+    pub on_call: HashMap<ProgramKey, Arc<Mutex<OnCallProgram>>>,
+    pub runs: HashMap<RunKey, Arc<CommandRun>>,
+}
+
+pub(super) struct OnCallProgram {
+    pub source: Arc<Source>,
+    pub program: Program,
+    pub stopped: bool,
+    pub process: Option<Arc<ProgramProcess>>,
+    /// Ends when the start that is going on has.
+    pub starting: Option<CancellationToken>,
+}
+
+struct EveryProgram {
+    source: Arc<Source>,
+    program: Program,
+    stopped: bool,
+    starting: bool,
+    process: Option<Arc<ProgramProcess>>,
+    timer: Option<FuncTimer>,
+    next: Option<SystemTime>,
+    last_exit: Option<Exit>,
+}
+
+impl Programs {
+    pub fn new(d: &Weak<Daemon>, clock: Clock) -> Programs {
+        let (parked, logs) = (d.clone(), d.clone());
+        let sup = Supervisor::new(supervise::Options {
+            clock,
+            log_dir: None,
+            on_change: None,
+            on_give_up: Some(Arc::new(move |child, snapshot| {
+                let d = parked.upgrade();
+                Box::pin(async move {
+                    if let Some(d) = d {
+                        d.notify_program_parked(&child, snapshot).await;
+                    }
+                })
+            })),
+            logf: Arc::new(move |message| {
+                if let Some(d) = logs.upgrade() {
+                    d.logf(&message);
+                }
+            }),
+            connected_on_start: true,
+        });
+        Programs {
+            sup,
+            state: Mutex::default(),
+        }
+    }
+
+    fn keys(&self, of: impl Fn(&ProgramKey) -> bool) -> Vec<ProgramKey> {
+        let state = self.state.lock();
+        state.keys.values().filter(|key| of(key)).cloned().collect()
+    }
+
+    fn is_current(&self, p: &Arc<ProgramProcess>) -> bool {
+        let state = self.state.lock();
+        let current = state.processes.get(&p.key);
+        current.is_some_and(|current| Arc::ptr_eq(current, p))
+    }
+}
+
+/// The program's stdin. Closing it ends a write that the program does not read.
+struct Stdin {
+    turn: tokio::sync::Mutex<()>,
+    pipe: Mutex<Option<Arc<pipe::Sender>>>,
+    closed: CancellationToken,
+}
+
+impl Stdin {
+    async fn write(&self, mut line: &[u8]) -> Result<(), String> {
+        let gone = || "write |1: file already closed".to_owned();
+        let _turn = self.turn.lock().await;
+        let pipe = self.pipe.lock().clone().ok_or_else(gone)?;
+        let writing = async {
+            while !line.is_empty() {
+                pipe.writable().await?;
+                match pipe.try_write(line) {
+                    Ok(written) => line = &line[written..],
+                    Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {}
+                    Err(err) => return Err(err),
+                }
+            }
+            Ok(())
+        };
+        tokio::select! {
+            biased;
+            () = self.closed.cancelled() => Err(gone()),
+            written = writing => written.map_err(|err| format!("write |1: {}", os_error(&err))),
+        }
+    }
+
+    fn close(&self) {
+        self.closed.cancel();
+        self.pipe.lock().take();
+    }
+}
+
+pub struct ProgramProcess {
+    pub key: ProgramKey,
+    /// The version whose module.toml the program's lines are read by.
+    source: Mutex<Arc<Source>>,
+    child: Mutex<Option<Child>>,
+    pid: i32,
+    started: SystemTime,
+    log: Option<File>,
+    record: String,
+    stopped: AtomicBool,
+    stdin: Stdin,
+    kill: Notify,
+    read: CancellationToken,
+    pub exited: CancellationToken,
+    pub logged_undeclared: Mutex<HashSet<String>>,
+}
+
+impl ProgramProcess {
+    pub fn source(&self) -> Arc<Source> {
+        self.source.lock().clone()
+    }
+
+    pub fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::Acquire)
+    }
+
+    pub fn stops(&self) {
+        self.stopped.store(true, Ordering::Release);
+    }
+
+    pub async fn say(&self, line: &impl Serialize) -> Result<(), String> {
+        let mut line = golang::json(line).map_err(|err| err.to_string())?;
+        line.push('\n');
+        self.stdin.write(line.as_bytes()).await
+    }
+
+    async fn write_log(self: &Arc<Self>, line: String) {
+        if self.log.is_none() {
+            return;
+        }
+        let p = self.clone();
+        files::run(move |_| {
+            if let Some(mut log) = p.log.as_ref() {
+                let _ = log.write_all(line.as_bytes());
+            }
+        })
+        .await;
+    }
+}
+
+fn program_log_path(store: &modules::Store, key: &ProgramKey) -> String {
+    filepath::join(&[&store.program_logs(), &format!("{}.log", key.child())])
+}
+
+/// A program that attn keeps running, as its supervisor sees it.
+struct Supervised {
+    d: Arc<Daemon>,
+    p: Arc<ProgramProcess>,
+}
+
+impl supervise::Process for Supervised {
+    fn wait(&self) -> BoxFuture<Exit> {
+        let (d, p) = (self.d.clone(), self.p.clone());
+        Box::pin(async move { d.await_program_end(&p).await })
+    }
+
+    fn kill(&self) -> Result<(), String> {
+        self.d.end_program(&self.p);
+        Ok(())
+    }
+}
+
+/// Go reads a list that holds null as one that holds the zero value there.
+fn zeroed_list<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(
+    from: D,
+) -> Result<Option<Vec<T>>, D::Error> {
+    let items = Option::<Vec<Option<T>>>::deserialize(from)?;
+    Ok(items.map(|items| items.into_iter().map(Option::unwrap_or_default).collect()))
+}
+
+gojson::from_json! {
+    struct ProgramChange {
+        put: Option<Vec<String>> as "zeroed_list",
+        remove: Option<Vec<String>> as "zeroed_list",
+        | value,
+    }
+
+    struct ProgramLine {
+        put: Option<Vec<String>> as "zeroed_list",
+        remove: Option<Vec<String>> as "zeroed_list",
+        changes: Option<Vec<ProgramChange>> as "zeroed_list",
+        run: String,
+        outcome: String,
+        reason: String,
+        get: Option<Vec<String>> as "zeroed_list",
+        surface: String,
+        ops: Option<Vec<Raw>>,
+        event: String,
+        tile: String,
+        | value,
+        result,
+        hello,
+        nodes,
+    }
+}
+
+fn change_of(
+    put: Option<Vec<String>>,
+    remove: Option<Vec<String>>,
+    value: &Raw,
+) -> Result<Change, String> {
+    match (put, remove) {
+        (Some(path), None) => match decode_value(value.text().as_bytes()) {
+            Ok(value) => Ok(Change::put(path, value)),
+            Err(err) => Err(format!("put {}: {err}", format_path(&path))),
+        },
+        (None, Some(path)) => Ok(Change::remove(path)),
+        _ => Err("a change gives one put or one remove".into()),
+    }
+}
+
+impl Daemon {
+    async fn launch_program(
+        self: &Arc<Self>,
+        key: &ProgramKey,
+        source: &Arc<Source>,
+        program: &Program,
+    ) -> Result<Arc<ProgramProcess>, String> {
+        let (d, of, version) = (self.clone(), key.clone(), source.clone());
+        let prepared = files::run(move |fs| {
+            let store = &d.modules.store;
+            let log = d.open_program_log(fs, &of);
+            let dir = store.run_folder(fs, &of.profile, &of.program, &version);
+            let dir = dir.map_err(|err| err.to_string())?;
+            let kept = store.files_folder(&of.profile, &of.module);
+            filepath::mkdir_all(fs, &kept, 0o700).map_err(|err| err.to_string())?;
+            Ok::<_, String>((log, dir, kept))
+        });
+        let (log, dir, kept) = prepared.await?;
+        let extra = [
+            format!("ATTN_MODULE={}", key.module),
+            format!("ATTN_MODULE_PROGRAM={}", key.program),
+            format!("ATTN_MODULE_FILES={kept}"),
+        ];
+        let env = self.plugin_command_env(&extra).await;
+        let name = program.run.first().cloned().unwrap_or_default();
+        let named = name.clone();
+        let found = files::outside(move |fs| match named.contains('/') {
+            true => Ok(named),
+            false => look_path(fs, &named).ok_or_else(|| why_no_executable(fs, &named)),
+        });
+        let mut command = process::command(found.await?);
+        command.arg0(&name).args(program.run.iter().skip(1));
+        command.current_dir(dir).env_clear().process_group(0);
+        command.envs(env.iter().filter_map(|set| set.split_once('=')));
+        let errors = match &log {
+            Some(log) => log.try_clone().map_err(|err| os_error(&err))?.into(),
+            None => Stdio::null(),
+        };
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(errors);
+        let started = process::spawn(START_DEADLINE, command).await;
+        let mut child = started.map_err(|err| start_error(&name, &err))?;
+        let pid = child.id().and_then(|pid| i32::try_from(pid).ok());
+        let (Some(pid), Some(stdin), Some(out)) = (pid, child.stdin.take(), child.stdout.take())
+        else {
+            return Err(format!("{name} started without its pipes"));
+        };
+        let stdin = stdin.into_owned_fd().and_then(pipe::Sender::from_owned_fd);
+        let stdin = stdin.map_err(|err| os_error(&err))?;
+        let records = self.modules.store.process_records();
+        let record = filepath::join(&[&records, &format!("{}-{pid}.json", key.child())]);
+        let (at, id, args) = (record.clone(), key.child(), program.run.clone());
+        let recorded =
+            files::run(move |fs| procreap::Entry::new(fs, &id, pid, pid, &args).write(fs, &at));
+        if let Err(err) = recorded.await {
+            self.logf(&format!(
+                "module {} program {}: recording process {pid}: {err}",
+                key.module, key.program
+            ));
+        }
+        pausepoint::at(pausepoints::MODULE_PROGRAM_LAUNCHED).await;
+        let p = Arc::new(ProgramProcess {
+            key: key.clone(),
+            source: Mutex::new(source.clone()),
+            child: Mutex::new(Some(child)),
+            pid,
+            started: self.clock.now(),
+            log,
+            record,
+            stopped: AtomicBool::new(false),
+            stdin: Stdin {
+                turn: tokio::sync::Mutex::default(),
+                pipe: Mutex::new(Some(Arc::new(stdin))),
+                closed: CancellationToken::new(),
+            },
+            kill: Notify::new(),
+            read: CancellationToken::new(),
+            exited: CancellationToken::new(),
+            logged_undeclared: Mutex::default(),
+        });
+        let mut state = self.modules.programs.state.lock();
+        state.processes.insert(key.clone(), p.clone());
+        drop(state);
+        let (d, reads) = (self.clone(), p.clone());
+        self.transports.go("readProgramLines", async move {
+            d.read_program_lines(&reads, out).await;
+            reads.read.cancel();
+        });
+        Ok(p)
+    }
+
+    fn open_program_log(&self, fs: &Fs, key: &ProgramKey) -> Option<File> {
+        let store = &self.modules.store;
+        let dir = store.program_logs();
+        if let Err(err) = filepath::mkdir_all(fs, &dir, 0o700) {
+            self.logf(&format!("module program log {dir}: {err}"));
+            return None;
+        }
+        let path = program_log_path(store, key);
+        let mut how = OpenOptions::new();
+        how.create(true).append(true);
+        std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+        match fs.open(&how, &path) {
+            Ok(mut log) => {
+                let now = rfc3339_local(self.clock.now());
+                let (program, module) = (&key.program, &key.module);
+                let _ = writeln!(log, "\n=== {now} starting {program} of {module} ===");
+                Some(log)
+            }
+            Err(err) => {
+                let why = os_error(&err);
+                self.logf(&format!("module program log: open {path}: {why}"));
+                None
+            }
+        }
+    }
+
+    /// Waits for the process, ends what it left in its group, and settles what it was still to answer. Called once for each
+    /// process.
+    async fn await_program_end(self: &Arc<Self>, p: &Arc<ProgramProcess>) -> Exit {
+        let child = p.child.lock().take();
+        let mut child = child.expect("a program is waited for once");
+        let ended = loop {
+            tokio::select! {
+                ended = process::reap_group(&mut child) => break ended,
+                () = p.kill.notified() => process::kill_group(&child),
+            }
+        };
+        let exit = exit_of(&ended);
+        p.read.cancelled().await;
+        let record = p.record.clone();
+        let removed = files::run(move |fs| procreap::remove_entry(fs, &record));
+        if let Err(err) = removed.await {
+            self.logf(&format!(
+                "module {} program {}: removing its process record: {err}",
+                p.key.module, p.key.program
+            ));
+        }
+        let now = rfc3339_local(self.clock.now());
+        p.write_log(format!("=== {now} ended: {exit} ===\n")).await;
+        p.stdin.close();
+        {
+            let mut state = self.modules.programs.state.lock();
+            let current = state.processes.get(&p.key);
+            if current.is_some_and(|current| Arc::ptr_eq(current, p)) {
+                state.processes.remove(&p.key);
+            }
+        }
+        self.end_unanswered_runs(p).await;
+        pausepoint::at(pausepoints::MODULE_PROGRAM_ENDED).await;
+        p.exited.cancel();
+        exit
+    }
+
+    /// Asks the program to end by closing its stdin, and kills its group when it has not ended after a grace.
+    pub(super) fn end_program(&self, p: &Arc<ProgramProcess>) {
+        p.stops();
+        p.stdin.close();
+        let p = p.clone();
+        let late = self
+            .transports
+            .after_func(&self.clock, STOP_TIMER, STOP_GRACE, move || {
+                Box::pin(async move { p.kill.notify_one() })
+            });
+        late.detach();
+    }
+
+    pub(super) fn wait_for_program(self: &Arc<Self>, p: Arc<ProgramProcess>) {
+        let d = self.clone();
+        self.transports.go("moduleProgram", async move {
+            d.await_program_end(&p).await;
+        });
+    }
+
+    async fn read_program_lines(self: &Arc<Self>, p: &Arc<ProgramProcess>, out: ChildStdout) {
+        let mut out = BufReader::new(out);
+        let mut line = Vec::new();
+        loop {
+            let chunk: &[u8] = out.fill_buf().await.unwrap_or(&[]);
+            let ended = chunk.is_empty();
+            let end = chunk.iter().position(|byte| *byte == b'\n');
+            let taken = end.map_or(chunk.len(), |end| end + 1);
+            line.extend_from_slice(&chunk[..taken]);
+            out.consume(taken);
+            if line.len() > LINE_MAX {
+                let why = format!("a line longer than {LINE_MAX} bytes, so attn ends the program");
+                self.complain(p, &why).await;
+                return self.end_program(p);
+            }
+            if end.is_none() && !ended {
+                continue;
+            }
+            let whole = std::mem::take(&mut line);
+            let said = golang::tolerant_text(&whole);
+            if !said.trim().is_empty() {
+                self.program_said(p, said.trim()).await;
+            }
+            if ended {
+                return;
+            }
+        }
+    }
+
+    async fn program_said(self: &Arc<Self>, p: &Arc<ProgramProcess>, said: &str) {
+        let line: ProgramLine = match gojson::parse::<Option<ProgramLine>>(said.as_bytes()) {
+            Ok(line) => line.unwrap_or_default(),
+            Err(err) => {
+                let why = format!("a line that is not a JSON object: {err}");
+                return self.complain(p, &why).await;
+            }
+        };
+        if !line.run.is_empty() {
+            let answer = (line.outcome.as_str(), line.reason, line.result);
+            return self.program_answered(p, &line.run, answer).await;
+        }
+        if let Some(path) = line.get {
+            return self.program_get(p, path).await;
+        }
+        if line.hello.is_present() {
+            return self.program_hello(p).await;
+        }
+        if !line.surface.is_empty() {
+            let drawn = self.program_surface(p, line.surface, line.ops, line.nodes);
+            return drawn.await;
+        }
+        if !line.event.is_empty() {
+            let event = self.program_event(p, line.event, line.value, line.tile);
+            return event.await;
+        }
+        if let Some(entries) = line.changes {
+            let mut changes = Vec::with_capacity(entries.len());
+            for (i, entry) in entries.into_iter().enumerate() {
+                match change_of(entry.put, entry.remove, &entry.value) {
+                    Ok(change) => changes.push(change),
+                    Err(err) => {
+                        let why = format!("changes: change {i}: {err}");
+                        return self.complain(p, &why).await;
+                    }
+                }
+            }
+            return self.program_changes(p, "changes".into(), changes).await;
+        }
+        if line.put.is_none() && line.remove.is_none() {
+            let why = format!("a line with no one put, remove, changes, event or run: {said}");
+            return self.complain(p, &why).await;
+        }
+        match change_of(line.put, line.remove, &line.value) {
+            Ok(change) => {
+                let what = format_path(&change.path);
+                self.program_changes(p, what, vec![change]).await;
+            }
+            Err(err) => self.complain(p, &err).await,
+        }
+    }
+
+    /// Writes a program's changes to its module's data as one: all apply, with one save for each data name and one event,
+    /// or none does and the program's log says why.
+    async fn program_changes(
+        self: &Arc<Self>,
+        p: &Arc<ProgramProcess>,
+        what: String,
+        changes: Vec<Change>,
+    ) {
+        let profile = p.key.profile.clone();
+        let written = self.program_writes(p, move |d, fs, trees, manifest| {
+            for change in &changes {
+                refuse_surface_write(manifest, &change.path)?;
+            }
+            d.change_module_data(fs, trees, &profile, manifest, |_| Ok(changes))
+        });
+        if let Some(Err(err)) = written.await {
+            self.complain(p, &format!("{what}: {err}")).await;
+        }
+    }
+
+    /// Runs write with the module's data and the manifest that a program's lines write under, while the program is the
+    /// module's own: the version it started from, or the running one once it was stopped.
+    pub(super) async fn program_writes<T: Send + 'static>(
+        self: &Arc<Self>,
+        p: &Arc<ProgramProcess>,
+        write: impl FnOnce(&Arc<Daemon>, &Fs, &mut Trees, &Manifest) -> T + Send + 'static,
+    ) -> Option<T> {
+        let p = p.clone();
+        self.with_module_data(move |d, fs, trees| {
+            if !d.modules.programs.is_current(&p) {
+                return None;
+            }
+            if !p.is_stopped() {
+                return Some(write(d, fs, trees, &p.source().manifest));
+            }
+            let (profile, module) = (&p.key.profile, &p.key.module);
+            let source = d.modules.store.running(fs, profile, module).ok()?;
+            Some(write(d, fs, trees, &source.manifest))
+        })
+        .await
+    }
+
+    async fn program_event(
+        self: &Arc<Self>,
+        p: &Arc<ProgramProcess>,
+        event: String,
+        value: Raw,
+        tile: String,
+    ) {
+        let of = p.key.clone();
+        let heard = self.program_writes(p, move |d, _, _, manifest| {
+            let Some(declared) = manifest.event_named(&event) else {
+                return Err(format!(
+                    "event {event}, which module.toml does not declare; declare it as [event.{event}]"
+                ));
+            };
+            let value = value.is_present().then(|| value.text());
+            declared
+                .check_value(value.map(str::as_bytes))
+                .map_err(|err| format!("event {event}: {err}"))?;
+            d.module_event_said(&of.profile, &of.module, &event, &tile, value);
+            Ok(())
+        });
+        if let Some(Err(why)) = heard.await {
+            self.complain(p, &why).await;
+        }
+    }
+
+    pub(super) async fn complain(&self, p: &Arc<ProgramProcess>, message: &str) {
+        let (module, program) = (&p.key.module, &p.key.program);
+        self.logf(&format!("module {module} program {program}: {message}"));
+        p.write_log(format!("attn: {message}\n")).await;
+    }
+
+    async fn run_program(
+        self: &Arc<Self>,
+        key: &ProgramKey,
+        source: &Arc<Source>,
+        program: &Program,
+        revive: bool,
+    ) {
+        let programs = &self.modules.programs;
+        {
+            let mut state = programs.state.lock();
+            state.keys.insert(key.child(), key.clone());
+            if let Some(p) = state.processes.get(key) {
+                *p.source.lock() = source.clone();
+            }
+        }
+        if !program.every.is_zero() {
+            return self.run_every(key, source, program).await;
+        }
+        if program.when == Some(When::OnCall) {
+            return self.run_on_call(key, source, program);
+        }
+        let (d, of, version, runs) = (self.clone(), key.clone(), source.clone(), program.clone());
+        let start: StartFunc = Arc::new(move |_| {
+            let (d, of, version, runs) = (d.clone(), of.clone(), version.clone(), runs.clone());
+            Box::pin(async move {
+                let p = d.launch_program(&of, &version, &runs).await?;
+                Ok(Arc::new(Supervised { d, p }) as Arc<dyn supervise::Process>)
+            })
+        });
+        let child = key.child();
+        let ensured = match revive {
+            true => programs.sup.ensure(&child, start).await,
+            false => programs.sup.ensure_unless_parked(&child, start).await,
+        };
+        if let Err(err) = ensured
+            && !matches!(err, SuperviseError::Parked)
+        {
+            let (module, program) = (&key.module, &key.program);
+            self.logf(&format!("module {module} program {program}: {err}"));
+        }
+    }
+
+    async fn run_every(
+        self: &Arc<Self>,
+        key: &ProgramKey,
+        source: &Arc<Source>,
+        program: &Program,
+    ) {
+        let e = {
+            let mut state = self.modules.programs.state.lock();
+            let e = state.every.entry(key.clone()).or_insert_with(|| {
+                Arc::new(Mutex::new(EveryProgram {
+                    source: source.clone(),
+                    program: program.clone(),
+                    stopped: false,
+                    starting: false,
+                    process: None,
+                    timer: None,
+                    next: None,
+                    last_exit: None,
+                }))
+            });
+            let e = e.clone();
+            let mut of = e.lock();
+            (of.source, of.program) = (source.clone(), program.clone());
+            drop(of);
+            e
+        };
+        self.every_run(key.clone(), e).await;
+    }
+
+    /// Starts a run of each timed program of the module that was due while no screen of the module was shown.
+    pub async fn module_shows(self: &Arc<Self>, profile: &str, module: &str) {
+        let timed: Vec<_> = {
+            let state = self.modules.programs.state.lock();
+            let of_module = state
+                .every
+                .iter()
+                .filter(|(key, _)| key.profile == profile && key.module == module);
+            of_module.map(|(key, e)| (key.clone(), e.clone())).collect()
+        };
+        for (key, e) in timed {
+            self.every_run(key, e).await;
+        }
+    }
+
+    fn run_on_call(&self, key: &ProgramKey, source: &Arc<Source>, program: &Program) {
+        let mut state = self.modules.programs.state.lock();
+        let o = state.on_call.entry(key.clone()).or_insert_with(|| {
+            Arc::new(Mutex::new(OnCallProgram {
+                source: source.clone(),
+                program: program.clone(),
+                stopped: false,
+                process: None,
+                starting: None,
+            }))
+        });
+        let mut o = o.lock();
+        (o.source, o.program) = (source.clone(), program.clone());
+    }
+
+    /// Gives the run the process that answers it, and starts one when none runs. A process that is about to end takes no
+    /// call: the next one starts once it has ended.
+    pub(super) async fn call_process(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        key: &ProgramKey,
+        run: &CommandRun,
+    ) -> Result<(), String> {
+        enum Next {
+            Wait(CancellationToken),
+            Start(Arc<Mutex<OnCallProgram>>, Arc<Source>, Program),
+        }
+        let stopped = || super::module_commands::CALL_PROGRAM_STOPPED.to_owned();
+        loop {
+            let next = {
+                let state = self.modules.programs.state.lock();
+                let current = state.processes.get(key);
+                let shared = state.on_call.get(key).ok_or_else(stopped)?;
+                let mut o = shared.lock();
+                if o.process.as_ref().map(Arc::as_ptr) != current.map(Arc::as_ptr) {
+                    o.process = None;
+                }
+                match (&o.process, &o.starting, current) {
+                    (Some(p), ..) if !p.is_stopped() => {
+                        run.given_to(p);
+                        return Ok(());
+                    }
+                    (Some(p), ..) => Next::Wait(p.exited.clone()),
+                    (None, Some(starting), _) => Next::Wait(starting.clone()),
+                    (None, None, Some(p)) => Next::Wait(p.exited.clone()),
+                    (None, None, None) => {
+                        o.starting = Some(CancellationToken::new());
+                        Next::Start(shared.clone(), o.source.clone(), o.program.clone())
+                    }
+                }
+            };
+            let (shared, source, program) = match next {
+                Next::Start(shared, source, program) => (shared, source, program),
+                Next::Wait(before) => {
+                    pausepoint::at(pausepoints::MODULE_CALL_AWAITS_END).await;
+                    let ended = ctx.wait(before.cancelled()).await;
+                    ended.map_err(|err| err.to_string())?;
+                    continue;
+                }
+            };
+            let launched = self.launch_program(key, &source, &program).await;
+            let (p, is_wanted) = {
+                let _state = self.modules.programs.state.lock();
+                let mut o = shared.lock();
+                if let Some(starting) = o.starting.take() {
+                    starting.cancel();
+                }
+                let p =
+                    launched.map_err(|err| format!("attn could not start the program: {err}"))?;
+                let is_wanted = !o.stopped;
+                if is_wanted {
+                    o.process = Some(p.clone());
+                    run.given_to(&p);
+                }
+                (p, is_wanted)
+            };
+            if !is_wanted {
+                self.end_program(&p);
+            }
+            self.wait_for_program(p);
+            return is_wanted.then_some(()).ok_or_else(stopped);
+        }
+    }
+
+    pub(super) fn end_idle_call_process(&self, p: &Arc<ProgramProcess>) {
+        let is_idle = {
+            let state = self.modules.programs.state.lock();
+            let o = state.on_call.get(&p.key).map(|o| o.lock());
+            let is_its_own = o.is_some_and(|o| {
+                let process = o.process.as_ref();
+                process.is_some_and(|process| Arc::ptr_eq(process, p))
+            });
+            let is_idle =
+                is_its_own && !p.is_stopped() && !state.runs.values().any(|run| run.is_given_to(p));
+            if is_idle {
+                p.stops();
+            }
+            is_idle
+        };
+        if is_idle {
+            self.end_program(p);
+        }
+    }
+
+    /// Starts a run of a timed program unless one is going or its timer is set. A program that runs only while its module is
+    /// shown stays due, with neither, until module_shows.
+    fn every_run(
+        self: &Arc<Self>,
+        key: ProgramKey,
+        shared: Arc<Mutex<EveryProgram>>,
+    ) -> BoxFuture<()> {
+        let d = self.clone();
+        Box::pin(async move {
+            let (source, program) = {
+                let mut e = shared.lock();
+                let is_busy = e.starting || e.process.is_some() || e.timer.is_some();
+                let reports = &d.modules.screen_reports;
+                let is_unseen = e.program.when == Some(When::Shown)
+                    && !reports.shows_module(&key.profile, &key.module);
+                if e.stopped || is_busy || is_unseen {
+                    return;
+                }
+                e.starting = true;
+                (e.source.clone(), e.program.clone())
+            };
+            let launched = d.launch_program(&key, &source, &program).await;
+            let (p, is_wanted) = {
+                let mut e = shared.lock();
+                e.starting = false;
+                match launched {
+                    Err(err) => {
+                        let (module, program) = (&key.module, &key.program);
+                        d.logf(&format!("module {module} program {program}: {err}"));
+                        e.last_exit = Some(Exit {
+                            at: Some(d.clock.now()),
+                            error: err,
+                            ..Exit::default()
+                        });
+                        return d.schedule_every(&key, &shared, &mut e);
+                    }
+                    Ok(p) => {
+                        let is_wanted = !e.stopped;
+                        e.process = is_wanted.then(|| p.clone());
+                        (p, is_wanted)
+                    }
+                }
+            };
+            if !is_wanted {
+                d.end_program(&p);
+                return d.wait_for_program(p);
+            }
+            let waits = d.clone();
+            d.transports.go("moduleProgram", async move {
+                let exit = waits.await_program_end(&p).await;
+                let mut e = shared.lock();
+                e.process = None;
+                e.last_exit = Some(Exit {
+                    at: Some(waits.clock.now()),
+                    ..exit
+                });
+                if !e.stopped {
+                    waits.schedule_every(&key, &shared, &mut e);
+                }
+            });
+        })
+    }
+
+    fn schedule_every(
+        self: &Arc<Self>,
+        key: &ProgramKey,
+        shared: &Arc<Mutex<EveryProgram>>,
+        e: &mut EveryProgram,
+    ) {
+        let every = e.program.every;
+        let (d, key, due) = (self.clone(), key.clone(), shared.clone());
+        e.next = Some(self.clock.now() + every);
+        let timer = self
+            .transports
+            .after_func(&self.clock, EVERY_TIMER, every, move || {
+                {
+                    let mut e = due.lock();
+                    e.next = None;
+                    if let Some(timer) = e.timer.take() {
+                        timer.detach();
+                    }
+                }
+                d.every_run(key, due)
+            });
+        e.timer = Some(timer);
+    }
+
+    pub(super) async fn stop_program(&self, key: &ProgramKey) {
+        let programs = &self.modules.programs;
+        programs.sup.stop(&key.child()).await;
+        let running = {
+            let mut state = programs.state.lock();
+            let every = state.every.remove(key).and_then(|e| {
+                let mut e = e.lock();
+                e.stopped = true;
+                e.timer = None;
+                e.process.clone()
+            });
+            let on_call = state.on_call.remove(key).and_then(|o| {
+                let mut o = o.lock();
+                o.stopped = true;
+                o.process.clone()
+            });
+            [every, on_call]
+        };
+        for p in running.into_iter().flatten() {
+            self.end_program(&p);
+        }
+    }
+
+    /// Runs each program that the person started on what it runs from now, and stops the others of the module.
+    pub async fn sync_module_programs(self: &Arc<Self>, profile: &str, module: &str) {
+        let of = ModuleKey::new(profile, module);
+        let mut wanted = BTreeSet::new();
+        let source = self.running_module(profile, module).await;
+        if let Ok(source) = source
+            && self.role.active()
+            && self.on(&MODULES_ENABLED)
+            && self.modules.folders.is_set_up(&of)
+        {
+            let source = Arc::new(source);
+            let starts = self.program_starts(profile, module).await;
+            let is_own = source.version > 0 || !source.plugin.is_empty();
+            for program in &source.manifest.programs {
+                let start = starts.get(&program.name);
+                if is_own && start.is_some_and(|start| source.keeps(program, start)) {
+                    let key = ProgramKey::new(profile, module, &program.name);
+                    self.run_program(&key, &source, program, false).await;
+                    wanted.insert(key);
+                }
+            }
+        }
+        let others = self
+            .modules
+            .programs
+            .keys(|key| key.profile == profile && key.module == module && !wanted.contains(key));
+        for key in others {
+            self.stop_program(&key).await;
+        }
+        self.send_module_programs(profile, module).await;
+    }
+
+    /// The person's start of each program of the module, as far as the file reads.
+    pub(super) async fn program_starts(
+        &self,
+        profile: &str,
+        module: &str,
+    ) -> BTreeMap<String, Start> {
+        let (of, name) = (profile.to_owned(), module.to_owned());
+        let read = self
+            .modules
+            .on_disk(move |store, fs| store.starts(fs, &of, &name));
+        read.await.unwrap_or_else(|err| {
+            self.logf(&format!(
+                "module {module}: reading its programs' starts: {err}"
+            ));
+            BTreeMap::new()
+        })
+    }
+
+    /// Starts what the person had started, once the module is set up.
+    pub async fn start_module_programs(self: &Arc<Self>, key: &ModuleKey) {
+        let starts = self.program_starts(&key.profile, &key.module).await;
+        if !starts.is_empty() {
+            self.sync_module_programs(&key.profile, &key.module).await;
+        }
+    }
+
+    pub async fn stop_modules(self: &Arc<Self>) {
+        self.modules.folders.forget(|_| true).await;
+        self.stop_module_programs(|_| true).await;
+        self.recheck_tile_waits();
+    }
+
+    pub async fn stop_module_programs(&self, which: impl Fn(&ProgramKey) -> bool) {
+        for key in self.modules.programs.keys(which) {
+            self.stop_program(&key).await;
+        }
+    }
+
+    /// Starts each running program of a module that draws a surface again, so it says hello and draws under the surfaces
+    /// setting it now has.
+    pub async fn restart_surface_programs(self: &Arc<Self>) {
+        let mut restarted = BTreeSet::new();
+        for key in self.modules.programs.keys(|_| true) {
+            let source = self.running_module(&key.profile, &key.module).await;
+            let draws = source.is_ok_and(|source| {
+                let mut screens = source.manifest.screens.iter();
+                screens.any(|screen| !screen.surface.is_empty())
+            });
+            if draws {
+                self.stop_program(&key).await;
+                restarted.insert(ModuleKey::new(&key.profile, &key.module));
+            }
+        }
+        for key in restarted {
+            self.sync_module_programs(&key.profile, &key.module).await;
+        }
+    }
+
+    async fn reap_module_programs(&self) {
+        let records = self.modules.store.process_records();
+        let results = procreap::reap_dir(&Clock::default(), &records, STOP_GRACE).await;
+        if results.is_empty() {
+            return;
+        }
+        let count = |outcome| {
+            let of = results.iter().filter(|result| result.outcome == outcome);
+            of.count()
+        };
+        let summary = format!(
+            "module program reap: entries={} terminated={} killed={} already_gone={} unidentified={} survived={} unreadable={}",
+            results.len(),
+            count(ReapOutcome::Terminated),
+            count(ReapOutcome::Killed),
+            count(ReapOutcome::AlreadyGone),
+            count(ReapOutcome::Unidentified),
+            count(ReapOutcome::Survived),
+            count(ReapOutcome::Unreadable),
+        );
+        let settled = results
+            .into_iter()
+            .filter(|result| result.outcome != ReapOutcome::Survived && !result.path.is_empty());
+        let paths: Vec<String> = settled.map(|result| result.path).collect();
+        let kept = files::run(move |fs| {
+            let removed = paths.into_iter().map(|path| {
+                let err = procreap::remove_entry(fs, &path).err()?;
+                Some(format!("module program reap: retire {path}: {err}"))
+            });
+            removed.flatten().collect::<Vec<_>>()
+        });
+        for failed in kept.await {
+            self.logf(&failed);
+        }
+        self.logf(&summary);
+    }
+
+    async fn notify_program_parked(self: &Arc<Self>, child: &str, snapshot: Snapshot) {
+        let key = {
+            let state = self.modules.programs.state.lock();
+            state.keys.get(child).cloned()
+        };
+        let Some(ProgramKey {
+            profile,
+            module,
+            program,
+        }) = key
+        else {
+            return;
+        };
+        let detail = snapshot.last_exit.map(|exit| exit.to_string());
+        let detail = detail.unwrap_or_default();
+        let restarts = snapshot.restart_attempt;
+        self.logf(&format!(
+            "module {module} program {program} parked after {restarts} restarts: {detail}"
+        ));
+        self.send_module_programs(&profile, &module).await;
+        let notification = NotificationRecord {
+            kind: NOTIFICATION_PROGRAM_PARKED.into(),
+            severity: NotificationSeverity::Critical,
+            title: format!("Program stopped: {program} of {module}"),
+            body: format!(
+                "attn restarted it {restarts} times without it ever staying up, and has stopped trying. Fix it, then start it again with attn module start {module} {program}."
+            ),
+            detail,
+            source_kind: "module_program".into(),
+            source_id: child.into(),
+            ..NotificationRecord::default()
+        };
+        let now = SystemTime::now();
+        let added = self
+            .store
+            .add_notification(notification, now, NOTIFICATION_CREATED);
+        if let Err(err) = added.await {
+            return self.logf(&format!(
+                "notifications: add module-program-parked notification for {child}: {err}"
+            ));
+        }
+        self.announce_committed().await;
+    }
+
+    /// The process that leads each running program.
+    #[expect(
+        dead_code,
+        reason = "the list of a machine's processes is not converted"
+    )]
+    pub fn module_program_processes(&self) -> Vec<(ProgramKey, i32)> {
+        let state = self.modules.programs.state.lock();
+        let running = state.processes.iter();
+        running.map(|(key, p)| (key.clone(), p.pid)).collect()
+    }
+}
+
+pub fn is_person(caller: &command::Caller) -> bool {
+    caller.session.is_empty()
+}
+
+pub fn caller_kind(caller: &command::Caller) -> Caller {
+    match is_person(caller) {
+        true => Caller::Person,
+        false => Caller::Agent,
+    }
+}
+
+pub fn join_callers(callers: &[Caller]) -> String {
+    let names: Vec<&str> = callers.iter().map(|caller| caller.text()).collect();
+    names.join(" and ")
+}
+
+fn programs_label(module: &str, program: &str) -> String {
+    match program.is_empty() {
+        true => format!("every program of {module}"),
+        false => format!("{program} of {module}"),
+    }
+}
+
+fn state_of_phase(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Starting => "starting",
+        Phase::Connected => "running",
+        Phase::Backoff => "backoff",
+        Phase::Parked => "crashed",
+        Phase::Stopped => "stopped",
+    }
+}
+
+/// What a screen is told of the state of a program.
+fn screen_status(state: &str) -> &str {
+    match state {
+        "stopped" | "changed" | "crashed" => state,
+        _ => STARTED,
+    }
+}
+
+pub const STARTED: &str = "started";
+
+/// The programs that a caller named, of the version of the module that runs.
+struct NamedPrograms {
+    profile: String,
+    source: Arc<Source>,
+    programs: Vec<Program>,
+}
+
+impl Daemon {
+    async fn run_module_programs(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: command::Caller,
+        a: ModuleProgramsArgs,
+    ) -> Result<Then, HandlerError> {
+        let profile = self.named_module(&caller, &a.module).await?;
+        let of = profile.clone();
+        let read = self.modules.on_disk(move |store, fs| {
+            let sources = match a.module.is_empty() {
+                true => store.sources(fs, &of),
+                false => store.running(fs, &of, &a.module).map(|source| vec![source]),
+            };
+            let sources = sources.map_err(refused_module)?.into_iter();
+            let with_starts = sources.map(|source| {
+                let starts = store.starts(fs, &of, &source.name)?;
+                Ok::<_, HandlerError>((source, starts))
+            });
+            with_starts.collect::<Result<Vec<_>, _>>()
+        });
+        let mut programs = Vec::new();
+        for (source, starts) in read.await? {
+            for program in &source.manifest.programs {
+                let start = starts.get(&program.name);
+                let listing = self.program_listing(&profile, &source, program, start);
+                programs.push(listing.await);
+            }
+        }
+        Then::answer(&ModuleProgramsResult { programs })
+    }
+
+    async fn run_module_files(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: command::Caller,
+        a: ModuleFilesArgs,
+    ) -> Result<Then, HandlerError> {
+        let profile = self.named_module(&caller, &a.module).await?;
+        let (of, name) = (profile.clone(), a.module.clone());
+        let found = self
+            .modules
+            .on_disk(move |store, fs| store.get(fs, &of, &name));
+        found.await.map_err(refused_module)?;
+        let path = self.modules.store.files_folder(&profile, &a.module);
+        Then::answer(&ModuleFilesResult { path })
+    }
+
+    async fn program_listing(
+        &self,
+        profile: &str,
+        source: &Source,
+        program: &Program,
+        started: Option<&Start>,
+    ) -> ModuleProgramListing {
+        let key = ProgramKey::new(profile, &source.name, &program.name);
+        let programs = &self.modules.programs;
+        let snapshot = programs.sup.snapshot(&key.child()).await;
+        let is_on_call = program.when == Some(When::OnCall);
+        let mut listing = ModuleProgramListing {
+            module: key.module.clone(),
+            program: key.program.clone(),
+            run: program.run.clone(),
+            on_call: is_on_call,
+            state: "stopped".into(),
+            log: program_log_path(&self.modules.store, &key),
+            every: (!program.every.is_zero()).then(|| duration_string(program.every)),
+            when: program.when.map(|when| when.text().into()),
+            ..ModuleProgramListing::default()
+        };
+        let state = programs.state.lock();
+        let running = state.processes.get(&key);
+        if let Some(p) = running {
+            listing.pid = Some(p.pid.into());
+            listing.started_at = Some(golang::rfc3339(p.started));
+        }
+        let (mut last_exit, mut next) = (None, None);
+        let started = started.filter(|start| !start.hash.is_empty());
+        let now = match started {
+            None => "stopped",
+            Some(start) if !source.keeps(program, start) => "changed",
+            Some(_) if is_on_call => {
+                let own = state
+                    .on_call
+                    .get(&key)
+                    .and_then(|o| o.lock().process.clone());
+                match own.zip(running) {
+                    Some((own, running)) if Arc::ptr_eq(&own, running) => "running",
+                    _ => "waiting",
+                }
+            }
+            Some(_) if !program.every.is_zero() => {
+                let e = state.every.get(&key).map(|e| e.lock());
+                let is_running = e.as_ref().is_some_and(|e| e.process.is_some());
+                if let Some(e) = e {
+                    (last_exit, next) = (e.last_exit.clone(), e.next);
+                }
+                if is_running { "running" } else { "waiting" }
+            }
+            Some(_) => snapshot.map_or("stopped", |snapshot| {
+                listing.restarts = snapshot.restart_attempt as i64;
+                (last_exit, next) = (snapshot.last_exit, snapshot.next_restart_at);
+                state_of_phase(snapshot.phase)
+            }),
+        };
+        listing.state = now.into();
+        listing.last_exit = last_exit.map(|exit| exit.to_string());
+        listing.next_start_at = next.map(golang::rfc3339);
+        listing
+    }
+
+    /// Whether a program of the module is started, waiting for its next run included.
+    pub async fn runs_a_module_program(&self, profile: &str, source: &Source) -> bool {
+        let listed = self.module_programs_event(profile, source).await;
+        let mut programs = listed.programs.iter();
+        programs.any(|program| program.state == STARTED)
+    }
+
+    pub async fn module_programs_event(
+        &self,
+        profile: &str,
+        source: &Source,
+    ) -> ModuleProgramsEvent {
+        let mut programs = Vec::new();
+        if !source.manifest.programs.is_empty() {
+            let starts = self.program_starts(profile, &source.name).await;
+            for program in &source.manifest.programs {
+                let start = starts.get(&program.name);
+                let listing = self.program_listing(profile, source, program, start);
+                programs.push(ModuleScreenProgram {
+                    program: program.name.clone(),
+                    state: screen_status(&listing.await.state).into(),
+                });
+            }
+        }
+        ModuleProgramsEvent {
+            profile_id: profile.into(),
+            module: source.name.clone(),
+            programs,
+            ..Default::default()
+        }
+    }
+
+    async fn send_module_programs(self: &Arc<Self>, profile: &str, module: &str) {
+        self.recheck_tile_waits();
+        if !self.on(&MODULES_ENABLED) {
+            return;
+        }
+        let Ok(source) = self.running_module(profile, module).await else {
+            return;
+        };
+        let event = self.module_programs_event(profile, &source).await;
+        self.to_profile_clients(profile, &event);
+        self.card_module_changed(RESERVED_NAME);
+    }
+
+    async fn start_programs(
+        self: &Arc<Self>,
+        caller: &command::Caller,
+        module: &str,
+        program: &str,
+    ) -> Result<ModuleProgramsResult, HandlerError> {
+        let (key, _turn) = self.module_turn(caller, module).await?;
+        self.settle_module_in_turn(&key).await;
+        let named = self.named_programs(caller, module, program).await?;
+        let NamedPrograms {
+            profile, source, ..
+        } = &named;
+        if !is_person(caller) {
+            let asked = programs_label(module, program);
+            let message = format!(
+                "only the person starts a program; an agent session asked to start {asked}"
+            );
+            return Err(refuse("person_only", message).into());
+        }
+        if source.version == 0 && source.plugin.is_empty() {
+            let message = format!(
+                "{module} runs as attn ships it, and a program runs only from a version of the profile's own"
+            );
+            return Err(refuse(codes::BUILT_IN, message).into());
+        }
+        let mut result = ModuleProgramsResult::default();
+        for program in &named.programs {
+            let start = source.start_of(program);
+            self.set_program_start(&key, &program.name, Some(start.clone()))
+                .await?;
+            let of = ProgramKey::new(profile, module, &program.name);
+            self.run_program(&of, source, program, true).await;
+            let listing = self.program_listing(profile, source, program, Some(&start));
+            result.programs.push(listing.await);
+        }
+        self.send_module_programs(profile, module).await;
+        Ok(result)
+    }
+
+    async fn stop_programs(
+        self: &Arc<Self>,
+        caller: &command::Caller,
+        module: &str,
+        program: &str,
+    ) -> Result<ModuleProgramsResult, HandlerError> {
+        let (key, _turn) = self.module_turn(caller, module).await?;
+        self.settle_module_in_turn(&key).await;
+        let named = self.named_programs(caller, module, program).await?;
+        let mut result = ModuleProgramsResult::default();
+        for program in &named.programs {
+            self.set_program_start(&key, &program.name, None).await?;
+            let of = ProgramKey::new(&named.profile, module, &program.name);
+            self.stop_program(&of).await;
+            let listing = self.program_listing(&named.profile, &named.source, program, None);
+            result.programs.push(listing.await);
+        }
+        self.send_module_programs(&named.profile, module).await;
+        Ok(result)
+    }
+
+    pub(super) async fn set_program_start(
+        &self,
+        key: &ModuleKey,
+        program: &str,
+        start: Option<Start>,
+    ) -> Result<(), HandlerError> {
+        let (key, program) = (key.clone(), program.to_owned());
+        let kept = self.modules.on_disk(move |store, fs| {
+            store.set_start(fs, &key.profile, &key.module, &program, start)
+        });
+        kept.await.map_err(refused_module)
+    }
+
+    async fn run_module_start(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: command::Caller,
+        a: ModuleStartArgs,
+    ) -> Result<Then, HandlerError> {
+        Then::answer(&self.start_programs(&caller, &a.module, &a.program).await?)
+    }
+
+    async fn run_module_stop(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: command::Caller,
+        a: ModuleStopArgs,
+    ) -> Result<Then, HandlerError> {
+        Then::answer(&self.stop_programs(&caller, &a.module, &a.program).await?)
+    }
+
+    async fn handle_module_program_set(
+        self: Arc<Self>,
+        from: From<Daemon>,
+        msg: ModuleProgramSetMessage,
+    ) {
+        let person = command::Caller {
+            profile: from.client.selected_profile(),
+            ..command::Caller::default()
+        };
+        let result = match msg.running {
+            true => {
+                self.start_programs(&person, &msg.module, &msg.program)
+                    .await
+            }
+            false => self.stop_programs(&person, &msg.module, &msg.program).await,
+        };
+        let mut event = ModuleProgramSetResultEvent {
+            request_id: msg.request_id,
+            success: result.is_ok(),
+            ..Default::default()
+        };
+        match result {
+            Ok(listed) => event.program = listed.programs.into_iter().next(),
+            Err(err) => event.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &event);
+    }
+
+    /// The program that the running version of the module declares under a name, or every one that it declares when the
+    /// name is empty.
+    async fn named_programs(
+        &self,
+        caller: &command::Caller,
+        module: &str,
+        name: &str,
+    ) -> Result<NamedPrograms, HandlerError> {
+        let profile = self.modules_profile(caller).await?;
+        let source = self.running_module(&profile, module).await;
+        let source = Arc::new(source?);
+        let undeclared = |what: String| {
+            let message = format!("the running version of {module} declares no program{what}");
+            Err(refuse(codes::NOT_DECLARED, message).into())
+        };
+        let programs = match name {
+            "" if source.manifest.programs.is_empty() => return undeclared(String::new()),
+            "" => source.manifest.programs.clone(),
+            name => match source.manifest.program_named(name) {
+                Some(program) => vec![program.clone()],
+                None => return undeclared(format!(" {name}")),
+            },
+        };
+        Ok(NamedPrograms {
+            profile,
+            source,
+            programs,
+        })
+    }
+}
+
+pub fn register(f: &mut Features) {
+    f.catalog("module programs", Daemon::run_module_programs);
+    f.catalog("module files", Daemon::run_module_files);
+    f.catalog("module start", Daemon::run_module_start);
+    f.catalog("module stop", Daemon::run_module_stop);
+    f.commands.app(
+        Daemon::handle_module_program_set,
+        Beside,
+        everyone("it changes a program of the profile that the client shows"),
+        Recovery::Served,
+        Rules::default(),
+    );
+    f.step(Step::ReapModulePrograms, |d, _| async move {
+        d.reap_module_programs().await;
+        Ok(())
+    });
+    f.step(Step::StopModules, |d, _| async move {
+        d.stop_modules().await;
+        Ok(())
+    });
+}

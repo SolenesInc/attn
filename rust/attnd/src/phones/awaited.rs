@@ -15,6 +15,12 @@ impl Daemon {
     /// Cuts the phones that were paired with a profile that is gone. None is connected yet.
     pub async fn cloud_link_profile_removed(&self, _profile: &str) {}
 
+    /// Sends the cards that show the module to the phones again. None is connected yet.
+    pub fn card_module_changed(&self, _module: &str) {}
+
+    /// Sends every card of a module to the phones again. None is connected yet.
+    pub fn every_card_module_changed(&self) {}
+
     /// Tells the phones that a chat's draft changed. None is connected yet.
     pub fn phone_draft_changed(&self, _profile: &str, _session: &str) {}
 

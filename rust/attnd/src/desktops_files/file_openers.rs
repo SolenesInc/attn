@@ -166,7 +166,6 @@ impl Daemon {
     }
 
     /// Tells the apps which tiles open which files, after the screens of the modules changed.
-    #[expect(dead_code, reason = "modules are not converted")]
     pub async fn send_file_openers(self: &Arc<Self>) {
         if self.on(&setting::TILE_CALLS_ENABLED) {
             let key = &setting::FILE_OPENERS_EFFECTIVE.key;

@@ -326,7 +326,7 @@ impl Daemon {
 
     /// The file types that the tile opens, and its methods.
     async fn tile_methods(
-        &self,
+        self: &Arc<Self>,
         caller: &Caller,
         tile: &PlacedTile,
     ) -> Result<(Vec<String>, Vec<TileMethod>), HandlerError> {
@@ -349,7 +349,7 @@ impl Daemon {
 
     /// The module of the tile, as the profile runs it, and the screen that the tile shows.
     pub(super) async fn tile_module(
-        &self,
+        self: &Arc<Self>,
         caller: &Caller,
         tile: &PlacedTile,
     ) -> Result<(Source, Screen), HandlerError> {
@@ -428,18 +428,22 @@ impl Daemon {
             module: source.manifest.name.clone(),
             command: method.clone(),
             run_id: asked.run,
-            args,
+            args: Value::Object(args).into(),
             tile: Some(ModuleRunTile {
                 desktop_id: tile.desktop_id.clone(),
                 tile_id: tile.tile_id.clone(),
             }),
+            unprompted: false,
         };
         let running = self.run_module_command(&ctx, &caller, &tile.profile_id, call);
         let run = running.await?;
         let (module, id) = (&run.module, &run.run_id);
         let reason = run.reason.as_deref().unwrap_or_default();
         match run.outcome.as_str() {
-            "ok" => Then::answer(&run.result.unwrap_or_else(|| json!({}))),
+            "ok" => match run.result {
+                Some(result) => Then::answer(&result),
+                None => Then::answer(&json!({})),
+            },
             "refused" => {
                 let refused = format!("{module} refused {method}: {reason} (run {id})");
                 Err(refuse(CODE_RUN_REFUSED, refused).into())

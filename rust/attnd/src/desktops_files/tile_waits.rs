@@ -32,7 +32,7 @@ pub fn register(f: &mut Features) {
         SETTING_CHANGED,
     ];
     f.reactions.on(changes, |d, _| async move {
-        d.desktops_files.tile_waits.recheck();
+        d.recheck_tile_waits();
     });
 }
 
@@ -57,8 +57,7 @@ impl TileWaits {
     }
 
     /// Tells who waits for the event of the module's program. An empty tile stands for all that show the module.
-    #[expect(dead_code, reason = "the programs of modules are not converted")]
-    pub fn said(&self, profile: &str, module: &str, event: &str, tile: &str, value: Option<Value>) {
+    fn said(&self, profile: &str, module: &str, event: &str, tile: &str, value: Option<Value>) {
         let value = value.unwrap_or_else(|| json!({}));
         for wait in &*self.0.lock() {
             let waits = wait.profile == profile
@@ -80,8 +79,26 @@ fn no_event(tile: &PlacedTile, event: &str, declared: &[Event]) -> HandlerError 
 }
 
 impl Daemon {
-    pub(super) async fn tile_events(
+    pub fn recheck_tile_waits(&self) {
+        self.desktops_files.tile_waits.recheck();
+    }
+
+    /// Tells who waits that the module's program said the event. An empty tile stands for all that show the module.
+    pub fn module_event_said(
         &self,
+        profile: &str,
+        module: &str,
+        event: &str,
+        tile: &str,
+        value: Option<&str>,
+    ) {
+        let value = value.and_then(|value| serde_json::from_str(value).ok());
+        let waits = &self.desktops_files.tile_waits;
+        waits.said(profile, module, event, tile, value);
+    }
+
+    pub(super) async fn tile_events(
+        self: &Arc<Self>,
         caller: &Caller,
         tile: &PlacedTile,
     ) -> Result<Vec<TileEvent>, HandlerError> {
@@ -134,7 +151,7 @@ impl Daemon {
     }
 
     async fn hear_tile(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         caller: &Caller,
         tile: &PlacedTile,
@@ -168,7 +185,7 @@ impl Daemon {
     }
 
     async fn may_still_hear(
-        &self,
+        self: &Arc<Self>,
         caller: &Caller,
         waited_on: &PlacedTile,
         wait: &TileWait,

@@ -85,6 +85,7 @@ use crate::conversations::Conversations;
 use crate::crew::Crew;
 use crate::delegation::Delegation;
 use crate::desktops_files::DesktopsFiles;
+use crate::modules::Modules;
 use crate::monitor::Monitors;
 use crate::pausepoints;
 use crate::repositories::Repositories;
@@ -130,6 +131,7 @@ pub struct Daemon {
     pub asks: Asks,
     pub conversations: Conversations,
     pub crew: Crew,
+    pub modules: Modules,
     pub monitors: Monitors,
     pub repositories: Repositories,
     pub delegation: Delegation,
@@ -141,7 +143,8 @@ pub struct Daemon {
     pub login_env: Arc<login_env::LoginEnv>,
     run: OnceLock<daemon_run::Run>,
     last_backup_at: Mutex<Option<SystemTime>>,
-    transports: Lifetime,
+    /// What serves connections and processes. It never ends.
+    pub transports: Lifetime,
     /// Listens from before the app can connect, so that a command sent meanwhile waits instead of failing.
     unserved_socket: Mutex<Option<UnixListener>>,
     started: AtomicBool,
@@ -518,6 +521,7 @@ impl Daemon {
                 clock::process(),
                 store.clone(),
             ),
+            modules: Modules::new(d, &data_root, clock::process()),
             catalog: features
                 .layer(d)
                 .unwrap_or_else(|problems| panic!("{problems}")),

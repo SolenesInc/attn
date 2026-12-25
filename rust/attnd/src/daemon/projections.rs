@@ -157,7 +157,7 @@ impl Daemon {
         for event in [ASKS_UPDATED, DRAFTS_UPDATED, NOTIFICATIONS_UPDATED] {
             send(event).await;
         }
-        self.send_module_sources(client);
+        self.send_module_sources(client).await;
     }
 
     pub async fn live_protocol_profiles(&self) -> Result<Vec<Profile>, StoreError> {
@@ -360,6 +360,8 @@ impl Daemon {
             sent.into_iter().for_each(|sent| sent());
         }
         self.send_module_sources(client);
+        let selected = client.selected_profile();
+        self.send_module_sources(client).await;
         self.send_harness_catalog(client);
     }
 }

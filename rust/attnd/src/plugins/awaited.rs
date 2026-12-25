@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use attn_foundation::launchenv::merge_environment;
+use attn_harness::harness::environ;
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_store::{PluginSetup, SavedCheckout, SetupPlugins, Worktree};
@@ -58,6 +60,13 @@ impl SetupBy {
 }
 
 impl Daemon {
+    /// The environment of a command that runs for a plugin or a module: attn's own, the login shell's over it, and the
+    /// extra names over both.
+    pub async fn plugin_command_env(&self, extra: &[String]) -> Vec<String> {
+        let env = merge_environment(&environ(), &self.latest_login_env().await);
+        merge_environment(&env, extra)
+    }
+
     /// Starts the plugins that are installed, and returns how many. None can start yet.
     pub async fn start_discovered_plugins(&self) -> usize {
         0

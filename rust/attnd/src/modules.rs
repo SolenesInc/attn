@@ -1,9 +1,112 @@
+//! Modules: what adds screens, data and programs to attn, one profile at a time.
+
 mod awaited;
+mod module_commands;
+mod module_copies;
+mod module_data;
+mod module_folders;
+mod module_programs;
+mod module_screen_reports;
+mod module_source;
+mod module_surfaces;
 mod unconverted;
 
-use crate::daemon::Features;
-pub use awaited::{ModuleCall, module_tile_of, parse_module_screen, parse_surface_tile_params};
+use std::path::Path;
+use std::sync::{Arc, Weak};
+use std::time::SystemTime;
+
+use attn_foundation::setting::{
+    BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, SURFACES_ENABLED, Setting,
+};
+use attn_modules::modules::{Error, Gate, Store};
+use attn_rt::Clock;
+use attn_rt::files::{self, Fs};
+
+use crate::daemon::{Daemon, Features};
+pub use awaited::parse_surface_tile_params;
+pub use module_commands::ModuleCall;
+pub use module_source::{module_tile_of, parse_module_screen};
+
+pub struct Modules {
+    store: Arc<Store>,
+    /// Held from reading a module's data until the clients have been told of the change.
+    data: Arc<tokio::sync::Mutex<module_data::Trees>>,
+    folders: module_folders::ModuleFolders,
+    screen_reports: module_screen_reports::ModuleScreenReports,
+    programs: module_programs::Programs,
+    /// A run that started before it has no daemon that watches it.
+    opened_at: SystemTime,
+}
+
+impl Modules {
+    pub fn new(d: &Weak<Daemon>, data_root: &Path, clock: Clock) -> Modules {
+        let store = Store::new(&data_root.join("modules").to_string_lossy());
+        let surfaces = needs(d, [&SURFACES_ENABLED]);
+        let bots = needs(d, [&BOTS_ENABLED, &CHAT_AGENTS_ENABLED, &MODULES_ENABLED]);
+        store.set_built_in_gate("bots", bots);
+        store.set_built_in_gate("about", surfaces.clone());
+        store.set_built_in_gate("pull-requests", surfaces.clone());
+        store.set_plugin_module_gate(surfaces);
+        Modules {
+            store: Arc::new(store),
+            data: Arc::default(),
+            folders: Default::default(),
+            screen_reports: Default::default(),
+            opened_at: clock.now(),
+            programs: module_programs::Programs::new(d, clock),
+        }
+    }
+
+    async fn on_disk<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Store, &Fs) -> T + Send + 'static,
+    ) -> T {
+        let store = self.store.clone();
+        files::run(move |fs| work(&store, fs)).await
+    }
+}
+
+/// Refuses with the first of the settings that is off.
+fn needs<const N: usize>(d: &Weak<Daemon>, settings: [&'static Setting; N]) -> Gate {
+    let d = d.clone();
+    Arc::new(move || {
+        let Some(d) = d.upgrade() else {
+            return Ok(());
+        };
+        match settings.iter().find(|setting| !d.on(setting)) {
+            Some(off) => Err(Error::Other(off.refusal())),
+            None => Ok(()),
+        }
+    })
+}
+
+impl Daemon {
+    async fn remove_profile_modules(self: Arc<Self>, profile: String) {
+        let of_profile = |key: &module_data::ModuleKey| key.profile == profile;
+        self.modules.folders.forget(of_profile).await;
+        self.stop_module_programs(|key| key.profile == profile)
+            .await;
+        self.drop_profile_module_data(&profile).await;
+        let of = profile.clone();
+        let removed = self
+            .modules
+            .on_disk(move |store, fs| store.remove_profile(fs, &of));
+        if let Err(err) = removed.await {
+            self.logf(&format!(
+                "delete profile {profile}: remove module folder: {err}"
+            ));
+        }
+    }
+}
 
 pub fn register(f: &mut Features) {
+    module_commands::register(f);
+    module_copies::register(f);
+    module_data::register(f);
+    module_folders::register(f);
+    module_programs::register(f);
+    module_screen_reports::register(f);
+    module_source::register(f);
+    f.profile_deleted(|d, profile| async move { d.remove_profile_modules(profile).await });
     f.left_out(&unconverted::UNCONVERTED);
 }

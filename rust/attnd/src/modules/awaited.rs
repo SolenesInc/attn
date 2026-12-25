@@ -1,133 +1,18 @@
-use std::collections::BTreeMap;
-use std::io::ErrorKind;
-use std::path::PathBuf;
-use std::sync::Arc;
-
-use attn_foundation::command::{Caller, HandlerError};
-use attn_foundation::setting::{MODULES_ENABLED, SURFACES_ENABLED, Setting, parse_bool};
+use attn_foundation::setting::SURFACES_ENABLED;
 use attn_garden::layouttree::TileLeaf;
 use attn_garden::profiles::{self, Code, Desktop};
-use attn_modules::modules::{Source, valid_name};
-use attn_protocol::{LeafMoved, ModuleCommandRunResult, ModuleRunTile};
-use attn_rt::CancelCtx;
-use attn_rt::files;
+use attn_protocol::LeafMoved;
 use attn_rt::gojson;
-use attn_rt::golang::filepath::join;
-use attn_rt::golang::text::os_error;
-use attn_rt::golang::{self, quote};
+use attn_rt::golang::quote;
 use attn_store::StoreError;
-use serde_json::value::RawValue;
-use serde_json::{Map, Value, json};
 
 use crate::daemon::Daemon;
-use crate::daemon::websocket::WsClient;
-
-// Go's own number and receipt: a subject is a small JSON identifier such as {"item":"a","kind":"page"}, ~27 bytes; 4 KiB
-// sits past real use as a tripwire against oversized tile parameters.
-const MODULE_TILE_SUBJECT_MAX_BYTES: usize = 4 << 10;
 
 gojson::from_json! {
-    pub struct ModuleTile {
-        pub module: String,
-        pub screen: String,
-        | subject,
-    }
-
-    struct ModuleTileSubject {
-        path: String,
-    }
-
     pub struct SurfaceTile {
         pub surface: String,
         pub title: String,
         pub host: String,
-    }
-}
-
-impl ModuleTile {
-    /// The screen, and the file that it shows.
-    pub fn title(&self) -> String {
-        let subject = gojson::read::<ModuleTileSubject>(self.subject.text().as_bytes());
-        let path = subject.unwrap_or_default().path;
-        let file = match path.is_empty() {
-            true => "",
-            false => golang::filepath::base(&path),
-        };
-        let shown = format!("{}/{} {file}", self.module, self.screen);
-        shown.trim().into()
-    }
-}
-
-/// What the tile of a module shows, or None when its params are not a module's.
-pub fn module_tile_of(params: &str) -> Option<ModuleTile> {
-    let tile: Option<Option<ModuleTile>> = gojson::read(params.as_bytes());
-    tile.map(Option::unwrap_or_default)
-}
-
-/// A call of a command that a module's program runs.
-#[expect(dead_code, reason = "the programs of modules are not converted")]
-pub struct ModuleCall {
-    pub module: String,
-    pub command: String,
-    pub run_id: String,
-    pub args: Map<String, Value>,
-    /// The tile that it was called from.
-    pub tile: Option<ModuleRunTile>,
-}
-
-pub fn parse_module_screen(value: &str) -> Result<(&str, &str), String> {
-    let (module, screen) = value.trim().split_once('/').unwrap_or((value.trim(), ""));
-    if valid_name(module) && valid_name(screen) {
-        return Ok((module, screen));
-    }
-    Err(format!(
-        "a module screen is <module>/<screen>, such as sessions/sessions, not {}",
-        quote(value)
-    ))
-}
-
-fn canonical_module_subject(raw: &str) -> Result<Option<String>, String> {
-    let too_long = |bytes: usize| {
-        format!(
-            "module tile subject is {bytes} bytes; at most {MODULE_TILE_SUBJECT_MAX_BYTES} are supported"
-        )
-    };
-    if raw.is_empty() || raw == "null" {
-        return Ok(None);
-    }
-    if raw.len() > MODULE_TILE_SUBJECT_MAX_BYTES {
-        return Err(too_long(raw.len()));
-    }
-    let canonical = canonical_json(raw).map_err(|err| err.to_string())?;
-    match canonical.len() {
-        bytes if bytes > MODULE_TILE_SUBJECT_MAX_BYTES => Err(too_long(bytes)),
-        _ => Ok(Some(canonical)),
-    }
-}
-
-/// The JSON with its names in order and without spaces. A number keeps its spelling.
-fn canonical_json(raw: &str) -> serde_json::Result<String> {
-    match raw.as_bytes().first() {
-        Some(b'{') => {
-            let fields: BTreeMap<String, Box<RawValue>> = serde_json::from_str(raw)?;
-            let fields = fields.iter().map(|(name, value)| {
-                Ok(format!(
-                    "{}:{}",
-                    golang::json(name)?,
-                    canonical_json(value.get())?
-                ))
-            });
-            let fields: Vec<String> = fields.collect::<serde_json::Result<_>>()?;
-            Ok(format!("{{{}}}", fields.join(",")))
-        }
-        Some(b'[') => {
-            let items: Vec<Box<RawValue>> = serde_json::from_str(raw)?;
-            let items = items.iter().map(|item| canonical_json(item.get()));
-            let items: Vec<String> = items.collect::<serde_json::Result<_>>()?;
-            Ok(format!("[{}]", items.join(",")))
-        }
-        Some(b'"') => golang::json(&serde_json::from_str::<String>(raw)?),
-        _ => Ok(raw.into()),
     }
 }
 
@@ -151,49 +36,6 @@ pub fn parse_surface_tile_params(raw: &str) -> Result<SurfaceTile, String> {
 }
 
 impl Daemon {
-    /// The modules that the client's profile shows. None is loaded yet.
-    pub fn send_module_sources(&self, client: &Arc<WsClient>) {
-        self.send_to_client(
-            client,
-            &json!({"event": "module_sources", "modules": [], "profile_id": client.selected_profile()}),
-        );
-    }
-
-    fn needs_on(&self, tile: &str, setting: &Setting) -> Result<(), StoreError> {
-        if parse_bool(&self.setting(setting)) {
-            return Ok(());
-        }
-        let reason = format!("a {tile} tile needs the setting {} on", setting.key);
-        Err(profiles::Error::new(Code::Invalid, reason).into())
-    }
-
-    /// The params that a module's tile keeps. A tile opens on a screen that no module has yet, as in Go.
-    pub fn module_tile_params(&self, params: &str) -> Result<String, StoreError> {
-        self.needs_on("module", &MODULES_ENABLED)?;
-        let invalid =
-            |reason: String| StoreError::from(profiles::Error::new(Code::Invalid, reason));
-        let tile: Option<Option<ModuleTile>> = gojson::read(params.as_bytes());
-        let tile = tile.ok_or_else(|| {
-            invalid(format!(
-                "module tile_params {params} are not {{\"module\", \"screen\"}}"
-            ))
-        })?;
-        let ModuleTile {
-            module,
-            screen,
-            subject,
-        } = tile.unwrap_or_default();
-        let named = format!("{module}/{screen}");
-        let (module, screen) = parse_module_screen(&named).map_err(invalid)?;
-        let mut kept = format!(r#"{{"module":"{module}","screen":"{screen}""#);
-        if let Some(subject) = canonical_module_subject(subject.text()).map_err(invalid)? {
-            kept.push_str(r#","subject":"#);
-            kept.push_str(&subject);
-        }
-        kept.push('}');
-        Ok(kept)
-    }
-
     /// The params that the tile of a surface keeps. No surface is open yet.
     pub fn surface_tile_params(&self, _profile: &str, params: &str) -> Result<String, StoreError> {
         self.needs_on("surface", &SURFACES_ENABLED)?;

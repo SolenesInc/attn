@@ -619,7 +619,7 @@ impl Daemon {
         self.deliver_desktop_tile_content().await;
     }
 
-    pub(super) async fn tile_document_error(&self, host: &str, err: &PartError) -> String {
+    pub async fn tile_document_error(&self, host: &str, err: &PartError) -> String {
         let rejected = err.downcast_ref::<bridge::Error>();
         match rejected.and_then(bridge::Error::call_rejected) {
             Some(rejected) if !host.is_empty() => {

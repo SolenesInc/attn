@@ -280,7 +280,7 @@ impl Daemon {
                 self.open_module_file(profile, module, path).await
             }
             Address::ModuleSource { module, path } => {
-                let profile = self.modules_profile(profile).await.map_err(other)?;
+                let profile = self.modules_profile_of(profile).await.map_err(other)?;
                 open_inside(self.module_folder(&profile, module), path.clone()).await
             }
             Address::SeedFile { seed_id, filename } => {
@@ -294,7 +294,7 @@ impl Daemon {
     }
 
     async fn open_module_file(self: &Arc<Self>, profile: &str, module: &str, path: &str) -> Opened {
-        let profile = self.modules_profile(profile).await.map_err(other)?;
+        let profile = self.modules_profile_of(profile).await.map_err(other)?;
         let running = self.running_module(&profile, module).await;
         let mut source = running.map_err(other)?;
         let folder = self.module_files_folder(&profile, module);
