@@ -5,6 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+attn-features = { path = "../attn-features" }
 attn-protocol = { path = "../../../cli/protocol" }
 futures-util = "0.3.34"
 httparse = "1.10.1"

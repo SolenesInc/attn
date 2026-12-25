@@ -85,6 +85,15 @@ store, sets `CGO_CFLAGS`, isolates the data dir, and records receipts per
   `./scripts/build-libghostty-vt.sh` and `./scripts/build-attnd-linked.sh`.
 - Sharded runs: `./scripts/test-go.sh --job daemon-3 --job attn-1`.
 
+## Cargo features
+
+Crates in `native/` and in `rust/` build with their whole workspace's features,
+so Cargo compiles each dependency once. When a new crate or dependency fails
+`scripts/cargo-feature-drift`, name the features it lists in the workspace's
+`attn-features` manifest (`native/crates/attn-features`,
+`rust/attn-features`), and make a new crate depend on `attn-features` or on a
+crate that does. The crates that the script exempts stay without it.
+
 ## Running Rust tests
 
 Tests in the crates under `rust/attnd-linked` run in the landing group

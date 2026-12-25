@@ -31,6 +31,8 @@
 
 #![allow(clippy::disallowed_methods)]
 
+use attn_features as _;
+
 mod card;
 pub mod clock;
 mod data;

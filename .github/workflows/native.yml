@@ -53,6 +53,7 @@ jobs:
           ../scripts/native-color-policy
           ../scripts/native-host-reads
           ../scripts/native-test-key-labels
+          ../scripts/cargo-feature-drift native
 
       - name: Cargo fmt
         run: cargo fmt --all --check

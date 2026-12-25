@@ -1,3 +1,5 @@
+use attn_features as _;
+
 pub mod chat;
 mod clock;
 mod courier;

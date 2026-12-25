@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Fails when building one package of a Cargo workspace asks for other features of a crate than
+building the whole workspace: Cargo then compiles that crate, and every crate above it, again.
+
+usage: cargo-feature-drift native|rust
+
+Every member reaches its workspace's attn-features crate, whose manifest names the features that
+only some members ask for, so any selection of members turns them all on.
+"""
+import collections
+import concurrent.futures
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+# Members that may ask for other features when built alone.
+EXEMPT = {
+    "native": {
+        "attn-features": "holds no code to build alone",
+    },
+    "rust": {
+        "attn-features": "holds no code to build alone",
+        "attn-livedoc": "the native app compiles it, so it must not depend on the daemon's crates",
+        "attn-markdown": "the native app compiles it, so it must not depend on the daemon's crates",
+    },
+}
+TARGETS = ("x86_64-unknown-linux-gnu", "aarch64-apple-darwin")
+ROOT = pathlib.Path(os.environ.get("CARGO_FEATURE_DRIFT_ROOT") or pathlib.Path(__file__).resolve().parent.parent)
+LINE = re.compile(r"((?:[| ]   |[|`]-- )*)(?:\[(.+)-dependencies\]|(\S+ v[^ |]+)([^|]*)\|(\S*))")
+
+
+def cargo(workspace, *args):
+    run = subprocess.run(["cargo", "--color=never", *args], cwd=ROOT / workspace, capture_output=True, text=True)
+    if run.returncode:
+        sys.exit(f"cargo {' '.join(args)} in {workspace}/ failed:\n{run.stderr}")
+    return run.stdout
+
+
+def features(workspace, target, selection, edges):
+    """The feature sets of each crate, apart for the machine that builds and the one that runs."""
+    found = collections.defaultdict(set)
+    host, section = {}, {}
+    for line in cargo(workspace, "tree", "--locked", "--charset", "ascii", "--target", target, "--edges", edges,
+                      "--format", "{p}|{f}", *selection).splitlines():
+        if not line:
+            continue
+        match = LINE.match(line)
+        if not match:
+            sys.exit(f"cargo tree printed a line this check cannot read: {line}")
+        prefix, header, package, source, enabled = match.groups()
+        depth = len(prefix) // 4
+        if header:
+            section[depth] = header
+            continue
+        host[depth] = "(proc-macro)" in source or depth > 0 and (host[depth - 1] or section[depth - 1] == "build")
+        section[depth] = "normal"
+        found[package, host[depth]].add(frozenset(filter(None, enabled.split(","))))
+    return found
+
+
+def drift(workspace, target, members, pool):
+    builds = [(f"cargo build -p {name}", ("-p", name), "normal,build") for name in members]
+    builds += [(f"cargo test -p {name}", ("-p", name), "normal,build,dev") for name in members]
+    builds.append(("cargo build --workspace", ("--workspace",), "normal,build"))
+    whole = pool.submit(features, workspace, target, ("--workspace",), "normal,build,dev")
+    runs = [(name, pool.submit(features, workspace, target, selection, edges)) for name, selection, edges in builds]
+    whole = whole.result()
+    drifted = collections.defaultdict(list)
+    for name, run in runs:
+        for crate, sets in run.result().items():
+            for enabled in sets - whole[crate]:
+                missing = frozenset().union(*whole[crate]) - enabled
+                drifted[crate, missing].append(name)
+    return drifted
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    workspace = sys.argv[1]
+    metadata = json.loads(cargo(workspace, "metadata", "--locked", "--no-deps", "--format-version", "1"))
+    members = sorted({package["name"] for package in metadata["packages"]} - EXEMPT[workspace].keys())
+    problems = []
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        for target in TARGETS:
+            for ((package, host), missing), builds in drift(workspace, target, members, pool).items():
+                shown = ", ".join(f"`{build}`" for build in builds[:3])
+                more = f" and {len(builds) - 3} more" if len(builds) > 3 else ""
+                problems.append(f"{package}{' (build time)' if host else ''} on {target} lacks "
+                                f"{','.join(sorted(missing))} in {shown}{more}")
+    if problems:
+        sys.exit("\n".join([f"cargo-feature-drift: these builds in {workspace}/ compile crates again that the whole "
+                            "workspace has with more features:", *(f"  {problem}" for problem in sorted(problems)),
+                            f"Name the missing features in the Cargo.toml of {workspace}/'s attn-features, under "
+                            "[build-dependencies] for build time, and make a new member depend on attn-features "
+                            "or on a member that does."]))
+
+
+main()

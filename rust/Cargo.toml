@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["attn-adapters", "attn-asks", "attn-chats", "attn-claude-sdk", "attn-documents", "attn-foundation", "attn-garden", "attn-git", "attn-harness", "attn-links", "attn-livedoc", "attn-machine", "attn-markdown", "attn-modules", "attn-network", "attn-ptyhost", "attn-rt", "attn-schema", "attn-script", "attn-session-monitor", "attn-store", "attn-terminals", "attn-transcript", "attnd"]
+members = ["attn-adapters", "attn-asks", "attn-chats", "attn-claude-sdk", "attn-documents", "attn-features", "attn-foundation", "attn-garden", "attn-git", "attn-harness", "attn-links", "attn-livedoc", "attn-machine", "attn-markdown", "attn-modules", "attn-network", "attn-ptyhost", "attn-rt", "attn-schema", "attn-script", "attn-session-monitor", "attn-store", "attn-terminals", "attn-transcript", "attnd"]
 exclude = ["attnd-linked"]
 
 [workspace.lints.clippy]
@@ -21,6 +21,11 @@ debug = "line-tables-only"
 # 2026-12-25, on a busy 24-core Linux machine: attnd alone took 475 s at 16 units, and over 1440 s at 1.
 [profile.release.package.attnd]
 codegen-units = 16
+
+# As [profile.dev]. Left out, Cargo drops it from a crate that only build scripts and macros use in
+# one build, and compiles that crate again for a build whose own code uses it too.
+[profile.dev.build-override]
+debug = "line-tables-only"
 
 # As Go builds QuickJS. On x86-64, in a script's 512 KB of stack a plain recursion gets 726 calls deep at 2, as in Go, and 628 at 3.
 [profile.release.package.rquickjs-sys]

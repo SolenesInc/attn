@@ -57,7 +57,7 @@ x11rb = { version = "0.13", features = ["screensaver"] }
 [dev-dependencies]
 attn-testkit = { path = "../attn-testkit" }
 image = { version = "0.25", default-features = false, features = ["gif", "png"] }
-skrifa = "0.44"
+skrifa = { version = "0.44", default-features = false, features = ["std"] }
 tempfile = "3"
 
 [lints]

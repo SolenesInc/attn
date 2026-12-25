@@ -5,10 +5,12 @@ edition.workspace = true
 publish = false
 
 [features]
-# The app that draws diagrams names those that do not draw.
+default = ["diagrams"]
+# Names the diagrams that do not draw. The phone's library, which draws none, leaves it out.
 diagrams = ["rune-kit/mermaid"]
 
 [dependencies]
+attn-features = { path = "../attn-features" }
 pulldown-cmark = { version = "0.13", default-features = false }
 rune.workspace = true
 rune-kit = { workspace = true, features = ["markdown"] }

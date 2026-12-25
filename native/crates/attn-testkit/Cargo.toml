@@ -11,6 +11,8 @@ attn-client = { path = "../attn-client" }
 attn-protocol = { path = "../../../cli/protocol" }
 attn-term = { path = "../attn-term" }
 attn-ui = { path = "../attn-ui" }
+# Not used directly: image, which the app's tests add, turns on its default feature.
+crc32fast = "1"
 flate2 = "1.1.11"
 futures-util = "0.3.34"
 rune.workspace = true

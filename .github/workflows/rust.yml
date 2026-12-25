@@ -32,18 +32,18 @@ jobs:
 
       - uses: ./.github/actions/setup-rust-daemon
 
-      - name: Rustfmt and clippy
+      - name: Feature check, rustfmt and clippy
         run: make check-rust
 
       - name: Cargo test
         working-directory: rust
         run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
 
-      - name: Check each crate alone
+      - name: Check alone the crates that the native app shares
         if: runner.os == 'Linux'
         working-directory: rust
         run: |
-          for crate in $(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[].name'); do
+          for crate in attn-livedoc attn-markdown; do
             cargo check --locked --all-targets -p "$crate"
           done
 

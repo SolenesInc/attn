@@ -7,7 +7,7 @@ publish = false
 [target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
 attn-protocol = { path = "../../../cli/protocol" }
 attn-tile = { path = "../attn-tile" }
-attn-ui = { path = "../attn-ui" }
+attn-ui = { path = "../attn-ui", default-features = false }
 rune.workspace = true
 rune-luau = { workspace = true, features = ["serde"] }
 serde_json = "1.0.154"

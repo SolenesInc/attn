@@ -1,3 +1,4 @@
+use attn_features as _;
 use std::sync::{OnceLock, RwLock};
 
 use rune::{Color, KeyPlatform, Shadow};

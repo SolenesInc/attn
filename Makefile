@@ -326,11 +326,13 @@ check-native: $(NATIVE_VT_DEP)
 	scripts/native-color-policy
 	scripts/native-host-reads
 	scripts/native-test-key-labels
+	scripts/cargo-feature-drift native
 	cd native && cargo fmt --all --check
 	cd native && cargo check --locked --workspace --all-targets
 	$(if $(strip $(NATIVE_CLIPPY)),cd native && cargo clippy --locked --all-targets $(NATIVE_CLIPPY) -- -D warnings)
 
 check-rust:
+	scripts/cargo-feature-drift rust
 	cd rust && cargo fmt --all --check
 	cd rust && cargo clippy --locked --workspace --all-targets -- -D warnings
 

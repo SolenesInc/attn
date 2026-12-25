@@ -7,11 +7,13 @@ publish = false
 description = "Sandboxed Luau scripting for Rune UIs, with direct element builders, async task scheduling, and hot reload."
 
 [features]
+default = ["serde"]
 # Decoding script values into a host's own records: `Data::decode` (whole numbers decode into
 # `i64` fields), and mlua's `LuaSerdeExt`.
 serde = ["mlua/serde", "dep:serde", "dep:serde_json"]
 
 [dependencies]
+attn-features = { path = "../attn-features" }
 rune.workspace = true
 rustc-hash = "2"
 serde = { version = "1", optional = true }

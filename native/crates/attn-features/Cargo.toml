@@ -1,0 +1,28 @@
+[package]
+name = "attn-features"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[lints.cargo]
+unused_dependencies = "allow"
+
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+bitflags = { version = "2", default-features = false, features = ["std"] }
+bytemuck = { version = "1", default-features = false, features = ["derive", "extern_crate_alloc"] }
+memchr = "2"
+miniz_oxide = { version = "0.9", features = ["simd"] }
+once_cell = { version = "1", default-features = false, features = ["std"] }
+rune = { workspace = true, features = ["native-file-dialog"] }
+rune-kit = { workspace = true, features = ["mermaid"] }
+serde = { version = "1", features = ["derive"] }
+serde_core = { version = "1", default-features = false, features = ["alloc"] }
+simd-adler32 = "0.3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+fastrand = "2"
+rustix = { version = "1", features = ["event", "fs", "net", "system"] }
+
+[build-dependencies]
+cc = { version = "1", default-features = false, features = ["parallel"] }
+syn = { version = "3", features = ["extra-traits", "fold", "full", "visit"] }

@@ -1,3 +1,5 @@
+use attn_features as _;
+
 pub mod bus;
 pub mod cancel;
 pub mod clock;

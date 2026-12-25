@@ -179,6 +179,7 @@ dependencies = [
 name = "attn-client"
 version = "0.0.0"
 dependencies = [
+ "attn-features",
  "attn-protocol",
  "futures-util",
  "httparse",
@@ -188,6 +189,26 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-tungstenite",
+]
+
+[[package]]
+name = "attn-features"
+version = "0.0.0"
+dependencies = [
+ "bitflags",
+ "bytemuck",
+ "cc",
+ "fastrand",
+ "memchr",
+ "miniz_oxide 0.9.1",
+ "once_cell",
+ "rune",
+ "rune-kit",
+ "rustix",
+ "serde",
+ "serde_core",
+ "simd-adler32",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -239,6 +260,7 @@ dependencies = [
  "attn-protocol",
  "attn-term",
  "attn-ui",
+ "crc32fast",
  "flate2",
  "futures-util",
  "rune",
@@ -278,6 +300,7 @@ dependencies = [
 name = "attn-ui"
 version = "0.0.0"
 dependencies = [
+ "attn-features",
  "pulldown-cmark",
  "rune",
  "rune-kit",
@@ -2265,6 +2288,7 @@ source = "git+https://github.com/SolenesInc/rune?rev=c6caef77aee1f65cb13db8c0a1e
 name = "rune-luau"
 version = "0.0.1"
 dependencies = [
+ "attn-features",
  "mlua",
  "rune",
  "rustc-hash",
