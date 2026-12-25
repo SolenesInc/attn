@@ -798,9 +798,7 @@ impl Daemon {
                 break found;
             }
         };
-        if self.role.active()
-            && let Some((kind, why)) = self.worktree_in_use("", path, opts).await
-        {
+        if let Some((kind, why)) = self.kept_by_sessions(path, opts).await {
             let err = Error::new(format!("kept {path}: {why}"));
             return Err(DeleteError::new(kind, err));
         }

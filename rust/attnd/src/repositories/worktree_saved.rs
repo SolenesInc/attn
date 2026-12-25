@@ -215,12 +215,24 @@ impl Daemon {
         checkout_mutation(&self.repositories.git, ctx, Some(lease), key, task, run).await
     }
 
+    /// Why sessions keep the worktree. Only the home knows them, also while it is held or has yielded. An outpost has a
+    /// copy that can be old, and its home has checked already.
+    pub async fn kept_by_sessions(
+        &self,
+        path: &str,
+        opts: &DeleteOptions,
+    ) -> Option<(DeleteFailure, String)> {
+        match self.enrollment_status().is_home() {
+            true => self.worktree_in_use("", path, opts).await,
+            false => None,
+        }
+    }
+
     async fn refuse_working_sessions(&self, path: &str, opts: &DeleteOptions) -> Removal<()> {
-        let (kind, why) = match self.worktree_in_use("", path, opts).await {
-            Some(in_use) => in_use,
-            None => return Ok(()),
-        };
-        Err(kept_as(path, kind, why, None))
+        match self.kept_by_sessions(path, opts).await {
+            Some((kind, why)) => Err(kept_as(path, kind, why, None)),
+            None => Ok(()),
+        }
     }
 
     /// Saves the checkout and removes its folder. Every check is made again after each wait for another lease.
