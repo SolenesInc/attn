@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Rust daemon counts no CPU for ended processes, so the machine-processes wire test fails",
+  "at": "2026-12-25T15:13:38.888Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51797434501",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "7b23a0412c69c6a22c6910c6490dafef10d0f0b3"
+}
