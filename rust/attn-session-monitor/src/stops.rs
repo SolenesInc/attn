@@ -4,11 +4,17 @@ use std::time::Duration;
 use crate::registry::Monitor;
 
 /// Lets the turn be classified again when it is dropped.
-pub(crate) struct ClassifyingTurn(Arc<Monitor>);
+pub(crate) struct ClassifyingTurn {
+    monitor: Arc<Monitor>,
+    turn: String,
+}
 
 impl Drop for ClassifyingTurn {
     fn drop(&mut self) {
-        self.0.lock().classifying_turn.clear();
+        let mut locked = self.monitor.lock();
+        if locked.classifying_turn == self.turn {
+            locked.classifying_turn.clear();
+        }
     }
 }
 
@@ -19,7 +25,17 @@ impl Monitor {
             return None;
         }
         locked.classifying_turn = turn.into();
-        Some(ClassifyingTurn(self.clone()))
+        Some(ClassifyingTurn {
+            monitor: self.clone(),
+            turn: turn.into(),
+        })
+    }
+
+    pub(crate) fn finish_classifying_turn(self: &Arc<Self>, turn: &str) {
+        let mut locked = self.lock();
+        if locked.classifying_turn == turn {
+            locked.classified_turn = turn.into();
+        }
     }
 
     pub fn mark_forced_stop(self: &Arc<Self>) {

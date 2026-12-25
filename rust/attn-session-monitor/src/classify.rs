@@ -238,7 +238,7 @@ impl Monitor {
         }
         let decision = after_verdict(&verdict, &stop);
         if !reply.turn.is_empty() {
-            self.lock().classified_turn = reply.turn;
+            self.finish_classifying_turn(&reply.turn);
         }
         self.apply_classification(started, judged_through, decision)
             .await;
@@ -264,7 +264,7 @@ impl Monitor {
                     outcome: Outcome::Skipped,
                     ..Observation::default()
                 });
-                return self.conclude_classification(None, None).await;
+                return self.conclude_classification(started, None, None).await;
             }
             Decision::ReadTranscript | Decision::RunClassifier => return,
         };
@@ -280,7 +280,7 @@ impl Monitor {
             outcome: Outcome::Observed,
             ..Observation::default()
         });
-        self.conclude_classification(verdict, Some(judged_through))
+        self.conclude_classification(started, verdict, Some(judged_through))
             .await;
         pausepoint::at(pausepoints::CLASSIFIER_VERDICT_APPLIED).await;
     }

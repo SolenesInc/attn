@@ -2274,3 +2274,4 @@
 ./internal/daemon TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart
 ./internal/daemon TestUserActivityHoldsTheCountdownUntilQuiet
 ./internal/daemon TestWhatCodexShowsTheUserSurfacesAtOnceDespiteItsReviewer
+./internal/daemon TestWhatAPhoneTypesCountsAsTheUsersPromptAndHoldsTheCountdownOfItsTurn

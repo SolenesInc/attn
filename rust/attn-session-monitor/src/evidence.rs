@@ -417,6 +417,7 @@ impl Monitor {
 
     pub(crate) async fn conclude_classification(
         self: &Arc<Self>,
+        started: SystemTime,
         verdict: Option<Observation>,
         judged_through: Option<SystemTime>,
     ) {
@@ -425,11 +426,16 @@ impl Monitor {
         }
         let at = self.registry.host.clock().wall();
         self.move_evidence(at, |e, locked| {
-            if verdict.is_some() {
-                e.conversation.last_classifier = verdict;
+            let conversation = &mut e.conversation;
+            let later = |at: Option<SystemTime>| at.is_some_and(|at| at > started);
+            let standing = conversation.last_classifier.as_ref();
+            if verdict.is_some() && !later(standing.map(|standing| standing.observed_at)) {
+                conversation.last_classifier = verdict;
             }
             locked.judged.observe(judged_through);
-            e.conversation.classifying_since = None;
+            if !later(conversation.classifying_since) {
+                conversation.classifying_since = None;
+            }
         })
         .await;
     }
