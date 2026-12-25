@@ -424,3 +424,19 @@ func TestTheWorktreeLogPagesNewestFirstPerRepository(t *testing.T) {
 		t.Errorf("the whole log = %v with %d omitted, want every removal newest first", got, all.Omitted)
 	}
 }
+
+func TestASessionShowsTheBranchItsFolderMovesTo(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	repo := newRepo(t, "shop")
+	session := w.Spawn(app, fakeagent.Claude, repo)
+	w.Launched(session)
+	onBranch := func(branch string) {
+		t.Helper()
+		w.advance(15 * time.Second)
+		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.Branch) == branch })
+	}
+	onBranch("main")
+	runGit(t, repo, "checkout", "-q", "-b", "feat/moved")
+	onBranch("feat/moved")
+}
