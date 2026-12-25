@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Toast still headlines \"Forgot this install\" when the server copy is kept",
+  "at": "2026-12-25T13:18:43.975Z",
+  "detail": "Trigger: analytics-token is damaged; the user picks Settings → Analytics → Machine settings → Forget… → Delete from server. The daemon replies success with server_copy_kept: true. forget() in native/crates/attn-app/src/settings/analytics/mod.rs:677-683 changes the detail for kept == true but still calls say(state, \"Forgot this install\", ...), which view.rs:90 renders as the toast headline and accessible label.\n\nWhy it matters: after \"Delete from server\", the headline says the install is forgotten while attn-ingest still holds its data, against the commit's stated contract (\"Settings shows it instead of saying that the install is forgotten\"). The wire test misses it because said() returns toast.description only.\n\nFix: choose the title as well as the detail from kept (for example \"Started a new install\"), and assert toast.name in forgetting_an_install_with_a_damaged_token_says_that_the_server_copy_stays.\n"
+}
