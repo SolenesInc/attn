@@ -1,8 +1,4 @@
 //! The session monitor's place in the daemon: what each session does, who is asked about it, and what that costs.
-#![allow(
-    dead_code,
-    reason = "the agents, the phones and the plugins that call the rest are not converted"
-)]
 
 pub(crate) mod activity;
 pub(crate) mod activity_settings;

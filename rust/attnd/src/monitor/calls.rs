@@ -12,8 +12,8 @@ use attn_protocol::go_values::{STATE_IDLE, STATE_UNKNOWN};
 use attn_protocol::{Session, SessionState};
 use attn_rt::{CancelCtx, golang};
 use attn_session_monitor::{
-    AutoSettleSettings, ClassifyRequest, ConversationObservation, Evidence, RESOLVER_OWNED_STATES,
-    View, classify_from_marker,
+    AutoSettleSettings, ClassifyRequest, ConversationObservation, RESOLVER_OWNED_STATES, View,
+    classify_from_marker,
 };
 use attn_store::{AgentDriverReportCursor, apply_turn_stamps};
 use attn_transcript::classifier;
@@ -283,21 +283,6 @@ impl Daemon {
 
 /// What the daemon tells the monitors.
 impl Daemon {
-    pub(crate) async fn update_evidence(
-        &self,
-        session: &str,
-        unchanged: impl FnOnce(&Evidence) -> bool,
-        mutate: impl FnOnce(&mut Evidence),
-    ) -> bool {
-        if self.store.session(session).await.is_none() {
-            return false;
-        }
-        match self.session_monitor(session) {
-            Some(monitor) => monitor.update_evidence(unchanged, mutate).await,
-            None => false,
-        }
-    }
-
     pub(crate) async fn restore_transcript_watchers(&self) {
         let live = self.live_sessions().await;
         for session in self.store.sessions("").await {

@@ -49,10 +49,12 @@ pub(super) type EntryId = u64;
 
 pub(super) struct Armed {
     pub id: EntryId,
+    #[expect(dead_code, reason = "dropping it stops the timer")]
     pub timer: FuncTimer,
 }
 
 pub(super) struct ElapsedCheckpoint {
+    #[expect(dead_code, reason = "dropping it stops the timer")]
     pub timer: FuncTimer,
     pub due: SystemTime,
     pub silent: Option<SystemTime>,
