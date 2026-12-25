@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: attn presence on an outpost answers from local data instead of asking home",
+  "at": "2026-12-25T07:46:39.150Z",
+  "detail": "## Trigger\nAn agent or the prepare-commit-msg hook runs `attn presence` or `--seed-ids` on an outpost.\n\n## Why it matters\npresence is runs_here, so it is not auto-forwarded, and presence_command (rust/attnd/src/garden/commands.rs:944-966) ignores ctx and reads the outpost's own database. It fails locally instead of answering from home, and a demoted home returns stale seed ids.\n\n## What a fix needs\nForward to home when the daemon is not home and the request is not session-only, as internal/daemon/commands_presence.go:22-28 does.\n"
+}
