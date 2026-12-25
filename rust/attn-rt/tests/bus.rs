@@ -151,6 +151,38 @@ async fn listeners_hear_every_event_in_log_order_before_its_writer_goes_on() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_event_is_told_once_to_everyone_when_its_publisher_leaves_midway() {
+    let world = World::new();
+    let life = Life::begin(&world).await;
+    let mut handed = life.consumer("saver", "note.*").await;
+    life.bus.start().await.unwrap();
+    let (tell, mut told) = mpsc::unbounded_channel();
+    let _first = life.bus.subscribe(Filter::all(), move |event| {
+        tell.send(event.subject.clone()).unwrap();
+        async {}
+    });
+    let (slow, mut reached) = mpsc::unbounded_channel();
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let opens = gate.clone();
+    let _second = life.bus.subscribe(Filter::all(), move |_| {
+        slow.send(()).unwrap();
+        let gate = gate.clone();
+        async move { drop(gate.acquire().await) }
+    });
+    tokio::select! {
+        () = life.publish("note.added", "a") => panic!("it did not wait for the slow listener"),
+        at = soon("the slow listener", reached.recv()) => at.unwrap(),
+    }
+    opens.add_permits(1);
+    assert_eq!(handed.next().await, "a");
+    life.publish("note.added", "b").await;
+    assert_eq!(handed.next().await, "b");
+    assert_eq!(told.recv().await.unwrap(), "a");
+    assert_eq!(told.recv().await.unwrap(), "b");
+    life.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_failing_consumer_shows_why_and_is_handed_the_same_event_again() {
     let world = World::new();
     let life = Life::begin(&world).await;

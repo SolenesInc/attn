@@ -290,7 +290,8 @@ impl<D: Host, M: Command + DeserializeOwned + Send + Sync + 'static> AppCommand<
     }
 }
 
-/// Runs the work in place unless earlier work under the key has not finished, then behind it.
+/// Runs the work in place unless earlier work under the key has not finished, then behind it. The caller waits for the
+/// answers of sends that have none yet.
 pub async fn in_order<C: Client>(
     client: &Arc<C>,
     key: &str,

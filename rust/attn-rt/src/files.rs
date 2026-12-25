@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs::{DirEntry, File, Metadata, OpenOptions, Permissions};
 use std::io::{Error, ErrorKind, Result};
 use std::os::fd::IntoRawFd;
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use tokio::sync::{Semaphore, oneshot};
+use tokio::sync::{Semaphore, SemaphorePermit, oneshot};
 
 /// Every file call goes through it. It is handed out only on a thread that may block, so a worker of the runtime cannot
 /// make one.
@@ -56,14 +56,55 @@ pub const OUTSIDE: usize = 1_000;
 
 static FREE: Semaphore = Semaphore::const_new(OUTSIDE);
 
+type Work = Box<dyn FnOnce() + Send>;
+
+/// What `clean_up_outside` was given while every thread was taken.
+static LEFT: Mutex<VecDeque<Work>> = Mutex::new(VecDeque::new());
+
+/// One of the threads that `outside` has. Whoever gives one back passes it on to what is left to clean up.
+struct Thread(Option<SemaphorePermit<'static>>);
+
+impl Thread {
+    async fn free() -> Thread {
+        Thread(FREE.acquire().await.ok())
+    }
+
+    fn run(self, work: impl FnOnce() + Send + 'static) {
+        on_own_thread(move || {
+            let _taken = self;
+            work();
+        });
+    }
+}
+
+impl Drop for Thread {
+    fn drop(&mut self) {
+        drop(self.0.take());
+        clean_up_what_is_left();
+    }
+}
+
+fn clean_up_what_is_left() {
+    if LEFT.lock().is_empty() {
+        return;
+    }
+    if let Ok(free) = FREE.try_acquire() {
+        Thread(Some(free)).run(|| {
+            let next = LEFT.lock().pop_front();
+            if let Some(work) = next {
+                work();
+            }
+        });
+    }
+}
+
 /// For a path that a client names. It can lead to a disk that never answers, so the work gets a thread that nothing else
 /// needs, and that no stop waits for. Like `run`, what has started goes on when the caller leaves.
 pub async fn outside<T: Send + 'static>(work: impl FnOnce(&Fs) -> T + Send + 'static) -> T {
     let running = crate::panics::running_job();
-    let free = FREE.acquire().await;
+    let thread = Thread::free().await;
     let (hand_over, done) = oneshot::channel();
-    on_own_thread(move || {
-        let _taken = free;
+    thread.run(move || {
         let _ = hand_over.send(crate::panics::carrying(running, || work(&Fs(()))));
     });
     match done.await {
@@ -72,50 +113,63 @@ pub async fn outside<T: Send + 'static>(work: impl FnOnce(&Fs) -> T + Send + 'st
     }
 }
 
-type Glance = Box<dyn FnOnce() + Send>;
-
 struct Glances {
-    waiting: BTreeMap<u64, Glance>,
+    waiting: BTreeMap<u64, Work>,
     asked: u64,
-    /// Whether a thread takes what waits.
-    looking: bool,
+    /// The thread that takes what waits. One that was replaced takes no more.
+    looker: Option<u64>,
+    lookers: u64,
 }
 
 static GLANCES: Mutex<Glances> = Mutex::new(Glances {
     waiting: BTreeMap::new(),
     asked: 0,
-    looking: false,
+    looker: None,
+    lookers: 0,
 });
+
+/// A look that was asked for. It is taken back when nobody waits for it any more.
+struct Asked(u64);
+
+impl Asked {
+    fn waits(&self) -> bool {
+        GLANCES.lock().waiting.contains_key(&self.0)
+    }
+}
+
+impl Drop for Asked {
+    fn drop(&mut self) {
+        let unseen = GLANCES.lock().waiting.remove(&self.0);
+        drop(unseen);
+    }
+}
 
 /// Starting a thread and fifty stats on it take 0.11 ms, and 1.05 ms at most in 2,000 tries (Linux, 2026-12-24).
 const GLANCE_WAIT: Duration = Duration::from_millis(20);
 
-/// `outside` for a look that takes no time, such as the stat of a file that is polled. Looks share one thread, and one
-/// that waits behind a disk that does not answer gets a thread of its own.
+/// `outside` for a look that takes no time, such as the stat of a file that is polled. Looks share one thread, and when it
+/// stands before a disk that does not answer another takes its place.
 pub async fn glance<T: Send + 'static>(look: impl FnOnce(&Fs) -> T + Send + 'static) -> T {
     let running = crate::panics::running_job();
     let (hand_over, mut done) = oneshot::channel();
-    let look: Glance = Box::new(move || {
+    let look: Work = Box::new(move || {
         let _ = hand_over.send(crate::panics::carrying(running, || look(&Fs(()))));
     });
-    let (asked, starts) = {
+    let (asked, mut looker) = {
         let mut glances = GLANCES.lock();
         glances.asked += 1;
         let asked = glances.asked;
         glances.waiting.insert(asked, look);
-        (asked, !std::mem::replace(&mut glances.looking, true))
+        (Asked(asked), glances.looker)
     };
-    if starts {
-        on_own_thread(look_at_waiting);
+    if looker.is_none() {
+        looker = replace_looker(looker).await;
     }
-    let seen = match tokio::time::timeout(GLANCE_WAIT, &mut done).await {
-        Ok(seen) => seen,
-        Err(_) => {
-            let waits = GLANCES.lock().waiting.remove(&asked);
-            if let Some(look) = waits {
-                outside(move |_| look()).await;
-            }
-            done.await
+    let seen = loop {
+        match tokio::time::timeout(GLANCE_WAIT, &mut done).await {
+            Ok(seen) => break seen,
+            Err(_) if asked.waits() => looker = replace_looker(looker).await,
+            Err(_) => break done.await,
         }
     };
     match seen {
@@ -124,12 +178,31 @@ pub async fn glance<T: Send + 'static>(look: impl FnOnce(&Fs) -> T + Send + 'sta
     }
 }
 
-fn look_at_waiting() {
+/// Starts a thread in the place of the one that a caller waited for, unless another caller has, and answers which one looks
+/// now.
+async fn replace_looker(replaced: Option<u64>) -> Option<u64> {
+    let thread = Thread::free().await;
+    let mut glances = GLANCES.lock();
+    if glances.looker == replaced && !glances.waiting.is_empty() {
+        glances.lookers += 1;
+        let this = glances.lookers;
+        glances.looker = Some(this);
+        thread.run(move || look_at_waiting(this));
+    }
+    glances.looker
+}
+
+fn look_at_waiting(this: u64) {
     loop {
         let next = {
             let mut glances = GLANCES.lock();
+            if glances.looker != Some(this) {
+                return;
+            }
             let next = glances.waiting.pop_first();
-            glances.looking = next.is_some();
+            if next.is_none() {
+                glances.looker = None;
+            }
             next
         };
         match next {
@@ -139,14 +212,16 @@ fn look_at_waiting() {
     }
 }
 
-/// For what `outside` opened and nobody uses any more: closing it can hang as well. It waits for no other work.
+/// For what `outside` opened and nobody uses any more: closing it can hang as well. The caller does not wait.
 pub fn drop_outside(opened: impl Send + 'static) {
     clean_up_outside(move |_| drop(opened));
 }
 
-/// `outside` for what a `Drop` cleans up: it starts at once and waits for no other work.
+/// `outside` for what a `Drop` cleans up, also on a thread outside the runtime: the caller does not wait, and the work
+/// starts at once unless every thread is taken.
 pub fn clean_up_outside(work: impl FnOnce(&Fs) + Send + 'static) {
-    on_own_thread(move || work(&Fs(())));
+    LEFT.lock().push_back(Box::new(move || work(&Fs(()))));
+    clean_up_what_is_left();
 }
 
 /// Go's File.Close, for a disk that tells only then that it could not keep what was written. Dropping a file hides that.
@@ -192,14 +267,15 @@ impl Fs {
         mode: u32,
     ) -> Result<()> {
         use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        OpenOptions::new()
+        let mut file = OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
             .mode(mode)
-            .open(path)?
-            .write_all(content.as_ref())
+            .open(path)?;
+        let written = file.write_all(content.as_ref());
+        let closed = close(file);
+        written.and(closed)
     }
 
     pub fn metadata(&self, path: impl AsRef<Path>) -> Result<Metadata> {

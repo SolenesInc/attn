@@ -4,17 +4,19 @@ use std::ops::{Deref, DerefMut};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::process::ExitStatus;
 use std::sync::OnceLock;
 use std::time::Duration;
 
 use tokio::process::Child;
+use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 
 const LAUNCH: &str = "--attn-rt-launch";
 const LAUNCH_REPORT: &str = "ATTN_RT_LAUNCH_REPORT";
+const LAUNCH_DIR: &str = "ATTN_RT_LAUNCH_DIR";
 const FIRST_HANDED: RawFd = 3;
 
 struct Raised {
@@ -62,6 +64,8 @@ struct Start {
 
 static RAISED: OnceLock<Raised> = OnceLock::new();
 static LAUNCHER: OnceLock<Launcher> = OnceLock::new();
+/// Held from the fork until the launcher runs, and never while a folder is entered or a program is looked for: those can lie
+/// on a disk that does not answer.
 static STARTING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 /// A process to start with [spawn]. Made by [command], so that every process the daemon starts gets the soft limit of
@@ -119,7 +123,7 @@ impl DerefMut for StdCommand {
 
 impl StdCommand {
     #[allow(clippy::disallowed_methods)]
-    pub fn spawn(&mut self) -> std::io::Result<std::process::Child> {
+    pub fn spawn(mut self) -> std::io::Result<std::process::Child> {
         start(
             &mut self.inner,
             self.start,
@@ -220,8 +224,7 @@ fn prepared(program: &OsStr) -> (std::process::Command, Start) {
         soft: to_restore(),
         others: FIRST_HANDED,
     };
-    let launcher = LAUNCHER.get().filter(|_| start.is_needed());
-    let Some(launcher) = launcher.filter(|launcher| launcher.is_there()) else {
+    let Some(launcher) = LAUNCHER.get().filter(|launcher| launcher.is_there()) else {
         return (std::process::Command::new(program), start);
     };
     let mut inner = std::process::Command::new(&launcher.path);
@@ -265,8 +268,8 @@ impl Start {
     }
 }
 
-/// The launcher's side of [command]: when main runs as the launcher, it sets the soft limit it was given and becomes the
-/// program, or reports why it could not. From then on this program can be a launcher. Call it first in main, before
+/// The launcher's side of [command]: when main runs as the launcher, it sets the soft limit it was given, enters the
+/// program's folder and becomes the program, or reports why it could not. From then on this program can be a launcher. Call it first in main, before
 /// anything opens a file or reads the environment.
 #[allow(clippy::disallowed_methods)]
 pub fn launch_if_asked() {
@@ -291,17 +294,25 @@ pub fn launch_if_asked() {
         && let (Some(others), Ok(open)) = (others, std::fs::read_dir("/dev/fd"))
     {
         let names = open.filter_map(|fd| fd.ok()?.file_name().to_str()?.parse::<RawFd>().ok());
-        let open: Vec<RawFd> = names.filter(|fd| *fd >= others).collect();
-        open.into_iter().for_each(close_on_exec);
+        let strangers = names.filter(|fd| *fd >= others && Some(*fd) != report);
+        let strangers: Vec<RawFd> = strangers.collect();
+        for fd in strangers {
+            unsafe { libc::close(fd) };
+        }
     }
     if let Some(soft) = soft.to_str().and_then(|soft| soft.parse().ok()) {
         limit_open_files(soft);
     }
-    let err = std::process::Command::new(&program)
-        .arg0(arg0)
-        .args(args)
-        .env_remove(LAUNCH_REPORT)
-        .exec();
+    let entered = std::env::var_os(LAUNCH_DIR).map_or(Ok(()), std::env::set_current_dir);
+    let err = match entered {
+        Ok(()) => std::process::Command::new(&program)
+            .arg0(arg0)
+            .args(args)
+            .env_remove(LAUNCH_REPORT)
+            .env_remove(LAUNCH_DIR)
+            .exec(),
+        Err(err) => err,
+    };
     if let Some(fd) = report {
         let errno = err.raw_os_error().unwrap_or(libc::EINVAL).to_ne_bytes();
         unsafe { libc::write(fd, errno.as_ptr().cast(), errno.len()) };
@@ -315,6 +326,32 @@ pub fn hold_starts() -> impl Drop {
     STARTING.lock()
 }
 
+/// Looks at the folder and the program of a process that no launcher starts, so that a disk which does not answer holds up
+/// this thread and not the start that follows under the lock.
+#[allow(clippy::disallowed_methods)]
+fn wait_for_the_disk(command: &std::process::Command) {
+    let dir = command.get_current_dir().unwrap_or(Path::new(""));
+    let _ = std::fs::metadata(dir);
+    let _ = std::fs::metadata(dir.join(command.get_program()));
+}
+
+/// The numbers at which the caller's pre_exec puts what it hands over, taken until the process runs: a pipe of the standard
+/// library's own at one of them would be overwritten, and with it the error of the start.
+#[allow(clippy::disallowed_methods)]
+fn take_numbers_below(others: RawFd) -> std::io::Result<Vec<OwnedFd>> {
+    let mut taken = Vec::new();
+    if others == FIRST_HANDED {
+        return Ok(taken);
+    }
+    loop {
+        let fd = OwnedFd::from(std::fs::File::open("/dev/null")?);
+        if fd.as_raw_fd() >= others {
+            return Ok(taken);
+        }
+        taken.push(fd);
+    }
+}
+
 fn start<C, T>(
     command: &mut C,
     how: Start,
@@ -322,7 +359,14 @@ fn start<C, T>(
     spawn: impl FnOnce(&mut C) -> std::io::Result<T>,
     kill: impl FnOnce(&mut T),
 ) -> std::io::Result<T> {
+    if !how.launched {
+        wait_for_the_disk(inner(command));
+    } else if let Some(dir) = inner(command).get_current_dir() {
+        let dir = std::path::absolute(dir)?;
+        inner(command).current_dir("/").env(LAUNCH_DIR, dir);
+    }
     let alone = STARTING.lock();
+    let taken = take_numbers_below(how.others)?;
     if !how.launched {
         if how.is_needed() {
             let settled = move || {
@@ -337,12 +381,18 @@ fn start<C, T>(
     if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
         return Err(Error::last_os_error());
     }
-    let (read, write) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+    let (read, low) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
     close_on_exec(read.as_raw_fd());
+    let write = match unsafe { libc::fcntl(low.as_raw_fd(), libc::F_DUPFD, how.others) } {
+        -1 => return Err(Error::last_os_error()),
+        above => unsafe { OwnedFd::from_raw_fd(above) },
+    };
+    drop(low);
     let report = format!("{} {}", write.as_raw_fd(), how.others);
     inner(command).env(LAUNCH_REPORT, report);
     let started = spawn(command);
     drop(write);
+    drop(taken);
     drop(alone);
     let mut child = started?;
     let mut errno = [0u8; 4];
@@ -364,16 +414,24 @@ fn start<C, T>(
 }
 
 /// A started process on its way to who asked for it. Dropping it kills the process, and the group that it leads.
-struct HandedOver(Option<Child>);
+struct HandedOver {
+    child: Option<Child>,
+    runtime: Handle,
+}
 
 impl Drop for HandedOver {
+    #[allow(clippy::disallowed_methods)]
     fn drop(&mut self) {
-        if let Some(child) = &mut self.0 {
-            if child.id().is_some_and(leads_a_group) {
-                kill_group(child);
-            }
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        if !child.id().is_some_and(leads_a_group) {
             let _ = child.start_kill();
+            return;
         }
+        kill_group(&child);
+        self.runtime
+            .spawn(async move { reap_group(&mut child).await });
     }
 }
 
@@ -381,12 +439,14 @@ fn leads_a_group(process: u32) -> bool {
     i32::try_from(process).is_ok_and(|process| unsafe { libc::getpgid(process) } == process)
 }
 
-/// Starts a process on a thread that may block: the fork and the exec take as long as the disk and the kernel need. A
+/// Starts a process on a thread that nothing else needs: the program and its folder can lie on a disk that never answers. A
 /// process that starts after the limit is killed, because nobody holds it.
 #[allow(clippy::disallowed_methods)]
 pub async fn spawn(limit: Duration, mut command: Command) -> std::io::Result<Child> {
     let (hand_over, started) = oneshot::channel::<std::io::Result<HandedOver>>();
-    let starting = crate::files::run(move |_| {
+    let runtime = Handle::current();
+    let starting = crate::files::outside(move |_| {
+        let _entered = runtime.enter();
         let started = start(
             &mut command.inner,
             command.start,
@@ -396,7 +456,10 @@ pub async fn spawn(limit: Duration, mut command: Command) -> std::io::Result<Chi
                 let _ = child.start_kill();
             },
         );
-        let _ = hand_over.send(started.map(|child| HandedOver(Some(child))));
+        let _ = hand_over.send(started.map(|child| HandedOver {
+            child: Some(child),
+            runtime: runtime.clone(),
+        }));
     });
     let started = async {
         starting.await;
@@ -404,7 +467,7 @@ pub async fn spawn(limit: Duration, mut command: Command) -> std::io::Result<Chi
     };
     match tokio::time::timeout(limit, started).await {
         Ok(Ok(started)) => started.and_then(|mut handed| {
-            let child = handed.0.take();
+            let child = handed.child.take();
             child.ok_or_else(|| Error::other("the process was taken"))
         }),
         _ => Err(Error::new(

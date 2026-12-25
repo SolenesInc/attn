@@ -199,18 +199,25 @@ impl<K: Eq + Hash + Clone> Default for KeyedOrder<K> {
     }
 }
 
-impl<K: Eq + Hash + Clone> KeyedOrder<K> {
-    /// Hands the command back when nothing runs under the key, for the caller to await in place.
+impl<K: Eq + Hash + Clone + std::marker::Send + Sync + 'static> KeyedOrder<K> {
+    /// Hands the command back when nothing runs under the key, for the caller to await in place. While a send is not
+    /// answered, what it hands back holds the key and waits for the answer first.
     pub fn queue_behind_running(&self, key: &K, command: Command) -> Option<Command> {
-        match self.0.lock().queued.get_mut(key) {
-            Some(queue) => {
-                queue.push_back(Queued::Command(command));
-                None
-            }
-            None => Some(command),
+        let mut keys = self.0.lock();
+        if let Some(queue) = keys.queued.get_mut(key) {
+            queue.push_back(Queued::Command(command));
+            return None;
         }
+        if !keys.unanswered.contains_key(key) {
+            return Some(command);
+        }
+        drop(keys);
+        let runner = self.push(key, Queued::Command(command))?;
+        Some(Box::pin(runner.run()))
     }
+}
 
+impl<K: Eq + Hash + Clone> KeyedOrder<K> {
     /// Hands back the key's runner when nothing runs under the key.
     pub fn queue(&self, key: &K, command: Command) -> Option<Runner<K>> {
         self.push(key, Queued::Command(command))

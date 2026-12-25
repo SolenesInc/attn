@@ -156,6 +156,30 @@ async fn commands_under_one_key_run_in_the_order_they_came() {
 }
 
 #[tokio::test]
+async fn a_command_waits_for_the_answer_of_a_send_that_has_started() {
+    let order = KeyedOrder::default();
+    let seen = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let (sent, unanswered) = oneshot::channel();
+    let send = Box::new(move |answered: Answered<&'static str>| {
+        assert!(sent.send(answered).is_ok());
+        Box::pin(async {}) as attn_rt::BoxFuture<()>
+    });
+    order.send(&"t", send).unwrap().run().await;
+    let answered = unanswered.await.unwrap();
+    let does = |what: &'static str| {
+        let seen = seen.clone();
+        Box::pin(async move { seen.lock().push(what) })
+    };
+    let mut command = order.queue_behind_running(&"t", does("command")).unwrap();
+    assert!(is_pending(command.as_mut()).await);
+    assert!(order.queue(&"t", does("later")).is_none());
+    assert!(seen.lock().is_empty());
+    drop(answered);
+    command.await;
+    assert_eq!(*seen.lock(), ["command", "later"]);
+}
+
+#[tokio::test]
 async fn a_queued_write_commits_after_its_caller_left_and_an_error_rolls_back() {
     let dir = tempfile::tempdir().unwrap();
     let db = Arc::new(

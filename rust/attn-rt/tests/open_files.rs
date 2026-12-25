@@ -45,7 +45,7 @@ fn main() {
     );
     assert_eq!(
         said,
-        "held 512 files\nits program saw 256, named itself named, and died of SIGPIPE\na missing program is refused as a direct start refuses it\nits program found what was handed to it, and nothing else\nits program saw 256 with another build in the daemon's place\n"
+        "its program found each of the 40 descriptors handed to it\nits program was started in / and entered its folder by itself\nheld 512 files\nits program saw 256, named itself named, and died of SIGPIPE\na missing program is refused as a direct start refuses it\nits program found what was handed to it, and nothing else\nits program saw 256 with another build in the daemon's place\n"
     );
     println!("test a_daemon_started_with_256_files_holds_more_and_gives_its_programs_256 ... ok");
     println!(
@@ -56,14 +56,20 @@ fn main() {
 
 fn daemon() {
     attn_rt::process::raise_open_files();
-    let held: Vec<std::fs::File> = (0..2 * SOFT)
-        .map(|_| std::fs::File::open("/dev/null").unwrap())
-        .collect();
-    println!("held {} files", held.len());
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .unwrap();
+    runtime.block_on(async {
+        finds_all_that_is_handed_to_it().await;
+        println!("its program found each of the 40 descriptors handed to it");
+        enters_its_folder_after_the_start().await;
+        println!("its program was started in / and entered its folder by itself");
+    });
+    let held: Vec<std::fs::File> = (0..2 * SOFT)
+        .map(|_| std::fs::File::open("/dev/null").unwrap())
+        .collect();
+    println!("held {} files", held.len());
     runtime.block_on(async {
         let limit = Duration::from_secs(60);
         let mut shell = attn_rt::process::command("/bin/sh");
@@ -113,6 +119,68 @@ async fn said_by(script: &str, with: impl FnOnce(&mut attn_rt::process::Command)
     let child = attn_rt::process::spawn(Duration::from_secs(60), shell).await;
     let ran = child.unwrap().wait_with_output().await.unwrap();
     String::from_utf8(ran.stdout).unwrap()
+}
+
+/// While the daemon has few files open, the pipes of a start get the low numbers that are handed over.
+async fn finds_all_that_is_handed_to_it() {
+    const HANDED: i32 = 40;
+    let (mut from, handed) = std::io::pipe().unwrap();
+    let above = unsafe { libc::fcntl(handed.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3 + HANDED) };
+    drop(handed);
+    let into_place = move || {
+        for at in 3..3 + HANDED {
+            if unsafe { libc::dup2(above, at) } == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+        }
+        Ok(())
+    };
+    let script = "n=3; while [ $n -lt 43 ]; do echo $n > /dev/fd/$n; n=$((n+1)); done";
+    said_by(script, |shell| {
+        shell.hands_over(HANDED);
+        unsafe { shell.pre_exec(into_place) };
+    })
+    .await;
+    let mut missing = attn_rt::process::command("/nonexistent/attn-rt-open-files");
+    missing.hands_over(HANDED);
+    unsafe { missing.pre_exec(into_place) };
+    let refused = attn_rt::process::spawn(Duration::from_secs(60), missing).await;
+    assert_eq!(refused.unwrap_err().raw_os_error(), Some(libc::ENOENT));
+    unsafe { libc::close(above) };
+    let mut got = String::new();
+    from.read_to_string(&mut got).unwrap();
+    let want: String = (3..3 + HANDED).map(|at| format!("{at}\n")).collect();
+    assert_eq!(got, want);
+}
+
+/// No test can make a folder that never answers. This shows that a start is over, and its lock free, before the folder is
+/// entered.
+async fn enters_its_folder_after_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let real = std::fs::canonicalize(dir.path()).unwrap();
+    let in_root = || {
+        let mut found = [const { std::mem::MaybeUninit::<libc::stat>::uninit() }; 2];
+        let [here, root] = &mut found;
+        let same = unsafe {
+            libc::stat(c".".as_ptr(), here.as_mut_ptr()) == 0
+                && libc::stat(c"/".as_ptr(), root.as_mut_ptr()) == 0
+                && here.assume_init_ref().st_ino == root.assume_init_ref().st_ino
+                && here.assume_init_ref().st_dev == root.assume_init_ref().st_dev
+        };
+        match same {
+            true => Ok(()),
+            false => Err(std::io::Error::from_raw_os_error(libc::EXDEV)),
+        }
+    };
+    let said = said_by("pwd -P; echo \"$ATTN_RT_LAUNCH_DIR\"", |shell| {
+        shell.current_dir(dir.path());
+        unsafe { shell.pre_exec(in_root) };
+    });
+    assert_eq!(said.await, format!("{}\n\n", real.display()));
+    let mut nowhere = attn_rt::process::command("/bin/sh");
+    nowhere.current_dir(dir.path().join("missing"));
+    let refused = attn_rt::process::spawn(Duration::from_secs(60), nowhere).await;
+    assert_eq!(refused.unwrap_err().raw_os_error(), Some(libc::ENOENT));
 }
 
 /// A Mac opens a pipe, a socket and what it accepts so that a process started at that instant inherits them. The

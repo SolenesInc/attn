@@ -327,26 +327,17 @@ fn duplicate(fd: RawFd, at_least: RawFd) -> std::io::Result<OwnedFd> {
     }
 }
 
-/// Descriptors for a child, the first of them at 3. They wait above the numbers that the child gets, and those numbers
-/// are taken here until the child runs, so that nothing that a start itself opens is overwritten.
+/// Descriptors for a child, the first of them at 3. They wait above the numbers that the child gets, so that none is
+/// overwritten before it is in place.
 struct Handed {
     files: Vec<OwnedFd>,
-    _taken: Vec<OwnedFd>,
 }
 
 impl Handed {
     fn new(first: &File) -> std::io::Result<Handed> {
-        let mut taken = Vec::new();
-        loop {
-            let fd = duplicate(first.as_raw_fd(), FIRST_HANDED_FD)?;
-            if fd.as_raw_fd() >= FIRST_HANDED_FD + MOST_HANDED_FDS {
-                return Ok(Handed {
-                    files: vec![fd],
-                    _taken: taken,
-                });
-            }
-            taken.push(fd);
-        }
+        let mut handed = Handed { files: Vec::new() };
+        handed.add(first.as_raw_fd())?;
+        Ok(handed)
     }
 
     /// Returns the number that the child finds it at.

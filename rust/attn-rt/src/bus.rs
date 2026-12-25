@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use parking_lot::Mutex;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, oneshot};
 use tokio_util::sync::CancellationToken;
 
 pub use filter::Filter;
@@ -19,7 +19,7 @@ pub use pins::{PinEpisodes, pin_alarm_age_from_env, retention_from_env};
 pub use rules::Rules;
 pub use status::*;
 
-use crate::{BoxFuture, CancelCtx, CancelGuard, Clock, Hold, Lifetime, golang, pausepoint};
+use crate::{BoxFuture, CancelCtx, CancelGuard, Clock, Hold, Lifetime, golang, panics, pausepoint};
 
 pub const ANNOUNCE: &str = "bus-announce";
 pub const EVENT_HANDLED: &str = "bus-event-handled";
@@ -232,15 +232,44 @@ impl Bus {
         self.clock.wall()
     }
 
+    /// Runs the work to its end, also when the caller is dropped: an announcement cut short would tell a listener twice or
+    /// leave a consumer asleep.
+    async fn to_its_end<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = T> + Send + 'static,
+    ) -> T {
+        let (done, ended) = oneshot::channel();
+        let work = async move {
+            let _ = done.send(work.await);
+        };
+        let work: BoxFuture<()> = match panics::running_job() {
+            Some(job) => Box::pin(panics::as_job(job, work)),
+            None => Box::pin(work),
+        };
+        if let Err(refused) = self.life.go_or_hand_back("announce", work) {
+            refused.await;
+        }
+        match ended.await {
+            Ok(value) => value,
+            Err(_) => std::future::pending().await,
+        }
+    }
+
     /// Appends the events in one transaction, tells the listeners and wakes the consumers. When the append fails the
     /// listeners are told anyway, because what the events report has happened.
-    pub async fn publish(&self, mut events: Vec<Event>) -> Result<Vec<i64>> {
+    pub async fn publish(self: &Arc<Self>, events: Vec<Event>) -> Result<Vec<i64>> {
         if events.is_empty() {
             return Ok(Vec::new());
         }
         if events.iter().any(|event| event.name.trim().is_empty()) {
             return Err(BusError("bus: publish requires an event name".into()));
         }
+        let bus = self.clone();
+        self.to_its_end(async move { bus.publish_all(events).await })
+            .await
+    }
+
+    async fn publish_all(&self, mut events: Vec<Event>) -> Result<Vec<i64>> {
         let _publishing = self.publishing.lock().await;
         let now = self.now();
         for event in &mut events {
@@ -271,11 +300,15 @@ impl Bus {
     }
 
     /// Tells of what store writes committed together with their own change.
-    pub async fn announce(&self) {
-        pausepoint::at(ANNOUNCE).await;
-        let _publishing = self.publishing.lock().await;
-        let (names, wake_all) = self.announce_locked(Vec::new()).await;
-        self.wake_consumers_of(&names, wake_all).await;
+    pub async fn announce(self: &Arc<Self>) {
+        let bus = self.clone();
+        self.to_its_end(async move {
+            pausepoint::at(ANNOUNCE).await;
+            let _publishing = bus.publishing.lock().await;
+            let (names, wake_all) = bus.announce_locked(Vec::new()).await;
+            bus.wake_consumers_of(&names, wake_all).await;
+        })
+        .await;
     }
 
     pub fn hold(&self, min_seq: i64) -> Option<HoldToken> {

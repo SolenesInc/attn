@@ -2,9 +2,11 @@
 
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
+use std::sync::Arc;
 
-use attn_rt::files;
+use attn_rt::bus::{Bus, DEFAULT_RETENTION, Event, EventLog, Filter, Options};
 use attn_rt::panics::{self, PanickedJob};
+use attn_rt::{Clock, files};
 
 const MODE: &str = "ATTN_PANICS_CHILD";
 const DIR: &str = "ATTN_PANICS_DIR";
@@ -47,6 +49,26 @@ fn child() {
                 )
                 .await;
             }
+            "listener panics" => {
+                let db = files::here(|fs| {
+                    attn_rt::Database::open(fs, &Path::new(&dir).join("t.db"), 1, |_| Ok(false))
+                })
+                .unwrap();
+                let bus = Bus::new(Options {
+                    log: EventLog::new(Arc::new(db), Box::new(|_| Ok(()))),
+                    logf: Arc::new(|_| {}),
+                    clock: Clock::default(),
+                    retention: DEFAULT_RETENTION,
+                    pin_alarm_age: None,
+                    compactable: &[],
+                })
+                .await;
+                let _listening = bus.subscribe(Filter::all(), |_| async {
+                    panic!("a listener does not know the event")
+                });
+                let events = vec![Event::new("note.added", "a")];
+                let _ = panics::as_job("j-5".into(), bus.publish(events)).await;
+            }
             "task panics" => {
                 let _ = tokio::spawn(async { panic!("outside any job") }).await;
             }
@@ -84,10 +106,15 @@ fn a_job_that_panics_stops_the_process_and_the_next_start_reads_it_until_it_is_c
 }
 
 #[test]
-fn a_job_that_panics_in_its_database_or_file_work_is_written_down_as_that_job() {
+fn a_job_that_panics_in_work_that_runs_elsewhere_for_it_is_written_down_as_that_job() {
     for (mode, job, message) in [
         ("database panics", "j-3", "a row does not decode"),
         ("file panics", "j-4", "a file does not parse"),
+        (
+            "listener panics",
+            "j-5",
+            "a listener does not know the event",
+        ),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let status = run_child(mode, dir.path());
