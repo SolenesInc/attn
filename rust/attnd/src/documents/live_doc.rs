@@ -399,7 +399,6 @@ impl Actor {
         self.load_error.as_deref()
     }
 
-    #[expect(dead_code, reason = "the attn docs, which are converted next, use it")]
     pub fn document(&self) -> &Document {
         &self.document
     }
@@ -1059,7 +1058,6 @@ impl Actor {
         }
     }
 
-    #[expect(dead_code, reason = "the attn docs, which are converted next, use it")]
     pub async fn discard(&mut self, reason: &str) {
         self.write_out_timer = None;
         for (client_id, conn) in self.d.open_documents.live.take_out(self.id()) {

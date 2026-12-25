@@ -238,6 +238,12 @@ func TestAttnDocCopyToNotebookCreatesStandaloneCanonicalCopy(t *testing.T) {
 	if !strings.Contains(attndoc.PlainText(doc), "System Architecture") || !strings.Contains(attndoc.PlainText(doc), "First editable paragraph.") {
 		t.Fatalf("copied doc missing content: %s", attndoc.PlainText(doc))
 	}
+
+	dotted := filepath.Join(repoDir, "docs", "İstanbul Trip.md")
+	fsWriteFile(t, dotted, []byte("Pack light.\n"))
+	if copied := requestDocCopyToNotebook(app, "copy-2", dotted, "", ""); protocol.Deref(copied.NotebookPath) != "imported/istanbul-trip.attndoc" {
+		t.Fatalf("copying İstanbul Trip.md landed at %q (%s), want imported/istanbul-trip.attndoc", protocol.Deref(copied.NotebookPath), protocol.Deref(copied.Error))
+	}
 }
 
 func TestAttnDocSyncConflictTwoWayMerge(t *testing.T) {

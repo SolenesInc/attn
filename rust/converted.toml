@@ -196,6 +196,8 @@ files = [
   "internal/daemon/agent_script.go",
   "internal/daemon/agent_tools.go",
   "internal/daemon/attachments.go",
+  "internal/daemon/attndoc.go",
+  "internal/daemon/attndoc_ot.go",
   "internal/daemon/backup.go",
   "internal/daemon/branch.go",
   "internal/daemon/bus.go",

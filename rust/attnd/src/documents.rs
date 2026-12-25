@@ -1,6 +1,9 @@
 mod annotation_payload;
 mod annotations;
+mod attn_doc_commands;
+mod attndoc_files;
 mod awaited;
+mod block_docs;
 mod commands_doc;
 mod commands_journal;
 mod doc_backing;
@@ -18,7 +21,7 @@ pub use notebook::expand_notebook_root;
 
 use attn_foundation::command::{Caller, Then};
 use attn_foundation::setting;
-use attn_protocol::DocCollabSetMessage;
+use attn_protocol::{DocBlockOpenMessage, DocCollabSetMessage};
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, Holds, Recovery, Rules, Scope, within_profile};
 
@@ -29,6 +32,7 @@ use commands_doc::AgentEditPolicy;
 #[derive(Default)]
 pub struct OpenDocuments {
     live: live_docs::LiveDocs,
+    blocks: block_docs::BlockDocs,
     notebooks: notebook::Notebooks,
 }
 
@@ -47,15 +51,19 @@ pub fn register(f: &mut Features) {
     store_commands::register(f);
     annotations::register(f);
     register_live_docs(f);
+    register_block_docs(f);
     register_catalog(f);
     f.setting_check(&setting::NOTEBOOK_AGENT_EDITS, |_, _, value| async move {
         AgentEditPolicy::parse(&value).map(|_| ())
     });
     f.client_gone(|d, client| async move {
         d.drop_live_doc_client(&client).await;
+        d.drop_block_doc_client(&client).await;
     });
     f.left_profile(|d, client| async move {
         if !client.is_trusted() {
+            let selected = client.selected_profile();
+            d.drop_block_docs_outside(&client, &selected).await;
             d.drop_live_doc_client(&client).await;
         }
     });
@@ -111,6 +119,34 @@ fn register_live_docs(f: &mut Features) {
     );
 }
 
+fn register_block_docs(f: &mut Features) {
+    f.commands.app(
+        Daemon::doc_block_open,
+        Beside,
+        within_profile(|d: &Daemon, profile, m: &DocBlockOpenMessage| {
+            Box::pin(d.require_seed_ref_in_profile(profile, m.seed_id.as_deref(), true))
+        }),
+        Recovery::Served,
+        Rules {
+            refuses: Some(Daemon::refuse_doc_block_open),
+            ..Rules::default()
+        },
+    );
+    serve!(
+        f,
+        Beside,
+        [
+            Daemon::doc_block_op,
+            Daemon::doc_block_comment,
+            Daemon::doc_block_reply,
+            Daemon::doc_convert,
+            Daemon::doc_copy_to_notebook,
+            Daemon::doc_export_markdown,
+        ]
+    );
+    serve!(f, Holds, [Daemon::doc_block_close]);
+}
+
 macro_rules! catalog {
     ($f:expr, $($name:literal => $run:ident),+ $(,)?) => {
         $($f.catalog($name, |d, _, caller: Caller, args| async move {
@@ -130,7 +166,9 @@ macro_rules! catalog_until_the_caller_leaves {
 fn register_catalog(f: &mut Features) {
     catalog_until_the_caller_leaves!(
         f,
+        "doc read" => doc_read,
         "doc edit" => doc_edit,
+        "doc patch" => doc_patch,
     );
     catalog!(
         f,

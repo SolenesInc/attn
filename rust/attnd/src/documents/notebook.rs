@@ -124,6 +124,9 @@ impl Daemon {
     pub async fn root_changed(self: &Arc<Self>, root: &str, paths: &[String]) {
         let in_notebook = self.is_notebook_root(root).await;
         if in_notebook {
+            if self.role.active() {
+                self.merge_attn_doc_conflicts(root, paths).await;
+            }
             self.live_doc_files_changed(root, paths).await;
         } else {
             self.notify_open_local_live_docs(root, paths).await;

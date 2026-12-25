@@ -157,7 +157,6 @@ impl LiveDocs {
     }
 
     /// Takes the document out and answers with the clients that had it open.
-    #[expect(dead_code, reason = "the attn docs, which are converted next, use it")]
     pub fn take_out(&self, id: &str) -> HashMap<String, Arc<WsClient>> {
         let mut registry = self.registry.lock();
         let open = registry.by_id.get_mut(id);
@@ -502,7 +501,6 @@ impl Daemon {
         done.flatten()
     }
 
-    #[expect(dead_code, reason = "the attn docs, which are converted next, use it")]
     pub async fn replace_live_doc_backing(
         self: &Arc<Self>,
         backing: &DocBacking,

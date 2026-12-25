@@ -83,7 +83,6 @@ impl Daemon {
         unplanted(id).map_err(|err: RefusedError| SeedBodyEdit::Failed(err.to_string()))
     }
 
-    #[expect(dead_code, reason = "the attn docs, which are converted next, use it")]
     pub async fn close_seed_body_coalesce(&self, _id: &str) {}
 
     /// Records which seeds' files are among these paths of a Notebook folder.

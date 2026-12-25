@@ -154,7 +154,6 @@ impl Daemon {
     }
 
     /// Shows the file at its new path in the tiles that show it.
-    #[expect(dead_code, reason = "the attn docs, which are converted next, use it")]
     pub async fn move_file_tiles(
         &self,
         _profile: &str,

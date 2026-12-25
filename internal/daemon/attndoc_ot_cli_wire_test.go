@@ -18,6 +18,24 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
+func TestReadingANoteThatIsNotUTF8ShowsItAndLeavesItsBytes(t *testing.T) {
+	w := newWorld(t)
+	path := filepath.Join(fsNotebookRoot(t, w), "cafe.md")
+	latin1 := []byte("Caf\xe9 at noon.\n")
+	fsWriteFile(t, path, latin1)
+
+	var read protocol.DocReadResult
+	if err := w.Client().RunCommand("doc read", "", map[string]any{"path": "cafe.md"}, &read); err != nil {
+		t.Fatalf("doc read of a Latin-1 note: %v", err)
+	}
+	if read.Content != "Caf� at noon.\n" || read.Stamp != attndoc.StampBytes(latin1) {
+		t.Errorf("doc read of a Latin-1 note = %q stamped %s, want its text with the odd byte marked and the stamp of its bytes", read.Content, read.Stamp)
+	}
+	if kept, err := os.ReadFile(path); err != nil || !bytes.Equal(kept, latin1) {
+		t.Errorf("after doc read the note holds %q (%v), want its own bytes", kept, err)
+	}
+}
+
 func TestAttnDocBlockOTSidecarAndConcurrentCells(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app1 := w.App()

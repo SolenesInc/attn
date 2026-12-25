@@ -342,7 +342,7 @@ impl Daemon {
 
     pub async fn doc_edit(
         self: &Arc<Self>,
-        _: &CancelCtx,
+        ctx: &CancelCtx,
         caller: &Caller,
         args: DocEditArgs,
     ) -> Result<DocEditResult, DocError> {
@@ -353,9 +353,7 @@ impl Daemon {
             return Err(DocError::usage("{new} is required"));
         };
         if attndoc::is_attndoc_path(&args.path) {
-            return Err(DocError::Failed(
-                "doc edit of an .attndoc file is not converted".to_owned(),
-            ));
+            return self.attn_doc_edit(ctx, caller, args, new).await;
         }
         let mode = to_lower(args.mode.trim());
         if !matches!(mode.as_str(), "" | "policy" | "suggest") {

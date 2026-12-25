@@ -122,6 +122,13 @@ impl OpError {
         }
     }
 
+    fn malformed(text: String) -> Self {
+        Self {
+            move_cycle: false,
+            text,
+        }
+    }
+
     pub fn within(self, place: impl fmt::Display) -> Self {
         Self {
             text: format!("{place}: {}", self.text),
@@ -334,7 +341,7 @@ pub fn decode_op(value: &Value) -> Result<BlockOp, OpError> {
 }
 
 pub fn decode_ops_json(raw: &str) -> Result<Vec<BlockOp>, OpError> {
-    match Value::parse(raw).map_err(OpError::invalid)? {
+    match Value::parse(raw).map_err(OpError::malformed)? {
         Value::Null => Ok(Vec::new()),
         Value::Array(ops) => ops
             .iter()

@@ -37,7 +37,6 @@ pub enum DocBacking {
         host: String,
         path: String,
     },
-    #[expect(dead_code, reason = "the attn docs, which are converted next, use it")]
     Seed {
         profile_id: String,
         seed_id: String,
@@ -158,7 +157,6 @@ impl DocBacking {
         }
     }
 
-    #[expect(dead_code, reason = "the attn docs, which are converted next, use it")]
     pub fn rel(&self) -> &str {
         match self {
             DocBacking::Local { rel, .. } => rel,
@@ -167,7 +165,6 @@ impl DocBacking {
     }
 
     /// The files of the document's folder.
-    #[expect(dead_code, reason = "the attn docs, which are converted next, use it")]
     pub fn fs_store(&self, d: &Arc<Daemon>) -> fsdoc::Store {
         Self::store(d, self.local_root(), self.is_notebook())
     }
