@@ -95,6 +95,16 @@ jobs:
       - name: The Claude SDK corpus replayed on the Rust port
         run: make test-rust-claude-sdk
 
+      - name: Read bun pin
+        id: bun
+        run: echo "version=$(awk '/^bun / { print $2 }' .tool-versions)" >> "$GITHUB_OUTPUT"
+
+      # Tests of plugins pack them with bun.
+      - name: Set up bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ steps.bun.outputs.version }}
+
       - name: The Go tests that the Rust attnd passes
         run: scripts/rust-target-tests.sh -v
 
