@@ -19,11 +19,21 @@ protocol_outputs=(
   app/scripts/real-app-harness/goValues.generated.mjs
   cli/protocol/src/generated.rs
   cli/protocol/src/go_values.rs
-  cli/attn/src/commands/seed/help_generated.rs
+  cli/attn/src/commands/*/help_generated.rs
+  cli/attn/src/commands/*/table_generated.rs
+  cli/attn/src/commands/top_level_generated.rs
+  internal/protocol/commands_generated.go
+  internal/command/args_generated.go
+  internal/daemon/agent_tools_generated.json
   internal/prompts/content/skills/attn/references/garden.md
   internal/prompts/tool_families_generated.go
   internal/prompts/hints_generated.go
   rust/attn-transcript/src/prompts/hints/generated.rs
+  rust/attn-foundation/src/setting/generated.rs
+  rust/attn-foundation/src/command/generated.rs
+  rust/attn-modules/src/modules/guide/generated.rs
+  rust/attn-modules/testdata/catalog_builtin.json
+  rust/attn-links/src/homegateway/generated.rs
   cli/testdata/check_id.jsonl
   cli/testdata/instance.jsonl
   cli/testdata/step_slug.jsonl
