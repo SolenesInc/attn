@@ -42,6 +42,7 @@ use attn_terminals::pty::TerminalTheme;
 use attn_terminals::ptybackend::{WorkerBackend, WorkerBackendConfig};
 use parking_lot::Mutex;
 
+use crate::repositories::Repositories;
 use crate::{pausepoints, unconverted};
 use attn_machine::daemonctl::StartupSignal;
 use attn_network::enrollment;
@@ -69,6 +70,7 @@ pub struct Daemon {
     pub terminal_ends: attn_rt::KeyedLocks<String>,
     pub monitors: attn_rt::KeyedLocks<String>,
     pub session_monitors: session_monitor::SessionMonitors,
+    pub repositories: Repositories,
     snapshots: Snapshots,
     recovery: Mutex<recovery::Recovery>,
     theme: Mutex<TerminalTheme>,
@@ -324,6 +326,7 @@ impl Daemon {
                 clock::process(),
                 log.clone(),
             ),
+            repositories: Repositories::default(),
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
             theme: Default::default(),

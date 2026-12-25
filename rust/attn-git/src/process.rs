@@ -341,7 +341,8 @@ fn look_path(fs: &Fs, program: &str) -> Result<PathBuf, Error> {
         }
         return Ok(found);
     }
-    Err(refused("executable file not found in $PATH"))
+    let missing = refused("executable file not found in $PATH").to_string();
+    Err(Error::caused(missing, Cause::ProgramMissing))
 }
 
 fn executable(fs: &Fs, path: &Path) -> bool {

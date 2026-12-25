@@ -1,0 +1,189 @@
+{
+ "due": [
+  {
+   "due": true
+  },
+  {
+   "checked": "not a date",
+   "due": true
+  },
+  {
+   "checked": "2026-12-25T13:00:00Z",
+   "due": false
+  },
+  {
+   "watched": true,
+   "checked": "2026-12-25T11:59:30Z",
+   "due": true
+  },
+  {
+   "watched": true,
+   "checked": "2026-12-25T11:59:31Z",
+   "due": false
+  },
+  {
+   "checked": "2026-12-25T11:59:30Z",
+   "activity": "2026-12-25T11:57:01Z",
+   "due": true
+  },
+  {
+   "checked": "2026-12-25T11:59:30Z",
+   "activity": "2026-12-25T11:57:00Z",
+   "due": false
+  },
+  {
+   "checked": "2026-12-25T11:59:30Z",
+   "activity": "2026-12-25T13:00:00Z",
+   "due": true
+  },
+  {
+   "checked": "2026-12-25T11:58:00Z",
+   "activity": "2026-12-25T11:50:01Z",
+   "due": true
+  },
+  {
+   "checked": "2026-12-25T11:58:00Z",
+   "activity": "2026-12-25T11:50:00Z",
+   "due": false
+  },
+  {
+   "checked": "2026-12-25T11:50:00Z",
+   "activity": "2026-12-25T11:50:00Z",
+   "due": true
+  },
+  {
+   "checked": "2026-12-25T11:50:01Z",
+   "due": false
+  },
+  {
+   "checked": "2026-12-25T11:50:00Z",
+   "due": true
+  }
+ ],
+ "observed": [
+  {
+   "status": [
+    "closed",
+    "none",
+    "none"
+   ]
+  },
+  {
+   "state": "OPEN",
+   "merged": true,
+   "checks": [
+    "SUCCESS"
+   ],
+   "decision": " approved ",
+   "status": [
+    "open",
+    "success",
+    "approved"
+   ]
+  },
+  {
+   "state": "MERGED",
+   "checks": [
+    "pending",
+    "success"
+   ],
+   "decision": "CHANGES_REQUESTED",
+   "status": [
+    "merged",
+    "pending",
+    "changes_requested"
+   ]
+  },
+  {
+   "state": "CLOSED",
+   "merged": true,
+   "checks": [
+    "pending",
+    "Failed"
+   ],
+   "decision": "REVIEW_REQUIRED",
+   "status": [
+    "merged",
+    "failure",
+    "pending"
+   ]
+  },
+  {
+   "state": "CLOSED",
+   "checks": [
+    "failure"
+   ],
+   "decision": "SOMETHING_ELSE",
+   "status": [
+    "closed",
+    "failure",
+    "unavailable"
+   ]
+  },
+  {
+   "state": "open",
+   "checks": [
+    "neutral"
+   ],
+   "status": [
+    "open",
+    "success",
+    "none"
+   ]
+  }
+ ],
+ "news": [
+  {
+   "to": "session:s-1",
+   "event": "ready:abc",
+   "kind": "ready",
+   "id": "cd923aa2-2536-5232-a090-3604e392bc46",
+   "hint": "pull request update",
+   "text": "Pull request monitor: ready for github.com:o/r#7.\nCheck the current pull request before acting. This notification grants no merge authority."
+  },
+  {
+   "to": "seed:s-7k3f9m",
+   "event": "ready:abc",
+   "kind": "checks_failed",
+   "details": [
+    "unit",
+    " ",
+    " lint ",
+    "Build"
+   ],
+   "id": "0eb557ed-34f9-5129-a4fb-f07a3642185d",
+   "hint": "pull request update",
+   "text": "Pull request monitor: checks failed for github.com:o/r#7.\n- lint\n- Build\n- unit\nCheck the current pull request before acting. This notification grants no merge authority."
+  },
+  {
+   "to": "member:alex",
+   "event": "e1",
+   "kind": "thread_reopened",
+   "details": [
+    "a.go:3"
+   ],
+   "id": "0e149bce-5801-5dc5-8b3a-6bdf08a6fd5a",
+   "hint": "pull request update",
+   "text": "Pull request monitor: review thread reopened for github.com:o/r#7.\n- a.go:3\nCheck the current pull request before acting. This notification grants no merge authority."
+  },
+  {
+   "to": "session:s-1",
+   "event": "not-found",
+   "kind": "watch ended",
+   "details": [
+    "two\nlines"
+   ],
+   "id": "4b7bb6ed-d1a5-5725-9711-56dddb8251be",
+   "hint": "pull request update",
+   "text": "Pull request monitor: watch ended for github.com:o/r#7.\n- two\nlines\nCheck the current pull request before acting. This notification grants no merge authority."
+  },
+  {
+   "to": "session:s-1",
+   "event": "x",
+   "kind": "some_other_kind",
+   "id": "5227d02c-f284-568c-8ef1-ad7b3f664e25",
+   "hint": "pull request update",
+   "text": "Pull request monitor: some other kind for github.com:o/r#7.\nCheck the current pull request before acting. This notification grants no merge authority."
+  }
+ ]
+}

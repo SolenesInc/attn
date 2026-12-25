@@ -47,13 +47,17 @@ async fn head(conn: &mut TcpStream) -> String {
 #[tokio::test]
 async fn gh_and_the_gateway_come_from_the_environment() {
     let folder = tempfile::tempdir().unwrap();
+    let path = std::env::var("PATH").unwrap();
+    unsafe { std::env::set_var("PATH", folder.path()) };
+    let missing = check_gh_version().await.unwrap_err();
+    assert_eq!(missing.cause(), &Cause::ProgramMissing);
+    unsafe { std::env::set_var("PATH", &path) };
     let gh = folder.path().join("gh");
     std::fs::write(&gh, GH).unwrap();
     std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
     let pipe = folder.path().join("pipe");
     let made = std::process::Command::new("mkfifo").arg(&pipe).status();
     assert!(made.unwrap().success());
-    let path = std::env::var("PATH").unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let gateway = listener.local_addr().unwrap().to_string();
     unsafe {
@@ -108,7 +112,8 @@ async fn versions_of_gh() {
     assert_eq!(check_gh_version().await.unwrap(), "2.80.1");
     require_gh_version("2.80.0").await.unwrap();
     let old = require_gh_version("2.81.0").await.unwrap_err();
-    assert_eq!(old.cause(), &Cause::GhTooOld);
+    let have = "2.80.1".to_string();
+    assert_eq!(old.cause(), &Cause::GhTooOld { have });
     let said = "gh CLI v2.80.1 is too old (need v2.81.0+). ";
     assert!(old.to_string().starts_with(said), "{old}");
 }

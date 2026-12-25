@@ -35,7 +35,7 @@ pub async fn require_gh_version(want: &str) -> Result<()> {
         let hint = upgrade_hint();
         return Err(Error::caused(
             format!("gh CLI v{have} is too old (need v{want}+). {hint}"),
-            Cause::GhTooOld,
+            Cause::GhTooOld { have },
         ));
     }
     Ok(())

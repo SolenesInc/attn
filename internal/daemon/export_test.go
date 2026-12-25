@@ -30,6 +30,7 @@ import (
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/prreadiness"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/sessionstate"
 	"github.com/victorarias/attn/internal/setting"
@@ -1979,4 +1980,52 @@ func KeptForContents(c KeptContentsCase, now time.Time) bool {
 	lastUse, _ := time.Parse(time.RFC3339Nano, c.LastUse)
 	_, kept := keptForContents(&store.Worktree{SweepStatus: store.WorktreeSweepStatus(c.Status), SweepReason: "why", SweepAt: c.SweepAt}, lastUse, now, c.Save)
 	return kept
+}
+
+type PullRequestDueCase struct {
+	Watched  bool   `json:"watched,omitempty"`
+	Checked  string `json:"checked,omitempty"`
+	Activity string `json:"activity,omitempty"`
+	Due      bool   `json:"due"`
+}
+
+func PullRequestDue(c PullRequestDueCase, now time.Time) bool {
+	return sessionPullRequestDueForWatch(store.SessionPullRequestRecord{StatusCheckedAt: c.Checked, LastActivityAt: c.Activity}, c.Watched, now)
+}
+
+type PullRequestObservationCase struct {
+	State    string   `json:"state,omitempty"`
+	Merged   bool     `json:"merged,omitempty"`
+	Checks   []string `json:"checks,omitempty"`
+	Decision string   `json:"decision,omitempty"`
+	Status   []string `json:"status"`
+}
+
+func PullRequestObserved(c PullRequestObservationCase) []string {
+	var checks []prreadiness.Check
+	for _, state := range c.Checks {
+		checks = append(checks, prreadiness.Check{State: state})
+	}
+	state := sessionPullRequestStateFromObservation(&prreadiness.Observation{State: c.State, Merged: c.Merged})
+	return []string{state, sessionPullRequestCIStatus(checks), sessionPullRequestReviewStatus(c.Decision)}
+}
+
+type PullRequestNewsCase struct {
+	To      string   `json:"to"`
+	Event   string   `json:"event"`
+	Kind    string   `json:"kind"`
+	Details []string `json:"details,omitempty"`
+	ID      string   `json:"id"`
+	Hint    string   `json:"hint"`
+	Text    string   `json:"text"`
+}
+
+func PullRequestNews(c PullRequestNewsCase, prID, createdAt string) PullRequestNewsCase {
+	to, err := who.ParseAddress(c.To)
+	if err != nil {
+		panic(err)
+	}
+	item := pullRequestWatchMailboxItem(store.PullRequestWatch{To: to, PRID: prID, CreatedAt: createdAt}, c.Event, "", pullRequestWatchActionKind(c.Kind), c.Details)
+	c.ID, c.Hint, c.Text = item.ID, item.Hint, item.Text
+	return c
 }

@@ -12,6 +12,7 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+attn-asks = { path = "../attn-asks" }
 attn-foundation = { path = "../attn-foundation" }
 attn-garden = { path = "../attn-garden" }
 attn-git = { path = "../attn-git" }
@@ -39,7 +40,7 @@ sha2 = "0.11.1"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "process", "signal"] }
 tokio-tungstenite = "0.30.0"
 tokio-util = "0.7.20"
-uuid = { version = "1.29.3", features = ["v4"] }
+uuid = { version = "1.29.3", features = ["v4", "v5"] }
 
 [dev-dependencies]
 tempfile = "3"

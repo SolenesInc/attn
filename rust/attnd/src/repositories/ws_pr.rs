@@ -1,0 +1,491 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use attn_foundation::protocol::{PrId, timestamp};
+use attn_git::Cause;
+use attn_git::github::Client;
+use attn_protocol::PR;
+use attn_rt::bus::Event;
+use attn_rt::golang::{self, rfc3339};
+use attn_rt::{CancelCtx, pausepoint};
+use attn_store::PRChanges;
+use serde::{Deserialize, Serialize};
+
+use super::github_hosts::NOT_AVAILABLE;
+use super::pr_details::fetch_pr_details;
+use crate::daemon::Daemon;
+use crate::pausepoints;
+
+pub const PR_APPEARED: &str = "pr.appeared";
+pub const PR_UPDATED: &str = "pr.updated";
+pub const PR_DISAPPEARED: &str = "pr.disappeared";
+pub const PR_MUTE_CHANGED: &str = "pr.mute.changed";
+pub const PR_VISITED: &str = "pr.visited";
+pub const PR_HEAT_CHANGED: &str = "pr.heat.changed";
+pub const PR_DETAILS_CHANGED: &str = "pr.details.changed";
+pub const REPO_MUTE_CHANGED: &str = "repo.mute.changed";
+pub const AUTHOR_MUTE_CHANGED: &str = "author.mute.changed";
+pub const RATE_LIMITED: &str = "ratelimit.hit";
+const WAITING: &str = "waiting";
+const STOPPING: &str = "the daemon is stopping; retry once it is back";
+/// What a limit without a known end is taken to last.
+pub const UNKNOWN_LIMIT: Duration = Duration::from_mins(1);
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RateLimitWindow {
+    pub reset_at: String,
+}
+
+/// The pull requests that each host answered with, and when it was asked.
+#[derive(Default)]
+struct Observed {
+    prs: BTreeMap<String, Vec<PR>>,
+    at: BTreeMap<String, SystemTime>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum DetailsFor {
+    Refresh,
+    AppLaunch,
+}
+
+impl DetailsFor {
+    fn name(self) -> &'static str {
+        match self {
+            DetailsFor::Refresh => "Detail refresh",
+            DetailsFor::AppLaunch => "App launch",
+        }
+    }
+}
+
+fn host_of(pr: &PR) -> Option<String> {
+    if !pr.host.is_empty() {
+        return Some(pr.host.clone());
+    }
+    PrId::parse(&pr.id).ok().map(|id| id.host)
+}
+
+/// The earliest that is a time at all.
+pub fn earliest(resets: impl IntoIterator<Item = SystemTime>) -> Option<SystemTime> {
+    let known = resets.into_iter().filter(|at| *at != golang::zero_time());
+    known.min()
+}
+
+impl Daemon {
+    pub async fn approve_pr(self: &Arc<Self>, id: &str) -> Result<(), String> {
+        self.logf(&format!("Processing approve for {id}"));
+        let approved = async {
+            let (client, pr) = self.repositories.github.client_of_pr(id)?;
+            let approved = client.approve_pr(&pr.repo, pr.number).await;
+            approved.map_err(|err| err.to_string())
+        };
+        if let Err(err) = approved.await {
+            self.logf(&format!("Approve failed for {id}: {err}"));
+            return Err(err);
+        }
+        self.logf(&format!("Approve succeeded for {id}"));
+        self.store.mark_pr_approved(id).await;
+        self.heat_pr(id).await;
+        Ok(())
+    }
+
+    pub async fn merge_pr(&self, id: &str, method: &str) -> Result<(), String> {
+        let (client, pr) = self.repositories.github.client_of_pr(id)?;
+        let merged = client.merge_pr(&pr.repo, pr.number, method).await;
+        merged.map_err(|err| err.to_string())
+    }
+
+    async fn heat_pr(self: &Arc<Self>, id: &str) {
+        self.store.set_pr_hot(id).await;
+        let (d, id) = (self.clone(), id.to_string());
+        self.life.go("fetchPRDetailsImmediate", async move {
+            d.fetch_pr_details_immediate(&id).await;
+        });
+    }
+
+    pub async fn toggle_mute_pr(self: &Arc<Self>, id: &str) {
+        let was_muted = self.store.pr(id).await.is_some_and(|pr| pr.muted);
+        self.store.toggle_mute_pr(id).await;
+        let mut facts = vec![Event::new(PR_MUTE_CHANGED, id)];
+        if was_muted {
+            self.heat_pr(id).await;
+            facts.push(Event::new(PR_HEAT_CHANGED, id));
+        }
+        self.publish_facts(facts).await;
+    }
+
+    pub async fn toggle_mute_repo(self: &Arc<Self>, repo: &str) {
+        let was_muted = self.repo_muted(repo).await;
+        self.store.toggle_mute_repo(repo).await;
+        let mut facts = Vec::new();
+        if was_muted {
+            for pr in self.store.prs_of_repo(repo).await {
+                self.heat_pr(&pr.id).await;
+                facts.push(Event::new(PR_HEAT_CHANGED, &pr.id));
+            }
+        }
+        facts.push(Event::new(REPO_MUTE_CHANGED, repo));
+        self.publish_facts(facts).await;
+    }
+
+    pub async fn toggle_mute_author(&self, author: &str) {
+        self.store.toggle_mute_author(author).await;
+        self.publish_fact(AUTHOR_MUTE_CHANGED, author).await;
+    }
+
+    async fn repo_muted(&self, repo: &str) -> bool {
+        self.store
+            .repo_state(repo)
+            .await
+            .is_some_and(|repo| repo.muted)
+    }
+
+    /// Heats every pull request of the visited one's repository.
+    pub async fn pr_visited(self: &Arc<Self>, id: &str) {
+        self.logf(&format!("Marking PR {id} as visited"));
+        self.store.mark_pr_visited(id).await;
+        let heated = match PrId::parse(id) {
+            Ok(visited) => {
+                let prs = self.store.prs("").await.into_iter();
+                let same = prs.filter(|pr| pr.repo == visited.repo);
+                same.map(|pr| pr.id).collect()
+            }
+            Err(_) => vec![id.to_string()],
+        };
+        let mut facts = vec![Event::new(PR_VISITED, id)];
+        for id in heated {
+            self.heat_pr(&id).await;
+            facts.push(Event::new(PR_HEAT_CHANGED, &id));
+        }
+        self.publish_facts(facts).await;
+    }
+
+    async fn publish_pr_changes(&self, changes: PRChanges) {
+        let named = |name: &'static str, ids: Vec<String>| {
+            ids.into_iter().map(move |id| Event::new(name, &id))
+        };
+        let facts = named(PR_APPEARED, changes.appeared)
+            .chain(named(PR_UPDATED, changes.updated))
+            .chain(named(PR_DISAPPEARED, changes.disappeared));
+        self.publish_facts(facts.collect()).await;
+    }
+
+    pub async fn publish_rate_limited(&self, resource: &str, reset_at: SystemTime) {
+        let window = RateLimitWindow {
+            reset_at: timestamp(reset_at),
+        };
+        self.publish_fact_with(RATE_LIMITED, resource, &window)
+            .await;
+    }
+
+    /// Reads the pull requests of every host that is not limited, then the details that are due.
+    pub async fn poll_prs(self: &Arc<Self>) {
+        let github = &self.repositories.github;
+        let Ok(home) = self.home_context() else {
+            return;
+        };
+        if !github.available() {
+            return;
+        }
+        let refreshing = github.refreshing.lock().await;
+        let mut observed = Observed::default();
+        let mut resets = Vec::new();
+        for host in github.clients.hosts() {
+            if home.err().is_some() {
+                break;
+            }
+            let Some(client) = github.clients.get(&host) else {
+                continue;
+            };
+            if let Some(reset_at) = client.rate_limited_until("search") {
+                let until = rfc3339(reset_at);
+                self.logf(&format!(
+                    "PR poll skipped for {host}: search API rate limited until {until}"
+                ));
+                resets.push(reset_at);
+                continue;
+            }
+            let at = self.clock.now();
+            match client.fetch_all().await {
+                Ok(prs) => {
+                    observed.prs.insert(host.clone(), prs);
+                    observed.at.insert(host, at);
+                }
+                Err(err) if *err.cause() == Cause::RateLimited => {
+                    resets.push(match client.rate_limit("search") {
+                        Some(limit) => {
+                            let until = rfc3339(limit.reset_at);
+                            self.logf(&format!("PR poll rate limited for {host} until {until}"));
+                            limit.reset_at
+                        }
+                        None => {
+                            self.logf(&format!(
+                                "PR poll rate limited for {host} (unknown reset time)"
+                            ));
+                            self.clock.wall() + UNKNOWN_LIMIT
+                        }
+                    });
+                }
+                Err(err) => self.logf(&format!("PR poll error for {host}: {err}")),
+            }
+        }
+        if let Some(reset_at) = earliest(resets) {
+            self.publish_rate_limited("search", reset_at).await;
+        }
+        if home.err().is_some() {
+            return;
+        }
+        let stored = self
+            .life
+            .run("doPRPoll", self.store_pr_poll(observed))
+            .await;
+        drop(refreshing);
+        if stored.is_some() && home.err().is_none() {
+            self.refresh_due_details(&home).await;
+        }
+    }
+
+    async fn save_observed_prs(&self, observed: &mut Observed) -> Result<Vec<PR>, String> {
+        pausepoint::at(pausepoints::PR_POLL_SAVING).await;
+        let changes = self.store.replace_prs_of_hosts(&mut observed.prs).await;
+        self.publish_pr_changes(changes.map_err(|err| err.to_string())?)
+            .await;
+        Ok(self.store.prs("").await)
+    }
+
+    async fn store_pr_poll(&self, mut observed: Observed) {
+        match self.save_observed_prs(&mut observed).await {
+            Err(err) => self.logf(&format!("PR poll: saving results: {err}")),
+            Ok(prs) => {
+                let waiting = prs.iter().filter(|pr| pr.state == WAITING && !pr.muted);
+                let (all, waiting) = (prs.len(), waiting.count());
+                self.logf(&format!("PR poll: {all} PRs ({waiting} waiting)"));
+            }
+        }
+        self.observe_review_requests(&observed).await;
+    }
+
+    async fn observe_review_requests(&self, observed: &Observed) {
+        for (host, prs) in &observed.prs {
+            let at = observed.at[host];
+            self.observe_github_review_requests(host, prs, at).await;
+        }
+    }
+
+    /// The refresh that somebody asked for: every host, also one that is limited, and the first error if none answered.
+    pub async fn refresh_prs(&self) -> Result<(), String> {
+        let github = &self.repositories.github;
+        if !github.available() {
+            return Err(NOT_AVAILABLE.into());
+        }
+        let home = self.home_context()?;
+        let _refreshing = github.refreshing.lock().await;
+        let mut observed = Observed::default();
+        let mut failed = None;
+        for host in github.clients.hosts() {
+            if home.err().is_some() {
+                break;
+            }
+            let Some(client) = github.clients.get(&host) else {
+                continue;
+            };
+            let at = self.clock.now();
+            match client.fetch_all().await {
+                Ok(prs) => {
+                    observed.prs.insert(host.clone(), prs);
+                    observed.at.insert(host, at);
+                }
+                Err(err) => {
+                    self.logf(&format!("PR refresh error for {host}: {err}"));
+                    failed = failed.or(Some(err));
+                }
+            }
+        }
+        let save = self.save_observed_prs(&mut observed);
+        let saved = self.life.run("doRefreshPRs", save).await.ok_or(STOPPING)?;
+        if let Ok(prs) = &saved {
+            self.logf(&format!("PR refresh: {} PRs fetched", prs.len()));
+        }
+        self.observe_review_requests(&observed).await;
+        saved.map_err(|err| format!("saving PR refresh: {err}"))?;
+        match failed {
+            Some(err) if observed.prs.is_empty() => Err(format!("failed to fetch PRs: {err}")),
+            _ => Ok(()),
+        }
+    }
+
+    async fn refresh_due_details(&self, home: &CancelCtx) {
+        if !self.repositories.github.available() || home.err().is_some() {
+            return;
+        }
+        let decay = self.store.decay_heat_states();
+        if self.life.run("doDetailRefresh", decay).await.is_none() {
+            return;
+        }
+        let prs = self.store.prs_needing_detail_refresh().await;
+        if !prs.is_empty() {
+            self.logf(&format!("Detail refresh: {} PRs need refresh", prs.len()));
+            self.fetch_details_of(home, prs, DetailsFor::Refresh).await;
+        }
+    }
+
+    /// Reads the details of every pull request that is not muted, once the hosts are known.
+    pub async fn fetch_pr_details_on_connect(&self) {
+        let github = &self.repositories.github;
+        let Ok(home) = self.home_context() else {
+            return;
+        };
+        if home.wait(github.hosts_known()).await.is_err() || home.err().is_some() {
+            return;
+        }
+        let Some(reading) = github.launch_fetch.begin(self.clock.wall()) else {
+            return;
+        };
+        if self.fetch_all_details(&home).await {
+            reading.asked_every_pr(self.clock.wall());
+        }
+    }
+
+    async fn fetch_all_details(&self, home: &CancelCtx) -> bool {
+        if !self.repositories.github.available() || home.err().is_some() {
+            return false;
+        }
+        let prs = self.store.prs("").await;
+        if prs.is_empty() {
+            return false;
+        }
+        self.logf(&format!(
+            "App launch: fetching details for {} PRs",
+            prs.len()
+        ));
+        self.fetch_details_of(home, prs, DetailsFor::AppLaunch)
+            .await
+    }
+
+    /// Whether no host was limited and the home did not end.
+    async fn fetch_details_of(&self, home: &CancelCtx, prs: Vec<PR>, why: DetailsFor) -> bool {
+        let (github, origin) = (&self.repositories.github, why.name());
+        let mut changed = Vec::new();
+        let mut limited: BTreeMap<String, SystemTime> = BTreeMap::new();
+        for pr in prs {
+            if home.err().is_some() {
+                break;
+            }
+            let launch = why == DetailsFor::AppLaunch;
+            if launch && (pr.muted || self.repo_muted(&pr.repo).await) {
+                continue;
+            }
+            let Some(host) = host_of(&pr).filter(|host| !limited.contains_key(host)) else {
+                continue;
+            };
+            let Some(client) = github.clients.get(&host) else {
+                if launch {
+                    self.logf(&format!("App launch: no client for host {host}"));
+                }
+                continue;
+            };
+            if let Some(reset_at) = client.rate_limited_until("core") {
+                let until = rfc3339(reset_at);
+                self.logf(&format!("{origin}: {host} rate limited until {until}"));
+                limited.insert(host, reset_at);
+                continue;
+            }
+            match self
+                .fetch_details(&client, &pr.id, &pr.repo, pr.number)
+                .await
+            {
+                Ok(true) => changed.push(pr.id),
+                Ok(false) => {}
+                Err(err) if *err.cause() == Cause::RateLimited => {
+                    if let Some(limit) = client.rate_limit("core") {
+                        self.logf(&format!("{origin}: {host} rate limited, stopping there"));
+                        limited.insert(host, limit.reset_at);
+                    }
+                }
+                Err(err) => {
+                    self.logf(&format!("{origin}: failed to fetch {}: {err}", pr.id));
+                }
+            }
+        }
+        if let Some(reset_at) = earliest(limited.values().copied()) {
+            self.publish_rate_limited("core", reset_at).await;
+        }
+        if !changed.is_empty() {
+            self.logf(&format!(
+                "{origin}: details changed on {} PRs",
+                changed.len()
+            ));
+            let fact = |id: &String| Event::new(PR_DETAILS_CHANGED, id);
+            self.publish_facts(changed.iter().map(fact).collect()).await;
+        }
+        limited.is_empty() && home.err().is_none()
+    }
+
+    async fn fetch_details(
+        &self,
+        client: &Client,
+        id: &str,
+        repo: &str,
+        number: i64,
+    ) -> attn_git::Result<bool> {
+        let fetches = &self.repositories.github.detail_fetches;
+        fetch_pr_details(fetches, &self.store, client, id, repo, number).await
+    }
+
+    /// Reads the details of one pull request, and returns every one of its repository.
+    pub async fn fetch_pr_details_for(&self, id: &str) -> Result<Vec<PR>, String> {
+        let github = &self.repositories.github;
+        if !github.available() {
+            return Err(NOT_AVAILABLE.into());
+        }
+        let (client, pr) = github.client_of_pr(id)?;
+        let fetched = self.fetch_details(&client, id, &pr.repo, pr.number).await;
+        if fetched.map_err(|err| format!("fetch details for {id}: {err}"))? {
+            self.publish_fact(PR_DETAILS_CHANGED, id).await;
+        }
+        Ok(self.store.prs_of_repo_on(&pr.repo, &pr.host).await)
+    }
+
+    async fn fetch_pr_details_immediate(&self, id: &str) {
+        let github = &self.repositories.github;
+        if !github.available() {
+            return;
+        }
+        let Some(pr) = self.store.pr(id).await else {
+            return;
+        };
+        if pr.muted || self.repo_muted(&pr.repo).await {
+            return;
+        }
+        let Some(host) = host_of(&pr) else {
+            return;
+        };
+        let Some(client) = github.clients.get(&host) else {
+            return self.logf(&format!("Immediate fetch: no client for host {host}"));
+        };
+        if let Some(reset_at) = client.rate_limited_until("core") {
+            let until = rfc3339(reset_at);
+            return self.logf(&format!(
+                "Immediate fetch skipped for {id}: rate limited until {until}"
+            ));
+        }
+        self.store.set_pr_hot(id).await;
+        match self.fetch_details(&client, id, &pr.repo, pr.number).await {
+            Ok(changed) => {
+                if changed {
+                    self.publish_fact(PR_DETAILS_CHANGED, id).await;
+                }
+                self.logf(&format!("Immediate fetch complete for {id} (heat=hot)"));
+            }
+            Err(err) if *err.cause() == Cause::RateLimited => {
+                self.logf(&format!("Immediate fetch for {id}: rate limited"));
+                if let Some(limit) = client.rate_limit("core") {
+                    self.publish_rate_limited("core", limit.reset_at).await;
+                }
+            }
+            Err(err) => self.logf(&format!("Immediate fetch failed for {id}: {err}")),
+        }
+    }
+}
