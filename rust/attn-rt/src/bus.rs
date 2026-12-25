@@ -677,23 +677,25 @@ impl Bus {
             }
             let _busy = d.take_busy();
             let failures = d.state.lock().failures;
-            let mut wait = POLL_INTERVAL;
             retrying = false;
-            if let Err(Undrained::Failed(why)) = self.drain(d).await {
-                if d.ctx.err().is_some() {
-                    return;
-                }
-                (wait, retrying) = (backoff(failures + 1), true);
-                d.record_failure(&why, failures + 1);
-                self.logf(format!(
-                    "bus: consumer {} stalled at seq {} (attempt {}, retry in {}): {why}",
-                    d.name,
-                    d.position() + 1,
-                    failures + 1,
-                    golang::duration_string(wait)
-                ));
+            let Err(Undrained::Failed(why)) = self.drain(d).await else {
+                timer.reset(POLL_INTERVAL);
+                continue;
+            };
+            if d.ctx.err().is_some() {
+                return;
             }
+            let wait = backoff(failures + 1);
+            retrying = true;
             timer.reset(wait);
+            d.record_failure(&why, failures + 1);
+            self.logf(format!(
+                "bus: consumer {} stalled at seq {} (attempt {}, retry in {}): {why}",
+                d.name,
+                d.position() + 1,
+                failures + 1,
+                golang::duration_string(wait)
+            ));
         }
     }
 

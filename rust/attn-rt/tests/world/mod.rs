@@ -1,6 +1,5 @@
 #![allow(dead_code)]
 
-use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
@@ -9,7 +8,6 @@ use std::time::Duration;
 
 use attn_rt::{Clock, Database, clock, files};
 use tempfile::TempDir;
-use tokio::sync::watch;
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../../internal/store/schema.sqlite.gz");
 const READERS: usize = 2;
@@ -50,27 +48,13 @@ pub fn still_clock() -> Clock {
     clock::process()
 }
 
-/// Ends the wait of every timer of the name that is armed by now.
+/// Ends the wait of every timer of the name.
 pub fn fire(timer: &str) {
-    writeln!(&mut hub().clock.try_clone().unwrap(), "fire {timer}").unwrap();
+    writeln!(&mut hub().try_clone().unwrap(), "fire {timer}").unwrap();
 }
 
-/// Waits until some timer of the name was armed to end after so long, written as Go does.
-pub async fn armed(timer: &str, after: &str) {
-    let timer = format!("{timer} {after}");
-    let mut armed = hub().armed.clone();
-    soon(&timer, armed.wait_for(|armed| armed.contains(&timer)))
-        .await
-        .unwrap();
-}
-
-struct Hub {
-    clock: UnixStream,
-    armed: watch::Receiver<BTreeSet<String>>,
-}
-
-fn hub() -> &'static Hub {
-    static HUB: OnceLock<Hub> = OnceLock::new();
+fn hub() -> &'static UnixStream {
+    static HUB: OnceLock<UnixStream> = OnceLock::new();
     HUB.get_or_init(|| {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("clock.sock");
@@ -81,21 +65,8 @@ fn hub() -> &'static Hub {
             let mut lines = BufReader::new(hub.try_clone().unwrap()).lines();
             lines.next().unwrap().unwrap();
             writeln!(hub, "stepped []").unwrap();
-            let (tell, armed) = watch::channel(BTreeSet::new());
-            std::thread::spawn(move || {
-                for line in lines {
-                    if let Some((_, timer)) = line
-                        .unwrap()
-                        .strip_prefix("armed ")
-                        .and_then(|armed| armed.split_once(' '))
-                    {
-                        tell.send_modify(|armed| {
-                            armed.insert(timer.to_string());
-                        });
-                    }
-                }
-            });
-            Hub { clock: hub, armed }
+            std::thread::spawn(move || lines.for_each(drop));
+            hub
         });
         clock::process();
         accepting.join().unwrap()

@@ -10,7 +10,7 @@ use attn_rt::bus::{self, Bus, DEFAULT_RETENTION, Event, EventLog, Filter, Option
 use parking_lot::Mutex;
 use tokio::sync::mpsc;
 use tokio::sync::oneshot;
-use world::{World, armed, fire, soon, still_clock};
+use world::{World, fire, soon, still_clock};
 
 const DELIVERY: &str = "bus-deliver";
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -210,7 +210,6 @@ async fn a_failing_consumer_shows_why_and_is_handed_the_same_event_again() {
     );
     life.publish("note.added", "b").await;
     assert_eq!(other.next().await, "b");
-    armed(DELIVERY, "1s").await;
     fire(DELIVERY);
     assert_eq!(soon("the second try", tries.recv()).await.unwrap(), "a");
     assert_eq!(soon("the next event", tries.recv()).await.unwrap(), "b");
