@@ -27,7 +27,7 @@ const DESTINATION_MAIN_REPO: &str = "main_repo";
 const DEFAULT_NARROWEST_TILE_COLS: i64 = 66;
 const DEFAULT_SIDEBAR_WIDTH_PX: i64 = 240;
 const SIDEBAR_WIDTHS_PX: (i64, i64) = (200, 600);
-const CONTEXT_WINDOW_CAPS: (i64, i64) = (10_000, 2_000_000);
+pub const CONTEXT_WINDOW_CAPS: (i64, i64) = (10_000, 2_000_000);
 const WORKTREE_CLEANUP_IDLE_DAYS: (i64, i64) = (1, 365);
 
 /// A check that needs nothing but the value.

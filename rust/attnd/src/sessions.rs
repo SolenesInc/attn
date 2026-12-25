@@ -18,12 +18,15 @@ mod launch_request;
 pub mod launch_watch;
 mod no_harness;
 pub mod projections;
+mod recent_files;
 mod recovered_evidence;
 mod reload;
+mod rename;
 mod revival;
 mod runtime_facts;
 mod session_close;
 mod session_close_guard;
+mod session_context_cap;
 mod session_cost;
 mod session_exit;
 mod session_lifecycle;
@@ -33,6 +36,8 @@ pub mod session_profile;
 mod session_resolve;
 mod session_state;
 mod session_words;
+mod sessions_filters;
+mod snooze;
 pub mod spawn_pipeline;
 mod stop_hook;
 mod stop_terminality;
@@ -79,6 +84,8 @@ pub struct Sessions {
     registered: Arc<Registered>,
     launch_watches: LaunchWatches,
     fork_offers: ForkOffers,
+    /// Held while files that are gone are forgotten.
+    forgetting_files: tokio::sync::Mutex<()>,
     cost_windows: CostWindows,
 }
 
@@ -91,6 +98,7 @@ impl Sessions {
             registered: host.registered.clone(),
             launch_watches: LaunchWatches::default(),
             fork_offers: ForkOffers::default(),
+            forgetting_files: tokio::sync::Mutex::default(),
             cost_windows: CostWindows::default(),
         }
     }
@@ -118,6 +126,7 @@ pub fn register(f: &mut Features) {
     agent_machine::register(f);
     harnesses::register(f);
     hooks::register(f);
+    fork_offer::register(f);
     inject_test_session::register(f);
     launch::register(f);
     launch_watch::register(f);
@@ -125,8 +134,14 @@ pub fn register(f: &mut Features) {
     session_lifecycle::register(f);
     ws_session::register(f);
     projections::register(f);
+    recent_files::register(f);
     reload::register(f);
     revival::register(f);
     wait_session::register(f);
+    rename::register(f);
+    session_context_cap::register(f);
+    sessions_filters::register(f);
+    snooze::register(f);
+    turn::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

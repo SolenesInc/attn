@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
-use attn_protocol::{CallerSessionMessage, QueryMessage};
-use attn_rt::receive::{Recovery, SocketCaller, everyone};
+use attn_foundation::command::{Caller, HandlerError, ListArgs, Then};
+use attn_protocol::{CallerSessionMessage, ClearWarningsMessage, ListResult, QueryMessage};
+use attn_rt::CancelCtx;
+use attn_rt::receive::{From, Holds, Recovery, Rules, SocketCaller, everyone};
 use serde_json::{Value, json};
 
 use crate::daemon::{Daemon, Features};
@@ -17,6 +19,14 @@ pub fn register(f: &mut Features) {
         everyone::<_, CallerSessionMessage>("returns the caller's own session identity"),
         Recovery::Served,
     );
+    f.commands.app(
+        Daemon::clear_warnings_app,
+        Holds,
+        everyone::<_, ClearWarningsMessage>("daemon warnings are daemon-wide"),
+        Recovery::Served,
+        Rules::default(),
+    );
+    f.catalog("list", Daemon::run_list);
 }
 
 impl Daemon {
@@ -25,6 +35,25 @@ impl Daemon {
             "" => json!({"ok": true}),
             session => json!({"ok": true, "caller_session_id": session}),
         }
+    }
+
+    async fn clear_warnings_app(self: Arc<Self>, _: From<Self>, _: ClearWarningsMessage) {
+        self.logf("Clearing daemon warnings");
+        self.clear_warnings();
+    }
+
+    async fn run_list(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        _: ListArgs,
+    ) -> Result<Then, HandlerError> {
+        let mut profiles = self.live_protocol_profiles().await?;
+        profiles.retain(|profile| caller.sees(&profile.id));
+        let sessions = self.sessions_for_caller(&caller).await;
+        let mut sessions = self.sessions_for_broadcast(sessions).await;
+        sessions.retain(|session| caller.sees(&session.profile_id));
+        Then::answer(&ListResult { sessions, profiles })
     }
 
     pub async fn query(self: Arc<Self>, from: SocketCaller, m: QueryMessage) -> Value {

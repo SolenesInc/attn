@@ -60,6 +60,7 @@ impl RoutineScope {
 }
 
 /// What a routine is given anew. None keeps what it has.
+#[derive(Default)]
 pub(super) struct RoutineChange {
     pub name: Option<String>,
     pub cron: Option<String>,
@@ -472,7 +473,7 @@ impl Daemon {
     }
 
     /// Gives the chat of a routine the routine's name.
-    pub(super) async fn rename_routine_chat(&self, definition: &AutomationDefinition) {
+    pub(super) async fn rename_routine_chat(self: &Arc<Self>, definition: &AutomationDefinition) {
         let Ok(Some(chat)) = self.store.routine_chat_of(definition.id).await else {
             return;
         };
