@@ -3050,6 +3050,10 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
         label: "successor".into(),
         ..session("s-b", "working")
     };
+    let opal = Session {
+        crew_member: Some("opal".into()),
+        ..session("s-opal", "working")
+    };
 
     let handed_over = migration(Some("s-b"));
     let mut second_seed = super::garden::seed("s-two", "Second work");
@@ -3062,6 +3066,12 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
     keel_seed.tender = Some(PartyView {
         name: "Keel".into(),
         r#ref: "member:keel".into(),
+        session_id: None,
+    });
+    let mut opal_seed = super::garden::seed("s-opaltask", "Opal task");
+    opal_seed.tender = Some(PartyView {
+        name: "Opal".into(),
+        r#ref: "member:opal".into(),
         session_id: None,
     });
     let mut waiting_seed = super::garden::seed("s-wait", "Waiting work");
@@ -3110,6 +3120,9 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
     let mut ask_chief = ask("a-chief", "s-chief", "Chief question", 15, vec![prose("C")]);
     ask_chief.crew_member = Some("chief".into());
 
+    let mut ask_opal = ask("a-opal", "s-old-opal", "Opal ask", 14, vec![prose("P")]);
+    ask_opal.seed_id = Some("s-opaltask".into());
+
     let orphans_question = question("q1", "text", "Which queue?", &[]);
     let mut ask_orphan1 = ask(
         "a-orp1",
@@ -3134,11 +3147,12 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
     ask_told.seed_id = Some("s-orphan".into());
     ask_told.seed_title = Some("Orphan seed".into());
 
-    let mut state = one_desktop(vec![chief, successor]);
+    let mut state = one_desktop(vec![chief, successor, opal]);
     state.seeds = Some(vec![
         handed_over,
         second_seed,
         keel_seed,
+        opal_seed,
         waiting_seed,
         orphan_seed,
     ]);
@@ -3152,6 +3166,7 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
             ask_wait1,
             ask_keel_seed,
             ask_chief,
+            ask_opal,
             ask_orphan1,
             ask_dead,
             ask_wait2,
@@ -3166,7 +3181,7 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
         rows(&world),
         [
             "a-hand", "a-two", "a-told", "a-keel1", "a-keel2", "a-wait1", "a-wait2", "a-chief",
-            "a-orp1", "a-orp2", "a-dead",
+            "a-opal", "a-orp1", "a-orp2", "a-dead",
         ]
     );
     assert_eq!(
@@ -3187,6 +3202,11 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
         name(&world, "asks.group.session.s-chief"),
         "Chief",
         "stranded asks stay out of the Chief's own group"
+    );
+    assert_eq!(
+        name(&world, "asks.group.session.s-opal"),
+        "Opal",
+        "a crew member's seed belongs to the session the member runs in now"
     );
     assert_eq!(
         name(&world, "asks.group.seed.s-orphan"),

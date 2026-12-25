@@ -6,6 +6,7 @@ use attn_protocol::{Harness, Session};
 pub use attn_ui::blocks::AgentState;
 use serde_json::Value;
 
+use crate::asks::OpenAsks;
 use crate::tile_kinds::TileKind;
 
 /// Desktops 1 to 9 have their own shortcut slot; the rest number on from 10.
@@ -76,8 +77,8 @@ impl AgentRow {
         }
     }
 
-    pub fn asking(mut self, facts: &Facts, session: &Session) -> AgentRow {
-        self.asks = crate::asks::of_session(facts, session).len();
+    pub(crate) fn asking(mut self, open_asks: &OpenAsks, session: &Session) -> AgentRow {
+        self.asks = open_asks.of_session(session).count();
         self
     }
 
@@ -651,6 +652,7 @@ pub fn desktop_lines(
         .filter_map(super::crew::DesktopEntry::active_session)
         .collect();
     let crew_launch_desktops = crew_launch_desktops(facts);
+    let open_asks = OpenAsks::of(facts);
     let mut lines = Vec::new();
     for desktop in ordered_desktops(desktops) {
         if is_automation_desktop(desktop, &by_id) {
@@ -730,6 +732,7 @@ pub fn desktop_lines(
                     if placed.insert(session.id.as_str()) {
                         children.push(agent_line(
                             facts,
+                            &open_asks,
                             desktop,
                             &leaf.id,
                             session,
@@ -755,6 +758,7 @@ pub fn desktop_lines(
                 }
                 children.push(agent_line(
                     facts,
+                    &open_asks,
                     desktop,
                     &pane.pane_id,
                     session,
@@ -783,6 +787,7 @@ pub fn desktop_lines(
 
 fn agent_row_for(
     facts: &Facts,
+    open_asks: &OpenAsks,
     session: &Session,
     shown: bool,
     active: Option<&str>,
@@ -790,7 +795,7 @@ fn agent_row_for(
 ) -> AgentRow {
     let selected = shown && active == Some(session.id.as_str());
     let mut row = AgentRow::of(session, facts, selected)
-        .asking(facts, session)
+        .asking(open_asks, session)
         .chained(session, facts);
     row.settle_run = row.owed && !row.offline && super::queue::in_automations_queue(session);
     if on_screen.contains(&session.id) {
@@ -803,6 +808,7 @@ fn agent_row_for(
 #[allow(clippy::too_many_arguments)]
 fn agent_line(
     facts: &Facts,
+    open_asks: &OpenAsks,
     desktop: &Desktop,
     leaf: &str,
     session: &Session,
@@ -813,7 +819,9 @@ fn agent_line(
     Line::Agent {
         desktop: desktop.id.clone(),
         leaf: leaf.to_owned(),
-        row: Box::new(agent_row_for(facts, session, shown, active, on_screen)),
+        row: Box::new(agent_row_for(
+            facts, open_asks, session, shown, active, on_screen,
+        )),
     }
 }
 
@@ -827,6 +835,7 @@ pub fn desktop_automations(
     let current = facts.current_desktop().map(|d| d.id.as_str());
     let by_id: HashMap<&str, &Session> =
         facts.sessions.iter().map(|s| (s.id.as_str(), s)).collect();
+    let open_asks = OpenAsks::of(facts);
     let mut active: Vec<(u8, Option<&str>, usize, AutomationRunLine)> = Vec::new();
     let mut finished: Vec<(&str, AutomationRunLine)> = Vec::new();
     let mut needing = 0usize;
@@ -869,7 +878,7 @@ pub fn desktop_automations(
             if !seen.insert(session.id.as_str()) {
                 continue;
             }
-            let row = agent_row_for(facts, session, shown, active_session, on_screen);
+            let row = agent_row_for(facts, &open_asks, session, shown, active_session, on_screen);
             let needs = crate::automations::runs::needs_you(session, facts, now_ms);
             if needs {
                 needing += 1;

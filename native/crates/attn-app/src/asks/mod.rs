@@ -10,11 +10,12 @@ mod saving;
 mod view;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::Hash;
 
 use attn_client::Facts;
 use attn_protocol::{
     Ask, AskAnswer, AskAnswerMessage, AskDefault, AskDismissMessage, AskFollowUpMessage, AskPart,
-    AskQuestion, AskWhen, Session, WaitTender,
+    AskQuestion, AskWhen, Seed, Session, WaitTender,
 };
 use attn_ui::system::LongText;
 use pulldown_cmark::Parser;
@@ -840,13 +841,133 @@ pub(crate) struct Lists<'a> {
     pub replied: Vec<Item<'a>>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Claim<'a> {
+    Session(&'a str),
+    Crew(&'a str),
+    Stake(&'a str),
+}
+
+impl<'a> Claim<'a> {
+    fn of(session: &'a Session) -> [Option<Claim<'a>>; 3] {
+        [
+            Some(Claim::Session(&session.id)),
+            session.crew_member.as_deref().map(Claim::Crew),
+            session.seed_id.as_deref().map(Claim::Stake),
+        ]
+    }
+}
+
+fn first_of_each<K: Eq + Hash, V>(
+    wanted: impl Iterator<Item = K>,
+    all: impl Iterator<Item = (K, V)>,
+) -> HashMap<K, V> {
+    let mut missing: HashSet<K> = wanted.collect();
+    let mut found = HashMap::new();
+    for (key, value) in all {
+        if missing.is_empty() {
+            break;
+        }
+        if missing.remove(&key) {
+            found.insert(key, value);
+        }
+    }
+    found
+}
+
+struct Asked<'a> {
+    ask: &'a Ask,
+    seed: Option<&'a Seed>,
+}
+
+impl<'a> Asked<'a> {
+    fn of(ask: &'a Ask, facts: &'a Facts) -> Asked<'a> {
+        Asked::all(std::iter::once(ask), facts).remove(0)
+    }
+
+    fn all(asks: impl Iterator<Item = &'a Ask>, facts: &'a Facts) -> Vec<Asked<'a>> {
+        let asks: Vec<&Ask> = asks.collect();
+        let seeds = first_of_each(
+            asks.iter().filter_map(|ask| ask.seed_id.as_deref()),
+            (facts.garden.of(&facts.profiles.selected).iter())
+                .map(|seed| (seed.id.as_str(), &**seed)),
+        );
+        (asks.into_iter())
+            .map(|ask| Asked {
+                ask,
+                seed: (ask.seed_id.as_deref()).and_then(|id| seeds.get(id).copied()),
+            })
+            .collect()
+    }
+
+    fn claims(&self) -> [Option<Claim<'a>>; 2] {
+        let ask = self.ask;
+        let only = |claim| [Some(claim), None];
+        match (self.seed, &ask.seed_id, &ask.crew_member) {
+            (Some(seed), _, _) => match &seed.tender {
+                Some(tender) => [
+                    tender.session_id.as_deref().map(Claim::Session),
+                    tender.r#ref.strip_prefix("member:").map(Claim::Crew),
+                ],
+                None if questions(ask).next().is_none() => only(Claim::Session(&ask.session_id)),
+                None => [None, None],
+            },
+            (None, Some(seed), _) => only(Claim::Stake(seed)),
+            (None, None, Some(member)) => only(Claim::Crew(member)),
+            (None, None, None) => only(Claim::Session(&ask.session_id)),
+        }
+    }
+
+    fn belongs_to(&self, session: &Session) -> bool {
+        let held = Claim::of(session);
+        (self.claims().iter().flatten()).any(|claim| held.contains(&Some(*claim)))
+    }
+
+    fn crew_member(&self) -> Option<&'a str> {
+        match self.seed {
+            Some(seed) => seed.tender.as_ref()?.r#ref.strip_prefix("member:"),
+            None => self.ask.crew_member.as_deref(),
+        }
+    }
+}
+
+fn holders<'a>(asked: &[Asked<'a>], facts: &'a Facts) -> Vec<Option<&'a Session>> {
+    let claims: Vec<_> = asked.iter().map(Asked::claims).collect();
+    let sessions = first_of_each(
+        claims.iter().flatten().flatten().copied(),
+        (facts.sessions.iter().enumerate()).flat_map(|(at, session)| {
+            (Claim::of(session).into_iter().flatten()).map(move |claim| (claim, (at, session)))
+        }),
+    );
+    (claims.iter())
+        .map(|claims| {
+            (claims.iter().flatten())
+                .filter_map(|claim| sessions.get(claim))
+                .min_by_key(|(at, _)| *at)
+                .map(|(_, session)| *session)
+        })
+        .collect()
+}
+
+pub(crate) fn items<'a>(asks: impl Iterator<Item = &'a Ask>, facts: &'a Facts) -> Vec<Item<'a>> {
+    let asked = Asked::all(asks, facts);
+    let holders = holders(&asked, facts);
+    (asked.iter().zip(holders))
+        .map(|(asked, holder)| Item::new(asked, holder, facts))
+        .collect()
+}
+
 impl<'a> Item<'a> {
     pub(crate) fn of(ask: &'a Ask, facts: &'a Facts) -> Item<'a> {
-        let holder = holder(ask, facts);
-        let crew_member = crew_member_of(ask, facts);
+        items(std::iter::once(ask), facts).remove(0)
+    }
+
+    fn new(asked: &Asked<'a>, holder: Option<&'a Session>, facts: &'a Facts) -> Item<'a> {
+        let ask = asked.ask;
+        let crew_member = asked.crew_member();
         let waiting = holder
             .is_none()
-            .then(|| waiting_tender(ask, facts))
+            .then(|| waiting_tender(asked, facts))
             .flatten();
         let owner = owner_of(ask, holder, crew_member, waiting.as_ref().map(|w| w.tender));
         Item {
@@ -866,32 +987,24 @@ impl<'a> Item<'a> {
             snoozed_until: None,
         }
     }
+
+    fn waiting_since(&self) -> Option<&'a str> {
+        let holder = self.holder.filter(|s| s.turn_owed == Some(true))?;
+        Some((holder.turn_opened_at.as_deref()).unwrap_or(&self.ask.created_at))
+    }
 }
 
 impl<'a> Lists<'a> {
     pub(crate) fn of(facts: &'a Facts, now_ms: i64) -> Lists<'a> {
-        let item = |ask: &'a Ask| Item::of(ask, facts);
-        let mut open: Vec<&Ask> = facts.asks.iter().filter(|a| a.reply.is_none()).collect();
-        let waiting = |ask: &Ask| {
-            holder(ask, facts)
-                .filter(|s| s.turn_owed == Some(true))
-                .map(|s| {
-                    s.turn_opened_at
-                        .clone()
-                        .unwrap_or_else(|| ask.created_at.clone())
-                })
-        };
-        open.sort_by(|a, b| {
-            let (wa, wb) = (waiting(a), waiting(b));
-            wb.is_some()
-                .cmp(&wa.is_some())
-                .then_with(|| wa.cmp(&wb))
-                .then_with(|| a.created_at.cmp(&b.created_at))
-                .then_with(|| a.id.cmp(&b.id))
+        let (mut open, mut replied): (Vec<Item>, Vec<Item>) = items(facts.asks.iter(), facts)
+            .into_iter()
+            .partition(|item| item.ask.reply.is_none());
+        open.sort_by_key(|item| {
+            let (ask, turn) = (item.ask, item.waiting_since());
+            (turn.is_none(), turn, &ask.created_at, &ask.id)
         });
         let (mut live, mut snoozed) = (Vec::new(), Vec::new());
-        for ask in open {
-            let mut item = item(ask);
+        for mut item in open {
             let until = item.holder.and_then(|s| s.turn_snoozed_until.as_deref());
             if queue::is_snoozed(until, now_ms) {
                 item.snoozed_until = until;
@@ -901,17 +1014,14 @@ impl<'a> Lists<'a> {
             }
         }
         snoozed.sort_by(|a, b| a.snoozed_until.cmp(&b.snoozed_until));
-        let live = cluster_by_owner(live);
-        let snoozed = cluster_by_owner(snoozed);
-        let mut replied: Vec<&Ask> = facts.asks.iter().filter(|a| a.reply.is_some()).collect();
         replied.sort_by(|a, b| {
-            let at = |ask: &Ask| ask.reply.as_ref().map(|r| r.answered_at.clone());
-            at(b).cmp(&at(a)).then_with(|| a.id.cmp(&b.id))
+            let at = |item: &Item<'a>| item.ask.reply.as_ref().map(|r| &r.answered_at);
+            at(b).cmp(&at(a)).then_with(|| a.ask.id.cmp(&b.ask.id))
         });
         Lists {
-            live,
-            snoozed,
-            replied: replied.into_iter().map(item).collect(),
+            live: cluster_by_owner(live),
+            snoozed: cluster_by_owner(snoozed),
+            replied,
         }
     }
 
@@ -937,22 +1047,6 @@ fn cluster_by_owner<'a>(items: Vec<Item<'a>>) -> Vec<Item<'a>> {
     groups.into_iter().flat_map(|(_, group)| group).collect()
 }
 
-fn crew_member_of<'a>(ask: &'a Ask, facts: &'a Facts) -> Option<&'a str> {
-    if let Some(seed) = &ask.seed_id
-        && let Some(known) = facts
-            .garden
-            .of(&facts.profiles.selected)
-            .iter()
-            .find(|s| &s.id == seed)
-    {
-        return known
-            .tender
-            .as_ref()
-            .and_then(|t| t.r#ref.strip_prefix("member:"));
-    }
-    ask.crew_member.as_deref()
-}
-
 fn owner_of(
     ask: &Ask,
     holder: Option<&Session>,
@@ -974,33 +1068,6 @@ fn owner_of(
     Owner::ClosedSession(ask.session_id.clone())
 }
 
-pub(crate) fn holder<'a>(ask: &Ask, facts: &'a Facts) -> Option<&'a Session> {
-    facts.sessions.iter().find(|s| belongs_to(ask, s, facts))
-}
-
-pub(crate) fn belongs_to(ask: &Ask, session: &Session, facts: &Facts) -> bool {
-    if let Some(seed) = &ask.seed_id {
-        let seeds = facts.garden.of(&facts.profiles.selected);
-        return match seeds.iter().find(|s| &s.id == seed) {
-            Some(known) => match &known.tender {
-                Some(tender) => {
-                    session
-                        .crew_member
-                        .as_ref()
-                        .is_some_and(|member| tender.r#ref == format!("member:{member}"))
-                        || tender.session_id.as_deref() == Some(session.id.as_str())
-                }
-                None => ask.session_id == session.id && questions(ask).next().is_none(),
-            },
-            None => session.seed_id.as_ref() == Some(seed),
-        };
-    }
-    if let Some(member) = &ask.crew_member {
-        return session.crew_member.as_ref() == Some(member);
-    }
-    ask.session_id == session.id
-}
-
 fn stranded(ask: &Ask) -> bool {
     ask.stranded == Some(true)
 }
@@ -1019,15 +1086,8 @@ fn to_chief(ask: &Ask, facts: &Facts) -> bool {
     stranded(ask) && crate::chief::of(facts).is_some()
 }
 
-fn waiting_tender<'a>(ask: &Ask, facts: &'a Facts) -> Option<Waiting<'a>> {
-    let seed = ask.seed_id.as_ref()?;
-    let wait = crate::garden::model::open_wait(
-        facts
-            .garden
-            .of(&facts.profiles.selected)
-            .iter()
-            .find(|s| &s.id == seed)?,
-    )?;
+fn waiting_tender<'a>(asked: &Asked<'a>, facts: &Facts) -> Option<Waiting<'a>> {
+    let wait = crate::garden::model::open_wait(asked.seed?)?;
     let tender = wait.tender.as_ref()?;
     let blocked = wait.resume_blocked.as_deref().unwrap_or_default();
     let (answer, resumes) = if !blocked.is_empty() {
@@ -1090,7 +1150,8 @@ fn follow_up_notice(ask: &Ask, chief: bool, holder: Option<&str>, facts: &Facts)
     if chief {
         return "Follow-up sent to Chief".into();
     }
-    let crew_member = crew_member_of(ask, facts);
+    let asked = Asked::of(ask, facts);
+    let crew_member = asked.crew_member();
     if let Some(id) = holder {
         return match facts.sessions.iter().find(|s| s.id == id) {
             Some(session) => format!(
@@ -1100,7 +1161,7 @@ fn follow_up_notice(ask: &Ask, chief: bool, holder: Option<&str>, facts: &Facts)
             None => "Follow-up sent".into(),
         };
     }
-    let waits_for = match (waiting_tender(ask, facts), crew_member, &ask.seed_id) {
+    let waits_for = match (waiting_tender(&asked, facts), crew_member, &ask.seed_id) {
         (Some(waiting), _, _) if waiting.resumes => {
             let name = crate::desktop::agent_card::dormant_name(waiting.tender, &facts.harnesses);
             return format!("Follow-up resumes {name}");
@@ -1186,14 +1247,24 @@ pub(crate) fn opener(
     })
 }
 
+pub(crate) struct OpenAsks<'a>(Vec<Asked<'a>>);
+
+impl<'a> OpenAsks<'a> {
+    pub(crate) fn of(facts: &'a Facts) -> OpenAsks<'a> {
+        let mut open = Asked::all(facts.asks.iter().filter(|a| a.reply.is_none()), facts);
+        open.sort_by(|a, b| a.ask.created_at.cmp(&b.ask.created_at));
+        OpenAsks(open)
+    }
+
+    pub(crate) fn of_session(&self, session: &Session) -> impl Iterator<Item = &'a Ask> {
+        (self.0.iter())
+            .filter(|asked| asked.belongs_to(session))
+            .map(|asked| asked.ask)
+    }
+}
+
 pub(crate) fn of_session<'a>(facts: &'a Facts, session: &Session) -> Vec<&'a Ask> {
-    let mut asks: Vec<&Ask> = facts
-        .asks
-        .iter()
-        .filter(|a| a.reply.is_none() && belongs_to(a, session, facts))
-        .collect();
-    asks.sort_by(|a, b| a.created_at.cmp(&b.created_at));
-    asks
+    OpenAsks::of(facts).of_session(session).collect()
 }
 
 impl Draft {
@@ -1910,7 +1981,8 @@ pub(crate) fn toggle_snooze(state: &mut State, tx: &mut Tx) {
     let Some(ask) = state.facts.asks.iter().find(|a| a.id == id) else {
         return;
     };
-    let Some(holder) = holder(ask, &state.facts)
+    let Item { holder, from, .. } = Item::of(ask, &state.facts);
+    let Some(holder) = holder
         .filter(|s| !crate::outpost::offline(s, &state.facts))
         .cloned()
     else {
@@ -1920,15 +1992,7 @@ pub(crate) fn toggle_snooze(state: &mut State, tx: &mut Tx) {
         crate::sidebar::wake(state, &holder.id);
         return;
     }
-    let crew_member = crew_member_of(ask, &state.facts);
-    let name = from(
-        ask,
-        Some(&holder),
-        crew_member,
-        None,
-        &state.facts.harnesses,
-    );
-    crate::sidebar::snooze::open(state, &holder.id, name, Some(view::SNOOZE.into()), tx);
+    crate::sidebar::snooze::open(state, &holder.id, from, Some(view::SNOOZE.into()), tx);
 }
 
 pub(crate) fn copy(state: &mut State, tx: &mut Tx) {

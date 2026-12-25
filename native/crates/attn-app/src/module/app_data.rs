@@ -195,10 +195,10 @@ pub(super) fn chains(facts: &Facts, sessions: &[&Session]) -> BTreeMap<String, D
 
 /// Every ask that waits for an answer, by ask id.
 pub(super) fn asks(facts: &Facts) -> BTreeMap<String, Data> {
-    (facts.asks.iter())
-        .filter(|ask| ask.reply.is_none())
-        .map(|ask| {
-            let item = crate::asks::Item::of(ask, facts);
+    let open = facts.asks.iter().filter(|ask| ask.reply.is_none());
+    (crate::asks::items(open, facts).into_iter())
+        .map(|item| {
+            let ask = item.ask;
             let mut fields = BTreeMap::from([
                 ("from".to_owned(), Data::from(item.from.as_str())),
                 ("subject".to_owned(), Data::from(ask.subject.as_str())),

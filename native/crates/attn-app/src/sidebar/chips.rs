@@ -47,6 +47,7 @@ pub fn chips<'a>(state: &'a State, waiting_on: impl IntoIterator<Item = &'a str>
     for desktop in waiting_on {
         *waiting.entry(desktop).or_default() += 1;
     }
+    let open_asks = crate::asks::OpenAsks::of(facts);
     ordered_desktops(&facts.desktops)
         .into_iter()
         .map(|d| {
@@ -69,7 +70,7 @@ pub fn chips<'a>(state: &'a State, waiting_on: impl IntoIterator<Item = &'a str>
                         .sessions
                         .iter()
                         .find(|s| s.id == p.session_id)
-                        .is_some_and(|s| !crate::asks::of_session(facts, s).is_empty())
+                        .is_some_and(|s| open_asks.of_session(s).next().is_some())
                 }),
             }
         })

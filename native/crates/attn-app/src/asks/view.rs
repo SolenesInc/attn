@@ -2554,7 +2554,7 @@ fn sheet_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         .cloned();
     let holder = ask
         .as_ref()
-        .and_then(|a| super::holder(a, &state.facts))
+        .and_then(|a| Item::of(a, &state.facts).holder)
         .map(|s| s.id.clone());
     match typed.as_str() {
         "j" => super::step(state, 1, tx),

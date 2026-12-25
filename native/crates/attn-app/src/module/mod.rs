@@ -905,8 +905,9 @@ impl Feed {
         }
         if sessions_moved || at(&facts.asks) != self.asks_at {
             self.asks_at = at(&facts.asks);
+            let open_asks = crate::asks::OpenAsks::of(facts);
             let asks = (mine.iter())
-                .map(|s| (s.id.clone(), crate::asks::of_session(facts, s).len()))
+                .map(|s| (s.id.clone(), open_asks.of_session(s).count()))
                 .filter(|(_, open)| *open > 0)
                 .map(|(id, open)| {
                     (

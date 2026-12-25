@@ -14,6 +14,7 @@ use super::roles::{self, Section, Sections};
 use super::{ROWS_BUILT, home_row, lead, open_agent};
 use crate::State;
 use crate::action::Action;
+use crate::asks::OpenAsks;
 use crate::desktop::header_pop::{Marked, Shown};
 use crate::desktop::role_icon::Mark;
 
@@ -91,6 +92,7 @@ fn queue_automations(state: &State, on_screen: &[String], now_ms: i64) -> QueueA
     let places = queue::Places::of(&state.facts);
     let needing: usize = groups.iter().map(|g| g.needing_you.len()).sum();
     let mut seen: HashSet<&str> = HashSet::new();
+    let open_asks = OpenAsks::of(&state.facts);
     let mut active: Vec<(u8, Option<&str>, QueueAgent)> = Vec::new();
     let mut finished: Vec<(&str, QueueAgent)> = Vec::new();
 
@@ -106,7 +108,7 @@ fn queue_automations(state: &State, on_screen: &[String], now_ms: i64) -> QueueA
                 desktop_title: String::new(),
                 offline: crate::outpost::offline(run, &state.facts),
             };
-            let qa = *agent(state, on_screen, Band::Run, &qrow, now_ms);
+            let qa = *agent(state, &open_asks, on_screen, Band::Run, &qrow, now_ms);
             let needs = crate::automations::runs::needs_you(run, &state.facts, now_ms);
             let snoozed = queue::is_snoozed(run.turn_snoozed_until.as_deref(), now_ms);
             let wants_attention = needs || (!snoozed && qa.agent.asks > 0);
@@ -234,9 +236,10 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
     let shown_turns: Vec<&QueueRow<'_>> = bands.turns.iter().filter(in_role).collect();
     let unreachable = shown_turns.iter().filter(|row| row.offline).count();
     let waiting = shown_turns.len() - unreachable;
+    let open_asks = OpenAsks::of(&state.facts);
     let turns = shown_turns
         .iter()
-        .map(|row| *agent(state, &on_screen, Band::Turn, row, now_ms))
+        .map(|row| *agent(state, &open_asks, &on_screen, Band::Turn, row, now_ms))
         .collect();
     let all_working: Vec<&QueueRow<'_>> = all_working.into_iter().filter(in_role).collect();
     let all_snoozed: Vec<&QueueRow<'_>> = all_snoozed.into_iter().filter(in_role).collect();
@@ -283,7 +286,7 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
                     .clone()
                     .chain(snoozed.clone())
                     .filter(|(row, _)| Section::of(row.session) == section)
-                    .map(|(row, band)| *agent(state, &on_screen, band, row, now_ms))
+                    .map(|(row, band)| *agent(state, &open_asks, &on_screen, band, row, now_ms))
                     .collect(),
             })
             .filter(|group| !group.agents.is_empty())
@@ -350,6 +353,7 @@ fn slot_of(state: &State, desktop: Option<&str>) -> String {
 
 fn agent(
     state: &State,
+    open_asks: &OpenAsks,
     on_screen: &[String],
     band: Band,
     row: &QueueRow<'_>,
@@ -365,7 +369,7 @@ fn agent(
                 &state.facts,
                 state.window.on_screen(&state.facts).as_deref() == Some(session.id.as_str()),
             )
-            .asking(&state.facts, session)
+            .asking(open_asks, session)
             .chained(session, &state.facts);
             if on_screen.contains(&session.id) {
                 row
