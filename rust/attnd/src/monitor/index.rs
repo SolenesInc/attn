@@ -113,6 +113,13 @@ pub(crate) struct ReplacingRun<'a> {
     run: String,
 }
 
+impl ReplacingRun<'_> {
+    /// The run has ended, so nothing it still says counts.
+    pub fn replaced(mut self) {
+        self.run.clear();
+    }
+}
+
 impl Drop for ReplacingRun<'_> {
     fn drop(&mut self) {
         self.index

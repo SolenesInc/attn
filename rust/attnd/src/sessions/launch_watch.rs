@@ -121,7 +121,6 @@ impl Daemon {
         LaunchOutcome::Exited(saved.unwrap_or_else(bare))
     }
 
-    #[expect(dead_code, reason = "no terminal is started again in place yet")]
     pub fn note_relaunch_failed(&self, session: &str, cause: &str) {
         let failed = LaunchOutcome::RelaunchFailed {
             exit: SessionExitScreen {

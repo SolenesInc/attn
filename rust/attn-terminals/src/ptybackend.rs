@@ -256,7 +256,8 @@ impl ExitInfo {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct SessionLaunchParams {
     pub recorded: bool,
     pub yolo_mode: bool,

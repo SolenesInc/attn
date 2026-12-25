@@ -737,12 +737,7 @@ impl Daemon {
         crew::keyed(key, &members).cloned()
     }
 
-    pub(super) fn crew_start_model(
-        &self,
-        member: &Member,
-        agent: &str,
-        kind: &str,
-    ) -> Option<String> {
+    pub fn crew_start_model(&self, member: &Member, agent: &str, kind: &str) -> Option<String> {
         let own = crew_runs_own(member, agent, kind);
         let chosen = member.model.trim();
         if own && !chosen.is_empty() && chosen != HARNESS_DEFAULT_MODEL {
@@ -762,12 +757,7 @@ impl Daemon {
         Some(facts.crew_model).filter(|model| !model.is_empty())
     }
 
-    pub(super) fn crew_start_effort(
-        &self,
-        member: &Member,
-        agent: &str,
-        kind: &str,
-    ) -> Option<String> {
+    pub fn crew_start_effort(&self, member: &Member, agent: &str, kind: &str) -> Option<String> {
         let chosen = member.effort.trim();
         if crew_runs_own(member, agent, kind) && !chosen.is_empty() {
             return Some(chosen.into());

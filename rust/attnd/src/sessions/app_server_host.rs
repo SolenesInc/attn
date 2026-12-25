@@ -567,9 +567,11 @@ impl HostSessions for AdapterHost {
         })
     }
 
-    fn reload<'a>(&'a self, id: &'a str, _: u16, _: u16) -> BoxFuture<'a, Result<(), Error>> {
-        let refusal = format!("reload {id}: {}", crate::daemon::COMMANDS_INSTEAD);
-        Box::pin(ready(Err(refusal.into())))
+    fn reload<'a>(&'a self, id: &'a str, cols: u16, rows: u16) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async move {
+            let d = self.d();
+            d.reload_session(id, cols.into(), rows.into()).await
+        })
     }
 
     fn launch_unconfirmed<'a>(&'a self, id: &'a str, reason: &'a str) -> BoxFuture<'a, ()> {

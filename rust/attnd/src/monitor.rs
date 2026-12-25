@@ -93,6 +93,15 @@ impl Daemon {
         self.monitors.index.run_replaced(session, run)
     }
 
+    /// The run in the session's terminal ends because another takes its place.
+    pub(crate) fn replacing_run(
+        &self,
+        session: &str,
+        run: &str,
+    ) -> Option<index::ReplacingRun<'_>> {
+        self.monitors.index.replacing_run(session, run)
+    }
+
     /// The conversation that the activity line was written from is another now.
     pub fn reset_session_activity(&self, session: &str) {
         self.monitors.activity.forget(session);

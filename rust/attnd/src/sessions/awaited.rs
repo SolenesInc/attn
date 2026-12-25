@@ -247,14 +247,4 @@ impl Daemon {
     ) -> Result<SessionID, HandlerError> {
         Err("this daemon does not start agents yet".into())
     }
-
-    /// Ends the program of a session and starts it again in its conversation.
-    pub async fn reload_session(
-        self: &Arc<Self>,
-        session: &str,
-        _cols: i64,
-        _rows: i64,
-    ) -> Result<(), HandlerError> {
-        Err(format!("session {session} cannot be reloaded yet").into())
-    }
 }

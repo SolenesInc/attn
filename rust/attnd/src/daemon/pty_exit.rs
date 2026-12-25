@@ -163,7 +163,8 @@ impl Daemon {
 
     fn exit_of_superseded_runtime(&self, info: &ExitInfo) -> bool {
         let current = self.backend.runtime_lifecycle(&info.id);
-        let superseded = current.is_some_and(|current| current != info.lifecycle_id);
+        let superseded = self.terminals.is_replaced(&info.id, &info.lifecycle_id)
+            || current.is_some_and(|current| current != info.lifecycle_id);
         if superseded {
             self.logf(&format!(
                 "ignoring exit of a replaced runtime in terminal {}",

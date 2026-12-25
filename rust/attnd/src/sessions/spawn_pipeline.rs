@@ -1053,7 +1053,7 @@ impl Daemon {
         self.store.add_bot_chat(&id, made, session, facts).await
     }
 
-    async fn record_launch_conversation(&self, session: &str, planned: &Planned, what: &str) {
+    pub async fn record_launch_conversation(&self, session: &str, planned: &Planned, what: &str) {
         let Some(conversation) = planned.conversation.recorded() else {
             return;
         };
@@ -1315,7 +1315,11 @@ impl Daemon {
 
     /// Tells the terminal's machine that its launch stands. No lock is held.
     pub async fn finish_launch(self: &Arc<Self>, placed: &Placed) {
-        if let Some(done) = &placed.completion {
+        self.complete_launch(placed.completion.as_ref()).await;
+    }
+
+    pub async fn complete_launch(self: &Arc<Self>, completion: Option<&LaunchCompletion>) {
+        if let Some(done) = completion {
             self.launch_committed(&done.terminal, true, &done.profile, &done.run)
                 .await;
         }

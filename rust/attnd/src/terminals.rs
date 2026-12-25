@@ -6,6 +6,7 @@ mod registry;
 mod terminal_end;
 mod terminal_identity;
 mod terminal_machine;
+mod terminal_restart;
 mod terminal_start;
 mod terminal_titles;
 mod unconverted;
@@ -25,6 +26,7 @@ use crate::daemon::Features;
 pub fn register(f: &mut Features) {
     bindings::register(f);
     terminal_machine::register(f);
+    terminal_restart::register(f);
     terminal_start::register(f);
     ws_pty::register(f);
     f.left_out(&unconverted::UNCONVERTED);

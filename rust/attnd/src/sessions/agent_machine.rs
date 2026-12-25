@@ -156,7 +156,7 @@ pub fn launch_request_of(
     }
 }
 
-fn reviewer_in_loop(options: &SpawnOptions) -> bool {
+pub fn reviewer_in_loop(options: &SpawnOptions) -> bool {
     ApprovalRoute::read(&options.approval_route).is_some_and(ApprovalRoute::reviewer_in_loop)
 }
 

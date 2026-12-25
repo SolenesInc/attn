@@ -13,7 +13,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "get_recent_locations",
         "install_codex_update",
         "recent_files",
-        "reload_session",
         "rename_session",
         "restart_shared_codex",
         "set_session_context_window_cap",

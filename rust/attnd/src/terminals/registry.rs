@@ -77,6 +77,8 @@ struct Registry {
     ending: HashMap<String, Ending>,
     expected: HashMap<String, Expected>,
     stops: HashSet<String>,
+    /// The runs of a terminal whose program is being replaced.
+    replaced: HashMap<String, Vec<String>>,
 }
 
 impl Registry {
@@ -312,6 +314,22 @@ impl Terminals {
 
     pub fn take_stop(&self, terminal: &str) -> bool {
         self.mu.lock().stops.remove(terminal)
+    }
+
+    pub fn note_replaced(&self, terminal: &str, lifecycle: String) {
+        let mut registry = self.mu.lock();
+        let replaced = registry.replaced.entry(terminal.into());
+        replaced.or_default().push(lifecycle);
+    }
+
+    pub fn forget_replaced(&self, terminal: &str) {
+        self.mu.lock().replaced.remove(terminal);
+    }
+
+    pub fn is_replaced(&self, terminal: &str, lifecycle: &str) -> bool {
+        let registry = self.mu.lock();
+        let replaced = registry.replaced.get(terminal);
+        replaced.is_some_and(|runs| runs.iter().any(|run| run == lifecycle))
     }
 
     pub fn take_exiting(&self, terminal: &str) -> Option<Exiting> {

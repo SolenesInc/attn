@@ -18,6 +18,7 @@ mod launch_watch;
 mod no_harness;
 pub mod projections;
 mod recovered_evidence;
+mod reload;
 mod runtime_facts;
 mod session_close;
 mod session_close_guard;
@@ -41,7 +42,7 @@ mod ws_session;
 use std::sync::Arc;
 
 pub use agent_conversation::ConversationTransition;
-pub use agent_machine::{AgentLaunch, decode_agent_launch};
+pub use agent_machine::{AgentLaunch, decode_agent_launch, reviewer_in_loop};
 use app_server_host::AdapterHost;
 pub use app_server_host::HostParts;
 pub use app_server_host::Registered;
@@ -119,5 +120,6 @@ pub fn register(f: &mut Features) {
     session_lifecycle::register(f);
     ws_session::register(f);
     projections::register(f);
+    reload::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }
