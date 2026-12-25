@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "attn-chats plays failed on macOS",
+  "at": "2026-12-25T06:05:22.564Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51719763321",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "8d907812065a83c65f188b9a217e4fb4d20ff5ca"
+}
