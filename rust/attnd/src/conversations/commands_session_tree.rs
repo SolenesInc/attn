@@ -201,7 +201,7 @@ impl Daemon {
             return Ok(slug.clone());
         }
         let shown = self
-            .show_for(&self.life.ctx(), &of_profile(profile), seed, None)
+            .show_for(self.life.ctx(), &of_profile(profile), seed, None)
             .await;
         let shown = shown.map_err(unread(format!("read seed {seed} in profile {profile}")))?;
         let slug = shown.seed.step_slug;

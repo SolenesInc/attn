@@ -49,7 +49,6 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         msg: &SeedCheckMessage,
-        host: &str,
         asked: &mut CheckMove,
     ) -> Result<ReportEvidence> {
         let id = msg.seed_id.trim();
@@ -61,7 +60,7 @@ impl Daemon {
         if paths.is_empty() {
             return Ok(evidence);
         }
-        let dir = self.seed_files_dir_of_caller(host, id).await?;
+        let dir = self.seed_files_dir_of_caller(ctx, id).await?;
         let name_of = |path: &str| filepath::base(path).to_string();
         let copies = paths
             .iter()

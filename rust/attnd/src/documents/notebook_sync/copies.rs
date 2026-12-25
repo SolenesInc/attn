@@ -203,15 +203,15 @@ impl Daemon {
     /// The folder of a seed's files, as the machine that asks has it.
     pub async fn seed_files_dir_of_caller(
         &self,
-        host: &str,
+        ctx: &CancelCtx,
         seed: &str,
     ) -> Result<String, HandlerError> {
         let root = self.seed_notebook_root(seed).await?;
-        if self.is_here(host) {
+        let Some(origin) = self.origin_of(ctx) else {
             return Ok(seed_files_dir(&root, seed));
-        }
+        };
         let folder = self.notebook_folder_id(&root).await?;
-        let row = self.known_machine(host).await?;
+        let row = self.known_machine(&origin.host).await?;
         let known = self.notebook_sync().known.lock();
         let report = known
             .run
@@ -220,7 +220,7 @@ impl Daemon {
         let copy = report.and_then(|report| report.folders.get(&folder));
         match copy.filter(|copy| !copy.root.is_empty()) {
             Some(copy) => Ok(seed_files_dir(&copy.root, seed)),
-            None => Err(format!("{} has not reported its copy of {root} yet", row.name).into()),
+            None => Err(format!("{} has not reported its copy of {root} yet", origin.name).into()),
         }
     }
 }

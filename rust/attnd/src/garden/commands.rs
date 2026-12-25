@@ -433,8 +433,7 @@ impl Daemon {
         since: Option<i64>,
     ) -> Result<SeedShowResult> {
         let scope = self.command_archived_seed(caller, seed).await?;
-        let host = self.origin_host(ctx);
-        self.seed_show(&scope.seed, since, &scope.session, &host)
+        self.seed_show(ctx, &scope.seed, since, &scope.session)
             .await
     }
 
@@ -735,8 +734,7 @@ impl Daemon {
             ..SeedCheckMessage::default()
         };
         let by = self.session_or_owner(&caller.session).await;
-        let host = self.origin_host(&ctx);
-        let moving = self.move_check(&ctx, &msg, &host, by);
+        let moving = self.move_check(&ctx, &msg, by);
         Then::answer(&moving.await.map_err(failure("check"))?)
     }
 

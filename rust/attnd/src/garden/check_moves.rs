@@ -76,7 +76,6 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         msg: &SeedCheckMessage,
-        host: &str,
         actor: Option<Actor>,
     ) -> Result<SeedCheckResult> {
         let verb = CheckVerb::parse(&msg.verb)?;
@@ -103,9 +102,7 @@ impl Daemon {
             attached: Vec::new(),
         };
         if verb == CheckVerb::Report && !(asked.evidence.is_empty() && files.is_empty()) {
-            evidence = self
-                .attach_report_evidence(ctx, msg, host, &mut asked)
-                .await?;
+            evidence = self.attach_report_evidence(ctx, msg, &mut asked).await?;
         }
         let mut _numbering = None;
         if verb == CheckVerb::Add {
