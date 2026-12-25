@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A write-out conflict spins the live-document actor in an unbounded loop",
+  "at": "2026-12-25T05:24:16.679Z",
+  "detail": "## Trigger\nA local live document is open while another program keeps changing the file between backing.read (rust/attnd/src/documents/live_doc.rs:854) and backing.write (884).\n\n## Why it matters\nOn a local DocWrite::Conflict (live_doc.rs:890), Actor::write_out loops at once with no cap, backoff or life.done() check. Actor::run handles one job at a time (432-452), so client ops stall and fill the bounded inbox (64), a reopen waits on closed() and daemon shutdown hangs. file_text and file_rev are updated only after the loop (906-907), so each pass reconciles against stale state and appends duplicate live_doc_ops rows. Go logs and returns (internal/daemon/livedoc.go:739-741).\n\n## What a fix needs\nRemove the retry loop: log and return as Go does, re-arming arm_write_out() while text_rev > file_rev.\n"
+}
