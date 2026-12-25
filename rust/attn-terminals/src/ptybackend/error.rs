@@ -25,7 +25,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn says(self) -> &'static str {
+    pub fn says(self) -> &'static str {
         match self {
             Kind::SessionNotFound => "session not found",
             Kind::ImageNotFound => "kitty image not found",

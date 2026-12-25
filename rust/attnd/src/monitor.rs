@@ -23,6 +23,8 @@ mod trace;
 
 pub(crate) use calls::apply_committed_view;
 pub(crate) use headless::HeadlessCall;
+pub(crate) use home::{CRASH_CONVERSATION_APPLIED, moved_the_view};
+pub(crate) use index::Applying;
 pub(crate) use saver::decode_pending;
 pub(crate) use starts::with_seed;
 
@@ -43,7 +45,7 @@ const SHELL: &str = "shell";
 
 #[derive(Default)]
 pub struct Monitors {
-    index: Arc<index::Index>,
+    pub(crate) index: Arc<index::Index>,
     terminals_dirty: AtomicBool,
     attention: attention::Ledger,
     activity: activity::ActivityRuns,

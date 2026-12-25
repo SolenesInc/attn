@@ -24,7 +24,7 @@ use super::home::pull_request_fact;
 use super::parse_time;
 use super::trace::Traced;
 use crate::daemon::{Daemon, Features, Nothing};
-use crate::machines::awaited::Origin;
+use crate::machines::outpost_terminal::Origin;
 use crate::pausepoints;
 
 const PAGE_SIZE: usize = 200;
@@ -46,7 +46,7 @@ pub(super) fn register(f: &mut Features) {
     });
     commands.machine(false, |d: Arc<Daemon>, ctx, m| async move {
         let from = d.origin_of(&ctx);
-        d.save_session_pull_request(from.as_ref(), m).await?;
+        d.save_session_pull_request(from.as_deref(), m).await?;
         Ok(Nothing {})
     });
     commands.machine(false, |d: Arc<Daemon>, _, m| async move {

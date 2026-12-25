@@ -22,8 +22,8 @@ use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::header::{
-    CACHE_CONTROL, CONNECTION, CONTENT_TYPE, EXPIRES, HOST, HeaderValue, ORIGIN, PRAGMA,
-    SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, UPGRADE, X_CONTENT_TYPE_OPTIONS,
+    CACHE_CONTROL, CONNECTION, CONTENT_TYPE, EXPIRES, HOST, HeaderName, HeaderValue, ORIGIN,
+    PRAGMA, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, UPGRADE, X_CONTENT_TYPE_OPTIONS,
 };
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
@@ -42,17 +42,20 @@ use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Role, WebSocketConfig
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message};
 use tokio_util::sync::CancellationToken;
 
-use super::Daemon;
 use super::answers::serve_answers;
+use super::{Daemon, WHOLE_MACHINE};
 use crate::agents::ChatWatches;
 use crate::desktops_files::DocumentTile;
 use crate::garden::ClientGarden;
+use crate::machines::app_relay::AppRelay;
+use crate::machines::awaited::home_name;
+use crate::machines::machine_ws;
 use crate::modules::artifact_host;
 use crate::monitor::presence::ClientPresence;
 use crate::pausepoints;
 use crate::repositories::github_polling::off_reason;
+use crate::terminals::TerminalStream;
 use attn_machine::daemonctl;
-use attn_terminals::ptybackend::Stream;
 
 const STREAM_QUEUE_SLOTS: usize = 256;
 const CONTROL_QUEUE_SLOTS: usize = 256;
@@ -65,7 +68,7 @@ const MAX_TRUSTED_APP_WEB_SOCKET_READ_BYTES: usize = 32 << 20;
 const PTY_OUTPUT_SEND_WAIT: Duration = Duration::from_secs(1);
 const EVICTION_CLOSE_GRACE: Duration = Duration::from_secs(1);
 // How long nhooyr.io/websocket, the library Go uses, waits for the other side's close frame.
-const CLOSE_HANDSHAKE_WAIT: Duration = Duration::from_secs(5);
+pub const CLOSE_HANDSHAKE_WAIT: Duration = Duration::from_secs(5);
 pub const DEFAULT_WS_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 const DEFAULT_WS_PING_INTERVAL: Duration = Duration::from_secs(30);
 const DEFAULT_WS_PING_TIMEOUT: Duration = Duration::from_secs(10);
@@ -75,7 +78,7 @@ const HELD_COMMAND_TRIPWIRE: Duration = Duration::from_secs(1);
 // Not measured: a failing accept, such as one out of file descriptors, waits this long before the next.
 pub const ACCEPT_RETRY: Duration = Duration::from_millis(50);
 
-type Socket = WebSocketStream<TokioIo<hyper::upgrade::Upgraded>>;
+pub type Socket = WebSocketStream<TokioIo<hyper::upgrade::Upgraded>>;
 
 pub enum Outbound {
     Text(String),
@@ -133,10 +136,14 @@ pub struct WsClient {
     writing: AtomicBool,
     stopped_sending: AtomicBool,
     raw: Mutex<Option<OwnedFd>>,
+    /// None for an app of this machine.
+    pub relay: Option<Arc<AppRelay>>,
+    /// Whether the app came for this machine itself, not for a profile of its home.
+    pub machine_link: bool,
     /// The page that opened the connection, or empty for an app of its own.
     pub web_origin: String,
     pub identity: Mutex<Identity>,
-    pub attached: Mutex<HashMap<String, Arc<Stream>>>,
+    pub attached: Mutex<HashMap<String, Arc<TerminalStream>>>,
     pub terminal_order: KeyedOrder<String>,
     pub chats: ChatWatches,
     pub arrangements: Mutex<Arrangements>,
@@ -171,12 +178,17 @@ impl Stages {
     }
 }
 
+/// How a client is connected.
+#[derive(Default)]
+struct Link {
+    raw: Option<OwnedFd>,
+    relay: Option<Arc<AppRelay>>,
+    machine_link: bool,
+    web_origin: String,
+}
+
 impl WsClient {
-    fn new(
-        raw: Option<OwnedFd>,
-        web_origin: String,
-        identity: Identity,
-    ) -> (Arc<WsClient>, Outbox<Outbound>) {
+    fn new(link: Link, identity: Identity) -> (Arc<WsClient>, Outbox<Outbound>) {
         let (queue, outbox) = ClientQueue::new(
             STREAM_QUEUE_SLOTS,
             CONTROL_QUEUE_SLOTS,
@@ -191,8 +203,10 @@ impl WsClient {
             written: CancellationToken::new(),
             writing: AtomicBool::new(false),
             stopped_sending: AtomicBool::new(false),
-            raw: Mutex::new(raw),
-            web_origin,
+            raw: Mutex::new(link.raw),
+            relay: link.relay,
+            machine_link: link.machine_link,
+            web_origin: link.web_origin,
             identity: Mutex::new(identity),
             attached: Mutex::default(),
             terminal_order: KeyedOrder::default(),
@@ -224,7 +238,7 @@ impl WsClient {
             profile_cancel: None,
             left: false,
         };
-        WsClient::new(None, String::new(), identity)
+        WsClient::new(Link::default(), identity)
     }
 
     /// Whether this is the app itself, which may open what lies outside the Notebook.
@@ -238,6 +252,14 @@ impl WsClient {
 
     pub fn selected_profile(&self) -> String {
         self.identity.lock().profile_id.clone()
+    }
+
+    /// The profile whose snapshots the client gets, or `WHOLE_MACHINE`.
+    pub fn snapshot_scope(&self) -> String {
+        match self.machine_link {
+            true => WHOLE_MACHINE.into(),
+            false => self.selected_profile(),
+        }
     }
 
     fn read_limit(&self) -> usize {
@@ -455,6 +477,20 @@ fn origin_allowed(origin: Option<&str>, host: &str) -> bool {
         || matches!(normalize_ws_host(named).as_str(), "localhost" | "127.0.0.1")
 }
 
+/// How a request came in.
+#[derive(Clone)]
+pub struct Reached {
+    pub peer: String,
+    pub raw: Arc<Option<OwnedFd>>,
+    /// None for a connection to this machine.
+    pub relay: Option<Arc<AppRelay>>,
+}
+
+fn header_of(request: &Request<Incoming>, name: HeaderName) -> Option<String> {
+    let value = request.headers().get(name)?.to_str().ok()?;
+    Some(value.into())
+}
+
 /// A body that fails ends the connection, so the client sees that the answer was cut short.
 pub type HttpBody = UnsyncBoxBody<Bytes, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -582,12 +618,16 @@ pub fn serve(d: &Arc<Daemon>, listener: TcpListener) {
 impl Daemon {
     fn serve_connection(self: &Arc<Self>, conn: TcpStream, peer: SocketAddr) {
         let _ = conn.set_nodelay(true);
-        let raw = Arc::new(conn.as_fd().try_clone_to_owned().ok());
+        let reached = Reached {
+            peer: peer.to_string(),
+            raw: Arc::new(conn.as_fd().try_clone_to_owned().ok()),
+            relay: None,
+        };
         let d = self.clone();
         self.life.go("serveConnection", async move {
             let serving = serve_answers(conn, |request| {
-                let (d, raw) = (d.clone(), raw.clone());
-                async move { d.serve_http(request, peer, &raw).await }
+                let (d, reached) = (d.clone(), reached.clone());
+                async move { d.serve_http(request, reached).await }
             });
             tokio::select! {
                 biased;
@@ -624,7 +664,7 @@ impl Daemon {
             "git_commit": buildinfo::get().git_commit,
             "daemon_instance_id": self.daemon_instance_id,
             "machine_id": self.store.machine_id(),
-            "relays": false,
+            "relays": self.dials_home(),
             "sessions": sessions,
             "prs": self.store.prs("").await.len(),
             "github_available": !self.repositories.github.clients.hosts().is_empty(),
@@ -639,23 +679,18 @@ impl Daemon {
         if let Some(error) = routing_path_error {
             health["routing_path_error"] = json!(error);
         }
+        if self.dials_home() {
+            health["home"] = json!(home_name(&self.enrollment_status()));
+        }
         fresh_json(&health)
     }
 
     async fn serve_http(
         self: &Arc<Self>,
-        mut request: Request<Incoming>,
-        peer: SocketAddr,
-        raw: &Arc<Option<OwnedFd>>,
+        request: Request<Incoming>,
+        reached: Reached,
     ) -> Response<HttpBody> {
-        let header = |request: &Request<Incoming>, name| {
-            request
-                .headers()
-                .get(name)
-                .and_then(|value: &HeaderValue| value.to_str().ok())
-                .map(String::from)
-        };
-        let host = header(&request, HOST).unwrap_or_default();
+        let host = header_of(&request, HOST).unwrap_or_default();
         if !is_unrebindable_host(&host) {
             self.logf(&format!(
                 "HTTP request refused: Host {host:?} is neither a localhost name nor an IP address"
@@ -672,35 +707,12 @@ impl Daemon {
         match request.uri().path() {
             "/health" => self.health().await,
             "/favicon.ico" => unstored(StatusCode::NO_CONTENT, ""),
-            "/ws" => {
-                let Some(key) = header(&request, SEC_WEBSOCKET_KEY) else {
-                    return answer(
-                        StatusCode::UPGRADE_REQUIRED,
-                        "WebSocket protocol violation: Connection header does not contain Upgrade\n",
-                    );
-                };
-                let origin = header(&request, ORIGIN);
-                if !origin_allowed(origin.as_deref(), &host) {
-                    self.logf(&format!("WebSocket accept error: request Origin {origin:?} is not authorized for Host {host:?}"));
-                    return answer(StatusCode::FORBIDDEN, "request Origin is not authorized\n");
+            path @ ("/ws" | machine_ws::PATH) => {
+                let machine_link = path == machine_ws::PATH;
+                if !machine_link && self.dials_home() {
+                    return self.relay_app_to_home(request).await;
                 }
-                let mut response = answer(StatusCode::SWITCHING_PROTOCOLS, "");
-                let headers = response.headers_mut();
-                headers.insert(CONNECTION, HeaderValue::from_static("Upgrade"));
-                headers.insert(UPGRADE, HeaderValue::from_static("websocket"));
-                if let Ok(accept) = HeaderValue::from_str(&derive_accept_key(key.as_bytes())) {
-                    headers.insert(SEC_WEBSOCKET_ACCEPT, accept);
-                }
-                let upgrading = hyper::upgrade::on(&mut request);
-                let raw = raw.as_ref().as_ref().and_then(|raw| raw.try_clone().ok());
-                let (d, dropped) = (self.clone(), clock::app_dropped(&peer.to_string()));
-                self.life.go("handleWS", async move {
-                    if let Ok(upgraded) = upgrading.await {
-                        d.handle_ws(upgraded, raw, origin.unwrap_or_default()).await;
-                    }
-                    d.clock.receipt(&dropped);
-                });
-                response
+                self.serve_websocket(request, reached, machine_link).await
             }
             _ => match self.features.answer_http(self, request).await {
                 Some(response) => response,
@@ -709,18 +721,91 @@ impl Daemon {
         }
     }
 
-    async fn handle_ws(
+    /// Takes the request for a WebSocket. The second is the socket once the answer is on the wire.
+    pub fn accept_websocket(
+        &self,
+        request: &mut Request<Incoming>,
+        limits: WebSocketConfig,
+    ) -> Result<
+        (
+            Response<HttpBody>,
+            impl Future<Output = Option<Socket>> + Send + use<>,
+        ),
+        Response<HttpBody>,
+    > {
+        let Some(key) = header_of(request, SEC_WEBSOCKET_KEY) else {
+            return Err(answer(
+                StatusCode::UPGRADE_REQUIRED,
+                "WebSocket protocol violation: Connection header does not contain Upgrade\n",
+            ));
+        };
+        let host = header_of(request, HOST).unwrap_or_default();
+        let origin = header_of(request, ORIGIN);
+        if !origin_allowed(origin.as_deref(), &host) {
+            self.logf(&format!("WebSocket accept error: request Origin {origin:?} is not authorized for Host {host:?}"));
+            return Err(answer(
+                StatusCode::FORBIDDEN,
+                "request Origin is not authorized\n",
+            ));
+        }
+        let mut response = answer(StatusCode::SWITCHING_PROTOCOLS, "");
+        let headers = response.headers_mut();
+        headers.insert(CONNECTION, HeaderValue::from_static("Upgrade"));
+        headers.insert(UPGRADE, HeaderValue::from_static("websocket"));
+        if let Ok(accept) = HeaderValue::from_str(&derive_accept_key(key.as_bytes())) {
+            headers.insert(SEC_WEBSOCKET_ACCEPT, accept);
+        }
+        let upgrading = hyper::upgrade::on(request);
+        let accepted = async move {
+            let upgraded = TokioIo::new(upgrading.await.ok()?);
+            Some(WebSocketStream::from_raw_socket(upgraded, Role::Server, Some(limits)).await)
+        };
+        Ok((response, accepted))
+    }
+
+    /// Serves an app here, one of this machine's or one that an outpost relays.
+    pub async fn serve_websocket(
         self: &Arc<Self>,
-        upgraded: hyper::upgrade::Upgraded,
-        raw: Option<OwnedFd>,
-        web_origin: String,
-    ) {
+        mut request: Request<Incoming>,
+        reached: Reached,
+        machine_link: bool,
+    ) -> Response<HttpBody> {
         let limits = WebSocketConfig::default()
             .max_message_size(Some(MAX_TRUSTED_APP_WEB_SOCKET_READ_BYTES))
             .max_frame_size(Some(MAX_TRUSTED_APP_WEB_SOCKET_READ_BYTES));
-        let socket =
-            WebSocketStream::from_raw_socket(TokioIo::new(upgraded), Role::Server, Some(limits))
-                .await;
+        let (response, accepted) = match self.accept_websocket(&mut request, limits) {
+            Ok(accepted) => accepted,
+            Err(refusal) => return refusal,
+        };
+        let origin = header_of(&request, ORIGIN).unwrap_or_default();
+        let (d, dropped) = (self.clone(), clock::app_dropped(&reached.peer));
+        let relay = reached.relay.clone();
+        if let Some(relay) = &relay {
+            relay.upgrade();
+        }
+        self.life.go("handleWS", async move {
+            if let Some(socket) = accepted.await {
+                d.handle_ws(socket, reached, machine_link, origin).await;
+            }
+            d.clock.receipt(&dropped);
+            if let Some(relay) = relay {
+                relay.end();
+            }
+        });
+        response
+    }
+
+    async fn handle_ws(
+        self: &Arc<Self>,
+        socket: Socket,
+        reached: Reached,
+        machine_link: bool,
+        web_origin: String,
+    ) {
+        let Reached { raw, relay, .. } = reached;
+        let own = raw.as_ref().as_ref();
+        let own = own.and_then(|raw| raw.try_clone().ok());
+        drop(raw);
         let (profile_ctx, profile_cancel) = self.life.ctx().with_cancel();
         let identity = Identity {
             said_hello: false,
@@ -733,7 +818,13 @@ impl Daemon {
             profile_cancel: Some(profile_cancel),
             left: false,
         };
-        let (client, outbox) = WsClient::new(raw, web_origin, identity);
+        let link = Link {
+            raw: own,
+            relay,
+            machine_link,
+            web_origin,
+        };
+        let (client, outbox) = WsClient::new(link, identity);
         self.hub.track(&client);
         self.logf("WebSocket connection accepted, awaiting client_hello");
         let (sink, stream) = socket.split();
@@ -870,7 +961,7 @@ impl Daemon {
         }
     }
 
-    fn hang_up(&self, client: &Arc<WsClient>, code: CloseCode, reason: &str) {
+    pub fn hang_up(&self, client: &Arc<WsClient>, code: CloseCode, reason: &str) {
         client.close_send_channel_with_status(code, reason);
         client.hang_up.cancel();
         let client = client.clone();
@@ -1038,12 +1129,12 @@ impl Daemon {
     pub fn publish_session_message(&self, profile_id: &str, session: &str, message: &Value) {
         let everyone =
             self.enrollment_status().is_outpost() || self.terminals.has_move_check_session(session);
-        if !everyone {
-            return self.publish_to_profile(profile_id, message);
-        }
         let text = message.to_string();
         for client in self.hub.clients() {
-            self.send_outbound(&client, Outbound::Text(text.clone()));
+            let shows = !profile_id.is_empty() && client.selected_profile() == profile_id;
+            if everyone || client.machine_link || shows {
+                self.send_outbound(&client, Outbound::Text(text.clone()));
+            }
         }
     }
 
@@ -1053,7 +1144,7 @@ impl Daemon {
         }
         let text = message.to_string();
         for client in self.hub.clients() {
-            if client.selected_profile() == profile_id {
+            if !client.machine_link && client.selected_profile() == profile_id {
                 self.send_outbound(&client, Outbound::Text(text.clone()));
             }
         }

@@ -376,14 +376,21 @@ impl Daemon {
             self.close_session_record(id, closed).await?;
             return Ok(());
         }
-        self.agent_close_call(phase_of(id, machine::DRAIN)).await?;
+        self.drain_agent_before_close(id).await?;
         let session = self.store.session(id).await;
         let in_server = self.lifetime(id).await == Lifetime::InServer;
+        let known = session.is_some();
         let releasing = session
             .filter(|_| in_server)
             .map(|session| (self.begin_session_release(id), session));
         let closure = self.close_session_record(id, closed).await?;
-        let committed = phase_of(id, machine::COMMITTED);
+        let mut committed = phase_of(id, machine::COMMITTED);
+        if known && !self.session_host(id).await.is_empty() {
+            match self.store.home().session_copy(id).await {
+                Ok(rows) => committed.copy = Some(rows),
+                Err(err) => self.logf(&format!("build close copy for {id}: {err}")),
+            }
+        }
         if let Err(err) = self.agent_close_call(committed).await {
             self.logf(&format!("machine close: {err}"));
         }
@@ -396,8 +403,11 @@ impl Daemon {
             pausepoint::at(pausepoints::SESSION_CLOSE_RELEASING).await;
             let _lifecycle = d.lock_session_lifecycle(&session.id).await;
             let conversation = released.take().unwrap_or_default();
-            let holders = d.store.open_sessions_holding(&conversation).await;
-            let held = !conversation.is_empty() && !holders.is_empty();
+            let machine = d.machine_id_of(session.host.as_deref().unwrap_or_default());
+            let holders = d
+                .store
+                .open_sessions_holding_on_host(&machine, &conversation);
+            let held = !holders.await.is_empty();
             let asked = AgentLaunchCloseMessage {
                 agent: Some(session.agent),
                 kind: Some(session.kind),

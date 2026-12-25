@@ -8,9 +8,11 @@ use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, pausepoint};
 use attn_session_monitor::RunRecord;
 use attn_store::AgentDriverReportCursor;
+use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 
 use crate::daemon::{Daemon, Features};
+use crate::machines::awaited::outpost_lost;
 use crate::pausepoints;
 
 pub const PREPARE: &str = "prepare";
@@ -114,9 +116,22 @@ impl Daemon {
                 if !monitor.refresh().await {
                     return Err(format!("final monitor view for {id} was not saved").into());
                 }
+                let view = self.session_runtime_view(id).await.unwrap_or_default();
+                result.view = Some(serde_json::to_string(&view)?);
                 pausepoint::at(pausepoints::AGENT_CLOSE_DRAINED).await;
             }
-            COMMITTED => self.forget_monitor(id).await,
+            COMMITTED => {
+                if let Some(copy) = m.copy.filter(|copy| !copy.is_empty())
+                    && let Some(home) = self.home_bridge()
+                {
+                    let home_id = &home.peer().home_id;
+                    let applied = self.apply_outpost_copy(home.ctx(), home_id, copy, "");
+                    if let Err(err) = applied.await {
+                        self.logf(&format!("apply closed session copy for {id}: {err}"));
+                    }
+                }
+                self.forget_monitor(id).await;
+            }
             RELEASED => {
                 let kind = m.kind.as_deref().and_then(Kind::read);
                 let agent = m.agent.unwrap_or_default();
@@ -160,7 +175,41 @@ impl Daemon {
         self: &Arc<Self>,
         asked: AgentLaunchCloseMessage,
     ) -> Result<AgentLaunchCloseResult, PartError> {
-        self.call(&CancelCtx::background(), asked).await
+        let session = asked.session_id.clone();
+        let answered = self.call(&CancelCtx::background(), asked).await;
+        match answered {
+            Err(err)
+                if !self.session_host(&session).await.is_empty()
+                    && !self.bridge_answered(&err)
+                    && !self.outpost_unreachable(&err) =>
+            {
+                Err(outpost_lost(err.to_string()))
+            }
+            answered => answered,
+        }
+    }
+
+    /// Ends the runs of the session on its machine, and takes what its monitor held last.
+    pub fn drain_agent_before_close<'a>(
+        self: &'a Arc<Self>,
+        id: &'a str,
+    ) -> BoxFuture<'a, Result<(), PartError>> {
+        Box::pin(self.drain_agent(id))
+    }
+
+    async fn drain_agent(self: &Arc<Self>, id: &str) -> Result<(), PartError> {
+        let drained = self.agent_close_call(phase_of(id, DRAIN)).await?;
+        let Some(view) = drained.view else {
+            return Ok(());
+        };
+        if self.session_host(id).await.is_empty() {
+            return Ok(());
+        }
+        let view = serde_json::from_str(&view)?;
+        match self.apply_home_view(id, view, None).await {
+            true => Ok(()),
+            false => Err(format!("final monitor view for {id} was not applied").into()),
+        }
     }
 }
 

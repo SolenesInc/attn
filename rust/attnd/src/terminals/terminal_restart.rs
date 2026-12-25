@@ -174,7 +174,7 @@ impl Daemon {
         let in_loop = reviewer_in_loop(&options);
         let spawned = match unready {
             Some(unready) => Err(unready),
-            None => self.spawn_terminal(ctx, options).await.map_err(Error::from),
+            None => self.spawn_terminal(ctx, options).await,
         };
         if let Err(err) = spawned {
             drop(replacing);

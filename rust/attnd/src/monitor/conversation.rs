@@ -73,7 +73,7 @@ impl Daemon {
         outcome
     }
 
-    pub(super) async fn conversation_applied(
+    pub(crate) async fn conversation_applied(
         self: &Arc<Self>,
         source: &Arc<Monitor>,
         outcome: ConversationOutcome,

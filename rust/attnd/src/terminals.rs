@@ -14,8 +14,8 @@ mod terminal_identity;
 mod terminal_machine;
 mod terminal_restart;
 mod terminal_start;
+mod terminal_stream;
 mod terminal_titles;
-mod unconverted;
 mod ws_pty;
 
 pub use bindings::TERMINAL_BINDINGS_UPDATED;
@@ -26,6 +26,7 @@ pub use terminal_end::{TerminalEnds, gone, no_such_terminal, signal_name};
 pub use ws_pty::MAX_PTY_DIM_VALUE;
 
 pub use terminal_start::{MachineLaunch, with_lifecycle_id};
+pub use terminal_stream::TerminalStream;
 
 use crate::daemon::Features;
 
@@ -40,6 +41,6 @@ pub fn register(f: &mut Features) {
     terminal_machine::register(f);
     terminal_restart::register(f);
     terminal_start::register(f);
+    terminal_stream::register(f);
     ws_pty::register(f);
-    f.left_out(&unconverted::UNCONVERTED);
 }

@@ -1,22 +1,18 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use attn_foundation::command::{Caller, HandlerError, Refusal, Then};
-use attn_foundation::config;
+use attn_foundation::command::{HandlerError, Refusal};
 use attn_git::Cause;
 use attn_harness::Error;
 use attn_links::bridge::{self, Build, Conn};
-use attn_links::outpostssh::{Client, control_path};
 use attn_machine::machinevitals::Vitals;
 use attn_machine::{GO_ARCH, GO_OS};
 use attn_network::enrollment::{Home, Status};
-use attn_protocol::{CopyRow, Response};
+use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::receive::{PartError, SocketCaller};
-use attn_rt::{CancelCtx, socket};
 use attn_store::Machine;
 use futures_util::future::join_all;
-use serde::Serialize;
 
 pub use super::outposts::{REACHABLE, UNREACHABLE};
 pub use super::{HERE, answered_point, unanswered_reason};
@@ -24,8 +20,7 @@ pub use super::{HERE, answered_point, unanswered_reason};
 use super::bridge_session::BridgeSession;
 use super::outpost_update::held_binaries;
 use super::outposts;
-use crate::daemon::websocket::WsClient;
-use crate::daemon::{Daemon, Features, Step};
+use crate::daemon::Daemon;
 
 /// What a machine that was reached refused with, once it is an error of git.
 const ANSWERED: Cause = Cause::Named("answered by the other machine");
@@ -52,27 +47,20 @@ struct OutpostUnreachable(String);
 
 impl std::fmt::Display for OutpostUnreachable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} is unreachable; this needs it now", self.0)
+        f.write_str(&self.0)
     }
 }
 
 impl std::error::Error for OutpostUnreachable {}
 
-/// Which machine a call came from.
-pub struct Origin {
-    pub host: String,
-    pub name: String,
+/// The error of an outpost that cannot be reached, which its caller may wait out.
+pub fn outpost_lost(why: String) -> PartError {
+    Box::new(OutpostUnreachable(why))
 }
 
 /// What names a machine that this home does not have.
 fn unknown_outpost(id: &str) -> PartError {
     format!("outpost {} does not exist", quote(id)).into()
-}
-
-pub fn register(f: &mut Features) {
-    f.step(Step::DropStaleCopy, |d, _| async move {
-        d.drop_stale_copy().await
-    });
 }
 
 pub fn home_name(status: &Status) -> String {
@@ -83,12 +71,6 @@ pub fn home_name(status: &Status) -> String {
 }
 
 impl Daemon {
-    /// Starts what depends on whether this machine is the home. No copy of another home is dropped yet.
-    async fn drop_stale_copy(self: &Arc<Self>) -> Result<(), String> {
-        self.forget_shared_build_of_former_home().await;
-        self.apply_enrollment(&[Step::ConfigureOutposts]).await
-    }
-
     /// The outpost that a session runs on. None when it runs here.
     pub async fn outpost_of_session(&self, session: &str) -> Option<String> {
         let machine = self.session_machine(session).await?;
@@ -130,7 +112,7 @@ impl Daemon {
         if let Some(session) = self.machines.outpost.home() {
             return Ok(session.conn().clone());
         }
-        Err(self.home_unreachable().into())
+        Err(self.unreachable_home().into())
     }
 
     /// Why the home does not answer.
@@ -153,30 +135,9 @@ impl Daemon {
         Some(session.conn().clone())
     }
 
-    pub fn dials_home(&self) -> bool {
-        let status = self.enrollment_status();
-        status.is_outpost() && !status.dial.is_empty()
-    }
-
-    /// Dials the home at once instead of after the wait.
-    pub fn redial_home(&self) {
-        if let Some(dial) = self.machines.outpost.dial() {
-            dial.kick();
-        }
-    }
-
-    pub fn home_ssh(&self, destination: &str) -> Client {
-        let instance = config::instance_label();
-        let control = control_path(&instance, &self.daemon_instance_id);
-        Client {
-            home: true,
-            ..Client::new(destination, &control, &instance)
-        }
-    }
-
-    /// The outpost that sent a socket command through its bridge. No outpost forwards one here yet.
-    pub fn asking_outpost(&self, _: &SocketCaller) -> Option<String> {
-        None
+    /// The outpost that sent a socket command through its bridge.
+    pub fn asking_outpost(&self, from: &SocketCaller) -> Option<String> {
+        Some(self.origin_of(&from.ctx)?.host.clone())
     }
 
     /// What this home and the outposts that it dials run on, this machine's own first.
@@ -253,39 +214,11 @@ impl Daemon {
         let dial = self.machines.outposts.dial(&row.id).map(|dial| dial.view());
         match outposts::reach(home, dial.as_ref()) {
             (Some(session), outposts::REACHABLE) => Ok(session),
-            _ => Err(Box::new(OutpostUnreachable(row.name))),
+            _ => Err(outpost_lost(format!(
+                "{} is unreachable; this needs it now",
+                row.name
+            ))),
         }
-    }
-
-    /// The id of the machine that asked for a part over its bridge, or "" for this one. None is ever open yet.
-    pub fn origin_host(&self, _: &CancelCtx) -> String {
-        String::new()
-    }
-
-    /// Has the home answer a socket command that belongs there.
-    pub async fn forward(&self, _: &str, _: &[u8], _: &mut socket::Conn) -> Result<(), PartError> {
-        self.home_conn().await.map(|_| ())
-    }
-
-    /// Go's forwardCommand: has the home run a command of the catalog.
-    pub async fn forward_command(
-        &self,
-        _ctx: &CancelCtx,
-        _caller: &Caller,
-        _name: &str,
-        _args: &str,
-    ) -> Result<Then, Refusal> {
-        Err(self.home_unreachable())
-    }
-
-    /// The outpost whose app the client is, empty for this machine's. No outpost relays its app here yet.
-    pub fn relayed_from(&self, _: &WsClient) -> String {
-        String::new()
-    }
-
-    /// Whether the session is another machine's that is out of touch now. None is copied here yet.
-    pub fn away_from_home(&self, _session: &str) -> bool {
-        false
     }
 
     /// The name of an outpost of this home.
@@ -317,17 +250,6 @@ impl Daemon {
         Ok(seen.cwd)
     }
 
-    /// Has the home answer a socket command that belongs there, and gives its last answer.
-    pub async fn ask_home<M: Serialize + Sync>(
-        &self,
-        _ctx: &CancelCtx,
-        _caller: &str,
-        _message: &M,
-    ) -> Result<Response, PartError> {
-        self.home_conn().await?;
-        Err("the home did not answer".into())
-    }
-
     /// The state of this outpost's connection to its home, the home's name, and the last error.
     pub fn outpost_settings(&self) -> (String, String, String) {
         let status = self.enrollment_status();
@@ -341,57 +263,12 @@ impl Daemon {
 }
 
 impl Daemon {
-    /// The machine whose call this context is of, or None for a call of this daemon's own. No machine's call names itself yet.
-    pub fn origin_of(&self, _: &CancelCtx) -> Option<Origin> {
-        None
-    }
-
     pub fn outpost_unreachable(&self, err: &Error) -> bool {
         err.is::<OutpostUnreachable>()
     }
 
     pub fn bridge_answered(&self, err: &Error) -> bool {
         err.downcast_ref().is_some_and(refused_by_machine)
-    }
-
-    /// Takes the rows of a home into the copy of it. No copy of a home is kept yet.
-    pub async fn apply_outpost_copy(
-        &self,
-        _: &CancelCtx,
-        _home: &str,
-        _rows: Vec<CopyRow>,
-    ) -> Result<(), Error> {
-        Err("the copy of a home is not converted".into())
-    }
-
-    pub async fn copied_session(&self, session: &str) -> bool {
-        let host = self.store.session_host(session).await;
-        host.is_some_and(|(_, copied)| copied)
-            || !self
-                .store
-                .session_runtime_records(session)
-                .await
-                .home_id
-                .is_empty()
-    }
-}
-
-impl Daemon {
-    /// Applies what the home saved of a session here. No bridge to the home is up yet.
-    pub async fn apply_session_copy(&self, _: &CancelCtx, _: Vec<CopyRow>) -> Result<(), Error> {
-        Err("the home saved the switch, and this machine no longer reaches it to apply the session's copy".into())
-    }
-
-    /// The terminals of the session that run on its machine, or may run there, without those just removed.
-    pub async fn running_session_terminals(
-        self: &Arc<Self>,
-        session: &str,
-        removed: &[String],
-    ) -> Vec<String> {
-        let live = self.local_live_terminals();
-        let mut running = self.terminals.of(session);
-        running.retain(|terminal| live.contains(terminal) && !removed.contains(terminal));
-        running
     }
 
     /// Refuses when the machine that runs the session is not connected.

@@ -240,10 +240,6 @@ impl Daemon {
     }
 
     /// The home took this machine's bridge, so both run one build.
-    #[expect(
-        dead_code,
-        reason = "the bridge from an outpost to its home is not converted"
-    )]
     pub async fn home_bridged(&self) {
         let shared = SharedBuild {
             home_id: self.enrollment_status().home_id,
@@ -258,10 +254,6 @@ impl Daemon {
 
     /// The home does not take this machine's bridge, because of the build. Gives what to say instead of its refusal, when
     /// there is more to say.
-    #[expect(
-        dead_code,
-        reason = "the bridge from an outpost to its home is not converted"
-    )]
     pub async fn home_refused_by_build(
         self: &Arc<Self>,
         destination: &str,
@@ -814,7 +806,6 @@ impl Daemon {
     }
 
     /// Keeps what the home answered to a question about its update.
-    #[expect(dead_code, reason = "nothing is forwarded to a home yet")]
     pub async fn record_heard_fleet(&self, answer: &[u8]) {
         let Ok(answer) = serde_json::from_slice::<Response>(answer) else {
             return;

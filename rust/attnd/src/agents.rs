@@ -32,7 +32,7 @@ mod ws_session_message;
 
 pub use agent_msg::reads_inbox_doorbells;
 pub use agent_peek::NoPeek;
-pub use agent_script::refuse_unless_it_reads;
+pub use agent_script::{call_limit, refuse_unless_it_reads};
 pub use agent_tools::{AgentTool, check_arguments, tool_catalog};
 pub use chat_agents::{ChatAgents, chats};
 pub use chat_watch::{ChatViewer, ChatWatches, ack_courier_of, close_courier_of};

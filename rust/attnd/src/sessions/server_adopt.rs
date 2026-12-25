@@ -171,7 +171,7 @@ impl Daemon {
         if copy.is_empty() {
             return Ok(());
         }
-        self.apply_outpost_copy(conn.ctx(), &conn.peer().home_id, copy)
+        self.apply_outpost_copy(conn.ctx(), &conn.peer().home_id, copy, "")
             .await
             .map_err(|err| format!("apply adopted session copy: {err}"))?;
         let Some(session) = answer.session_id.filter(|_| !adoption.title.is_empty()) else {

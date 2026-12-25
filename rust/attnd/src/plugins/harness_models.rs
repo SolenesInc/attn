@@ -283,7 +283,7 @@ impl Daemon {
             let tell = move || async move {
                 let Some(d) = d.upgrade() else { return };
                 for client in d.hub.clients() {
-                    if !client.selected_profile().is_empty() {
+                    if !client.machine_link && !client.selected_profile().is_empty() {
                         d.send_to_client(&client, &message);
                     }
                 }

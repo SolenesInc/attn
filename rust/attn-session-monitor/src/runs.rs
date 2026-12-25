@@ -12,7 +12,9 @@ use attn_rt::files;
 use attn_rt::golang::{duration_string, tolerant_text, zero_time};
 use attn_transcript::sessioncost::{Checkpoint, Ledger, SourceTotals};
 use attn_transcript::transcript::extract_last_assistant_message_between;
+use serde::{Deserialize, Serialize};
 
+use crate::home::go_time;
 use crate::lane::{INBOX_RING, RunState};
 use crate::pausepoints;
 use crate::registry::{Locked, Monitor};
@@ -25,8 +27,10 @@ pub const OVERTIME_TIMER: &str = "run-overtime";
 
 pub const OVERTIME_RAN_LONG: &str = "ran_long";
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct Overtime {
+    #[serde(with = "go_time")]
     pub since: Option<SystemTime>,
 }
 

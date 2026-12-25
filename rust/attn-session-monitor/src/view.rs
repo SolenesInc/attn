@@ -10,12 +10,14 @@ use attn_transcript::sessioncost::SourceTotals;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::autosettle::{AutoSettlePhase, Dismissal};
+use crate::conversation::SavedConversation;
 use crate::home::go_time;
 use crate::registry::Locked;
 use crate::runs::Overtime;
 use crate::state::{Cause, Origin};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct Key {
     pub terminal: TerminalID,
     pub conversation: String,
@@ -47,17 +49,24 @@ pub struct PullRequest {
     pub sequence: u64,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// One that `Cause::name` answers. Empty for none.
+pub type CauseName = &'static str;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct StateView {
     pub quiet: bool,
     pub origin: Origin,
-    pub cause: &'static str,
+    #[serde(deserialize_with = "cause_name")]
+    pub cause: CauseName,
     pub sequence: u64,
     pub touch: bool,
     pub broadcast: bool,
     pub resolve: bool,
     pub state: SessionState,
+    #[serde(with = "go_time")]
     pub since: Option<SystemTime>,
+    #[serde(with = "go_time")]
     pub updated: Option<SystemTime>,
     pub reason: String,
     /// The run that ended said nothing to the person.
@@ -118,8 +127,10 @@ mod settler {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct AutoSettleView {
+    #[serde(with = "go_time")]
     pub fires_at: Option<SystemTime>,
     pub held: bool,
     pub dismiss_armed: bool,
@@ -154,7 +165,8 @@ pub enum ConversationProposal {
     Reported,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "SavedConversation", into = "SavedConversation")]
 pub struct Conversation {
     pub observation: ConversationObservation,
     pub proposal: ConversationProposal,
@@ -180,47 +192,184 @@ pub struct Exit {
 }
 
 /// Everything the home shows and saves of a session, at one revision of its monitor.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct View {
+    #[serde(with = "value")]
     pub conversation: Conversation,
+    #[serde(with = "value")]
     pub cost_initialized: bool,
+    #[serde(with = "entries")]
     pub cost: Arc<BTreeMap<String, SourceTotals>>,
+    #[serde(with = "value")]
     pub run: u64,
+    #[serde(with = "value")]
     pub user_run: bool,
+    #[serde(with = "value_time")]
     pub last_user_run_at: Option<SystemTime>,
+    #[serde(with = "value")]
     pub notification_run: bool,
+    #[serde(with = "value")]
     pub notification_stop: bool,
+    #[serde(with = "value")]
     pub user_stop: bool,
+    #[serde(with = "value")]
     pub overtime: Overtime,
+    #[serde(with = "value_time")]
     pub first_report_at: Option<SystemTime>,
+    #[serde(with = "value")]
     pub awaiting_harness: bool,
+    #[serde(with = "value")]
     pub initial_prompt_owed: bool,
+    #[serde(with = "value")]
     pub key: Key,
     /// Empty for no view.
+    #[serde(with = "value")]
     pub epoch: String,
+    #[serde(with = "value")]
     pub revision: u64,
+    #[serde(with = "value")]
     pub succeeds: Key,
+    #[serde(with = "value")]
     pub state: StateView,
+    #[serde(with = "value")]
     pub turn: TurnStamps,
+    #[serde(with = "value")]
     pub auto_settle: AutoSettleView,
+    #[serde(with = "value_time")]
     pub last_model_request_at: Option<SystemTime>,
+    #[serde(with = "value_time")]
     pub last_step_at: Option<SystemTime>,
+    #[serde(with = "value")]
     pub run_record: RunRecord,
+    #[serde(with = "value")]
     pub branch: BranchInfo,
+    #[serde(with = "entries")]
     pub pull_requests: Arc<BTreeMap<String, PullRequest>>,
+    #[serde(with = "entries")]
     pub sent_files: Arc<BTreeMap<String, FileReport>>,
+    #[serde(with = "entries")]
     pub edited_files: Arc<BTreeMap<String, FileReport>>,
+    #[serde(with = "value")]
     pub harness_title: String,
+    #[serde(with = "value")]
     pub terminal_title: String,
+    #[serde(with = "value_time")]
     pub last_seen: Option<SystemTime>,
+    #[serde(with = "value")]
     pub pending_conversation: Conversation,
+    #[serde(with = "value_exit")]
     pub exit: Option<Arc<Exit>>,
+    #[serde(with = "value")]
     pub live: bool,
+    #[serde(with = "value")]
     pub assistant_window: u64,
+    #[serde(with = "value")]
     pub server_completion: i64,
+    #[serde(with = "value_time")]
     pub judged_through: Option<SystemTime>,
+    #[serde(with = "value_list")]
     pub background_tasks: Arc<Vec<BackgroundTask>>,
+    #[serde(with = "value")]
     pub background_reported: bool,
+}
+
+/// The JSON that Go's outposts and homes send each other: a value is under V, and what is kept by key under Entries.
+mod value {
+    use super::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    struct Value<T> {
+        #[serde(rename = "V")]
+        value: T,
+    }
+
+    pub fn serialize<T: Serialize, S: Serializer>(value: &T, to: S) -> Result<S::Ok, S::Error> {
+        Value { value }.serialize(to)
+    }
+
+    pub fn deserialize<'de, T, D>(from: D) -> Result<T, D::Error>
+    where
+        T: Deserialize<'de> + Default,
+        D: Deserializer<'de>,
+    {
+        let read = Value::<Option<T>>::deserialize(from)?;
+        Ok(read.value.unwrap_or_default())
+    }
+}
+
+mod value_time {
+    use super::{Deserialize, Deserializer, Serialize, Serializer, SystemTime, go_time, value};
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Time(#[serde(with = "go_time")] Option<SystemTime>);
+
+    pub fn serialize<S: Serializer>(at: &Option<SystemTime>, to: S) -> Result<S::Ok, S::Error> {
+        value::serialize(&Time(*at), to)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<SystemTime>, D::Error> {
+        value::deserialize(from).map(|Time(at)| at)
+    }
+}
+
+mod value_list {
+    use super::{Arc, Deserialize, Deserializer, Serialize, Serializer, value};
+
+    pub fn serialize<T: Serialize, S: Serializer>(
+        list: &Arc<Vec<T>>,
+        to: S,
+    ) -> Result<S::Ok, S::Error> {
+        value::serialize(&**list, to)
+    }
+
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+        from: D,
+    ) -> Result<Arc<Vec<T>>, D::Error> {
+        value::deserialize(from).map(Arc::new)
+    }
+}
+
+mod value_exit {
+    use super::{Arc, Deserializer, Exit, Serializer, value};
+
+    pub fn serialize<S: Serializer>(exit: &Option<Arc<Exit>>, to: S) -> Result<S::Ok, S::Error> {
+        value::serialize(&exit.as_deref(), to)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Arc<Exit>>, D::Error> {
+        value::deserialize(from).map(|exit: Option<Exit>| exit.map(Arc::new))
+    }
+}
+
+mod entries {
+    use super::{Arc, BTreeMap, Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    struct Entries<T> {
+        #[serde(rename = "Entries")]
+        entries: T,
+    }
+
+    pub fn serialize<T: Serialize, S: Serializer>(
+        entries: &Arc<BTreeMap<String, T>>,
+        to: S,
+    ) -> Result<S::Ok, S::Error> {
+        let entries = &**entries;
+        Entries { entries }.serialize(to)
+    }
+
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+        from: D,
+    ) -> Result<Arc<BTreeMap<String, T>>, D::Error> {
+        let read = Entries::<Option<BTreeMap<String, T>>>::deserialize(from)?;
+        Ok(Arc::new(read.entries.unwrap_or_default()))
+    }
+}
+
+fn cause_name<'de, D: Deserializer<'de>>(from: D) -> Result<CauseName, D::Error> {
+    let name = String::deserialize(from)?;
+    Ok(Cause::named(&name))
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

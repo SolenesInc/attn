@@ -134,9 +134,14 @@ struct Consumer {
     handle: OnEvent,
 }
 
+/// Stands for the profile of a client that shows a whole machine.
+pub const WHOLE_MACHINE: &str = "\0machine";
+
 struct Snapshot {
     /// Clients that show no profile get it too.
     also_without_profile: bool,
+    /// A client that shows this whole machine gets the fields that are read for WHOLE_MACHINE.
+    of_machine: bool,
     fields: ReadFields,
 }
 
@@ -252,9 +257,24 @@ impl Features {
     {
         let snapshot = Snapshot {
             also_without_profile,
+            of_machine: false,
             fields: Box::new(move |d, profile| Box::pin(fields(d, profile))),
         };
         once(&mut self.snapshots, event, snapshot);
+    }
+
+    /// As `snapshot`, and a client that shows this whole machine gets the fields that are read for `WHOLE_MACHINE`.
+    pub fn snapshot_also_of_machine<F>(
+        &mut self,
+        event: &'static str,
+        fields: impl Fn(Arc<Daemon>, String) -> F + Send + Sync + 'static,
+    ) where
+        F: Future<Output = Result<Map<String, Value>, String>> + Send + 'static,
+    {
+        self.add_snapshot(event, false, fields);
+        if let Some(snapshot) = self.snapshots.get_mut(event) {
+            snapshot.of_machine = true;
+        }
     }
 
     /// Fields of the first message that a client gets.
@@ -588,6 +608,25 @@ impl Features {
                 .map_err(|err| err.to_string())?;
         }
         Ok(())
+    }
+
+    /// What the snapshot is read for when this client gets it: its profile, or `WHOLE_MACHINE`.
+    pub fn snapshot_scope(&self, event: &str, client: &WsClient) -> String {
+        let of_machine = self
+            .snapshots
+            .get(event)
+            .is_some_and(|told| told.of_machine);
+        match client.machine_link && of_machine {
+            true => WHOLE_MACHINE.into(),
+            false => client.selected_profile(),
+        }
+    }
+
+    /// Whether a client gets the snapshot when what it tells changes. One that shows a whole machine gets none that is only
+    /// about a profile.
+    pub fn snapshot_reaches(&self, event: &str, client: &WsClient) -> bool {
+        let told = self.snapshots.get(event);
+        !client.machine_link || told.is_none_or(|told| told.of_machine || told.also_without_profile)
     }
 
     /// None when the snapshot is not for a client that shows this profile.

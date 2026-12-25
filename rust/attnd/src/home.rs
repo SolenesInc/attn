@@ -27,7 +27,7 @@ mod vents;
 mod ws_tasks;
 
 pub use analytics::AppIdentity;
-pub use home_move::settle_home_move_at_start;
+pub use home_move::{Answered, exit_for_move, home_move_result, settle_home_move_at_start};
 pub use notifications::{NOTIFICATIONS_UPDATED, task_failure};
 pub use vents::VENTS_UPDATED;
 pub use ws_tasks::{JobOwners, job_subject};

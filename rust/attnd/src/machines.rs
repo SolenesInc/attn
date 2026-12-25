@@ -1,10 +1,10 @@
 //! What runs on which machine, and the machines themselves.
 
+pub mod app_relay;
 pub mod awaited;
-#[expect(dead_code, reason = "the outpost's side of a bridge is not converted")]
 pub mod bridge_session;
-#[expect(dead_code, reason = "the outpost's side of a bridge is not converted")]
 pub mod bridge_socket;
+pub mod forward;
 pub mod machine_processes;
 #[expect(
     dead_code,
@@ -15,7 +15,9 @@ pub mod machines_machine;
 mod outpost_connect_terminal;
 mod outpost_copy;
 mod outpost_recovery;
+pub mod outpost_terminal;
 pub mod outpost_update;
+mod outpost_views;
 pub mod outposts;
 pub mod reverse_bridge;
 mod unconverted;
@@ -60,6 +62,7 @@ pub struct Machines {
     pub outposts: outposts::Outposts,
     /// This machine as the outpost of a home.
     pub outpost: bridge_socket::Outpost,
+    pub bridge_order: outpost_terminal::BridgeOrder,
     vitals: Sampler,
     processes: Processes,
 }
@@ -69,6 +72,7 @@ impl Machines {
         Machines {
             outposts: Default::default(),
             outpost: Default::default(),
+            bridge_order: Default::default(),
             vitals: Sampler::new(clock.clone()),
             processes: Processes::new(clock.clone()),
         }
@@ -87,14 +91,20 @@ pub fn register(f: &mut Features) {
         },
     );
     f.catalog("machine ls", Daemon::run_machine_ls);
+    app_relay::register(f);
+    bridge_socket::register(f);
+    forward::register(f);
     machine_processes::register(f);
     machines_machine::register(f);
     outpost_connect_terminal::register(f);
+    outpost_copy::register(f);
+    outpost_recovery::register(f);
+    outpost_terminal::register(f);
     outpost_update::register(f);
+    outpost_views::register(f);
     outposts::register(f);
     reverse_bridge::register(f);
     ws_outposts::register(f);
-    awaited::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }
 

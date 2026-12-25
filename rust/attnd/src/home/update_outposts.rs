@@ -254,10 +254,6 @@ impl Daemon {
         Ok(json!({}))
     }
 
-    #[expect(
-        dead_code,
-        reason = "the bridge from an outpost to its home is not converted"
-    )]
     pub fn clear_home_update_notice(&self) {
         *self.home.updates.notice.lock() = Notice::default();
     }

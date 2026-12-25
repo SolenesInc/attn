@@ -7,8 +7,7 @@ use attn_harness::harness::RecoverPoint;
 use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_rt::bus::Event;
 use attn_rt::{CancelCtx, pausepoint};
-use attn_session_monitor::{Cause, Change};
-use attn_terminals::ptybackend::{Error, RecoveryReport};
+use attn_terminals::ptybackend::RecoveryReport;
 
 use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 
@@ -35,7 +34,7 @@ const STALE_SESSION_MISSING_WORKER: &str = "stale_session_missing_worker";
 
 /// What recovery made of one session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Settling {
+pub enum Settling {
     Unchanged,
     Adopted,
     MissingMetadata,
@@ -201,8 +200,17 @@ impl HostRecovery {
 
 /// The sessions that recovery may change, and when it began. What a client opens or changes after that is not its to settle.
 pub struct PreviousRun {
-    sessions: BTreeSet<String>,
-    recovery_began: SystemTime,
+    pub sessions: BTreeSet<String>,
+    pub recovery_began: SystemTime,
+}
+
+/// What recovery found of a session that no running terminal shows.
+pub struct Missing<'a> {
+    pub running: Result<bool, String>,
+    /// Settle it now, rather than in a later pass.
+    pub settle: bool,
+    /// The outpost that was asked, and the terminals that it was asked about.
+    pub asked: Option<(&'a str, &'a [String])>,
 }
 
 pub struct Recovery {
@@ -543,11 +551,13 @@ impl Daemon {
         for session in &closing {
             let shown = live.contains(session);
             let waits = !complete && self.store.session(session).await.is_some();
-            let left_alone = waits || linked.contains(session) || !self.closes_here(session).await;
+            let left_alone =
+                waits || linked.contains(session) || !self.closes_on("", session).await;
             if !shown && left_alone {
                 continue;
             }
-            let closed = self.finish_interrupted_close(session, shown, complete);
+            let running = self.backend.terminal_ids();
+            let closed = self.finish_interrupted_close(session, shown, complete, &running);
             reconciled.note(session, closed.await);
             settled.insert(session.clone());
         }
@@ -560,29 +570,50 @@ impl Daemon {
                 Some(terminal) => self.backend.session_likely_alive(&ctx, terminal).await,
                 None => Ok(false),
             };
-            let recovered = self.recover_missing_session(previous, session, running, settle);
+            let missing = Missing {
+                running: running.map_err(|err| err.to_string()),
+                settle,
+                asked: None,
+            };
+            let recovered = self.recover_missing_session(previous, session, missing);
             reconciled.note(session, recovered.await);
         }
         reconciled
     }
 
-    /// Whether this machine finishes a cut close of the session. An outpost that runs the session, or a home that owns
-    /// the copy here, finishes its own.
-    async fn closes_here(&self, session: &str) -> bool {
+    /// The sessions of the machine whose close was not finished. "" is this machine.
+    pub async fn interrupted_closes_on(&self, outpost: &str) -> Vec<String> {
+        let mut closes = Vec::new();
+        for session in self.store.session_teardown_intent_ids().await {
+            if self.closes_on(outpost, &session).await {
+                closes.push(session);
+            }
+        }
+        closes
+    }
+
+    /// Whether a cut close of the session is finished for this machine, or for the outpost that runs it. A copy's close
+    /// is its home's to finish.
+    async fn closes_on(&self, outpost: &str, session: &str) -> bool {
         match self.store.session_host(session).await {
-            None => true,
-            Some((host, copied)) => !copied && self.machine_for(&host).outpost().is_empty(),
+            None => outpost.is_empty(),
+            Some((host, copied)) => !copied && self.machine_for(&host).outpost() == outpost,
         }
     }
 
-    async fn recover_missing_session(
+    pub async fn recover_missing_session(
         self: &Arc<Self>,
         previous: &PreviousRun,
         id: &str,
-        running: Result<bool, Error>,
-        settle: bool,
+        missing: Missing<'_>,
     ) -> Settling {
         let _lease = self.lock_session_lifecycle(id).await;
+        if missing
+            .asked
+            .is_some_and(|(_, terminals)| self.terminals.of(id) != terminals)
+        {
+            return Settling::UpdatedSince;
+        }
         if self.session_teardown_in_flight(id) || self.sessions.lifecycles().launch_active(id) {
             return Settling::Unchanged;
         }
@@ -607,7 +638,7 @@ impl Daemon {
         {
             return Settling::UpdatedSince;
         }
-        match running {
+        match missing.running {
             Err(err) => {
                 self.logf(&format!(
                     "worker liveness probe failed for session {id}: {err}"
@@ -615,7 +646,7 @@ impl Daemon {
                 return Settling::LivenessUnknown;
             }
             Ok(true) => return Settling::LikelyAlive,
-            Ok(false) if !settle => return Settling::HostIncomplete,
+            Ok(false) if !missing.settle => return Settling::HostIncomplete,
             Ok(false) => {}
         }
         self.release_exited_crew_binding(id).await;
@@ -629,19 +660,23 @@ impl Daemon {
         if session.state == STATE_RECOVERABLE {
             return Settling::Unchanged;
         }
+        let place = match missing.asked {
+            Some((outpost, _)) => format!("outpost {outpost}"),
+            None => "this machine".into(),
+        };
         self.logf(&format!(
-            "recovery: session {id} has no running terminal on this machine; it is recoverable"
+            "recovery: session {id} has no running terminal on {place}; it is recoverable"
         ));
-        let recoverable = Change::new(STATE_RECOVERABLE, Cause::StartupRecovery);
-        self.apply_state(id, recoverable).await;
-        self.mark_session_recoverable(id).await;
+        self.recover_session_state(id).await;
         Settling::Recoverable
     }
 
-    async fn stop_terminals_without_session(self: &Arc<Self>) {
+    pub async fn stop_terminals_without_session(self: &Arc<Self>) {
         for terminal in self.backend.terminal_ids() {
+            let owner = self.terminals.owner(&terminal).unwrap_or_default();
+            let closing = !owner.is_empty() && self.session_teardown_in_flight(&owner);
             let kept = self.terminals.showing(&terminal).is_some()
-                || self.terminals.is_ending(&terminal)
+                || closing
                 || self.adapter_terminal(&terminal).await
                 || self.conversation_awaits_session(&terminal).await;
             if !kept {
@@ -728,11 +763,12 @@ impl Daemon {
 
     /// A close that the daemon was stopped in goes on, whether or not its session is still stored as open. While the terminal
     /// host does not answer, one whose terminals were not found waits for a later pass.
-    async fn finish_interrupted_close(
+    pub async fn finish_interrupted_close(
         self: &Arc<Self>,
         session: &str,
         shown: bool,
         complete: bool,
+        running: &[String],
     ) -> Settling {
         let stored = self.store.session(session).await.is_some();
         let closed = match stored {
@@ -742,7 +778,7 @@ impl Daemon {
         let Some(teardown) = self.resume_session_teardown(session).await else {
             return if shown { closed } else { Settling::Unchanged };
         };
-        if shown || teardown.runs_in(&self.backend.terminal_ids()) {
+        if shown || teardown.runs_in(running) {
             self.terminate_session_async(teardown, libc::SIGTERM).await;
             return closed;
         }

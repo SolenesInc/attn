@@ -142,7 +142,7 @@ impl Daemon {
         if let Some(origin) = self.origin_of(&ctx)
             && self.session_host(&m.session_id).await != origin.host
         {
-            let (id, name) = (m.session_id, origin.name);
+            let (id, name) = (m.session_id, &origin.name);
             return Err(format!("session {id} does not run on {name}").into());
         }
         let done = self

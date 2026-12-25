@@ -16,7 +16,7 @@ use crate::daemon::Daemon;
 use crate::pausepoints;
 
 const CRASH_BEFORE_LINK_RECORDED: &str = "pull-request-link-saved-before-record";
-pub(super) const CRASH_CONVERSATION_APPLIED: &str = "monitor-conversation-applied";
+pub(crate) const CRASH_CONVERSATION_APPLIED: &str = "monitor-conversation-applied";
 
 const SESSION_PULL_REQUEST_CHANGED: &str = "session.pull_request.changed";
 

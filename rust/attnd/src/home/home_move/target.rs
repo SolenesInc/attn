@@ -307,7 +307,6 @@ impl Daemon {
 
     /// Why this machine is not an outpost of a daemon that says it is the home. None when it is no home itself, or another
     /// one.
-    #[expect(dead_code, reason = "the outpost's side of a bridge is not converted")]
     pub async fn home_move_admit(self: &Arc<Self>, home: &Identity) -> Option<Refusal> {
         let status = self.enrollment_status();
         if !status.is_home() || home.home_id.is_empty() || home.home_id != status.home_id {
@@ -400,7 +399,6 @@ impl Daemon {
     }
 
     /// The new home has bridged to this machine, which was the home before.
-    #[expect(dead_code, reason = "the outpost's side of a bridge is not converted")]
     pub async fn finish_move_on_bridge(&self, home: &str) {
         let latest = self.latest_home_move().await.ok().flatten();
         let Some(mut record) = latest.filter(|record| {

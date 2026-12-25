@@ -52,7 +52,7 @@ impl Daemon {
             Some(args) => serde_json::to_string(args).unwrap_or_default(),
             None => String::new(),
         };
-        let (ctx, connected) = self.life.ctx().with_cancel();
+        let (ctx, connected) = from.ctx.with_cancel();
         let run = self.catalog.run(ctx, caller, &m.command, &args);
         tokio::pin!(run);
         let ran = tokio::select! {

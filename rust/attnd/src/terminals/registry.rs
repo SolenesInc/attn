@@ -301,10 +301,6 @@ impl Terminals {
         registry.end(terminal.into(), ending);
     }
 
-    pub fn is_ending(&self, terminal: &str) -> bool {
-        self.mu.lock().ending.contains_key(terminal)
-    }
-
     pub fn forget_ending(&self, terminal: &str) {
         self.mu.lock().ending.remove(terminal);
     }
