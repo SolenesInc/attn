@@ -36,9 +36,7 @@ use crate::daemon::{Daemon, End, Features, Step};
 use crate::machines::awaited::home_name;
 
 // The slowest of 1,076 TypeSafe calls in the stop-classifier eval took 1.10 s (F4 on s-8jexwq).
-#[expect(dead_code, reason = "the attention supervisor is not converted")]
 pub const BROUT_REQUEST_BUDGET: Duration = Duration::from_secs(5);
-#[expect(dead_code, reason = "the attention supervisor is not converted")]
 pub const BROUT_REQUEST: &str = "brout_request";
 const BROUT_ATTEMPT: &str = "brout_attempt";
 const LISTEN_OFF: &str = "off";
@@ -380,7 +378,6 @@ impl Daemon {
     }
 
     /// Asks the models of the routing list. Cancel `ctx` to end it and still get the attempts that were made.
-    #[expect(dead_code, reason = "the attention supervisor is not converted")]
     pub async fn brout_decide(&self, ctx: &CancellationToken, asked: &Question) -> Decided {
         self.home.brout.gateway().decide(ctx, asked).await
     }
@@ -625,7 +622,6 @@ fn copied_brout_routes(document: &str) -> bool {
 }
 
 /// What a failed decision says: the last attempt's own words when it has some.
-#[expect(dead_code, reason = "the attention supervisor is not converted")]
 pub fn brout_error(err: &decision::Error, attempts: &[Attempt]) -> String {
     match attempts.last() {
         Some(last) if !last.error.is_empty() => last.error.clone(),

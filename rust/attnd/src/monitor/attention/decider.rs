@@ -1,5 +1,6 @@
 //! The models that decide where no rule does: brout's routing list first, then a small model of a harness.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -12,11 +13,13 @@ use attn_harness::harness::{Bound, OneShotRequest, OneShotResult, OneShotUsage};
 use attn_harness::{Named, RawJson, headless};
 use attn_rt::{CancelCtx, golang};
 use attn_transcript::{classifier, prompts};
+use brout::decision::{self, Answer, Choice, Question, RawMessage, Request, Response, Type};
 use futures_util::future::BoxFuture;
 use serde::Deserialize;
+use tokio_util::sync::CancellationToken;
 
 use crate::daemon::Daemon;
-use crate::monitor::brout::{Answer, BroutError, Choice, Question, Request, Response};
+use crate::home::brout::{BROUT_REQUEST, BROUT_REQUEST_BUDGET, brout_error};
 use crate::monitor::headless::outcome;
 
 // The Standard tier answered the supervisor's eval (seed s-56bgcw, C54) in at most 5.9 s on Claude sonnet (108 calls, median 4.1 s) and 10.1 s on Codex gpt-5.6-terra (78 calls, median 4.9 s).
@@ -38,36 +41,37 @@ const LABELS: [(Label, &str); 4] = [
 ];
 
 const BROUT: &str = "brout";
-const BROUT_REQUEST_TIMER: &str = "brout_request";
 
 fn option_text(flag: &str) -> String {
     prompts::render_text("attention", "option", &[(flag, "true")])
 }
 
-static QUESTIONS: LazyLock<[Question; 2]> = LazyLock::new(|| {
-    let asked = |event| prompts::render_text("attention", event, &[]);
+fn json_text(text: &str) -> RawMessage {
+    golang::json(&text).unwrap_or_default().into()
+}
+
+static QUESTIONS: LazyLock<BTreeMap<String, Question>> = LazyLock::new(|| {
+    let asked = |event, choices| Question {
+        kind: Type::Choice,
+        instructions: json_text(&prompts::render_text("attention", event, &[])),
+        choices,
+        ..Question::default()
+    };
     let choice = |name: &str, flag| Choice {
         name: name.into(),
-        description: option_text(flag),
+        description: json_text(&option_text(flag)),
     };
-    [
-        Question {
-            name: "verdict",
-            instructions: asked("typesafe-verdict"),
-            choices: VERDICTS
-                .iter()
-                .map(|(name, _, flag)| choice(name, flag))
-                .collect(),
-        },
-        Question {
-            name: "label",
-            instructions: asked("typesafe-label"),
-            choices: LABELS
-                .iter()
-                .map(|(label, flag)| choice(label.as_str(), flag))
-                .collect(),
-        },
-    ]
+    let verdicts = VERDICTS.iter().map(|(name, _, flag)| choice(name, flag));
+    let labels = LABELS
+        .iter()
+        .map(|(label, flag)| choice(label.as_str(), flag));
+    BTreeMap::from([
+        (
+            "verdict".into(),
+            asked("typesafe-verdict", verdicts.collect()),
+        ),
+        ("label".into(), asked("typesafe-label", labels.collect())),
+    ])
 });
 
 fn model<F>(ask: F) -> Model
@@ -104,7 +108,7 @@ impl Daemon {
             brout: None,
             headless,
         };
-        if self.unasked_brout_decides().await {
+        if self.brout_decides() {
             let (d, session) = (self.clone(), session.to_string());
             supervisor.brout = Some(model(move |ctx, facts| {
                 let (d, session) = (d.clone(), session.clone());
@@ -112,9 +116,8 @@ impl Daemon {
             }));
             return supervisor;
         }
-        let unavailable = self.unasked_brout_unavailable_reason().await;
-        if !unavailable.is_empty() {
-            self.unasked_retry_failed_brout_load().await;
+        if let Some(unavailable) = self.brout_unavailable_reason() {
+            self.retry_failed_brout_load().await;
             supervisor.brout = Some(model(move |_, _| {
                 let refused = undecided(Failure::Unavailable, unavailable.clone(), Cost::default());
                 Box::pin(std::future::ready(Err(refused)))
@@ -135,19 +138,34 @@ impl Daemon {
         let limit = Arc::new(limit);
         let spent = Arc::new(AtomicBool::new(false));
         let (ends, spends) = (limit.clone(), spent.clone());
-        let budget = crate::monitor::brout::BROUT_REQUEST_BUDGET;
+        let budget = BROUT_REQUEST_BUDGET;
         let life = &self.life;
-        let timer = life.after_func(&self.clock, BROUT_REQUEST_TIMER, budget, move || {
+        let timer = life.after_func(&self.clock, BROUT_REQUEST, budget, move || {
             Box::pin(async move {
                 spends.store(true, Ordering::SeqCst);
                 ends.cancel();
             })
         });
         let request = Request {
-            state,
-            questions: &*QUESTIONS,
+            state: state.into(),
+            questions: QUESTIONS.clone(),
+            ..Request::default()
         };
-        let (answer, attempts, failed) = self.unasked_brout_decide(&ctx, request).await;
+        let caller = CancellationToken::new();
+        let deciding = self.brout_decide(&caller, &request);
+        tokio::pin!(deciding);
+        let (decided, attempts) = tokio::select! {
+            biased;
+            decided = &mut deciding => decided,
+            _ = ctx.done() => {
+                caller.cancel();
+                deciding.await
+            }
+        };
+        let (answer, failed) = match decided {
+            Ok(answer) => (answer, None),
+            Err(err) => (Response::default(), Some(err)),
+        };
         let mut ended = outcome(&ctx, failed.is_none());
         let failed = failed.map(|err| {
             if !spent.load(Ordering::SeqCst) {
@@ -156,13 +174,13 @@ impl Daemon {
             ended = "limit";
             let budget = golang::duration_string(budget);
             let message = format!("no routing model answered within {budget}");
-            (BroutError::unavailable(message), Vec::new())
+            (decision::Error::new(0, "unavailable", message), Vec::new())
         });
         drop(timer);
         let result = OneShotResult {
             usage: OneShotUsage {
-                tokens_in: answer.tokens_in,
-                tokens_out: answer.tokens_out,
+                tokens_in: answer.usage.input_tokens,
+                tokens_out: answer.usage.output_tokens,
                 ..OneShotUsage::default()
             },
             ..OneShotResult::default()
@@ -185,11 +203,11 @@ impl Daemon {
         self.keep_model_call(&profile, call.clone()).await;
         let cost = cost_of(&call);
         if let Some((err, attempts)) = failed {
-            let failure = match err.kind() {
-                Some("unavailable" | "canceled") | None => Failure::Unavailable,
-                Some(_) => Failure::Rejected,
+            let failure = match err.kind.as_ref() {
+                "unavailable" | "canceled" => Failure::Unavailable,
+                _ => Failure::Rejected,
             };
-            return Err(undecided(failure, self.brout_error(err, attempts), cost));
+            return Err(undecided(failure, brout_error(&err, &attempts), cost));
         }
         match verdict_from(&answer) {
             Some(verdict) => Ok(Verdict { cost, ..verdict }),

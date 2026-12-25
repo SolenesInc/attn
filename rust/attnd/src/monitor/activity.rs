@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use super::activity_settings::{self, ActivityConfig, ActivityIntervals};
 use super::presence::PresenceTier;
+use super::trace::no_session;
 use crate::daemon::{Daemon, Features, Runs};
 use crate::home::{job_subject, task_failure};
 
@@ -170,9 +171,13 @@ impl Daemon {
         args: ActivityClearArgs,
     ) -> Result<Then, HandlerError> {
         let session = self.live_session_of_caller(&args.id, &caller).await?;
-        self.store
+        let cleared = self
+            .store
             .update_session_activity(&session.id, "", None, "")
             .await;
+        if !cleared {
+            return Err(no_session(&args.id));
+        }
         self.publish_fact(SESSION_ACTIVITY_CHANGED, &session.id)
             .await;
         Then::answer(&format!("cleared the activity line for {}", session.id))

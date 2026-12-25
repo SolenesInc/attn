@@ -377,7 +377,7 @@ impl Daemon {
             Delivery::maintenance(ROUTINE_RUN, &run.id, &text, Placement::AtTurnBoundary);
         prompt.from = Some(routine_source(definition.id, &definition.name));
         prompt.bot_instructions = Some(instructions);
-        let attempt = self.place_delivery(ctx, &session, &prompt).await?;
+        let attempt = self.place_delivery(ctx, &session, &prompt).await;
         if attempt.stage == Stage::Placed {
             pausepoint::at(pausepoints::ROUTINE_PROMPT_PLACED).await;
             return self.routine_run_delivered(run).await;
@@ -733,9 +733,6 @@ impl Daemon {
         });
         let attempt = self.place_delivery(ctx, &bot.session_id, &note).await;
         pausepoint::at(pausepoints::ROUTINE_RESULT_PLACED).await;
-        let Ok(attempt) = attempt else {
-            return Ok(false);
-        };
         if let Some(delay) = attempt.err.as_ref().and_then(InputError::retry_delay) {
             self.settle_routines_after(handoffs, &bot.id, delay);
         }

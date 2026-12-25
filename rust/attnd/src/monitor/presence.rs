@@ -70,6 +70,10 @@ pub(super) fn register(f: &mut Features) {
             ..Rules::default()
         },
     );
+    f.setting_changed(
+        [&setting::ACTIVITY_PRESENCE_IDLE_SECONDS],
+        |d, _| async move { d.phone_hold_changed().await },
+    );
     f.client_gone(|d, client| async move { d.presence_departed(client.presence()) });
 }
 

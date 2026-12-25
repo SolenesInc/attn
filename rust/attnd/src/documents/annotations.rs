@@ -12,7 +12,7 @@ use attn_protocol::{
 use attn_rt::golang::filepath;
 use attn_rt::receive::{From, Holds, Recovery, Refusal, Rules, Way, within_profile};
 use attn_rt::{CancelCtx, gojson};
-use attn_session_monitor::{Delivery, InputError, Stage};
+use attn_session_monitor::{Delivery, Stage};
 
 use super::annotation_payload::{
     APPROVE, COMMENT, QUESTION, REQUEST_CHANGES, format_markdown_annotation_payload,
@@ -544,18 +544,18 @@ impl Daemon {
     ) -> Sent {
         let delivery = Delivery::composed(request_id, text);
         let ctx = CancelCtx::background();
-        let placed = self.place_delivery(&ctx, session, &delivery).await;
-        let err = match placed {
-            Ok(attempt) if attempt.stage == Stage::Placed => return Sent::Delivered,
-            Ok(attempt) if attempt.err.as_ref().is_some_and(InputError::is_deferred) => {
-                return Sent::Skipped;
+        let attempt = self.place_delivery(&ctx, session, &delivery).await;
+        if attempt.stage == Stage::Placed {
+            return Sent::Delivered;
+        }
+        match attempt.err {
+            Some(err) if err.is_deferred() => Sent::Skipped,
+            err => {
+                let err = err.map(|err| err.to_string()).unwrap_or_default();
+                self.logf(&format!("{log_prefix}: delivery failed: {err}"));
+                Sent::Failed(err)
             }
-            Ok(attempt) => attempt.err.map(|err| err.to_string()),
-            Err(err) => Some(err.to_string()),
-        };
-        let err = err.unwrap_or_default();
-        self.logf(&format!("{log_prefix}: delivery failed: {err}"));
-        Sent::Failed(err)
+        }
     }
 
     pub async fn session_annotations_submit(

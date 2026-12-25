@@ -241,7 +241,7 @@ impl Daemon {
     }
 
     async fn describe_delivery(
-        &self,
+        self: &Arc<Self>,
         result: &mut AgentMsgResult,
         address: &Address,
         message: &Message,
@@ -352,7 +352,7 @@ impl Daemon {
         })
     }
 
-    async fn overtime_note(&self, recipient: &str) -> &'static str {
+    async fn overtime_note(self: &Arc<Self>, recipient: &str) -> &'static str {
         let view = self.session_runtime_view(recipient).await;
         let in_overtime = view.is_some_and(|view| {
             view.overtime.began() && !prompt_ready(&view.state.state, &view.state.reason)

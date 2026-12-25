@@ -241,11 +241,7 @@ impl Daemon {
         caller: &Caller,
     ) -> Result<Session, HandlerError> {
         let quoted = golang::quote(named);
-        let unknown = || {
-            let message =
-                format!("no session {quoted}; pass a name, short id, full id or unique prefix");
-            HandlerError::from(refuse(CODE_SESSION_NOT_FOUND, message))
-        };
+        let unknown = || no_session(named);
         let ambiguous = |message: String| Err(refuse(CODE_AMBIGUOUS_SESSION, message).into());
         let found = self
             .resolve_live_target_session(named, &caller.profile)
@@ -277,6 +273,12 @@ impl Daemon {
         let session = self.live_session_of_caller(&args.id, &caller).await?;
         Then::answer(&self.state_explain_result(&ctx, &session).await?)
     }
+}
+
+pub(super) fn no_session(named: &str) -> HandlerError {
+    let named = golang::quote(named);
+    let message = format!("no session {named}; pass a name, short id, full id or unique prefix");
+    refuse(CODE_SESSION_NOT_FOUND, message).into()
 }
 
 /// What an agent's hooks report.

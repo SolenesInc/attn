@@ -8,6 +8,7 @@ use attn_documents::livedoc::{
 use attn_foundation::modeltiers;
 use attn_harness::RawJson;
 use attn_harness::harness::{Bound, OneShotRequest};
+use attn_harness::headless::Task;
 use attn_protocol::{
     DocumentRefineMessage, DocumentRefineResultMessage, LiveDocRefineMessage,
     LiveDocRefusedMessage, LiveDocSuggestionMessage,
@@ -65,7 +66,7 @@ struct Refined {
 fn no_room() -> String {
     format!(
         "{} model calls are already running, attn's limit; retry when one answers",
-        monitor::MODEL_CALLS_RUNNING_TRIPWIRE
+        monitor::model_calls::RUNNING_TRIPWIRE
     )
 }
 
@@ -197,7 +198,9 @@ impl Daemon {
             kind: AuthorKind::Refine,
             ..Author::default()
         };
-        let harness = self.model_call_harness(profile, "").await;
+        let harness = self
+            .model_call_harness(profile, "", Task::EditorRefine)
+            .await;
         let (name, call) = match harness {
             Ok(harness) => harness,
             Err(err) => {
@@ -208,7 +211,7 @@ impl Daemon {
             }
         };
         let tier = refinement(&asked.action).map_or("", |refinement| refinement.tier);
-        let facts = self.terminal_tier_facts(&name, tier);
+        let facts = self.tier_of(&name, tier);
         let model = self
             .resolve_tier_model(ctx, profile, &name, tier, "", &facts.model)
             .await;

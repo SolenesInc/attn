@@ -19,7 +19,7 @@ use uuid::Uuid;
 mod sender;
 mod spare;
 
-pub(crate) use sender::Running;
+pub(crate) use sender::{RUNNING_TRIPWIRE, Running};
 pub(super) use spare::ReadySpare;
 pub(crate) use spare::SpareSlot;
 

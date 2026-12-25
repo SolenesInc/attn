@@ -6,13 +6,14 @@ use std::time::Duration;
 use attn_foundation::modeltiers::{DEEP, LIGHT, STANDARD};
 use attn_foundation::setting;
 use attn_harness::harness::{OneShotFailure, OneShotRequest, OneShotResult, SpareUnusable};
+use attn_harness::headless::Task;
 use attn_harness::{Error, cause, headless};
 use attn_protocol::{SenderModelCallMessage, SenderModelCallResult};
 use attn_rt::socket::Conn;
 use attn_rt::{CancelCtx, golang};
 use attn_store::PairedSender;
 use parking_lot::Mutex;
-use tokio::sync::{Semaphore, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
 
 use crate::daemon::Daemon;
 use crate::monitor::headless::{ANSWERED, FAILED, HeadlessCall, LIMIT, STOPPED, millis, model_ms};
@@ -21,14 +22,14 @@ const LIMIT_TIMER: &str = "model-call-limit";
 
 // Each running call holds a harness process of 200 to 300 MB; healthy use is one dictation at a time, and six ran in
 // parallel in the probes (plot s-jhntry, D6).
-const RUNNING_TRIPWIRE: usize = 8;
+pub(crate) const RUNNING_TRIPWIRE: usize = 8;
 
-/// How many senders' calls may run at once.
-pub(crate) struct Running(Semaphore);
+/// The model calls that people and senders asked for and that run now.
+pub(crate) struct Running(Arc<Semaphore>);
 
 impl Default for Running {
     fn default() -> Running {
-        Running(Semaphore::new(RUNNING_TRIPWIRE))
+        Running(Arc::new(Semaphore::new(RUNNING_TRIPWIRE)))
     }
 }
 
@@ -130,10 +131,16 @@ impl Daemon {
         }
     }
 
+    /// Holds a place among the model calls that run at once. None when each is taken.
+    pub(crate) fn admit_model_call(&self) -> Option<OwnedSemaphorePermit> {
+        self.monitors.running.0.clone().try_acquire_owned().ok()
+    }
+
     pub(crate) async fn model_call_harness(
         self: &Arc<Self>,
         profile: &str,
         named: &str,
+        task: Task,
     ) -> Result<(String, HeadlessCall), Error> {
         let name = match named.trim().to_lowercase() {
             name if !name.is_empty() => name,
@@ -145,7 +152,6 @@ impl Daemon {
                 .no_model_calls(named, &name, &answering.join(" or "))
                 .into());
         }
-        let task = headless::Task::PairedSender;
         let call = self.headless_for_profile(task, &name, profile).await?;
         Ok((name, call))
     }
@@ -190,7 +196,9 @@ impl Daemon {
             None if !model.is_empty() => Choice::Model(model.into()),
             None => default_choice(&self.setting(&setting::MODEL_CALLS_MODEL)),
         };
-        let (harness, call) = self.model_call_harness(profile, text(&m.harness)).await?;
+        let (harness, call) = self
+            .model_call_harness(profile, text(&m.harness), Task::PairedSender)
+            .await?;
         if let Err(err) = self.machine_agent_executable(&harness, "").await {
             return Err(format!("{harness} executable was not found: {err}").into());
         }
@@ -231,7 +239,7 @@ impl Daemon {
             let why = "input must not be empty; send the text the model answers";
             return refusal(&mut conn, why.into()).await;
         }
-        let Ok(_running) = self.monitors.running.0.try_acquire() else {
+        let Some(_running) = self.admit_model_call() else {
             let why = format!(
                 "{RUNNING_TRIPWIRE} model calls are already running, attn's limit; retry when one answers"
             );

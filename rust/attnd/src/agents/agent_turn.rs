@@ -17,7 +17,7 @@ impl Daemon {
     }
 
     /// Whether the session runs for a notification alone, which its user is not told of.
-    pub async fn in_notification_run(&self, session: &str) -> bool {
+    pub async fn in_notification_run(self: &Arc<Self>, session: &str) -> bool {
         let view = self.session_runtime_view(session).await;
         view.is_some_and(|view| view.notification_run)
     }
