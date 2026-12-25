@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "6675db3989bc9ed50c54527508567d9a91bb7d28",
+  "head": "d600217384422ee4cc42909a5305480e99c3bbca",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 69.664,
+    "ranOn": "d600217384422ee4cc42909a5305480e99c3bbca"
+  },
+  "noMediaReason": "A sequence diagram shows the change: what differs is the order in which the daemon works, and no screen changes.",
+  "recordings": []
+}
