@@ -883,7 +883,7 @@ const transformOpInsideReplace = (
   repl: ReplaceOp,
   cFirst: boolean,
 ): [BlockOp[], BlockOp] | undefined => {
-  if (repl.old_text === undefined || !staysInsideReplace(c, repl)) return undefined
+  if (!staysInsideReplace(c, repl)) return undefined
   if (c.op === 'splice' || c.op === 'format' || c.op === 'split') {
     return transformInlineInsideReplace(c, repl, cFirst)
   }

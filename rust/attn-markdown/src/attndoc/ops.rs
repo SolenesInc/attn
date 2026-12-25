@@ -1457,8 +1457,25 @@ fn block_texts(blocks: &[Block]) -> BTreeMap<String, String> {
     texts
 }
 
-fn old_kid_text(old_text: &OldText, kid: &Block) -> String {
-    match old_text.rewritten_kids.get(&kid.id) {
+fn rewritten_kids(old_text: &Option<OldText>) -> BTreeMap<String, String> {
+    old_text
+        .as_ref()
+        .map(|old| old.rewritten_kids.clone())
+        .unwrap_or_default()
+}
+
+fn with_rewritten_kids(
+    old_text: &Option<OldText>,
+    rewritten_kids: BTreeMap<String, String>,
+) -> Option<OldText> {
+    old_text.as_ref().map(|old| OldText {
+        text: old.text.clone(),
+        rewritten_kids,
+    })
+}
+
+fn old_kid_text(rewritten_kids: &BTreeMap<String, String>, kid: &Block) -> String {
+    match rewritten_kids.get(&kid.id) {
         Some(old) => old.clone(),
         None => runs_plain_text(&kid.c),
     }
@@ -1473,7 +1490,7 @@ fn transform_op_inside_replace(
         block_id: repl_id,
         block,
         deleted_ids,
-        old_text: Some(old_text),
+        old_text,
     } = repl
     else {
         return None;
@@ -1515,7 +1532,7 @@ fn transform_op_inside_replace(
         extra: Map::new(),
     };
     let (mut after, mut committed) = apply_ops(&before, std::slice::from_ref(c)).ok()?;
-    let mut old_text = old_text.clone();
+    let mut rewritten_kids = rewritten_kids(old_text);
     match (c, committed.first_mut()) {
         (BlockOp::Join(join), Some(BlockOp::Join(done))) => {
             if !keeps(&join.source_id) {
@@ -1524,14 +1541,12 @@ fn transform_op_inside_replace(
             }
             let target = find_block(&before.blocks, &join.target_id)?;
             let source = find_block(&before.blocks, &join.source_id)?;
-            let joined = old_kid_text(&old_text, target) + &old_kid_text(&old_text, source);
-            old_text
-                .rewritten_kids
-                .insert(join.target_id.clone(), joined);
+            let joined =
+                old_kid_text(&rewritten_kids, target) + &old_kid_text(&rewritten_kids, source);
+            rewritten_kids.insert(join.target_id.clone(), joined);
         }
         (BlockOp::Replace { .. }, Some(BlockOp::Replace { block, .. })) => {
-            let texts = block_texts(std::slice::from_ref(block));
-            old_text.rewritten_kids.extend(texts);
+            rewritten_kids.extend(block_texts(std::slice::from_ref(block)));
         }
         _ => {}
     }
@@ -1539,7 +1554,7 @@ fn transform_op_inside_replace(
         block_id: repl_id.clone(),
         block: after.blocks.swap_remove(0),
         deleted_ids: deleted_ids.clone(),
-        old_text: Some(old_text),
+        old_text: with_rewritten_kids(old_text, rewritten_kids),
     };
     Some((committed, next))
 }
@@ -1554,7 +1569,7 @@ fn transform_inline_inside_replace(
     let BlockOp::Replace {
         block,
         deleted_ids,
-        old_text: Some(old_text),
+        old_text,
         ..
     } = &mut next
     else {
@@ -1567,11 +1582,12 @@ fn transform_inline_inside_replace(
         &mut *find_block_mut(&mut block.kids, &parent_id)?.kids
     };
     let kid = siblings[index].clone();
+    let mut rewritten_kids = rewritten_kids(old_text);
     let kid_repl = BlockOp::Replace {
         block_id: kid.id.clone(),
         deleted_ids: deleted_ids.clone(),
         old_text: Some(OldText {
-            text: old_kid_text(old_text, &kid),
+            text: old_kid_text(&rewritten_kids, &kid),
             rewritten_kids: BTreeMap::new(),
         }),
         block: kid,
@@ -1593,8 +1609,9 @@ fn transform_inline_inside_replace(
         } else {
             siblings.insert(index + 1, rewritten);
         }
-        old_text.rewritten_kids.insert(block_id, old.text);
+        rewritten_kids.insert(block_id, old.text);
     }
+    *old_text = with_rewritten_kids(old_text, rewritten_kids);
     Some((c_after, next))
 }
 

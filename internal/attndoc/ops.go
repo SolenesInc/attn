@@ -720,7 +720,7 @@ func withOldKidText(repl Op, id, old string) Op {
 }
 
 func transformOpInsideReplace(c, repl Op, cFirst bool) ([]Op, Op, bool) {
-	if repl.Block == nil || repl.OldText == nil {
+	if repl.Block == nil {
 		return nil, repl, false
 	}
 	keeps := func(id string) bool { return id != "" && findBlockPtr(repl.Block.Kids, id) != nil }

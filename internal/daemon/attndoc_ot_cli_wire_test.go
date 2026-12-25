@@ -268,6 +268,57 @@ func TestAttnDocBlockOTSidecarAndConcurrentCells(t *testing.T) {
 	}
 }
 
+func TestTypingInAKidReachesDiskWhenAnotherClientRetypesItsParent(t *testing.T) {
+	w := newWorld(t)
+	path := filepath.Join(fsNotebookRoot(t, w), "toggle.attndoc")
+	fsWriteFile(t, path, []byte(`{"v":1,"blocks":[
+  {"id":"b1","t":"toggle","c":["Title"],"kids":[
+    {"id":"k1","t":"p","c":["Kid"]}
+  ]}
+]}
+`))
+	typist, agent := w.App(), w.App()
+	open := func(app *testworld.Peer) protocol.DocBlockSnapshotMessage {
+		snap := testworld.Request(app, protocol.DocBlockOpenMessage{
+			Cmd:       protocol.CmdDocBlockOpen,
+			RequestID: protocol.Ptr("open"),
+			Path:      "toggle.attndoc",
+		}, protocol.EventDocBlockSnapshot, func(m protocol.DocBlockSnapshotMessage) bool {
+			return protocol.Deref(m.RequestID) == "open"
+		})
+		if !snap.Success {
+			t.Fatalf("open toggle.attndoc = %+v", snap)
+		}
+		return snap
+	}
+	typistSnap, agentSnap := open(typist), open(agent)
+	change := func(app *testworld.Peer, snap protocol.DocBlockSnapshotMessage, opID, ops string) {
+		app.Send(protocol.DocBlockOpMessage{
+			Cmd:     protocol.CmdDocBlockOp,
+			Doc:     protocol.Deref(snap.Doc),
+			Client:  protocol.Deref(snap.Client),
+			OpID:    opID,
+			BaseRev: protocol.Deref(snap.Rev),
+			OpsJson: ops,
+		})
+		testworld.Await(app, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+			return m.OpID == opID
+		})
+	}
+	change(typist, typistSnap, "type", `[{"op":"splice","block_id":"k1","at":3,"ins":" typed"}]`)
+	change(agent, agentSnap, "retype", `[{"op":"replace","block_id":"b1","block":{"id":"b1","t":"h2","c":["Title"],"kids":[{"id":"k1","t":"p","c":["Kid"]}]}}]`)
+
+	want := `{"v":1,"blocks":[
+  {"id":"b1","t":"h2","c":["Title"],"kids":[
+    {"id":"k1","t":"p","c":["Kid typed"]}
+  ]}
+]}
+`
+	if got, err := os.ReadFile(path); err != nil || string(got) != want {
+		t.Errorf("disk holds (%v)\n%s\nwant\n%s", err, got, want)
+	}
+}
+
 func TestAttnDocCLIReadEditPatchPreservesBlocksAndGuardsDeletes(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.TrustedApp(), w.Client()
