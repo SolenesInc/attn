@@ -4,6 +4,7 @@ use std::time::Duration;
 use attn_foundation::command::{
     Caller, DelegateArgs, DelegateStatusArgs, HandlerError, Then, usage,
 };
+use attn_foundation::protocol::Delegate;
 use attn_protocol::{
     DelegateAssignment, DelegateCheckout, DelegateHandover, DelegateMessage, DelegateResultMessage,
     DelegateStatusMessage, DelegationOperation, DelegationOperationMessage, Response,
@@ -51,7 +52,7 @@ pub fn register(f: &mut Features) {
     );
     c.socket(
         Daemon::delegate_from_socket,
-        of_delegate().caller_in(|m| m.source_session_id.as_deref()),
+        of_delegate().caller_in(|Delegate(m)| m.source_session_id.as_deref()),
         Recovery::Served,
     );
     c.socket_conn(
@@ -61,8 +62,8 @@ pub fn register(f: &mut Features) {
     );
 }
 
-fn of_delegate() -> attn_rt::receive::Scope<Daemon, DelegateMessage> {
-    within_profile(|d: &Daemon, profile, m: &DelegateMessage| {
+fn of_delegate() -> attn_rt::receive::Scope<Daemon, Delegate> {
+    within_profile(|d: &Daemon, profile, Delegate(m): &Delegate| {
         Box::pin(async move {
             let source = m.source_session_id.as_deref().unwrap_or_default();
             d.require_client_profile(profile, said(&m.profile_id))
@@ -72,7 +73,7 @@ fn of_delegate() -> attn_rt::receive::Scope<Daemon, DelegateMessage> {
     })
 }
 
-fn refuse_delegate(d: &Daemon, client: &Arc<WsClient>, m: &DelegateMessage, refusal: &Refusal) {
+fn refuse_delegate(d: &Daemon, client: &Arc<WsClient>, Delegate(m): &Delegate, refusal: &Refusal) {
     let refused = DelegateResultMessage {
         request_id: Some(m.request_id.clone()),
         error: Some(refusal.reason().into()),
@@ -276,7 +277,7 @@ impl Daemon {
 
     /// The operation once it is settled, or as it stands when the tool call has waited long enough.
     async fn delegation_within_tool_bound(
-        &self,
+        self: &Arc<Self>,
         ctx: &CancelCtx,
         id: &str,
     ) -> Result<DelegationOperation, HandlerError> {
@@ -338,7 +339,7 @@ impl Daemon {
     async fn delegate_from_socket(
         self: Arc<Self>,
         caller: SocketCaller,
-        mut m: DelegateMessage,
+        Delegate(mut m): Delegate,
     ) -> Response {
         if !caller.profile.is_empty() && said(&m.profile_id).is_empty() {
             m.profile_id = Some(caller.profile);
@@ -372,7 +373,7 @@ impl Daemon {
         let _ = conn.send(&answer).await;
     }
 
-    async fn answer_delegate(self: Arc<Self>, from: From<Self>, m: DelegateMessage) {
+    async fn answer_delegate(self: Arc<Self>, from: From<Self>, Delegate(m): Delegate) {
         let mut reply = DelegateResultMessage {
             request_id: Some(m.request_id.clone()),
             ..DelegateResultMessage::new()
@@ -406,15 +407,12 @@ impl Daemon {
             let refused = self.source_of_another_profile(&profile.name, &from.profile);
             return Err(WaitEnded::Refused(refused.await));
         }
-        m.profile_id = Some(profile.id);
+        m.profile_id = Some(profile.id.clone());
         let by = Some(attn_foundation::who::Actor::USER);
         let ctx = CancelCtx::background();
         let operation = self.start_delegation(&ctx, m, by).await?;
-        let gone = async {
-            from.ctx.done().await;
-        };
-        let selected = from.client.selected_profile();
-        self.await_delegation_settled(&selected, &operation.operation_id, gone)
+        let gone = from.client.gone.cancelled();
+        self.await_delegation_settled(&profile.id, &operation.operation_id, gone)
             .await
     }
 }

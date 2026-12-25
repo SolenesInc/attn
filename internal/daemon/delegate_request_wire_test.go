@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"sync"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 func TestAMalformedDelegationIsRefusedAndLeavesNoOperation(t *testing.T) {
@@ -58,6 +60,66 @@ func TestAMalformedDelegationIsRefusedAndLeavesNoOperation(t *testing.T) {
 	}
 	if sessions, err := cli.Query(""); err != nil || len(sessions) != 0 {
 		t.Errorf("refused delegations left sessions %+v, %v", sessions, err)
+	}
+}
+
+func TestADelegationWithARetiredFieldIsRefusedByNameAndStartsNothing(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	cwd := w.Path("api")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"sandbox_mode", "worktree"} {
+		request := map[string]any{
+			"cmd": protocol.CmdDelegate, "request_id": "retired-" + field, "cwd": cwd, "agent": "codex", field: "read-only",
+			"assignment": map[string]any{"kind": "new", "brief": "Do the work"},
+		}
+		conn, err := w.DialUnix()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		if err := json.NewEncoder(conn).Encode(request); err != nil {
+			t.Fatal(err)
+		}
+		var answer protocol.Response
+		if err := json.NewDecoder(conn).Decode(&answer); err != nil {
+			t.Fatal(err)
+		}
+		want := `delegate field "` + field + `" is retired`
+		if answer.Ok || !strings.Contains(protocol.Deref(answer.Error), want) {
+			t.Errorf("delegating with %s = %+v; want it refused with %q", field, answer, want)
+		}
+		if operation, err := w.Client().DelegationStatus("retired-" + field); err == nil {
+			t.Errorf("the refused request with %s left operation %+v", field, operation)
+		}
+	}
+}
+
+func TestAnAppThatChangesItsProfileStillHearsHowItsDelegationEnds(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	cwd := w.Path("api")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.SetCodexFolderTrust(cwd, "trusted")
+	other := createProfile(app, "Side")
+	request := brief(cwd, "Do the work")
+	request.RequestID = "across-profiles"
+	request.Agent = protocol.Ptr("codex")
+
+	boot := w.HoldNextBoot()
+	app.Send(request)
+	boot.Await()
+	selectProfile(app, other.ID)
+	boot.Release()
+
+	reply := testworld.Await(app, protocol.EventDelegateResult, func(m protocol.DelegateResultMessage) bool {
+		return protocol.Deref(m.RequestID) == request.RequestID
+	})
+	if !reply.Success || reply.Result == nil {
+		t.Errorf("the app that changed its profile heard %+v; want its delegate started", reply)
 	}
 }
 
