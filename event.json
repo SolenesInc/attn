@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: bus test fired its retry timer before it was armed",
+  "at": "2026-12-25T09:14:11.645Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51747663698"
+}
