@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "34e312590aec46f3837e0a2c4a51decc8f4201ac",
+  "head": "82d0cade6f5c18f64a5babdb7492e1f57ffefdd9",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1336.343,
+    "ranOn": "1d7ec3e50486ab5ba06e5964f2a8bb066f73998c"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAModuleFolderReplacedAtOnceIsTakenByItsNextCommandAndWatched, TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen, TestAnAppliedModuleReachesTheAppAndUndoRunsTheVersionBefore",
+    "owner": "s-v8jbvp"
+  },
+  "recordings": [
+    {
+      "sha256": "16abf0361001d6d4716428dc63c037c7b4041c5cd1acd8500febe402c4edd35f",
+      "ext": "png",
+      "bytes": 74934
+    },
+    {
+      "sha256": "174293f00a54d1423ac1f993abb2faf210af06e115ba6fbf1aa0c5b24a1f47be",
+      "ext": "png",
+      "bytes": 57781
+    }
+  ]
+}
