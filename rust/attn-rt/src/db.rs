@@ -1,22 +1,42 @@
 #![allow(clippy::disallowed_types)]
 
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::task::Poll;
 use std::time::Duration;
 
 use parking_lot::{Mutex, RwLock};
 use rusqlite::functions::{Context, FunctionFlags};
 use rusqlite::types::{FromSql, ValueRef};
 use rusqlite::{Connection, OpenFlags, Row, Transaction, TransactionBehavior};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 use tokio_util::task::TaskTracker;
 use tokio_util::task::task_tracker::TaskTrackerToken;
 
 use crate::files::{self, Fs};
 use crate::golang::text::PathError;
-use crate::{golang, panics};
+use crate::{BoxFuture, golang, panics};
 
-type Job = Box<dyn FnOnce(&mut Connections) + Send>;
+enum Job {
+    OverFiles(Box<dyn FnOnce(&mut Connections) + Send>),
+    /// One turn of a future of `near`, whose reads find the files of the thread themselves.
+    Turn(Box<dyn FnOnce() + Send>),
+}
+
+struct OpenHere {
+    files: Connections,
+    of: Arc<RwLock<()>>,
+}
+
+thread_local! {
+    static OPEN_HERE: RefCell<Option<OpenHere>> = const { RefCell::new(None) };
+}
+
+thread_local! {
+    /// Set while a worker polls a future of `near`: whether the future asked for a thread that reads the database.
+    static ASKED_TO_MOVE: Cell<Option<bool>> = const { Cell::new(None) };
+}
 
 /// The files that one database thread has open. Every thread of a `Database` has the same ones, and one lock covers them,
 /// so a closure can write one file and then another without waiting for a second thread.
@@ -38,6 +58,9 @@ impl From<Connection> for Connections {
 
 // Not measured: a caller past it waits for room, so the number bounds memory and never fails a write.
 const QUEUED_JOBS: usize = 1024;
+/// What a worker of attnd has, because `near` runs any task of the daemon here. The deepest that a debug build used was
+/// 2.2 MB. Memory is taken when used.
+const STACK: usize = 16 << 20;
 /// mattn/go-sqlite3's default, which Go's DSN keeps.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 /// Go's sqliteDSN (internal/store/sqlite.go) and mattn/go-sqlite3's own build, set here because rusqlite's bundled
@@ -148,6 +171,8 @@ pub struct Database {
     write: Queue,
     read: Queue,
     snapshot: Queue,
+    /// A permit for each thread of `snapshot`, held by the work of `near` that is there.
+    room: Arc<Semaphore>,
     lock: Arc<RwLock<()>>,
     threads: TaskTracker,
 }
@@ -276,23 +301,31 @@ fn open_connection(
 #[allow(clippy::disallowed_methods)]
 fn serve(
     name: String,
-    mut files: Connections,
+    files: Connections,
+    of: Arc<RwLock<()>>,
     jobs: Arc<Mutex<mpsc::Receiver<Job>>>,
     serving: TaskTrackerToken,
 ) -> std::io::Result<()> {
     let serve = move || {
+        OPEN_HERE.set(Some(OpenHere { files, of }));
         loop {
             let job = jobs.lock().blocking_recv();
             match job {
-                Some(job) => job(&mut files),
+                Some(Job::Turn(turn)) => turn(),
+                Some(Job::OverFiles(job)) => OPEN_HERE.with_borrow_mut(|open| {
+                    if let Some(open) = open {
+                        job(&mut open.files);
+                    }
+                }),
                 None => break,
             }
         }
-        drop(files);
+        drop(OPEN_HERE.take());
         drop(serving);
     };
     std::thread::Builder::new()
         .name(name)
+        .stack_size(STACK)
         .spawn(serve)
         .map(|_| ())
 }
@@ -331,10 +364,12 @@ impl Database {
         snapshots: Vec<Connections>,
     ) -> std::io::Result<Database> {
         let threads = TaskTracker::new();
+        let lock = Arc::<RwLock<()>>::default();
         let (write, writes) = mpsc::channel(QUEUED_JOBS);
         serve(
             "db-writer".into(),
             writer,
+            lock.clone(),
             Arc::new(Mutex::new(writes)),
             threads.token(),
         )?;
@@ -348,17 +383,20 @@ impl Database {
                 serve(
                     format!("db-{name}-{n}"),
                     files,
+                    lock.clone(),
                     reads.clone(),
                     threads.token(),
                 )?;
             }
             Ok::<_, std::io::Error>(read)
         };
+        let room = Arc::new(Semaphore::new(snapshots.len().max(1)));
         Ok(Database {
+            room,
             read: Mutex::new(Some(reading("reader", readers)?)),
             snapshot: Mutex::new(Some(reading("snapshot", snapshots)?)),
             write: Mutex::new(Some(write)),
-            lock: Arc::default(),
+            lock,
             threads,
         })
     }
@@ -370,12 +408,102 @@ impl Database {
         let queue = queue.lock().clone().ok_or(DbError::Closed)?;
         let (answer, answered) = oneshot::channel();
         let running = panics::running_job();
-        let boxed: Job = Box::new(move |files| {
+        let job = Job::OverFiles(Box::new(move |files| {
             let _ = answer.send(panics::carrying(running, || job(files)));
-        });
-        queue.send(boxed).await.map_err(|_| DbError::Closed)?;
+        }));
+        queue.send(job).await.map_err(|_| DbError::Closed)?;
         drop(queue);
         answered.await.map_err(|_| DbError::Closed)?
+    }
+
+    /// A read in `near` runs where the work is, once that is a thread of the database. Any other goes to a thread of the queue.
+    async fn ask<T: Send + 'static, E: From<DbError> + Send + 'static>(
+        &self,
+        queue: &Queue,
+        job: impl FnOnce(&mut Connections) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, E> {
+        std::future::poll_fn(|cx| match ASKED_TO_MOVE.get() {
+            Some(false) => {
+                ASKED_TO_MOVE.set(Some(true));
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            }
+            _ => Poll::Ready(()),
+        })
+        .await;
+        let open = queue.lock().is_some();
+        let here = OPEN_HERE.with_borrow_mut(|here| match here {
+            Some(here) if open && Arc::ptr_eq(&here.of, &self.lock) => Ok(job(&mut here.files)),
+            _ => Err(job),
+        });
+        match here {
+            Ok(done) => done,
+            Err(job) => Database::submit(queue, job).await,
+        }
+    }
+
+    /// Runs work that asks the database many things. It moves to a thread for snapshots when it first asks, and stays there
+    /// until it waits for something else, so its reads are calls and not visits to another thread each. While every such
+    /// thread has work of this kind, each read goes to a queue as any other does, so slow work never stops the reads.
+    pub async fn near<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = T> + Send + 'static,
+    ) -> T {
+        let mut work: BoxFuture<T> = Box::pin(work);
+        loop {
+            let on_worker = std::future::poll_fn(|cx| {
+                let has_room = self.room.available_permits() > 0;
+                let outer = ASKED_TO_MOVE.replace(has_room.then_some(false));
+                let polled = work.as_mut().poll(cx);
+                match (polled, ASKED_TO_MOVE.replace(outer)) {
+                    (Poll::Ready(done), _) => Poll::Ready(Some(done)),
+                    (Poll::Pending, Some(true)) => Poll::Ready(None),
+                    (Poll::Pending, _) => Poll::Pending,
+                }
+            });
+            if let Some(done) = on_worker.await {
+                return done;
+            }
+            let Ok(room) = self.room.clone().try_acquire_owned() else {
+                continue;
+            };
+            let queue = self.snapshot.lock().clone();
+            let Some(queue) = queue else {
+                return work.await;
+            };
+            work = match Database::turn(queue, room, work).await {
+                Ok(done) => return done,
+                Err(waiting) => waiting,
+            };
+        }
+    }
+
+    /// Polls the work once on a thread of the queue. Work that then waits comes back.
+    async fn turn<T: Send + 'static>(
+        queue: mpsc::Sender<Job>,
+        room: OwnedSemaphorePermit,
+        mut work: BoxFuture<T>,
+    ) -> Result<T, BoxFuture<T>> {
+        let waker = std::future::poll_fn(|cx| Poll::Ready(cx.waker().clone())).await;
+        let runtime = tokio::runtime::Handle::current();
+        let running = panics::running_job();
+        let (hand_back, handed_back) = oneshot::channel();
+        let turn = Job::Turn(Box::new(move || {
+            let _runtime = runtime.enter();
+            let mut cx = std::task::Context::from_waker(&waker);
+            let polled = panics::carrying(running, || work.as_mut().poll(&mut cx));
+            drop(room);
+            let _ = hand_back.send(match polled {
+                Poll::Ready(done) => Ok(done),
+                Poll::Pending => Err(work),
+            });
+        }));
+        let _ = queue.send(turn).await;
+        drop(queue);
+        match handed_back.await {
+            Ok(polled) => polled,
+            Err(_) => std::future::pending().await,
+        }
     }
 
     /// Runs the closure in one immediate transaction on the writer thread: Ok commits, Err rolls back. Once the job is
@@ -454,7 +582,7 @@ impl Database {
         job: impl FnOnce(&mut Connections) -> Result<T, E> + Send + 'static,
     ) -> Result<T, E> {
         let lock = self.lock.clone();
-        Database::submit(&self.read, move |files| {
+        self.ask(&self.read, move |files| {
             let _reading = lock.read();
             job(files)
         })
@@ -478,7 +606,7 @@ impl Database {
         &self,
         job: impl FnOnce(&mut Connections) -> Result<T, E> + Send + 'static,
     ) -> Result<T, E> {
-        Database::submit(&self.snapshot, job).await
+        self.ask(&self.snapshot, job).await
     }
 
     /// For long work over a connection of its own, such as a copy of the whole file: it runs on a file thread. `close`

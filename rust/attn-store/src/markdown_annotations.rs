@@ -126,7 +126,7 @@ impl Store {
     ) -> Result<MarkdownAnnotationDraft> {
         let (host, path) = (host.to_string(), path.to_string());
         self.0
-            .locked(move |files| {
+            .read(move |files| {
                 let row: Option<(String, i64, i64, String)> = files
                     .home()
                     .one(

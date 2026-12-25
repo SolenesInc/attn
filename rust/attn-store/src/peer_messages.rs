@@ -90,9 +90,7 @@ pub(crate) fn deliver_peer_as(conn: &Connection, items: &[String], turn: &str) -
 impl Store {
     pub async fn peer_message_record(&self, id: &str) -> Result<PeerRecord> {
         let id = id.to_string();
-        self.0
-            .locked(move |files| record_of(files.home(), &id))
-            .await
+        self.0.read(move |files| record_of(files.home(), &id)).await
     }
 
     /// The message, and whether this read is the first.
@@ -151,7 +149,7 @@ impl Store {
         let (sender, recipient) = (sender.clone(), to.to_string());
         let body = body.to_string();
         self.0
-            .locked(move |files| {
+            .read(move |files| {
                 let counts = files.home().one(
                     "
 		SELECT

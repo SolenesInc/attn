@@ -540,6 +540,7 @@ dependencies = [
  "base64 0.23.1",
  "entities",
  "flate2",
+ "futures-util",
  "libc",
  "libyaml-safer",
  "parking_lot",

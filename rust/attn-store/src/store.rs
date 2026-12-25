@@ -130,6 +130,14 @@ impl Shared {
         self: &Arc<Self>,
         work: impl FnOnce(&Files) -> Result<T> + Send + 'static,
     ) -> Result<T> {
+        self.read_tx(move |files, _| work(files)).await
+    }
+
+    /// `read` for work that takes the home's transaction.
+    pub(crate) async fn read_tx<T: Send + 'static>(
+        self: &Arc<Self>,
+        work: impl FnOnce(&Files, &Transaction) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
         let store = self.clone();
         self.db
             .read_files(move |open| {
@@ -187,9 +195,12 @@ impl Shared {
 }
 
 /// A read whose statements all see home.db as the first one did.
-fn in_one_moment<T>(files: &Files, work: impl FnOnce(&Files) -> Result<T>) -> Result<T> {
-    let _moment = Transaction::new_unchecked(files.home(), TransactionBehavior::Deferred)?;
-    work(files)
+fn in_one_moment<T>(
+    files: &Files,
+    work: impl FnOnce(&Files, &Transaction) -> Result<T>,
+) -> Result<T> {
+    let moment = Transaction::new_unchecked(files.home(), TransactionBehavior::Deferred)?;
+    work(files, &moment)
 }
 
 impl Store {

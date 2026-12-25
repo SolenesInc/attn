@@ -10,7 +10,7 @@ use attn_rt::{Clock, Database, clock, files};
 use tempfile::TempDir;
 
 const SCHEMA_IMAGE: &[u8] = include_bytes!("../../../../internal/store/schema.sqlite.gz");
-const READERS: usize = 2;
+pub const READERS: usize = 2;
 /// Healthy waits take milliseconds. No test needs it to pass: it turns a wait for nothing into a failure that says so.
 const STUCK: Duration = Duration::from_secs(20);
 
@@ -71,6 +71,10 @@ fn hub() -> &'static UnixStream {
         clock::process();
         accepting.join().unwrap()
     })
+}
+
+pub fn thread_name() -> String {
+    std::thread::current().name().unwrap_or_default().into()
 }
 
 pub async fn soon<T>(what: &str, wait: impl Future<Output = T>) -> T {

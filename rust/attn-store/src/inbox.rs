@@ -407,7 +407,7 @@ impl Store {
     pub async fn inbox_item(&self, id: &str) -> Result<Option<InboxItem>> {
         let id = id.to_string();
         self.0
-            .locked(move |files| inbox_item_by_id(files.home(), &id))
+            .read(move |files| inbox_item_by_id(files.home(), &id))
             .await
     }
 
@@ -416,7 +416,7 @@ impl Store {
         addresses: Vec<Address>,
     ) -> Result<Vec<InboxDelivery>> {
         self.0
-            .locked(move |files| deliveries(files.home(), &address_json(&addresses)))
+            .read(move |files| deliveries(files.home(), &address_json(&addresses)))
             .await
     }
 
@@ -516,7 +516,7 @@ impl Store {
     pub async fn inbox_attempt(&self, to: &Address) -> Result<InboxAttempt> {
         let to = to.clone();
         self.0
-            .locked(move |files| {
+            .read(move |files| {
                 let last: String = files.home().value(
                     "SELECT COALESCE((SELECT outstanding_at FROM inbox_delivery WHERE address=?),'')",
                     [to.to_string()],
@@ -533,7 +533,7 @@ impl Store {
     ) -> Result<InboxAttempt> {
         let session = session.to_string();
         self.0
-            .locked(move |files| {
+            .read(move |files| {
                 let last: String = files.home().value(
                     "SELECT COALESCE((SELECT rung_at FROM inbox_doorbells WHERE session_id=?),'')",
                     [session],
@@ -594,7 +594,7 @@ impl Store {
     pub async fn pending_doorbell_input(&self, session: &SessionID) -> Result<String> {
         let session = session.to_string();
         self.0
-            .locked(move |files| {
+            .read(move |files| {
                 let query = "SELECT COALESCE((SELECT pending_input FROM inbox_doorbells WHERE session_id=?),'')";
                 Ok(files.home().value(query, [session])?)
             })
@@ -727,7 +727,7 @@ impl Store {
 
     async fn addresses(&self, query: &'static str) -> Result<Vec<Address>> {
         self.0
-            .locked(move |files| {
+            .read(move |files| {
                 let texts: Vec<String> = files.home().column(query, [])?;
                 texts.iter().map(|text| address_of(text)).collect()
             })

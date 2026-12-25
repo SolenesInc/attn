@@ -528,7 +528,8 @@ impl Daemon {
             ));
         }
         log.info("using PTY backend: shared");
-        let life = Lifetime::new();
+        let life = Lifetime::near(store.database());
+        let transports = Lifetime::near(store.database());
         let ws_port = files::run(config::ws_port).await;
         let root = data_root.to_string_lossy().into_owned();
         let data_dir = root.clone();
@@ -600,7 +601,7 @@ impl Daemon {
             garden: Default::default(),
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
-            transports: Lifetime::new(),
+            transports,
             unserved_socket: Mutex::default(),
             started: AtomicBool::new(false),
             log,

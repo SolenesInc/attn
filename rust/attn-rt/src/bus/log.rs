@@ -127,6 +127,10 @@ pub(crate) fn placeholders(count: usize) -> String {
 }
 
 impl EventLog {
+    pub(super) fn database(&self) -> Arc<Database> {
+        self.db.clone()
+    }
+
     /// `trimmed` runs in the transaction that trims, for rows of a feature that live as long as their event.
     pub fn new(db: Arc<Database>, trimmed: Trimmed) -> EventLog {
         EventLog {

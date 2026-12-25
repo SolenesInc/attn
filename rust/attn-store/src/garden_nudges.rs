@@ -107,7 +107,7 @@ impl Store {
     pub async fn garden_seed_watching(&self, watcher: &Party, seed_id: &str) -> Result<bool> {
         let (watcher, seed_id) = (watcher.clone(), seed_id.to_string());
         self.0
-            .locked(move |files| {
+            .read(move |files| {
                 let query = "
 		SELECT EXISTS(SELECT 1 FROM garden_seed_watches WHERE watcher = ? AND seed_id = ?)
 	";
@@ -122,7 +122,7 @@ impl Store {
     pub async fn garden_seed_watches(&self, seed_ids: Vec<String>) -> Result<Vec<SeedWatch>> {
         let ids = golang::json(&seed_ids)?;
         self.0
-            .locked(move |files| {
+            .read(move |files| {
                 let query = "SELECT watcher, seed_id FROM garden_seed_watches WHERE seed_id IN (SELECT value FROM json_each(?))";
                 let home = files.home();
                 let mut listed = home
@@ -147,7 +147,7 @@ impl Store {
     pub async fn garden_seeds_watched_by(&self, watcher: &Party) -> Result<Vec<String>> {
         let watcher = watcher.clone();
         self.0
-            .locked(move |files| {
+            .read(move |files| {
                 let query =
                     "SELECT seed_id FROM garden_seed_watches WHERE watcher = ? ORDER BY seed_id";
                 files
@@ -268,7 +268,7 @@ impl Store {
     ) -> Result<Vec<GardenSeedMailboxItem>> {
         let to = to.clone();
         self.0
-            .locked(move |files| {
+            .read(move |files| {
                 let query = "SELECT source_id, bell_name FROM inbox_items
   WHERE address = ? AND kind = ? AND read_at = ''";
                 files
@@ -288,7 +288,7 @@ impl Store {
     /// The unread seed updates of every recipient.
     pub async fn pending_garden_seed_mailbox_items(&self) -> Result<Vec<GardenSeedMailboxItem>> {
         self.0
-            .locked(|files| {
+            .read(|files| {
                 let query = "SELECT address, source_id, bell_name FROM inbox_items
   WHERE kind = ? AND read_at = '' ORDER BY address, source_id";
                 let found = files
@@ -312,7 +312,7 @@ impl Store {
 
     pub async fn unread_authorizations(&self) -> Result<Vec<InboxKey>> {
         self.0
-            .locked(|files| {
+            .read(|files| {
                 let query = "SELECT address, coalesce_key FROM inbox_items
   WHERE kind = ? AND read_at = ''";
                 let found = files
@@ -336,7 +336,7 @@ impl Store {
 
     pub async fn pending_garden_seed_bell_names(&self) -> Result<Vec<String>> {
         self.0
-            .locked(|files| {
+            .read(|files| {
                 let query = "SELECT DISTINCT bell_name FROM inbox_items
 	  WHERE kind = ? AND read_at = '' ORDER BY bell_name";
                 files

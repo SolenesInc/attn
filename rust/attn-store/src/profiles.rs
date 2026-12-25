@@ -24,7 +24,7 @@ use crate::bus;
 use crate::error::{Kind, Result, StoreError};
 use crate::files::Files;
 use crate::home_desktop::insert_home_desktop;
-use crate::launch_desktops::{mark_ephemeral_desktops, stamp_empty_desktops};
+use crate::launch_desktops::{has_stale_stamps, mark_ephemeral_desktops, stamp_empty_desktops};
 use crate::sql::Sql;
 use crate::store::{Shared, Store};
 
@@ -219,6 +219,32 @@ impl Shared {
         self.profiles_move_tx(|_| None, work).await
     }
 
+    /// `profiles_tx` for work that changes nothing. A desktop that another write emptied is stamped by whoever works with
+    /// the profiles next, so then the work goes to the writer.
+    pub(crate) async fn profiles_read<T: Send + 'static>(
+        self: &Arc<Self>,
+        work: impl FnOnce(&Arranging) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let read = self.read_tx(move |files, tx| {
+            if has_stale_stamps(tx)? {
+                return Ok(Err(work));
+            }
+            files.store.profiles.changes.lock().seq += 1;
+            let now = golang::sortable(files.store.clock.wall());
+            let done = work(&Arranging {
+                tx,
+                now: &now,
+                store: files.store,
+            })?;
+            files.announce_terminal_bindings();
+            Ok(Ok(done))
+        });
+        match read.await? {
+            Ok(done) => Ok(done),
+            Err(work) => self.profiles_tx(work).await,
+        }
+    }
+
     /// Who reads the arrangement next hears of the leaves of the move that `moved` finds in the answer.
     async fn profiles_move_tx<T: Send + 'static>(
         self: &Arc<Self>,
@@ -291,13 +317,13 @@ impl Store {
     pub async fn live_profile(&self, id: &str) -> Result<Profile> {
         let id = id.to_string();
         let read = move |at: &Arranging| load_live_profile(at.tx, &id);
-        self.0.profiles_tx(read).await
+        self.0.profiles_read(read).await
     }
 
     pub async fn get_profile(&self, id: &str) -> Result<Profile> {
         let id = id.to_string();
         let read = move |at: &Arranging| load_profile(at.tx, &id);
-        self.0.profiles_tx(read).await
+        self.0.profiles_read(read).await
     }
 
     pub async fn list_profiles(&self, include_deleted: bool) -> Result<Vec<Profile>> {
@@ -306,7 +332,7 @@ impl Store {
             false => " WHERE deleted_at = ''",
         };
         let list = move |at: &Arranging| rows::profiles(at.tx, which, "created_at, id");
-        self.0.profiles_tx(list).await
+        self.0.profiles_read(list).await
     }
 
     pub async fn most_recently_used_profile(&self) -> Result<Profile> {
@@ -317,7 +343,7 @@ impl Store {
                 .pop()
                 .ok_or_else(|| refused(Code::NotFound, "no profile exists"))
         };
-        self.0.profiles_tx(read).await
+        self.0.profiles_read(read).await
     }
 
     pub async fn rename_profile(
@@ -368,7 +394,7 @@ impl Store {
             mark_ephemeral_desktops(at.tx, &id, &mut desktops)?;
             Ok((profile, desktops, cursor))
         };
-        self.0.profiles_tx(read).await
+        self.0.profiles_read(read).await
     }
 
     pub async fn profile_session_ids(&self, profile_id: &str) -> Result<Vec<String>> {
@@ -386,7 +412,7 @@ impl Store {
             let chiefs = at.tx.all(query, [], |row| Ok((row.get(0)?, row.get(1)?)))?;
             Ok(chiefs.into_iter().collect())
         };
-        self.0.profiles_tx(read).await
+        self.0.profiles_read(read).await
     }
 }
 

@@ -64,7 +64,7 @@ impl Store {
     pub async fn command_usage(&self, profile: &str) -> Result<Vec<CommandUsage>> {
         let profile = profile.to_string();
         self.0
-            .locked(move |files| {
+            .read(move |files| {
                 load_live_profile(files.home(), &profile)?;
                 let query = "SELECT command_id, score, last_used_at FROM command_usage WHERE profile_id = ? ORDER BY command_id";
                 let now = files.store.clock.wall();

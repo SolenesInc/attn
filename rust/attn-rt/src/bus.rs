@@ -193,6 +193,7 @@ impl Drop for Retiring<'_> {
 impl Bus {
     /// Call it on a runtime thread.
     pub async fn new(options: Options) -> Arc<Bus> {
+        let life = Lifetime::near(options.log.database());
         let bus = Bus {
             log: options.log,
             logf: options.logf,
@@ -207,7 +208,7 @@ impl Bus {
             listeners: Default::default(),
             consumers: Default::default(),
             retiring: Default::default(),
-            life: Lifetime::new(),
+            life,
         };
         bus.mark_head().await;
         Arc::new(bus)

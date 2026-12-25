@@ -172,7 +172,7 @@ impl Store {
             load_desktop_ephemeral(at.tx, &mut desktop)?;
             Ok(desktop)
         };
-        self.0.profiles_tx(read).await
+        self.0.profiles_read(read).await
     }
 
     /// A desktop that got a name is no longer ephemeral.

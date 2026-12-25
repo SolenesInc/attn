@@ -31,5 +31,6 @@ name = "open_files"
 harness = false
 
 [dev-dependencies]
+futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
 tempfile = "3"
 tokio = { version = "=1.55.0", features = ["test-util"] }

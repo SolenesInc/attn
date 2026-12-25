@@ -12,6 +12,7 @@ use tokio_util::task::task_tracker::TaskTrackerToken;
 
 use crate::cancel::CancelCtx;
 use crate::clock::Clock;
+use crate::db::Database;
 
 // Go's receipt for the same wait: stops took 3.2s at most and 102ms at p99 over 18,500 restart wire-test stops.
 const STRAGGLER_REPORT: Duration = Duration::from_secs(5);
@@ -24,6 +25,7 @@ struct Inner {
     ctx: CancelCtx,
     tracker: TaskTracker,
     admission: Mutex<Admission>,
+    database: Option<Arc<Database>>,
 }
 
 #[derive(Default)]
@@ -54,11 +56,21 @@ impl Lifetime {
     /// Call it on a runtime thread. Every other method works on any thread, such as the database's.
     #[allow(clippy::new_without_default)]
     pub fn new() -> Lifetime {
+        Lifetime::beside(None)
+    }
+
+    /// Its work runs `near` the database.
+    pub fn near(database: Arc<Database>) -> Lifetime {
+        Lifetime::beside(Some(database))
+    }
+
+    fn beside(database: Option<Arc<Database>>) -> Lifetime {
         Lifetime(Arc::new(Inner {
             runtime: Handle::current(),
             ctx: CancelCtx::default(),
             tracker: TaskTracker::new(),
             admission: Mutex::default(),
+            database,
         }))
     }
 
@@ -107,10 +119,16 @@ impl Lifetime {
         let Some(held) = self.hold(name) else {
             return Err(work);
         };
-        self.0.runtime.spawn(async move {
-            work.await;
-            drop(held);
-        });
+        match self.0.database.clone() {
+            Some(database) => self.0.runtime.spawn(async move {
+                database.near(work).await;
+                drop(held);
+            }),
+            None => self.0.runtime.spawn(async move {
+                work.await;
+                drop(held);
+            }),
+        };
         Ok(())
     }
 

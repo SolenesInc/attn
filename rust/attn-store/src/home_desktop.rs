@@ -79,7 +79,7 @@ impl Store {
     pub async fn home_desktop(&self, profile_id: &str) -> Result<Desktop> {
         let profile_id = profile_id.to_string();
         let read = move |at: &Arranging| home_of(at, &profile_id);
-        self.0.profiles_tx(read).await
+        self.0.profiles_read(read).await
     }
 
     /// Gives Home its built-in tiles back, and puts it first.

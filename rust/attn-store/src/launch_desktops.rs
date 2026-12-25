@@ -534,15 +534,16 @@ fn background_desktop(
 
 const REMOVABLE_DESKTOP: &str = "tree_json = '' AND id != (SELECT current_desktop_id FROM profiles WHERE id = desktops.profile_id) AND NOT EXISTS (SELECT 1 FROM profile_migration WHERE phase = 'placement_required') AND ((name = '' AND NOT EXISTS (SELECT 1 FROM launch_desktops WHERE desktop_id = desktops.id)) OR ephemeral != 0) AND kind = 'desktop'";
 
+pub(crate) fn has_stale_stamps(tx: &Connection) -> Result<bool> {
+    let query = format!(
+        "SELECT EXISTS(SELECT 1 FROM desktops WHERE (empty_since = '') = ({REMOVABLE_DESKTOP}))"
+    );
+    Ok(tx.value(&query, [])?)
+}
+
 /// Notes since when each desktop that may go is empty. True when one became so now.
 pub(crate) fn stamp_empty_desktops(tx: &Connection, now: &str) -> Result<bool> {
-    let stale: bool = tx.value(
-        &format!(
-            "SELECT EXISTS(SELECT 1 FROM desktops WHERE (empty_since = '') = ({REMOVABLE_DESKTOP}))"
-        ),
-        [],
-    )?;
-    if !stale {
+    if !has_stale_stamps(tx)? {
         return Ok(false);
     }
     tx.exec(
@@ -594,14 +595,14 @@ impl Store {
     pub async fn launch_desktop_label(&self, desktop_id: &str) -> Result<String> {
         let id = desktop_id.to_string();
         let read = move |at: &Arranging| label_of_desktop(at.tx, &id);
-        self.0.profiles_tx(read).await
+        self.0.profiles_read(read).await
     }
 
     /// `kind` is automation or crew.
     pub async fn launch_desktop_item(&self, kind: &str, id: &str) -> Result<LaunchDesktopItem> {
         let (kind, id) = (kind.to_string(), id.to_string());
         let read = move |at: &Arranging| load_launch_item(at.tx, &kind, &id);
-        self.0.profiles_tx(read).await
+        self.0.profiles_read(read).await
     }
 
     pub async fn launch_desktop_items(&self, profile_id: &str) -> Result<Vec<LaunchDesktopItem>> {
@@ -611,7 +612,7 @@ impl Store {
             items.retain(|item| item.profile_id == profile_id);
             Ok(items)
         };
-        self.0.profiles_tx(read).await
+        self.0.profiles_read(read).await
     }
 
     /// The item, and the desktops of its profile.
@@ -628,7 +629,7 @@ impl Store {
             mark_ephemeral_desktops(at.tx, &item.profile_id, &mut desktops)?;
             Ok((item, desktops))
         };
-        self.0.profiles_tx(read).await
+        self.0.profiles_read(read).await
     }
 
     pub async fn set_launch_desktop(

@@ -399,7 +399,7 @@ impl Store {
                 false => Ok(desktop),
             }
         };
-        self.0.profiles_tx(find).await
+        self.0.profiles_read(find).await
     }
 
     /// Where the desktop or the anchor of the request is gone, the session goes to one that is there, without the focus.
@@ -475,6 +475,6 @@ impl Store {
             });
             Ok(placement.optional()?)
         };
-        self.0.profiles_tx(find).await
+        self.0.profiles_read(find).await
     }
 }
