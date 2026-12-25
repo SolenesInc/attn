@@ -8,6 +8,11 @@ use crate::daemon::Daemon;
 /// What follows the name of a picture in the name of its copy for phones.
 pub const PHONE_PICTURE_SUFFIX: &str = ".phone.jpg";
 
+pub(super) fn sender_token_hash(token: &str) -> String {
+    let digest = Sha256::digest(token.as_bytes());
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 impl Daemon {
     /// Cuts the phones that were paired with a profile that is gone.
     pub async fn cloud_link_profile_removed(&self, profile: &str) {
@@ -39,8 +44,7 @@ impl Daemon {
         if token.is_empty() {
             return Err("sending as the user needs a paired sender's token; pair this program once with attn send pair --name <name>, which the user allows in the attn app".into());
         }
-        let digest = Sha256::digest(token.as_bytes());
-        let hash: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        let hash = sender_token_hash(token);
         let sender = self.store.use_paired_sender(&hash, self.clock.wall());
         sender.await?.ok_or_else(|| {
             "the sender token matches no paired sender; it was unpaired or never allowed. Pair again with attn send pair --name <name>".into()

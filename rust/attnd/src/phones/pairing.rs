@@ -21,7 +21,7 @@ use attn_protocol::{
 use attn_rt::bus::Event;
 use attn_rt::files;
 use attn_rt::golang::{self, parse_duration, parse_rfc3339, quote, rfc3339, rfc3339_nano};
-use attn_rt::receive::{Beside, From, Recovery, Rules, everyone, within_profile};
+use attn_rt::receive::{Beside, From, Recovery, Rules, own_view, within_profile};
 use attn_rt::{BoxFuture, CancelGuard};
 use attn_store::{self as store, PhonePushBell, PhonePushKey, valid_phone_push_level};
 use parking_lot::Mutex;
@@ -30,6 +30,7 @@ use tokio::sync::oneshot;
 
 use super::home_gateway::{HomeGatewayConns, HomeGatewayPhone};
 use super::phone_push::{PHONE_PUSH_CONSUMER, PHONE_PUSH_FACTS, PhonePushes};
+use super::senders::SenderPairings;
 use crate::daemon::facts::PHONES_CHANGED;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features, Step, home_display_name};
@@ -48,6 +49,7 @@ pub struct Phones {
     starting: tokio::sync::Mutex<()>,
     linked: Mutex<Linked>,
     pub conns: HomeGatewayConns,
+    pub(super) senders: SenderPairings,
 }
 
 #[derive(Default)]
@@ -86,7 +88,7 @@ pub fn register(f: &mut Features) {
     f.setting_changed([&PHONE_ACCESS_ENABLED], |d, _| async move {
         d.configure_phone_access().await;
     });
-    f.snapshot_also_without_profile(PHONES_UPDATED, |d, profile| async move {
+    f.snapshot(PHONES_UPDATED, |d, profile| async move {
         d.phones_fields(&profile).await
     });
     f.projections.on([PHONES_CHANGED], |d, _| async move {
@@ -97,7 +99,7 @@ pub fn register(f: &mut Features) {
     f.commands.app(
         Daemon::handle_phones_get,
         Beside,
-        everyone("the handler reads the phones of the client's own profile"),
+        own_view(),
         Recovery::Served,
         Rules {
             unlogged: true,
@@ -541,7 +543,7 @@ impl Daemon {
     }
 
     async fn handle_phones_get(self: Arc<Self>, from: From<Self>, _: PhonesGetMessage) {
-        let shown = self.phones_snapshot(&from.client.selected_profile()).await;
+        let shown = self.phones_snapshot(&from.profile).await;
         self.send_to_client(&from.client, &shown);
     }
 
@@ -709,7 +711,7 @@ impl Daemon {
         from: From<Self>,
         m: SessionPushBellSetMessage,
     ) {
-        let profile = from.client.selected_profile();
+        let profile = from.profile.clone();
         let set = async {
             let bell = PhonePushBell {
                 session_id: m.session_id.trim().into(),
@@ -734,7 +736,7 @@ impl Daemon {
         from: From<Self>,
         m: SessionPushBellClearMessage,
     ) {
-        let profile = from.client.selected_profile();
+        let profile = from.profile.clone();
         let cleared = self
             .clear_session_push_bell(&profile, "", m.session_id.trim())
             .await;

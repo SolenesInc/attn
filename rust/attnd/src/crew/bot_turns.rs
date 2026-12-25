@@ -83,7 +83,7 @@ fn turn_owed(view: &View) -> bool {
 }
 
 impl Daemon {
-    pub(super) fn policy_of(&self, session: &str) -> Policy {
+    pub fn policy_of(&self, session: &str) -> Policy {
         let monitor = self.session_monitor(session);
         monitor.map(|monitor| monitor.policy()).unwrap_or_default()
     }

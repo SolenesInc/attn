@@ -34,6 +34,7 @@ pub const ASK_OPENED: &str = "ask.opened";
 pub const ASK_AMENDED: &str = "ask.amended";
 pub const ASK_CLOSED: &str = "ask.closed";
 pub const PHONES_CHANGED: &str = "phones.changed";
+pub const SENDERS_CHANGED: &str = "senders.changed";
 pub const ASK_COMMAND_ENDED: &str = "ask.command.ended";
 pub const QUICK_CAPTURE_READ: &str = "quick_capture.read";
 pub const AUTOMATION_CHANGED: &str = "automation.changed";
