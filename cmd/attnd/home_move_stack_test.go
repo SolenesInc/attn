@@ -1909,6 +1909,9 @@ func unitEnvironment(t *testing.T, unit string) []string {
 
 func TestTheNewHomeRunsUnderItsUnitWhateverStartsFirst(t *testing.T) {
 	t.Parallel()
+	if !homeUnits {
+		t.Skip("only on Linux does attn run a home under a systemd unit")
+	}
 	moved := func(t *testing.T) (*movingPair, string, string, string) {
 		m := newMovingPair(t, func(outpost *testworld.Stack) {
 			outpost.Vars = append(outpost.Vars, "DISPLAY=:42", "XAUTHORITY="+outpost.Path("login.Xauthority"))
