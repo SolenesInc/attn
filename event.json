@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: prompt editor test repos missing internal/setting",
+  "at": "2026-12-25T10:39:30.107Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51766981653",
+  "repairs": "3d87ef0df1bbb7509341258124377f80c09908a9"
+}
