@@ -8,6 +8,7 @@ use attn_rt::golang::text::PathError;
 use attn_rt::golang::{duration_string, filepath, parse_duration_nanos, quote};
 use regex::Regex;
 
+use super::data::SaveError;
 use super::folder::Files;
 use super::problem::{Problem, bad_manifest, in_manifest};
 use super::types::{Type, TypeKind, parse_type};
@@ -822,6 +823,7 @@ pub mod codes {
     pub const NOT_RUNNING: &str = "not_running";
     pub const TOO_LARGE: &str = "too_large";
     pub const STALE_PULL: &str = "stale_pull";
+    pub const NOT_SAVED: &str = "not_saved";
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -855,6 +857,8 @@ pub enum Error {
     Canceled,
     /// A refusal, and what was being done when it came.
     While(String, Refusal),
+    /// A module's data that could not be written.
+    NotSaved(SaveError),
     Other(String),
 }
 
@@ -873,6 +877,7 @@ impl fmt::Display for Error {
             Error::Refused(refusal) => to.write_str(&refusal.message),
             Error::Canceled => to.write_str("context canceled"),
             Error::While(doing, refusal) => write!(to, "{doing}: {}", refusal.message),
+            Error::NotSaved(failed) => to.write_str(&failed.cause),
             Error::Other(message) => to.write_str(message),
         }
     }

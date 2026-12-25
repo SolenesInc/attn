@@ -10,7 +10,7 @@ use super::folder::{
     Contents, hex, holds_others, is_folder, left_in_folders, read_file, read_folder, remove_all,
     write_folder,
 };
-use super::manifest::{Error, Refusal, codes, is_missing, refused};
+use super::manifest::{Error, Manifest, Refusal, codes, is_missing, parse_manifest, refused};
 use super::problem::refused_for;
 use super::programs::write_durably;
 use super::store::{
@@ -423,6 +423,11 @@ impl Store {
         check: Check<'_>,
         now: SystemTime,
     ) -> (Taken, Result<(), Error>) {
+        if let Some(manifest) = self.undo_runs(fs, profile, name, to)
+            && let Err(err) = self.may_run(fs, profile, &manifest)
+        {
+            return (Taken::default(), Err(err));
+        }
         let (taken, written, result) = match self.write_back(fs, profile, name, to, now) {
             Ok(written) => written,
             Err(err) => return (Taken::default(), Err(err)),
@@ -446,6 +451,18 @@ impl Store {
         }
     }
 
+    /// The manifest of the version an undo runs at once, when it runs one that reads.
+    fn undo_runs(&self, fs: &Fs, profile: &str, name: &str, to: Option<i64>) -> Option<Manifest> {
+        let state = self.state();
+        let mut history = self.history(fs, profile, name).ok()?;
+        let written = undone(&state, name, &mut history, to).ok()?;
+        if written.not_run {
+            return None;
+        }
+        let held = self.version_contents(fs, &state, profile, name, &history, written.number);
+        parse_manifest(name, &held.ok()?.files).ok()
+    }
+
     fn write_back(
         &self,
         fs: &Fs,
@@ -458,10 +475,7 @@ impl Store {
         state.access(name)?;
         let module = self.module(fs, &state, profile, name)?;
         let mut history = self.history(fs, profile, name)?;
-        let written = match to {
-            None => undo_one(&state, name, &mut history)?,
-            Some(number) => go_to(&state, name, &mut history, number)?,
-        };
+        let written = undone(&state, name, &mut history, to)?;
         let newest = history.newest();
         let plugins_own =
             !module.plugin.is_empty() && module.folder.is_empty() && module.running == 0;
@@ -527,6 +541,18 @@ fn cannot_keep(err: Error) -> Error {
         )
         .into(),
         err => err,
+    }
+}
+
+fn undone(
+    state: &State,
+    name: &str,
+    history: &mut History,
+    to: Option<i64>,
+) -> Result<Written, Error> {
+    match to {
+        None => undo_one(state, name, history),
+        Some(number) => go_to(state, name, history, number),
     }
 }
 

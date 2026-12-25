@@ -190,6 +190,9 @@ pub struct Source {
 /// Refuses, or lets a module through.
 pub type Gate = Arc<dyn Fn() -> Result<(), Error> + Send + Sync>;
 
+/// Hears the manifest of a version before a take, push or undo may run it, and can refuse it.
+pub type BeforeRun = Arc<dyn Fn(&Fs, &str, &Manifest) -> Result<(), Error> + Send + Sync>;
+
 /// What the last take of a module's folder found in it.
 #[derive(Clone, Debug, Default)]
 pub(super) struct FoundFolder {
@@ -264,6 +267,7 @@ pub struct Store {
     state: Mutex<BTreeSet<String>>,
     shipped: RwLock<Shipped>,
     pub(super) found: Mutex<BTreeMap<(String, String), FoundFolder>>,
+    before_run: RwLock<Option<BeforeRun>>,
 }
 
 impl Store {
@@ -273,6 +277,7 @@ impl Store {
             state: Mutex::default(),
             shipped: RwLock::default(),
             found: Mutex::default(),
+            before_run: RwLock::default(),
         }
     }
 
@@ -290,6 +295,16 @@ impl Store {
 
     fn shipped_now(&self) -> Shipped {
         self.shipped.read().clone()
+    }
+
+    pub fn set_before_run(&self, hear: BeforeRun) {
+        *self.before_run.write() = Some(hear);
+    }
+
+    /// The caller holds no lock of the store.
+    pub(super) fn may_run(&self, fs: &Fs, profile: &str, to: &Manifest) -> Result<(), Error> {
+        let before_run = self.before_run.read().clone();
+        before_run.map_or(Ok(()), |hear| hear(fs, profile, to))
     }
 
     pub fn set_plugin_module_gate(&self, gate: Gate) {

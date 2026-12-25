@@ -173,6 +173,48 @@ fn a_manifest_that_nests_thousands_of_tables_is_read_as_go_does() {
     );
 }
 
+#[test]
+fn a_version_is_heard_before_it_runs_and_not_when_its_script_is_refused() {
+    let temp = tempfile::tempdir().expect("a folder");
+    attn_rt::files::here(|fs| {
+        let store = Store::new(temp.path().to_str().expect("a path"));
+        let manifest = |saved: bool| {
+            format!(
+                "name = \"board\"\ntitle = \"Board\"\n[screen.main]\ntitle = \"Board\"\nscript = \"board.luau\"\nplace = \"tile\"\n[data.draft]\nsaved = {saved}\n"
+            )
+        };
+        let files = Files::from([
+            ("module.toml".to_owned(), manifest(false).into_bytes()),
+            ("board.luau".to_owned(), b"return {}".to_vec()),
+        ]);
+        store.create(fs, "work", "board", files).expect("a module");
+        let check = |dir: &str, manifest: &Manifest| check_bad(fs, dir, manifest);
+        let take = || store.take(fs, "work", "board", Maker::default(), &check, UNIX_EPOCH);
+        let (_, first) = take();
+        first.expect("the first version runs");
+        let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let hears = heard.clone();
+        store.set_before_run(Arc::new(move |_, _, to| {
+            hears.lock().expect("a lock").push(to.data[0].saved);
+            Ok(())
+        }));
+        let folder = store.folder("work", "board");
+        let put = |name: &str, content: &str| {
+            let path = format!("{folder}/{name}");
+            fs.write(&path, content, 0o644).expect("a file");
+        };
+        put("module.toml", &manifest(true));
+        put("board.luau", "BAD");
+        let (_, refused) = take();
+        assert_eq!(refusal(&refused)["code"], modules::codes::BAD_SCRIPT);
+        assert_eq!(*heard.lock().expect("a lock"), Vec::<bool>::new());
+        put("board.luau", "return {}");
+        let (_, ran) = take();
+        ran.expect("the next version runs");
+        assert_eq!(*heard.lock().expect("a lock"), vec![true]);
+    });
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn a_file_whose_name_is_not_utf_8_is_never_left_out_unsaid() {
@@ -598,14 +640,14 @@ impl Run<'_> {
                         modules::decode_value(value.as_bytes()).expect(value),
                     );
                 }
-                refusal(&store.save(fs, PROFILE, name, &tree, "cards"))
+                refusal(&store.save(fs, PROFILE, name, &tree, &["cards".into()]))
             }
             "saveDeep" => {
                 let mut tree = Tree::default();
                 let mut path = vec!["cards".to_owned()];
                 path.extend((0..to.expect("a depth")).map(|_| "a".to_owned()));
                 tree.apply(Change::put(path, Kept::Bool(true)));
-                refusal(&store.save(fs, PROFILE, name, &tree, "cards"))
+                refusal(&store.save(fs, PROFILE, name, &tree, &["cards".into()]))
             }
             "load" => {
                 let source = store.running(fs, PROFILE, name);
