@@ -779,6 +779,8 @@ const INLINE_TEXT_BLOCK_TYPES = new Set([
   'li',
   'todo',
   'toggle',
+  'quote',
+  'callout',
   'code',
   'mermaid',
   'td',
@@ -863,14 +865,16 @@ const oldKidText = (oldTexts: OldKidTexts, kid: Block): string =>
 const withOldKidTexts = (oldTexts: OldKidTexts, more: Iterable<readonly [string, string]>): OldKidTexts =>
   Object.fromEntries([...Object.entries(oldTexts), ...more])
 
+const holdsParent = (repl: ReplaceOp, parentId: string): boolean =>
+  parentId === repl.block_id || (parentId !== '' && findBlock(repl.block.kids ?? [], parentId) !== undefined)
+
 const staysInsideReplace = (c: BlockOp, repl: ReplaceOp): boolean => {
   const keeps = (id: string): boolean => id !== '' && findBlock(repl.block.kids ?? [], id) !== undefined
-  const holds = (parentId: string): boolean => parentId === repl.block_id || keeps(parentId)
   switch (c.op) {
     case 'insert':
-      return holds(c.parent_id)
+      return holdsParent(repl, c.parent_id)
     case 'move':
-      return keeps(c.block_id) && holds(c.parent_id)
+      return keeps(c.block_id)
     case 'join':
       return keeps(c.target_id) && c.source_id !== repl.block_id
     default:
@@ -882,11 +886,12 @@ const transformOpInsideReplace = (
   c: BlockOp,
   repl: ReplaceOp,
   cFirst: boolean,
-): [BlockOp[], BlockOp] | undefined => {
+): [BlockOp[], BlockOp[]] | undefined => {
   if (!staysInsideReplace(c, repl)) return undefined
   if (c.op === 'splice' || c.op === 'format' || c.op === 'split') {
     return transformInlineInsideReplace(c, repl, cFirst)
   }
+  if (c.op === 'move' && !holdsParent(repl, c.parent_id)) return transformMoveOutOfReplace(c, repl)
   const blocks: Block[] = [{ ...repl.block, id: repl.block_id }]
   const outsideJoin =
     c.op === 'join' && findBlock(repl.block.kids ?? [], c.source_id) === undefined
@@ -916,14 +921,31 @@ const transformOpInsideReplace = (
   } else if (committed.op === 'replace') {
     oldTexts = withOldKidTexts(oldTexts, blockTexts([committed.block]))
   }
-  return [[committed], { ...repl, block: after.doc.blocks[0]!, old_texts: oldTexts }]
+  return [[committed], [{ ...repl, block: after.doc.blocks[0]!, old_texts: oldTexts }]]
+}
+
+const transformMoveOutOfReplace = (
+  mv: Extract<BlockOp, { op: 'move' }>,
+  repl: ReplaceOp,
+): [BlockOp[], BlockOp[]] => {
+  const root = cloneBlock(repl.block)
+  const { parentId, index } = findSlot(root.kids!, repl.block_id, mv.block_id)!
+  const moved = removeBlock(root.kids!, mv.block_id)!
+  const oldText = oldKidText(repl.old_texts ?? {}, moved)
+  return [
+    [{ ...mv, from_parent_id: parentId, from_index: index }],
+    [
+      { ...repl, block: root },
+      { ...repl, block_id: moved.id, block: moved, old_text: oldText },
+    ],
+  ]
 }
 
 const transformInlineInsideReplace = (
   c: InlineOp,
   repl: ReplaceOp,
   cFirst: boolean,
-): [BlockOp[], BlockOp] => {
+): [BlockOp[], BlockOp[]] => {
   const root = cloneBlock(repl.block)
   const { parentId, index } = findSlot(root.kids!, '', c.block_id)!
   const siblings = parentId === '' ? root.kids! : findBlock(root.kids!, parentId)!.kids!
@@ -958,7 +980,7 @@ const transformInlineInsideReplace = (
     deleted_ids: deletedAfter,
     old_texts: withOldKidTexts(repl.old_texts ?? {}, oldTexts),
   }
-  return [cAfter, next]
+  return [cAfter, [next]]
 }
 
 const transformInlineVsReplace = (
@@ -1211,9 +1233,6 @@ const removalAfterJoin = (removal: BlockOp, join: JoinOp): BlockOp[] => {
 }
 
 const separateJoinSource = (j: CommittedJoin): BlockOp[] => {
-  if (!fillSameSlots(j.target_type, j.source.t)) {
-    return [...spliceJoinedText(j, ''), ...deleteJoinedKids(j), insertJoinSource(j, j.source)]
-  }
   const { attrs, extra } = j.source
   const holdsMore = Object.keys(attrs ?? {}).length > 0 || Object.keys(extra ?? {}).length > 0
   const restore: BlockOp = {
@@ -1233,11 +1252,6 @@ const separateJoinSource = (j: CommittedJoin): BlockOp[] => {
 
 const movesUnder = (kids: ReadonlyArray<Block>, parentId: string): BlockOp[] =>
   kids.map((kid, index) => ({ op: 'move', block_id: kid.id, parent_id: parentId, index }))
-
-const fillSameSlots = (a: string, b: string): boolean => {
-  const onlyInTables = (t: string): boolean => t === 'tr' || t === 'td' || t === 'col'
-  return a === b || (!onlyInTables(a) && !onlyInTables(b))
-}
 
 const holdsNothing = (b: Block): boolean =>
   supportsInlineTextBlockType(b.t) && runsPlainText(b.c) === '' && (b.kids ?? []).length === 0
@@ -1548,11 +1562,11 @@ const transformOpPair = (a: BlockOp, b: BlockOp, aFirst: boolean): [BlockOp[], B
   }
   if (b.op === 'replace') {
     const inside = transformOpInsideReplace(a, b, aFirst)
-    if (inside) return [inside[0], [inside[1]]]
+    if (inside) return inside
   }
   if (a.op === 'replace') {
     const inside = transformOpInsideReplace(b, a, !aFirst)
-    if (inside) return [[inside[1]], inside[0]]
+    if (inside) return [inside[1], inside[0]]
   }
 
   if (a.op === 'splice' && b.op === 'splice') {

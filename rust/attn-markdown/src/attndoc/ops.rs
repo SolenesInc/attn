@@ -1150,10 +1150,10 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
         return (a_after, b_after);
     }
     if let Some((a_after, b_after)) = transform_op_inside_replace(&a, &b, a_first) {
-        return (a_after, vec![b_after]);
+        return (a_after, b_after);
     }
     if let Some((b_after, a_after)) = transform_op_inside_replace(&b, &a, !a_first) {
-        return (vec![a_after], b_after);
+        return (a_after, b_after);
     }
 
     match (a, b) {
@@ -1376,7 +1376,18 @@ fn is_inline_op_on(op: &BlockOp, target_id: &str) -> bool {
 fn supports_inline_text_block_type(t: &str) -> bool {
     matches!(
         t,
-        "p" | "h1" | "h2" | "h3" | "li" | "todo" | "toggle" | "code" | "mermaid" | "td" | "raw_md"
+        "p" | "h1"
+            | "h2"
+            | "h3"
+            | "li"
+            | "todo"
+            | "toggle"
+            | "quote"
+            | "callout"
+            | "code"
+            | "mermaid"
+            | "td"
+            | "raw_md"
     )
 }
 
@@ -1485,7 +1496,7 @@ fn transform_op_inside_replace(
     c: &BlockOp,
     repl: &BlockOp,
     c_first: bool,
-) -> Option<(Vec<BlockOp>, BlockOp)> {
+) -> Option<(Vec<BlockOp>, Vec<BlockOp>)> {
     let BlockOp::Replace {
         block_id: repl_id,
         block,
@@ -1517,7 +1528,11 @@ fn transform_op_inside_replace(
             block_id,
             parent_id,
             ..
-        } if keeps(block_id) && holds(parent_id) => {}
+        } if keeps(block_id) => {
+            if !holds(parent_id) {
+                return transform_move_out_of_replace(c, block_id, repl);
+            }
+        }
         BlockOp::Join(join) if keeps(&join.target_id) && join.source_id != *repl_id => {
             if !keeps(&join.source_id) {
                 blocks.push(join.source.clone());
@@ -1556,7 +1571,44 @@ fn transform_op_inside_replace(
         deleted_ids: deleted_ids.clone(),
         old_text: with_rewritten_kids(old_text, rewritten_kids),
     };
-    Some((committed, next))
+    Some((committed, vec![next]))
+}
+
+fn transform_move_out_of_replace(
+    mv: &BlockOp,
+    kid_id: &str,
+    repl: &BlockOp,
+) -> Option<(Vec<BlockOp>, Vec<BlockOp>)> {
+    let (mut mv, mut rest) = (mv.clone(), repl.clone());
+    let (
+        BlockOp::Move {
+            from_parent_id,
+            from_index,
+            ..
+        },
+        BlockOp::Replace {
+            block_id,
+            block,
+            deleted_ids,
+            old_text,
+        },
+    ) = (&mut mv, &mut rest)
+    else {
+        return None;
+    };
+    let (parent_id, index) = find_slot(&block.kids, block_id, kid_id)?;
+    let moved = remove_block(&mut block.kids, kid_id)?;
+    (*from_parent_id, *from_index) = (parent_id, Some(index));
+    let kid = BlockOp::Replace {
+        block_id: moved.id.clone(),
+        deleted_ids: deleted_ids.clone(),
+        old_text: Some(OldText {
+            text: old_kid_text(&rewritten_kids(old_text), &moved),
+            rewritten_kids: rewritten_kids(old_text),
+        }),
+        block: moved,
+    };
+    Some((vec![mv], vec![rest, kid]))
 }
 
 fn transform_inline_inside_replace(
@@ -1564,7 +1616,7 @@ fn transform_inline_inside_replace(
     kid_id: &str,
     repl: &BlockOp,
     c_first: bool,
-) -> Option<(Vec<BlockOp>, BlockOp)> {
+) -> Option<(Vec<BlockOp>, Vec<BlockOp>)> {
     let mut next = repl.clone();
     let BlockOp::Replace {
         block,
@@ -1612,7 +1664,7 @@ fn transform_inline_inside_replace(
         rewritten_kids.insert(block_id, old.text);
     }
     *old_text = with_rewritten_kids(old_text, rewritten_kids);
-    Some((c_after, next))
+    Some((c_after, vec![next]))
 }
 
 fn transform_inline_vs_replace(
@@ -2204,12 +2256,6 @@ fn removal_after_join(removal: BlockOp, j: &JoinOp) -> Vec<BlockOp> {
 }
 
 fn separate_join_source(j: &JoinOp) -> Vec<BlockOp> {
-    if !fill_same_slots(&j.target_type, &j.source.t) {
-        let mut out = splice_joined_text(j, "");
-        out.extend(delete_joined_kids(j));
-        out.push(insert_join_source(j, j.source.clone()));
-        return out;
-    }
     let mut out = vec![BlockOp::Split {
         block_id: j.target_id.clone(),
         at: j.target_len,
@@ -2248,11 +2294,6 @@ fn moves_under(kids: &[Block], parent_id: &str) -> impl Iterator<Item = BlockOp>
         from_parent_id: String::new(),
         from_index: None,
     })
-}
-
-fn fill_same_slots(a: &str, b: &str) -> bool {
-    let only_in_tables = |t: &str| matches!(t, "tr" | "td" | "col");
-    a == b || (!only_in_tables(a) && !only_in_tables(b))
 }
 
 fn join_holds(target_type: &str, source: &Block) -> bool {

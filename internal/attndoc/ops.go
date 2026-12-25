@@ -508,12 +508,12 @@ func transformOpPair(a, b Op, aFirst bool) ([]Op, []Op) {
 	}
 	if b.Op == OpReplace {
 		if aAfter, bAfter, inside := transformOpInsideReplace(a, b, aFirst); inside {
-			return aAfter, []Op{bAfter}
+			return aAfter, bAfter
 		}
 	}
 	if a.Op == OpReplace {
 		if bAfter, aAfter, inside := transformOpInsideReplace(b, a, !aFirst); inside {
-			return []Op{aAfter}, bAfter
+			return aAfter, bAfter
 		}
 	}
 
@@ -630,7 +630,7 @@ func isInlineBlockOp(k OpKind) bool {
 func supportsInlineTextBlockType(t string) bool {
 	switch t {
 	case BlockParagraph, BlockHeading1, BlockHeading2, BlockHeading3,
-		BlockListItem, BlockTodo, BlockToggle, BlockCode, BlockMermaid,
+		BlockListItem, BlockTodo, BlockToggle, BlockQuote, BlockCallout, BlockCode, BlockMermaid,
 		BlockTableCell, BlockRawMD:
 		return true
 	default:
@@ -719,34 +719,38 @@ func withOldKidText(repl Op, id, old string) Op {
 	return repl
 }
 
-func transformOpInsideReplace(c, repl Op, cFirst bool) ([]Op, Op, bool) {
+func transformOpInsideReplace(c, repl Op, cFirst bool) ([]Op, []Op, bool) {
 	if repl.Block == nil {
-		return nil, repl, false
+		return nil, nil, false
 	}
 	keeps := func(id string) bool { return id != "" && findBlockPtr(repl.Block.Kids, id) != nil }
 	holds := func(parentID string) bool { return parentID == repl.BlockID || keeps(parentID) }
 	switch c.Op {
 	case OpSplice, OpFormat, OpSplit:
 		if !keeps(c.BlockID) {
-			return nil, repl, false
+			return nil, nil, false
 		}
 		cAfter, replAfter := transformInlineInsideReplace(c, repl, cFirst)
-		return cAfter, replAfter, true
+		return cAfter, []Op{replAfter}, true
 	case OpSetAttr, OpDelete, OpReplace:
 		if !keeps(c.BlockID) {
-			return nil, repl, false
+			return nil, nil, false
 		}
 	case OpInsert:
 		if !holds(c.ParentID) {
-			return nil, repl, false
+			return nil, nil, false
 		}
 	case OpMove:
-		if !keeps(c.BlockID) || !holds(c.ParentID) {
-			return nil, repl, false
+		if !keeps(c.BlockID) {
+			return nil, nil, false
+		}
+		if !holds(c.ParentID) {
+			cAfter, replAfter := transformMoveOutOfReplace(c, repl)
+			return cAfter, replAfter, true
 		}
 	case OpJoin:
 		if !keeps(c.TargetID) || c.Source == nil || c.SourceID == repl.BlockID {
-			return nil, repl, false
+			return nil, nil, false
 		}
 	}
 	root := CloneBlock(*repl.Block)
@@ -757,7 +761,7 @@ func transformOpInsideReplace(c, repl Op, cFirst bool) ([]Op, Op, bool) {
 	}
 	after, committed, err := ApplyOps(Doc{V: SchemaVersion, Blocks: blocks}, []Op{c})
 	if err != nil {
-		return nil, repl, false
+		return nil, nil, false
 	}
 	next := repl
 	next.Block = &after.Blocks[0]
@@ -773,7 +777,19 @@ func transformOpInsideReplace(c, repl Op, cFirst bool) ([]Op, Op, bool) {
 			next = withOldKidText(next, id, text)
 		}
 	}
-	return committed, next, true
+	return committed, []Op{next}, true
+}
+
+func transformMoveOutOfReplace(mv, repl Op) ([]Op, []Op) {
+	root := CloneBlock(*repl.Block)
+	parentID, _, _, index, _ := findBlockSlot(&root.Kids, repl.BlockID, root.T, mv.BlockID)
+	moved, _, _ := removeBlock(&root.Kids, "", mv.BlockID)
+	mv.FromParentID, mv.FromIndex = parentID, &index
+	old := oldKidText(repl, moved)
+	rest, kid := repl, repl
+	rest.Block = &root
+	kid.BlockID, kid.Block, kid.OldText = moved.ID, &moved, &old
+	return []Op{mv}, []Op{rest, kid}
 }
 
 func transformInlineInsideReplace(c, repl Op, cFirst bool) ([]Op, Op) {
@@ -833,8 +849,9 @@ func transformInlineVsReplace(inlineOp, repl Op, inlineFirst bool) ([]Op, []Op) 
 	if !supportsInlineTextBlockType(repl.Block.T) {
 		rebasedInline = nil
 		if inlineOp.Op == OpSplit {
-			inlineOp.At = len(newText)
-			rebasedInline = []Op{inlineOp}
+			end := inlineOp
+			end.At = len(newText)
+			rebasedInline = []Op{end}
 		}
 	}
 
@@ -1202,9 +1219,6 @@ func removalAfterJoin(removal, j Op) []Op {
 }
 
 func separateJoinSource(j Op) []Op {
-	if !fillSameSlots(j.TargetType, j.Source.T) {
-		return append(append(spliceJoinedText(j, ""), deleteJoinedKids(j)...), insertJoinSource(j, *j.Source))
-	}
 	out := []Op{{Op: OpSplit, BlockID: j.TargetID, At: j.TargetLen, NewID: j.SourceID, NewType: j.Source.T}}
 	for i, kid := range j.Source.Kids {
 		out = append(out, Op{Op: OpMove, BlockID: kid.ID, ParentID: j.SourceID, Index: i})
@@ -1214,11 +1228,6 @@ func separateJoinSource(j Op) []Op {
 		out = append(out, Op{Op: OpReplace, BlockID: j.SourceID, Block: &source, OldText: &text})
 	}
 	return append(out, Op{Op: OpMove, BlockID: j.SourceID, ParentID: j.ParentID, Index: j.Index})
-}
-
-func fillSameSlots(a, b string) bool {
-	onlyInTables := func(t string) bool { return t == BlockTableRow || t == BlockTableCell || t == BlockColumn }
-	return a == b || (!onlyInTables(a) && !onlyInTables(b))
 }
 
 func spliceJoinedText(j Op, newText string) []Op {

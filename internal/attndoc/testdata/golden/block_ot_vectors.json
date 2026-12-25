@@ -868,25 +868,6 @@
       "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"divider\"},\n    {\"id\":\"n1\",\"t\":\"p\",\"c\":[\"New line\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]}\n  ]}\n]}\n"
     },
     {
-      "name": "a delete of a join target leaves the source text standing",
-      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b0\",\"t\":\"p\",\"c\":[\"Start\"]},\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\" world\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n",
-      "client_ops": [
-        {
-          "op": "join",
-          "target_id": "b1",
-          "source_id": "b2"
-        }
-      ],
-      "server_ops": [
-        {
-          "op": "delete",
-          "block_id": "b1"
-        }
-      ],
-      "client_first": false,
-      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b0\",\"t\":\"p\",\"c\":[\"Start\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\" world\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n"
-    },
-    {
       "name": "typing after a join survives a delete of the join target",
       "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b0\",\"t\":\"p\",\"c\":[\"Start\"]},\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\" world\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n",
       "client_ops": [
@@ -1084,6 +1065,214 @@
       ],
       "client_first": false,
       "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"divider\"},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"typed\"]}\n]}\n"
+    },
+    {
+      "name": "typing in a quote survives a replace of its parent",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"quote\",\"c\":[\"Kid\"]}\n  ]}\n]}\n",
+      "client_ops": [
+        {
+          "op": "splice",
+          "block_id": "k1",
+          "at": 3,
+          "ins": " typed"
+        }
+      ],
+      "server_ops": [
+        {
+          "op": "replace",
+          "block_id": "b1",
+          "block": {
+            "id": "b1",
+            "t": "h2",
+            "c": [
+              "New title"
+            ],
+            "kids": [
+              {
+                "id": "k1",
+                "t": "quote",
+                "c": [
+                  "Kid"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"New title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"quote\",\"c\":[\"Kid typed\"]}\n  ]}\n]}\n"
+    },
+    {
+      "name": "typing after a split survives a replace to an image with a longer caption",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hi\"]}\n]}\n",
+      "client_ops": [
+        {
+          "op": "split",
+          "block_id": "b1",
+          "at": 2,
+          "new_id": "b2",
+          "new_type": "p"
+        },
+        {
+          "op": "splice",
+          "block_id": "b2",
+          "at": 0,
+          "ins": "typed"
+        }
+      ],
+      "server_ops": [
+        {
+          "op": "replace",
+          "block_id": "b1",
+          "block": {
+            "id": "b1",
+            "t": "image",
+            "c": [
+              "A longer caption"
+            ]
+          }
+        }
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"image\",\"c\":[\"A longer caption\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"typed\"]}\n]}\n"
+    },
+    {
+      "name": "a kid split, moved out and typed in survives a replace of its parent",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]}\n  ]}\n]}\n",
+      "client_ops": [
+        {
+          "op": "split",
+          "block_id": "k1",
+          "at": 3,
+          "new_id": "n1",
+          "new_type": "p"
+        },
+        {
+          "op": "move",
+          "block_id": "n1",
+          "parent_id": "",
+          "index": 1
+        },
+        {
+          "op": "splice",
+          "block_id": "n1",
+          "at": 0,
+          "ins": "New line"
+        }
+      ],
+      "server_ops": [
+        {
+          "op": "replace",
+          "block_id": "b1",
+          "block": {
+            "id": "b1",
+            "t": "h2",
+            "c": [
+              "Title"
+            ],
+            "kids": [
+              {
+                "id": "k1",
+                "t": "p",
+                "c": [
+                  "Older Kid"
+                ]
+              },
+              {
+                "id": "k2",
+                "t": "p",
+                "c": [
+                  "Two"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Older Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]}\n  ]},\n  {\"id\":\"n1\",\"t\":\"p\",\"c\":[\"New line\"]}\n]}\n"
+    },
+    {
+      "name": "a kid ticked off and a kid deleted stay so after a replace of their parent",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"todo\",\"attrs\":{\"checked\":false},\"c\":[\"Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Two\"]}\n  ]}\n]}\n",
+      "client_ops": [
+        {
+          "op": "set_attr",
+          "block_id": "k1",
+          "key": "checked",
+          "value": true
+        },
+        {
+          "op": "delete",
+          "block_id": "k2"
+        }
+      ],
+      "server_ops": [
+        {
+          "op": "replace",
+          "block_id": "b1",
+          "block": {
+            "id": "b1",
+            "t": "h2",
+            "c": [
+              "Title"
+            ],
+            "kids": [
+              {
+                "id": "k1",
+                "t": "todo",
+                "attrs": {
+                  "checked": false
+                },
+                "c": [
+                  "Kid"
+                ]
+              },
+              {
+                "id": "k2",
+                "t": "p",
+                "c": [
+                  "Two"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"Title\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"todo\",\"attrs\":{\"checked\":true},\"c\":[\"Kid\"]}\n  ]}\n]}\n"
+    },
+    {
+      "name": "a split and a join leave nothing of a block deleted meanwhile",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b0\",\"t\":\"p\",\"c\":[\"Start\"]},\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\" world\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n",
+      "client_ops": [
+        {
+          "op": "split",
+          "block_id": "b1",
+          "at": 2,
+          "new_id": "n1",
+          "new_type": "p"
+        },
+        {
+          "op": "join",
+          "target_id": "b1",
+          "source_id": "n1"
+        },
+        {
+          "op": "splice",
+          "block_id": "b1",
+          "at": 2,
+          "ins": "typed"
+        }
+      ],
+      "server_ops": [
+        {
+          "op": "delete",
+          "block_id": "b1"
+        }
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b0\",\"t\":\"p\",\"c\":[\"Start\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\" world\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n"
     }
   ],
   "rejected": [
