@@ -25,8 +25,8 @@ jobs:
   rust:
     name: ${{ inputs.os }}
     runs-on: ${{ inputs.os }}
-    # Healthy, 2026-12-24: 13 min on macos-15 (run 51535715554), 19.5 min on ubuntu-24.04 (run 51547485126).
-    timeout-minutes: 60
+    # 2026-12-25: macos-15 had passed every step before the release build of attnd in 36 min, and still built it at 60 min (run 51745456665).
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
