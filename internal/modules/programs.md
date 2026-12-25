@@ -5,13 +5,13 @@ A module program is a home-machine process declared under `[program.<name>]` tha
 ## Lifecycle and files
 
 - Programs start only when the user starts them from outside an agent session (agents cannot start them). Check status and stderr log paths with `attn module programs`.
-- Each program runs in a fresh copy of the running version's files. Store durable state (caches, sessions, pictures for `ui.image`) in the folder named by `ATTN_MODULE_FILES`; a user-run setup script can locate that folder with `attn module files <module>`.
+- Each program runs in a fresh copy of the running version's files. Store durable state (caches, sessions, pictures its screens draw) in the folder named by `ATTN_MODULE_FILES`; a user-run setup script can locate that folder with `attn module files <module>`.
 - A version that changes only Luau files or data leaves running programs running, unless a program's `run` line or another non-Luau file mentions `luau` (in which case every `.luau` and `.luaurc` file counts). Changing `[program.<name>]` or any other file stops the program in state `changed` until the user starts it again. So does a change that lets one of its commands do more unasked: another `effect`, a caller added to `allow`, or a new command that is not an `act` for `person` alone.
 - `when`: `"always"` restarts on crash (stopping in `crashed` if it crashes repeatedly). `when`: `"on-call"` spawns only while a command run is open and closes stdin when idle (never running two instances at once). `every`: `"1m"` runs periodically and cannot handle `[command]` entries.
 - With `every` and `when = "shown"`, a run whose time comes while no tile or sidebar shows the module starts as soon as one does, and a run already going finishes.
 - On stop, attn closes stdin and terminates the process 3 seconds later; stdout lines written before exit still apply.
 - Screens read a program's state in `store.of("attn").read.value("programs", "<module>/<program>", "state")`: `stopped`, `changed`, `crashed`, or `started`.
-- For `ui.image` pictures, write to a temp file in `ATTN_MODULE_FILES`, rename atomically, and only then reference the name in module data. Use a new filename when replacing an image, because attn caches a loaded picture while the screen stays shown.
+- For a screen's pictures, write to a temp file in `ATTN_MODULE_FILES`, rename atomically, and only then reference the name in module data. Use a new filename when replacing an image, because attn caches a loaded picture while the screen stays shown.
 
 ## Stdout / stdin JSON protocol
 

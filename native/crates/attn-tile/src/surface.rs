@@ -713,11 +713,11 @@ impl<S: 'static> Walk<'_, S> {
         });
         let media = (kind == "media")
             .then(|| text("src").unwrap_or_default())
-            .filter(|src| !src.is_empty() && !kinds::is_audio_src(src))
-            .map(|src| {
+            .and_then(|src| {
+                let shown = kinds::media_shown(&self.place.screen, &src)?;
                 self.surfaces
-                    .note_picture(&self.place.surface, id, &src, 320.0);
-                self.place.screen.picture(&src, 320.0)
+                    .note_picture(&self.place.surface, id, &src, kinds::MEDIA_WIDTH);
+                Some(shown)
             });
         let built = kinds::build::<S>(
             kind,

@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use super::queue::one_desktop;
 use super::sidebar::{chord, session};
 
-/// A screen that draws one page of pictures at a time, each `{ src, alt, w, h }`, and on a page
+/// A screen that draws one page of pictures at a time, each `{ src, alt, w, h }`, or with `media`
+/// a `ui.media` of its `{ src, alt, caption }`, and on a page
 /// with `rows` a list of the agents whose rows each draw the agent's picture; "Next page" turns
 /// to the next page, after the last back to the first.
 const ALBUM: &str = r#"
@@ -28,7 +29,11 @@ return {
 	render = function()
 		local children = { ui.button({ key = "album.next", label = "Next page", onPress = function() page = page % #pages + 1 end }) }
 		for _, p in ipairs(pages[page]) do
-			table.insert(children, ui.image({ key = "album." .. p.key, src = p.src, w = p.w, h = p.h, alt = p.alt }))
+			if p.media then
+				table.insert(children, ui.media({ key = "album." .. p.key, src = p.src, alt = p.alt, caption = p.caption }))
+			else
+				table.insert(children, ui.image({ key = "album." .. p.key, src = p.src, w = p.w, h = p.h, alt = p.alt }))
+			end
 		end
 		if pages[page].rows then
 			table.insert(children, ui.list({ key = "album.agents", from = agents, rowHeight = 40 }))
@@ -61,12 +66,7 @@ fn red_png() -> Vec<u8> {
 }
 
 fn showing(pages: &str, files: BTreeMap<String, Vec<u8>>) -> World {
-    let mut state = one_desktop(vec![session("a1", "working")]);
-    let settings = state.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
-    settings.insert("sidebar.screen".into(), "album/album".into());
-    settings.insert("queue_mode_enabled".into(), "true".into());
-    let world = World::start(Daemon::scripted().state(state));
+    let world = started();
     world.daemon.on_file_open(move |at| {
         (at["module_file"]["path"].as_str())
             .and_then(|path| files.get(path).cloned())
@@ -74,6 +74,16 @@ fn showing(pages: &str, files: BTreeMap<String, Vec<u8>>) -> World {
     });
     world.daemon.emit(album(pages));
     world
+}
+
+fn started() -> World {
+    let mut state = one_desktop(vec![session("a1", "working")]);
+    let settings = state.settings.get_or_insert_with(BTreeMap::new);
+    settings.insert("modules_enabled".into(), "true".into());
+    settings.insert("surfaces_enabled".into(), "true".into());
+    settings.insert("sidebar.screen".into(), "album/album".into());
+    settings.insert("queue_mode_enabled".into(), "true".into());
+    World::start(Daemon::scripted().state(state))
 }
 
 fn red(pixels: &rune::Pixels) -> bool {
@@ -181,6 +191,90 @@ fn a_module_screen_draws_its_programs_pictures_from_the_home_and_their_alt_when_
     );
 }
 
+#[test]
+fn a_module_screens_media_draws_a_picture_and_says_what_it_does_not_draw() {
+    let files = BTreeMap::from([
+        ("photos/red.png".to_owned(), red_png()),
+        ("photos/blue.gif".to_owned(), solid(8, [0, 0, 255])),
+        ("photos/notes.txt".to_owned(), b"no picture".to_vec()),
+    ]);
+    let pages = r#"{
+		{ { media = true, key = "shot", src = "photos/red.png", alt = "Red photo", caption = "Taken on Monday" },
+			{ media = true, key = "gone", src = "photos/gone.png", alt = "Gone photo" },
+			{ media = true, key = "notes", src = "photos/notes.txt", alt = "Notes" },
+			{ media = true, key = "clip", src = "take1.wav", alt = "First take" } },
+		{ { media = true, key = "shot", src = "photos/blue.gif", alt = "Blue photo" } },
+	}"#;
+    let mut world = showing(pages, files);
+
+    world.pixels_when("album.shot", red);
+    let shows = |world: &World, key: &str| -> Vec<String> {
+        (world.screen().descendants(Target::key(key)).iter())
+            .filter(|n| n.role != "image")
+            .filter_map(|n| n.name.clone())
+            .collect()
+    };
+    let screen = world.screen();
+    assert!(
+        (screen.find(Target::role("image").name("Red photo"))).is_some(),
+        "{screen}"
+    );
+    assert_eq!(shows(&world, "album.shot"), ["Taken on Monday"]);
+    assert_eq!(shows(&world, "album.gone"), ["Gone photo"]);
+    assert_eq!(shows(&world, "album.notes"), ["Notes"]);
+    let clip = shows(&world, "album.clip");
+    assert!(
+        ["Audio", "First take"]
+            .map(String::from)
+            .iter()
+            .all(|said| clip.contains(said)),
+        "{clip:?}"
+    );
+    let album = |path: &str| ("album".to_owned(), path.to_owned());
+    let asked = [
+        album("photos/gone.png"),
+        album("photos/notes.txt"),
+        album("photos/red.png"),
+    ];
+    assert_eq!(
+        read(&world),
+        asked,
+        "each picture is asked of the home once"
+    );
+    world.settle();
+    assert_eq!(read(&world), asked);
+    assert!(
+        world.runtime_is_at_rest(),
+        "a drawn picture asks for no more"
+    );
+
+    world.gesture(|app| app.click(Target::key("album.next")));
+    assert!(
+        !red(&world.pixels_when("album.shot", |_| true)),
+        "the picture that was there does not show for the one that takes its place"
+    );
+    world.pixels_when("album.shot", |p| tinted(p, [0, 0, 255]));
+    assert_eq!(held_paths(&mut world, true), ["photos/blue.gif"]);
+}
+
+#[test]
+fn a_module_screens_media_says_it_is_loading_until_the_home_answers() {
+    let mut world = started();
+    world.daemon.on("file_open", |_| Vec::<Value>::new());
+    let pages =
+        r#"{ { { media = true, key = "late", src = "photos/late.png", alt = "Late photo" } } }"#;
+    world.daemon.emit(album(pages));
+    world.settle_until("the home is asked for the picture", |world| {
+        !read(world).is_empty()
+    });
+    let late = world.screen().descendants(Target::key("album.late"));
+    assert!(
+        late.iter().any(|n| n.name.as_deref() == Some("Loading…")),
+        "{}",
+        world.screen()
+    );
+}
+
 /// [`red_png`] as an ICO file, whose one entry is a PNG.
 fn red_ico() -> Vec<u8> {
     let png = red_png();
@@ -238,6 +332,7 @@ fn sidebar_screen(screen: &str) -> SettingsUpdatedMessage {
         settings: Some(
             [
                 ("modules_enabled".into(), "true".into()),
+                ("surfaces_enabled".into(), "true".into()),
                 ("queue_mode_enabled".into(), "true".into()),
                 ("sidebar.screen".into(), screen.into()),
             ]
