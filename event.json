@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Sessions delegated by the chief are no longer marked delegated_from_chief",
+  "at": "2026-12-25T07:46:31.148Z",
+  "detail": "## Trigger\nA session whose garden dispatch has from_chief true is broadcast (sessions/projections.rs:121,134).\n\n## Why it matters\nshow_dispatch (rust/attnd/src/garden/dispatches.rs:121-125) never sets session.delegated_from_chief, although Dispatches::hold records from_chief (:38-40). Clients and modules never see it; Go does (internal/daemon/chief_of_staff.go:53-73).\n\n## What a fix needs\nSet delegated_from_chief from dispatches.from_chief in show_dispatch.\n"
+}
