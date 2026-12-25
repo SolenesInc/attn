@@ -316,6 +316,12 @@ impl Daemon {
             }
             keeps
         });
+        for tiles in delivered.values_mut() {
+            tiles.retain(|_, was| match was {
+                Delivered::Document(document, _) => documents.contains_key(document),
+                Delivered::Unreadable(_) => true,
+            });
+        }
         wanting
     }
 
