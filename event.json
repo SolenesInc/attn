@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Home move tests expected a Linux-only systemd unit on macOS",
+  "at": "2026-12-25T09:14:03.222Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51742372168",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "e401e758452e0411fd3f11f10d4f0470af6a73dc"
+}
