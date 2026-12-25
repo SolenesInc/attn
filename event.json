@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A stale unconverted job entry leaves unknown job kinds queued forever on the home (Rust)",
+  "at": "2026-12-25T17:38:04.467Z",
+  "detail": "Trigger: any Rust home daemon. attnx_release_check already registers and runs (attnx/harness.rs:91-93), but daemon/unconverted.rs:6 still lists it, so leaves_out_jobs() is true and job_queue.rs:158-160 calls only_kinds on the home.\n\nWhy it matters: an unknown or retired job kind stays queued forever with no error, where Go claims it and marks it dead (internal/daemon/job_queue.go:268).\n\nFix: remove the entry. Fixed on origin/rust-daemon-train by 3519f85057; still on origin/main d1ceea3c19.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/daemon/unconverted.rs",
+    "line": 6
+  },
+  "culprit": "f813ef7e5085c5212c13550902be282a4c718f53"
+}
