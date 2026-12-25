@@ -103,7 +103,7 @@ func TestDaemonBridgeTransportSelectionTable(t *testing.T) {
 	})
 
 	t.Run("reverse-outpost-dial-writes-transport-and-home-uses-rust", func(t *testing.T) {
-		proxySock := filepath.Join(t.TempDir(), "reverse-proxy.sock")
+		proxySock := filepath.Join(sshEnv.Dir, "reverse-proxy.sock")
 		listener, err := net.Listen("unix", proxySock)
 		if err != nil {
 			t.Fatal(err)
