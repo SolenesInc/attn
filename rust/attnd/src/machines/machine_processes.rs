@@ -142,7 +142,7 @@ impl Daemon {
         profile: &str,
         attn: &Owner,
     ) -> Owner {
-        let Some(id) = self.terminals.showing(terminal) else {
+        let Some(id) = self.terminals.owner(terminal) else {
             if !profile.is_empty() {
                 return attn.clone();
             }
@@ -245,7 +245,7 @@ impl Daemon {
         let session = match &owner.kind[..] {
             OWNER_ATTN => return false,
             OWNER_SESSION => id.to_string(),
-            OWNER_TERMINAL => self.terminals.showing(id).unwrap_or_default(),
+            OWNER_TERMINAL => self.terminals.owner(id).unwrap_or_default(),
             _ => return true,
         };
         session.is_empty() || self.session_profile_owner(&session).await != profile
