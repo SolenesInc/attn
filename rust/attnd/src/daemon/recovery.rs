@@ -494,13 +494,18 @@ impl Daemon {
             }
             live.insert(session);
         }
+        let mut settled = live.clone();
         for session in &closing {
             let shown = live.contains(session);
+            if !shown && !complete && self.store.session(session).await.is_some() {
+                continue;
+            }
             let closed = self.finish_interrupted_close(session, shown, complete);
             reconciled.note(session, closed.await);
+            settled.insert(session.clone());
         }
         for session in &previous.sessions {
-            if live.contains(session) || closing.contains(session) {
+            if settled.contains(session) {
                 continue;
             }
             let terminals = self.terminals.of(session);
@@ -569,7 +574,7 @@ impl Daemon {
             return Settling::Unchanged;
         }
         self.logf(&format!(
-            "recovery: session {id} has no running terminal; it is recoverable"
+            "recovery: session {id} has no running terminal on this machine; it is recoverable"
         ));
         let recoverable = Change::new(STATE_RECOVERABLE, Cause::StartupRecovery);
         self.apply_state(id, recoverable).await;
@@ -654,9 +659,6 @@ impl Daemon {
             true => Settling::Reaped,
             false => Settling::Unchanged,
         };
-        if stored && !shown && !complete {
-            return Settling::CloseWaits;
-        }
         let Some(teardown) = self.resume_session_teardown(session).await else {
             return if shown { closed } else { Settling::Unchanged };
         };
