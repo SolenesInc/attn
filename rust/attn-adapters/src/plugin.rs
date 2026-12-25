@@ -116,7 +116,9 @@ impl Source {
         let answer = self.plugins.call(ctx, plugin, method, params).await?;
         match answer.is_empty() {
             true => Ok(T::default()),
-            false => Ok(gojson::parse(answer.text().as_bytes())?),
+            false => gojson::parse(answer.text().as_bytes()).map_err(|err| {
+                format!("decode plugin {} {method} result: {err}", quote(plugin)).into()
+            }),
         }
     }
 }

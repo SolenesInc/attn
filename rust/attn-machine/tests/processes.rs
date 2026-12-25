@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_machine::procreap::{Entry, ReapOutcome, ReapResult, process_alive, reap_dir};
-use attn_machine::supervise::{Exit, start_command};
+use attn_machine::supervise::{Exit, Process, start_command};
 use attn_rt::Clock;
 use attn_rt::files::here;
 use tempfile::TempDir;

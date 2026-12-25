@@ -16,7 +16,7 @@ use attn_rt::golang::{self, filepath};
 use attn_rt::{BoxFuture, CancelCtx, Clock, Lifetime, files};
 use tokio::sync::{Mutex, Notify, watch};
 
-pub use exec::{exit_of, start_command};
+pub use exec::{ExecProcess, exit_of, start_command};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DesiredState {
@@ -649,7 +649,7 @@ impl Supervisor {
 
     async fn open_log(&self, name: &str, generation: u64) -> Option<File> {
         let dir = self.0.options.log_dir.clone()?;
-        let now = golang::rfc3339(self.0.options.clock.now());
+        let now = golang::rfc3339_local(self.0.options.clock.now());
         let path = filepath::join(&[&dir, &format!("{name}.log")]);
         let line = format!("\n=== {now} starting {name} generation {generation} ===\n");
         let opened = files::run(move |fs| {

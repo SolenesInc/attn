@@ -17,7 +17,7 @@ use crate::run::start_error;
 pub async fn start_command(
     mut command: Command,
     log: Option<File>,
-) -> Result<Arc<dyn Process>, String> {
+) -> Result<Arc<ExecProcess>, String> {
     let (out, err) = match log {
         None => (Stdio::null(), Stdio::null()),
         Some(log) => {
@@ -29,15 +29,28 @@ pub async fn start_command(
     let name = command.program().to_string_lossy().into_owned();
     let started = process::spawn(START_DEADLINE, command).await;
     let child = started.map_err(|err| start_error(&name, &err))?;
-    Ok(Arc::new(ExecProcess(Mutex::new(child).into())))
+    let pid = child.id().and_then(|pid| i32::try_from(pid).ok());
+    Ok(Arc::new(ExecProcess {
+        child: Mutex::new(child).into(),
+        pid: pid.unwrap_or_default(),
+    }))
 }
 
 /// The lock is held for one poll or one signal, so a signal never reaches a process id that was collected.
-struct ExecProcess(Arc<Mutex<Child>>);
+pub struct ExecProcess {
+    child: Arc<Mutex<Child>>,
+    pid: i32,
+}
+
+impl ExecProcess {
+    pub fn pid(&self) -> i32 {
+        self.pid
+    }
+}
 
 impl Process for ExecProcess {
     fn wait(&self) -> BoxFuture<Exit> {
-        let child = self.0.clone();
+        let child = self.child.clone();
         Box::pin(async move {
             let ended =
                 std::future::poll_fn(|cx| pin!(child.lock().wait()).as_mut().poll(cx)).await;
@@ -46,7 +59,7 @@ impl Process for ExecProcess {
     }
 
     fn kill(&self) -> Result<(), String> {
-        let mut child = self.0.lock();
+        let mut child = self.child.lock();
         if child.id().is_none() {
             return Err("os: process already finished".into());
         }
