@@ -322,46 +322,58 @@ impl Daemon {
         });
     }
 
+    /// Builds the screen anew when another client's deletion moves this client off the profile meanwhile.
     async fn send_first_screen(self: &Arc<Self>, client: &Arc<WsClient>, stages: Option<&Stages>) {
         let finish = |stage| {
             if let Some(stages) = stages {
                 stages.finish(stage);
             }
         };
-        let selected = client.selected_profile();
-        let settings = self.settings_snapshot(&selected).await;
-        let (mut state, sent) = self.features.first_screen_fields(self, client).await;
-        for (field, value) in [
-            ("event", json!("initial_state")),
-            ("protocol_version", json!(attn_protocol::PROTOCOL_VERSION)),
-            (
-                "source_fingerprint",
-                json!(buildinfo::get().source_fingerprint),
-            ),
-            ("home_build", json!(self.home_build())),
-            ("home_name", json!(self.home_name)),
-            ("daemon_instance_id", json!(self.daemon_instance_id)),
-            ("settings", json!(settings)),
-        ] {
-            state.insert(field.into(), value);
-        }
-        pausepoint::at(pausepoints::DAEMON_INITIAL_STATE_BUILT).await;
-        finish("build_initial_state");
-        let queued = loop {
-            let Some(arrangement) = self.arrangement_message(&selected).await else {
-                self.logf("initial state: the client starts on no profile");
-                self.select_profile(client, String::new()).await;
-                break self.send_to_client(client, &state);
-            };
-            state.insert("selected_profile_id".into(), json!(selected));
-            state.insert("desktops".into(), arrangement.message["desktops"].clone());
-            finish("build_arrangement_and_garden");
-            let encoded = serde_json::to_string(&state).expect("a map of JSON values encodes");
-            finish("encode_initial_state");
-            let mut known = client.arrangements.lock();
-            if arrangement.cursor.seq > known.cursor.seq {
-                (known.cursor, known.shown) = (arrangement.cursor, arrangement.shown);
-                break self.send_outbound(client, Outbound::Text(encoded));
+        let (queued, sent) = 'built: loop {
+            let selected = client.selected_profile();
+            let moved = || client.selected_profile() != selected;
+            let settings = self.settings_snapshot(&selected).await;
+            let (mut state, sent) = self.features.first_screen_fields(self, client).await;
+            for (field, value) in [
+                ("event", json!("initial_state")),
+                ("protocol_version", json!(attn_protocol::PROTOCOL_VERSION)),
+                (
+                    "source_fingerprint",
+                    json!(buildinfo::get().source_fingerprint),
+                ),
+                ("home_build", json!(self.home_build())),
+                ("home_name", json!(self.home_name)),
+                ("daemon_instance_id", json!(self.daemon_instance_id)),
+                ("settings", json!(settings)),
+            ] {
+                state.insert(field.into(), value);
+            }
+            pausepoint::at(pausepoints::DAEMON_INITIAL_STATE_BUILT).await;
+            finish("build_initial_state");
+            loop {
+                let arrangement = self.arrangement_message(&selected).await;
+                if moved() {
+                    continue 'built;
+                }
+                let Some(arrangement) = arrangement else {
+                    self.logf("initial state: the client starts on no profile");
+                    self.select_profile(client, String::new()).await;
+                    break 'built (self.send_to_client(client, &state), sent);
+                };
+                state.insert("selected_profile_id".into(), json!(selected));
+                state.insert("desktops".into(), arrangement.message["desktops"].clone());
+                finish("build_arrangement_and_garden");
+                let encoded = serde_json::to_string(&state).expect("a map of JSON values encodes");
+                finish("encode_initial_state");
+                let mut known = client.arrangements.lock();
+                if moved() {
+                    continue 'built;
+                }
+                if arrangement.cursor.seq > known.cursor.seq {
+                    (known.cursor, known.shown) = (arrangement.cursor, arrangement.shown);
+                    let queued = self.send_outbound(client, Outbound::Text(encoded));
+                    break 'built (queued, sent);
+                }
             }
         };
         finish("enqueue_initial_state");

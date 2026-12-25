@@ -24,6 +24,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/machinevitals"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
@@ -491,6 +492,26 @@ func TestAClientThatChangesItsProfileIsShownTheCrewOfTheNewOne(t *testing.T) {
 		testworld.AwaitSince(app, mark, protocol.EventCrewUpdated, func(shown protocol.CrewUpdatedMessage) bool {
 			return want.keel == slices.ContainsFunc(shown.Members, func(m protocol.CrewMember) bool { return m.ID == "keel" })
 		})
+	}
+}
+
+func TestAClientWhoseProfileIsDeletedWhileItsFirstScreenIsBuiltStartsOnTheProfileThatIsLeft(t *testing.T) {
+	w := newWorld(t)
+	deleter := w.App()
+	left := deleter.SelectedProfile()
+	plantSeedAs(t, w.Client(), "", "In the profile that is left")
+	doomed := createProfile(deleter, "Doomed")
+	selectProfile(deleter, doomed.ID)
+	built := w.PauseAt(pausepoint.DaemonInitialStateBuilt)
+	starting := w.ConnectApp()
+	built.Await()
+	deleter.Send(protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: "delete-doomed", ProfileID: doomed.ID, ExpectedRevision: doomed.Revision})
+	testworld.Await(starting, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool { return m.Profile.ID == left })
+	built.Release()
+
+	screen := testworld.Await[protocol.InitialStateMessage](starting, protocol.EventInitialState, nil)
+	if selected := protocol.Deref(screen.SelectedProfileID); selected != left || protocol.Deref(screen.SeedsTotal) != 1 {
+		t.Errorf("the first screen shows profile %q with %d seeds, want %q, which is left, with its one", selected, protocol.Deref(screen.SeedsTotal), left)
 	}
 }
 

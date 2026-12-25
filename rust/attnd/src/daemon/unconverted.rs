@@ -21,6 +21,10 @@ pub const UNCONVERTED: Unconverted = Unconverted {
             "only the log tells of them",
         ),
         (
+            "the points at which a test makes a delegation crash",
+            "delegations are not converted, nor the tests that name the points",
+        ),
+        (
             "what a feature that is not converted does when its on-off setting changes",
             "the value is saved and shown",
         ),
