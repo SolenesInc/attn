@@ -1,38 +1,16 @@
 //! What the Go daemon does here and this one does not yet. Converting it removes its line.
 
-use attn_foundation::setting;
-
-use crate::daemon::{Step, Unconverted};
+use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
     app: &[
         "artifact_comment",
         "browser_control_result",
         "callout_result",
-        "code_nav",
         "code_nav_setup",
-        "open_markdown",
-        "open_seed",
-        "review_edit",
-        "review_file",
-        "review_search",
-        "tile_document_read",
-        "tile_document_write",
         "tile_result",
     ],
-    socket: &["open_markdown", "open_seed", "open_sent_files"],
-    machine: &[
-        "code_nav",
-        "review_edit",
-        "review_file",
-        "review_search",
-        "review_sent",
-        "tile_document_changed",
-        "tile_document_read",
-        "tile_document_write",
-        "tile_documents_watch",
-        "tile_shot_write",
-    ],
+    machine: &["tile_shot_write"],
     catalog: &[
         "browser back",
         "browser click",
@@ -51,16 +29,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "browser wait",
         "callout anchors",
         "callout show",
-        "nav check",
-        "nav link",
-        "nav rm",
-        "nav set",
-        "nav status",
-        "nav unlink",
-        "open",
-        "review answer",
-        "review check",
-        "review start",
         "tile call",
         "tile close",
         "tile ls",
@@ -70,17 +38,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "tile wait",
     ],
     gateway: &["file_chunk", "file_close", "file_open"],
-    steps: &[
-        Step::ReapStrandedLanguageServers,
-        Step::RunDesktopTileContent,
-        Step::RunTileDocumentWatcher,
-        Step::TileDocumentsHere,
-    ],
-    settings: &[
-        &setting::CODE_NAV_DEFINITION,
-        &setting::CODE_NAV_IDLE_STOP,
-        &setting::CODE_NAV_SETUP_OFFER,
-    ],
     parts: &[
         (
             "reading a relative path or evidence on the outpost that the caller runs on",

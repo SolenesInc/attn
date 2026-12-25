@@ -164,11 +164,11 @@ fn alone_on_desktop(tree: &Node, dock: &DesktopTileDock) -> Node {
     layouttree::update_tile_session_id(&tree, tile_id, &dock.session_id).unwrap_or(tree)
 }
 
-struct DesktopTileUpdate {
-    tile_id: String,
-    params: Option<String>,
-    session_id: String,
-    tabs: Option<(Vec<Tab>, i64)>,
+pub struct DesktopTileUpdate {
+    pub tile_id: String,
+    pub params: Option<String>,
+    pub session_id: String,
+    pub tabs: Option<(Vec<Tab>, i64)>,
 }
 
 fn browser_tabs_of(
@@ -230,7 +230,7 @@ fn no_tile(tile_id: &str, desktop_id: &str) -> StoreError {
     refused(Code::NotFound, reason)
 }
 
-fn apply_desktop_tile_update(
+pub fn apply_desktop_tile_update(
     mut desktop: Desktop,
     update: &DesktopTileUpdate,
 ) -> Result<Desktop, StoreError> {
@@ -340,7 +340,7 @@ impl Daemon {
         Err(refused(Code::CrossProfile, reason))
     }
 
-    async fn checked_desktop_tile_update(
+    pub(super) async fn checked_desktop_tile_update(
         &self,
         desktop_id: &str,
         mut update: DesktopTileUpdate,

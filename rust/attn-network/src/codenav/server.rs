@@ -462,7 +462,7 @@ impl Server {
                 });
                 closing.await.map_err(AskError::Failed)?;
             }
-            let exists = files::run(move |fs| stamp_of(fs, &path).is_some()).await;
+            let exists = files::outside(move |fs| stamp_of(fs, &path).is_some()).await;
             events.push(json!({"uri": uri, "type": if exists { 2 } else { 3 }}));
         }
         if !events.is_empty() {
@@ -479,7 +479,7 @@ impl Server {
 
     async fn open(&self, told: &mut Told, path: &str) -> Result<(), OpenError> {
         let at = path.to_string();
-        let read = files::run(move |fs| disk::read(fs, &at)).await;
+        let read = files::outside(move |fs| disk::read(fs, &at)).await;
         let text = read.map_err(|err| OpenError::Unread(err.to_string()))?;
         let sum: [u8; 32] = Sha256::digest(&text).into();
         let known = told.opened.get(path).copied();
@@ -517,7 +517,7 @@ impl Server {
     ) -> Result<(Vec<String>, String, HashMap<String, Stamp>), String> {
         let now = host.worktree(ctx, &self.key.folder, &told.head).await?;
         let paths = now.dirty;
-        let dirty: HashMap<String, Stamp> = files::run(move |fs| {
+        let dirty: HashMap<String, Stamp> = files::outside(move |fs| {
             let stamped = paths.into_iter().map(|path| {
                 let stamp = stamp_of(fs, &path);
                 (path, stamp)

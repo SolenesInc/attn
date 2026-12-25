@@ -367,8 +367,7 @@ impl DocBacking {
                 host,
                 path,
             } if version > 0 => {
-                d.record_written_tile_document(host, path, profile_id, text, hash, version)
-                    .await;
+                d.record_written_tile_document(host, path, profile_id, text, hash, version);
             }
             _ => {}
         }

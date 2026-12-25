@@ -207,7 +207,7 @@ fn bounded_int(value: &str, fallback: i64, bounds: (i64, i64)) -> i64 {
         .unwrap_or(fallback)
 }
 
-fn check_bounded_int(label: &str, value: &str, bounds: (i64, i64)) -> Result<(), String> {
+pub fn check_bounded_int(label: &str, value: &str, bounds: (i64, i64)) -> Result<(), String> {
     let number = whole(value).ok_or_else(|| format!("{label} must be a whole number"))?;
     match within(number, bounds) {
         true => Ok(()),
@@ -534,7 +534,7 @@ impl Daemon {
         values
     }
 
-    fn stored_setting_values(&self) -> BTreeMap<String, String> {
+    pub fn stored_setting_values(&self) -> BTreeMap<String, String> {
         let as_shown = |(key, value): (String, String)| (self.wire_setting_key(&key), value);
         let mut values: BTreeMap<String, String> = self
             .store

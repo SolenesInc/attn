@@ -17,6 +17,7 @@ mod refine;
 mod store_commands;
 mod unconverted;
 
+pub use annotations::file_document_uri;
 pub use notebook::expand_notebook_root;
 
 use attn_foundation::command::{Caller, Then};

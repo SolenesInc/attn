@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use super::Daemon;
 
 /// The name of the bridge channel that carries a call.
-const BRIDGE_CALL: &str = "call";
+pub const BRIDGE_CALL: &str = "call";
 
 /// The place that a message names: the field that says it, and what the field holds. None for a command without one.
 pub fn placement(cmd: &str, message: &Value) -> Option<(Locator, String)> {

@@ -377,6 +377,27 @@ func TestAnOutsideWriteLandingBeforeAPendingWriteOutIsKept(t *testing.T) {
 	}
 }
 
+func TestAnOutsideWriteOfAFileOutsideTheNotebookReachesItsOpenDocument(t *testing.T) {
+	inWorld(t, func(t *testing.T, w *world) {
+		app, cli := w.TrustedApp(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		path := markdownFile(t, w, "plan.md")
+		markdownTileDock(t, w, app, "tile-plan", "markdown", path)
+		awaitTileContent(app, "tile-plan", path)
+		w.awaitArmed(daemon.TileDocumentPollTimer)
+		editor := liveOpen(t, app, path)
+
+		const rewritten = "# plan.md, written by another program\n"
+		liveWrite(t, path, rewritten)
+		w.advance(time.Second)
+
+		write := editor.next()
+		if write.Edit == nil || write.Edit.Author.Kind != livedoc.AuthorUnknown || editor.confirmed.Text != rewritten {
+			t.Fatalf("the editor got %+v and holds %q, want the outside write as an edit", write, editor.confirmed.Text)
+		}
+	})
+}
+
 func TestReviewAndRevertReachEveryEditorAsEntries(t *testing.T) {
 	w, root := liveWorld(t)
 	w.closeWatchWindows()

@@ -16,6 +16,7 @@ use super::facts::{
 use super::websocket::{Arrangements, Outbound, WsClient};
 use super::{Daemon, Features};
 use crate::asks::{ASKS_UPDATED, DRAFTS_UPDATED};
+use crate::desktops_files::DocumentTile;
 use crate::garden::GARDEN_SEEDS_CHANGED;
 use crate::home::NOTIFICATIONS_UPDATED;
 use crate::pausepoints;
@@ -37,6 +38,7 @@ struct Arrangement {
     message: Value,
     cursor: ArrangementCursor,
     print: [u8; 32],
+    shown: Vec<DocumentTile>,
 }
 
 pub fn protocol_profile(profile: profiles::Profile) -> Profile {
@@ -200,13 +202,14 @@ impl Daemon {
         let read = async {
             let (profile, desktops, cursor) =
                 self.store.profile_arrangement_seq(profile_id).await?;
+            let shown = self.document_tiles_on_current_desktop(&profile, &desktops);
             let desktops = desktops
                 .into_iter()
                 .map(|desktop| self.protocol_desktop(desktop));
             let desktops = desktops.collect::<Result<Vec<_>, String>>()?;
-            Ok::<_, StoreError>((protocol_profile(profile), desktops, cursor))
+            Ok::<_, StoreError>((protocol_profile(profile), desktops, cursor, shown))
         };
-        let (profile, desktops, cursor) = read
+        let (profile, desktops, cursor, shown) = read
             .await
             .inspect_err(|err| {
                 self.logf(&format!("arrangement: reading profile {profile_id}: {err}"))
@@ -223,6 +226,7 @@ impl Daemon {
             message,
             cursor,
             print,
+            shown,
         })
     }
 
@@ -260,6 +264,10 @@ impl Daemon {
         }
         if self.send_outbound(client, Outbound::Text(message.to_string())) {
             (known.print, known.cursor) = (arrangement.print, cursor.clone());
+            if known.shown != arrangement.shown {
+                known.shown.clone_from(&arrangement.shown);
+                self.nudge_desktop_tile_content();
+            }
         }
     }
 
@@ -298,6 +306,7 @@ impl Daemon {
         self.snapshots
             .coalesce(self.send_first_screen(client))
             .await;
+        self.nudge_desktop_tile_content();
         let d = self.clone();
         self.life.go("fetchPRDetailsOnConnect", async move {
             d.fetch_pr_details_on_connect().await;
@@ -333,7 +342,7 @@ impl Daemon {
             state.insert("desktops".into(), arrangement.message["desktops"].clone());
             let mut known = client.arrangements.lock();
             if arrangement.cursor.seq > known.cursor.seq {
-                known.cursor = arrangement.cursor;
+                (known.cursor, known.shown) = (arrangement.cursor, arrangement.shown);
                 break self.send_to_client(client, &state);
             }
         };

@@ -15,13 +15,11 @@
 //! - A client that asks for any of these gets its answer from `run_profile_action`: the arrangement first, then the result,
 //!   and only then does everybody else hear of the change.
 
-mod awaited;
+mod agent_tiles;
 mod browser;
-#[expect(
-    dead_code,
-    reason = "no command that takes a path of its caller is converted"
-)]
 pub mod caller_paths;
+mod code_nav;
+mod desktop_tile_content;
 mod desktop_tiles;
 mod desktops;
 mod empty_desktops;
@@ -34,6 +32,7 @@ mod fs_index;
 mod fs_watch;
 mod home_desktop;
 mod notebooks_of_others;
+mod review;
 mod tile_documents;
 mod tile_kinds;
 mod tile_subjects;
@@ -42,13 +41,15 @@ mod unconverted;
 mod ws_picker;
 
 use std::path::Path;
+use std::sync::Weak;
 
 use attn_documents::files::Cache;
 use attn_garden::profiles::{self, Code};
 use attn_rt::Clock;
 use attn_store::{Store, StoreError};
 
-use crate::daemon::Features;
+use crate::daemon::{Daemon, Features};
+pub use desktop_tile_content::DocumentTile;
 pub use notebooks_of_others::FolderOnDisk;
 
 pub struct DesktopsFiles {
@@ -59,16 +60,32 @@ pub struct DesktopsFiles {
     watches: fs_watch::FsWatches,
     tickets: files::FileTickets,
     cache: Cache,
+    tile_documents: tile_documents::TileDocumentWatch,
+    desktop_tiles: desktop_tile_content::DesktopTiles,
+    code_nav: code_nav::CodeNavigation,
 }
 
 impl DesktopsFiles {
-    pub fn new(data_root: &Path, clock: Clock, store: Store) -> DesktopsFiles {
+    pub fn new(
+        daemon: Weak<Daemon>,
+        data_root: &Path,
+        run_dir: &Path,
+        clock: Clock,
+        store: Store,
+    ) -> DesktopsFiles {
         DesktopsFiles {
             opening_tiles: Default::default(),
             empty_desktops: Default::default(),
             stores: Default::default(),
             watches: Default::default(),
             tickets: Default::default(),
+            tile_documents: Default::default(),
+            desktop_tiles: Default::default(),
+            code_nav: code_nav::CodeNavigation::new(
+                daemon,
+                clock.clone(),
+                &run_dir.to_string_lossy(),
+            ),
             cache: file_bring::new_file_cache(data_root, clock, store),
         }
     }
@@ -104,6 +121,8 @@ pub fn register(f: &mut Features) {
     desktops::register(f);
     desktop_tiles::register(f);
     caller_paths::register(f);
+    code_nav::register(f);
+    desktop_tile_content::register(f);
     empty_desktops::register(f);
     file_bring::register(f);
     file_copies::register(f);
@@ -113,6 +132,9 @@ pub fn register(f: &mut Features) {
     fs_index::register(f);
     fs_watch::register(f);
     home_desktop::register(f);
+    review::register(f);
+    tile_documents::register(f);
+    tilecontent::register(f);
     ws_picker::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

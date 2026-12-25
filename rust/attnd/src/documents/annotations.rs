@@ -748,14 +748,12 @@ impl Daemon {
             host: filled(&source.host),
             ..ReviewSentMessage::default()
         };
-        self.review_sent(self.life.ctx(), sent)
-            .await
-            .map_err(|err| {
-                self.logf(&format!(
-                    "{CMD}: {}: delivered but recording the sent review failed: {err}",
-                    source.draft_key()
-                ));
-                format!("delivered; the next review start cannot show what changed since: {err}")
-            })
+        self.review_sent(sent).await.map_err(|err| {
+            self.logf(&format!(
+                "{CMD}: {}: delivered but recording the sent review failed: {err}",
+                source.draft_key()
+            ));
+            format!("delivered; the next review start cannot show what changed since: {err}")
+        })
     }
 }

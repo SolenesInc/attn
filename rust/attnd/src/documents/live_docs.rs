@@ -443,7 +443,6 @@ impl Daemon {
         }
     }
 
-    #[expect(dead_code, reason = "no document of another machine is shown yet")]
     pub async fn notify_live_doc_key(&self, key: &str, content: &str) {
         let Some(doc) = self.open_documents.live.open_at(key) else {
             return;

@@ -191,6 +191,7 @@ impl Daemon {
             self.publish_fact_with(PROFILE_ARRANGEMENT_CHANGED, profile_id, &moved)
                 .await;
         }
+        self.nudge_desktop_tile_content();
     }
 
     /// For the `publish` of an outcome that changed how the profile is arranged.

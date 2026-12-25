@@ -42,6 +42,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::Daemon;
 use super::answers::serve_answers;
+use crate::desktops_files::DocumentTile;
 use crate::pausepoints;
 use attn_machine::daemonctl;
 use attn_terminals::ptybackend::Stream;
@@ -90,6 +91,8 @@ pub struct Arrangements {
     pub missed: bool,
     pub print: [u8; 32],
     pub cursor: ArrangementCursor,
+    /// The tiles whose documents the client gets.
+    pub shown: Vec<DocumentTile>,
 }
 
 /// The ping that waits for its answer. A pong answers it only by carrying its payload back.
@@ -796,6 +799,7 @@ impl Daemon {
         self.features.tell_client_gone(self, client).await;
         drop(received);
         self.hub.remove(client);
+        self.nudge_desktop_tile_content();
         self.logf(&format!(
             "WebSocket client disconnected ({} remaining)",
             self.hub.client_count()

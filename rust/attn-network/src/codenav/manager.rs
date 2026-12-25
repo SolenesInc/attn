@@ -425,7 +425,7 @@ impl Manager {
             format!("list the prepare inputs [{globs}]: {err}")
         })?;
         let folder = key.folder.clone();
-        let signature = files::run(move |fs| inputs_signature(fs, &folder, inputs)).await;
+        let signature = files::outside(move |fs| inputs_signature(fs, &folder, inputs)).await;
         if self.prepared.lock().get(key) == Some(&signature) {
             return Ok(());
         }
@@ -574,7 +574,7 @@ fn tell(manager: &Weak<Manager>, entry: &Weak<Entry>) {
 
 async fn workspace(language: &str, def: &Definition, repository: &str, path: &str) -> Key {
     let (def, repository, path) = (def.clone(), repository.to_string(), path.to_string());
-    let folder = files::run(move |fs| def.workspace_folder(fs, &repository, &path)).await;
+    let folder = files::outside(move |fs| def.workspace_folder(fs, &repository, &path)).await;
     Key {
         folder,
         language: language.into(),

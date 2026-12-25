@@ -3,7 +3,7 @@ use std::time::SystemTime;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::cli_text;
 use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, parse_bool};
-use attn_foundation::who::MemberKey;
+use attn_foundation::who::{MemberKey, Party};
 use attn_garden::crew::{COLLECTION_MEMBERS, Member, validate_id};
 use attn_protocol::PR;
 use attn_rt::CancelCtx;
@@ -115,6 +115,13 @@ impl Daemon {
     }
 
     /// The member with this key. No crew is read yet.
+    /// The session that the party runs in now. No member runs in one yet.
+    pub async fn live_session_of(&self, party: &Party) -> Option<String> {
+        let session = party.as_session()?;
+        self.store.session(session).await?;
+        Some(session.to_owned())
+    }
+
     pub async fn crew_member(&self, _key: &str) -> Option<Member> {
         None
     }

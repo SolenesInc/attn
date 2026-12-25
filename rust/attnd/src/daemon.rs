@@ -47,7 +47,10 @@ mod ws_settings;
 pub use features::{End, Features, Runs, Unconverted};
 pub use machine_names::refuse_machine_name;
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
-pub use settings_registry::{canonicalize_for_comparison, in_data_folder, normalize_external_root};
+pub use route::BRIDGE_CALL;
+pub use settings_registry::{
+    canonicalize_for_comparison, check_bounded_int, in_data_folder, normalize_external_root,
+};
 pub use steps::Step;
 
 use std::fs::{File, OpenOptions};
@@ -65,6 +68,7 @@ use attn_foundation::{buildinfo, config};
 use attn_rt::bus::{Bus, Logf, Subscription};
 use attn_rt::docstore::DocStore;
 use attn_rt::files::{self, Fs};
+use attn_rt::golang::filepath;
 use attn_rt::snapshots::Snapshots;
 use attn_rt::{Clock, Lifetime, clock, golang, pausepoint, socket};
 use attn_store::{Secrets, Store};
@@ -486,11 +490,18 @@ impl Daemon {
         let backend = WorkerBackend::new_shared_host(hosts)
             .await
             .map_err(|err| format!("terminal host: {err}"))?;
-        let desktops_files = DesktopsFiles::new(&data_root, clock::process(), store.clone());
+        let socket_path = files::run(|_| config::socket_path()).await;
         let life = Lifetime::new();
         let ws_port = files::run(config::ws_port).await;
         let mut features = features::all();
         let d = Arc::new_cyclic(|d| Daemon {
+            desktops_files: DesktopsFiles::new(
+                d.clone(),
+                &data_root,
+                Path::new(&filepath::dir(&socket_path)),
+                clock::process(),
+                store.clone(),
+            ),
             catalog: features
                 .layer(d)
                 .unwrap_or_else(|problems| panic!("{problems}")),
@@ -526,7 +537,6 @@ impl Daemon {
             run: OnceLock::new(),
             last_backup_at: Mutex::default(),
             agents: Agents::default(),
-            desktops_files,
             snapshots: Snapshots::new(life),
             recovery: Mutex::new(recovery::Recovery::pending()),
             transports: Lifetime::new(),

@@ -2,11 +2,17 @@
 
 use std::collections::BTreeMap;
 
+use attn_documents::notebook;
+use attn_foundation::command::HandlerError;
 use attn_foundation::{filetypes, setting};
-use attn_rt::golang::{self, quote};
+use attn_garden::layouttree::{TILE_KIND_MODULE, TILE_KIND_NOTEBOOK};
+use attn_rt::files::outside;
+use attn_rt::golang::{self, filepath, quote};
 use serde::Serialize;
+use serde_json::json;
 
-use super::tile_kinds::{TILE_KINDS, rules_of_tile_kind};
+use super::agent_tiles::AgentTile;
+use super::tile_kinds::{NotebookTile, TILE_KINDS, rules_of_tile_kind};
 use crate::daemon::{Daemon, Features};
 use crate::modules::parse_module_screen;
 
@@ -156,5 +162,64 @@ impl Daemon {
             return String::new();
         }
         golang::json(&openers).unwrap_or_default()
+    }
+
+    /// Opens the file in the tile that the user or a module chose for its type. False when there is none, or no such file.
+    pub(super) async fn open_in_chosen_tile(
+        &self,
+        path: &str,
+        caller: &str,
+        profile: &str,
+    ) -> Result<bool, HandlerError> {
+        let location = self.current_agent_in_profile(caller, profile).await?;
+        let path = filepath::clean(path);
+        let mut openers = self.file_openers_of(&location.profile).await;
+        let of_type = openers.remove(&filetypes::of(&path)).unwrap_or_default();
+        let opener = of_type.opener;
+        if opener.is_empty() {
+            return Ok(false);
+        }
+        let named = path.clone();
+        if !outside(move |fs| fs.metadata(&named).is_ok_and(|info| info.is_file())).await {
+            return Ok(false);
+        }
+        let tile = AgentTile {
+            session: location.session.clone(),
+            ..self.file_tile(&opener, &path)?
+        };
+        self.record_opened_file(&location, "", &path).await;
+        let _opening = self.desktops_files.opening_tiles.lock().await;
+        let (desktop, tile) = self.open_agent_tile(location, &tile, false).await?;
+        let desktop = desktop.id;
+        self.logf(&format!(
+            "open: {path} in {opener} as {tile} on desktop {desktop}"
+        ));
+        Ok(true)
+    }
+
+    fn file_tile(&self, opener: &str, path: &str) -> Result<AgentTile, HandlerError> {
+        if opener == TILE_KIND_NOTEBOOK {
+            let shown = NotebookTile {
+                host: String::new(),
+                root: filepath::dir(path),
+                path: filepath::base(path).into(),
+            };
+            return Ok(AgentTile {
+                id: format!("notebook-tile-{}", uuid::Uuid::new_v4()),
+                kind: opener.into(),
+                params: golang::json(&shown)?,
+                session: String::new(),
+            });
+        }
+        let (module, screen) = parse_module_screen(opener)?;
+        let requested = json!({"module": module, "screen": screen, "subject": {"path": path}});
+        let params = self.module_tile_params(&requested.to_string())?;
+        let hash = notebook::hash(params.as_bytes());
+        Ok(AgentTile {
+            id: format!("tile-module-{}", &hash[..16]),
+            kind: TILE_KIND_MODULE.into(),
+            params,
+            session: String::new(),
+        })
     }
 }

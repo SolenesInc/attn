@@ -136,7 +136,7 @@ async fn open_held(path: String, name: String, media_type: String) -> Opened {
     open.map(opened)
 }
 
-async fn open_inside(folder: String, path: String) -> Opened {
+pub(super) async fn open_inside(folder: String, path: String) -> Opened {
     let open = outside(move |fs| held::open_inside(fs, &folder, &path)).await;
     open.map(opened)
 }
@@ -361,7 +361,7 @@ impl Daemon {
         Ok(Address::Path { host, path })
     }
 
-    fn module_source_at(&self, profile: &str, path: &str) -> Option<Address> {
+    pub(super) fn module_source_at(&self, profile: &str, path: &str) -> Option<Address> {
         let in_modules = path_under(&self.module_folder(profile, ""), path)?;
         let (module, path) = in_modules.split_once('/')?;
         (!module.starts_with('.')).then(|| Address::ModuleSource {

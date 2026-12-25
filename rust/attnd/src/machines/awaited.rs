@@ -107,6 +107,11 @@ impl Daemon {
         String::new()
     }
 
+    /// Whether the session is another machine's that is out of touch now. None is copied here yet.
+    pub fn away_from_home(&self, _session: &str) -> bool {
+        false
+    }
+
     /// This machine first, then the outposts by name, each with the agents on it. No bridge is ever open yet, so no
     /// outpost is within reach.
     pub async fn machine_readings(&self) -> Result<Vec<MachineReading>, PartError> {
