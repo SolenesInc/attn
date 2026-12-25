@@ -167,6 +167,21 @@ func (m *Monitor) ReportExit(exit Exit) bool {
 	return m.publish(view)
 }
 
+func (m *Monitor) SettleHeldExit(exit Exit) bool {
+	if m == nil {
+		return false
+	}
+	m.mu.Lock()
+	if m.exit == nil {
+		m.mu.Unlock()
+		return false
+	}
+	m.exit = &exit
+	view := m.viewLocked()
+	m.mu.Unlock()
+	return m.publish(view)
+}
+
 func (m *Monitor) ClearExitBefore(before time.Time) (cleared, applied bool) {
 	if m == nil {
 		return false, false

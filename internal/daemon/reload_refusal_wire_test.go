@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -53,5 +54,23 @@ func TestAReloadedShellIsShownWithoutTheExitOfItsLastRun(t *testing.T) {
 		if strings.Contains(string(frame), `"terminal_exit"`) {
 			t.Fatalf("the app was shown the reloaded shell with the exit of its last run: %s", frame)
 		}
+	}
+}
+
+func TestAShellReloadedWhileItsLastRunIsStillEndingIsShownWithoutThatExit(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	session := w.Spawn(app, protocol.AgentShellValue, w.Path("shop"))
+	ending := w.PauseAt(pausepoint.PtyExitRuntimeRemoved)
+	app.TypeLine(session, "exit 42")
+	ending.Await()
+
+	reloadRespawned(t, app, session)
+	ending.Release()
+	w.settle()
+
+	reloaded := testworld.AwaitSessionFromConnect(w.App(), session, func(protocol.Session) bool { return true })
+	if reloaded.TerminalExit != nil || protocol.Deref(reloaded.StateReason) == "process_exited" {
+		t.Fatalf("the reloaded shell is shown as %s (%s) with the exit of its last run: %+v", reloaded.State, protocol.Deref(reloaded.StateReason), reloaded.TerminalExit)
 	}
 }

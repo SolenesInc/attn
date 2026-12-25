@@ -322,7 +322,17 @@ impl Daemon {
         pausepoint::at(pausepoints::PTY_EXIT_RUNTIME_REMOVED).await;
         (exit.held, exit.stopped) = (false, stopped);
         if monitor.is_some() && self.store.session(session).await.is_some() {
-            return self.report_exit(session, exit).await;
+            let terminal = exit.terminal.clone();
+            let settled = match self.session_monitor(session) {
+                Some(monitor) => monitor.settle_held_exit(exit).await,
+                None => false,
+            };
+            if !settled {
+                self.logf(&format!(
+                    "exit view not settled: session={session} terminal={terminal}"
+                ));
+            }
+            return;
         }
         if !owner.copied && !self.copied_session(session).await {
             self.react_session_exit(session, exit).await;

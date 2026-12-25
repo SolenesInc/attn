@@ -1814,7 +1814,9 @@ func (d *Daemon) handlePTYExit(info ptybackend.ExitInfo) bool {
 		d.reactSessionExit(sessionID, exit)
 		return true
 	}
-	d.reportExit(sessionID, exit)
+	if !d.sessionMonitor(sessionID).SettleHeldExit(exit) {
+		d.logf("exit view not settled: session=%s terminal=%s", sessionID, exit.Terminal)
+	}
 	return true
 }
 

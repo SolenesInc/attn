@@ -155,6 +155,19 @@ impl Monitor {
         self.publish(view).await
     }
 
+    /// Reports the outcome of an exit held earlier. False when a new run has cleared that exit since.
+    pub async fn settle_held_exit(self: &Arc<Self>, exit: Exit) -> bool {
+        let view = {
+            let mut locked = self.lock();
+            if locked.exit.is_none() {
+                return false;
+            }
+            locked.exit = Some(Arc::new(exit));
+            locked.view()
+        };
+        self.publish(view).await
+    }
+
     /// Whether an exit was there to clear, and whether that was saved.
     pub async fn clear_exit_before(self: &Arc<Self>, before: SystemTime) -> (bool, bool) {
         let (cleared, view) = {
