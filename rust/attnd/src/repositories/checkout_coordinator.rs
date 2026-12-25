@@ -100,6 +100,10 @@ impl CheckoutKey {
         self
     }
 
+    pub async fn merged(&self, other: CheckoutKey) -> CheckoutKey {
+        self.merge(other.normalized().await)
+    }
+
     /// Both keys are normalized.
     fn merge(&self, other: CheckoutKey) -> CheckoutKey {
         let mut out = self.clone();

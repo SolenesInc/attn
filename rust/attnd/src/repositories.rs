@@ -2,6 +2,7 @@
 
 pub mod branch;
 pub mod checkout_coordinator;
+pub mod checkout_machine;
 pub mod commands_pr;
 pub mod elsewhere;
 pub mod git_domain_helpers;
@@ -9,6 +10,7 @@ pub mod git_executor;
 pub mod git_operation;
 pub mod github_hosts;
 pub mod github_polling;
+pub mod launch_worktree;
 pub mod machine_pick;
 pub mod native_build_cache;
 pub mod pr_details;
@@ -18,6 +20,7 @@ pub mod repository_resolve;
 pub mod session_pull_request_refresh;
 pub mod session_pull_requests;
 pub mod worktree;
+pub mod worktree_machine;
 pub mod worktree_maintenance;
 pub mod worktree_recovery;
 pub mod worktree_registry;

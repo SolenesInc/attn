@@ -42,9 +42,10 @@ pub enum Decider<'a> {
     Preview {
         access: &'a WorktreeAccess,
         progress: Progress<'a>,
+        save_unfinished: bool,
     },
     /// The sweep, which trusts what it read in the last day and records what it reads now.
-    Sweep { on: bool },
+    Sweep { on: bool, save_unfinished: bool },
 }
 
 impl Decider<'_> {
@@ -52,6 +53,18 @@ impl Decider<'_> {
         match self {
             Decider::Preview { .. } => GitLane::Interactive,
             Decider::Sweep { .. } => GitLane::Deferred,
+        }
+    }
+
+    /// Whether unfinished changes may be saved. It stays the same through one pass.
+    fn save_unfinished(&self) -> bool {
+        match self {
+            Decider::Preview {
+                save_unfinished, ..
+            }
+            | Decider::Sweep {
+                save_unfinished, ..
+            } => *save_unfinished,
         }
     }
 }
@@ -248,7 +261,11 @@ impl Daemon {
         access: &WorktreeAccess,
         progress: Progress<'_>,
     ) -> Result<WorktreeRemovalPreview> {
-        let decider = Decider::Preview { access, progress };
+        let decider = Decider::Preview {
+            access,
+            progress,
+            save_unfinished: self.sweep_saves_unfinished_changes(),
+        };
         let plan = self.decide_worktree_removals(ctx, now, &decider).await?;
         let days = |of: Duration| (of.as_secs() / (24 * 60 * 60)) as i64;
         let decisions = plan.decisions.into_iter().zip(&plan.rows);
@@ -327,9 +344,9 @@ impl Daemon {
             ended(ctx)?;
             let (row, candidate) = (&rows[*i], &mut candidates[*i]);
             match decider {
-                Decider::Sweep { on } => {
+                Decider::Sweep { on, .. } => {
                     let known = if *on {
-                        let save = self.sweep_saves_unfinished_changes();
+                        let save = decider.save_unfinished();
                         kept_for_contents(row, candidate.last_use, now, save)
                     } else {
                         Some(hold(
@@ -349,7 +366,7 @@ impl Daemon {
                 }),
             }
             let free = volumes.free.get(&candidate.volume).copied();
-            let held = self.held_by_contents(ctx, row, free, decider.lane()).await;
+            let held = self.held_by_contents(ctx, row, free, decider).await;
             if matches!(decider, Decider::Sweep { .. })
                 && let Some(held) = held.clone().filter(|held| held_for_contents(held.status))
             {
@@ -472,10 +489,10 @@ impl Daemon {
         ctx: &CancelCtx,
         row: &Worktree,
         free: Option<u64>,
-        lane: GitLane,
+        decider: &Decider<'_>,
     ) -> Option<WorktreeHold> {
         let unknown = |why: String| Some(hold(WORKTREE_SWEEP_UNKNOWN, why));
-        let save_unfinished = self.sweep_saves_unfinished_changes();
+        let (lane, save_unfinished) = (decider.lane(), decider.save_unfinished());
         let (git, path) = (&self.repositories.git, &row.path);
         let read = git.run(ctx, observing(lane), |ctx, client| async move {
             let mut unsaved: Unsaved = client.unsaved_files(&ctx, path).await?;

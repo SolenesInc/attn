@@ -77,8 +77,10 @@ impl Daemon {
         now: SystemTime,
         counts: &mut SweepCounts,
     ) -> Result<()> {
+        let save_unfinished = self.sweep_saves_unfinished_changes();
         let decider = Decider::Sweep {
             on: self.worktree_sweep_enabled(),
+            save_unfinished,
         };
         let plan = self
             .decide_worktree_removals(lease.ctx(), now, &decider)
@@ -100,7 +102,7 @@ impl Daemon {
             let removal = DeleteOptions {
                 action: "removed".into(),
                 reason,
-                save_unfinished: self.sweep_saves_unfinished_changes(),
+                save_unfinished,
                 ..DeleteOptions::default()
             };
             let planned = plan.states.get(&wt.path).cloned().unwrap_or_default();

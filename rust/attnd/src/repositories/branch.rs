@@ -49,7 +49,7 @@ impl Daemon {
     }
 }
 
-async fn default_starting_point(
+pub(super) async fn default_starting_point(
     ctx: &CancelCtx,
     client: &Client,
     repo: &str,

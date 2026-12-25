@@ -1,4 +1,5 @@
-use attn_git::git::{ChangedWork, Client, WorktreeEntry};
+use attn_git::checkout::Verdict;
+use attn_git::git::{ChangedWork, Client, WorktreeEntry, generate_worktree_path};
 use attn_git::{Error, Result, disk};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions};
 use attn_protocol::{
@@ -13,13 +14,14 @@ use attn_store::{SAVED_CHECKOUT_SAVING, SetupPlugins, Worktree};
 use super::checkout_coordinator::{
     CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
 };
+use super::elsewhere::BeforeCreate;
 use super::git_executor::{GitLane, GitTask, GitTaskKind};
 use super::git_operation::DELETE_WORKTREE;
 use super::native_build_cache::PRUNE_KIND;
 use super::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use super::worktree_recovery::{WorktreeAccess, unsaved_preview};
 use super::worktree_registry::{WORKTREE_CREATED, WORKTREE_DELETED};
-use super::worktree_saved::{Removal, RemovalFailure, kept};
+use super::worktree_saved::{Removal, RemovalFailure, SavedReturn, kept};
 use super::worktree_surface::normalized;
 use super::worktree_unrecoverable::observing;
 use crate::daemon::Daemon;
@@ -176,7 +178,247 @@ async fn gone(path: &str) -> bool {
     looked.is_err_and(|err| err.not_found())
 }
 
+/// A worktree that somebody asks for.
+#[derive(Debug, Clone, Default)]
+pub struct WorktreeRequest {
+    pub main_repo: String,
+    pub branch: String,
+    pub starting_from: String,
+    /// The branch is there already, here or on a remote.
+    pub existing: bool,
+    pub fetch: bool,
+    /// "" for the usual folder.
+    pub requested_path: String,
+    pub recovering: bool,
+}
+
+impl WorktreeRequest {
+    pub fn local_branch(&self) -> &str {
+        match self.existing {
+            true => self.branch.strip_prefix("origin/").unwrap_or(&self.branch),
+            false => &self.branch,
+        }
+    }
+
+    pub fn from(&self) -> &str {
+        match self.existing {
+            true => &self.branch,
+            false => &self.starting_from,
+        }
+    }
+
+    pub async fn path(&self) -> String {
+        match self.requested_path.as_str() {
+            "" => {
+                canonical(&generate_worktree_path(
+                    &self.main_repo,
+                    self.local_branch(),
+                ))
+                .await
+            }
+            path => canonical(path).await,
+        }
+    }
+
+    pub fn before_create(&self) -> BeforeCreate {
+        BeforeCreate {
+            main_repo: self.main_repo.clone(),
+            branch: self.local_branch().into(),
+            starting_from: self.from().into(),
+            requested_path: not_empty(&self.requested_path),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct MadeWorktree {
+    pub path: String,
+    pub branch: String,
+    /// attn had saved it and put it back.
+    pub put_back: bool,
+}
+
+impl MadeWorktree {
+    fn put_back(path: &str, branch: &str) -> MadeWorktree {
+        MadeWorktree {
+            path: path.into(),
+            branch: branch.into(),
+            put_back: true,
+        }
+    }
+}
+
+fn not_empty(value: &str) -> Option<String> {
+    (!value.is_empty()).then(|| value.into())
+}
+
 impl Daemon {
+    pub async fn resolve_worktree_repository(&self, ctx: &CancelCtx, repo: &str) -> Result<String> {
+        let task = GitTask::interactive(GitTaskKind::WorktreeMutation);
+        let main_repo = self.resolve_main_repo(ctx, task, repo).await?;
+        self.store.monitor_worktree_repository(&main_repo).await;
+        Ok(main_repo)
+    }
+
+    /// Puts back the worktree that attn saved there, or makes a new one.
+    pub async fn make_worktree_claimed(
+        &self,
+        protection: &ForegroundProtection,
+        asked: &WorktreeRequest,
+        lease: &mut CheckoutLease,
+    ) -> Result<MadeWorktree> {
+        if let Some(back) = self
+            .put_back_saved_worktree_claimed(protection, asked, lease)
+            .await?
+        {
+            return Ok(back);
+        }
+        let ctx = protection.ctx();
+        let (repo, branch) = (&asked.main_repo, asked.local_branch());
+        let provided = self
+            .dispatch_worktree_create_provider(ctx, &asked.before_create(), asked.recovering)
+            .await?;
+        let (made, provider) = match provided {
+            Some(provided) => {
+                let path = canonical(&provided.path).await;
+                let key = CheckoutKey::of(&path, repo, &provided.branch);
+                lease.expand(ctx, key).await?;
+                let made = MadeWorktree {
+                    path,
+                    branch: provided.branch,
+                    put_back: false,
+                };
+                (made, provided.plugin)
+            }
+            None => {
+                let path = asked.path().await;
+                let key = CheckoutKey::of(&path, repo, branch);
+                let task = GitTask::interactive(GitTaskKind::WorktreeMutation);
+                let (git, at) = (&self.repositories.git, &path[..]);
+                let made = checkout_mutation(
+                    git,
+                    ctx,
+                    Some(lease),
+                    &key,
+                    task,
+                    |ctx, client| async move {
+                        if asked.existing {
+                            return self.check_out_worktree(&ctx, &client, asked, at).await;
+                        }
+                        let from = &asked.starting_from;
+                        self.fetch_starting_point(&ctx, &client, repo, from).await;
+                        client
+                            .create_worktree_from_point(&ctx, repo, &asked.branch, at, from)
+                            .await
+                    },
+                );
+                made.await?;
+                let made = MadeWorktree {
+                    path,
+                    branch: branch.into(),
+                    put_back: false,
+                };
+                (made, String::new())
+            }
+        };
+        let setup = self.setup_of_new_worktree(&provider);
+        self.register_created_worktree(repo, &made.path, &made.branch, Some(setup))
+            .await;
+        Ok(made)
+    }
+
+    async fn put_back_saved_worktree_claimed(
+        &self,
+        protection: &ForegroundProtection,
+        asked: &WorktreeRequest,
+        lease: &CheckoutLease,
+    ) -> Result<Option<MadeWorktree>> {
+        let ctx = protection.ctx();
+        let (repo, branch) = (&asked.main_repo, asked.local_branch());
+        let target = &asked.path().await;
+        let rows = self.store.saved_checkouts_for(repo, target, branch).await;
+        if rows.map_err(|err| Error::new(err.to_string()))?.is_empty() {
+            return Ok(None);
+        }
+        let row = match self.saved_return_for_claimed(repo, target, branch).await? {
+            SavedReturn::Refused(why) | SavedReturn::Pending(why) => {
+                return Err(Error::new(format!("attn holds saved work there: {why}")));
+            }
+            SavedReturn::Nothing => {
+                self.require_finished_checkout_claimed(target).await?;
+                if asked.existing && Verdict::local(target).await.present() {
+                    let there = self.read_worktree_from_git(ctx, target).await;
+                    if there.is_some_and(|wt| wt.branch.trim() == branch) {
+                        return Ok(Some(MadeWorktree::put_back(target, branch)));
+                    }
+                }
+                return Ok(None);
+            }
+            SavedReturn::Saved(row) => row,
+        };
+        let (path, saved) = (&row.path, &row.branch);
+        if !asked.existing {
+            return Err(Error::new(format!(
+                "attn holds saved work of {path} on branch {saved}; a new branch cannot start over it"
+            )));
+        }
+        if let Some(moved) = self.check_saved_tip(ctx, &row).await? {
+            return Err(Error::new(moved));
+        }
+        if !Verdict::local(path).await.missing() {
+            return Err(Error::new(format!(
+                "{path} is taken, so the saved worktree stays saved"
+            )));
+        }
+        lease.set_kind(LeaseKind::Restoring);
+        self.restore_saved_checkout(protection, &row, lease).await?;
+        Ok(Some(MadeWorktree::put_back(path, saved)))
+    }
+
+    /// Fetches the branch of a remote that a new worktree starts from. Without it, the worktree starts from what is here.
+    async fn fetch_starting_point(
+        &self,
+        ctx: &CancelCtx,
+        client: &Client,
+        main_repo: &str,
+        from: &str,
+    ) {
+        let Some((remote, branch)) = from.split_once('/') else {
+            return;
+        };
+        let remotes = client.list_remotes(ctx, main_repo).await;
+        if !remotes.is_ok_and(|remotes| remotes.iter().any(|known| known == remote)) {
+            return;
+        }
+        let fetched = client.fetch_remote_branch(ctx, main_repo, remote, branch);
+        if let Err(err) = fetched.await {
+            self.logf(&format!(
+                "Warning: could not fetch {from} before creating worktree: {err}"
+            ));
+        }
+    }
+
+    async fn check_out_worktree(
+        &self,
+        ctx: &CancelCtx,
+        client: &Client,
+        asked: &WorktreeRequest,
+        path: &str,
+    ) -> Result<()> {
+        let (repo, branch) = (&asked.main_repo, &asked.branch);
+        client.prune_worktrees(ctx, repo).await?;
+        if !branch.starts_with("origin/") {
+            return client
+                .create_worktree_from_branch(ctx, repo, branch, path)
+                .await;
+        }
+        if asked.fetch {
+            self.fetch_starting_point(ctx, client, repo, branch).await;
+        }
+        let made = client.create_worktree_from_remote_branch(ctx, repo, branch, path);
+        made.await.map(drop)
+    }
+
     pub async fn register_created_worktree(
         &self,
         main_repo: &str,
@@ -199,7 +441,11 @@ impl Daemon {
         }
     }
 
-    async fn read_worktree_from_git(&self, ctx: &CancelCtx, path: &str) -> Option<Worktree> {
+    pub(super) async fn read_worktree_from_git(
+        &self,
+        ctx: &CancelCtx,
+        path: &str,
+    ) -> Option<Worktree> {
         let git = &self.repositories.git;
         let read = git.run(
             ctx,
@@ -298,7 +544,9 @@ impl Daemon {
                 break found;
             }
         };
-        if let Some((kind, why)) = self.worktree_in_use("", path, opts).await {
+        if self.home_context().is_ok()
+            && let Some((kind, why)) = self.worktree_in_use("", path, opts).await
+        {
             let err = Error::new(format!("kept {path}: {why}"));
             return Err(DeleteError::new(kind, err));
         }

@@ -23,6 +23,7 @@ use super::worktree_saved::{Removal, RemovalFailure};
 use super::worktree_unrecoverable::observing;
 use crate::daemon::Daemon;
 
+pub const SWEEP_KIND: &str = "worktree_sweep";
 pub const WORKTREE_SWEPT: &str = "worktree.swept";
 const GARDEN_UNREADABLE_REASON: &str =
     "the home's Garden could not be read, so nothing here is decided";

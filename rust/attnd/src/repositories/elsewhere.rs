@@ -9,16 +9,54 @@ use attn_garden::garden::Seed;
 use attn_machine::jobs::Runner;
 use attn_machine::machinevitals::{Sampler, Vitals};
 use attn_protocol::{
-    DeleteWorktreeMessage, DeleteWorktreeResultMessage, PR, PullRequestLinkMessage,
-    PullRequestLinkResult, Session,
+    CheckoutInspectMessage, CheckoutInspection, CreateWorktreeFromBranchMessage,
+    CreateWorktreeMessage, DeleteWorktreeMessage, DeleteWorktreeResultMessage, GetRepoInfoMessage,
+    GetRepoInfoResultMessage, PR, PullRequestLinkMessage, PullRequestLinkResult, Session,
+    WorktreeCreation,
 };
 use attn_rt::CancelCtx;
 use attn_rt::docstore::Collection;
-
+use attn_rt::golang::quote;
 use attn_store::{PluginSetup, SavedCheckout, SetupPlugins, Worktree};
+use serde::Serialize;
 
 use super::worktree_saved::{Removal, kept};
 use crate::daemon::Daemon;
+
+pub const BEFORE_CREATE: &str = "worktree.before_create";
+pub const CREATE_PROVIDER: &str = "worktree.create";
+pub const AFTER_CREATE: &str = "worktree.after_create";
+
+/// What a plugin hears before a worktree is made, and what one that makes it is asked for.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct BeforeCreate {
+    pub main_repo: String,
+    pub branch: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub starting_from: String,
+    pub requested_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AfterCreate {
+    pub main_repo: String,
+    pub path: String,
+    pub branch: String,
+}
+
+/// A worktree that a plugin made.
+pub struct ProvidedWorktree {
+    pub path: String,
+    pub branch: String,
+    pub plugin: String,
+}
+
+pub fn plugin_not_connected(plugin: &str, surface: &str) -> attn_git::Error {
+    let plugin = quote(plugin);
+    attn_git::Error::new(format!(
+        "plugin {plugin} is not connected, so its {surface} did not run"
+    ))
+}
 
 /// The plugins that set a worktree up: those that its record names, or all that could have when it names none.
 #[derive(Debug, Clone, Default)]
@@ -31,6 +69,11 @@ impl SetupBy {
     pub fn stored(&self) -> SetupPlugins {
         self.known.then(|| self.plugins.clone())
     }
+}
+
+fn not_asked(host: Option<&str>) -> attn_git::Error {
+    let host = host.unwrap_or_default();
+    attn_git::Error::new(format!("machine {host} cannot be asked yet"))
 }
 
 impl Daemon {
@@ -180,6 +223,99 @@ impl Daemon {
                 Err(attn_git::Error::new(why))
             }
         }
+    }
+
+    /// The connected plugins that take part in something, in their order.
+    pub fn surface_plugins(&self, _surface: &str) -> Vec<String> {
+        Vec::new()
+    }
+
+    pub async fn dispatch_worktree_hooks<P: Serialize + Sync>(
+        &self,
+        _: &CancelCtx,
+        _surface: &str,
+        _params: &P,
+    ) -> attn_git::Result<()> {
+        Ok(())
+    }
+
+    pub async fn run_worktree_hook<P: Serialize + Sync>(
+        &self,
+        _: &CancelCtx,
+        plugin: &str,
+        surface: &str,
+        _params: &P,
+    ) -> attn_git::Result<()> {
+        Err(plugin_not_connected(plugin, surface))
+    }
+
+    /// Waits for a plugin that is still starting. None can start yet.
+    pub async fn await_surface_handler(
+        &self,
+        ctx: &CancelCtx,
+        plugin: &str,
+        surface: &str,
+    ) -> attn_git::Result<()> {
+        ctx.err()
+            .map_or(Ok(()), |err| Err(attn_git::Error::ended(err)))?;
+        Err(plugin_not_connected(plugin, surface))
+    }
+
+    /// None when no plugin makes worktrees.
+    pub async fn dispatch_worktree_create_provider(
+        &self,
+        _: &CancelCtx,
+        _asked: &BeforeCreate,
+        _accepts_earlier_worktree: bool,
+    ) -> attn_git::Result<Option<ProvidedWorktree>> {
+        Ok(None)
+    }
+
+    pub fn setup_of_new_worktree(&self, provider: &str) -> Vec<String> {
+        let provider = Some(provider).filter(|provider| !provider.is_empty());
+        let mut setup: Vec<String> = provider.map(str::to_string).into_iter().collect();
+        for hook in self.surface_plugins(AFTER_CREATE) {
+            if !setup.contains(&hook) {
+                setup.push(hook);
+            }
+        }
+        setup
+    }
+
+    pub async fn outpost_name(&self, host: &str) -> String {
+        host.into()
+    }
+
+    pub async fn repo_info_on(
+        &self,
+        _: &CancelCtx,
+        asked: GetRepoInfoMessage,
+    ) -> attn_git::Result<GetRepoInfoResultMessage> {
+        Err(not_asked(asked.host.as_deref()))
+    }
+
+    pub async fn create_worktree_on(
+        &self,
+        _: &CancelCtx,
+        asked: CreateWorktreeMessage,
+    ) -> attn_git::Result<WorktreeCreation> {
+        Err(not_asked(asked.host.as_deref()))
+    }
+
+    pub async fn create_worktree_from_branch_on(
+        &self,
+        _: &CancelCtx,
+        asked: CreateWorktreeFromBranchMessage,
+    ) -> attn_git::Result<WorktreeCreation> {
+        Err(not_asked(asked.host.as_deref()))
+    }
+
+    pub async fn checkout_inspect_on(
+        &self,
+        _: &CancelCtx,
+        asked: CheckoutInspectMessage,
+    ) -> attn_git::Result<CheckoutInspection> {
+        Err(not_asked(Some(&asked.host)))
     }
 
     /// Whether a plugin removed the worktree instead of git.

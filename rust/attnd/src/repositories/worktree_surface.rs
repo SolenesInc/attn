@@ -1,12 +1,22 @@
 use std::collections::HashMap;
 
 use attn_git::git::expand_path;
-use attn_rt::files;
+use attn_git::{Error, Result};
+use attn_machine::jobs::{CRON_KEY, EnqueueOptions};
+use attn_protocol::{Worktree, WorktreeListResult, WorktreeRepository, WorktreeSweepLogResult};
 use attn_rt::golang::filepath::{clean, eval_symlinks};
+use attn_rt::{CancelCtx, files};
+use attn_store::{WORKTREE_SWEEP_PINNED, WORKTREE_SWEEP_UNKNOWN};
 use parking_lot::Mutex;
 
 use super::checkout_coordinator::{canonical, path_at_or_below};
+use super::worktree_recovery::WorktreeAccess;
+use super::worktree_registry::wire_worktree;
+use super::worktree_sweep::{SWEEP_KIND, wire_sweep_entry};
 use crate::daemon::Daemon;
+
+const DEFAULT_LIST_LIMIT: i64 = 20;
+const MAX_LIST_LIMIT: i64 = 5000;
 
 /// Go's machine.normalize for this machine: "" for nothing.
 pub async fn normalized(path: &str) -> String {
@@ -183,5 +193,135 @@ impl Daemon {
                 }
             }
         }
+    }
+}
+
+impl Daemon {
+    pub async fn worktree_list_result(
+        &self,
+        main_repo: &str,
+        limit: i64,
+        access: &WorktreeAccess,
+    ) -> WorktreeListResult {
+        let limit = match limit {
+            ..=0 => MAX_LIST_LIMIT,
+            limit => limit.min(MAX_LIST_LIMIT),
+        };
+        let main_repo = match main_repo {
+            "" => String::new(),
+            repo => canonical(repo).await,
+        };
+        let mut rows = match main_repo.as_str() {
+            "" => self.store.worktrees().await,
+            repo => self.store.worktrees_of_repo(repo).await,
+        };
+        if !access.profile.is_empty() {
+            let mut allowed = Vec::with_capacity(rows.len());
+            for row in rows {
+                if access.allows(self, "", &row.path).await {
+                    allowed.push(row);
+                }
+            }
+            rows = allowed;
+        }
+        let omitted = rows.len().saturating_sub(limit as usize) as i64;
+        rows.truncate(limit as usize);
+        let saved = self.saved_worktrees(&main_repo, access).await;
+        let mut result = WorktreeListResult {
+            omitted,
+            saved: (!saved.is_empty()).then_some(saved),
+            ..WorktreeListResult::default()
+        };
+        for row in &rows {
+            result.worktrees.push(wire_worktree(row));
+            let listed = &mut result.repositories;
+            if listed.iter().any(|repo| repo.main_repo == row.main_repo) {
+                continue;
+            }
+            let branch = self.store.repo_integration_branch(&row.main_repo).await;
+            let (branch, source) = branch.map(|found| (found.branch, found.source)).unzip();
+            listed.push(WorktreeRepository {
+                main_repo: row.main_repo.clone(),
+                integration_branch: branch,
+                integration_source: source,
+            });
+        }
+        result
+    }
+
+    /// Pins a worktree, so that no sweep takes it, or lets go of it.
+    pub async fn set_worktree_keep(
+        &self,
+        ctx: &CancelCtx,
+        path: &str,
+        keep: bool,
+    ) -> Result<Worktree> {
+        let maintenance = &self.repositories.maintenance;
+        let _protection = maintenance.protect_from_automatic_cleanup(ctx).await;
+        let path = &canonical(path).await;
+        let not_found = || Error::new(format!("worktree not found in registry: {path}"));
+        let now = self.clock.wall();
+        if !self.store.set_worktree_pin(path, keep, now).await
+            || self.store.worktree(path).await.is_none()
+        {
+            return Err(not_found());
+        }
+        let (status, reason) = match keep {
+            true => (WORKTREE_SWEEP_PINNED, "kept forever by you"),
+            false => (WORKTREE_SWEEP_UNKNOWN, "unpinned; the next sweep decides"),
+        };
+        self.store
+            .set_worktree_sweep(path, status, reason, None)
+            .await;
+        let wt = self.store.worktree(path).await.ok_or_else(not_found)?;
+        self.publish_worktree_state(&wt).await;
+        Ok(wire_worktree(&wt))
+    }
+
+    pub async fn worktree_sweep_log_result(
+        &self,
+        main_repo: &str,
+        limit: i64,
+        access: &WorktreeAccess,
+    ) -> WorktreeSweepLogResult {
+        let limit = match limit {
+            ..=0 => DEFAULT_LIST_LIMIT,
+            limit => limit.min(MAX_LIST_LIMIT),
+        };
+        let everyone = access.profile.is_empty();
+        let read = if everyone { limit } else { MAX_LIST_LIMIT };
+        let (mut entries, mut omitted) = self.store.worktree_sweep_log(main_repo, read).await;
+        if !everyone {
+            let mut allowed = Vec::with_capacity(entries.len());
+            for entry in entries {
+                if access.allows_sweep_path(self, &entry.path).await {
+                    allowed.push(entry);
+                }
+            }
+            omitted += allowed.len().saturating_sub(limit as usize) as i64;
+            allowed.truncate(limit as usize);
+            entries = allowed;
+        }
+        WorktreeSweepLogResult {
+            entries: entries.into_iter().map(wire_sweep_entry).collect(),
+            omitted,
+        }
+    }
+
+    /// Asks for a pass of the sweep now.
+    pub async fn queue_worktree_refresh(&self) -> bool {
+        let Some(jobs) = self.job_queue() else {
+            return false;
+        };
+        let options = EnqueueOptions {
+            unique_key: CRON_KEY.into(),
+            run_now: true,
+            ..EnqueueOptions::default()
+        };
+        let queued = jobs.enqueue(SWEEP_KIND, options).await;
+        if let Err(err) = &queued {
+            self.logf(&format!("worktree refresh: queueing a pass: {err}"));
+        }
+        queued.is_ok()
     }
 }
