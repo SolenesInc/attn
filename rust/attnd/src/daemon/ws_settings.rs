@@ -551,7 +551,7 @@ impl Daemon {
             (&setting::BROUT_STATE, self.brout_endpoint_state()),
         ]);
         if let Some(at) = self.last_backup_at() {
-            shown.push((&setting::DB_LAST_BACKUP_AT, golang::rfc3339_local(at)));
+            shown.push((&setting::DB_LAST_BACKUP_AT, golang::rfc3339(at)));
         }
         if let Some(raw) = headless::environment_override() {
             shown.push((&setting::HEADLESS_TASKS_ENABLED_OVERRIDE, raw));
