@@ -667,6 +667,7 @@
 ./internal/daemon TestAttnDocCLIPatchRefusesUnknownKeysAndHonorsInsertAfterAndFormatMode
 ./internal/daemon TestAttnDocCLIReadEditPatchPreservesBlocksAndGuardsDeletes
 ./internal/daemon TestAttnDocConvertRefusesANoteHoldingReviewState
+./internal/daemon TestAttnDocPlumbingWorksAcrossF3SitesWithFlagOff
 ./internal/daemon TestAttnDocTwoProfileIsolation
 ./internal/daemon TestAnotherProfilesSessionDoesNotExistForACommandsCaller
 ./internal/daemon TestAnotherProfilesAutomationIsUnknownToAProfile
