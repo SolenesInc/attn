@@ -63,10 +63,14 @@ pub struct FolderStatus {
     pub error: String,
 }
 
+/// How each folder and peer stand.
+pub type Statuses = HashMap<(String, String), FolderStatus>;
+
 /// What changed since the news were last taken.
 #[derive(Default)]
 pub struct News {
-    pub status: bool,
+    /// Holds only once the conflicts beside it are counted.
+    pub status: Option<Statuses>,
     /// The conflict copies that came or went, for each folder.
     pub conflicts: BTreeMap<String, BTreeSet<String>>,
     /// The engine reported more than it could keep, so any conflict copy may have come or gone.
@@ -112,9 +116,16 @@ enum Answer {
     Failed { error: String },
     Done { request: u64, error: String },
     Ended { stream: u64, error: String },
-    Status(Vec<Reported>),
-    Conflicts { folder: String, paths: Vec<String> },
-    Missed {},
+    Report(Report),
+}
+
+#[derive(Deserialize)]
+#[serde(default)]
+#[derive(Default)]
+struct Report {
+    status: Option<Vec<Reported>>,
+    conflicts: BTreeMap<String, Vec<String>>,
+    missed: bool,
 }
 
 #[derive(Deserialize)]
@@ -191,7 +202,6 @@ struct Waiting {
 #[derive(Default)]
 struct Known {
     waiting: Mutex<Waiting>,
-    status: Mutex<HashMap<(String, String), FolderStatus>>,
     news: Mutex<News>,
     has_news: Notify,
 }
@@ -217,27 +227,26 @@ impl Known {
         }
     }
 
-    fn tell(&self, change: impl FnOnce(&mut News)) {
-        change(&mut self.news.lock());
-        self.has_news.notify_one();
-    }
-
     fn take_in(&self, answer: Answer) {
         match answer {
             Answer::Opened {} | Answer::Failed { .. } => {}
             Answer::Done { request, error } => self.settle(request, error),
             Answer::Ended { stream, error } => self.settle(stream, error),
-            Answer::Status(reported) => {
-                let status = reported
-                    .into_iter()
-                    .map(|one| ((one.folder, one.peer), one.status));
-                *self.status.lock() = status.collect();
-                self.tell(|news| news.status = true);
+            Answer::Report(report) => {
+                {
+                    let mut news = self.news.lock();
+                    if let Some(reported) = report.status {
+                        let status = reported.into_iter();
+                        let status = status.map(|one| ((one.folder, one.peer), one.status));
+                        news.status = Some(status.collect());
+                    }
+                    for (folder, paths) in report.conflicts {
+                        news.conflicts.entry(folder).or_default().extend(paths);
+                    }
+                    news.missed |= report.missed;
+                }
+                self.has_news.notify_one();
             }
-            Answer::Conflicts { folder, paths } => {
-                self.tell(|news| news.conflicts.entry(folder).or_default().extend(paths));
-            }
-            Answer::Missed {} => self.tell(|news| news.missed = true),
         }
     }
 
@@ -267,14 +276,16 @@ type Answers = tokio::io::Lines<BufReader<OwnedReadHalf>>;
 
 impl SyncEngine {
     /// Starts the program and waits until it has opened its index. The program keeps `lock` open until it has ended, so
-    /// that no other daemon takes the lock before that.
+    /// that no other daemon takes the lock before that. None when `parent` or the daemon ends first, and then the program is
+    /// gone too.
     pub async fn open(
         life: &Lifetime,
+        parent: &CancelCtx,
         logf: impl Fn(&str) + Send + Sync + 'static,
         data_root: &str,
         lock: BorrowedFd<'_>,
         config: &EngineConfig,
-    ) -> Result<Arc<SyncEngine>, String> {
+    ) -> Result<Option<Arc<SyncEngine>>, String> {
         let program = sync_program::installed(data_root).await?;
         let (ours, theirs) = UnixStream::pair().map_err(|err| failed(&err))?;
         let theirs = theirs.into_std().map_err(|err| failed(&err))?;
@@ -300,11 +311,16 @@ impl SyncEngine {
             protocol: PROTOCOL,
             config,
         });
-        let opening = write_line(&writes, &encoded(&open), Some(lock)).await;
         let mut answers = BufReader::new(reads).lines();
-        let opened = match opening {
-            Ok(()) => next(&mut answers).await,
-            Err(_) => None,
+        let opening = async {
+            let sent = write_line(&writes, &encoded(&open), Some(lock)).await;
+            sent.ok()?;
+            next(&mut answers).await
+        };
+        let Ok(opened) = parent.wait(opening).await else {
+            let _ = child.start_kill();
+            let _ = child.wait().await;
+            return Ok(None);
         };
         match opened {
             Some(Answer::Opened {}) => {}
@@ -325,10 +341,12 @@ impl SyncEngine {
             gone: gone.clone(),
         });
         let runs = run(known, child, answers, writes, asked, Ends { ends, gone });
-        if !life.go("notebookSyncProgram", runs) {
-            return Err(crate::daemon::STOPPING.into());
+        if let Err(runs) = life.go_or_hand_back("notebookSyncProgram", runs) {
+            engine.ask(&Request::Stop(Nothing {}), None);
+            runs.await;
+            return Ok(None);
         }
-        Ok(engine)
+        Ok(Some(engine))
     }
 
     fn ask(&self, request: &Request, hands_over: Option<OwnedFd>) {
@@ -386,15 +404,6 @@ impl SyncEngine {
             true => Ok(()),
             false => Err(why),
         }
-    }
-
-    /// How a folder and a peer stand, as the engine last said.
-    pub fn status(&self, folder: &str, peer: &str) -> FolderStatus {
-        let status = self.known.status.lock();
-        status
-            .get(&(folder.to_owned(), peer.to_owned()))
-            .cloned()
-            .unwrap_or_default()
     }
 
     /// Waits for news. None once the engine has ended.

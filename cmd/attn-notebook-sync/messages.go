@@ -42,13 +42,19 @@ type serveRequest struct {
 }
 
 type answer struct {
-	Opened    *struct{}         `json:"opened,omitempty"`
-	Failed    *failedAnswer     `json:"failed,omitempty"`
-	Done      *doneAnswer       `json:"done,omitempty"`
-	Ended     *endedAnswer      `json:"ended,omitempty"`
-	Status    *[]folderStatus   `json:"status,omitempty"`
-	Conflicts *conflictsChanged `json:"conflicts,omitempty"`
-	Missed    *struct{}         `json:"missed,omitempty"`
+	Opened *struct{}     `json:"opened,omitempty"`
+	Failed *failedAnswer `json:"failed,omitempty"`
+	Done   *doneAnswer   `json:"done,omitempty"`
+	Ended  *endedAnswer  `json:"ended,omitempty"`
+	Report *reportAnswer `json:"report,omitempty"`
+}
+
+// reportAnswer is one message, so that the daemon never takes a folder for being in sync before it counts the conflict
+// copies that came with it.
+type reportAnswer struct {
+	Status    *[]folderStatus     `json:"status,omitempty"`
+	Conflicts map[string][]string `json:"conflicts,omitempty"`
+	Missed    bool                `json:"missed,omitempty"`
 }
 
 type failedAnswer struct {
@@ -75,9 +81,4 @@ type folderStatus struct {
 	NeedDeletes   int    `json:"need_deletes"`
 	NeedBytes     int64  `json:"need_bytes"`
 	Error         string `json:"error"`
-}
-
-type conflictsChanged struct {
-	Folder string   `json:"folder"`
-	Paths  []string `json:"paths"`
 }

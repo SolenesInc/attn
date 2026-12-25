@@ -195,7 +195,7 @@ impl Daemon {
     }
 
     /// The only way to change what is kept. It is on the disk before anything reads it, and a caller that leaves does not
-    /// undo it.
+    /// undo it. Once the state is forgotten there is nothing to change.
     pub(super) async fn change_notebook_state(
         &self,
         change: impl FnOnce(&Known, &mut NotebookState) -> Result<(), String> + Send + 'static,
@@ -206,7 +206,9 @@ impl Daemon {
             let _saving = saving;
             let state = {
                 let known = sync.known.lock();
-                let mut state = known.state.clone().unwrap_or_default();
+                let Some(mut state) = known.state.clone() else {
+                    return Ok(());
+                };
                 change(&known, &mut state)?;
                 if known.state.as_ref() == Some(&state) {
                     return Ok(());

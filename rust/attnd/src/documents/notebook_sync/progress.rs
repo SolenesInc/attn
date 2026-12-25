@@ -90,7 +90,7 @@ impl Known {
             (info.state, info.error) = (ERROR.into(), Some(format!("home: {reason}")));
             return info;
         }
-        let local = run.engine.status(id, peer);
+        let local = run.status(id, peer);
         let needed =
             local.need_items + local.need_deletes + remote.need_items + remote.need_deletes;
         let know_each_other = local.scan_complete
@@ -204,7 +204,7 @@ impl Known {
             return (ERROR.into(), format!("{root}: {reason}"));
         }
         for (id, root) in &run.folders {
-            let error = run.engine.status(id, home).error;
+            let error = run.status(id, home).error;
             if !error.is_empty() {
                 return (ERROR.into(), format!("{root}: {error}"));
             }

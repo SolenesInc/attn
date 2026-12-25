@@ -36,9 +36,6 @@ impl Daemon {
         peer: String,
         copies: Vec<(String, String)>,
     ) -> Result<(), String> {
-        if self.notebook_sync().known.lock().state.is_none() {
-            return Ok(());
-        }
         let keep = move |_: &Known, state: &mut NotebookState| {
             for (id, root) in copies {
                 if let Some(entry) = state.folders_mut().get_mut(&id) {

@@ -26,7 +26,7 @@ pub use progress::Shown;
 pub use state::NotebookState;
 
 use super::notebook_folders::NotebookFolder;
-use super::sync_engine::{EngineConfig, FolderSpec, Shared, SyncEngine};
+use super::sync_engine::{EngineConfig, FolderSpec, FolderStatus, Shared, Statuses, SyncEngine};
 use crate::daemon::facts::{OUTPOST_CHANGED, SETTING_CHANGED};
 use crate::daemon::{Daemon, Features, Step};
 use crate::machines::bridge_session::BridgeSession;
@@ -61,6 +61,15 @@ struct Run {
     opened: u64,
     reports: HashMap<String, Report>,
     conflicts: BTreeMap<String, BTreeSet<String>>,
+    /// What the engine last said, once the conflicts that came with it are counted.
+    statuses: Statuses,
+}
+
+impl Run {
+    fn status(&self, folder: &str, peer: &str) -> FolderStatus {
+        let status = self.statuses.get(&(folder.to_owned(), peer.to_owned()));
+        status.cloned().unwrap_or_default()
+    }
 }
 
 #[derive(Default)]
@@ -472,11 +481,11 @@ impl Daemon {
                 d.logf(line);
             }
         };
-        let opening = SyncEngine::open(&self.life, logf, &root, self.pid_file.as_fd(), &config);
-        let engine = parent
-            .wait(opening)
-            .await
-            .map_err(|err| err.to_string())??;
+        let lock = self.pid_file.as_fd();
+        let opened = SyncEngine::open(&self.life, &parent, logf, &root, lock, &config).await?;
+        let Some(engine) = opened else {
+            return Ok(None);
+        };
         let refresh = Arc::new(Notify::new());
         self.notebook_sync().known.lock().run = Some(Run {
             engine: engine.clone(),
@@ -490,6 +499,7 @@ impl Daemon {
             opened: 0,
             reports: HashMap::new(),
             conflicts: BTreeMap::new(),
+            statuses: Statuses::new(),
         });
         let (d, followed) = (self.clone(), engine.clone());
         let follows = self.life.go("notebookSync", async move {
@@ -497,7 +507,7 @@ impl Daemon {
         });
         if !follows {
             self.stop_notebook_engine(&engine).await;
-            return Err(crate::daemon::STOPPING.into());
+            return Ok(None);
         }
         Ok(Some(engine))
     }
@@ -541,8 +551,8 @@ impl Daemon {
                             self.update_notebook_conflicts(engine, folder, paths).await;
                         }
                     }
-                    if news.status {
-                        self.notebook_status_changed(engine);
+                    if let Some(statuses) = news.status {
+                        self.notebook_status_changed(engine, statuses);
                     }
                 }
             }
@@ -565,15 +575,16 @@ impl Daemon {
         self.publish_notebook_sync_settings().await;
     }
 
-    fn notebook_status_changed(&self, engine: &Arc<SyncEngine>) {
+    fn notebook_status_changed(&self, engine: &Arc<SyncEngine>, statuses: Statuses) {
         let sync = self.notebook_sync();
         let mut known = sync.known.lock();
         let Some(run) = known.run_of(engine) else {
             return;
         };
+        run.statuses = statuses;
         let scanned = |id: &String| {
             let mut peers = run.peers.iter();
-            peers.any(|peer| engine.status(id, peer).scan_complete)
+            peers.any(|peer| run.status(id, peer).scan_complete)
         };
         if run.folders.keys().any(scanned) {
             known.restart_after = None;

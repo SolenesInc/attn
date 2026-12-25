@@ -66,7 +66,7 @@ impl Known {
             if failed.is_none() && !run.folders.contains_key(id) {
                 continue;
             }
-            let mut folder = FolderReport::of(entry, run.engine.status(id, home));
+            let mut folder = FolderReport::of(entry, run.status(id, home));
             if let Some(reason) = failed {
                 folder.error = reason.clone();
             }

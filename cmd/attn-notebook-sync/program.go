@@ -339,19 +339,22 @@ func (o *outbox) take() []answer {
 	defer o.mu.Unlock()
 	taken := o.answers
 	o.answers = nil
-	if o.overflowed {
-		taken = append(taken, answer{Missed: &struct{}{}})
-		o.overflowed = false
-	}
+	news := reportAnswer{Missed: o.overflowed}
+	o.overflowed = false
 	if o.status != nil && (o.sentStatus == nil || !slices.Equal(o.status, o.sentStatus)) {
 		status := o.status
-		taken = append(taken, answer{Status: &status})
-		o.sentStatus = status
+		news.Status, o.sentStatus = &status, status
 	}
 	o.status = nil
-	for _, folder := range slices.Sorted(maps.Keys(o.conflicts)) {
-		taken = append(taken, answer{Conflicts: &conflictsChanged{Folder: folder, Paths: slices.Sorted(maps.Keys(o.conflicts[folder]))}})
+	if len(o.conflicts) > 0 {
+		news.Conflicts = map[string][]string{}
+	}
+	for folder, paths := range o.conflicts {
+		news.Conflicts[folder] = slices.Sorted(maps.Keys(paths))
 	}
 	o.conflicts = nil
+	if news.Status != nil || news.Conflicts != nil || news.Missed {
+		taken = append(taken, answer{Report: &news})
+	}
 	return taken
 }
