@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: build store gives rust-attnd its snapshot format",
+  "at": "2026-12-25T11:02:20.036Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51759912202"
+}
