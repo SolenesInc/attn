@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestTheMachineCommandsOfTheRustDaemon failed: fixture printed without each and expand",
+  "at": "2026-12-25T19:56:23.018Z",
+  "fixesBug": "aec8d50d887441cecc79f5ac19da0ca063392115"
+}
