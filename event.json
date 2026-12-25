@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Attention facts report every seed with 0 of 0 checks",
+  "at": "2026-12-25T09:32:32.503Z",
+  "detail": "- Trigger: Any session delegated to or tending a seed that has checks (`checks_total > 0`), including when checks are reported or confirmed.\n- Why it matters: `Garden::seed` (`facts.rs:37-48`) hardcodes `(0, 0)` and `attention_garden` (`facts.rs:280-299`) drops `read.plots()`, whereas Go (`internal/daemon/attention_facts.go:195-219`) populates `ChecksDone: tally.Reported + tally.Confirmed, ChecksTotal: tally.Total` via `EffectiveCheckTally`, and Rust already has `read.plots().effective_check_tally(id)` (`rust/attnd/src/garden/read.rs:99, 206-208`; `rust/attn-garden/src/garden/check.rs:205-210, 470-478`). `Facts.stake` and `Facts.tended` always serialize `0/0` in supervisor inputs (`decider.rs:132, 229`), `attention-decisions.jsonl` (`checkpoints.rs:721`), and `attn state explain` (`trace.rs:221, 230`). Because `Facts::fingerprint()` (`rust/attn-harness/src/attention/facts.rs:90-110`, used by `ledger.rs:184-195, 232-258`) hashes `stake`/`tended` verbatim, check progress changes do not invalidate prior verdicts and fingerprints diverge from Go across restarts.\n- What a fix needs: Keep `GardenRead` (or its `PlotTree`) in `struct Garden` (`facts.rs:31-48, 280-299`) and populate `checks_done` / `checks_total` from `read.plots().effective_check_tally(id)`.\n"
+}
