@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TerminalViews sorted trimmed RFC3339Nano text, reordering rows",
+  "at": "2026-12-25T11:10:14.133Z",
+  "fixesBug": "998e5bfd1785b91d6a5ac8bef84c45a2982a50af"
+}
