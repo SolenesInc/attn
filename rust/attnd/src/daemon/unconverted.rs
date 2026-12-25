@@ -17,10 +17,6 @@ pub const UNCONVERTED: Unconverted = Unconverted {
             "the app keeps showing those of the profile it left",
         ),
         (
-            "the app's warnings about terminals that recovery could not reach",
-            "only the log tells of them",
-        ),
-        (
             "the points at which a test makes a delegation crash",
             "delegations are not converted, nor the tests that name the points",
         ),
