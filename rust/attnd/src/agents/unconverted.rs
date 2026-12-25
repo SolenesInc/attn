@@ -5,8 +5,6 @@ use attn_foundation::setting;
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    catalog: &["workflow install"],
-    bridge_channels: &["courier"],
     settings: &[&setting::BOT_CHAT_SHOWS],
     ..Unconverted::NOTHING
 };

@@ -1,13 +1,21 @@
 //! The skills of the Attn Stack, which the user turns on beside the attn-workflow skill.
 
+use std::sync::Arc;
+
+use attn_foundation::command::{Caller, HandlerError, Then, WorkflowInstallArgs};
 use attn_foundation::{config, setting};
+use attn_rt::CancelCtx;
 use attn_rt::files::{self, Outside};
 use attn_rt::golang::quote;
 use attn_transcript::attnskill::{self, SkillsDirs, Sync, Uncleaned};
 
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Features};
 
 const NEEDS_WORKFLOW_SKILL: &str = "the Attn Stack needs the attn-workflow skill: install it with attn workflow install, or with Install attn-workflow in Settings → Skills";
+
+pub fn register(f: &mut Features) {
+    f.catalog("workflow install", Daemon::run_workflow_install);
+}
 
 pub enum Installs {
     /// The attn-workflow skill, and the Attn Stack beside it when it is on.
@@ -28,6 +36,16 @@ fn left_behind(uncleaned: &[Uncleaned]) -> Option<String> {
 }
 
 impl Daemon {
+    async fn run_workflow_install(
+        self: Arc<Self>,
+        _: CancelCtx,
+        _: Caller,
+        args: WorkflowInstallArgs,
+    ) -> Result<Then, HandlerError> {
+        self.install_workflow_skill(&args.message, args.render)
+            .await
+    }
+
     pub async fn sync_workflow_skills(
         &self,
         dirs: impl FnOnce(&str) -> SkillsDirs + Send + 'static,
