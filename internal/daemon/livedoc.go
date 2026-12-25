@@ -726,6 +726,16 @@ func (ld *liveDoc) writeOutNow() {
 	}
 }
 
+func (ld *liveDoc) syncFile() error {
+	if ld.textRev > ld.fileRev {
+		ld.writeOutNow()
+	}
+	if ld.textRev > ld.fileRev {
+		return errors.New("the document holds the change, but attn could not write its file yet; the daemon log says why")
+	}
+	return nil
+}
+
 func (ld *liveDoc) writeOut() (wrote, knownExists, exists bool) {
 	ld.stopWriteOut()
 	if ld.loadErr != nil {
@@ -1087,7 +1097,9 @@ func (d *Daemon) replaceLiveDocBacking(backing docBacking, replace func(*livedoc
 		if err = ld.loadErr; err != nil {
 			return
 		}
-		ld.writeOutNow()
+		if err = ld.syncFile(); err != nil {
+			return
+		}
 		if err = replace(ld.doc); err != nil {
 			return
 		}
@@ -1148,12 +1160,8 @@ func (d *Daemon) changeLiveDocBackingForAgent(backing docBacking, open, requireF
 		if err = change(ld); err != nil {
 			return
 		}
-		if requireFileSync && ld.textRev > ld.fileRev {
-			if wrote, _, _ := ld.writeOut(); wrote {
-				ld.backing.NotifyChanged()
-			}
-			if ld.textRev > ld.fileRev {
-				err = errors.New("the document holds the change, but attn could not write its file yet; the daemon log says why")
+		if requireFileSync {
+			if err = ld.syncFile(); err != nil {
 				return
 			}
 		}

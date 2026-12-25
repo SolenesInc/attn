@@ -9,6 +9,7 @@ import (
 
 	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/fsdoc"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -128,6 +129,25 @@ func TestAttnDocOneWayImportAndExport(t *testing.T) {
 	}
 	if !strings.Contains(string(exportedBytes), "title: Weekly plan") || !strings.Contains(string(exportedBytes), "# Setext Title") || strings.Contains(string(exportedBytes), "<!--") {
 		t.Fatalf("exported markdown unexpected:\n%s", string(exportedBytes))
+	}
+}
+
+func TestConvertingANoteWhoseTypingCouldNotBeWrittenKeepsTheTyping(t *testing.T) {
+	w, root := liveWorld(t)
+	app := w.App()
+	full := "kept\n" + strings.Repeat("\n", fsdoc.MaxFileSize-10)
+	fsWriteFile(t, filepath.Join(root, "full.md"), []byte(full))
+	editor := liveOpen(t, app, "full.md")
+	typed := strings.Repeat("b", 60)
+	editor.send("typed", insertAt(0, typed))
+	editor.confirm("typed")
+
+	res := requestDocConvert(app, "full", "full.md", "", protocol.DocConvertTargetAttndoc)
+	if res.Success {
+		t.Fatalf("a note whose typing is not in its file converted: %+v", res)
+	}
+	if got := liveOpen(t, app, "full.md").confirmed.Text; got != typed+full {
+		t.Fatalf("after the refused convert the document holds %d bytes, want the %d with the typing", len(got), len(typed+full))
 	}
 }
 
