@@ -397,6 +397,11 @@ func TestAProgramStartedBeforeAttnKeptItsCommandsRunsOnUntilAVersionLoosensOne(t
 	}
 	m.restart()
 	m.app, m.cli = m.App(), m.Client()
+	if awaitLoadedModule(m.app, 0, "mail", 1).Programs[0].State != protocol.ModuleProgramStatusStarted {
+		testworld.AwaitSince(m.app, 0, protocol.EventModulePrograms, func(e protocol.ModuleProgramsEvent) bool {
+			return e.Module == "mail" && len(e.Programs) == 1 && e.Programs[0].State == protocol.ModuleProgramStatusStarted
+		})
+	}
 	if ran := m.fromScreen(protocol.RunModuleCommandMessage{Command: "send", Args: protocol.RecordUnknown{"text": "hi"}}); !ran.Success {
 		t.Fatalf("a send to a program started before the update: %s", protocol.Deref(ran.Error))
 	}
