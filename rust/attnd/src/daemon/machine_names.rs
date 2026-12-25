@@ -8,9 +8,9 @@ use attn_rt::golang::text::{equal_fold, to_lower};
 use attn_store::Machine as MachineRow;
 
 use super::{Daemon, machine_path};
-use crate::delegation::awaited::reserved_routing_name;
+use crate::delegation::delegation_routing::reserved_routing_name;
 
-fn refuse_name(err: &NameError) -> HandlerError {
+pub fn refuse_machine_name(err: &NameError) -> HandlerError {
     let code = match err {
         NameError::Unknown { .. } => REFUSAL_NOT_FOUND,
         NameError::Shared { .. } => REFUSAL_INVALID_INPUT,
@@ -47,7 +47,7 @@ impl Daemon {
 
     pub async fn read_machine(&self, text: &str) -> Result<machine_path::Machine, HandlerError> {
         let machines = self.machine_names().await?;
-        let named = machinename::read(text, &machines).map_err(|err| refuse_name(&err))?;
+        let named = machinename::read(text, &machines).map_err(|err| refuse_machine_name(&err))?;
         Ok(self.machine_for(&named.id))
     }
 
@@ -57,7 +57,8 @@ impl Daemon {
         text: &str,
     ) -> Result<Option<(machine_path::Machine, String)>, HandlerError> {
         let machines = self.machine_names().await?;
-        let named = machinename::read_path(text, &machines).map_err(|err| refuse_name(&err))?;
+        let named =
+            machinename::read_path(text, &machines).map_err(|err| refuse_machine_name(&err))?;
         Ok(named.map(|named| (self.machine_for(&named.machine.id), named.rest)))
     }
 

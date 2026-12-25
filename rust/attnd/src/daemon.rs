@@ -41,6 +41,7 @@ mod ws_hello;
 mod ws_settings;
 
 pub use features::{Features, Runs, Unconverted};
+pub use machine_names::refuse_machine_name;
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};
 pub use settings_registry::canonicalize_for_comparison;
 pub use steps::Step;
@@ -70,6 +71,7 @@ use serde_json::{Map, Value};
 use tokio::net::UnixListener;
 
 use crate::asks::Asks;
+use crate::delegation::Delegation;
 use crate::desktops_files::DesktopsFiles;
 use crate::monitor::Monitors;
 use crate::pausepoints;
@@ -109,6 +111,7 @@ pub struct Daemon {
     pub asks: Asks,
     pub monitors: Monitors,
     pub repositories: Repositories,
+    pub delegation: Delegation,
     pub desktops_files: DesktopsFiles,
     pub snapshots: Snapshots,
     recovery: Mutex<recovery::Recovery>,
@@ -506,6 +509,7 @@ impl Daemon {
             monitors: Monitors::new(d.clone(), life.clone(), clock::process(), log.clone()),
             asks: Asks::default(),
             repositories: Repositories::default(),
+            delegation: Delegation::default(),
             login_env: login_env::LoginEnv::new(life.clone(), run_logf),
             run: OnceLock::new(),
             last_backup_at: Mutex::default(),
