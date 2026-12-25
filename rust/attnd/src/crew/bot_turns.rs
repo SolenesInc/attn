@@ -334,6 +334,11 @@ impl Daemon {
         }
     }
 
+    /// Whether the user looks at the bot's chat now.
+    pub fn bot_chat_seen(&self, session: &str) -> bool {
+        self.seen_chats().contains(session)
+    }
+
     /// Settles the turns of the bots whose chats the user looks at.
     pub async fn settle_seen_bot_chats(self: &Arc<Self>) {
         let seen: Vec<SessionID> = self.seen_chats().into_iter().collect();

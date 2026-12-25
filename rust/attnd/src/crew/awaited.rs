@@ -21,11 +21,6 @@ pub const NAMESPACE: (&str, &str) = (
 );
 
 impl Daemon {
-    /// Whether the user looks at the bot's chat now. No chat runs yet, so nobody does.
-    pub fn bot_chat_seen(&self, _session: &str) -> bool {
-        false
-    }
-
     /// Names the bot or the routine whose chat the session is, or answers with nothing when it is neither's.
     pub async fn rename_bot_or_routine_of(
         self: &Arc<Self>,
