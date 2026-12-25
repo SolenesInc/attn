@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: An unreachable outpost with an open session cannot be removed",
+  "at": "2026-12-25T09:35:29.722Z",
+  "detail": "- **Trigger:** A user removes an unreachable outpost (`remove_outpost`) that still has an open session whose runtime record has `live == true` (for example, an outpost that went offline while a session was running).\n   - **Why it matters:** `1ba9bda346` added `if self.session_live(id).await { self.require_session_host(id).await?; }` to `prepare_session_teardown_locked` (`session_close.rs:233-235`) and updated `close_outpost_sessions` (`ws_outposts.rs:202`) without porting Go's `beginSessionCloseOrAbandon` (`internal/daemon/session_close.go:55-68`, `internal/daemon/ws_outposts.go:71`). For a remote session with stored/committed `live == true` (`session_liveness.rs:33-35`), `require_session_host` returns `OutpostUnreachable`, aborting `remove_outpost_row` before `delete_outpost` (`ws_outposts.rs:170-179`) and making the offline outpost impossible to remove.\n   - **What a fix needs:** Port `begin_session_close_or_abandon` (falling back to `close_session_record` + `mark_session_closed` on `OutpostUnreachable`, and wrapping non-answered bridge errors in `agent_close_call` as in Go `agent_close_machine.go:86-95`) and call it from `close_outpost_sessions`.\n"
+}
