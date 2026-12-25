@@ -40,6 +40,7 @@ var (
 )
 
 var standIns = map[string]string{
+	"watchChatOver": "a chat that a phone watches (phones)", "runCommand": "`ask_command_open` from a phone (phones)",
 	"PrepareOutpostPair": "an outpost (machines)", "NewSSH": "an outpost (machines)", "InstallsOnOutposts": "an outpost (machines)",
 	"StartNativeApp": "the native app", "AttnUpdateBinary": "an update of attn",
 	"StartRelease": "a release build", "AttnBinaryWithSnapshotFormat": "a build with another snapshot format",

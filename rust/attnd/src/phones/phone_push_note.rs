@@ -16,7 +16,7 @@ use attn_protocol::{
 };
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
-use attn_rt::golang::{decode_base64, parse_rfc3339};
+use attn_rt::golang::parse_rfc3339;
 use attn_session_monitor::{Settler, View};
 use attn_store::HeldPhonePush;
 use serde::Deserialize;
@@ -25,6 +25,7 @@ use super::phone_push::Pushing;
 use super::phone_push_fit::{
     ASK, NEEDS_APPROVAL, PushApproval, PushAsk, PushAskChoice, PushNote, RUN_FAILED, WAITING,
 };
+use crate::agents::ChatRows;
 use crate::asks::ShownAsk;
 use crate::crew::BotSaid;
 use crate::daemon::Daemon;
@@ -65,11 +66,6 @@ pub struct PhoneNote {
     pub attention: bool,
     pub user_stop: bool,
     pub automations_queue: bool,
-}
-
-#[derive(Deserialize)]
-struct ChatRows {
-    page: String,
 }
 
 #[derive(Deserialize)]
@@ -519,7 +515,7 @@ impl Daemon {
             ..ChatRowsMessage::new()
         };
         let read: ChatRows = self.call(ctx, asked).await.map_err(|err| err.to_string())?;
-        let page = courier::inflate(&decode_base64(&read.page)?)?;
+        let page = courier::inflate(&read.page)?;
         let page: ChatPage = serde_json::from_slice(&page).map_err(|err| err.to_string())?;
         Ok(page.rows)
     }

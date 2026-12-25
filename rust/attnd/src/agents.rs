@@ -36,6 +36,7 @@ pub use agent_script::refuse_unless_it_reads;
 pub use agent_tools::{AgentTool, check_arguments, tool_catalog};
 pub use chat_agents::{ChatAgents, chats};
 pub use chat_watch::ChatWatches;
+pub use courier::ChatRows;
 pub use inbox_delivery::PLACED;
 pub use inbox_from::ASK_COMMAND_SOURCE;
 
