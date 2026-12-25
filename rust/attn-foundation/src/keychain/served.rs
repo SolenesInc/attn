@@ -6,17 +6,17 @@ use std::net::TcpStream;
 
 use super::Fault;
 
-/// HTTP/1.0, so the answer is not chunked and ends where the connection does.
+/// HTTP/1.0, so the answer is not chunked and ends where the connection does. The request goes out in one write: a server
+/// that refuses it without reading the body closes, and a body that arrives after that resets the connection.
 fn exchange(url: &str, method: &str, target: &str, body: &str) -> Result<(u16, String), String> {
     let host = url.strip_prefix("http://").unwrap_or(url);
     let failed = |err: std::io::Error| format!("{method} {url}{target}: {err}");
     let mut conn = TcpStream::connect(host).map_err(failed)?;
     let length = body.len();
-    write!(
-        conn,
+    let request = format!(
         "{method} {target} HTTP/1.0\r\nHost: {host}\r\nContent-Length: {length}\r\n\r\n{body}"
-    )
-    .map_err(failed)?;
+    );
+    conn.write_all(request.as_bytes()).map_err(failed)?;
     let mut answer = String::new();
     conn.read_to_string(&mut answer).map_err(failed)?;
     let (head, body) = answer.split_once("\r\n\r\n").unwrap_or((&answer, ""));
