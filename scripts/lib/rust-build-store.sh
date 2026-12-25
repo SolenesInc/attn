@@ -96,6 +96,7 @@ load_recipe() {
         internal/modules/{attn.d.luau,builtin,guide.md,luau.md,programs.md,surface.md} internal/surface/{guide.md,reference.md}
         internal/daemon/agent_tools_generated.json internal/daemon/artifact_page internal/claudemod/mod internal/harness/internal/marks internal/harness/internal/opencode/observer internal/script/prelude.js)
       while IFS= read -r crate; do roots+=("$crate"); done < <(cd "$repo" && compgen -G 'rust/attn*')
+      declared=("ATTN_PTY_HOST_SNAPSHOT_FORMAT=$(bash "$repo/scripts/snapshot-format.sh")")
       ;;
     *) die "unknown recipe '$recipe'"$'\n'"$usage" ;;
   esac
