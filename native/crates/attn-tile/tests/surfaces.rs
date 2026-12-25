@@ -1170,6 +1170,125 @@ fn a_scripts_form_hands_its_submit_what_the_inputs_inside_it_hold_at_the_press()
     assert!(said(&window).contains(beside), "{}", said(&window));
 }
 
+const PICKS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local heard, asks = {}, true
+
+local function show(value)
+	return if typeof(value) == "table" then `[{table.concat(value, "+")}]` else tostring(value)
+end
+
+local function hear(what)
+	return function(event)
+		table.insert(heard, `{what} {#heard + 1} {show(event.value)} {show(event.values)}`)
+	end
+end
+
+local function send(event)
+	local v = event.values
+	table.insert(heard, `sent {#heard + 1} {show(v.ink)} {show(v.tags)} {show(v.size)}`)
+end
+
+local function size(item)
+	return ui.choice({ key = item.key, label = "Size", options = { "S", "M" }, value = "M" })
+end
+
+return {
+	render = function()
+		local lines = {}
+		for i, line in heard do
+			lines[i] = ui.text(`{attn.drawing()} {line}`, { key = "heard" .. i })
+		end
+		return ui.col({ grow = 1 }, {
+			ui.form({ key = "f", submit = "Send", onSubmit = send }, {
+				if asks then ui.choice({ key = "ink", options = INKS, recommended = "Ochre", onChange = hear("ink") }) else nil,
+				ui.choice({ key = "tags", options = { "core", "apps" }, multiple = true, value = "core", onChange = hear("tags") }),
+				ui.col({}, ui.each({ { key = "size", on = "1" } }, "key", "on", size)),
+			}),
+			ui.button({ key = "fold", label = "Fold", onPress = function() asks = not asks end }),
+			ui.button({ key = "reach", label = "Reach", onPress = function() attn.focus("tags") end }),
+			ui.col({}, lines),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn a_scripts_choice_keeps_the_persons_picks_and_its_form_hands_them_on() {
+    let _turn = pointer();
+    let source = PICKS.replace("INKS", r#"{ "Teal", "Ochre" }"#);
+    let screens = [("left", source.as_str()), ("right", source.as_str())];
+    let mut window = Window::module_screens("post", &screens, (500.0, 700.0), |world| {
+        world.scripts.show_surfaces(true);
+        world.scripts.keep_fields(fields);
+    });
+    window.frames(3);
+    let part = |tile: &str, key: &str| attn_tile::part_key(tile, key);
+    let picked = |window: &Window, tile: &str, id: &str| -> Vec<usize> {
+        let tree = window.tree();
+        let picked = |option: &usize| {
+            let key = part(tile, &format!("{id}.opt.{option}"));
+            let row = find_key(&tree, &key).unwrap_or_else(|| panic!("no node {key}"));
+            (row["states"].as_array()).is_some_and(|states| states.iter().any(|s| s == "checked"))
+        };
+        (0..2).filter(picked).collect()
+    };
+    let hears = |window: &Window, line: &str| {
+        assert!(said(window).contains(line), "{line}: {}", said(window));
+    };
+
+    assert_eq!(picked(&window, "left", "ink"), [] as [usize; 0]);
+    press_at(&mut window, "f.submit");
+    hears(&window, "left sent 1 nil [core] M");
+
+    press_at(&mut window, &part("left", "ink.opt.0"));
+    assert_eq!(picked(&window, "left", "ink"), [0]);
+    hears(&window, "left ink 2 Teal nil");
+    press_at(&mut window, &part("left", "size.opt.0"));
+    assert_eq!(picked(&window, "left", "size"), [0]);
+
+    press_at(&mut window, &part("left", "reach"));
+    type_text(&mut window, "2");
+    assert_eq!(picked(&window, "left", "tags"), [0, 1]);
+    hears(&window, "left tags 3 nil [core+apps]");
+    type_text(&mut window, "1");
+    assert_eq!(picked(&window, "left", "tags"), [1]);
+    hears(&window, "left tags 4 nil [apps]");
+
+    press_at(&mut window, &part("left", "fold"));
+    window.frames(60);
+    press_at(&mut window, "f.submit");
+    hears(&window, "left sent 5 nil [apps] S");
+    press_at(&mut window, &part("left", "fold"));
+    window.frames(60);
+    assert_eq!(
+        picked(&window, "left", "ink"),
+        [0],
+        "folded and drawn again"
+    );
+    press_at(&mut window, "f.submit");
+    hears(&window, "left sent 6 Teal [apps] S");
+
+    assert_eq!(picked(&window, "right", "ink"), [] as [usize; 0]);
+    assert_eq!(picked(&window, "right", "tags"), [0]);
+    assert_eq!(picked(&window, "right", "size"), [1]);
+
+    let reload = |window: &mut Window, inks: &str| {
+        let source = PICKS.replace("INKS", inks);
+        window.update(|world| world.screens[0].2 = world::files(&source));
+        window.frames(3);
+    };
+    reload(&mut window, r#"{ "Ochre", "Teal" }"#);
+    assert_eq!(
+        picked(&window, "left", "ink"),
+        [1],
+        "the same option, moved"
+    );
+    reload(&mut window, r#"{ "Paper", "Linen" }"#);
+    assert_eq!(picked(&window, "left", "ink"), [] as [usize; 0]);
+}
+
 #[test]
 fn a_form_collects_choice_field_and_local_check_values_on_submit() {
     let _turn = pointer();

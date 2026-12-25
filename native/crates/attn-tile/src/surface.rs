@@ -17,6 +17,7 @@ use attn_ui::system::{Type, words};
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col};
 use rune_luau::{Data, HostNode};
 
+use crate::choice;
 use crate::doors::{Call, Done, SharedDoors};
 use crate::fields::{Field, FieldsOf, Submitted};
 use crate::kinds::{
@@ -1005,29 +1006,21 @@ impl<S: 'static> Walk<'_, S> {
             let surface = surface.clone();
             let id = id.clone();
             move |screen: &Rc<Screen>, opt: String| {
-                let mut next = if multiple {
-                    screen.surfaces().picked(&surface, &id, initial.as_deref())
-                } else {
-                    Vec::new()
-                };
-                match next.iter().position(|picked| *picked == opt) {
-                    Some(at) => {
-                        next.remove(at);
-                    }
-                    None => next.push(opt.clone()),
-                }
+                let picked = screen.surfaces().picked(&surface, &id, initial.as_deref());
+                let next = choice::after(picked, opt, multiple);
                 if let Some(action) = &change_action {
-                    let payload = if multiple {
-                        vec![(
-                            "values",
-                            Data::List(next.into_iter().map(Data::from).collect()),
-                        )]
-                    } else {
-                        vec![("value", Data::from(opt))]
-                    };
                     dispatch_action(
-                        screen, &doors, &surface, &from, &tile, &id, action, "change", false, None,
-                        payload,
+                        screen,
+                        &doors,
+                        &surface,
+                        &from,
+                        &tile,
+                        &id,
+                        action,
+                        "change",
+                        false,
+                        None,
+                        choice::change(next, multiple),
                     );
                     return;
                 }
@@ -1052,21 +1045,11 @@ impl<S: 'static> Walk<'_, S> {
             if screen.surfaces().busy(&surface, &id) {
                 return false;
             }
-            let Some(name) = crate::nodes::key_name(k) else {
+            let Some(opt) = choice::by_digit(&options, k) else {
                 return false;
             };
-            if let Some(d) = name
-                .chars()
-                .next()
-                .filter(|_| name.len() == 1)
-                .and_then(|c| c.to_digit(10))
-                && d >= 1
-                && let Some(opt) = options.get((d - 1) as usize)
-            {
-                apply_pick(screen, opt.clone());
-                return true;
-            }
-            false
+            apply_pick(screen, opt);
+            true
         });
         let on_key: KeyAction<S> = {
             let key_action = key_action.clone();
@@ -1663,13 +1646,8 @@ fn collect_values(
                         props.is_some_and(|p| matches!(p.get("multiple"), Some(Data::Bool(true))));
                     let value = props.and_then(|p| p.get("value")).and_then(Data::as_str);
                     let picked = surfaces.picked(surface, &id, value);
-                    if multiple {
-                        out.insert(
-                            id.clone(),
-                            Data::List(picked.into_iter().map(Data::from).collect()),
-                        );
-                    } else if let Some(first) = picked.into_iter().next() {
-                        out.insert(id.clone(), Data::from(first));
+                    if let Some(answer) = choice::answer(picked, multiple) {
+                        out.insert(id.clone(), answer);
                     }
                 }
                 "check" => {

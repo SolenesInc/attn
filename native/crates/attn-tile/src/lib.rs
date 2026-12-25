@@ -6,6 +6,7 @@ mod asks;
 mod bar;
 mod canvas;
 mod cards;
+mod choice;
 mod doors;
 mod drawn_by;
 mod fences;

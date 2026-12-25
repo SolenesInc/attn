@@ -19,6 +19,7 @@ use rune_luau::{Data, Host, Press, Script};
 
 use crate::asks::{Asks, AsksAt};
 use crate::cards::{CardLook, CardShown, Opens, PartAt};
+use crate::choice::Picks;
 use crate::doors::{self, Failure, SharedDoors};
 use crate::fences;
 use crate::inks::Inks;
@@ -688,6 +689,9 @@ pub(crate) struct Screen {
     armed: RefCell<Armed>,
     /// A count that moves with the armed pill.
     armed_turns: Cell<u64>,
+    picks: RefCell<Picks>,
+    /// A count that moves with each pick in a `ui.choice`.
+    pick_turns: Cell<u64>,
 }
 
 /// What decides how a screen's parts look besides what its script says: a drawing kept from before
@@ -701,6 +705,7 @@ pub(crate) struct LookAt {
     pub(crate) inks: u64,
     dark: bool,
     armed: u64,
+    picks: u64,
 }
 
 /// A countdown a settling line draws, and the list item its row is of.
@@ -771,6 +776,8 @@ impl Screen {
             drawn_parts: RefCell::default(),
             armed: RefCell::default(),
             armed_turns: Cell::default(),
+            picks: RefCell::default(),
+            pick_turns: Cell::default(),
         })
     }
 
@@ -907,6 +914,17 @@ impl Screen {
         self.surfaces.borrow_mut()
     }
 
+    pub(crate) fn picks(&self) -> std::cell::Ref<'_, Picks> {
+        self.picks.borrow()
+    }
+
+    /// Keeps what the person picked in the `ui.choice` keyed `key`, and draws the screen again.
+    pub(crate) fn pick(&self, key: &str, picked: Vec<String>) {
+        self.picks.borrow_mut().set(key, picked);
+        self.pick_turns.set(self.pick_turns.get().wrapping_add(1));
+        self.moved();
+    }
+
     /// Draws the screen again: what the person did to a surface, or its outcome, changed.
     pub(crate) fn surface_moved(&self) {
         self.moved();
@@ -915,6 +933,9 @@ impl Screen {
     /// Sets the lists of the VM before aside, for a new VM to declare its own: a list it declares
     /// over the same path keeps their order and cursor until its items are placed again.
     pub(crate) fn restart(&self, module: String) {
+        if *self.module.borrow() != module {
+            self.picks.borrow_mut().clear();
+        }
         *self.module.borrow_mut() = module;
         *self.before.borrow_mut() = std::mem::take(&mut *self.lists.borrow_mut());
         *self.script.borrow_mut() = Weak::new();
@@ -1020,6 +1041,7 @@ impl Screen {
             inks: self.shared.inks.given(),
             dark: self.doors.borrow().dark,
             armed: self.armed_turns.get(),
+            picks: self.pick_turns.get(),
         }
     }
 
