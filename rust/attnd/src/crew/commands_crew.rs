@@ -3,20 +3,29 @@ use std::fmt;
 use std::sync::Arc;
 
 use attn_foundation::command::{
-    Caller, CrewListArgs, CrewRestoreArgs, HandlerError, Refusal, Then,
+    CODE_DESKTOP_NAME_NEEDS_DESKTOP, CODE_NOTHING_TO_SET, Caller, CrewCreateArgs, CrewListArgs,
+    CrewMoveHomeArgs, CrewRenameArgs, CrewRestoreArgs, CrewSetArgs, HandlerError, Refusal, Then,
+    refuse,
 };
+use attn_foundation::protocol::{SESSION_KIND_CHAT, SESSION_KIND_TERMINAL};
 use attn_foundation::who::Party;
-use attn_protocol::{CrewListResult, CrewRestoreResult};
+use attn_protocol::{CrewListResult, CrewMember, CrewRestoreResult, CrewSetMessage};
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 
+use super::crew_set::{CHANGED_SINCE_READ, changes_launch};
 use super::members::CrewAsker;
 use crate::daemon::facts::CREW_UPDATED;
 use crate::daemon::{Daemon, Features};
+use crate::desktops_files::caller_paths::caller_file;
 
 pub fn register(f: &mut Features) {
     f.catalog("crew list", Daemon::run_crew_list);
     f.catalog("crew restore", Daemon::run_crew_restore);
+    f.catalog("crew create", Daemon::run_crew_create);
+    f.catalog("crew set", Daemon::run_crew_set);
+    f.catalog("crew rename", Daemon::run_crew_rename);
+    f.catalog("crew move-home", Daemon::run_crew_move_home);
 }
 
 /// Go's fmt.Errorf("crew list: %w", err): what the error refuses is still found behind it.
@@ -42,6 +51,19 @@ fn failed(verb: &'static str) -> impl FnOnce(HandlerError) -> HandlerError {
     move |cause| match cause.is::<Refusal>() {
         true => cause,
         false => Failed { verb, cause }.into(),
+    }
+}
+
+fn filled(text: String) -> Option<String> {
+    Some(text).filter(|text| !text.is_empty())
+}
+
+/// The kind of session that a command asks for: none when it names neither a chat nor a harness.
+fn asked_kind(chat: bool, names_harness: bool) -> Option<&'static str> {
+    match (chat, names_harness) {
+        (true, _) => Some(SESSION_KIND_CHAT),
+        (false, true) => Some(SESSION_KIND_TERMINAL),
+        (false, false) => None,
     }
 }
 
@@ -113,5 +135,95 @@ impl Daemon {
             member: self.crew_member_wire(&member, revision).await,
             already_active: !restored,
         })
+    }
+
+    async fn run_crew_create(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: CrewCreateArgs,
+    ) -> Result<Then, HandlerError> {
+        let created = self.crew_create(&asker_of(caller), args).await;
+        Then::answer(&created.map_err(failed("create"))?)
+    }
+
+    async fn crew_create(
+        self: &Arc<Self>,
+        asker: &CrewAsker,
+        args: CrewCreateArgs,
+    ) -> Result<CrewMember, HandlerError> {
+        let profile = self.crew_asker_profile(asker).await?;
+        let kind = asked_kind(args.chat, true).unwrap_or_default();
+        let created = self
+            .create_crew_member(&profile, &args.name, &args.agent, kind)
+            .await?;
+        let (member, revision) = self.crew_member_record(&created.id).await?;
+        Ok(self.crew_member_wire(&member, revision).await)
+    }
+
+    async fn run_crew_set(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        caller: Caller,
+        args: CrewSetArgs,
+    ) -> Result<Then, HandlerError> {
+        let asked_home = caller_file("home", &args.home);
+        let (home, _) = self.caller_path(&ctx, &caller, asked_home).await?;
+        let mut asked = CrewSetMessage {
+            member: args.member,
+            cwd: args.cwd,
+            kind: asked_kind(args.chat, args.agent.is_some()).map(Into::into),
+            agent: args.agent,
+            model: args.model,
+            effort: args.effort,
+            launch_desktop: filled(args.launch_desktop),
+            launch_desktop_name: filled(args.desktop_name),
+            home: filled(home),
+            icon: args.icon,
+            icon_svg: filled(args.icon_svg),
+            ..CrewSetMessage::new()
+        };
+        if asked.launch_desktop_name.is_some() && asked.launch_desktop.is_none() {
+            let why = "{desktop_name} needs {launch_desktop} own or an empty slot";
+            return Err(refuse(CODE_DESKTOP_NAME_NEEDS_DESKTOP, why).into());
+        }
+        if let Some(mut dirs) = args.awareness_dirs {
+            dirs.retain(|dir| !dir.trim().is_empty());
+            match dirs.is_empty() {
+                true => asked.clear_awareness_dirs = Some(true),
+                false => asked.awareness_dirs = Some(dirs),
+            }
+        }
+        if asked.home.is_none() && !changes_launch(&asked) {
+            let why = "nothing to set — pass {cwd}, {agent}, {chat}, {model}, {effort}, {launch_desktop}, {awareness_dirs}, {home}, {icon}, {icon_svg}, or any of them together";
+            return Err(refuse(CODE_NOTHING_TO_SET, why).into());
+        }
+        let set = self.crew_set(&asker_of(caller), &asked).await;
+        let set = set.map_err(failed("set"))?;
+        if set.conflict {
+            return Err(failed("set")(CHANGED_SINCE_READ.into()));
+        }
+        Then::answer(&set.member)
+    }
+
+    async fn run_crew_rename(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: CrewRenameArgs,
+    ) -> Result<Then, HandlerError> {
+        let asker = asker_of(caller);
+        let renamed = self.crew_rename(&asker, &args.member, &args.name).await;
+        Then::answer(&renamed.map_err(failed("rename"))?)
+    }
+
+    async fn run_crew_move_home(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: CrewMoveHomeArgs,
+    ) -> Result<Then, HandlerError> {
+        let moved = self.crew_move_home(&asker_of(caller), &args.member).await;
+        Then::answer(&moved.map_err(failed("move-home"))?)
     }
 }

@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use attn_foundation::command::HandlerError;
 use attn_foundation::launchenv::{look_path, merge_environment};
 use attn_foundation::protocol::cli_text;
 use attn_foundation::who::Actor;
@@ -7,6 +8,7 @@ use attn_garden::crew::Member;
 use attn_garden::profiles::{self, Code, Desktop, Placement, Profile};
 use attn_harness::Error;
 use attn_harness::harness::{Adapter, Kind, ResolvedCaller, environ};
+use attn_protocol::{Harness, HarnessModel};
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::os_error;
@@ -92,7 +94,7 @@ impl Daemon {
             Err(err) if undeclared(&err) => return Ok(()),
             Err(err) => {
                 self.logf(&format!(
-                    "refusing to close session {session} because its crew identity could not be read: {err}"
+                    "crew: refusing to close session {session} because its crew identity could not be read: {err}"
                 ));
                 return Err(
                     "crew roster is unavailable; try again before closing this session".into(),
@@ -281,4 +283,43 @@ impl Daemon {
 
     /// Tells the harnesses that a setting has a new value. None is started yet.
     pub async fn tell_adapters_setting_changed(&self, _: &str) {}
+}
+
+impl Daemon {
+    /// What the user is told to choose a harness from. None is offered yet.
+    pub async fn harness_choices(&self) -> String {
+        "one of ".into()
+    }
+
+    /// The harnesses that take a delegated task, by their ids. None is looked up yet.
+    pub async fn delegation_harnesses(&self) -> Vec<Harness> {
+        Vec::new()
+    }
+
+    /// Go's validateHarnessModelEffort: whether the harness takes a model and an effort. No harness gets so far yet.
+    pub fn validate_harness_model_effort(
+        &self,
+        agent: &str,
+        _kind: Kind,
+        _model: &str,
+        _effort: &str,
+    ) -> Result<(), String> {
+        Err(format!("agent {} is not available", quote(agent)))
+    }
+
+    /// The model as its harness lists it, read again when `recheck` doubts what was cached. No harness is asked yet.
+    pub async fn harness_model(
+        &self,
+        _profile: &str,
+        _harness: &str,
+        _kind: Kind,
+        _id: &str,
+        _recheck: fn(&HarnessModel) -> bool,
+    ) -> Result<Option<HarnessModel>, String> {
+        Ok(None)
+    }
+
+    pub async fn rename_session(&self, session: &str, _label: &str) -> Result<(), HandlerError> {
+        Err(format!("session {session} cannot be renamed yet").into())
+    }
 }

@@ -968,8 +968,7 @@ pub struct CrewSetArgs {
     pub launch_desktop: String,
     #[serde(deserialize_with = "zero_if_null")]
     pub desktop_name: String,
-    #[serde(deserialize_with = "zero_if_null")]
-    pub awareness_dirs: Vec<String>,
+    pub awareness_dirs: Option<Vec<String>>,
     #[serde(deserialize_with = "zero_if_null")]
     pub home: String,
     pub icon: Option<String>,

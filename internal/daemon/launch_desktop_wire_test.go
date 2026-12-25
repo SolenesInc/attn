@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -96,6 +97,25 @@ func TestANewDesktopChoiceExistsAtOnceAndItemsChoosingItShareIt(t *testing.T) {
 		}
 		return renamed == 2
 	})
+}
+
+func TestSettingAMemberRefusesADesktopOfAnotherProfile(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.Claude)
+	app := w.App()
+	profile := app.SelectedProfile()
+	side := createProfile(app, "Side")
+	foreign := viewProfile(t, w, side.ID).profile.CurrentDesktopID
+	before := viewProfile(t, w, profile)
+	set := testworld.Request(app, protocol.CrewSetMessage{
+		Cmd: protocol.CmdCrewSet, RequestID: protocol.Ptr("foreign-desktop"), Member: "keel",
+		LaunchDesktopSetting: &protocol.LaunchDesktopSetting{DesktopID: protocol.Ptr(foreign), DesktopName: protocol.Ptr("Review")},
+	}, protocol.EventCrewSetResult, func(r protocol.CrewSetResultMessage) bool { return r.RequestID == "foreign-desktop" })
+	if set.Success || !strings.Contains(protocol.Deref(set.Error), "belongs to profile") {
+		t.Fatalf("crew_set with a desktop of another profile = success %v, error %q", set.Success, protocol.Deref(set.Error))
+	}
+	if after := viewProfile(t, w, profile); len(after.desktops) != len(before.desktops) {
+		t.Fatalf("the refused change made a desktop: %+v", after.desktops)
+	}
 }
 
 func TestReopenReturnsToItsNumberedDesktopEvenAfterItWasRemoved(t *testing.T) {

@@ -2,8 +2,12 @@ mod awaited;
 mod chief_member;
 mod chief_of_staff;
 mod commands_crew;
+mod crew_create;
 mod crew_documents;
+mod crew_home;
 mod crew_paths;
+mod crew_rename;
+mod crew_set;
 mod launch_desktops;
 mod members;
 mod unconverted;
@@ -18,7 +22,7 @@ pub use crew_paths::{validate_crew_handoffs_dir, validate_crew_letter_path};
 pub use members::undeclared;
 use parking_lot::Mutex;
 
-use crate::daemon::Features;
+use crate::daemon::{Daemon, Features};
 
 /// What the crew keeps in memory.
 #[derive(Default)]
@@ -33,10 +37,20 @@ pub struct Crew {
     exited: Mutex<HashMap<String, SessionID>>,
 }
 
+impl Daemon {
+    /// Keeps automations from being written, and from starting, until the guard goes.
+    pub async fn holding_automations(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.crew.automations.lock().await
+    }
+}
+
 pub fn register(f: &mut Features) {
     members::register(f);
     commands_crew::register(f);
+    chief_member::register(f);
     crew_documents::register(f);
+    crew_rename::register(f);
+    crew_set::register(f);
     launch_desktops::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

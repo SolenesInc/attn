@@ -5,6 +5,15 @@ use attn_protocol::SessionID;
 use crate::daemon::Daemon;
 
 impl Daemon {
+    /// The session that was the Chief of each profile before Chiefs were members.
+    pub(super) async fn legacy_profile_chiefs(&self) -> HashMap<String, String> {
+        let chiefs = self.store.profile_chiefs().await;
+        chiefs.unwrap_or_else(|err| {
+            self.logf(&format!("read profile chiefs: {err}"));
+            HashMap::new()
+        })
+    }
+
     /// The session that the Chief of each profile is in, by the profile.
     pub async fn profile_chiefs(&self) -> HashMap<String, SessionID> {
         let mut sessions = HashMap::new();

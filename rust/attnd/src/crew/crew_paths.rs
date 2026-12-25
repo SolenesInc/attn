@@ -8,11 +8,11 @@ use attn_rt::golang::{filepath, quote};
 use super::members::{RosterError, undeclared};
 use crate::daemon::Daemon;
 
-fn path_within(root: &str, target: &str) -> bool {
+pub(super) fn path_within(root: &str, target: &str) -> bool {
     filepath::rel(root, target).is_ok_and(|way| way != ".." && !way.starts_with("../"))
 }
 
-fn resolved_crew_root(fs: &Fs, data_root: &str) -> Result<String, String> {
+pub(super) fn resolved_crew_root(fs: &Fs, data_root: &str) -> Result<String, String> {
     canonical_runtime_path(fs, &filepath::join(&[data_root, HOMES_DIR_NAME]))
         .map_err(|err| format!("resolve this daemon's crew root: {err}"))
 }
@@ -219,7 +219,6 @@ pub fn resolve_crew_work_dir(fs: &Fs, data_root: &str, dir: &str) -> Result<Stri
 }
 
 /// As `resolve_crew_work_dir`, for a folder that is to be recorded and so has to be there.
-#[expect(dead_code, reason = "the settings of a member are not converted")]
 pub fn resolve_crew_recorded_dir(fs: &Fs, data_root: &str, dir: &str) -> Result<String, String> {
     let resolved = resolve_crew_dir(fs, dir)?;
     match resolved.is_empty() {

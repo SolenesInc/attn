@@ -534,7 +534,6 @@ impl Daemon {
     }
 
     /// For a session whose program ended by itself: the member's next start names it.
-    #[expect(dead_code, reason = "no agent runs, so none ends by itself")]
     pub async fn release_exited_crew_binding(&self, session: &str) {
         if self.life.done().is_cancelled() {
             return;
@@ -643,7 +642,6 @@ impl Daemon {
     }
 
     /// The member whose record names the session, whether or not the session is still open.
-    #[expect(dead_code, reason = "no member runs yet")]
     pub(super) async fn crew_member_for_session(&self, session: &str) -> Option<Member> {
         if session.is_empty() {
             return None;

@@ -352,6 +352,11 @@ impl Fs {
         std::fs::rename(from, to)
     }
 
+    /// As the system's rename, which puts a folder in the place of an empty one.
+    pub fn replace_empty_dir(&self, from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<()> {
+        std::fs::rename(from, to)
+    }
+
     pub fn remove_file(&self, path: impl AsRef<Path>) -> Result<()> {
         std::fs::remove_file(path)
     }

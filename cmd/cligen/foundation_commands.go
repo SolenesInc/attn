@@ -73,6 +73,9 @@ func rustTypeName(command string) string {
 }
 
 func (g *generator) rustArgType(a catalog.Arg) string {
+	if a.Type == "clearable" && a.List {
+		return "Option<Vec<String>>"
+	}
 	return map[string]string{
 		"[]string": "Vec<String>", "*bool": "Option<bool>", "*string": "Option<String>", "*int64": "Option<i64>",
 		"bool": "bool", "json.RawMessage": "Option<Box<RawValue>>", "string": "String",

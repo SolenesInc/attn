@@ -208,6 +208,7 @@ impl Daemon {
         self.remove_retrying(&info.id, &info.lifecycle_id).await;
         drop(ends);
         pausepoint::at(pausepoints::PTY_EXIT_RUNTIME_REMOVED).await;
+        self.release_exited_crew_binding(&session_id).await;
         self.announce_run_exit(&session_id, info).await;
         if info.exit_code == 0 && info.signal.is_empty() && !stopped {
             let d = self.clone();
@@ -233,6 +234,7 @@ impl Daemon {
             self.logf(&format!(
                 "session {session_id} lost its runtime and could not come back: {err}"
             ));
+            self.release_exited_crew_binding(session_id).await;
             self.announce_run_exit(session_id, info).await;
         }
     }

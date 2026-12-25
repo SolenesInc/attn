@@ -138,10 +138,6 @@ impl Daemon {
     }
 
     /// The root, and whether anything was made in it.
-    #[expect(
-        dead_code,
-        reason = "the commands and watches of files are not converted"
-    )]
     pub async fn ensure_notebook_scaffold(
         self: &Arc<Self>,
         profile_id: &str,
