@@ -7,6 +7,9 @@ use super::doc::{Block, Doc, Mark, Page, Run, SCHEMA_VERSION};
 use super::import::coalesce_runs;
 use crate::json::{Map, Value, json, write_string};
 
+// Apply clamps an index to the number of blocks. A document has at most one block per byte.
+const DOCUMENT_END: usize = 1 << 30;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum BlockOp {
     Insert {
@@ -65,7 +68,7 @@ pub enum BlockOp {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct OldText {
-    pub text: String,
+    pub text: Option<String>,
     pub rewritten_kids: BTreeMap<String, String>,
 }
 
@@ -310,13 +313,10 @@ pub fn decode_op(value: &Value) -> Result<BlockOp, OpError> {
                 block_id,
                 block,
                 deleted_ids: fields.texts("deleted_ids")?,
-                old_text: match fields.optional_text("old_text")? {
-                    Some(text) => Some(OldText {
-                        text,
-                        rewritten_kids: fields.texts_by_id("old_texts")?,
-                    }),
-                    None => None,
-                },
+                old_text: Some(OldText {
+                    text: fields.optional_text("old_text")?,
+                    rewritten_kids: fields.texts_by_id("old_texts")?,
+                }),
             }
         }
         "splice" => BlockOp::Splice {
@@ -516,7 +516,9 @@ fn encode_op(out: &mut String, op: &BlockOp) {
             op_out.block("block", block);
             op_out.texts("deleted_ids", deleted_ids);
             if let Some(old_text) = old_text {
-                write_string(op_out.field("old_text"), &old_text.text);
+                if let Some(text) = &old_text.text {
+                    write_string(op_out.field("old_text"), text);
+                }
                 op_out.texts_by_id("old_texts", &old_text.rewritten_kids);
             }
         }
@@ -759,7 +761,7 @@ pub fn apply_op(doc: &mut Doc, op: BlockOp) -> Result<BlockOp, OpError> {
             let blk =
                 find_block_mut(&mut doc.blocks, &block_id).ok_or_else(|| not_found(&block_id))?;
             let old_text = OldText {
-                text: runs_plain_text(&blk.c),
+                text: Some(runs_plain_text(&blk.c)),
                 rewritten_kids: rewritten_kid_texts(&blk.kids, &block.kids),
             };
             let deleted_ids: Vec<String> = old_ids
@@ -1019,69 +1021,11 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
     {
         return (Vec::new(), Vec::new());
     }
-    if let (
-        BlockOp::Move {
-            block_id: mv_id,
-            parent_id: mv_parent,
-            from_parent_id,
-            from_index,
-            ..
-        },
-        BlockOp::Delete {
-            block_id: del_id,
-            parent_id: del_parent,
-            index: del_idx,
-            deleted_ids,
-            ..
-        },
-    ) = (&a, &b)
-        && !id_in_deleted(mv_id, del_id, deleted_ids)
-        && id_in_deleted(mv_parent, del_id, deleted_ids)
-    {
-        let (evac_parent, evac_idx) = match from_index {
-            Some(fi) => (from_parent_id.clone(), *fi),
-            None => (del_parent.clone(), *del_idx),
-        };
-        let evacuate = BlockOp::Move {
-            block_id: mv_id.clone(),
-            parent_id: evac_parent,
-            index: evac_idx,
-            from_parent_id: String::new(),
-            from_index: None,
-        };
-        return (Vec::new(), vec![evacuate, b]);
+    if let Some((a_after, b_after)) = transform_move_into_delete(&a, &b) {
+        return (a_after, b_after);
     }
-    if let (
-        BlockOp::Delete {
-            block_id: del_id,
-            parent_id: del_parent,
-            index: del_idx,
-            deleted_ids,
-            ..
-        },
-        BlockOp::Move {
-            block_id: mv_id,
-            parent_id: mv_parent,
-            from_parent_id,
-            from_index,
-            ..
-        },
-    ) = (&a, &b)
-        && !id_in_deleted(mv_id, del_id, deleted_ids)
-        && id_in_deleted(mv_parent, del_id, deleted_ids)
-    {
-        let (evac_parent, evac_idx) = match from_index {
-            Some(fi) => (from_parent_id.clone(), *fi),
-            None => (del_parent.clone(), *del_idx),
-        };
-        let evacuate = BlockOp::Move {
-            block_id: mv_id.clone(),
-            parent_id: evac_parent,
-            index: evac_idx,
-            from_parent_id: String::new(),
-            from_index: None,
-        };
-        return (vec![evacuate, a], Vec::new());
+    if let Some((b_after, a_after)) = transform_move_into_delete(&b, &a) {
+        return (a_after, b_after);
     }
     if let Some((a_after, b_after)) = transform_move_into_replace(&a, &b) {
         return (a_after, b_after);
@@ -1360,9 +1304,9 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
             ) =>
         {
             if a_first {
-                (vec![a], Vec::new())
+                (vec![move_from(a, &b)], Vec::new())
             } else {
-                (Vec::new(), vec![b])
+                (Vec::new(), vec![move_from(b, &a)])
             }
         }
         (a, b) => {
@@ -1492,8 +1436,8 @@ fn with_rewritten_kids(
     old_text: &Option<OldText>,
     rewritten_kids: BTreeMap<String, String>,
 ) -> Option<OldText> {
-    old_text.as_ref().map(|old| OldText {
-        text: old.text.clone(),
+    Some(OldText {
+        text: old_text.as_ref().and_then(|old| old.text.clone()),
         rewritten_kids,
     })
 }
@@ -1560,8 +1504,21 @@ fn transform_op_inside_replace(
         extra: Map::new(),
     };
     let (mut after, mut committed) = apply_ops(&before, std::slice::from_ref(c)).ok()?;
+    let gone = |known: &[String]| -> Vec<String> {
+        known
+            .iter()
+            .filter(|id| find_block(&after.blocks, id).is_none())
+            .cloned()
+            .collect()
+    };
     let mut rewritten_kids = rewritten_kids(old_text);
     match (c, committed.first_mut()) {
+        (
+            BlockOp::Delete {
+                deleted_ids: known, ..
+            },
+            Some(BlockOp::Delete { deleted_ids, .. }),
+        ) => *deleted_ids = union_distinct_strings(deleted_ids, &gone(known)),
         (BlockOp::Join(join), Some(BlockOp::Join(done))) => {
             if !keeps(&join.source_id) {
                 done.parent_id.clone_from(&join.parent_id);
@@ -1573,7 +1530,15 @@ fn transform_op_inside_replace(
                 old_kid_text(&rewritten_kids, target) + &old_kid_text(&rewritten_kids, source);
             rewritten_kids.insert(join.target_id.clone(), joined);
         }
-        (BlockOp::Replace { .. }, Some(BlockOp::Replace { block, .. })) => {
+        (
+            BlockOp::Replace {
+                deleted_ids: known, ..
+            },
+            Some(BlockOp::Replace {
+                block, deleted_ids, ..
+            }),
+        ) => {
+            *deleted_ids = union_distinct_strings(deleted_ids, &gone(known));
             rewritten_kids.extend(block_texts(std::slice::from_ref(block)));
         }
         _ => {}
@@ -1616,12 +1581,85 @@ fn transform_move_out_of_replace(
         block_id: moved.id.clone(),
         deleted_ids: deleted_ids.clone(),
         old_text: Some(OldText {
-            text: old_kid_text(&rewritten_kids(old_text), &moved),
+            text: Some(old_kid_text(&rewritten_kids(old_text), &moved)),
             rewritten_kids: rewritten_kids(old_text),
         }),
         block: moved,
     };
     Some((vec![mv], vec![rest, kid]))
+}
+
+fn move_to(block_id: &str, parent_id: &str, index: usize) -> BlockOp {
+    BlockOp::Move {
+        block_id: block_id.to_owned(),
+        parent_id: parent_id.to_owned(),
+        index,
+        from_parent_id: String::new(),
+        from_index: None,
+    }
+}
+
+fn move_from(mut mv: BlockOp, earlier: &BlockOp) -> BlockOp {
+    if let (
+        BlockOp::Move {
+            from_parent_id,
+            from_index,
+            ..
+        },
+        BlockOp::Move {
+            parent_id, index, ..
+        },
+    ) = (&mut mv, earlier)
+    {
+        from_parent_id.clone_from(parent_id);
+        *from_index = Some(*index);
+    }
+    mv
+}
+
+fn evacuate_move(
+    block_id: &str,
+    from: (&str, Option<usize>),
+    otherwise: (&str, usize),
+) -> (Vec<BlockOp>, BlockOp) {
+    if let (from_parent_id, Some(from_index)) = from {
+        return (Vec::new(), move_to(block_id, from_parent_id, from_index));
+    }
+    let evacuate = move_to(block_id, otherwise.0, otherwise.1);
+    (vec![evacuate.clone()], evacuate)
+}
+
+fn transform_move_into_delete(mv: &BlockOp, del: &BlockOp) -> Option<(Vec<BlockOp>, Vec<BlockOp>)> {
+    let (
+        BlockOp::Move {
+            block_id,
+            parent_id,
+            from_parent_id,
+            from_index,
+            ..
+        },
+        BlockOp::Delete {
+            block_id: del_id,
+            parent_id: del_parent,
+            index: del_index,
+            deleted_ids,
+            ..
+        },
+    ) = (mv, del)
+    else {
+        return None;
+    };
+    if id_in_deleted(block_id, del_id, deleted_ids)
+        || !id_in_deleted(parent_id, del_id, deleted_ids)
+    {
+        return None;
+    }
+    let (mv_after, evacuate) = evacuate_move(
+        block_id,
+        (from_parent_id, *from_index),
+        (del_parent, *del_index),
+    );
+    Some((mv_after, vec![evacuate, del.clone()]))
 }
 
 fn transform_move_into_replace(
@@ -1632,9 +1670,9 @@ fn transform_move_into_replace(
         BlockOp::Move {
             block_id,
             parent_id,
+            index,
             from_parent_id,
             from_index,
-            ..
         },
         BlockOp::Replace {
             block_id: repl_id,
@@ -1651,22 +1689,19 @@ fn transform_move_into_replace(
     if !inside(parent_id) || inside(block_id) {
         return None;
     }
-    let move_back = BlockOp::Move {
-        block_id: block_id.clone(),
-        parent_id: from_parent_id.clone(),
-        index: from_index.unwrap_or(0),
-        from_parent_id: String::new(),
-        from_index: None,
-    };
     let parent = if parent_id == repl_id {
         Some(block)
     } else {
         find_block(&block.kids, parent_id)
     };
     if parent.is_none_or(|p| validate_child_placement(&p.t, "p").is_err()) {
-        return Some((Vec::new(), vec![move_back, repl.clone()]));
+        let (mv_after, move_back) =
+            evacuate_move(block_id, (from_parent_id, *from_index), ("", DOCUMENT_END));
+        return Some((mv_after, vec![move_back, repl.clone()]));
     }
-    Some((vec![mv.clone()], vec![move_back, repl.clone(), mv.clone()]))
+    let step_aside = move_to(block_id, "", DOCUMENT_END);
+    let put_back = move_to(block_id, parent_id, *index);
+    Some((vec![mv.clone()], vec![step_aside, repl.clone(), put_back]))
 }
 
 fn transform_move_vs_split(mv: &BlockOp, split: &BlockOp) -> Option<(Vec<BlockOp>, BlockOp)> {
@@ -1682,7 +1717,8 @@ fn transform_move_vs_split(mv: &BlockOp, split: &BlockOp) -> Option<(Vec<BlockOp
             at,
             new_id,
             new_type,
-            ..
+            parent_id: split_parent,
+            index: split_index,
         },
     ) = (mv, split)
     else {
@@ -1695,8 +1731,8 @@ fn transform_move_vs_split(mv: &BlockOp, split: &BlockOp) -> Option<(Vec<BlockOp
         block_id: new_id.clone(),
         parent_id: parent_id.clone(),
         index: index + 1,
-        from_parent_id: String::new(),
-        from_index: None,
+        from_parent_id: split_parent.clone(),
+        from_index: Some(*split_index),
     };
     let split_after = BlockOp::Split {
         block_id: split_id.clone(),
@@ -1738,7 +1774,7 @@ fn transform_inline_inside_replace(
         block_id: kid.id.clone(),
         deleted_ids: deleted_ids.clone(),
         old_text: Some(OldText {
-            text: old_kid_text(&rewritten_kids, &kid),
+            text: Some(old_kid_text(&rewritten_kids, &kid)),
             rewritten_kids: BTreeMap::new(),
         }),
         block: kid,
@@ -1749,7 +1785,9 @@ fn transform_inline_inside_replace(
             block_id,
             block: rewritten,
             deleted_ids: removed,
-            old_text: Some(old),
+            old_text: Some(OldText {
+                text: Some(old), ..
+            }),
         } = op
         else {
             continue;
@@ -1760,7 +1798,7 @@ fn transform_inline_inside_replace(
         } else {
             siblings.insert(index + 1, rewritten);
         }
-        rewritten_kids.insert(block_id, old.text);
+        rewritten_kids.insert(block_id, old);
     }
     *old_text = with_rewritten_kids(old_text, rewritten_kids);
     Some((c_after, vec![next]))
@@ -1781,7 +1819,7 @@ fn transform_inline_vs_replace(
         unreachable!()
     };
     let Some(OldText {
-        text: old_text,
+        text: Some(old_text),
         rewritten_kids,
     }) = old_text
     else {
@@ -1825,7 +1863,7 @@ fn transform_inline_vs_replace(
     }
     let replaced = |text: String| {
         Some(OldText {
-            text,
+            text: Some(text),
             rewritten_kids: rewritten_kids.clone(),
         })
     };
@@ -1952,7 +1990,7 @@ fn transform_inline_vs_replace(
                 block: right_block,
                 deleted_ids: Vec::new(),
                 old_text: Some(OldText {
-                    text: old_right,
+                    text: Some(old_right),
                     rewritten_kids: BTreeMap::new(),
                 }),
             };
@@ -2370,7 +2408,7 @@ fn separate_join_source(j: &JoinOp) -> Vec<BlockOp> {
             block: j.source.clone(),
             deleted_ids: Vec::new(),
             old_text: Some(OldText {
-                text: runs_plain_text(&j.source.c),
+                text: Some(runs_plain_text(&j.source.c)),
                 rewritten_kids: BTreeMap::new(),
             }),
         });
@@ -2439,7 +2477,7 @@ fn transform_replace_vs_join_target(
 ) -> (Vec<BlockOp>, Vec<BlockOp>) {
     let block_id = j.target_id.clone();
     let old_text = old_text.map(|old| OldText {
-        text: old.text + &runs_plain_text(&j.source.c),
+        text: old.text.map(|text| text + &runs_plain_text(&j.source.c)),
         ..old
     });
     if !join_holds(&block.t, &j.source) {

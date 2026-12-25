@@ -16,6 +16,7 @@ describe('attndoc shared golden block OT vectors', () => {
         readonly client_ops: ReadonlyArray<unknown>
         readonly server_ops: ReadonlyArray<unknown>
         readonly client_first: boolean
+        readonly client_sends_no_old_text?: boolean
         readonly want: string
       }>
       readonly rejected: ReadonlyArray<{
@@ -33,19 +34,16 @@ describe('attndoc shared golden block OT vectors', () => {
 
       const afterServer = applyBlockOps(base, serverOps)
       const afterClient = applyBlockOps(base, clientOps)
-      const transformedClient = transformBlockOps(
-        afterClient.committed,
-        afterServer.committed,
-        tc.client_first,
-      )
+      const committedClient = afterClient.committed.map((op) => {
+        if (op.op !== 'replace' || !tc.client_sends_no_old_text) return op
+        const { old_text: _, old_texts: __, ...bare } = op
+        return bare
+      })
+      const transformedClient = transformBlockOps(committedClient, afterServer.committed, tc.client_first)
       const serverFirstDoc = applyBlockOps(afterServer.doc, transformedClient).doc
       expect(marshalAttnDocCanonical(serverFirstDoc), `${tc.name} (server-first)`).toBe(tc.want)
 
-      const transformedServer = transformBlockOps(
-        afterServer.committed,
-        afterClient.committed,
-        !tc.client_first,
-      )
+      const transformedServer = transformBlockOps(afterServer.committed, committedClient, !tc.client_first)
       const clientFirstDoc = applyBlockOps(afterClient.doc, transformedServer).doc
       expect(marshalAttnDocCanonical(clientFirstDoc), `${tc.name} (client-first TP1)`).toBe(tc.want)
     }

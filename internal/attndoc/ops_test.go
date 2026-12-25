@@ -18,6 +18,7 @@ func TestGoldenBlockOTVectors(t *testing.T) {
 			ClientOps   []attndoc.Op `json:"client_ops"`
 			ServerOps   []attndoc.Op `json:"server_ops"`
 			ClientFirst bool         `json:"client_first"`
+			Bare        bool         `json:"client_sends_no_old_text"`
 			Want        string       `json:"want"`
 		} `json:"converge"`
 		Rejected []struct {
@@ -59,6 +60,11 @@ func TestGoldenBlockOTVectors(t *testing.T) {
 			}
 			committedServer = roundTripOps("server", committedServer)
 			committedClient = roundTripOps("client", committedClient)
+			for i := range committedClient {
+				if tc.Bare {
+					committedClient[i].OldText, committedClient[i].OldTexts = nil, nil
+				}
+			}
 			transformedClient := attndoc.TransformOps(committedClient, committedServer, tc.ClientFirst)
 			serverFirstDoc, _, err := attndoc.ApplyOps(afterServer, transformedClient)
 			if err != nil {

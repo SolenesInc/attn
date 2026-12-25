@@ -29,6 +29,9 @@ const (
 	FormatRemove = "remove"
 )
 
+// Apply clamps an index to the number of blocks. A document has at most one block per byte.
+const documentEnd = 1 << 30
+
 var (
 	ErrInvalidOp = errors.New("attndoc: invalid op")
 	ErrMoveCycle = errors.New("attndoc: move would create a cycle")
@@ -246,7 +249,13 @@ func applyOpInPlace(doc *Doc, op Op) (Doc, Op, error) {
 			return *doc, op, err
 		}
 		oldSubtreeIDs := collectOrderedBlockIDs([]Block{*blkPtr})
-		newIDs := collectBlockIDs([]Block{cp})
+		newIDs := map[string]bool{}
+		for _, id := range collectOrderedBlockIDs([]Block{cp}) {
+			if newIDs[id] {
+				return *doc, op, fmt.Errorf("%w: duplicate block id %q", ErrInvalidOp, id)
+			}
+			newIDs[id] = true
+		}
 		otherIDs := collectBlockIDs(doc.Blocks)
 		for _, id := range oldSubtreeIDs {
 			delete(otherIDs, id)
@@ -465,14 +474,12 @@ func transformOpPair(a, b Op, aFirst bool) ([]Op, []Op) {
 		}
 	}
 	if b.Op == OpDelete && a.Op == OpMove && !idInDeleted(a.BlockID, b.BlockID, b.DeletedIDs) && idInDeleted(a.ParentID, b.BlockID, b.DeletedIDs) {
-		evacParent, evacIdx := evacuateMoveTarget(a, b)
-		evacuate := Op{Op: OpMove, BlockID: a.BlockID, ParentID: evacParent, Index: evacIdx}
-		return nil, []Op{evacuate, b}
+		aAfter, evacuate := evacuateMove(a, b.ParentID, b.Index)
+		return aAfter, []Op{evacuate, b}
 	}
 	if a.Op == OpDelete && b.Op == OpMove && !idInDeleted(b.BlockID, a.BlockID, a.DeletedIDs) && idInDeleted(b.ParentID, a.BlockID, a.DeletedIDs) {
-		evacParent, evacIdx := evacuateMoveTarget(b, a)
-		evacuate := Op{Op: OpMove, BlockID: b.BlockID, ParentID: evacParent, Index: evacIdx}
-		return []Op{evacuate, a}, nil
+		bAfter, evacuate := evacuateMove(b, a.ParentID, a.Index)
+		return []Op{evacuate, a}, bAfter
 	}
 	if a.Op == OpMove && b.Op == OpReplace && movesIntoReplace(a, b) {
 		return transformMoveIntoReplace(a, b)
@@ -602,9 +609,9 @@ func transformOpPair(a, b Op, aFirst bool) ([]Op, []Op) {
 	}
 	if a.Op == OpMove && b.Op == OpMove && a.BlockID == b.BlockID {
 		if aFirst {
-			return []Op{a}, nil
+			return []Op{moveFrom(a, b)}, nil
 		}
-		return nil, []Op{b}
+		return nil, []Op{moveFrom(b, a)}
 	}
 
 	if a.Op == OpMove && b.Op == OpSplit && a.BlockID == b.BlockID {
@@ -620,11 +627,17 @@ func transformOpPair(a, b Op, aFirst bool) ([]Op, []Op) {
 	return []Op{a}, []Op{b}
 }
 
-func evacuateMoveTarget(mv, del Op) (string, int) {
+func moveFrom(mv, earlier Op) Op {
+	mv.FromParentID, mv.FromIndex = earlier.ParentID, &earlier.Index
+	return mv
+}
+
+func evacuateMove(mv Op, parentID string, index int) ([]Op, Op) {
 	if mv.FromIndex != nil {
-		return mv.FromParentID, *mv.FromIndex
+		return nil, Op{Op: OpMove, BlockID: mv.BlockID, ParentID: mv.FromParentID, Index: *mv.FromIndex}
 	}
-	return del.ParentID, del.Index
+	evacuate := Op{Op: OpMove, BlockID: mv.BlockID, ParentID: parentID, Index: index}
+	return []Op{evacuate}, evacuate
 }
 
 func idInDeleted(id, rootID string, deleted []string) bool {
@@ -779,6 +792,10 @@ func transformOpInsideReplace(c, repl Op, cFirst bool) ([]Op, []Op, bool) {
 	}
 	next := repl
 	next.Block = &after.Blocks[0]
+	if c.Op == OpDelete || c.Op == OpReplace {
+		gone := slices.DeleteFunc(slices.Clone(c.DeletedIDs), func(id string) bool { return findBlockPtr(after.Blocks, id) != nil })
+		committed[0].DeletedIDs = unionDistinctStrings(committed[0].DeletedIDs, gone)
+	}
 	switch c.Op {
 	case OpJoin:
 		if !keeps(c.SourceID) {
@@ -814,15 +831,16 @@ func movesIntoReplace(mv, repl Op) bool {
 }
 
 func transformMoveIntoReplace(mv, repl Op) ([]Op, []Op) {
-	parentID, index := evacuateMoveTarget(mv, repl)
-	moveBack := Op{Op: OpMove, BlockID: mv.BlockID, ParentID: parentID, Index: index}
 	root := *repl.Block
 	root.ID = repl.BlockID
 	parent := findBlockPtr([]Block{root}, mv.ParentID)
 	if parent == nil || validateChildPlacement(parent.T, BlockParagraph) != nil {
-		return nil, []Op{moveBack, repl}
+		mvAfter, moveBack := evacuateMove(mv, "", documentEnd)
+		return mvAfter, []Op{moveBack, repl}
 	}
-	return []Op{mv}, []Op{moveBack, repl, mv}
+	stepAside := Op{Op: OpMove, BlockID: mv.BlockID, Index: documentEnd}
+	putBack := Op{Op: OpMove, BlockID: mv.BlockID, ParentID: mv.ParentID, Index: mv.Index}
+	return []Op{mv}, []Op{stepAside, repl, putBack}
 }
 
 func splitAfterMove(split, mv Op) Op {
@@ -831,7 +849,7 @@ func splitAfterMove(split, mv Op) Op {
 }
 
 func moveBothHalves(mv, split Op) []Op {
-	right := Op{Op: OpMove, BlockID: split.NewID, ParentID: mv.ParentID, Index: mv.Index + 1}
+	right := Op{Op: OpMove, BlockID: split.NewID, ParentID: mv.ParentID, Index: mv.Index + 1, FromParentID: split.ParentID, FromIndex: &split.Index}
 	return []Op{adjustSiblingIndex(mv, split, false), right}
 }
 
