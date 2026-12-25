@@ -803,6 +803,78 @@ func TestSeedBlockOTCrossProfileRefusalAndProfileSwitchDrop(t *testing.T) {
 	}
 }
 
+func TestPassageEditPutsANewListItemAfterTheItemItEdits(t *testing.T) {
+	const listDoc = `{"v":1,"blocks":[
+  {"id":"h","t":"h2","c":["Decisions"]},
+  {"id":"list","t":"ul","kids":[
+    {"id":"d42","t":"li","c":[["D42. One seam.",[["color","red"]]]]},
+    {"id":"d43","t":"li","c":["D43. Read ",["seed_edit",[["code"]]]," first. It holds."]},
+    {"id":"d45","t":"li","c":[["D45. Time it.",[["color","blue"]]]]}
+  ]},
+  {"id":"steps","t":"ol","kids":[
+    {"id":"s1","t":"li","c":["Build it."]}
+  ]}
+]}`
+	const body = "## Decisions\n\n- D42. One seam.\n- D43. Read `seed_edit` first. It holds.\n- D45. Time it.\n\n1. Build it.\n"
+	longItem := "D44. " + strings.Repeat("The `tile` keeps **every** word of this decision. ", 32) + "End."
+
+	for _, tc := range []struct{ name, old, new string }{
+		{"a long item with code and bold", "It holds.", "It holds.\n- " + longItem},
+		{"a plain item", "It holds.", "It holds.\n- D44. A test item."},
+		{"a numbered item", "Build it.", "Build it.\n2. Ship it."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t)
+			app, cli := w.TrustedApp(), w.Client()
+			doc, err := attndoc.ParseStrict([]byte(listDoc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, err := attndoc.BlockCanonicalValues(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			planted, err := cli.SeedPlant("", "Plan", "Placeholder.", "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			seedDocViaBlockOT(t, app, planted.ID, doc)
+			want := strings.Replace(body, tc.old, tc.new, 1)
+
+			var preview protocol.SeedEditResult
+			if err := cli.RunCommand("seed edit", "", map[string]any{"seed": planted.ID, "old": tc.old, "new": tc.new, "dry_run": true}, &preview); err != nil {
+				t.Fatal(err)
+			}
+			if got := protocol.Deref(preview.Preview); got != want {
+				t.Errorf("dry run:\ngot  %q\nwant %q", got, want)
+			}
+			if err := cli.RunCommand("seed edit", "", map[string]any{"seed": planted.ID, "old": tc.old, "new": tc.new}, &protocol.SeedEditResult{}); err != nil {
+				t.Fatal(err)
+			}
+			shown, err := cli.SeedShow("", planted.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if shown.Seed.Body != want {
+				t.Errorf("saved body:\ngot  %q\nwant %q", shown.Seed.Body, want)
+			}
+			saved, err := attndoc.ParseStrict([]byte(protocol.Deref(shown.Seed.BodyDocJson)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			after, err := attndoc.BlockCanonicalValues(saved)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range []string{"h", "d42", "d45"} {
+				if after[id] != before[id] {
+					t.Errorf("block %s changed from %s to %q", id, before[id], after[id])
+				}
+			}
+		})
+	}
+}
+
 func TestOldNewEditOfALegacySeedChangesOnlyThePassage(t *testing.T) {
 	w := newWorld(t)
 	cli := w.Client()
