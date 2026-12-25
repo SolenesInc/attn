@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Unscoped WebSocket clients no longer get notifications_updated or terminal_bindings_updated",
+  "at": "2026-12-25T01:35:06.798Z",
+  "detail": "## Trigger\nA WebSocket client with an empty selected_profile() (an outpost, a daemon with no live profiles, or a cleared selection) is connected when a notification fact or a terminal binding changes.\n\n## Why it matters\nhome/notifications.rs:44 and terminals/bindings.rs:14 register with `f.snapshot(...)` (to_all = false), so `Features::snapshot_fields` (features.rs:567-569) returns None and projections.rs:129-131 sends nothing. Before e05a25080 such clients got terminal_bindings_updated (with ask_id and chat_sign_in redacted, now dead code). Go's projectNotificationsUpdated (internal/daemon/notifications.go:293) and projectTerminalBindings (internal/daemon/terminals.go:376) serve them.\n\n## What a fix needs\nA per-profile snapshot registration that also delivers to unscoped clients, used for NOTIFICATIONS_UPDATED and TERMINAL_BINDINGS_UPDATED.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/daemon/features.rs",
+    "line": 567
+  },
+  "culprit": "e05a2508016040d0c3db5f3b6e2ea5b281aef0a4"
+}
