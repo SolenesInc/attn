@@ -666,11 +666,15 @@ func TestAModuleScreenOpensInATileAndTheSidebarOnlyWhileModulesAreOn(t *testing.
 				t.Fatalf("%s = sessions: %+v, want a refusal naming <module>/<screen>", key, refused)
 			}
 			picked := func(peer *testworld.Peer, value string) string {
-				mark := len(peer.Log())
+				marks := map[*testworld.Peer]int{app: len(app.Log()), otherApp: len(otherApp.Log())}
 				setSetting(t, peer, key, value)
-				return testworld.AwaitSince(peer, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-					return protocol.Deref(m.ChangedKey) == key
-				}).Settings[key].(string)
+				told := map[*testworld.Peer]string{}
+				for each, mark := range marks {
+					told[each] = testworld.AwaitSince(each, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+						return m.RequestID == nil && protocol.Deref(m.ChangedKey) == key
+					}).Settings[key].(string)
+				}
+				return told[peer]
 			}
 			if got := picked(app, "sessions/sessions"); got != "sessions/sessions" {
 				t.Fatalf("after setting %s the app sees %q, want sessions/sessions", key, got)
