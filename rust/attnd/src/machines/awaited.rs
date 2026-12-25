@@ -1,3 +1,5 @@
+use attn_protocol::Response;
+use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -202,6 +204,17 @@ impl Daemon {
     /// A folder of an outpost, as the outpost writes it.
     pub async fn remote_folder(&self, machine: &str, _path: &str) -> Result<String, HandlerError> {
         Err(format!("the outpost {machine} cannot be reached").into())
+    }
+
+    /// Has the home answer a socket command that belongs there, and gives its last answer.
+    pub async fn ask_home<M: Serialize + Sync>(
+        &self,
+        _ctx: &CancelCtx,
+        _caller: &str,
+        _message: &M,
+    ) -> Result<Response, PartError> {
+        self.home_conn().await?;
+        Err("the home did not answer".into())
     }
 }
 

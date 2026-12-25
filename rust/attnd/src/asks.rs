@@ -1,13 +1,19 @@
+mod answering;
+mod ask_command_files;
 mod ask_command_runs;
+mod ask_defaults;
 mod ask_images;
+mod ask_mentions;
 mod ask_references;
+mod asking;
 mod attachments;
-pub mod awaited;
+mod commands_ask;
 mod drafts;
 mod projections;
 mod quick_captures;
+mod reach;
 mod reading;
-mod unconverted;
+pub mod seed_asks;
 
 pub use drafts::DRAFTS_UPDATED;
 pub use projections::ASKS_UPDATED;
@@ -49,9 +55,16 @@ pub fn register(f: &mut Features) {
             )
         },
     );
+    answering::register(f);
+    ask_command_runs::register(f);
+    ask_defaults::register(f);
+    ask_images::register(f);
+    ask_mentions::register(f);
+    asking::register(f);
     attachments::register(f);
+    commands_ask::register(f);
     drafts::register(f);
     projections::register(f);
     quick_captures::register(f);
-    f.left_out(&unconverted::UNCONVERTED);
+    reach::register(f);
 }

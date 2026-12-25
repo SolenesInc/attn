@@ -11,6 +11,8 @@ pub struct Ran {
     /// What it wrote to its output and its errors, in the order it wrote.
     pub output: String,
     pub ended: Result<(), String>,
+    /// False for a command that never started.
+    pub started: bool,
 }
 
 impl Ran {
@@ -18,6 +20,7 @@ impl Ran {
         Ran {
             output: String::new(),
             ended: Err(why),
+            started: false,
         }
     }
 }
@@ -63,6 +66,7 @@ pub async fn combined_output_of(ctx: &CancelCtx, name: &str, mut command: proces
     Ran {
         output: golang::tolerant_text(&output).into_owned(),
         ended: if error.is_empty() { Ok(()) } else { Err(error) },
+        started: true,
     }
 }
 

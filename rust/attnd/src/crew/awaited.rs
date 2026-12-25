@@ -1,9 +1,13 @@
+use attn_documents::bot::Bot;
+use attn_protocol::Ask;
+use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use std::time::SystemTime;
 
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::{RefusedError, cli_text};
 use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, parse_bool};
-use attn_foundation::who::MemberKey;
+use attn_foundation::who::{MemberKey, Party};
+use attn_garden::crew;
 use attn_protocol::go_values::REFUSAL_CONFLICT;
 use attn_protocol::{CrewStartResult, PR};
 use attn_rt::CancelCtx;
@@ -113,5 +117,61 @@ impl Daemon {
     /// Go's crewStart.
     pub async fn crew_start(&self, member: &MemberKey) -> Result<CrewStartResult, HandlerError> {
         Err(format!("{member} cannot be started yet").into())
+    }
+
+    /// The bot that runs its chat in the session.
+    pub async fn bot_of_session(&self, session: &str) -> Option<Bot> {
+        let bot = self.store.bot_of_session(&session.to_string()).await;
+        let bot = bot.unwrap_or_else(|err| {
+            self.logf(&format!("bots: read the bot of session {session}: {err}"));
+            None
+        });
+        bot.map(|bot| bot.bot)
+    }
+
+    /// The bot that runs in the session, in its own chat or in the chat of one of its routines.
+    async fn bot_running(&self, session: &str) -> Option<String> {
+        if session.is_empty() {
+            return None;
+        }
+        if let Some(bot) = self.bot_of_session(session).await {
+            return Some(bot.id);
+        }
+        let id = self.routine_chat_of_session(session).await?.bot;
+        let bots = self.store.all_bots().await.unwrap_or_else(|err| {
+            self.logf(&format!(
+                "routines: read the bot of session {session}: {err}"
+            ));
+            Vec::new()
+        });
+        bots.iter().any(|bot| bot.bot.id == id).then_some(id)
+    }
+
+    pub async fn same_bot_runs(&self, one: &str, other: &str) -> bool {
+        let bot = self.bot_running(one).await;
+        bot.is_some() && bot == self.bot_running(other).await
+    }
+
+    /// Shows the ask in the chat of the bot that asked. No chat runs yet, so no bot asks.
+    pub async fn place_bot_question(&self, _bot: &Bot, _asked: &Ask) {}
+
+    /// Refuses a member that nobody has given a harness, so that mail for it does not wait for a start that cannot come.
+    pub async fn require_member_harness(&self, party: &Party) -> Result<(), HandlerError> {
+        let Some(key) = party.as_member() else {
+            return Ok(());
+        };
+        let member = self.crew_member(key.as_str()).await.ok();
+        let Some(member) = member.filter(|member| member.harness().is_empty()) else {
+            return Ok(());
+        };
+        let alias = match member.chief {
+            true => crew::CHIEF_ALIAS,
+            false => &member.name,
+        };
+        let refusal = format!(
+            "{} has no harness yet; pick one with {{attn crew set {alias} --agent <harness> --model <model>}}",
+            member.name
+        );
+        Err(RefusedError::new(REFUSAL_INVALID_INPUT, refusal).into())
     }
 }

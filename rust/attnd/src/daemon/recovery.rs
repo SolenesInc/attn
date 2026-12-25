@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use attn_foundation::who::Actor;
 use attn_protocol::LaunchStep;
@@ -37,6 +37,7 @@ pub struct Recovery {
     recovering: bool,
     pub waiting: Vec<Arc<WsClient>>,
     previous: Option<Arc<PreviousRun>>,
+    began: SystemTime,
     settled: CancellationToken,
 }
 
@@ -46,6 +47,7 @@ impl Recovery {
             recovering: true,
             waiting: Vec::new(),
             previous: None,
+            began: UNIX_EPOCH,
             settled: CancellationToken::new(),
         }
     }
@@ -61,7 +63,10 @@ impl Recovery {
 pub fn register(f: &mut Features) {
     f.step(Step::RememberPreviousRun, |d, _| async move {
         let previous = d.previous_run().await;
-        d.recovery.lock().previous = Some(Arc::new(previous));
+        let mut recovery = d.recovery.lock();
+        recovery.began = previous.recovery_began;
+        recovery.previous = Some(Arc::new(previous));
+        drop(recovery);
         Ok(())
     });
     f.step(Step::RecoverTerminals, |d, _| d.recover_terminals());
@@ -74,6 +79,11 @@ pub fn register(f: &mut Features) {
 impl Daemon {
     pub fn is_recovering(&self) -> bool {
         self.recovery.lock().recovering
+    }
+
+    /// When this run began to recover. What started later is its own.
+    pub fn recovery_began(&self) -> SystemTime {
+        self.recovery.lock().began
     }
 
     /// Returns once recovery is over, whether or not it was when asked.

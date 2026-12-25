@@ -62,6 +62,7 @@
 ./cmd/attnd TestDaemonRestartRestoresThePreviousPluginWhenReplacementHasNotConnected go-daemon
 ./cmd/attnd TestDaemonStopKeepsTerminalsRunningUntilAskedToEndThem go-daemon
 ./cmd/attnd TestDaemonStopSignalsOnlyTheProcessThatHoldsTheDaemonLock
+./cmd/attnd TestDamagedQuickCaptureDraftDoesNotBlockDaemonRestart
 ./cmd/attnd TestDatabaseRestorePreservesConversationArchivesFromAfterTheSnapshot go-daemon
 ./cmd/attnd TestDocQueryPutAndWatchHonourTheirFlags
 ./cmd/attnd TestEachPathTheHomeListsIsFixedOnItsOwnWhileTheOthersStayMissing go-daemon
@@ -87,6 +88,7 @@
 ./cmd/attnd TestOutpostsFrozenPeerStallsLosesAndRecovers go-daemon
 ./cmd/attnd TestPluginCommandsInstallLinkAndRemoveThroughTheRunningDaemon go-daemon
 ./cmd/attnd TestPluginCommandsReplaceReloadAndUpdateAHarnessWhileItsSessionTakesInput go-daemon
+./cmd/attnd TestQuickCaptureInstalledFileRecoversAfterProcessCrash
 ./cmd/attnd TestReconnectRestoresTheCopyAfterAnOutpostLeaves go-daemon
 ./cmd/attnd TestRoutedStartsSpreadOverTheMachinesCloneWhereTheyLandAndFollowAPin go-daemon
 ./cmd/attnd TestSSHConnectionTerminalIsCancelledByRemove go-daemon
@@ -198,6 +200,7 @@
 ./internal/daemon TestClientsGetTheImageStreamRewrittenAndAResyncWhenItsLayoutCannotBeCarried
 ./internal/daemon TestCloseDesktopSelectsItsNeighbourAndRefusesTheLast
 ./internal/daemon TestClosingAPaneEndsItsProcessWhateverSignalsItIgnores
+./internal/daemon TestConcurrentIdenticalFileQuickCapturesReturnOneSavedIdentity
 ./internal/daemon TestConditionalDocumentWritesRefuseStaleRevisionsAndChangeNothing
 ./internal/daemon TestCrewNamesFollowTheNameRules
 ./internal/daemon TestCrewRenameFailureKeepsTheOriginalHomeAndRecord
@@ -214,6 +217,7 @@
 ./internal/daemon TestEveryDocumentAnswerIsPositionedOnTheLogItsSubscribersFollow
 ./internal/daemon TestEveryProfileHasItsOwnChiefMember
 ./internal/daemon TestExplicitFsRootsAreOnlyForTheAuthenticatedAppAndNeverTheDataDir
+./internal/daemon TestFilesOfAQuickCaptureGoWithTheOneThatTakesItsPlace
 ./internal/daemon TestFirstEditorAndCLISeedEditsBroadcastCanonicalBlockOps
 ./internal/daemon TestFsChangedTellsTheAppsWhoChangedAFileUnderWhichRoot
 ./internal/daemon TestFsIndexListsWhatAnEditorWouldOpen
@@ -238,6 +242,7 @@
 ./internal/daemon TestKittyPlacementsReachOnlyClientsThatAskedForThem
 ./internal/daemon TestLegacySeedLazyDecodeDeterministicIDsZeroWriteOnRead
 ./internal/daemon TestLiveDocOpIDDedupAfterCleanCloseAndRestart
+./internal/daemon TestMarkdownAnnotationDraftsKeepEveryFieldAndRefuseADraftWithoutADocument
 ./internal/daemon TestModuleKeysStayInTheirProfile
 ./internal/daemon TestMovingAGitTrackedFileIntoASeedIsRefusedBeforeAnythingIsStored
 ./internal/daemon TestMovingATileInItsStackPassesOverATilePoppedOutOfIt
@@ -257,6 +262,9 @@
 ./internal/daemon TestPeriodicDutiesStayOutOfTheTaskListAndNeverTellTheAppTheyRan
 ./internal/daemon TestProfileSwitchTearsDownAttachedPTYStream
 ./internal/daemon TestPullRequestDetailsPublishAChangeOnlyWhenGitHubReportsOne
+./internal/daemon TestQuickCaptureAuthoringRequiresTheTrustedAppIdentity
+./internal/daemon TestQuickCaptureFilesRequireFinalizationPreserveBytesAndDiscardOnlyDrafts
+./internal/daemon TestQuickCaptureHistoryPagesWithoutReadingAndReportsMissingIdentity
 ./internal/daemon TestReadModifyWriteLoopsLoseNoUpdate
 ./internal/daemon TestReadersChangeADraftMarkByMark
 ./internal/daemon TestReadingANoteThatIsNotUTF8ShowsItAndLeavesItsBytes

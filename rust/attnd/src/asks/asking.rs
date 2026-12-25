@@ -1,0 +1,353 @@
+//! Opens an ask, and adds to one that is open.
+
+use std::sync::Arc;
+
+use attn_asks::ask::{self, Place};
+use attn_foundation::command::{self, HandlerError, as_refusal};
+use attn_foundation::protocol::RefusedError;
+use attn_foundation::setting::ASKS_ENABLED;
+use attn_foundation::who::Address;
+use attn_garden::profiles::Code;
+use attn_protocol::go_values::{
+    ASK_MAX_MARKDOWN_BYTES, REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE,
+};
+use attn_protocol::{AskAmendMessage, AskOpenMessage, AskThread, Response, Session};
+use attn_rt::bus::Event;
+use attn_rt::golang::rfc3339_nano;
+use attn_rt::receive::{Recovery, within_profile};
+use attn_store::{Ask, AskAmendment, Kind};
+
+use super::ASK_GONE;
+use super::ask_defaults::default_due_at;
+use super::ask_images::parse_ask_images;
+use super::reach::Reach;
+use crate::daemon::facts::{ASK_AMENDED, ASK_OPENED};
+use crate::daemon::{Daemon, Features};
+
+pub fn register(f: &mut Features) {
+    f.commands.socket(
+        |d: Arc<Daemon>, _, m: AskOpenMessage| async move {
+            answer(d.ask_open(m).await, |opened, response| {
+                response.ask_open_result = Some(opened);
+            })
+        },
+        within_profile(|d: &Daemon, profile, m: &AskOpenMessage| {
+            Box::pin(async move {
+                d.require_session_in_profile(profile, &m.session_id).await?;
+                d.require_seed_ref_in_profile(profile, m.seed_id.as_deref(), false)
+                    .await
+            })
+        }),
+        Recovery::Served,
+    );
+    f.commands.socket(
+        |d: Arc<Daemon>, _, m: AskAmendMessage| async move {
+            answer(d.ask_amend(m).await, |amended, response| {
+                response.ask_amend_result = Some(amended);
+            })
+        },
+        within_profile(|d: &Daemon, profile, m: &AskAmendMessage| {
+            Box::pin(async move {
+                d.require_session_in_profile(profile, &m.session_id).await?;
+                d.require_ask_in_profile(profile, &m.ask_id).await
+            })
+        }),
+        Recovery::Served,
+    );
+}
+
+fn answer(
+    asked: Result<attn_protocol::Ask, HandlerError>,
+    put: impl FnOnce(attn_protocol::Ask, &mut Response),
+) -> Response {
+    match asked {
+        Ok(ask) => {
+            let mut response = Response {
+                ok: true,
+                ..Response::default()
+            };
+            put(ask, &mut response);
+            response
+        }
+        Err(err) => command::response(Err(as_refusal(&*err))),
+    }
+}
+
+pub(super) fn refused<T>(reason: &'static str, text: impl Into<String>) -> Result<T, HandlerError> {
+    Err(RefusedError::new(reason, text).into())
+}
+
+pub(super) fn session_not_live(session: &str) -> HandlerError {
+    format!(
+        "session {} is not live in attn",
+        attn_rt::golang::quote(session)
+    )
+    .into()
+}
+
+impl Daemon {
+    pub(super) async fn launched_with_asks(&self, session: &str) -> bool {
+        match self.store.launch_intent(session).await {
+            Some(intent) => intent.asks,
+            None => self.is_on(&ASKS_ENABLED),
+        }
+    }
+
+    async fn asking_session(&self, id: &str) -> Result<Session, HandlerError> {
+        let profile = self.store.session_profile_id(id).await;
+        let session = match profile {
+            Ok(profile) if !id.is_empty() => self.store.for_profile(&profile).session(id).await,
+            _ => None,
+        };
+        let session = session.ok_or_else(|| session_not_live(id))?;
+        if !self.launched_with_asks(id).await {
+            return refused(
+                REFUSAL_WRONG_STATE,
+                "asks are off for this session because it launched without them; ask in the conversation instead, and run `{attn turn open}` if a notification started your run",
+            );
+        }
+        Ok(session)
+    }
+
+    pub(super) async fn ask_open(
+        self: &Arc<Self>,
+        m: AskOpenMessage,
+    ) -> Result<attn_protocol::Ask, HandlerError> {
+        let session = self.asking_session(m.session_id.trim()).await?;
+        let opened_at = self.clock.wall();
+        let parts = ask::parse(&m.markdown, opened_at)?;
+        let images = parse_ask_images(m.images.as_deref().unwrap_or_default())?;
+        let to = self
+            .ask_address_of(&session, m.seed_id.as_deref().unwrap_or_default().trim())
+            .await?;
+        if let Some(member) = to.as_member()
+            && let Ok(member) = self.crew_member(member.as_str()).await
+            && member.retired
+        {
+            return refused(
+                REFUSAL_WRONG_STATE,
+                "you are retired, so the user takes no new asks from you; file your letter with `{attn handoff}`",
+            );
+        }
+        let earlier = m.re.as_deref().unwrap_or_default().trim();
+        let re = self.ask_thread(&session.id, earlier).await?;
+        let host = self.store.stored_host(session.host.as_deref());
+        let given = m.subject.as_deref().unwrap_or_default();
+        let subject = ask::subject(given, &parts);
+        let written_subject = match given.trim() {
+            "" => "",
+            _ => &subject,
+        };
+        let place = Place {
+            host: &host,
+            base_dir: &m.base_dir,
+        };
+        let references = self
+            .ask_references(written_subject, &m.markdown, place, &m.base_dir, "")
+            .await?;
+        let awaits_answer = ask::awaits_answer(&parts);
+        let stored = Ask {
+            id: ask::new_id(),
+            session_id: session.id.clone(),
+            to: to.clone(),
+            subject,
+            markdown: m.markdown,
+            base_dir: m.base_dir,
+            host,
+            cwd: session.directory,
+            created_at: rfc3339_nano(opened_at),
+            re,
+            amendments: Vec::new(),
+            references,
+            reply: None,
+        };
+        let opened = self.describe_ask(stored, parts).await?;
+        let id = opened.stored.id.clone();
+        self.write_ask_images(&id, images)
+            .await
+            .map_err(|err| format!("keep the ask's images: {err}"))?;
+        let fact = Event::new(ASK_OPENED, &id);
+        let due_at = default_due_at(&opened.wire);
+        if let Err(err) = self.store.add_ask(opened.stored, due_at, vec![fact]).await {
+            self.forget_ask_images(&[id]).await;
+            return Err(match err.kind() {
+                Kind::AskerGone => session_not_live(&session.id),
+                Kind::AskSeedClosed => {
+                    let seed = to.as_tender_of().unwrap_or_default();
+                    format!("{seed} closed before the ask was saved; ask again").into()
+                }
+                _ => err.into(),
+            });
+        }
+        self.announce_committed().await;
+        if awaits_answer && let Some(bot) = self.bot_of_session(&session.id).await {
+            self.place_bot_question(&bot, &opened.wire).await;
+        }
+        Ok(opened.wire)
+    }
+
+    async fn ask_thread(
+        &self,
+        session: &str,
+        earlier: &str,
+    ) -> Result<Option<AskThread>, HandlerError> {
+        if earlier.is_empty() {
+            return Ok(None);
+        }
+        let not_reached = || {
+            refused(
+                REFUSAL_INVALID_INPUT,
+                format!(
+                    "{earlier} is not an ask of this session or of an agent it oversees, so a new ask cannot follow it; ask without naming an earlier ask"
+                ),
+            )
+        };
+        let profile = self.store.session_profile_id(session).await;
+        let profile = profile.map_err(|_| session_not_live(session))?;
+        let stored = match self.store.for_profile(&profile).get_ask(earlier).await {
+            Err(err) if err.is(Kind::AskGone) => {
+                return Ok(Some(AskThread {
+                    ask_id: earlier.into(),
+                    ..AskThread::default()
+                }));
+            }
+            Err(err) if err.is(Kind::Profile(Code::CrossProfile)) => return not_reached(),
+            stored => stored?,
+        };
+        let earlier = self.read_ask(stored).await?;
+        let held = self.asks_held_by(session).await;
+        if self.ask_reach(session, &held, &earlier).await == Reach::None {
+            return not_reached();
+        }
+        let mut thread = AskThread {
+            ask_id: earlier.stored.id,
+            subject: Some(earlier.stored.subject),
+            ..AskThread::default()
+        };
+        if let Some(reply) = &earlier.wire.reply
+            && reply.dismissed != Some(true)
+        {
+            thread.answer = Some(ask::answered(&earlier.wire)?);
+            thread.answered_at = Some(reply.answered_at.clone());
+        }
+        Ok(Some(thread))
+    }
+
+    /// Where the answer goes: to the tender of the seed that the session names or was dispatched on, or to the session.
+    async fn ask_address_of(
+        &self,
+        session: &Session,
+        named: &str,
+    ) -> Result<Address, HandlerError> {
+        let profile = &session.profile_id;
+        if named.is_empty() {
+            if let Some(stake) = self.dispatch_crown(&session.id).await {
+                let to = Address::tender_of(stake);
+                if self.holds_inbox(&session.id, &to).await {
+                    return Ok(to);
+                }
+            }
+            return Ok(self.inbox_address_of(&session.id).await);
+        }
+        let id = self.resolve_seed_ref(named, profile).await?;
+        let (seed, _) = self.read_seed(&id).await?;
+        let to = Address::tender_of(&seed.id);
+        if seed.profile_id != *profile {
+            self.require_seed_in_profile(&seed.id, profile, false)
+                .await?;
+            return Ok(to);
+        }
+        if self.holds_inbox(&session.id, &to).await {
+            return Ok(to);
+        }
+        let id = &seed.id;
+        match &seed.tender {
+            Some(tender) => {
+                let tender = self.party_name(tender).await;
+                Err(format!("{id} is being tended by {tender}, and an ask is about a seed you tend; ask without naming a seed").into())
+            }
+            None => refused(
+                REFUSAL_WRONG_STATE,
+                format!(
+                    "nobody is tending {id}, and an ask is about a seed you tend; tend it first ({{attn seed tend {id}}}), or ask without naming a seed"
+                ),
+            ),
+        }
+    }
+
+    pub(super) async fn ask_amend(
+        self: &Arc<Self>,
+        m: AskAmendMessage,
+    ) -> Result<attn_protocol::Ask, HandlerError> {
+        let (shown, _) = self
+            .reachable_open_ask(m.session_id.trim(), &m.ask_id)
+            .await?;
+        let asked = shown.stored;
+        let id = &asked.id;
+        if m.markdown.trim().is_empty() {
+            return refused(
+                REFUSAL_INVALID_INPUT,
+                "the amendment has no markdown; write what changed",
+            );
+        }
+        let parts = ask::parse(&m.markdown, self.clock.wall())?;
+        if ask::awaits_answer(&parts) {
+            return refused(
+                REFUSAL_INVALID_INPUT,
+                format!(
+                    "an amendment adds markdown and cannot hold a question block, so {id} keeps the questions the user is answering; to ask something new, open another ask with `{{attn ask}}`"
+                ),
+            );
+        }
+        if ask::image_paths(&parts, &m.base_dir) != ask::image_paths(&parts, &asked.base_dir) {
+            return refused(
+                REFUSAL_INVALID_INPUT,
+                format!(
+                    "the user's view resolves the ask's images against {}, where {id} was opened; name each image of the amendment by its absolute path",
+                    asked.base_dir
+                ),
+            );
+        }
+        let amendments = asked.amendments.iter();
+        let amended: usize = amendments.map(|amended| amended.markdown.len()).sum();
+        let held = asked.markdown.len() + amended;
+        if held + m.markdown.len() > ASK_MAX_MARKDOWN_BYTES as usize {
+            return refused(
+                REFUSAL_INVALID_INPUT,
+                format!(
+                    "an ask holds at most {} KiB of markdown, its amendments included; {id} holds {held} bytes, and this amendment adds {}. Close it and open another ask",
+                    ASK_MAX_MARKDOWN_BYTES >> 10,
+                    m.markdown.len()
+                ),
+            );
+        }
+        let place = Place {
+            host: &asked.host,
+            base_dir: &asked.base_dir,
+        };
+        let references = self
+            .ask_references("", &m.markdown, place, &m.base_dir, id)
+            .await?;
+        let images = parse_ask_images(m.images.as_deref().unwrap_or_default())?;
+        self.add_ask_images(id, images)
+            .await?
+            .map_err(|err| format!("keep the amendment's images: {err}"))?;
+        let store = self.store.for_profile(&shown.profile);
+        let amendment = AskAmendment {
+            markdown: m.markdown,
+            amended_at: self.clock.wall(),
+            references,
+        };
+        let fact = Event::new(ASK_AMENDED, id);
+        match store.amend_ask(id, amendment, vec![fact]).await {
+            Err(err) if err.is(Kind::AskNotOpen) => {
+                self.forget_ask_images(std::slice::from_ref(id)).await;
+                return Err(ASK_GONE.into());
+            }
+            amended => amended?,
+        }
+        self.announce_committed().await;
+        let amended = self.read_ask(store.get_ask(id).await?).await?;
+        Ok(amended.wire)
+    }
+}

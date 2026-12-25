@@ -5,6 +5,7 @@ mod registry;
 mod unconverted;
 mod ws_pty;
 
+pub use awaited::typed_shell_input;
 pub use bindings::TERMINAL_BINDINGS_UPDATED;
 pub use registry::Terminals;
 

@@ -211,8 +211,10 @@ impl Daemon {
             self.logf(&format!("close session {id}: {err}"));
             err.to_string()
         })?;
+        self.forget_session_pictures(&session).await;
         self.monitors.forget(id).await;
-        if closure.is_some() {
+        if let Some(closure) = closure {
+            self.announce_closed_asks(&closure.asks).await;
             for terminal in &teardown.terminals {
                 self.terminals.forget_title(terminal);
             }

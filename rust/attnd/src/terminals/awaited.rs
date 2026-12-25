@@ -1,9 +1,18 @@
+use attn_foundation::command::HandlerError;
+use attn_protocol::TerminalText;
 use std::sync::Arc;
 
 use attn_rt::CancelCtx;
 use attn_terminals::ptybackend::Kind;
 
 use crate::daemon::Daemon;
+
+const NOT_CONVERTED: &str = "typing into a terminal is not converted";
+
+/// The text as the keys that type it. Nothing types yet.
+pub fn typed_shell_input(text: &str, _reads_pastes: bool) -> String {
+    text.into()
+}
 
 impl Daemon {
     /// Whether the session has a running terminal that is not among the closing ones. The caller holds `lock_end` of the
@@ -58,5 +67,42 @@ impl Daemon {
     pub fn session_order(&self, session: &str) -> String {
         self.primary_terminal(session)
             .unwrap_or_else(|| format!("session/{session}"))
+    }
+
+    /// Of a session on this machine only: this daemon has no outpost.
+    pub async fn session_live(&self, _: &CancelCtx, session: &str) -> bool {
+        self.session_has_live_worker(session).await
+    }
+
+    /// Runs `write` once the shell drew its first prompt. No terminal waits for a prompt yet.
+    pub async fn at_first_prompt(
+        &self,
+        _: &CancelCtx,
+        _terminal: &str,
+        _session: &str,
+        _write: impl AsyncFnOnce(&CancelCtx) -> Result<(), HandlerError>,
+    ) -> Result<(), HandlerError> {
+        Err(NOT_CONVERTED.into())
+    }
+
+    pub async fn shell_reads_pastes(&self, _: &CancelCtx, _terminal: &str) -> bool {
+        false
+    }
+
+    pub async fn read_terminal_screen(
+        &self,
+        _: &CancelCtx,
+        _terminal: &str,
+    ) -> Result<TerminalText, HandlerError> {
+        Err(NOT_CONVERTED.into())
+    }
+
+    pub async fn write_terminal(
+        &self,
+        _: &CancelCtx,
+        _terminal: &str,
+        _data: String,
+    ) -> Result<(), HandlerError> {
+        Err(NOT_CONVERTED.into())
     }
 }

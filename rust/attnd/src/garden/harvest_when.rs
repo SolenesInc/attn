@@ -27,7 +27,7 @@ use super::log::{
 };
 use super::seeds::Stamp;
 use super::transitions::{MoveAsked, SeedMoved};
-use crate::asks::awaited::OpenAsksError;
+use crate::asks::seed_asks::OpenAsksError;
 use crate::daemon::Daemon;
 
 const ATTEMPTS: usize = 3;

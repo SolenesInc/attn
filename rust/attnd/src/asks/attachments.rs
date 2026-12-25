@@ -88,13 +88,13 @@ fn is_cross_profile(err: &StoreError) -> bool {
     err.is(Kind::Profile(Code::CrossProfile))
 }
 
-fn failed(op: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> PathError {
+pub(super) fn failed(op: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> PathError {
     let path = path.to_string_lossy().into_owned();
     move |err| PathError::new(op, &path, err)
 }
 
 /// For a step that takes two paths. Go's error names both.
-fn failed_between(
+pub(super) fn failed_between(
     op: &'static str,
     from: &Path,
     to: &Path,
@@ -314,7 +314,6 @@ impl Daemon {
     }
 
     /// Removes every picture pasted for the owner, and their rows.
-    #[expect(dead_code, reason = "sessions and modules do not remove them yet")]
     pub async fn forget_pastes(
         &self,
         profile: &str,
@@ -329,7 +328,6 @@ impl Daemon {
         Ok(())
     }
 
-    #[expect(dead_code, reason = "closing a session does not call it yet")]
     pub async fn forget_session_pictures(&self, closed: &Session) {
         let owner = AttachmentOwner {
             kind: if is_chat(closed) {

@@ -1,4 +1,9 @@
+use attn_protocol::{MonitorCommandMessage, MonitorCommandResult};
+use attn_rt::golang::rfc3339_nano;
+use attn_rt::receive::PartError;
+use std::sync::Arc;
 use std::time::Duration;
+use std::time::SystemTime;
 
 use attn_foundation::setting;
 use attn_harness::harness::{OneShotFailure, OneShotRequest, OneShotResult};
@@ -141,6 +146,23 @@ impl Daemon {
         shipped: &str,
     ) -> String {
         shipped.to_owned()
+    }
+
+    pub async fn monitor_command(
+        self: &Arc<Self>,
+        session: &str,
+        kind: &str,
+        until: Option<SystemTime>,
+        action: &str,
+    ) -> Result<MonitorCommandResult, PartError> {
+        let asked = MonitorCommandMessage {
+            session_id: session.into(),
+            kind: kind.into(),
+            until: until.map(rfc3339_nano),
+            action: Some(action.to_string()).filter(|action| !action.is_empty()),
+            ..MonitorCommandMessage::default()
+        };
+        self.call(&CancelCtx::background(), asked).await
     }
 }
 

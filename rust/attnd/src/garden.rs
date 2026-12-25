@@ -48,6 +48,7 @@ use attn_rt::docstore::DocumentsMemo;
 
 pub use continuations::NoAnswer;
 pub use error::Error;
+pub use log::LogEntry;
 pub use notes::NewNote;
 pub use parties::ViewLiveness;
 pub use push::ClientGarden;

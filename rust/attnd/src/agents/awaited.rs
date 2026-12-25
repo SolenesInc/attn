@@ -1,3 +1,4 @@
+use attn_garden::garden::Seed;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -12,6 +13,9 @@ use attn_rt::golang::text::equal_fold;
 use attn_store::SeedWait;
 
 use crate::daemon::Daemon;
+
+/// The source of the notice that tells an agent how a command block of its ask ended.
+pub const ASK_COMMAND_SOURCE: &str = "ask-command/";
 
 /// Whether inbox items are typed into the session.
 pub fn reads_inbox_doorbells(session: &Session) -> bool {
@@ -137,9 +141,25 @@ impl Daemon {
         Ok(addresses)
     }
 
-    /// The session that reads the mailbox now. Only sessions read one yet.
-    pub async fn inbox_holder(&self, address: &Address) -> Option<Session> {
-        self.store.session(address.as_session()?).await
+    /// The live session that reads a mailbox.
+    pub async fn inbox_holder(&self, of: &Address) -> Option<Session> {
+        self.inbox_recipient(of).await.ok()?.holder
+    }
+
+    /// Whoever reads the mailbox, by name. None when no session and no crew member does.
+    pub async fn addressee_name(&self, of: &Address) -> Option<String> {
+        if let Some(holder) = self.inbox_holder(of).await {
+            let party = self.party_of_session(&holder.id).await;
+            return Some(self.parties_now().await.view(&party).name);
+        }
+        let member = match of.as_tender_of() {
+            Some(seed) => {
+                let (seed, _) = self.read_seed(seed).await.ok()?;
+                seed.tender.as_ref().and_then(Party::as_member).cloned()
+            }
+            None => of.as_member().cloned(),
+        };
+        Some(self.party_name(&Party::member(member?)).await)
     }
 
     /// Go's tenderResumes.forget.
@@ -173,6 +193,26 @@ impl Daemon {
         let to = item.to.clone();
         let id = self.store.put_inbox(item, before_save).await?;
         Ok(self.deliver_saved_inbox(&to, &id, before_save).await)
+    }
+
+    /// The user wrote in the chat of a session. No chat runs yet.
+    pub async fn user_acted_in_chat(&self, _session: &str) {}
+
+    /// Where work for a session goes: to the tender of the seed that it was dispatched on, while it tends it.
+    pub async fn work_mail_of(&self, session: &str) -> Option<Address> {
+        if let Some(stake) = self.tended_stake_of(session).await {
+            return Some(Address::tender_of(stake.id));
+        }
+        self.store.session(session).await?;
+        Some(self.inbox_address_of(session).await)
+    }
+
+    /// The seed that a session was dispatched on, while it tends it.
+    pub async fn tended_stake_of(&self, session: &str) -> Option<Seed> {
+        let stake = self.dispatch_crown(session).await?;
+        let (seed, _) = self.read_seed(&stake).await.ok()?;
+        let party = self.party_of_session(session).await;
+        (seed.tender.as_ref() == Some(&party)).then_some(seed)
     }
 }
 
