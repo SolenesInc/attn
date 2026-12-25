@@ -639,7 +639,7 @@ check-schema:
 # `attn instance resolve`, claims the port with `attn instance claim-port`, and
 # bakes ATTN_BUILD_INSTANCE / ATTN_BUILD_WS_PORT / ATTN_BUILD_BUNDLE_ID into the
 # app so it can never point at another instance's daemon.
-APP_ATTND = $(abspath $(DAEMON_OUTPUT))
+override APP_ATTND = $(abspath $(DAEMON_OUTPUT))
 BUILD_APP_INSTANCE = INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" \
 	ATTND_BIN="$(APP_ATTND)" \
 	ATTN_PTY_HOST_BIN="$(CURDIR)/$(PTY_HOST_BINARY)" \
@@ -653,14 +653,14 @@ build-app: ensure-codesign-identity build build-pty-host
 # The app of a named instance with the Rust daemon, to try beside the attn in use.
 # Install it with `make install-staged INSTANCE=rust`.
 rust-app: INSTANCE := rust
-rust-app: APP_ATTND = $(CURDIR)/rust/target/release/attnd
+rust-app: override APP_ATTND = $(CURDIR)/rust/target/release/attnd
 rust-app: ensure-codesign-identity build build-pty-host rust-attnd-for-instance
 	@$(BUILD_APP_INSTANCE)
 
 rust-attnd-for-instance:
 	cd rust && ATTND_BUILT_FOR_INSTANCE="$(INSTANCE)" \
 		ATTN_VERSION='$(VERSION)' ATTN_CHANNEL='$(CHANNEL)' ATTN_BUILD_TIME='$(BUILD_TIME)' \
-		ATTN_SOURCE_FINGERPRINT='$(SOURCE_FINGERPRINT)' ATTN_GIT_COMMIT='$(GIT_COMMIT)' \
+		ATTN_SOURCE_FINGERPRINT='$(SOURCE_FINGERPRINT)+attnd-rust' ATTN_GIT_COMMIT='$(GIT_COMMIT)' \
 		ATTN_RELEASE_SOURCE='$(RELEASE_SOURCE)' ATTN_REPOSITORY_PATH='$(REPOSITORY_PATH)' \
 		ATTN_PTY_HOST_SNAPSHOT_FORMAT='$(SNAPSHOT_FORMAT)' \
 		env -u RUSTUP_TOOLCHAIN cargo build --locked --release -p attnd
