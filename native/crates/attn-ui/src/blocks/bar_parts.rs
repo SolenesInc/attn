@@ -4,7 +4,9 @@ use rune::{El, Tx};
 
 use super::Inline;
 use crate::Tokens;
-use crate::system::{self, Button, DotShape, DotSize, IconSize, ListRow, Size, Type, dot, words};
+use crate::system::{
+    self, Button, DotShape, DotSize, IconSize, ListRow, Size, Type, dot, width_of, words,
+};
 
 type Pressed<S> = Rc<dyn Fn(&mut S, &mut Tx)>;
 
@@ -33,6 +35,14 @@ impl WaitingPill<'_> {
     /// The key of the caret in the trail of the pill keyed `key`.
     pub fn caret_key(key: &str) -> String {
         format!("{key}.caret")
+    }
+
+    fn width_without_names(count: &str) -> f32 {
+        width_of(count.to_owned(), Type::Control)
+            + DotSize::Regular.side()
+            + IconSize::Small.pt()
+            + 3.0 * Inline::joined_gap()
+            + 2.0 * Size::Compact.inset().pt()
     }
 
     pub fn build<S: 'static>(self, press: impl Fn(&mut S, &mut Tx) + 'static, t: &Tokens) -> El {
@@ -69,6 +79,7 @@ impl WaitingPill<'_> {
             true => count,
             false => self.waiting.to_string(),
         };
+        let least = Self::width_without_names(&shown).max(PILL_MIN_W);
         let pill = El::from(
             Button::new(shown)
                 .size(Size::Compact)
@@ -83,7 +94,7 @@ impl WaitingPill<'_> {
         .a11y_value(self.waiting.to_string())
         .max_w(PILL_MAX_W);
         match named {
-            true => pill.shrink().min_w(PILL_MIN_W),
+            true => pill.shrink().min_w(least),
             false => pill,
         }
     }
@@ -101,8 +112,8 @@ pub fn owed_words(waiting: usize, unreachable: usize) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-/// The pill's narrowest while it shows names, and its widest: the names cut before the pill
-/// crowds the desktops. Without names it holds its dot, its count whole and its caret.
+/// The pill's narrowest while it shows names, unless its count needs more, and its widest: the
+/// names cut before the pill crowds the desktops. Its dot, its count and its caret stay whole.
 const PILL_MIN_W: f32 = 124.0;
 const PILL_MAX_W: f32 = 640.0;
 

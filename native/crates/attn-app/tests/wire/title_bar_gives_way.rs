@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use attn_app::Action;
 use attn_protocol::{
     AutomationProvenance, Desktop, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
-    NotificationsUpdatedMessage, Session, SettingsUpdatedMessage,
+    NotificationsUpdatedMessage, OutpostInfo, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 
@@ -228,6 +228,57 @@ fn the_sessions_bar_gives_up_and_takes_back_what_attns_own_does_at_each_width() 
             forms.len() >= 4,
             "the bar gives up its parts in turn: {forms:?}"
         );
+    }
+}
+
+/// [`crowded`], with twenty more agents that wait on a machine attn can't reach.
+fn far_away() -> InitialStateMessage {
+    let mut state = crowded();
+    let away = (0..20).map(|n| Session {
+        host: Some("studio".into()),
+        ..turn(&format!("away{n}"), 60 + n)
+    });
+    state.sessions.as_mut().unwrap().extend(away);
+    let panes = (0..20).map(|n| pane("d9", &format!("far{n}"), &format!("away{n}")));
+    state.desktops.as_mut().unwrap()[8] = desktop("d9", "9", "Desk 9", panes.collect());
+    state.outposts = Some(vec![OutpostInfo {
+        id: "studio".into(),
+        name: "studio".into(),
+        state: "lost".into(),
+        reach: "unreachable".into(),
+        ..OutpostInfo::default()
+    }]);
+    state
+}
+
+#[test]
+fn the_pill_holds_a_long_count_whole_beside_the_notice_at_every_width() {
+    for module in [None, Some(super::modules::the_sessions_module())] {
+        let mut world = started(far_away(), module, At::OneTile);
+        let buttons = world.screen().all(Target::role("button"));
+        assert!(
+            (buttons.iter().filter_map(|button| button.name.as_deref()))
+                .any(|name| name.starts_with("4 waiting · 20 unreachable"))
+        );
+        let mut beside_notice = 0;
+        for width in (1000..=1400).rev().step_by(40) {
+            resize(&mut world, width);
+            let parts = parts(&world);
+            let [x, w] = [parts["pill"][0], parts["pill"][2]];
+            let elements = world.runtime().elements();
+            let caret = (elements.iter())
+                .find(|e| (e.key.as_deref()).is_some_and(|key| key.ends_with("bar.pill.caret")))
+                .expect("the caret after the count");
+            let end = caret.rect[0] + caret.rect[2];
+            assert!(
+                end <= x + w,
+                "the caret ends at {end} in {x} + {w}, at {width}"
+            );
+            beside_notice += usize::from(parts.contains_key("critical"));
+            assert_eq!(overlapping(&parts, true), [""; 0], "at {width}");
+            assert!(world.runtime_rests_for(std::time::Duration::from_secs(1)));
+        }
+        assert!(beside_notice > 0);
     }
 }
 
