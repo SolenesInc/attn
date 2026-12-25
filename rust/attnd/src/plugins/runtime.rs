@@ -104,7 +104,7 @@ async fn start_process(
     };
     let mut command = process::command(&args[0]);
     command.args(&args[1..]).current_dir(dir);
-    command.env_clear().envs(env).process_group(0);
+    command.env_clear().envs(env);
     let started = start_command(command, request.log).await;
     let process = started.map_err(|err| format!("start {kind} plugin process: {err}"))?;
     let pid = process.pid();
