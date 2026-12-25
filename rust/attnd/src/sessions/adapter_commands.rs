@@ -88,7 +88,6 @@ pub fn register(f: &mut Features) {
             Response {
                 ok: false,
                 error: Some("codex_machine is an internal bridge command".into()),
-                refusal: Some("cross_profile".into()),
                 ..Response::default()
             }
         },
