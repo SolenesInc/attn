@@ -128,10 +128,16 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let agent = args.agent.trim();
         let kind = asked_kind(args.chat, !agent.is_empty());
+        let client = caller.client.as_ref().map(|client| client.name.clone());
+        let requested_by = match client.filter(|name| !name.is_empty()) {
+            Some(client) => client,
+            None => {
+                self.launch_requester(&caller.session, "attn crew start")
+                    .await
+            }
+        };
         let request = CrewStartRequest {
-            requested_by: self
-                .launch_requester(&caller.session, "attn crew start")
-                .await,
+            requested_by,
             kind: kind.unwrap_or_default().into(),
             ..CrewStartRequest::default()
         };

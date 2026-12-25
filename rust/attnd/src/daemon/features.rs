@@ -136,12 +136,15 @@ struct Consumer {
 
 /// Stands for the profile of a client that shows a whole machine.
 pub const WHOLE_MACHINE: &str = "\0machine";
+pub const RELAYED: &str = "\0relayed:";
 
 struct Snapshot {
     /// Clients that show no profile get it too.
     also_without_profile: bool,
     /// A client that shows this whole machine gets the fields that are read for WHOLE_MACHINE.
     of_machine: bool,
+    /// A client that an outpost relays gets the fields that are read for its profile behind RELAYED.
+    of_relayed: bool,
     fields: ReadFields,
 }
 
@@ -258,6 +261,7 @@ impl Features {
         let snapshot = Snapshot {
             also_without_profile,
             of_machine: false,
+            of_relayed: false,
             fields: Box::new(move |d, profile| Box::pin(fields(d, profile))),
         };
         once(&mut self.snapshots, event, snapshot);
@@ -274,6 +278,20 @@ impl Features {
         self.add_snapshot(event, false, fields);
         if let Some(snapshot) = self.snapshots.get_mut(event) {
             snapshot.of_machine = true;
+        }
+    }
+
+    /// As `snapshot`, and a client that an outpost relays gets the fields that are read for its profile behind `RELAYED`.
+    pub fn snapshot_also_relayed<F>(
+        &mut self,
+        event: &'static str,
+        fields: impl Fn(Arc<Daemon>, String) -> F + Send + Sync + 'static,
+    ) where
+        F: Future<Output = Result<Map<String, Value>, String>> + Send + 'static,
+    {
+        self.add_snapshot(event, false, fields);
+        if let Some(snapshot) = self.snapshots.get_mut(event) {
+            snapshot.of_relayed = true;
         }
     }
 
@@ -610,15 +628,17 @@ impl Features {
         Ok(())
     }
 
-    /// What the snapshot is read for when this client gets it: its profile, or `WHOLE_MACHINE`.
+    /// What the snapshot is read for when this client gets it: its profile, also behind `RELAYED`, or `WHOLE_MACHINE`.
     pub fn snapshot_scope(&self, event: &str, client: &WsClient) -> String {
-        let of_machine = self
-            .snapshots
-            .get(event)
-            .is_some_and(|told| told.of_machine);
-        match client.machine_link && of_machine {
-            true => WHOLE_MACHINE.into(),
-            false => client.selected_profile(),
+        let told = self.snapshots.get(event);
+        if client.machine_link && told.is_some_and(|told| told.of_machine) {
+            return WHOLE_MACHINE.into();
+        }
+        let profile = client.selected_profile();
+        let relayed = client.relay.is_some() && told.is_some_and(|told| told.of_relayed);
+        match relayed && !profile.is_empty() {
+            true => format!("{RELAYED}{profile}"),
+            false => profile,
         }
     }
 

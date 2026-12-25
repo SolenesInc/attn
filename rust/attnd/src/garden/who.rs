@@ -28,9 +28,18 @@ impl Daemon {
         let Some(actor) = actor else {
             return String::new();
         };
+        if let Some(id) = actor.as_client() {
+            return self.client_name(id).await;
+        }
         match actor.party() {
             Some(party) => self.party_name(&party).await,
             None => actor_name(actor).into(),
         }
+    }
+
+    pub async fn client_name(&self, id: &str) -> String {
+        let name = self.store.client_name(id).await.ok().flatten();
+        name.filter(|name| !name.is_empty())
+            .unwrap_or_else(|| Actor::client(id).to_string())
     }
 }

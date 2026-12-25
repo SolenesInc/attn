@@ -212,7 +212,7 @@ impl Daemon {
             source_session: caller.session[..].into(),
             note: note.into(),
         };
-        let by = self.session_or_owner(&caller.session).await;
+        let by = self.caller_actor(caller).await;
         let saved = self.apply_body_edit(&edit, by.as_ref()).await;
         let mut result = saved.map_err(|err| match (err, moved) {
             (Error::BodyMoved(text), Moved::StaleStamp) => refuse(CODE_STALE_STAMP, text).into(),
@@ -365,7 +365,7 @@ impl Daemon {
             ..Scope::default()
         };
         let scope = self.command_scope(&caller, asked).await?;
-        let by = self.session_or_owner(&caller.session).await;
+        let by = self.caller_actor(&caller).await;
         let rolled =
             self.rollback_seed_body(&scope.seed, args.version, &scope.session, by.as_ref());
         Then::answer(&rolled.await.map_err(failure("rollback"))?)

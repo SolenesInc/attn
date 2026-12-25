@@ -40,7 +40,8 @@ impl Daemon {
 
     pub async fn peer_as_from(&self, message: &Message) -> ChatFrom {
         let name = self.peer_sender_name(message.sender.as_ref()).await;
-        let sender = message.sender.as_ref();
+        let sender = message.sender.as_ref().and_then(|sender| sender.party());
+        let sender = sender.as_ref();
         let session = match sender.and_then(|sender| sender.as_member()) {
             Some(member) => match self.crew_session_bound_to(member.as_str()).await {
                 Ok(session) => session,

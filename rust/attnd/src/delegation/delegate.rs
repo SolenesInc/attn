@@ -179,6 +179,21 @@ impl Tending {
     }
 }
 
+/// A live session that works in a checkout.
+struct Occupant {
+    session: SessionID,
+    profile: String,
+}
+
+fn occupants_as_seen_in(profile: &str, occupants: &[Occupant]) -> String {
+    let own = occupants.iter().filter(|other| other.profile == profile);
+    let own: Vec<&str> = own.map(|other| &other.session[..]).collect();
+    match own.is_empty() {
+        true => "an active Attn session of another profile".into(),
+        false => format!("active Attn session {}", own.join(", ")),
+    }
+}
+
 impl Daemon {
     async fn validate_delegation_name(
         &self,
@@ -357,13 +372,13 @@ impl Daemon {
         host: &str,
         directory: &str,
         predecessor: &SessionID,
-    ) -> Result<(Admission, Vec<String>), HandlerError> {
+    ) -> Result<(Admission, Vec<Occupant>), HandlerError> {
         let mut target = Target {
             machine: host.into(),
             cwd: directory.into(),
             ..Target::default()
         };
-        let mut candidates: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut candidates: BTreeMap<String, Vec<Occupant>> = BTreeMap::new();
         for other in self.store.sessions("").await {
             let on = other.host.as_deref().unwrap_or_default();
             if other.id == *session
@@ -377,7 +392,10 @@ impl Daemon {
             if there.is_empty() {
                 target.directories.push(other.directory);
             }
-            there.push(other.id.to_string());
+            there.push(Occupant {
+                session: other.id,
+                profile: other.profile_id,
+            });
         }
         let ctx = CancelCtx::background();
         let admission = self.admit_start(&ctx, session, target).await?;
@@ -387,11 +405,11 @@ impl Daemon {
             .directories
             .iter()
             .filter(|candidate| !root.is_empty() && candidate.repo_root == *root);
-        let mut occupants: Vec<String> = same
+        let mut occupants: Vec<Occupant> = same
             .filter_map(|candidate| candidates.remove(&candidate.path))
             .flatten()
             .collect();
-        occupants.sort();
+        occupants.sort_by(|a, b| a.session.cmp(&b.session));
         Ok((admission, occupants))
     }
 
@@ -898,9 +916,13 @@ impl Daemon {
                 .await?;
             let inspection = admission.inspection();
             if !occupants.is_empty() && !request.allow_worktree_reuse.unwrap_or_default() {
-                let (root, by) = (&inspection.repo_root, occupants.join(", "));
+                let profile = request.profile_id.as_deref().unwrap_or_default();
+                let (root, by) = (
+                    &inspection.repo_root,
+                    occupants_as_seen_in(profile, &occupants),
+                );
                 return Err(format!(
-                    "checkout {root} is used by active Attn session {by}; pass --allow-worktree-reuse only when sharing it is intentional"
+                    "checkout {root} is used by {by}; pass --allow-worktree-reuse only when sharing it is intentional"
                 )
                 .into());
             }

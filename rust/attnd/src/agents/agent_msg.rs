@@ -5,11 +5,11 @@ use std::time::Duration;
 
 use attn_foundation::command::{AgentMsgArgs, Caller, HandlerError, Refusal, Then, refuse};
 use attn_foundation::sessionref;
-use attn_foundation::who::{Address, Party};
+use attn_foundation::who::{Actor, Address, Party};
 use attn_garden::garden::validate_id;
 use attn_garden::inbox::{Message, PEER_MESSAGE, PeerGuardCounts, Receipt, users_voice};
 use attn_protocol::go_values::AGENT_MESSAGE_MAX_CHARS;
-use attn_protocol::{AgentMsgResult, Session};
+use attn_protocol::{AgentMsgResult, Session, SessionID};
 use attn_rt::golang::text::equal_fold;
 use attn_rt::golang::{self, duration_string, quote, rfc3339_nano};
 use attn_rt::{CancelCtx, pausepoint};
@@ -133,6 +133,14 @@ fn content_refusal(content: &str) -> Option<String> {
     }
 }
 
+/// Who sends a message, and the profile that its recipient is looked for in.
+struct Sender {
+    actor: Actor,
+    profile: String,
+    /// None for a client.
+    session: Option<SessionID>,
+}
+
 impl Daemon {
     /// The session that a command runs for, of the caller's own profile.
     pub async fn session_of_caller(&self, caller: &Caller) -> Option<Session> {
@@ -151,13 +159,7 @@ impl Daemon {
         caller: Caller,
         args: AgentMsgArgs,
     ) -> Result<Then, HandlerError> {
-        if caller.session.is_empty() {
-            let refusal = "no sender: this shell is not an attn session, so pass --source-session <id> (`{attn agent list}` names the sessions)";
-            return Err(refuse("no_sender", refusal).into());
-        }
-        let Some(sender) = self.session_of_caller(&caller).await else {
-            return Err(sender_refusal(&caller.session).into());
-        };
+        let sender = self.message_sender(&caller, args.as_user).await?;
         if args.steer && args.interrupt {
             let refusal = "--steer goes into the running turn and --interrupt stops it; pass one";
             return Err(refuse("steer_and_interrupt", refusal).into());
@@ -171,7 +173,9 @@ impl Daemon {
         if let Some(detail) = content_refusal(content) {
             return Then::answer(&refused(detail));
         }
-        let address = self.message_address(&sender, args.target.trim()).await?;
+        let address = self
+            .message_address(&caller, &sender.profile, args.target.trim())
+            .await?;
         if let Some(member) = address.as_member()
             && let Ok(retired) = self.crew_member(member.as_str()).await
             && retired.retired
@@ -181,7 +185,7 @@ impl Daemon {
         let mut result = AgentMsgResult::default();
         if let Some(target) = self.inbox_holder(&address).await {
             result.target_session_id = target.id.clone();
-            if sender.id == target.id {
+            if sender.session.as_ref() == Some(&target.id) {
                 return Then::answer(&AgentMsgResult {
                     target_session_id: target.id,
                     ..refused("that is this session; a message to yourself is not a conversation")
@@ -196,11 +200,10 @@ impl Daemon {
             }
         }
         let now = self.clock.wall();
-        let party = self.party_of_session(&sender.id).await;
         let counts = self
             .store
             .peer_message_guard_counts(
-                &party,
+                &sender.actor,
                 &address,
                 content,
                 now - DEDUPE_WINDOW,
@@ -221,7 +224,7 @@ impl Daemon {
         };
         let message = Message {
             id: Uuid::new_v4().to_string(),
-            sender: Some(party),
+            sender: Some(sender.actor),
             body: content.into(),
             created_at: rfc3339_nano(now),
             turn: turn.into(),
@@ -238,6 +241,32 @@ impl Daemon {
         self.describe_delivery(&mut result, &address, &message, receipt)
             .await;
         Then::answer(&result)
+    }
+
+    async fn message_sender(&self, caller: &Caller, as_user: bool) -> Result<Sender, HandlerError> {
+        if let Some(client) = &caller.client {
+            if as_user {
+                let refusal = "external clients cannot send messages as the user";
+                return Err(refuse("as_user_forbidden", refusal).into());
+            }
+            return Ok(Sender {
+                actor: Actor::client(&client.id[..]),
+                profile: caller.profile.clone(),
+                session: None,
+            });
+        }
+        if caller.session.is_empty() {
+            let refusal = "no sender: this shell is not an attn session, so pass --source-session <id> (`{attn agent list}` names the sessions)";
+            return Err(refuse("no_sender", refusal).into());
+        }
+        let Some(session) = self.session_of_caller(caller).await else {
+            return Err(sender_refusal(&caller.session).into());
+        };
+        Ok(Sender {
+            actor: self.party_of_session(&session.id).await.actor(),
+            profile: session.profile_id,
+            session: Some(session.id),
+        })
     }
 
     async fn describe_delivery(
@@ -272,19 +301,22 @@ impl Daemon {
 
     async fn message_address(
         &self,
-        sender: &Session,
+        caller: &Caller,
+        profile: &str,
         target: &str,
     ) -> Result<Address, HandlerError> {
         if validate_id(target).is_ok() {
-            let required = self
-                .require_seed_in_profile(target, &sender.profile_id, false)
-                .await;
+            let required = self.require_seed_in_profile(target, profile, false).await;
+            let required = required.map_err(|err| match caller.client {
+                Some(_) => err.hiding_other_profiles(),
+                None => err,
+            });
             required.map_err(|err| refuse("cross_profile", err.to_string()))?;
             let seed = self.read_seed(target).await;
             let (seed, _) = seed.map_err(|err| refuse("seed_not_found", err.to_string()))?;
             return Ok(Address::tender_of(seed.id));
         }
-        let member = self.crew_member_in(&sender.profile_id, target).await;
+        let member = self.crew_member_in(profile, target).await;
         let unread = match member {
             Ok(Some(member)) => match member.key {
                 Some(key) => return Ok(super::inbox::member_address(key)),
@@ -293,11 +325,9 @@ impl Daemon {
             Ok(None) => None,
             Err(err) => Some(err),
         };
-        let found = self
-            .resolve_live_target_session(target, &sender.profile_id)
-            .await;
+        let found = self.resolve_live_target_session(target, profile).await;
         let refusal = match (found, unread) {
-            (Ok(found), _) if found.profile == sender.profile_id => {
+            (Ok(found), _) if found.profile == profile => {
                 return Ok(self.inbox_address_of(&found.id).await);
             }
             (Err(_), Some(unread)) => return Err(unread),

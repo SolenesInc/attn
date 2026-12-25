@@ -128,10 +128,12 @@ impl Daemon {
     async fn run_machine_ls(
         self: Arc<Self>,
         ctx: CancelCtx,
-        _: Caller,
+        caller: Caller,
         _: MachineLsArgs,
     ) -> Result<Then, HandlerError> {
-        let machines = self.read_machines(&ctx).await?;
+        let machines = self
+            .read_machines(&ctx, |profile| caller.sees(profile))
+            .await?;
         Then::answer(&MachinesResult { machines })
     }
 
@@ -140,7 +142,7 @@ impl Daemon {
             request_id: m.request_id,
             ..MachinesReadResultMessage::new()
         };
-        match self.read_machines(self.life.ctx()).await {
+        match self.read_machines(self.life.ctx(), |_| true).await {
             Ok(machines) => (answer.success, answer.machines) = (true, machines),
             Err(err) => answer.error = Some(err.to_string()),
         }
@@ -150,11 +152,12 @@ impl Daemon {
     async fn read_machines(
         self: &Arc<Self>,
         ctx: &CancelCtx,
+        sees: impl Fn(&str) -> bool,
     ) -> Result<Vec<MachineReading>, HandlerError> {
         if !self.on(&MACHINES_ENABLED) {
             return Err(MACHINES_ENABLED.refusal().into());
         }
-        let mut readings = self.machine_readings().await?;
+        let mut readings = self.machine_readings(sees).await?;
         let answering = self.answering_within(ctx, ANSWER_TIMER, ANSWER_WITHIN);
         self.answer_vitals(&answering.ctx, &mut readings, false)
             .await;
@@ -242,13 +245,17 @@ impl Daemon {
         })
     }
 
-    pub async fn machine_readings(&self) -> Result<Vec<MachineReading>, PartError> {
+    /// The machines, with the live agents that somebody sees who sees such profiles.
+    pub async fn machine_readings(
+        &self,
+        sees: impl Fn(&str) -> bool,
+    ) -> Result<Vec<MachineReading>, PartError> {
         let own = self.store.self_machine().await?;
         let mut rows = self.store.list_outposts().await?;
         rows.sort_by_key(|row| to_lower(&row.name));
         let mut agents: HashMap<String, MachineAgents> = HashMap::new();
         for session in self.store.sessions("").await {
-            if session.state == RECOVERABLE {
+            if session.state == RECOVERABLE || !sees(&session.profile_id) {
                 continue;
             }
             let on = self.machine_for(session.host.as_deref().unwrap_or_default());

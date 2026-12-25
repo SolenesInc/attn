@@ -625,8 +625,9 @@ impl Daemon {
         };
         let d = self.clone();
         self.life.go("serveConnection", async move {
-            let serving = serve_answers(conn, |request| {
+            let serving = serve_answers(conn, |mut request| {
                 let (d, reached) = (d.clone(), reached.clone());
+                request.extensions_mut().insert(peer);
                 async move { d.serve_http(request, reached).await }
             });
             tokio::select! {

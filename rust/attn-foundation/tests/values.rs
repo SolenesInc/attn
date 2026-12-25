@@ -497,6 +497,19 @@ fn commands(go: &mut Go) {
             let refusal = ran.err().unwrap();
             told.extend([refusal.code, refusal.message, refusal.fix]);
         }
+        for profile in ["", "p"] {
+            let caller = Caller {
+                client: Some(command::Client {
+                    id: "c-1".into(),
+                    ..Default::default()
+                }),
+                profile: profile.into(),
+                ..Caller::default()
+            };
+            let ran = wait(layer.run(CancelCtx::background(), caller, name, ""));
+            let refusal = ran.err().unwrap();
+            told.extend([refusal.code, refusal.message, refusal.fix]);
+        }
         told.join("|")
     });
     go.agrees("command.response", |kind| {

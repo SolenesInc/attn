@@ -6,12 +6,11 @@ use std::time::SystemTime;
 use attn_garden::garden::{
     self, Bed, COLLECTION_BEDS, COLLECTION_SEEDS, NAMESPACE, PlotTree, Seed, Seeds,
 };
-use attn_protocol::go_values::REFUSAL_NOT_FOUND;
 use attn_rt::docstore::{self, Collection, DocError, Document};
 use attn_rt::golang::text::to_lower;
 use attn_rt::pausepoint;
 
-use super::error::{Result, refuse};
+use super::error::{Result, no_such_seed};
 use crate::daemon::Daemon;
 use crate::pausepoints;
 
@@ -251,10 +250,7 @@ impl Daemon {
         garden::validate_id(id)?;
         let of = self.garden_collection(COLLECTION_SEEDS).await?;
         let Some(doc) = self.documents.get(&of, id).await? else {
-            return refuse(
-                REFUSAL_NOT_FOUND,
-                format!("no seed {id} is planted here; `{{attn seed ls}}` lists the garden"),
-            );
+            return Err(no_such_seed(id));
         };
         Ok((Seed::decode(doc.body.as_bytes())?, (&doc).into()))
     }

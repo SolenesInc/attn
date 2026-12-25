@@ -1,7 +1,7 @@
 //! Why a session was started for its mail, in the words of its first prompt.
 
 use attn_foundation::command::HandlerError;
-use attn_foundation::who::{Address, Party};
+use attn_foundation::who::{Actor, Address};
 use attn_garden::inbox::{
     AUTOMATION_MESSAGE, MAX_ATTEMPTS, NOTICE, PEER_MESSAGE, SEED_UPDATE, users_voice,
 };
@@ -64,15 +64,15 @@ impl Daemon {
         }
     }
 
-    pub async fn peer_sender_name(&self, sender: Option<&Party>) -> String {
+    pub async fn peer_sender_name(&self, sender: Option<&Actor>) -> String {
         const ANOTHER: &str = "another agent";
-        match sender {
-            Some(sender) if sender.as_member().is_some() => self.party_name(sender).await,
-            Some(sender) => {
-                let id = sender.as_session().unwrap_or_default();
-                self.launch_requester(id, ANOTHER).await
-            }
-            None => ANOTHER.into(),
+        let Some(sender) = sender else {
+            return ANOTHER.into();
+        };
+        let party = sender.party();
+        match party.as_ref().and_then(|party| party.as_session()) {
+            Some(session) => self.launch_requester(session, ANOTHER).await,
+            None => self.actor_name(Some(sender)).await,
         }
     }
 }

@@ -125,7 +125,7 @@ impl Daemon {
         wait: bool,
     ) -> Result<(Vec<Repository>, Vec<String>), HandlerError> {
         self.require_repository_resolver()?;
-        let readings = self.machine_readings().await?;
+        let readings = self.machine_readings(|_| true).await?;
         let choices = self.store.repository_choices().await?;
         let life = self.life.ctx();
         let answering =

@@ -3,13 +3,12 @@
 mod schema;
 
 use std::collections::BTreeMap;
-use std::fmt::Display;
 
 use attn_rt::golang::quote;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
-use http_body_util::BodyExt;
-use hyper::body::Body;
+use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
+use hyper::body::{Body, Bytes};
 use hyper::header::{ALLOW, CONTENT_TYPE, HeaderValue, X_CONTENT_TYPE_OPTIONS};
 use hyper::{Method, Request, Response, StatusCode};
 use serde::{Serialize, Serializer};
@@ -18,6 +17,11 @@ use serde_json::Value;
 use crate::json::{self, Raw, record};
 
 pub use schema::Schema;
+
+type BodyError = Box<dyn std::error::Error + Send + Sync>;
+
+/// A script's answer is at most 55,000 characters, so a request of that size has 18 times the room it needs.
+pub const MAX_REQUEST_BYTES: usize = 1 << 20;
 
 const LATEST_PROTOCOL_VERSION: &str = "2025-11-25";
 const PROTOCOL_VERSIONS: [&str; 4] = [
@@ -171,6 +175,25 @@ fn is_json(content_type: Option<&HeaderValue>) -> bool {
     media.is_some_and(|media| media.trim().eq_ignore_ascii_case("application/json"))
 }
 
+/// The request with all of its body, or the refusal of one that is too long or cannot be read.
+pub async fn read_whole<B>(request: Request<B>) -> Result<Request<Full<Bytes>>, Served>
+where
+    B: Body<Error: Into<BodyError>>,
+{
+    let (parts, body) = request.into_parts();
+    match Limited::new(body, MAX_REQUEST_BYTES).collect().await {
+        Ok(body) => Ok(Request::from_parts(parts, Full::new(body.to_bytes()))),
+        Err(err) if err.is::<LengthLimitError>() => {
+            let why = format!("request body exceeds {MAX_REQUEST_BYTES} bytes");
+            Err(refused(StatusCode::PAYLOAD_TOO_LARGE, &why))
+        }
+        Err(err) => {
+            let why = format!("reading the request: {err}");
+            Err(refused(StatusCode::BAD_REQUEST, &why))
+        }
+    }
+}
+
 impl Server {
     pub fn new(
         name: &str,
@@ -195,7 +218,7 @@ impl Server {
         call: impl FnOnce(String, Raw, Raw) -> F,
     ) -> Served
     where
-        B: Body<Error: Display>,
+        B: Body<Error: Into<BodyError>>,
         F: Future<Output = Answer>,
     {
         if request.method() != Method::POST {
@@ -210,12 +233,12 @@ impl Server {
                 "Content-Type must be 'application/json'",
             );
         }
-        let body = match request.into_body().collect().await {
-            Err(err) => {
-                let why = format!("reading the request: {err}");
-                return refused(StatusCode::BAD_REQUEST, &why);
+        let body = match read_whole(request).await {
+            Err(refused) => return refused,
+            Ok(whole) => {
+                let Ok(body) = whole.into_body().collect().await;
+                body.to_bytes()
             }
-            Ok(body) => body.to_bytes(),
         };
         let asked: Asked = match json::read_object(&body) {
             Err(err) => {

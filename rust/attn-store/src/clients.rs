@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 use attn_rt::bus::Event;
@@ -16,6 +17,7 @@ const LAST_USED_INTERVAL: Duration = Duration::from_secs(60);
 const COLUMNS: &str = "id, profile_id, name, kind, created_at, last_used_at, revoked_at";
 
 pub const CLIENT_KIND_SENDER: &str = "sender";
+pub const CLIENT_KIND_MCP: &str = "mcp";
 
 /// A program outside attn that the user paired with one profile.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -44,7 +46,7 @@ impl Client {
             name: self.name,
             created_at: self.created_at,
             last_used_at: Some(self.last_used_at).filter(|used| !used.is_empty()),
-            kind: None,
+            kind: Some(self.kind),
         }
     }
 }
@@ -210,6 +212,18 @@ impl Store {
         self.0.locked(change).await
     }
 
+    /// The names of all clients, also of revoked ones, by their ids.
+    pub async fn client_names(&self) -> Result<HashMap<String, String>> {
+        let names = |files: &Files| {
+            let query = "SELECT id, name FROM clients";
+            let named = files
+                .home()
+                .all(query, [], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            Ok(named.into_iter().collect())
+        };
+        self.0.read(names).await
+    }
+
     /// The name of a client, also of a revoked one.
     pub async fn client_name(&self, id: &str) -> Result<Option<String>> {
         let id = id.to_string();
@@ -240,7 +254,10 @@ impl Store {
         let used = self.use_client(token_hash, CLIENT_KIND_SENDER, at).await?;
         Ok(used.map(|client| PairedSender {
             profile_id: client.profile_id.clone(),
-            sender: client.into_sender(),
+            sender: attn_protocol::PairedSender {
+                kind: None,
+                ..client.into_sender()
+            },
         }))
     }
 

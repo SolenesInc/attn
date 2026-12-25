@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_foundation::command::{AgentInboxArgs, AgentMsgStatusArgs};
 use attn_foundation::command::{Caller, HandlerError, Refusal, Then, refuse, usage};
 use attn_foundation::setting::PHONE_ACCESS_ENABLED;
-use attn_foundation::who::Party;
+use attn_foundation::who::{Actor, Address};
 use attn_garden::inbox::{
     DEFAULT_INBOX_LIMIT, MAX_INBOX_LIMIT, Message, NOTICE, PEER_MESSAGE, PeerRecord, QUICK_CAPTURE,
     SEED_UPDATE, State, quick_capture_text,
@@ -33,8 +33,8 @@ struct InboxRead {
     marked_read: bool,
 }
 
-fn not_found(message: &str) -> Refusal {
-    let text = format!("message {} was not found for this session", quote(message));
+fn not_found(message: &str, whose: &str) -> Refusal {
+    let text = format!("message {} was not found for this {whose}", quote(message));
     refuse(CODE_NOT_FOUND, text)
 }
 
@@ -87,7 +87,7 @@ impl Daemon {
 
     fn message_refusal(&self, message: &str, err: HandlerError) -> HandlerError {
         match err.downcast_ref::<StoreError>() {
-            Some(err) if err.is(Kind::PeerMessageNotFound) => not_found(message).into(),
+            Some(err) if err.is(Kind::PeerMessageNotFound) => not_found(message, "session").into(),
             Some(err) if err.is(Kind::PeerMessageNotNotified) => {
                 let refusal = format!(
                     "message {} is still queued; read it after its notification lands",
@@ -121,7 +121,7 @@ impl Daemon {
             let read = self
                 .store
                 .read_inbox_item(message, &recipient.id, addresses, now);
-            let (item, read_now) = read.await.map_err(|_| not_found(asked))?;
+            let (item, read_now) = read.await.map_err(|_| not_found(asked, "session"))?;
             let source = item.item.source;
             let capture = self.store.quick_capture(&recipient.profile_id, &source);
             let capture = capture.await;
@@ -231,6 +231,7 @@ impl Daemon {
         for delivery in &batch.deliveries {
             let (row, item) = (&delivery.item, &delivery.item.item);
             let sender = delivery.peer.as_ref().and_then(|peer| peer.sender.as_ref());
+            let answered_at = sender.and_then(Actor::party);
             items.push(AgentInboxItem {
                 address: item.to.to_string(),
                 item_id: item.id.clone(),
@@ -241,9 +242,9 @@ impl Daemon {
                 read_at: row.read_at.clone(),
                 source_id: some(&item.source),
                 hint: some(&item.hint),
-                sender: sender.map(|sender| parties.actor(Some(&sender.clone().actor()))),
-                reply_to: match sender {
-                    Some(sender) => Some(self.reply_to(sender).await),
+                sender: sender.map(|sender| parties.actor(Some(sender))),
+                reply_to: match answered_at {
+                    Some(party) => Some(self.reply_to(&party).await),
                     None => None,
                 },
                 attachments: None,
@@ -277,8 +278,14 @@ impl Daemon {
         caller: Caller,
         args: AgentMsgStatusArgs,
     ) -> Result<Then, HandlerError> {
-        let sender = self.mailbox_session(&caller).await?;
         let message = args.message.trim();
+        let (sender, whose) = match &caller.client {
+            Some(client) => (Actor::client(&client.id[..]), "client"),
+            None => {
+                let session = self.mailbox_session(&caller).await?;
+                (self.party_of_session(&session.id).await.actor(), "session")
+            }
+        };
         let record = match self.store.peer_message_record(message).await {
             Ok(record) => Some(record),
             Err(err) => {
@@ -288,12 +295,27 @@ impl Daemon {
                 None
             }
         };
-        let party = self.party_of_session(&sender.id).await;
-        let sent = record.filter(|record| record.message.sender.as_ref() == Some(&party));
-        match sent {
-            Some(record) => Then::answer(&self.peer_message_result(&record).await),
-            None => Err(not_found(message).into()),
+        let sent = record.filter(|record| record.message.sender.as_ref() == Some(&sender));
+        let Some(record) = sent else {
+            return Err(not_found(message, whose).into());
+        };
+        if caller.client.is_some()
+            && self.address_profile(&record.to).await.as_ref() != Some(&caller.profile)
+        {
+            return Err(not_found(message, whose).into());
         }
+        Then::answer(&self.peer_message_result(&record).await)
+    }
+
+    async fn address_profile(&self, address: &Address) -> Option<String> {
+        let profile = if let Some(seed) = address.as_tender_of() {
+            self.read_seed(seed).await.ok()?.0.profile_id
+        } else if let Some(key) = address.as_member() {
+            self.crew_member_keyed(key.as_str()).await?.profile_id
+        } else {
+            self.known_session_profile(address.as_session()?).await?
+        };
+        Some(profile).filter(|profile| !profile.is_empty())
     }
 
     async fn peer_message_result(&self, record: &PeerRecord) -> AgentPeerMessage {
@@ -323,16 +345,12 @@ impl Daemon {
     }
 
     /// How a sender is shown, and what answers them.
-    async fn sender_words(&self, sender: Option<&Party>) -> (ActorView, String) {
-        match sender {
-            Some(sender) => (
-                self.parties_now()
-                    .await
-                    .actor(Some(&sender.clone().actor())),
-                self.reply_to(sender).await,
-            ),
-            None => Default::default(),
-        }
+    async fn sender_words(&self, sender: Option<&Actor>) -> (ActorView, String) {
+        let reply_to = match sender.and_then(Actor::party) {
+            Some(party) => self.reply_to(&party).await,
+            None => String::new(),
+        };
+        (self.parties_now().await.actor(sender), reply_to)
     }
 
     pub async fn peer_ring_text(&self, message: &Message, tools: bool) -> String {
@@ -448,6 +466,7 @@ fn peer_message_text(sender: &ActorView, reply_to: &str, content: &str) -> Strin
 fn origin(sender: &ActorView, reply_to: &str) -> String {
     match sender.name.trim() {
         name if name.is_empty() || name == reply_to => reply_to.into(),
+        name if reply_to.is_empty() => name.into(),
         name => format!("{reply_to} ({name})"),
     }
 }

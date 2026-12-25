@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use attn_foundation::who::{Address, Party};
+use attn_foundation::who::{Actor, Address};
 use attn_garden::inbox::{Item, Message, PeerRecord};
 use attn_protocol::{AskReference, MarkdownAnnotation};
 use attn_rt::docstore::{Change, Write, Written};
@@ -101,7 +101,7 @@ fn message(given: Value) -> Message {
     let sender = part("Sender");
     Message {
         id: part("ID"),
-        sender: (!sender.is_empty()).then(|| Party::parse(&sender).unwrap()),
+        sender: (!sender.is_empty()).then(|| Actor::parse(&sender).unwrap()),
         body: part("Body"),
         created_at: part("CreatedAt"),
         turn: part("Turn"),
@@ -202,7 +202,7 @@ fn no_item() -> Value {
 
 fn told_message(message: Message) -> Value {
     json!({
-        "id": message.id, "sender": message.sender.map(|sender| sender.address().to_string()),
+        "id": message.id, "sender": message.sender.map(|sender| sender.to_string()),
         "body": message.body, "created_at": message.created_at, "turn": message.turn,
         "as_user": message.as_user,
     })
@@ -267,6 +267,10 @@ async fn asks(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<V
             .open_asks_to(&address(&given.text()))
             .await
             .map(told_asks),
+        "HasOpenAskFrom" => store
+            .has_open_ask_from(&given.text())
+            .await
+            .map(|open| json!(open)),
         "OpenAsksFrom" => store.open_asks_from(&given.text()).await.map(told_asks),
         "AmendAsk" => {
             let (id, amended) = (given.text(), amendment(given.take()));
@@ -478,7 +482,7 @@ async fn peer_messages(store: &Store, op: &str, given: &mut Given<'_>) -> Option
             read.map(|(record, now)| json!([told_record(record), now]))
         }
         "PeerMessageGuardCounts" => {
-            let sender = Party::parse(&given.text()).unwrap();
+            let sender = Actor::parse(&given.text()).unwrap();
             let (to, body) = (address(&given.text()), given.text());
             let dedupe = at(given);
             let rate = at(given);

@@ -135,7 +135,7 @@ pub use automations::{
 };
 pub use bots::{BotChange, BotSaved};
 pub use bus::trim_garden_receipts;
-pub use clients::{CLIENT_KIND_SENDER, Client, PairedSender};
+pub use clients::{CLIENT_KIND_MCP, CLIENT_KIND_SENDER, Client, PairedSender};
 pub use command_usage::CommandUsage;
 pub use conversation::SessionConversation;
 pub use crew_members::{CrewHomeMove, CrewIdentity, CrewRetireFacts, CrewRetirement};

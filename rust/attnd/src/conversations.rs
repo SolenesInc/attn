@@ -12,6 +12,7 @@ mod session_reopen;
 mod session_reopen_machine;
 mod session_reopen_resolver;
 mod session_transcript;
+mod session_wait;
 mod supervisor_close_notification;
 
 use std::sync::OnceLock;
@@ -39,6 +40,7 @@ pub fn register(f: &mut Features) {
     session_reopen::register(f);
     session_reopen_machine::register(f);
     session_transcript::register(f);
+    session_wait::register(f);
 }
 
 /// What this feature keeps while the daemon runs.

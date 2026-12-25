@@ -128,7 +128,7 @@ impl Daemon {
         })
     }
 
-    async fn known_session_profile(&self, id: &str) -> Option<String> {
+    pub async fn known_session_profile(&self, id: &str) -> Option<String> {
         match self.store.session_profile_id(id).await {
             Ok(profile) => Some(profile),
             Err(_) => Some(self.store.session_ledger_entry(id).await?.profile_id),

@@ -27,7 +27,9 @@ use super::home_gateway_commands::{
 };
 use crate::daemon::{Daemon, Features};
 use crate::documents::seed_backing_hash;
-use crate::garden::{Error, GardenRead, MoveAsked, NewNote, Result, WaitAsked, refuse};
+use crate::garden::{
+    Error, GardenRead, MoveAsked, NewNote, Result, WaitAsked, no_such_seed, refuse,
+};
 
 const CLOSED_SEED_SHOWN_FOR: Duration = Duration::from_hours(24);
 
@@ -370,10 +372,7 @@ impl Daemon {
     pub async fn home_gateway_profile_seed(&self, conn: &PhoneConn, id: &str) -> Result<Seed> {
         let (seed, _) = self.read_seed(id).await?;
         if seed.profile_id != conn.phone.profile_id {
-            return refuse(
-                REFUSAL_NOT_FOUND,
-                format!("no seed {id} is planted here; `{{attn seed ls}}` lists the garden"),
-            );
+            return Err(no_such_seed(id));
         }
         Ok(seed)
     }

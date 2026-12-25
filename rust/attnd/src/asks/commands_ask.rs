@@ -6,6 +6,7 @@ use attn_foundation::command::{
     TellArgs, Then, usage,
 };
 use attn_foundation::protocol::RefusedError;
+use attn_foundation::who::Actor;
 use attn_protocol::go_values::{ASK_MAX_IMAGE_BYTES, REFUSAL_WRONG_STATE};
 use attn_protocol::{AskAmendMessage, AskImage, AskOpenMessage, AskPart, Response};
 use attn_rt::CancelCtx;
@@ -41,13 +42,19 @@ pub fn register(f: &mut Features) {
     f.catalog(
         "ask list",
         |d: Arc<Daemon>, _, caller: Caller, _: AskListArgs| async move {
-            Then::answer(&d.ask_list(&caller.session).await?)
+            Then::answer(&match caller.client {
+                Some(_) => d.ask_list_in(&caller.profile).await?,
+                None => d.ask_list(&caller.session).await?,
+            })
         },
     );
     f.catalog(
         "ask show",
         |d: Arc<Daemon>, _, caller: Caller, args: AskShowArgs| async move {
-            Then::answer(&d.ask_show(&caller.session, &args.ask).await?)
+            Then::answer(&match caller.client {
+                Some(_) => d.ask_show_in(&caller.profile, &args.ask).await?,
+                None => d.ask_show(&caller.session, &args.ask).await?,
+            })
         },
     );
     f.catalog(
@@ -59,10 +66,15 @@ pub fn register(f: &mut Features) {
     f.catalog(
         "ask close",
         |d: Arc<Daemon>, _, caller: Caller, args: AskCloseArgs| async move {
-            Then::answer(
-                &d.ask_close(&caller.session, &args.ask, &args.reason)
-                    .await?,
-            )
+            let (ask, reason) = (&args.ask[..], &args.reason[..]);
+            let closed = match &caller.client {
+                Some(client) => {
+                    let by = Actor::client(&client.id[..]);
+                    d.ask_close_in(&caller.profile, ask, reason, by).await?
+                }
+                None => d.ask_close(&caller.session, ask, reason).await?,
+            };
+            Then::answer(&closed)
         },
     );
 }

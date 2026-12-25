@@ -70,7 +70,7 @@ pub fn register(f: &mut Features) {
         let request = FixRequest {
             profile: profile.await?.id,
             member: args.crew.trim().into(),
-            by: d.session_or_owner(&caller.session).await,
+            by: d.caller_actor(&caller).await,
             session: caller.session.clone(),
         };
         Then::answer(&d.home_fix(&ctx, &request).await?)

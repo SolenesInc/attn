@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::command::{
-    Caller, DelegateArgs, DelegateStatusArgs, HandlerError, Then, usage,
+    CODE_NOT_ALLOWED, Caller, DelegateArgs, DelegateStatusArgs, HandlerError, Then, refuse, usage,
 };
 use attn_foundation::protocol::Delegate;
 use attn_protocol::{
@@ -249,6 +249,10 @@ impl Daemon {
         c: Caller,
         a: DelegateArgs,
     ) -> Result<Then, HandlerError> {
+        if c.client.is_some() && !a.authorization.trim().is_empty() {
+            let refusal = "external clients cannot give an agent the user's authorization; put what the agent should do in {brief}";
+            return Err(refuse(CODE_NOT_ALLOWED, refusal).into());
+        }
         let mut request = delegate_request(&a)?;
         if !c.session.is_empty() {
             request.source_session_id = Some(c.session.clone());
@@ -264,7 +268,7 @@ impl Daemon {
             let base = caller.map(|caller| caller.directory);
             request.cwd_base = base.filter(|base| !base.is_empty());
         }
-        let by = self.session_or_owner(&c.session).await;
+        let by = self.caller_actor(&c).await;
         let operation = self.start_delegation(&ctx, request, by).await?;
         if a.follow {
             return Then::answer(&operation);

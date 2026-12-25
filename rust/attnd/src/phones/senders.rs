@@ -3,6 +3,8 @@
 use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
+use attn_foundation::setting::EXTERNAL_MCP_ENABLED;
+use attn_garden::profiles::Profile;
 use attn_protocol::{
     ModelCallLogMessage, ModelCostsMessage, PairedSenderToken, Response, SenderListMessage,
     SenderModelCallMessage, SenderPairDecideMessage, SenderPairDecideResultMessage,
@@ -16,15 +18,15 @@ use attn_rt::receive::{
     Beside, From, Recovery, Rules, SocketCaller, everyone, own_view, within_profile,
 };
 use attn_rt::socket::Conn;
-use attn_store::{CLIENT_KIND_SENDER, Client, StoreError};
+use attn_store::{CLIENT_KIND_MCP, CLIENT_KIND_SENDER, Client};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, oneshot};
 use uuid::Uuid;
 
-use super::awaited::sender_token_hash;
-use crate::agents::reads_inbox_doorbells;
+use super::awaited::token_hash;
+use crate::agents::{EXTERNAL_MCP_PATH, reads_inbox_doorbells};
 use crate::daemon::facts::SENDERS_CHANGED;
-use crate::daemon::{Daemon, Features};
+use crate::daemon::{Daemon, Features, RELAYED};
 
 pub const SENDERS_UPDATED: &str = "senders_updated";
 const TOKEN_LETTERS: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -121,8 +123,15 @@ pub fn register(f: &mut Features) {
             ..Rules::default()
         },
     );
-    f.snapshot(SENDERS_UPDATED, |d, profile| async move {
-        let shown = json!(d.senders_snapshot(&profile).await);
+    f.setting_changed([&EXTERNAL_MCP_ENABLED], |d, _| async move {
+        d.project_snapshot(SENDERS_UPDATED).await;
+    });
+    f.snapshot_also_relayed(SENDERS_UPDATED, |d, scope| async move {
+        let (profile, relayed) = match scope.strip_prefix(RELAYED) {
+            Some(profile) => (profile, true),
+            None => (&scope[..], false),
+        };
+        let shown = json!(d.senders_snapshot(profile, relayed).await);
         let Value::Object(mut fields) = shown else {
             return Err("the senders are no object".into());
         };
@@ -132,6 +141,27 @@ pub fn register(f: &mut Features) {
     f.projections.on([SENDERS_CHANGED], |d, _| async move {
         d.project_snapshot(SENDERS_UPDATED).await;
     });
+}
+
+/// The kind that a message names, or the one to take when it names none.
+fn client_kind<'a>(named: &'a Option<String>, unnamed: &'a str) -> Result<&'a str, String> {
+    match named.as_deref().unwrap_or_default() {
+        "" => Ok(unnamed),
+        kind @ (CLIENT_KIND_SENDER | CLIENT_KIND_MCP) => Ok(kind),
+        other => Err(format!(
+            "unknown client kind {}; expected {} or {}",
+            quote(other),
+            quote(CLIENT_KIND_SENDER),
+            quote(CLIENT_KIND_MCP)
+        )),
+    }
+}
+
+fn pair_command(kind: &Option<String>) -> &'static str {
+    match kind.as_deref() {
+        Some(CLIENT_KIND_MCP) => "attn client pair",
+        _ => "attn send pair",
+    }
 }
 
 fn senders_changed() -> Vec<Event> {
@@ -173,30 +203,33 @@ fn new_code() -> String {
 }
 
 impl Daemon {
-    async fn paired_senders(
-        &self,
-        profile: &str,
-    ) -> Result<Vec<attn_protocol::PairedSender>, StoreError> {
-        let clients = self.store.clients(profile, CLIENT_KIND_SENDER).await?;
-        Ok(clients.into_iter().map(Client::into_sender).collect())
+    fn external_mcp_url(&self) -> String {
+        let bound = self.http_address.get().map(|address| address.port());
+        let port = bound.map_or_else(|| self.ws_port.clone(), |port| port.to_string());
+        format!("http://127.0.0.1:{port}{EXTERNAL_MCP_PATH}")
     }
 
-    async fn senders_snapshot(&self, profile: &str) -> SendersUpdatedMessage {
-        let senders = self.paired_senders(profile).await;
-        let senders = senders.unwrap_or_else(|err| {
+    async fn senders_snapshot(&self, profile: &str, relayed: bool) -> SendersUpdatedMessage {
+        let clients = self.store.clients(profile, "").await;
+        let clients = clients.unwrap_or_else(|err| {
             self.logf(&format!("senders snapshot: {err}"));
             Vec::new()
         });
+        let senders = clients.into_iter().map(Client::into_sender).collect();
+        let serves_mcp =
+            self.on(&EXTERNAL_MCP_ENABLED) && self.enrollment_status().is_home() && !relayed;
         let pending = self.phones.senders.0.lock().await;
         SendersUpdatedMessage {
             request: pending.as_ref().map(|pairing| pairing.request.clone()),
             senders,
+            mcp_url: serves_mcp.then(|| self.external_mcp_url()),
             ..SendersUpdatedMessage::new()
         }
     }
 
     async fn handle_senders_get(self: Arc<Self>, from: From<Self>, _: SendersGetMessage) {
-        let shown = self.senders_snapshot(&from.profile).await;
+        let relayed = from.client.relay.is_some();
+        let shown = self.senders_snapshot(&from.profile, relayed).await;
         self.send_to_client(&from.client, &shown);
     }
 
@@ -208,7 +241,7 @@ impl Daemon {
         m: SenderPairMessage,
         mut conn: Conn,
     ) {
-        let (request, decided) = match self.begin_sender_pairing(&from, &m.name).await {
+        let (request, decided) = match self.begin_sender_pairing(&from, &m).await {
             Ok(begun) => begun,
             Err(why) => {
                 let _ = conn.send(&refused(why)).await;
@@ -232,18 +265,22 @@ impl Daemon {
     async fn begin_sender_pairing(
         &self,
         from: &SocketCaller,
-        name: &str,
+        m: &SenderPairMessage,
     ) -> Result<(SenderPairingRequest, oneshot::Receiver<Decision>), String> {
+        let command = pair_command(&m.kind);
         if !from.session.is_empty() {
             let caller = &from.session;
             return Err(format!(
-                "this pair request comes from the environment of attn session {caller}, and attn refuses those; run attn send pair from the program, outside attn"
+                "this pair request comes from the environment of attn session {caller}, and attn refuses those; run {command} from the program, outside attn"
             ));
         }
+        let kind = client_kind(&m.kind, CLIENT_KIND_SENDER)?;
         if !from.profile.is_empty() {
-            return Err("this pair request comes from an attn session environment, and attn refuses those; run attn send pair from the program, outside attn".into());
+            return Err(format!(
+                "this pair request comes from an attn session environment, and attn refuses those; run {command} from the program, outside attn"
+            ));
         }
-        let name = name.trim();
+        let name = m.name.trim();
         if name.is_empty() {
             return Err("sender_pair needs a name".into());
         }
@@ -252,7 +289,7 @@ impl Daemon {
             name: name.into(),
             code: new_code(),
             requested_at: rfc3339_nano(self.clock.wall()),
-            kind: None,
+            kind: Some(kind.into()),
         };
         let mut pending = self.phones.senders.0.lock().await;
         if let Some(waiting) = &*pending {
@@ -297,25 +334,18 @@ impl Daemon {
             return false;
         };
         let token = new_token();
-        let sender = attn_protocol::PairedSender {
+        let kind = request.kind.clone().unwrap_or_default();
+        let client = Client {
             id: Uuid::new_v4().to_string(),
+            profile_id: profile_id.clone(),
             name: request.name.clone(),
+            kind: kind.clone(),
             created_at: rfc3339(self.clock.wall()),
-            ..attn_protocol::PairedSender::default()
+            ..Client::default()
         };
-        let hash = sender_token_hash(&token);
-        let added = self.store.add_client(
-            Client {
-                id: sender.id.clone(),
-                profile_id: profile_id.clone(),
-                name: sender.name.clone(),
-                kind: CLIENT_KIND_SENDER.into(),
-                created_at: sender.created_at.clone(),
-                ..Client::default()
-            },
-            &hash,
-            senders_changed(),
-        );
+        let sender = client.clone().into_sender();
+        let hash = token_hash(&token);
+        let added = self.store.add_client(client, &hash, senders_changed());
         if let Err(err) = added.await {
             let _ = conn.send(&refused(err)).await;
             return false;
@@ -331,12 +361,12 @@ impl Daemon {
                 .store
                 .delete_client(&profile_id, &id, senders_changed());
             if let Err(err) = removed.await {
-                self.logf(&format!("senders: {name} left the pairing before its token arrived, and removing it failed: {err}"));
+                self.logf(&format!("senders: {name} left the pairing before its token arrived, and deleting it failed: {err}"));
             }
             return true;
         }
         self.logf(&format!(
-            "senders: paired {name} ({id}) in profile {profile_id}"
+            "senders: paired {kind} {name} ({id}) in profile {profile_id}"
         ));
         self.check_model_call_spare().await;
         true
@@ -358,8 +388,12 @@ impl Daemon {
             let profile = self.store.live_profile(profile_id).await?;
             let name = &waiting.request.name;
             if self.store.client_name_taken(&profile.id, name).await? {
+                let noun = match waiting.request.kind.as_deref() {
+                    Some(CLIENT_KIND_MCP) => "an MCP client",
+                    _ => "a sender",
+                };
                 let (profile, name) = (quote(&profile.name), quote(name));
-                return Err(format!("profile {profile} already has a sender named {name}; remove it from Paired senders, then allow again").into());
+                return Err(format!("profile {profile} already has {noun} named {name}; revoke it from Clients, then allow again").into());
             }
         }
         if let Some(waiting) = pending.take() {
@@ -373,15 +407,18 @@ impl Daemon {
         from: From<Self>,
         m: SenderPairDecideMessage,
     ) {
-        let decision = match m.allow {
-            true => Decision::AllowedIn {
-                profile_id: from.profile.clone(),
-            },
-            false => Decision::Denied,
-        };
-        let outcome = match from.client.is_trusted() {
-            true => self.decide_sender_pairing(&m.pairing_id, decision).await,
-            false => Err("only the authenticated attn app can allow or deny a sender".into()),
+        let active = from.profile.clone();
+        let expected = m.expected_profile_id.unwrap_or_default();
+        let outcome = if !from.client.is_trusted() {
+            Err("only the authenticated attn app can allow or deny a sender".into())
+        } else if m.allow && !expected.is_empty() && expected != active {
+            Err(format!("active profile changed from {expected} to {active}; review the pairing request for the active profile and decide again").into())
+        } else {
+            let decision = match m.allow {
+                true => Decision::AllowedIn { profile_id: active },
+                false => Decision::Denied,
+            };
+            self.decide_sender_pairing(&m.pairing_id, decision).await
         };
         self.send_to_client(
             &from.client,
@@ -394,32 +431,38 @@ impl Daemon {
         );
     }
 
-    /// Unpairs a sender of the profile that the caller names, or else acts in.
-    async fn unpair_sender(
+    /// Revokes the client that the message names, or all of them, of one kind or of any.
+    async fn unpair_client(
         self: &Arc<Self>,
-        caller: &str,
+        profile: &Profile,
         m: &SenderUnpairMessage,
-        selected: &str,
+        kind: &str,
     ) -> Result<(), HandlerError> {
-        let requested = m.profile_id.as_deref().unwrap_or_default();
-        let profile = self
-            .resolve_garden_profile(caller, requested, selected)
-            .await?;
-        let removed = self.store.revoke_client(
-            &profile.id,
-            m.sender.trim(),
-            CLIENT_KIND_SENDER,
-            senders_changed(),
-        );
-        let named = quote(&m.sender);
-        if !removed.await? {
-            let profile = quote(&profile.name);
-            return Err(format!("profile {profile} has no paired sender named or with id {named}; attn send senders lists them").into());
+        let id = &profile.id;
+        if m.all.unwrap_or_default() {
+            let revoked = self.store.revoke_all_clients(id, kind, senders_changed());
+            let count = revoked.await?;
+            let kind = if kind.is_empty() { "live" } else { kind };
+            self.logf(&format!(
+                "senders: revoked {count} {kind} client(s) from profile {id}"
+            ));
+        } else {
+            let sender = m.sender.trim();
+            let revoked = self
+                .store
+                .revoke_client(id, sender, kind, senders_changed());
+            let named = quote(&m.sender);
+            if !revoked.await? {
+                let profile = quote(&profile.name);
+                return Err(match kind {
+                    CLIENT_KIND_SENDER => format!("profile {profile} has no paired sender named or with id {named}; attn send senders lists them"),
+                    CLIENT_KIND_MCP => format!("profile {profile} has no MCP client named or with id {named}"),
+                    _ => format!("profile {profile} has no client named or with id {named}"),
+                }
+                .into());
+            }
+            self.logf(&format!("senders: unpaired {named} from profile {id}"));
         }
-        self.logf(&format!(
-            "senders: unpaired {named} from profile {}",
-            profile.id
-        ));
         self.check_model_call_spare().await;
         self.announce_committed().await;
         Ok(())
@@ -430,9 +473,28 @@ impl Daemon {
         from: From<Self>,
         m: SenderUnpairMessage,
     ) {
-        let selected = from.profile.clone();
-        let outcome = self.unpair_sender("", &m, &selected).await;
+        let outcome = match from.client.is_trusted() {
+            true => self.unpair_in_app(&m, &from.profile).await,
+            false => Err("only the authenticated attn app can revoke a client".into()),
+        };
         self.send_to_client(&from.client, &unpaired(&m, outcome));
+    }
+
+    async fn unpair_in_app(
+        self: &Arc<Self>,
+        m: &SenderUnpairMessage,
+        active: &str,
+    ) -> Result<(), HandlerError> {
+        let kind = client_kind(&m.kind, "")?;
+        let requested = m.profile_id.as_deref().unwrap_or_default().trim();
+        if requested.is_empty() && m.all.unwrap_or_default() {
+            return Err("revoking all clients requires profile_id".into());
+        }
+        if !requested.is_empty() && requested != active {
+            return Err(format!("active profile changed from {requested} to {active}; review the clients list for the active profile and try again").into());
+        }
+        let profile = self.store.live_profile(active).await?;
+        self.unpair_client(&profile, m, kind).await
     }
 
     async fn handle_sender_unpair(
@@ -440,7 +502,13 @@ impl Daemon {
         from: SocketCaller,
         m: SenderUnpairMessage,
     ) -> Response {
-        let outcome = self.unpair_sender(&from.session, &m, &from.profile).await;
+        let outcome: Result<(), HandlerError> = async {
+            let kind = client_kind(&m.kind, "")?;
+            let requested = m.profile_id.as_deref().unwrap_or_default();
+            let profile = self.resolve_garden_profile(&from.session, requested, &from.profile);
+            self.unpair_client(&profile.await?, &m, kind).await
+        }
+        .await;
         outcome.map_or_else(refused, |()| Response {
             ok: true,
             ..Response::default()
@@ -452,10 +520,12 @@ impl Daemon {
         from: SocketCaller,
         m: SenderListMessage,
     ) -> Response {
-        let listed: Result<_, HandlerError> = async {
+        let listed: Result<Vec<_>, HandlerError> = async {
+            let kind = client_kind(&m.kind, "")?;
             let requested = m.profile_id.as_deref().unwrap_or_default();
             let profile = self.resolve_garden_profile(&from.session, requested, &from.profile);
-            Ok(self.paired_senders(&profile.await?.id).await?)
+            let clients = self.store.clients(&profile.await?.id, kind).await?;
+            Ok(clients.into_iter().map(Client::into_sender).collect())
         }
         .await;
         listed.map_or_else(refused, |senders| Response {

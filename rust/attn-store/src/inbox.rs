@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::SystemTime;
 
-use attn_foundation::who::{Address, Party};
+use attn_foundation::who::{Actor, Address};
 use attn_garden::garden::events::stronger_change;
 use attn_garden::inbox::{
     self, DEFAULT_INBOX_LIMIT, Item, MAX_ATTEMPTS, MAX_INBOX_LIMIT, Message, PEER_MESSAGE,
@@ -152,7 +152,7 @@ fn delivery(row: &Row) -> Result<InboxDelivery> {
             item.item.id
         )));
     }
-    let sender = Party::parse(&sender)
+    let sender = Actor::parse(&sender)
         .map_err(StoreError::new)
         .doing(|| format!("peer message {}", message.id))?;
     let peer = Some(Message {

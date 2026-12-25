@@ -2582,3 +2582,9 @@
 ./cmd/attnd TestAnOutpostOnTheReleaseKeepsItsTerminalsWhenTheHomeAddsAndUpdatesIt
 ./cmd/attnd TestEveryStepOfAnOutpostsReviewActsOnTheOutpostAndNotTheHome
 ./cmd/attnd TestACallFromAnOutpostMeansItsOwnFilesWhateverMachineItNames
+./internal/daemon TestExternalMCPHTTPAndTokenBoundaries
+./internal/daemon TestExternalMCPTwoProfileIsolationAndCatalogSweep
+./internal/daemon TestClientPairingGuardsAndRevokeAll
+./internal/daemon TestRevokingAClientEndsItsRunningScript
+./internal/daemon TestADelegationNamesNoSessionOfAnotherProfileInItsCheckout
+./cmd/attnd TestSessionWaitPrintsWhereEachSessionStands

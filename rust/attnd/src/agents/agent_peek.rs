@@ -104,7 +104,7 @@ impl Daemon {
         let profile = match asked.await {
             Ok(profile) => profile.id,
             Err(err) => {
-                match self.resolve_live_session(target, "").await {
+                match self.resolve_live_session(target, &caller.profile).await {
                     Err(NotOneSession::NotFound) => {}
                     found => return self.open_session_found(found?).await,
                 }

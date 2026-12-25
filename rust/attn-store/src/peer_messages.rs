@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use attn_foundation::who::{Address, Party};
+use attn_foundation::who::{Actor, Address};
 use attn_garden::inbox::{Item, Message, PEER_MESSAGE, PeerGuardCounts, PeerRecord};
 use attn_protocol::{PeerTurn, SessionID};
 use attn_rt::golang;
@@ -30,7 +30,7 @@ fn scan_record(row: &Row) -> Result<PeerRecord> {
     let sender: String = row.get(1)?;
     let sender = match sender.as_str() {
         "" => None,
-        sender => Some(Party::parse(sender).map_err(|err| {
+        sender => Some(Actor::parse(sender).map_err(|err| {
             StoreError::new(format!(
                 "sql: Scan error on column index 1, name \"sender\": {err}"
             ))
@@ -140,7 +140,7 @@ impl Store {
 
     pub async fn peer_message_guard_counts(
         &self,
-        sender: &Party,
+        sender: &Actor,
         to: &Address,
         body: &str,
         dedupe_since: SystemTime,

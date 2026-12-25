@@ -36,8 +36,8 @@ func writeFoundationCommandLayer(c *catalog.Catalog, source string) error {
 		for _, e := range cmd.Errors {
 			fixes = append(fixes, fmt.Sprintf("(%s, %s)", rustString(e.Code), rustString(e.Fix)))
 		}
-		fmt.Fprintf(&out, "    Spec { name: %s, needs_session: %v, anyone: %v, session_flag: %v, runs_without_daemon: %v, runs_here: %v, caller: %s, session_target: %v, fixes: &[%s] },\n",
-			rustString(cmd.Name), cmd.Effect != catalog.EffectRead || cmd.NeedsSession, cmd.Anyone, g.takesSessionFlag(cmd), cmd.RunsWithoutDaemon, cmd.Runs == catalog.RunsHere, rustString(cmd.Caller), g.sessionFlagNamesTarget(cmd), strings.Join(fixes, ", "))
+		fmt.Fprintf(&out, "    Spec { name: %s, needs_session: %v, anyone: %v, session_flag: %v, runs_without_daemon: %v, runs_here: %v, external: %v, caller: %s, session_target: %v, fixes: &[%s] },\n",
+			rustString(cmd.Name), cmd.Effect != catalog.EffectRead || cmd.NeedsSession, cmd.Anyone, g.takesSessionFlag(cmd), cmd.RunsWithoutDaemon, cmd.Runs == catalog.RunsHere, cmd.External, rustString(cmd.Caller), g.sessionFlagNamesTarget(cmd), strings.Join(fixes, ", "))
 	}
 	out.WriteString("];\n")
 	for _, cmd := range layer {

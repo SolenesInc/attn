@@ -4,7 +4,7 @@ use std::error::Error;
 use std::fmt;
 use std::sync::Arc;
 
-use attn_foundation::command::{Caller, Refusal, Then, as_refusal};
+use attn_foundation::command::{CODE_NOT_ALLOWED, Caller, Refusal, Then, as_refusal, refuse};
 use attn_links::bridge::{Channel, NewChannel, RejectReason, Request, Requests};
 use attn_protocol::go_values::REFUSAL_UNCLASSIFIED;
 use attn_protocol::{Response, RunCommandMessage};
@@ -318,6 +318,11 @@ impl Daemon {
         name: &str,
         args: &str,
     ) -> Result<Then, Refusal> {
+        if caller.client.is_some() {
+            let why =
+                "external client commands run only on the home daemon and cannot be forwarded";
+            return Err(refuse(CODE_NOT_ALLOWED, why));
+        }
         let given = |field: &String| (!field.is_empty()).then(|| field.clone());
         let args = match args {
             "" => None,

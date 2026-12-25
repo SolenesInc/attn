@@ -18,6 +18,7 @@ mod chat_talk;
 mod chat_watch;
 mod commands_agent;
 mod courier;
+mod external_mcp;
 mod go_time;
 mod inbox;
 mod inbox_delivery;
@@ -33,10 +34,11 @@ mod ws_session_message;
 pub use agent_msg::reads_inbox_doorbells;
 pub use agent_peek::NoPeek;
 pub use agent_script::{call_limit, refuse_unless_it_reads};
-pub use agent_tools::{AgentTool, check_arguments, tool_catalog};
+pub use agent_tools::{AgentTool, Audience, check_arguments, tool_catalog};
 pub use chat_agents::{ChatAgents, chats};
 pub use chat_watch::{ChatViewer, ChatWatches, ack_courier_of, close_courier_of};
 pub use courier::ChatRows;
+pub use external_mcp::PATH as EXTERNAL_MCP_PATH;
 pub use inbox_delivery::PLACED;
 pub use inbox_from::ASK_COMMAND_SOURCE;
 
@@ -50,6 +52,7 @@ pub struct Agents {
     daemon: Weak<Daemon>,
     key: agent_credential::LoadedKey,
     tools: agent_tools::AgentToolServers,
+    external: external_mcp::ExternalServer,
     inbox: inbox_delivery::Inbox,
     returned: returned_input::ReturnedInputs,
     tender_resumes: tender_resume::TenderResumes,
@@ -61,6 +64,7 @@ impl Agents {
             daemon,
             key: Default::default(),
             tools: Default::default(),
+            external: Default::default(),
             inbox: Default::default(),
             returned: Default::default(),
             tender_resumes: Default::default(),
@@ -87,6 +91,7 @@ pub fn register(f: &mut Features) {
     chat_watch::register(f);
     commands_agent::register(f);
     courier::register(f);
+    external_mcp::register(f);
     inbox_delivery::register(f);
     ws_session_message::register(f);
     f.left_out(&unconverted::UNCONVERTED);

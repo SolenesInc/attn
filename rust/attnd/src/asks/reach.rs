@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_asks::ask;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::RefusedError;
-use attn_foundation::who::{Address, Party};
+use attn_foundation::who::{Actor, Address, Party};
 use attn_garden::inbox::Message;
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
 use attn_protocol::{
@@ -240,16 +240,79 @@ impl Daemon {
             .close_ask(&id, vec![Event::new(ASK_CLOSED, &id)])
             .await?;
         if reach == Reach::Overseen {
-            self.tell_withdrawn_ask(session, &shown.stored, reason)
+            let by = self.party_of_session(session).await.actor();
+            self.tell_withdrawn_ask(by, session, &shown.stored, reason)
                 .await;
         }
         self.announce_closed_asks(std::slice::from_ref(&id)).await;
         Ok(AskCloseResult { id })
     }
 
-    async fn tell_withdrawn_ask(&self, overseer: &str, withdrawn: &Ask, reason: &str) {
-        let by = self.party_of_session(overseer).await;
-        let name = self.parties_now().await.view(&by).name;
+    pub(super) async fn ask_list_in(&self, profile: &str) -> Result<AskListResult, HandlerError> {
+        if profile.is_empty() {
+            return Err("no profile selected".into());
+        }
+        let asked = self.shown_asks().await.into_iter();
+        let open = asked.filter(|asked| asked.stored.reply.is_none() && asked.shown_in(profile));
+        Ok(AskListResult {
+            enabled: true,
+            asks: open.map(|asked| asked.wire).collect(),
+            overseen: Vec::new(),
+        })
+    }
+
+    async fn open_ask_in(&self, profile: &str, id: &str) -> Result<ShownAsk, HandlerError> {
+        let unreachable = || format!("{id} is not an open ask in this profile");
+        let store = self.store.for_profile(profile);
+        let stored = store.get_open_ask(id.trim()).await;
+        let shown = self.read_ask(stored.map_err(|_| unreachable())?).await?;
+        match shown.shown_in(profile) {
+            true => Ok(shown),
+            false => Err(unreachable().into()),
+        }
+    }
+
+    pub(super) async fn ask_show_in(
+        &self,
+        profile: &str,
+        id: &str,
+    ) -> Result<AskShowResult, HandlerError> {
+        let shown = self.open_ask_in(profile, id).await?;
+        let asker = self.asker_of(&shown.stored).await.map(Party::actor);
+        Ok(AskShowResult {
+            from: self.parties_now().await.actor(asker.as_ref()),
+            markdown: shown.stored.markdown,
+            ask: shown.wire,
+            ..AskShowResult::default()
+        })
+    }
+
+    pub(super) async fn ask_close_in(
+        &self,
+        profile: &str,
+        id: &str,
+        reason: &str,
+        by: Actor,
+    ) -> Result<AskCloseResult, HandlerError> {
+        let shown = self.open_ask_in(profile, id).await?;
+        let id = shown.stored.id.clone();
+        let reason = reason.trim();
+        if reason.is_empty() {
+            let refusal =
+                format!("say why you withdraw {id} in {{reason}}, and attn tells its asker");
+            return Err(RefusedError::new(REFUSAL_INVALID_INPUT, refusal).into());
+        }
+        let store = self.store.for_profile(profile);
+        store
+            .close_ask(&id, vec![Event::new(ASK_CLOSED, &id)])
+            .await?;
+        self.tell_withdrawn_ask(by, "", &shown.stored, reason).await;
+        self.announce_closed_asks(std::slice::from_ref(&id)).await;
+        Ok(AskCloseResult { id })
+    }
+
+    async fn tell_withdrawn_ask(&self, by: Actor, overseer: &str, withdrawn: &Ask, reason: &str) {
+        let name = self.parties_now().await.actor(Some(&by)).name;
         let id = &withdrawn.id;
         let text = format!(
             "{name} withdrew the ask {id} ({}) from the user, so no answer will come. Why: {reason}",
@@ -263,7 +326,7 @@ impl Daemon {
                 attention_requested: false,
                 cause: overseer.into(),
             };
-            let noted = self.append_seed_note(seed, Some(by.clone().actor()), note);
+            let noted = self.append_seed_note(seed, Some(by.clone()), note);
             if let Err(err) = noted.await {
                 self.logf(&format!(
                     "asks: noting the withdrawal of {id} on {seed}: {err}"

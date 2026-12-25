@@ -214,7 +214,7 @@ impl Daemon {
             profile_id: Some(scope.profile.clone()),
             ..SeedSendToChiefMessage::default()
         };
-        let by = self.session_or_owner(&caller.session).await;
+        let by = self.caller_actor(&caller).await;
         let sent = self
             .send_seed_to_chief(&msg, &scope.profile, by.as_ref())
             .await;

@@ -21,6 +21,8 @@ const CHAT: &str = "chat";
 pub struct Parties {
     pub sessions: HashMap<SessionID, SessionParty>,
     pub members: HashMap<String, MemberParty>,
+    /// The names of the clients, also of revoked ones, by their ids.
+    pub clients: HashMap<String, String>,
     pub waits: HashMap<String, SeedWait>,
 }
 
@@ -183,6 +185,14 @@ impl Parties {
         let Some(actor) = actor else {
             return ActorView::default();
         };
+        if let Some(id) = actor.as_client() {
+            let r#ref = actor.to_string();
+            let name = self.clients.get(id).filter(|name| !name.is_empty());
+            return ActorView {
+                name: name.unwrap_or(&r#ref).clone(),
+                r#ref,
+            };
+        }
         match actor.party() {
             Some(party) => {
                 let view = self.view(&party);
@@ -202,7 +212,10 @@ impl Parties {
 impl Daemon {
     /// What was read until the error is there beside it, because Go shows names from it.
     async fn gather_parties(&self) -> (Parties, Result<(), StoreError>) {
-        let mut out = Parties::default();
+        let mut out = Parties {
+            clients: self.store.client_names().await.unwrap_or_default(),
+            ..Parties::default()
+        };
         let claims = match self.store.session_claims().await {
             Ok(claims) => claims,
             Err(err) => return (out, Err(err)),

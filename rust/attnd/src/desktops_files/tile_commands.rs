@@ -27,7 +27,7 @@ use super::tile_kinds::{
     MethodFamily, TILE_KIND_CHAT, TILE_KIND_TERMINAL, TileKindRules, rules_of_placed_kind,
 };
 use super::tile_requests::tile_press_request;
-use crate::agents::{AgentTool, check_arguments, refuse_unless_it_reads, tool_catalog};
+use crate::agents::{AgentTool, Audience, check_arguments, refuse_unless_it_reads, tool_catalog};
 use crate::daemon::{Daemon, Features};
 use crate::modules::{ModuleCall, module_tile_of};
 
@@ -372,7 +372,7 @@ impl Daemon {
     }
 
     fn built_in_methods(&self, from: MethodFamily) -> Vec<BuiltInMethod> {
-        let offered = self.offered_tools();
+        let offered = self.offered_tools(Audience::Agents);
         let tools = offered.names.iter().map(|name| &offered.tools[name]);
         let methods = tools.filter(|tool| {
             let family = tool.def.command.split_once(' ').map(|(family, _)| family);

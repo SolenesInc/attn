@@ -111,7 +111,7 @@ impl Daemon {
             ..Scope::default()
         };
         let scope = self.command_scope(&caller, asked).await?;
-        let by = self.session_or_owner(&caller.session).await;
+        let by = self.caller_actor(&caller).await;
         let bed = (!args.clear).then_some(bed);
         let assigning = self.assign_bed(
             &scope.profile,
@@ -142,7 +142,7 @@ impl Daemon {
             ..Scope::default()
         };
         let scope = self.command_scope(&caller, asked).await?;
-        let by = self.session_or_owner(&caller.session).await;
+        let by = self.caller_actor(&caller).await;
         let text = (!args.clear).then_some(&args.pulse[..]);
         let setting = self.set_pulse(&scope.seed, text, by.as_ref(), &caller.session);
         Then::answer(&setting.await.map_err(failure("pulse"))?)

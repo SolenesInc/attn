@@ -194,7 +194,7 @@ func TestTheRustDaemonsFoundationsAnswerAsGos(t *testing.T) {
 	askProcesses(t, ask)
 	askCommands(t, ask)
 
-	references := []string{"", "user", "attn", "supervisor", "session:s-1", "session:", "session:a b", "session:a\xc2\xa0b", "member:chief", "member:Chief", "member:c--9", "member:" + strings.Repeat("a", 40), "member:" + strings.Repeat("a", 41), "seed:s-7k3f9m", "seed:a:b", "Seed:x", "nobody", ":x", "bot:x"}
+	references := []string{"", "user", "attn", "supervisor", "session:s-1", "session:", "session:a b", "session:a\xc2\xa0b", "member:chief", "member:Chief", "member:c--9", "member:" + strings.Repeat("a", 40), "member:" + strings.Repeat("a", 41), "seed:s-7k3f9m", "seed:a:b", "client:c-1", "client:", "client:a b", "Seed:x", "nobody", ":x", "bot:x"}
 	ask("who.party", func(text string) string {
 		p, err := who.ParseParty(text)
 		return or(p.String(), err)
@@ -410,8 +410,12 @@ func askCommands(t *testing.T, ask func(string, func(string) string, ...string))
 			_, refusal := layer.Run(context.Background(), caller, name, nil)
 			told = append(told, refusal.Code, refusal.Message, refusal.Fix)
 		}
+		for _, profile := range []string{"", "p"} {
+			_, refusal := layer.Run(context.Background(), command.Caller{Principal: command.PrincipalClient, ClientID: "c-1", Profile: profile}, name, nil)
+			told = append(told, refusal.Code, refusal.Message, refusal.Fix)
+		}
 		return strings.Join(told, "|")
-	}, "activity", "agent msg", "agent list", "automation list", "agent inbox", "nope", "")
+	}, "activity", "session bell", "agent msg", "agent list", "automation list", "agent inbox", "nope", "")
 	errs := map[string]error{
 		"plain":   fail,
 		"usage":   fmt.Errorf("outer: %w", command.Usage("pass {attn ask}")),

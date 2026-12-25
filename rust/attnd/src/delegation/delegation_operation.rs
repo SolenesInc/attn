@@ -5,10 +5,12 @@ use std::time::Duration;
 
 use attn_foundation::command::HandlerError;
 use attn_foundation::delegationprefs::Resolved;
+use attn_foundation::protocol::RefusedError;
 use attn_foundation::who::{Actor, Address};
 use attn_garden::garden::{COLLECTION_SEEDS, closed};
 use attn_garden::inbox::{Item, NOTICE};
 use attn_git::git::parse_identity;
+use attn_protocol::go_values::REFUSAL_NOT_FOUND;
 use attn_protocol::{
     DelegateCheckout, DelegateMessage, DelegateResult, DelegateStatusMessage, DelegationOperation,
     DelegationOperationMessage, DelegationRoute, RepositoryPlacement, SessionID,
@@ -62,6 +64,14 @@ impl Drop for Run {
     fn drop(&mut self) {
         self.running.lock().remove(&self.id);
     }
+}
+
+fn no_such_delegation(id: &str) -> HandlerError {
+    RefusedError::new(
+        REFUSAL_NOT_FOUND,
+        format!("no delegation {id} in this profile"),
+    )
+    .into()
 }
 
 impl Operations {
@@ -216,8 +226,11 @@ impl Daemon {
         let seed_ref = msg.assignment.seed_id.clone().unwrap_or_default();
         if !seed_ref.is_empty() {
             let seed = self.resolve_seed_ref(&seed_ref, &profile.id).await?;
-            self.require_seed_in_profile(&seed, &profile.id, false)
-                .await?;
+            let required = self.require_seed_in_profile(&seed, &profile.id, false);
+            required.await.map_err(|err| match by.as_ref() {
+                Some(by) if by.as_client().is_some() => err.hiding_other_profiles(),
+                _ => err,
+            })?;
             msg.assignment.seed_id = Some(seed);
         }
         let encoded = golang::json(&msg);
@@ -864,21 +877,16 @@ impl Daemon {
                 .await);
         }
         let ps = self.store.for_profile(&profile.id);
-        let caller = quote(&profile.name);
-        let Some(record) = ps.delegation_operation(id.trim()).await? else {
-            return Err(format!(
-                "delegation {id} belongs to another profile; caller belongs to profile {caller}"
-            )
-            .into());
+        let record = match ps.delegation_operation(id.trim()).await {
+            Ok(Some(record)) => record,
+            Ok(None) => return Err(no_such_delegation(id)),
+            Err(err) if err.is(Kind::NoRows) => return Err(no_such_delegation(id)),
+            Err(err) => return Err(err.into()),
         };
         let request: DelegateMessage = gojson::parse(record.request_json.as_bytes())?;
         let owner = request.profile_id.unwrap_or_default();
         if !owner.is_empty() && owner != profile.id {
-            let owner = quote(&self.store.get_profile(&owner).await?.name);
-            return Err(format!(
-                "delegation {id} belongs to profile {owner}; caller belongs to profile {caller}"
-            )
-            .into());
+            return Err(no_such_delegation(id));
         }
         let seed = record.operation.seed_id.unwrap_or_default();
         if !seed.is_empty() && self.seed_is_stored(&seed).await? {

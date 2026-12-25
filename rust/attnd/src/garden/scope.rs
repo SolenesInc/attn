@@ -1,4 +1,4 @@
-use attn_foundation::protocol::refusal_of;
+use attn_foundation::protocol::{RefusedError, refusal_of};
 use attn_foundation::setting::{Setting, parse_bool};
 use attn_garden::garden::{COLLECTION_SEEDS, NAMESPACE, Seed, closed, validate_id};
 use attn_garden::profiles::Profile;
@@ -51,7 +51,11 @@ impl Daemon {
             "" => live.first().filter(|_| live.len() == 1),
             _ => live
                 .iter()
-                .find(|profile| profile.id == requested || equal_fold(&profile.name, requested)),
+                .find(|profile| profile.id == requested)
+                .or_else(|| {
+                    let named = |profile: &&Profile| equal_fold(&profile.name, requested);
+                    live.iter().find(named)
+                }),
         };
         if let Some(chosen) = chosen {
             return Ok(chosen.clone());
@@ -156,14 +160,15 @@ impl Daemon {
             return Ok(());
         }
         let caller = self.store.get_profile(profile).await?;
-        refuse(
-            REFUSAL_NOT_FOUND,
-            format!(
-                "seed {id} belongs to profile {}; caller belongs to profile {}",
-                named(&owner),
-                named(&caller)
-            ),
-        )
+        let text = format!(
+            "seed {id} belongs to profile {}; caller belongs to profile {}",
+            named(&owner),
+            named(&caller)
+        );
+        Err(Error::Elsewhere {
+            seed: seed.id,
+            refused: RefusedError::new(REFUSAL_NOT_FOUND, text),
+        })
     }
 
     /// Resolves what a request names within one profile. `selected` is the profile that an app shows, or the empty string.

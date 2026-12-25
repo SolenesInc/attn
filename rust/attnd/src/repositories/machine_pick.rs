@@ -139,7 +139,7 @@ impl Daemon {
         if let Some(pin) = pin_of(&self.store.repository_choices().await?, id) {
             return Ok(only(pin, "the repository is pinned there", found));
         }
-        let mut readings = self.machine_readings().await?;
+        let mut readings = self.machine_readings(|_| true).await?;
         if let Some(pool) = pool {
             readings.retain(|reading| pool.contains(&reading.id));
         }

@@ -23,7 +23,7 @@ mod phone_push_rules;
 mod senders;
 mod whatsnew;
 
-pub use awaited::PHONE_PICTURE_SUFFIX;
+pub use awaited::{PHONE_PICTURE_SUFFIX, token_hash};
 pub use home_gateway::PhoneConn;
 pub use home_gateway_commands::{
     NOTHING, Unread, artifact_comment_unread, file_unread, read_address, read_command,

@@ -32,7 +32,7 @@ use attn_transcript::prompts::builtin;
 
 use super::beds::PlantedFrom;
 use super::check_moves::check_definitions;
-use super::error::{Result, after, failure};
+use super::error::{Error, Result, after, failure};
 use super::links::EdgeAsked;
 use super::listing::ListAsked;
 use super::notes::NotesAsked;
@@ -200,14 +200,30 @@ impl Daemon {
         })
     }
 
+    pub async fn caller_actor(&self, caller: &Caller) -> Option<Actor> {
+        match &caller.client {
+            Some(client) => Some(Actor::client(&client.id[..])),
+            None => self.session_or_owner(&caller.session).await,
+        }
+    }
+
     /// Resolves what a command names, within the profile of its caller.
     pub async fn command_scope(&self, caller: &Caller, asked: Scope) -> Result<Scope> {
+        self.asked_scope(caller, asked, false).await
+    }
+
+    /// A client sees no other profile, so a seed of one is to it a seed that is not there.
+    async fn asked_scope(&self, caller: &Caller, asked: Scope, archive: bool) -> Result<Scope> {
         let asked = Scope {
             session: caller.session.clone(),
             profile: caller.profile.clone(),
             ..asked
         };
-        self.scope(asked, "", false).await
+        if caller.client.is_none() {
+            return self.scope(asked, "", archive).await;
+        }
+        let scope = self.scope(asked, &caller.profile, false).await;
+        scope.map_err(Error::hiding_other_profiles)
     }
 
     async fn command_seed(&self, caller: &Caller, seed: &str) -> Result<Scope> {
@@ -221,12 +237,10 @@ impl Daemon {
     /// As `command_seed`, for a command that also reads the seeds of a deleted profile.
     async fn command_archived_seed(&self, caller: &Caller, seed: &str) -> Result<Scope> {
         let asked = Scope {
-            session: caller.session.clone(),
-            profile: caller.profile.clone(),
             seed: seed.into(),
             ..Scope::default()
         };
-        self.scope(asked, "", true).await
+        self.asked_scope(caller, asked, true).await
     }
 
     pub async fn seed_search_command(
@@ -270,7 +284,7 @@ impl Daemon {
                 directory: caller.directory.trim().into(),
             },
         };
-        let by = self.session_or_owner(&caller.session).await;
+        let by = self.caller_actor(&caller).await;
         Then::answer(&self.seed_plant(&ctx, new, by).await?)
     }
 
@@ -316,7 +330,7 @@ impl Daemon {
             session: scope.session,
             directory: caller.directory.trim().into(),
         };
-        let by = self.session_or_owner(&caller.session).await;
+        let by = self.caller_actor(&caller).await;
         Then::answer(&self.seed_plot(&ctx, spec, from, by).await?)
     }
 
@@ -341,7 +355,7 @@ impl Daemon {
             profile: scope.profile,
             session: scope.session,
         };
-        let by = self.session_or_owner(&caller.session).await;
+        let by = self.caller_actor(&caller).await;
         Then::answer(&self.seed_link(&edge, by.as_ref()).await?)
     }
 
@@ -511,7 +525,7 @@ impl Daemon {
         msg.seed_id = scope.seed;
         msg.profile_id = Some(scope.profile);
         msg.source_session_id = some_text(&scope.session);
-        let by = self.session_or_owner(&caller.session).await;
+        let by = self.caller_actor(caller).await;
         self.seed_note(&msg, by).await
     }
 
@@ -575,7 +589,7 @@ impl Daemon {
         msg.seed_id = scope.seed;
         msg.profile_id = Some(scope.profile);
         msg.source_session_id = some_text(&scope.session);
-        let by = self.session_or_owner(&caller.session).await;
+        let by = self.caller_actor(caller).await;
         self.seed_transition(&msg, by).await
     }
 
@@ -733,7 +747,7 @@ impl Daemon {
             profile_id: Some(scope.profile),
             ..SeedCheckMessage::default()
         };
-        let by = self.session_or_owner(&caller.session).await;
+        let by = self.caller_actor(&caller).await;
         let moving = self.move_check(&ctx, &msg, by);
         Then::answer(&moving.await.map_err(failure("check"))?)
     }
@@ -937,7 +951,7 @@ impl Daemon {
             profile_id: Some(scope.profile),
             ..SeedAuthorizationMessage::default()
         };
-        let by = self.session_or_owner(&caller.session).await;
+        let by = self.caller_actor(&caller).await;
         let result = self.seed_authorization(&msg, by.as_ref()).await;
         Then::answer(&result.map_err(failure("authorization"))?)
     }

@@ -753,7 +753,7 @@ impl Daemon {
         let Some(row) = self.open_wait_of(&seed).await? else {
             return refuse(REFUSAL_WRONG_STATE, format!("{} no longer waits", seed.id));
         };
-        let by = match setter.filter(|setter| setter.party().is_some()) {
+        let by = match setter.filter(|setter| setter.has_own_name()) {
             Some(setter) => Some(self.parties_now().await.actor(Some(setter)).name),
             None => None,
         };
@@ -978,7 +978,7 @@ impl Daemon {
             clear,
             wake_now,
         };
-        let setter = self.session_or_owner(&caller.session).await;
+        let setter = self.caller_actor(&caller).await;
         let waiting = self.seed_wait(asked, setter.as_ref()).await;
         let (mut result, close) = waiting.map_err(failure("wait"))?;
         let Some(close) = close else {

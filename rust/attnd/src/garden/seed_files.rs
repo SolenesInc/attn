@@ -838,7 +838,7 @@ impl Daemon {
             msg.filename = Some(named.path);
             msg.destination_path = Some(named.to);
         }
-        let by = self.session_or_owner(&caller.session).await;
+        let by = self.caller_actor(caller).await;
         let transferred = self.transfer_seed_file(ctx, &msg, by.as_ref()).await;
         Then::answer(&transferred.map_err(failure("file"))?)
     }
