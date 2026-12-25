@@ -56,6 +56,7 @@ pub const SESSION_SHORT_ID_PREFIX: &str = "ag-";
 pub const WHATS_NEW_RELEASE: &str = "new-look-2026-11";
 pub const WHATS_NEW_BANNER: &str = "New in attn: a new look, how to switch back, and a new launcher.";
 pub const CREW_KEY_REF_PREFIX: &str = "member:";
+pub const AGENT_MSG_STATUS_NOTIFIED: &str = "notified";
 pub const AGENT_MSG_STATUS_QUEUED: &str = "queued";
 pub const LAUNCH_DESKTOP_KIND_AUTOMATION: &str = "automation";
 pub const DOC_OP_EQ: &str = "eq";

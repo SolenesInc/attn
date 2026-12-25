@@ -447,7 +447,6 @@ impl Daemon {
     }
 
     /// Renames the home after its member before a session starts in it. What fails leaves it where it is.
-    #[expect(dead_code, reason = "no member starts yet")]
     pub(super) async fn move_home_to_its_name(&self, member: Member) -> Member {
         if member.in_data_dir() || crew_home_named_for(&member.home, &member.name) {
             return member;

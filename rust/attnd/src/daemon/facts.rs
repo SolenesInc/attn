@@ -13,6 +13,7 @@ pub const SESSION_LIVE_CHANGED: &str = "session.live.changed";
 pub const SESSION_PTY_EXITED: &str = "session.pty.exited";
 pub const SESSION_RESPAWNED: &str = "session.respawned";
 pub const SESSION_PTY_RESIZED: &str = "session.pty.resized";
+pub const SESSION_BACKGROUND_LAUNCH: &str = "session.background.launch";
 pub const PROFILE_CREATED: &str = "profile.created";
 pub const PROFILE_RENAMED: &str = "profile.renamed";
 pub const PROFILE_DELETED: &str = "profile.deleted";

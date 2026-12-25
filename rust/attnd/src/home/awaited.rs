@@ -43,3 +43,10 @@ impl Daemon {
         ]
     }
 }
+
+impl Daemon {
+    /// Why no agent starts: the home is moving to another machine. No move starts here yet.
+    pub fn move_holds_agents(&self) -> Option<&'static str> {
+        None
+    }
+}

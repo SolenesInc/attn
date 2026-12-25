@@ -1,0 +1,183 @@
+use std::sync::Arc;
+
+use attn_foundation::command::HandlerError;
+use attn_foundation::who::Address;
+use attn_garden::crew::Member;
+use attn_garden::inbox::{Item, NOTICE, Receipt};
+use attn_protocol::go_values::{AGENT_MSG_STATUS_NOTIFIED, AGENT_MSG_STATUS_QUEUED};
+use attn_protocol::{
+    CrewCloseMessage, CrewCloseResult, CrewCloseResultMessage, SessionID, session_id,
+};
+use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, within_profile};
+use attn_terminals::ptybackend;
+use attn_transcript::prompts::render_text;
+
+use super::members::CrewAsker;
+use crate::daemon::websocket::WsClient;
+use crate::daemon::{Daemon, Features};
+
+pub fn register(f: &mut Features) {
+    f.commands.app(
+        Daemon::crew_close_app,
+        Beside,
+        within_profile(|d: &Daemon, profile, m: &CrewCloseMessage| {
+            Box::pin(d.require_crew_request(
+                profile,
+                m.profile_id.as_deref(),
+                m.source_session_id.as_deref(),
+                &m.member,
+            ))
+        }),
+        Recovery::Served,
+        Rules {
+            refuses: Some(
+                |d: &Daemon, client: &Arc<WsClient>, m: &CrewCloseMessage, refusal: &Refusal| {
+                    let refused = CrewCloseResultMessage {
+                        request_id: m.request_id.clone().unwrap_or_default(),
+                        error: Some(refusal.reason().into()),
+                        ..CrewCloseResultMessage::new()
+                    };
+                    d.send_to_client(client, &refused);
+                },
+            ),
+            ..Rules::default()
+        },
+    );
+}
+
+/// What attn tells the agent of a session.
+pub(super) fn notice(session: &str, text: String) -> Item {
+    Item {
+        id: uuid::Uuid::new_v4().to_string(),
+        to: Address::session(session),
+        kind: NOTICE.into(),
+        text,
+        hint: String::new(),
+        source: String::new(),
+        key: String::new(),
+        notice: None,
+    }
+}
+
+impl Daemon {
+    async fn crew_close_app(self: Arc<Self>, from: From<Self>, m: CrewCloseMessage) {
+        let mut answer = CrewCloseResultMessage::new();
+        answer.request_id = m.request_id.unwrap_or_default();
+        let asker = CrewAsker {
+            session: m.source_session_id.unwrap_or_default(),
+            profile: from.profile.clone(),
+        };
+        match self.crew_close(&asker, &m.member).await {
+            Ok(closed) => {
+                answer.success = true;
+                answer.member = Some(closed.member);
+                answer.session_id = closed.session_id;
+                answer.already_closed = Some(closed.already_closed);
+                answer.delivery_status = closed.delivery_status;
+                answer.detail = Some(closed.detail);
+            }
+            Err(err) => answer.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &answer);
+    }
+
+    /// Asks a member that is in a session to file its letter and end it.
+    pub(super) async fn crew_close(
+        &self,
+        asker: &CrewAsker,
+        named: &str,
+    ) -> Result<CrewCloseResult, HandlerError> {
+        let _starting = self.crew.starts.lock().await;
+        let member = self.crew_asked_member(asker, named).await?;
+        let session = match self.crew_live_session(&member).await? {
+            Ok(session) => session,
+            Err(between) => {
+                return Ok(CrewCloseResult {
+                    member: member.id,
+                    name: member.name,
+                    already_closed: true,
+                    detail: format!("{between}; no close request was sent"),
+                    ..CrewCloseResult::default()
+                });
+            }
+        };
+        let receipt = self.request_crew_close(&member, &session).await?;
+        let (status, detail) = match receipt.rang {
+            true => (
+                AGENT_MSG_STATUS_NOTIFIED,
+                format!(
+                    "asked {} in session {} to write its handoff and file it with `attn handoff`",
+                    member.name,
+                    session_id::short(&session)
+                ),
+            ),
+            false => (AGENT_MSG_STATUS_QUEUED, receipt.detail),
+        };
+        Ok(CrewCloseResult {
+            member: member.id,
+            name: member.name,
+            already_closed: false,
+            session_id: Some(session),
+            delivery_status: Some(status.into()),
+            detail,
+        })
+    }
+
+    async fn request_crew_close(
+        &self,
+        member: &Member,
+        session: &SessionID,
+    ) -> Result<Receipt, HandlerError> {
+        self.clear_crew_switching(&member.id).await;
+        let carries = self.session_carries_agent_tools(session).await.to_string();
+        let prompt = render_text("crew", "close-requested", &[("agent_tools", &carries)]);
+        let sent = self.send_to_inbox(notice(session, prompt)).await;
+        sent.map_err(|err| super::failed(&format!("record {}'s close request", member.name), err))
+    }
+
+    /// The session that the member is in, or why it is in none. A session that ended by itself loses the member here.
+    pub(super) async fn crew_live_session(
+        &self,
+        member: &Member,
+    ) -> Result<Result<SessionID, String>, HandlerError> {
+        let name = &member.name;
+        let session = SessionID::from(member.binding_session.trim());
+        if session.is_empty() {
+            return Ok(Err(format!("{name} is between sessions")));
+        }
+        let short = session_id::short(&session);
+        let live = self.crew_session_actually_live(&session).await;
+        let live = live.map_err(|err| {
+            super::failed(&format!("check {name}'s bound session {short}"), err.into())
+        })?;
+        if live {
+            return Ok(Ok(session));
+        }
+        let released = self.release_crew_binding(&member.id, &session).await;
+        released.map_err(|err| {
+            super::failed(&format!("release {name}'s exited session {short}"), err)
+        })?;
+        self.note_crew_exited_session(&member.id, &session);
+        Ok(Err(format!(
+            "{name} is between sessions; previous session {short} had exited and its binding was released"
+        )))
+    }
+
+    async fn crew_session_actually_live(&self, id: &SessionID) -> Result<bool, ptybackend::Error> {
+        let Some(session) = self.store.session(id).await else {
+            return Ok(false);
+        };
+        if session.kind == attn_foundation::protocol::SESSION_KIND_CHAT {
+            return Ok(self.chat_session_live(id).await);
+        }
+        let Some(terminal) = self.primary_terminal(id) else {
+            return Ok(false);
+        };
+        let ctx = attn_rt::CancelCtx::background();
+        match self.backend.session_info(&ctx, &terminal).await {
+            Ok(info) => Ok(info.running),
+            Err(err) if err.gone() => Ok(false),
+            Err(err) => Err(err),
+        }
+    }
+}

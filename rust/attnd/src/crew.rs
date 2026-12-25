@@ -1,21 +1,35 @@
 mod awaited;
+mod background_launch;
 mod chief_member;
 mod chief_of_staff;
 mod commands_crew;
+mod crew_apply;
+mod crew_close;
 mod crew_create;
 mod crew_documents;
+mod crew_handoff;
 mod crew_home;
 mod crew_paths;
 mod crew_rename;
+mod crew_resume;
+mod crew_retire;
 mod crew_set;
+mod crew_start;
 mod launch_desktops;
 mod members;
+mod onboarding;
 mod unconverted;
 
 use std::collections::HashMap;
+use std::error::Error;
+use std::fmt;
 use std::sync::Arc;
 
+use attn_foundation::command::HandlerError;
+use attn_foundation::protocol::RefusedError;
+use attn_garden::crew::Member;
 use attn_protocol::SessionID;
+use attn_protocol::go_values::REFUSAL_CONFLICT;
 pub use awaited::NAMESPACE;
 pub use crew_documents::crew_handoff_time;
 pub use crew_paths::{validate_crew_handoffs_dir, validate_crew_letter_path};
@@ -44,13 +58,65 @@ impl Daemon {
     }
 }
 
+/// Go's fmt.Errorf("crew list: %w", err): what the error refuses is still found behind it.
+#[derive(Debug)]
+struct Failed {
+    what: String,
+    cause: HandlerError,
+}
+
+impl fmt::Display for Failed {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(to, "{}: {}", self.what, self.cause)
+    }
+}
+
+impl Error for Failed {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&*self.cause)
+    }
+}
+
+fn failed(what: &str, cause: HandlerError) -> HandlerError {
+    let what = what.into();
+    Failed { what, cause }.into()
+}
+
+/// Why no start of a member can succeed until somebody changes the member.
+#[derive(Debug)]
+pub struct CannotStart(RefusedError);
+
+impl fmt::Display for CannotStart {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(to)
+    }
+}
+
+impl Error for CannotStart {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&self.0)
+    }
+}
+
+fn retired_member_error(member: &Member) -> CannotStart {
+    let name = &member.name;
+    let refusal = format!("{name} is retired; {{attn crew restore {name}}} brings them back");
+    CannotStart(RefusedError::new(REFUSAL_CONFLICT, refusal))
+}
+
 pub fn register(f: &mut Features) {
     members::register(f);
     commands_crew::register(f);
     chief_member::register(f);
     crew_documents::register(f);
+    crew_apply::register(f);
+    crew_close::register(f);
+    crew_handoff::register(f);
     crew_rename::register(f);
+    crew_retire::register(f);
     crew_set::register(f);
+    crew_start::register(f);
     launch_desktops::register(f);
+    onboarding::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

@@ -89,6 +89,7 @@ func writeConstants(out *strings.Builder) {
 		{"WHATS_NEW_RELEASE", whatsnew.Release},
 		{"WHATS_NEW_BANNER", whatsnew.Banner},
 		{"CREW_KEY_REF_PREFIX", crew.KeyRefPrefix},
+		{"AGENT_MSG_STATUS_NOTIFIED", string(protocol.AgentMsgStatusNotified)},
 		{"AGENT_MSG_STATUS_QUEUED", string(protocol.AgentMsgStatusQueued)},
 		{"LAUNCH_DESKTOP_KIND_AUTOMATION", string(protocol.LaunchDesktopKindAutomation)},
 		{"DOC_OP_EQ", string(docstore.OpEq)},

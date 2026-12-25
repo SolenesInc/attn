@@ -5,10 +5,14 @@ use attn_foundation::launchenv::{look_path, merge_environment};
 use attn_foundation::protocol::cli_text;
 use attn_foundation::who::Actor;
 use attn_garden::crew::Member;
+use attn_garden::garden::Execution;
 use attn_garden::profiles::{self, Code, Desktop, Placement, Profile};
+use attn_git::checkout::Admission;
 use attn_harness::Error;
 use attn_harness::harness::{Adapter, Kind, ResolvedCaller, environ};
-use attn_protocol::{Harness, HarnessModel};
+use attn_harness::sessionstate::STATE_RECOVERABLE;
+use attn_protocol::{Harness, HarnessModel, Session, SessionID, SpawnSessionMessage};
+use attn_rt::CancelCtx;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::os_error;
@@ -21,11 +25,6 @@ use crate::daemon::Daemon;
 use crate::daemon::websocket::WsClient;
 use crate::garden::{NoAnswer, ReopenPlan, SeedResumed, WorktreeReturn};
 use crate::repositories::worktree_maintenance::ForegroundProtection;
-use attn_garden::garden::Execution;
-use attn_git::checkout::Admission;
-use attn_harness::sessionstate::STATE_RECOVERABLE;
-use attn_protocol::Session;
-use attn_rt::CancelCtx;
 
 impl Daemon {
     /// Who a harness says a caller is. No harness is converted.
@@ -213,7 +212,6 @@ impl Daemon {
 
     /// Whether an adapter of the harness does not know yet that its program is installed. None for a harness that this
     /// daemon does not know, as it knows none yet.
-    #[expect(dead_code, reason = "no launch of an agent is converted")]
     pub async fn harness_checking(&self, _: &str) -> Option<bool> {
         None
     }
@@ -283,16 +281,39 @@ impl Daemon {
         self.terminals.showing_any(&live).contains(id)
     }
 
-    /// Go's mayActOnSession, for closing it.
+    /// Whether the caller may close the session.
     pub async fn may_act_on_session(&self, caller: &str, target: &Session) -> bool {
-        if caller.is_empty() || target.id == *caller {
-            return true;
+        self.require_act_on_session(caller, target, "close")
+            .await
+            .is_ok()
+    }
+
+    /// Go's mayActOnSession: the user, the session itself, the profile's Chief, or a session that the target was delegated
+    /// from.
+    pub async fn require_act_on_session(
+        &self,
+        caller: &str,
+        target: &Session,
+        action: &str,
+    ) -> Result<(), HandlerError> {
+        let (id, profile) = (&target.id, &target.profile_id);
+        if caller.is_empty() || *id == *caller {
+            return Ok(());
         }
-        let profile = &target.profile_id;
-        let known = self.store.session(caller).await;
-        known.is_some_and(|known| known.profile_id == *profile)
-            && (self.chief_of_profile(profile).await.as_deref() == Some(caller)
-                || self.in_delegation_chain(caller, profile, &target.id).await)
+        let known = self.store.for_profile(profile).session(caller).await;
+        if known.is_none() {
+            return Err(format!("unknown live session {id}").into());
+        }
+        if self.chief_of_profile(profile).await.as_deref() == Some(caller)
+            || self.in_delegation_chain(caller, profile, id).await
+        {
+            return Ok(());
+        }
+        Err(format!(
+            "delegation-chain rule: a session may {action} itself or an agent in its delegation chain; the profile's chief may act on any agent. {id} ({}) is outside {caller}'s chain",
+            target.label
+        )
+        .into())
     }
 
     /// Why the missing worktree of an execution cannot be put back, or None when it can.
@@ -414,5 +435,69 @@ impl Daemon {
 
     pub async fn rename_session(&self, session: &str, _label: &str) -> Result<(), HandlerError> {
         Err(format!("session {session} cannot be renamed yet").into())
+    }
+}
+
+/// What a member's session needs of agents. No harness starts one yet, so no member has a session here.
+impl Daemon {
+    /// Starts a session where the launch desktop of its item says. `kind` is automation or crew.
+    pub async fn spawn_for_item(
+        self: &Arc<Self>,
+        _: SpawnSessionMessage,
+        _kind: &str,
+        _item: &str,
+    ) -> Result<(), HandlerError> {
+        Err("this daemon does not start agents yet".into())
+    }
+
+    /// Whether the adapter gives its agents attn's tools.
+    pub fn carries_agent_tools(&self, _agent: &str, _kind: &str) -> bool {
+        false
+    }
+
+    /// Has the harness take the folder as trusted, when it asks about folders at all.
+    pub async fn trust_folder(
+        &self,
+        _agent: &str,
+        _kind: &str,
+        _folder: &str,
+    ) -> Result<(), HandlerError> {
+        Ok(())
+    }
+
+    /// Whether the chat still runs. Go also asks its monitor, which is not converted.
+    pub async fn chat_session_live(&self, id: &str) -> bool {
+        let session = self.store.session(id).await;
+        session.is_some_and(|session| session.state != STATE_RECOVERABLE)
+    }
+
+    /// Starts a member's next session on the harness that it has now, from the letter of the session that it ends. No session
+    /// can start here, so the member stays in the one it has.
+    pub async fn crew_switch_harness(
+        self: &Arc<Self>,
+        _: &Member,
+        _: &SessionID,
+    ) -> Result<SessionID, HandlerError> {
+        Err("this daemon does not start agents yet".into())
+    }
+
+    /// Starts a session again that a restart of the machine cut off.
+    pub async fn revive_session(
+        self: &Arc<Self>,
+        session: &str,
+        _cols: i64,
+        _rows: i64,
+    ) -> Result<(), HandlerError> {
+        Err(format!("session {session} cannot be brought back yet").into())
+    }
+
+    /// Ends the program of a session and starts it again in its conversation.
+    pub async fn reload_session(
+        self: &Arc<Self>,
+        session: &str,
+        _cols: i64,
+        _rows: i64,
+    ) -> Result<(), HandlerError> {
+        Err(format!("session {session} cannot be reloaded yet").into())
     }
 }

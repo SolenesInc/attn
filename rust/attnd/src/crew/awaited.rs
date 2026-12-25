@@ -1,15 +1,9 @@
-use attn_documents::bot::Bot;
-use attn_protocol::Ask;
-use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use std::time::SystemTime;
 
-use attn_foundation::command::HandlerError;
-use attn_foundation::protocol::{RefusedError, cli_text};
+use attn_documents::bot::Bot;
+use attn_foundation::protocol::cli_text;
 use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, parse_bool};
-use attn_foundation::who::{MemberKey, Party};
-use attn_garden::crew;
-use attn_protocol::go_values::REFUSAL_CONFLICT;
-use attn_protocol::{CrewStartResult, PR};
+use attn_protocol::{Ask, PR};
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
@@ -53,17 +47,6 @@ impl Daemon {
     /// Whether the session is the chat of a routine, which outlives its tile while bots are on.
     pub async fn keeps_routine_chat(&self, session: &str) -> bool {
         self.bots_on() && self.routine_chat_of_session(session).await.is_some()
-    }
-
-    /// Go's retiredCrewMember and its error. No member can be retired here yet, but one that Go retired stays so.
-    pub async fn retired_member_refusal(&self, member: &MemberKey) -> Option<RefusedError> {
-        let member = self.crew_member(member.as_str()).await.ok()?;
-        let name = member.name;
-        member.retired.then(|| {
-            let refusal =
-                format!("{name} is retired; {{attn crew restore {name}}} brings them back");
-            RefusedError::new(REFUSAL_CONFLICT, refusal)
-        })
     }
 
     /// Go's requireCrewRequestInProfile: refuses a request that names another profile, a session of one, or a member of one.
@@ -114,11 +97,6 @@ impl Daemon {
         })
     }
 
-    /// Go's crewStart.
-    pub async fn crew_start(&self, member: &MemberKey) -> Result<CrewStartResult, HandlerError> {
-        Err(format!("{member} cannot be started yet").into())
-    }
-
     /// The bot that runs its chat in the session.
     pub async fn bot_of_session(&self, session: &str) -> Option<Bot> {
         let bot = self.store.bot_of_session(&session.to_string()).await;
@@ -154,24 +132,4 @@ impl Daemon {
 
     /// Shows the ask in the chat of the bot that asked. No chat runs yet, so no bot asks.
     pub async fn place_bot_question(&self, _bot: &Bot, _asked: &Ask) {}
-
-    /// Refuses a member that nobody has given a harness, so that mail for it does not wait for a start that cannot come.
-    pub async fn require_member_harness(&self, party: &Party) -> Result<(), HandlerError> {
-        let Some(key) = party.as_member() else {
-            return Ok(());
-        };
-        let member = self.crew_member(key.as_str()).await.ok();
-        let Some(member) = member.filter(|member| member.harness().is_empty()) else {
-            return Ok(());
-        };
-        let alias = match member.chief {
-            true => crew::CHIEF_ALIAS,
-            false => &member.name,
-        };
-        let refusal = format!(
-            "{} has no harness yet; pick one with {{attn crew set {alias} --agent <harness> --model <model>}}",
-            member.name
-        );
-        Err(RefusedError::new(REFUSAL_INVALID_INPUT, refusal).into())
-    }
 }

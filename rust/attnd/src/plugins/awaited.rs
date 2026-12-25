@@ -64,13 +64,11 @@ impl Daemon {
     }
 
     /// Whether a connected plugin has registered the harness.
-    #[expect(dead_code, reason = "no launch of an agent is converted")]
     pub fn has_driver(&self, _: &str) -> bool {
         false
     }
 
     /// Ends when the next plugin registers a harness after the call. None does yet.
-    #[expect(dead_code, reason = "no launch of an agent is converted")]
     pub fn next_driver_registration(&self) -> impl Future<Output = ()> + use<> {
         std::future::pending()
     }

@@ -227,14 +227,12 @@ pub fn resolve_crew_recorded_dir(fs: &Fs, data_root: &str, dir: &str) -> Result<
     }
 }
 
-#[expect(dead_code, reason = "no member starts yet")]
 pub fn validate_crew_work_dirs(fs: &Fs, data_root: &str, member: &Member) -> Result<(), String> {
     resolve_crew_work_dir(fs, data_root, &member.cwd)
         .map_err(|err| format!("{}'s cwd: {err}", member.name))?;
     validate_crew_awareness_dirs(fs, data_root, member)
 }
 
-#[expect(dead_code, reason = "no member starts yet")]
 pub fn validate_crew_awareness_dirs(
     fs: &Fs,
     data_root: &str,

@@ -220,7 +220,6 @@ impl Daemon {
         self.login_env.answered().is_none()
     }
 
-    #[expect(dead_code, reason = "no launch of an agent is converted")]
     pub fn login_env_failed(&self) -> bool {
         self.login_env
             .answered()
@@ -353,7 +352,6 @@ impl Daemon {
 
     /// Waits until it is known whether this machine has the harness: until the login shell answered, and its plugin registered
     /// it or had its time.
-    #[expect(dead_code, reason = "no launch of an agent is converted")]
     pub async fn await_harness(&self, ctx: &CancelCtx, agent: &str) {
         let agent = to_lower(agent.trim());
         if agent.is_empty() || agent == AGENT_SHELL {
@@ -375,7 +373,6 @@ impl Daemon {
         }
     }
 
-    #[expect(dead_code, reason = "no launch of an agent is converted")]
     async fn await_plugin_registration(
         &self,
         ctx: &CancelCtx,

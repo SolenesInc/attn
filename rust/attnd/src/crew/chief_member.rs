@@ -2,19 +2,21 @@ use std::sync::Arc;
 
 use attn_adapters::builtinfacts;
 use attn_foundation::command::HandlerError;
-use attn_foundation::protocol::cli_text;
+use attn_foundation::protocol::{RefusedError, cli_text};
 use attn_foundation::who::Party;
 use attn_garden::crew::{
     CHIEF_ALIAS, CHIEF_NAME, COLLECTION_MEMBERS, FirstDay, HARNESS_DEFAULT_MODEL, Member,
     NAMESPACE, ONBOARDING_FULL, ONBOARDING_TOUR,
 };
 use attn_harness::harness::Kind;
+use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_rt::bus::Event;
 use attn_rt::docstore::EXPECT_ABSENT;
 use attn_rt::files;
 use attn_rt::golang::quote;
 use attn_store::{SessionLedgerQuery, SessionLedgerScope, StoreError};
 
+use super::CannotStart;
 use crate::daemon::facts::CREW_REGISTERED;
 use crate::daemon::{Daemon, Features, Step};
 
@@ -23,6 +25,15 @@ pub fn register(f: &mut Features) {
         d.ensure_chiefs().await;
         Ok(())
     });
+}
+
+pub(super) fn member_has_no_harness(member: &Member) -> CannotStart {
+    let refusal = format!(
+        "{} has no harness yet; pick one with {{attn crew set {} --agent <harness> --model <model>}}",
+        member.name,
+        crew_alias(member)
+    );
+    CannotStart(RefusedError::new(REFUSAL_INVALID_INPUT, refusal))
 }
 
 /// What a command calls the member by.
@@ -34,6 +45,17 @@ pub(super) fn crew_alias(member: &Member) -> &str {
 }
 
 impl Daemon {
+    /// Refuses a member that nobody has given a harness, so that mail for it does not wait for a start that cannot come.
+    pub async fn require_member_harness(&self, party: &Party) -> Result<(), CannotStart> {
+        let Some(key) = party.as_member() else {
+            return Ok(());
+        };
+        match self.crew_member(key.as_str()).await {
+            Ok(member) if member.harness().is_empty() => Err(member_has_no_harness(&member)),
+            _ => Ok(()),
+        }
+    }
+
     async fn ensure_chiefs(self: &Arc<Self>) {
         let created = self.ensure_chiefs_deferred().await;
         if created.is_empty() {

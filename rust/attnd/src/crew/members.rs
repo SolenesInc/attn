@@ -385,7 +385,6 @@ impl Daemon {
 
     /// Changes the member's record and tells of it. `change` runs again when another write came first, and says whether there
     /// is anything to write.
-    #[expect(dead_code, reason = "no command that changes a member is converted")]
     pub(super) async fn update_crew_member(
         &self,
         key: &str,
@@ -557,7 +556,6 @@ impl Daemon {
         self.crew.exited.lock().insert(key.into(), session.into());
     }
 
-    #[expect(dead_code, reason = "no member starts yet")]
     pub(super) fn take_crew_exited_session(&self, key: &str) -> Option<SessionID> {
         self.crew.exited.lock().remove(key)
     }

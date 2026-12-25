@@ -1,19 +1,20 @@
-use std::error::Error;
-use std::fmt;
 use std::sync::Arc;
 
 use attn_foundation::command::{
-    CODE_DESKTOP_NAME_NEEDS_DESKTOP, CODE_NOTHING_TO_SET, Caller, CrewCreateArgs, CrewListArgs,
-    CrewMoveHomeArgs, CrewRenameArgs, CrewRestoreArgs, CrewSetArgs, HandlerError, Refusal, Then,
-    refuse,
+    CODE_DESKTOP_NAME_NEEDS_DESKTOP, CODE_NOTHING_TO_SET, Caller, CrewApplyArgs, CrewCloseArgs,
+    CrewCreateArgs, CrewListArgs, CrewMoveHomeArgs, CrewPrimeArgs, CrewRenameArgs, CrewRestoreArgs,
+    CrewSetArgs, CrewStartArgs, HandlerError, Refusal, Then, refuse,
 };
 use attn_foundation::protocol::{SESSION_KIND_CHAT, SESSION_KIND_TERMINAL};
 use attn_foundation::who::Party;
-use attn_protocol::{CrewListResult, CrewMember, CrewRestoreResult, CrewSetMessage};
+use attn_protocol::{
+    CrewListResult, CrewMember, CrewPrimeResult, CrewRestoreResult, CrewSetMessage,
+};
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 
 use super::crew_set::{CHANGED_SINCE_READ, changes_launch};
+use super::crew_start::CrewStartRequest;
 use super::members::CrewAsker;
 use crate::daemon::facts::CREW_UPDATED;
 use crate::daemon::{Daemon, Features};
@@ -22,35 +23,20 @@ use crate::desktops_files::caller_paths::caller_file;
 pub fn register(f: &mut Features) {
     f.catalog("crew list", Daemon::run_crew_list);
     f.catalog("crew restore", Daemon::run_crew_restore);
+    f.catalog("crew start", Daemon::run_crew_start);
+    f.catalog("crew close", Daemon::run_crew_close);
+    f.catalog("crew prime", Daemon::run_crew_prime);
+    f.catalog("crew apply", Daemon::run_crew_apply);
     f.catalog("crew create", Daemon::run_crew_create);
     f.catalog("crew set", Daemon::run_crew_set);
     f.catalog("crew rename", Daemon::run_crew_rename);
     f.catalog("crew move-home", Daemon::run_crew_move_home);
 }
 
-/// Go's fmt.Errorf("crew list: %w", err): what the error refuses is still found behind it.
-#[derive(Debug)]
-struct Failed {
-    verb: &'static str,
-    cause: HandlerError,
-}
-
-impl fmt::Display for Failed {
-    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(to, "crew {}: {}", self.verb, self.cause)
-    }
-}
-
-impl Error for Failed {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        Some(&*self.cause)
-    }
-}
-
-fn failed(verb: &'static str) -> impl FnOnce(HandlerError) -> HandlerError {
+pub(super) fn failed(verb: &'static str) -> impl FnOnce(HandlerError) -> HandlerError {
     move |cause| match cause.is::<Refusal>() {
         true => cause,
-        false => Failed { verb, cause }.into(),
+        false => super::failed(&format!("crew {verb}"), cause),
     }
 }
 
@@ -67,7 +53,7 @@ fn asked_kind(chat: bool, names_harness: bool) -> Option<&'static str> {
     }
 }
 
-fn asker_of(caller: Caller) -> CrewAsker {
+pub(super) fn asker_of(caller: Caller) -> CrewAsker {
     CrewAsker {
         session: caller.session,
         profile: caller.profile,
@@ -135,6 +121,68 @@ impl Daemon {
             member: self.crew_member_wire(&member, revision).await,
             already_active: !restored,
         })
+    }
+
+    async fn run_crew_start(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: CrewStartArgs,
+    ) -> Result<Then, HandlerError> {
+        let agent = args.agent.trim();
+        let kind = asked_kind(args.chat, !agent.is_empty());
+        let request = CrewStartRequest {
+            requested_by: self
+                .launch_requester(&caller.session, "attn crew start")
+                .await,
+            kind: kind.unwrap_or_default().into(),
+            ..CrewStartRequest::default()
+        };
+        let asker = asker_of(caller);
+        let started = self.crew_start_asked(&asker, &args.member, agent, request);
+        Then::answer(&started.await.map_err(failed("start"))?)
+    }
+
+    async fn run_crew_close(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: CrewCloseArgs,
+    ) -> Result<Then, HandlerError> {
+        let closed = self.crew_close(&asker_of(caller), &args.member).await;
+        Then::answer(&closed.map_err(failed("close"))?)
+    }
+
+    async fn run_crew_prime(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        _: CrewPrimeArgs,
+    ) -> Result<Then, HandlerError> {
+        let agent_tools = self.session_carries_agent_tools(&caller.session).await;
+        let primed = self
+            .crew_prime_for_session(&caller.session, agent_tools)
+            .await;
+        let Some(primed) = primed.map_err(failed("prime"))? else {
+            return Then::answer(&CrewPrimeResult::default());
+        };
+        Then::answer(&CrewPrimeResult {
+            priming_bytes: primed.block.len() as i64,
+            guidance: Some(primed.block),
+            awareness_dirs: primed.member.awareness_dirs,
+            member: Some(primed.member.id),
+            v2_enabled: Some(true),
+        })
+    }
+
+    async fn run_crew_apply(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: CrewApplyArgs,
+    ) -> Result<Then, HandlerError> {
+        let applied = self.crew_apply(&asker_of(caller), &args.member).await;
+        Then::answer(&applied.map_err(failed("apply"))?)
     }
 
     async fn run_crew_create(

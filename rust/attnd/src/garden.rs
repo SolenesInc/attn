@@ -56,6 +56,7 @@ pub use resume::{ReopenPlan, SeedResumed, WorktreeReturn};
 pub use roles::validate_pending_bells;
 pub use seed_files::seed_file_name;
 pub use serving::register;
+pub use transitions::MoveAsked;
 pub use wait_moves::CloseSelf;
 
 /// The namespace of the garden's documents, and what a caller is told to use instead.

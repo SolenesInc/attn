@@ -234,3 +234,10 @@ impl Daemon {
         self.setting(&setting::NEW_CHAT_HARNESS).trim().into()
     }
 }
+
+impl Daemon {
+    /// Whether the session was given attn's tools at its launch. No agent is launched yet.
+    pub async fn session_carries_agent_tools(&self, _: &str) -> bool {
+        false
+    }
+}

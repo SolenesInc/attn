@@ -74,7 +74,8 @@ impl Daemon {
             reason: m.close_reason.unwrap_or_default().trim().to_string(),
             ..SessionClose::default()
         };
-        match self.begin_session_close(id, closed, Some(client)).await {
+        let teardown = self.begin_session_close_as_user(id, closed, Some(client));
+        match teardown.await {
             Ok(teardown) => {
                 self.answer_session_close(client, id, None);
                 self.answer_command(client, m.request_id.as_deref(), Ok(()));
@@ -109,13 +110,31 @@ impl Daemon {
             return Ok(None);
         }
         let teardown = self.prepare_session_teardown_locked(id, lease).await?;
-        if let Err(err) = self.commit_session_close(&teardown, closed, client).await {
+        self.commit_or_cancel_teardown(&teardown, closed, client)
+            .await?;
+        Ok(Some(teardown))
+    }
+
+    /// Refuses a session that is launching or closing, where a close by the user ends the launch.
+    pub async fn prepare_session_teardown(&self, id: &str) -> Result<SessionTeardown, String> {
+        let lease = self.acquire_session_teardown_lock(id).await?;
+        self.prepare_session_teardown_locked(id, lease).await
+    }
+
+    pub async fn commit_or_cancel_teardown(
+        self: &Arc<Self>,
+        teardown: &SessionTeardown,
+        closed: SessionClose,
+        client: Option<&Arc<WsClient>>,
+    ) -> Result<(), String> {
+        let committed = self.commit_session_close(teardown, closed, client).await;
+        if committed.is_err() {
+            let id = &teardown.id;
             if let Err(err) = self.store.cancel_session_teardown(id).await {
                 self.logf(&format!("cancel session teardown failed for {id}: {err}"));
             }
-            return Err(err);
         }
-        Ok(Some(teardown))
+        committed
     }
 
     async fn profile_placed_in(&self, id: &str) -> Option<String> {
@@ -226,6 +245,7 @@ impl Daemon {
         }
         self.publish_fact_with(SESSION_UNREGISTERED, id, &session)
             .await;
+        self.release_crew_binding_if_session(id).await;
         self.announce_unplacement(id, placed_in).await;
         if let Some(client) = client {
             for terminal in &teardown.terminals {

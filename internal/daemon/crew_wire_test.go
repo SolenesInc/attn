@@ -500,7 +500,7 @@ func TestAStartLaunchesTheMembersHarnessAndEffort(t *testing.T) {
 
 func TestRegisteringAsAMemberBindsOneLiveSessionPerMember(t *testing.T) {
 	w := newCrewWorld(t)
-	cli := w.Client()
+	cli, app := w.Client(), w.App()
 	register := func(session, member string) error {
 		return w.InjectCrewSession(session, session, w.Path(session), member)
 	}
@@ -533,6 +533,18 @@ func TestRegisteringAsAMemberBindsOneLiveSessionPerMember(t *testing.T) {
 	}
 	if got := bindings(); got["alder"] != "sess-first" || got["keel"] != "" {
 		t.Fatalf("a session taking a second name left the roster binding %v, want alder to sess-first and keel released", got)
+	}
+
+	refused := outcomeOf(app, protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: "sess-first", RequestID: protocol.Ptr("close")}, "close")
+	if reason := protocol.Deref(refused.Reason); refused.Outcome != protocol.CommandOutcomeRefused || !strings.Contains(reason, "ask Alder to close first") {
+		t.Fatalf("closing a member's session from the app = %+v, want it refused", refused)
+	}
+	ended := crewHandoff(t, cli, "sess-first", "The work is settled.", false)
+	if protocol.Deref(ended.Outcome) != protocol.CrewDayCloseClosed {
+		t.Fatalf("a handoff with no other harness due = %+v, want the session closed", ended)
+	}
+	if got := bindings(); got["alder"] != "" || got["trellis"] != "sess-second" {
+		t.Fatalf("after its letter the roster binds %v, want alder released and trellis kept", got)
 	}
 }
 
