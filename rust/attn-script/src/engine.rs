@@ -86,7 +86,6 @@ impl Engine {
     fn new_runtime(self: &Rc<Engine>) -> rquickjs::Result<(Runtime, Context)> {
         let runtime = Runtime::new_with_alloc(LimitedAllocator(self.heap.clone()))?;
         runtime.set_max_stack_size(self.limits.stack);
-        runtime.set_gc_threshold(usize::MAX);
         let engine = self.clone();
         runtime.set_interrupt_handler(Some(Box::new(move || engine.interrupt())));
         let engine = self.clone();

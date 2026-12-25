@@ -15,6 +15,8 @@ use serde_json::{Value, json};
 
 const CORPUS: &str = include_str!("../../../internal/script/testdata/corpus.jsonl");
 
+const GO_NEVER_COLLECTS_CYCLES: &str = "cyclic garbage past the memory limit";
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Case {
@@ -86,10 +88,16 @@ fn main() -> ExitCode {
         }),
         named("a killed script fails its run and no more", killed_child),
         named("a script ends with its context", ends_with_its_context),
+        named(
+            "cycles are collected within the memory limit",
+            cycles_are_collected,
+        ),
     ];
     for line in CORPUS.lines() {
         let case: Case = serde_json::from_str(&golang::tolerant_json(line.as_bytes())).unwrap();
-        tests.push((case.name.clone(), Box::new(move || replay(case))));
+        if case.name != GO_NEVER_COLLECTS_CYCLES {
+            tests.push((case.name.clone(), Box::new(move || replay(case))));
+        }
     }
     let all = tests.len();
     tests.retain(|(name, _)| {
@@ -164,6 +172,17 @@ fn as_rust_hands_over(exchange: Exchange) -> Exchange {
     let args = golang::tolerant_json(exchange.args.as_bytes());
     let args = args.replace(concat!("\\", "u2028"), "\u{2028}");
     Exchange { args, ..exchange }
+}
+
+#[tokio::main]
+async fn cycles_are_collected() {
+    let source = "for (let i = 0; i < 4000; i++) { const buf = 'y'.repeat(32768); const walk = (n) => n <= 0 ? buf.length : walk(n - 1); walk(1); }\nfor (let i = 0; i < 3e6; i++) { const a = {}; a.a = a }\nreturn 'done'";
+    let out = run(&CancelCtx::background(), job(source, 20), |_, _| {
+        std::future::ready(empty_object())
+    })
+    .await;
+    assert_eq!(out.failed, "");
+    assert_eq!(serde_json::to_value(&out).unwrap()["returned"], "done");
 }
 
 fn waiting_is_free() {
