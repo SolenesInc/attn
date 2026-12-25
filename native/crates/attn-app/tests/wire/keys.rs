@@ -195,7 +195,7 @@ fn every_app_shortcut_runs_its_own_action() {
 }
 
 fn every_shortcut_runs_its_own_action(category: Category) {
-    let settings = [("analytics.enabled", "true")];
+    let settings = [("analytics.enabled", "true"), ("garden_v2_enabled", "true")];
     let mut with_terminal =
         World::start(Daemon::scripted().state(state(two_terminals(), &settings)));
     with_terminal.open_desktop();

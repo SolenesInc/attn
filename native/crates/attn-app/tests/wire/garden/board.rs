@@ -172,7 +172,10 @@ fn sorts_work_into_its_columns_folds_closed_work_and_says_on_each_card_where_it_
         .filter(|n| n.role == "heading")
         .filter_map(|n| n.name)
         .collect();
-    assert_eq!(headings, ["Ready", "In progress", "Parked", "Closed"]);
+    assert_eq!(
+        headings,
+        ["Beds", "Ready", "In progress", "Parked", "Closed"]
+    );
     assert_eq!(
         column(world, "Ready"),
         [
@@ -187,10 +190,7 @@ fn sorts_work_into_its_columns_folds_closed_work_and_says_on_each_card_where_it_
         .find(Target::role("region").name("Ready, 3"))
         .is_some();
     assert!(counted, "{}", world.screen());
-    for count in ["1 in progress", "1 ready", "1/3 done"] {
-        assert!(card_says(world, "a plot in motion", count), "{count}");
-    }
-    assert!(card_says(world, "armed but still pickable", "ready"));
+    assert!(card_says(world, "a plot in motion", "s-plot11 · 1/3"));
     assert!(card_says(
         world,
         "armed but still pickable",
@@ -198,17 +198,14 @@ fn sorts_work_into_its_columns_folds_closed_work_and_says_on_each_card_where_it_
     ));
 
     assert_eq!(column(world, "In progress"), ["owned work"]);
-    assert!(card_says(world, "owned work", "Trellis"));
 
     assert!(column(world, "Parked").contains(&"paused on purpose".to_owned()));
-    assert!(card_says(world, "paused on purpose", "parked"));
     assert!(
         !card_words(world, "paused on purpose")
             .iter()
             .any(|w| w.starts_with("harvests on"))
     );
     assert!(card_says(world, "waiting on the merge", "harvests on #42"));
-    assert!(!card_says(world, "waiting on the merge", "parked"));
     let marker = world
         .screen()
         .descendants(Target::key(card_key(world, "waiting on the merge")))
@@ -809,12 +806,7 @@ fn refreshes_a_deep_archived_card_without_moving_the_reader() {
 
     let title = "Old release check";
     let deepest = with(closed(seed("s-last01", title), "harvested"), |s| {
-        s.checks = Some(vec![attn_protocol::SeedCheck {
-            id: "C1".into(),
-            text: "Reviewed scope.".into(),
-            state: "open".into(),
-            ..Default::default()
-        }]);
+        s.pulse = Some("Scope waits for review".into());
     });
     let newest = seed("s-new001", "Latest release");
     let archived: Vec<Seed> = std::iter::once(closed(newest.clone(), "harvested"))
@@ -858,7 +850,7 @@ fn refreshes_a_deep_archived_card_without_moving_the_reader() {
         if end == archived.len() && phase > 0 {
             let last = seeds.last_mut().unwrap();
             last.rev += 1;
-            last.checks.as_mut().unwrap()[0].state = "reported".into();
+            last.pulse = Some("Scope reviewed".into());
         }
         message(GardenSeedsPageResultMessage {
             request_id: r["request_id"].as_str().unwrap().into(),
@@ -888,7 +880,7 @@ fn refreshes_a_deep_archived_card_without_moving_the_reader() {
                 .wheel_event(rune::WheelEvent::new(0.0, -24_000.0).at(x + w / 2.0, y + h / 2.0))
         });
     }
-    assert!(card_says(&world, title, "✓0/1"));
+    assert!(card_says(&world, title, "Scope waits for review"));
     let card = || Target::key("garden.board.card.s-last01");
     let before = world.screen().bounds(card()).expect("the card shows");
 
@@ -902,7 +894,7 @@ fn refreshes_a_deep_archived_card_without_moving_the_reader() {
         ..GardenSeedsChangedMessage::new()
     });
     world.settle();
-    assert!(card_says(&world, title, "✓0/1 · 1 to judge"));
+    assert!(card_says(&world, title, "Scope reviewed"));
     assert_eq!(world.screen().bounds(card()), Some(before));
 
     phase.store(2, Ordering::SeqCst);
@@ -923,7 +915,7 @@ fn refreshes_a_deep_archived_card_without_moving_the_reader() {
         ..GardenSeedsChangedMessage::new()
     });
     world.settle();
-    assert!(card_says(&world, title, "✓0/1 · 1 to judge"));
+    assert!(card_says(&world, title, "Scope reviewed"));
     assert!(world.comes_to_rest());
 }
 

@@ -287,8 +287,10 @@ fn with_vim_keys_on_j_and_k_walk_a_pinned_seed_list_and_with_them_off_they_do_no
             ],
             agent(None),
         );
+        let mut settings = garden_settings();
+        settings.insert("vim_mode_enabled".into(), vim.to_string());
         world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
-            settings: Some([("vim_mode_enabled".to_owned(), vim.to_string())].into()),
+            settings: Some(settings),
             ..attn_protocol::SettingsUpdatedMessage::new()
         });
         world.settle();

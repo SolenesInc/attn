@@ -983,7 +983,7 @@ fn migration(tender: Option<&str>) -> Seed {
 fn start_with_seeds(asks: Vec<Ask>, sessions: Vec<Session>, seeds: Vec<Seed>) -> World {
     let mut state = one_desktop(sessions);
     state.seeds = Some(seeds);
-    let world = start_on(state, asks, &[]);
+    let world = start_on(state, asks, &[("garden_v2_enabled", "true")]);
     world.daemon.on("seed_document_get", |r| {
         message(SeedDocumentGetResultMessage {
             request_id: r["request_id"].as_str().unwrap().into(),

@@ -110,6 +110,11 @@ fn session(id: &str, label: &str) -> Session {
     }
 }
 
+/// Every seed in one list, with beds and lenses.
+pub(super) fn garden_settings() -> BTreeMap<String, String> {
+    [("garden_v2_enabled".to_owned(), "true".to_owned())].into()
+}
+
 pub(super) fn initial(seeds: Vec<Seed>, sessions: Vec<Session>) -> InitialStateMessage {
     InitialStateMessage {
         selected_profile_id: Some(PROFILE.into()),
@@ -118,7 +123,7 @@ pub(super) fn initial(seeds: Vec<Seed>, sessions: Vec<Session>) -> InitialStateM
             name: "Work".into(),
             ..Profile::default()
         }]),
-        settings: Some(BTreeMap::new()),
+        settings: Some(garden_settings()),
         sessions: Some(sessions),
         seeds_total: Some(seeds.len() as i64),
         seeds: Some(seeds),
@@ -458,18 +463,33 @@ fn open_garden(seeds: Vec<Seed>) -> World {
 }
 
 fn open_garden_with(daemon: Daemon) -> World {
-    open_garden_sized(daemon, (960.0, 640.0))
+    open_garden_sized(daemon, DOCKED)
 }
 
+/// A window whose garden stays in the dock.
+const DOCKED: (f32, f32) = (960.0, 640.0);
 /// The garden in a window wide enough to lay the walk out in two columns once expanded.
 const TWO_COLUMNS: (f32, f32) = (1248.0, 800.0);
 /// Wide enough for three.
 const THREE_COLUMNS: (f32, f32) = (1520.0, 900.0);
 
+/// The garden in the dock, listing every open seed.
 pub(super) fn open_garden_sized(daemon: Daemon, size: (f32, f32)) -> World {
+    let mut world = open_garden_on_now(daemon, size);
+    list_all(&mut world);
+    world
+}
+
+/// The garden in the dock as it first opens, listing only the seeds that are moving or waiting.
+fn open_garden_on_now(daemon: Daemon, size: (f32, f32)) -> World {
     let mut world = World::start_sized(daemon, size);
     world.gesture(|app| app.key(board()));
     world
+}
+
+/// Presses the docked garden from Now to All, which lists quiet seeds too.
+pub(super) fn list_all(world: &mut World) {
+    world.gesture(|app| app.click(Target::key("garden.dock.lens")));
 }
 
 /// Sends only the seeds of `garden` that changed.
@@ -522,6 +542,14 @@ fn row_words(world: &World, id: &str) -> Vec<String> {
 
 fn row_says(world: &World, id: &str, words: &str) -> bool {
     row_words(world, id).iter().any(|w| w.contains(words))
+}
+
+/// The state a row reads out, which its dot shows.
+fn row_state(world: &World, id: &str) -> Option<String> {
+    world
+        .screen()
+        .get(Target::key(format!("garden.row.{id}")))
+        .value
 }
 
 fn has_row(world: &World, title: &str) -> bool {
@@ -972,7 +1000,7 @@ fn last_follow_up_harvested() -> Vec<Seed> {
 #[test]
 fn lists_a_closed_plot_while_work_below_it_is_open_and_hides_it_once_that_closes() {
     let mut world = open_garden(shipped());
-    assert_eq!(rows(&world), ["shipped plot", "unrelated work"]);
+    assert_eq!(rows(&world), ["unrelated work", "shipped plot"]);
     let row = world.screen().get(Target::key("garden.row.s-ship11"));
     assert_eq!(row.value.as_deref(), Some("harvested"));
 
@@ -1206,7 +1234,8 @@ fn names_a_filter_it_does_not_have_rather_than_answering_with_an_empty_list() {
 }
 
 #[test]
-fn says_what_an_armed_row_waits_on_even_an_unparsed_pull_request_where_a_parked_row_says_parked() {
+fn says_what_an_armed_found_row_waits_on_even_an_unparsed_pull_request_where_a_parked_row_says_parked()
+ {
     let condition = |pull_request: &str| SeedHarvestCondition {
         pull_request: pull_request.into(),
         url: "https://github.com/northwind/atlas/pull/412".into(),
@@ -1230,6 +1259,7 @@ fn says_what_an_armed_row_waits_on_even_an_unparsed_pull_request_where_a_parked_
             });
         }),
     ]);
+    type_query(world, "bed:unassigned");
 
     assert!(row_says(world, "s-arm001", "harvests on #412"));
     assert!(!row_says(world, "s-arm001", "parked"));
@@ -1266,7 +1296,7 @@ fn shows_in_head(world: &World, words: &str) -> bool {
 fn follows_a_seed_through_its_life_and_says_why_it_closed_once_opened() {
     let work = seed("s-life01", "the work");
     let mut world = open_garden(vec![work.clone()]);
-    assert!(!row_says(&world, "s-life01", "planted"));
+    assert_eq!(row_state(&world, "s-life01").as_deref(), Some("planted"));
 
     push(
         &mut world,
@@ -1280,8 +1310,10 @@ fn follows_a_seed_through_its_life_and_says_why_it_closed_once_opened() {
             });
         })],
     );
-    assert!(row_says(&world, "s-life01", "growing"));
-    assert!(row_says(&world, "s-life01", "tended by Trellis"));
+    assert_eq!(row_state(&world, "s-life01").as_deref(), Some("growing"));
+    open_row(&mut world, "the work");
+    assert!(shows_in_head(&world, "tended by Trellis"));
+    key(&mut world, Key::Left);
 
     let done = with(work, |s| {
         s.status = "harvested".into();
@@ -1295,8 +1327,7 @@ fn follows_a_seed_through_its_life_and_says_why_it_closed_once_opened() {
     ));
 
     click(&mut world, "1 closed");
-    assert!(row_says(&world, "s-life01", "done"));
-    assert!(!row_says(&world, "s-life01", "tended by"));
+    assert_eq!(row_state(&world, "s-life01").as_deref(), Some("harvested"));
     assert!(!shows(&world, "shipped it"));
     open_row(&mut world, "the work");
     assert!(shows(&world, "shipped it"));
@@ -1319,6 +1350,7 @@ fn keeps_the_seed_it_opened_when_an_earlier_read_answers_late() {
         [attn_testkit::Answer::Hold, attn_testkit::Answer::Hold],
     );
     world.gesture(|app| app.key(board()));
+    list_all(&mut world);
     open_row(&mut world, "first seed");
     key(&mut world, Key::Left);
     open_row(&mut world, "second seed");

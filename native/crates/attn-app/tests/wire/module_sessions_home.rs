@@ -93,7 +93,12 @@ fn garden(seeds: Vec<Seed>) -> GardenSeedsUpdatedMessage {
 fn opened(sessions: Vec<Session>, seeds: Vec<Seed>) -> World {
     let mut state = queue(one_desktop(sessions));
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
-    for key in ["modules_enabled", "surfaces_enabled", "asks_enabled"] {
+    for key in [
+        "modules_enabled",
+        "surfaces_enabled",
+        "asks_enabled",
+        "garden_v2_enabled",
+    ] {
         settings.insert(key.into(), "true".into());
     }
     let desktop = &mut state.desktops.as_mut().expect("desktops")[0];

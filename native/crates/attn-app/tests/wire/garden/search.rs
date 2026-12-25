@@ -356,7 +356,7 @@ fn discards_out_of_order_search_replies_and_retries_failed_page_at_same_offset()
 }
 
 #[test]
-fn fullscreen_columns_name_hidden_closed_children_and_keep_the_closed_toggle_for_an_archived_hit() {
+fn fullscreen_names_hidden_closed_children_and_keeps_the_closed_toggle_for_an_archived_hit() {
     let archived_plot = with(
         closed(plot("s-aplot1", "Batch plot 0", ""), "harvested"),
         |s| {
@@ -419,7 +419,7 @@ fn fullscreen_columns_name_hidden_closed_children_and_keep_the_closed_toggle_for
                 ..SeedDocumentGetResultMessage::new()
             });
         }
-        document_reply(r, None)
+        document_reply(r, (r["seed_id"] == "s-aplot1").then(|| doc_plot.clone()))
     });
     let (page_plot, page_child, page_sib) = (
         archived_plot.clone(),
@@ -450,7 +450,9 @@ fn fullscreen_columns_name_hidden_closed_children_and_keep_the_closed_toggle_for
 
     assert_eq!(heading(&world).as_deref(), Some("Archived task 0000"));
     assert_eq!(trail(&world), ["Garden", "Batch plot 0"]);
-    assert!(!shows(&world, "Nothing here yet."));
+
+    click(&mut world, "Batch plot 0");
+    assert_eq!(heading(&world).as_deref(), Some("Batch plot 0"));
     assert!(shows(
         &world,
         "Nothing open here. 2 closed seeds are behind the closed toggle above."
@@ -466,7 +468,7 @@ fn fullscreen_columns_name_hidden_closed_children_and_keep_the_closed_toggle_for
 }
 
 #[test]
-fn fullscreen_closed_count_counts_an_archived_seed_once_across_nested_columns() {
+fn fullscreen_closed_count_drops_a_replanted_archived_seed_before_its_pages_are_read_again() {
     let live = vec![
         with(tallied(plot("s-crown1", "Release", ""), 1, 0, 2), |s| {
             s.hidden_closed_children = Some(0);
@@ -496,12 +498,11 @@ fn fullscreen_closed_count_counts_an_archived_seed_once_across_nested_columns() 
     click(&mut world, "Expand the garden");
     open_row(&mut world, "Release");
     open_row(&mut world, "Packaging");
-    open_row(&mut world, "Sign the package");
 
     assert_eq!(closed_lens(&world), Some(("1 closed".into(), false)));
     world.gesture(|app| app.click(Target::key("garden.closed")));
     assert!(has_row(&world, "Build the package"));
-    assert_eq!(heading(&world).as_deref(), Some("Sign the package"));
+    assert_eq!(heading(&world).as_deref(), Some("Packaging"));
     assert_eq!(closed_lens(&world), Some(("hide 1 closed".into(), true)));
     world.daemon.answer_in_turn(
         "garden_seeds_page",
@@ -521,7 +522,7 @@ fn fullscreen_closed_count_counts_an_archived_seed_once_across_nested_columns() 
     push_change(&mut world, &replanted, replanted.clone());
 
     assert_eq!(closed_lens(&world), Some(("hide closed".into(), true)));
-    assert_eq!(heading(&world).as_deref(), Some("Sign the package"));
+    assert_eq!(heading(&world).as_deref(), Some("Packaging"));
     world.gesture(|app| app.click(Target::key("garden.closed")));
     assert_eq!(closed_lens(&world), None);
     assert!(has_row(&world, "Build the package"));

@@ -260,11 +260,7 @@ fn waits_for_the_seeds_current_revision_before_offering_handover() {
     daemon.on("seed_document_get", move |r: &Request| {
         (!*held.lock().unwrap()).then(|| document_reply(r, Some(read.lock().unwrap().clone())))
     });
-    let mut world = World::start_sized(
-        daemon.state(initial(vec![continued(placed())], Vec::new())),
-        (960.0, 640.0),
-    );
-    world.gesture(|app| app.key(board()));
+    let mut world = open_garden_with(daemon.state(initial(vec![continued(placed())], Vec::new())));
     open_row(&mut world, SEED);
     assert!(
         world

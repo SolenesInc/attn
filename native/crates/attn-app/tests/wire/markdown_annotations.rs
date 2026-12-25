@@ -97,9 +97,14 @@ fn start_with(doc: &str, kept: Kept) -> (World, Shared) {
             1,
         )]),
         seeds: kept.seed.map(|tender| vec![plan_seed(doc, tender)]),
-        settings: kept
-            .smallest
-            .then(|| [("uiScale".to_owned(), "1.5".to_owned())].into()),
+        settings: Some({
+            let mut settings = super::garden::garden_settings();
+            settings.extend(
+                kept.smallest
+                    .then(|| ("uiScale".to_owned(), "1.5".to_owned())),
+            );
+            settings
+        }),
         ..InitialStateMessage::new()
     });
     if kept.seed.is_some() {
