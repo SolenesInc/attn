@@ -18,7 +18,8 @@ bash scripts/rust-cli.sh build --out "$work/bin/attn"
 [ "$(uname)" = Darwin ] || strip "$work/bin/attnd"
 export ATTN_E2E_BIN="$work/bin/attn" ATTN_TERMINALS_DRIVER="$PWD/rust/target/debug/examples/backend_driver" ATTN_LINKS_DRIVER="$PWD/rust/target/debug/examples/bridge_driver" ATTN_TEST_HISTORY_DIR="$work/history"
 # test-go.sh provides it only for a batch that names a TestModules test, and never on CI.
-ATTN_MODULE_CHECK_BIN="${ATTN_MODULE_CHECK_BIN:-$(bash scripts/lib/rust-build-store.sh provide attn-module-check)}"
+# A build script of Rune reads CI, and the store keeps no build that depends on an undeclared variable.
+ATTN_MODULE_CHECK_BIN="${ATTN_MODULE_CHECK_BIN:-$(env -u CI bash scripts/lib/rust-build-store.sh provide attn-module-check)}"
 export ATTN_MODULE_CHECK_BIN
 
 # run_marked MARK ARGS... runs the tests that carry MARK in their third column.
