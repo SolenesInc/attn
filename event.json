@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: attn-chats plays failed on macOS",
+  "at": "2026-12-25T06:05:18.428Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51719763321",
+  "repairs": "8d9078120"
+}
