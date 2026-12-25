@@ -976,7 +976,7 @@ impl Daemon {
         (seed.profile_id == session.profile_id).then(|| stake.into())
     }
 
-    async fn seeds_tended_by(self: &Arc<Self>, caller: &Caller) -> Result<Vec<String>> {
+    pub async fn seeds_tended_by(self: &Arc<Self>, caller: &Caller) -> Result<Vec<String>> {
         let scope = self.command_scope(caller, Scope::default()).await?;
         let asked = ListAsked {
             profile: scope.profile,

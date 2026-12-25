@@ -3,7 +3,7 @@
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    app: &["artifact_comment", "code_nav_setup"],
+    app: &["code_nav_setup"],
     gateway: &["file_chunk", "file_close", "file_open"],
     parts: &[
         (

@@ -1,5 +1,8 @@
 //! Modules: what adds screens, data and programs to attn, one profile at a time.
 
+mod artifact_comments;
+mod artifact_page;
+mod artifacts;
 mod module_commands;
 mod module_copies;
 mod module_data;
@@ -11,7 +14,6 @@ mod module_surfaces;
 mod surface_commands;
 mod surface_session;
 mod surface_stream;
-mod unconverted;
 
 use std::path::Path;
 use std::sync::{Arc, Weak};
@@ -25,6 +27,7 @@ use attn_rt::Clock;
 use attn_rt::files::{self, Fs};
 
 use crate::daemon::{Daemon, Features};
+pub use artifacts::{ARTIFACT_ADDRESS_START, ARTIFACT_ID_PREFIX, artifact_host};
 pub use module_commands::ModuleCall;
 pub use module_data::raw;
 pub use module_source::{module_tile_of, parse_module_screen};
@@ -116,6 +119,8 @@ impl Daemon {
 }
 
 pub fn register(f: &mut Features) {
+    artifact_comments::register(f);
+    artifacts::register(f);
     module_commands::register(f);
     module_copies::register(f);
     module_data::register(f);
@@ -126,5 +131,4 @@ pub fn register(f: &mut Features) {
     surface_commands::register(f);
     surface_session::register(f);
     surface_stream::register(f);
-    f.left_out(&unconverted::UNCONVERTED);
 }

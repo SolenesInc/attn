@@ -96,7 +96,8 @@ pub struct IconSvg {
     pub png: Vec<u8>,
 }
 
-/// Draws on the caller's thread. A drawing of many shapes takes long, so a task hands this to a thread that may wait.
+/// Draws on the caller's thread, which needs to be one of its own: an icon of 32 KB of shapes takes 9 ms to 0.9 s, and a `<use>`
+/// that multiplies takes up to 10 s before the renderer's limit of a million nodes refuses it.
 pub fn parse_icon_svg(raw: &str) -> Result<IconSvg, String> {
     if raw.len() as i64 > MAX_ICON_SVG_BYTES {
         return Err(format!(

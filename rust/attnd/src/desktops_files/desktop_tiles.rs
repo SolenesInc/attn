@@ -13,6 +13,7 @@ use super::desktops::layout_dock_edge;
 use super::tile_kinds::rules_of_tile_kind;
 use super::{profile_action, refused};
 use crate::daemon::{Daemon, Features};
+use crate::modules::{ARTIFACT_ADDRESS_START, ARTIFACT_ID_PREFIX};
 
 // Go's own numbers and receipt: a wide browser tile shows ~15 tabs before clipping; 256 tabs and 128-rune ids sit past
 // real use as tripwires against malformed payloads.
@@ -21,9 +22,6 @@ const BROWSER_MAX_TABS: usize = 256;
 const BROWSER_TAB_ID_RUNES: usize = 128;
 
 const DEFAULT_TILE_FRACTION: f64 = 0.32;
-
-const ARTIFACT_ID_PREFIX: &str = "art-";
-const ARTIFACT_ADDRESS_START: &str = "attn://artifact/";
 
 pub fn register(f: &mut Features) {
     profile_action!(

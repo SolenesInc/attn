@@ -15,7 +15,7 @@ mod unconverted;
 
 pub use awaited::PHONE_PICTURE_SUFFIX;
 pub use home_gateway::PhoneConn;
-pub use home_gateway_commands::{Unread, read_address, read_command};
+pub use home_gateway_commands::{Unread, artifact_comment_unread, read_address, read_command};
 pub use pairing::{PHONES_UPDATED, Phones};
 #[expect(unused_imports, reason = "the files of a phone call it")]
 pub use phone_picture::{PHONE_PICTURE_BYTES, PHONE_PICTURE_PIXELS, encode_phone_picture};

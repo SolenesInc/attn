@@ -116,6 +116,23 @@ func openArtifactStream(t *testing.T, w *world, id string) artifactStream {
 	return artifactStream{t: t, lines: bufio.NewScanner(conn)}
 }
 
+// awaitEvent reads the stream until the event says data.
+func (s artifactStream) awaitEvent(event, data string) {
+	s.t.Helper()
+	var heard []string
+	for s.lines.Scan() {
+		if s.lines.Text() != "event: "+event {
+			continue
+		}
+		s.lines.Scan()
+		heard = append(heard, strings.TrimPrefix(s.lines.Text(), "data: "))
+		if heard[len(heard)-1] == data {
+			return
+		}
+	}
+	s.t.Fatalf("the stream ended having said %s %q, want %s: %v", event, heard, data, s.lines.Err())
+}
+
 // awaitReceiver reads the stream's receiver events until one says want, and gives those it read.
 func (s artifactStream) awaitReceiver(want string) []string {
 	s.t.Helper()
@@ -278,6 +295,11 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 	}
 	if got := draftRun.Prompted(); got != launcherCommentsMessage {
 		t.Fatalf("the publisher was typed\n%s\nfrom the artifact's page, want the message the app sends\n%s", got, launcherCommentsMessage)
+	}
+	draftRun.Reply("Moved the fields.")
+	a.commentAndLeave(pageOf(sheet), launcherComments)
+	if got := draftRun.Prompted(); got != launcherCommentsMessage {
+		t.Fatalf("the publisher was typed\n%s\nfrom a page that closed at once, want\n%s", got, launcherCommentsMessage)
 	}
 
 	if closed := closeFromApp(app, notes); !closed.Accepted {
