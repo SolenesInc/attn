@@ -56,6 +56,11 @@ jobs:
         with:
           name: rust-crates-${{ inputs.os }}
 
+      - name: Keep this repository's crates out of the Rust cache
+        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
+        if: github.ref == 'refs/heads/main'
+        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+
   daemons:
     name: Daemons / ${{ inputs.os }}
     runs-on: ${{ inputs.os }}
@@ -102,6 +107,11 @@ jobs:
         with:
           name: rust-daemons-${{ inputs.os }}
 
+      - name: Keep this repository's crates out of the Rust cache
+        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
+        if: github.ref == 'refs/heads/main'
+        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+
   glibc:
     name: Build for old glibc
     if: inputs.os == 'ubuntu-24.04'
@@ -117,3 +127,8 @@ jobs:
         run: |
           attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd --target x86_64-unknown-linux-gnu)"
           scripts/check-binary-glibc.sh --glibc 2.28 "$attnd"
+
+      - name: Keep this repository's crates out of the Rust cache
+        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
+        if: github.ref == 'refs/heads/main'
+        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
