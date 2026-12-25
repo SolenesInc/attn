@@ -1165,6 +1165,24 @@ fn a_choice_on_a_machine_that_lists_its_clones_late_keeps_the_highlight_and_ente
 }
 
 #[test]
+fn a_repository_the_home_leaves_out_until_its_machine_lists_keeps_the_highlight_and_enter_starts_there()
+ {
+    let mut world = world_choosing_on_the_sandbox(pin_chord());
+    let read = world.daemon.sent_of("repositories_read").remove(1);
+    let mut without_attn = sandbox_listing(&Choices::default());
+    without_attn.repositories.remove(0);
+    world.daemon.reply_to(&read, without_attn);
+    world.settle();
+
+    assert_eq!(highlighted_machine(&world).as_deref(), Some("ai-sandbox"));
+    press(&mut world, Key::Enter);
+    let sent = spawns(&world);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["host"], SANDBOX);
+    assert_eq!(sent[0]["cwd"], ATTN);
+}
+
+#[test]
 fn a_machine_that_never_lists_its_clones_again_keeps_the_highlight_and_enter_starts_nowhere_else() {
     let mut world = world_choosing_on_the_sandbox(default_chord());
     let read = world.daemon.sent_of("repositories_read").remove(1);
