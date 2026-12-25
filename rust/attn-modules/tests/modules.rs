@@ -598,14 +598,14 @@ impl Run<'_> {
                         modules::decode_value(value.as_bytes()).expect(value),
                     );
                 }
-                refusal(&store.save(fs, PROFILE, name, &tree, "cards"))
+                refusal(&store.save(fs, PROFILE, name, &tree, &["cards".into()]))
             }
             "saveDeep" => {
                 let mut tree = Tree::default();
                 let mut path = vec!["cards".to_owned()];
                 path.extend((0..to.expect("a depth")).map(|_| "a".to_owned()));
                 tree.apply(Change::put(path, Kept::Bool(true)));
-                refusal(&store.save(fs, PROFILE, name, &tree, "cards"))
+                refusal(&store.save(fs, PROFILE, name, &tree, &["cards".into()]))
             }
             "load" => {
                 let source = store.running(fs, PROFILE, name);

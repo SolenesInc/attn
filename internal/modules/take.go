@@ -90,14 +90,20 @@ func (s *Store) run(profile, name string, folder contents, version Version, chec
 	if err != nil {
 		return false, err
 	}
-	known, ran, err := s.runKnown(profile, name, version.Hash)
-	if known || err != nil {
-		return ran, err
+	known, err := s.known(profile, name, version.Hash)
+	if err != nil {
+		return false, err
+	}
+	if known {
+		return s.switchTo(profile, manifest, func() (bool, error) { return s.runKnown(profile, name, version.Hash) })
 	}
 	if err := s.checkScripts(profile, name, folder, manifest, check); err != nil {
 		return false, err
 	}
-	return true, s.runChecked(profile, name, folder, version)
+	return s.switchTo(profile, manifest, func() (bool, error) {
+		err := s.runChecked(profile, name, folder, version)
+		return err == nil, err
+	})
 }
 
 // parseRunnable reads module.toml as a folder that is to run must have it.
@@ -132,33 +138,51 @@ func (s *Store) checkScripts(profile, name string, folder contents, manifest Man
 	return nil
 }
 
-// runKnown runs the shipped module or the version that ran before whose files hash to hash, when
-// there is one. The untouched copy of a module that nothing ships now, such as a disabled plugin's, runs
-// nothing.
-func (s *Store) runKnown(profile, name, hash string) (known, ran bool, err error) {
+func (s *Store) known(profile, name, hash string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	h, err := s.history(profile, name)
 	if err != nil {
-		return false, false, err
+		return false, err
 	}
-	number, recorded := 0, h.Shipped
+	_, known := s.knownVersion(name, h, hash)
+	return known, nil
+}
+
+// knownVersion is the shipped module, 0, or the version that ran before whose files hash to hash. The
+// untouched copy of a module that nothing ships now, such as a disabled plugin's, is 0 too.
+func (s *Store) knownVersion(name string, h history, hash string) (number int, known bool) {
+	shipped, ok := s.shippedLocked(name)
+	if ok && shipped.hash == hash || !ok && h.Shipped == hash {
+		return 0, true
+	}
+	if at := h.holding(hash); at >= 0 && !h.Versions[at].NotRun {
+		return h.Versions[at].Number, true
+	}
+	return 0, false
+}
+
+func (s *Store) runKnown(profile, name, hash string) (ran bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h, err := s.history(profile, name)
+	if err != nil {
+		return false, err
+	}
+	number, known := s.knownVersion(name, h, hash)
+	recorded := h.Shipped
 	if shipped, ok := s.shippedLocked(name); ok && shipped.hash == hash {
-		known, recorded = true, hash
-	} else if !ok && h.Shipped == hash {
-		known = true
-	} else if at := h.holding(hash); at >= 0 && !h.Versions[at].NotRun {
-		known, number = true, h.Versions[at].Number
+		recorded = hash
 	}
 	ran = known && number != h.running()
 	if !ran && recorded == h.Shipped {
-		return known, false, nil
+		return false, nil
 	}
 	if ran {
 		h.Ran = append(h.Ran, number)
 	}
 	h.Shipped = recorded
-	return known, ran, s.writeHistory(profile, name, h)
+	return ran, s.writeHistory(profile, name, h)
 }
 
 // runChecked runs files that passed their check: as the version that holds them already, or as the next.

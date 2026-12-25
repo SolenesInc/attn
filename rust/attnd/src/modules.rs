@@ -58,6 +58,16 @@ impl Modules {
         store.set_built_in_gate("about", surfaces.clone());
         store.set_built_in_gate("pull-requests", surfaces.clone());
         store.set_plugin_module_gate(surfaces);
+        let switching = d.clone();
+        store.set_switching(Arc::new(move |fs, profile, to, run| {
+            match switching.upgrade() {
+                Some(d) => d.switch_module_data(fs, profile, to, run),
+                None => {
+                    run();
+                    Ok(())
+                }
+            }
+        }));
         Modules {
             store: Arc::new(store),
             data: Arc::default(),

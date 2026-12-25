@@ -515,7 +515,7 @@ func (h *Home) resetTransient() {
 	h.sessionPRRefreshMu.Unlock()
 
 	h.moduleData.mu.Lock()
-	h.moduleData.trees = nil
+	h.moduleData.held = nil
 	h.moduleData.mu.Unlock()
 }
 

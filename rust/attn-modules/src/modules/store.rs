@@ -190,6 +190,11 @@ pub struct Source {
 /// Refuses, or lets a module through.
 pub type Gate = Arc<dyn Fn() -> Result<(), Error> + Send + Sync>;
 
+/// Calls the function it is given, which makes a version with the manifest the one that runs and says whether another ran
+/// before, or refuses the version and leaves the running one.
+pub type Switching =
+    Arc<dyn Fn(&Fs, &str, &Manifest, &mut dyn FnMut() -> bool) -> Result<(), Error> + Send + Sync>;
+
 /// What the last take of a module's folder found in it.
 #[derive(Clone, Debug, Default)]
 pub(super) struct FoundFolder {
@@ -264,6 +269,7 @@ pub struct Store {
     state: Mutex<BTreeSet<String>>,
     shipped: RwLock<Shipped>,
     pub(super) found: Mutex<BTreeMap<(String, String), FoundFolder>>,
+    switching: RwLock<Option<Switching>>,
 }
 
 impl Store {
@@ -273,6 +279,7 @@ impl Store {
             state: Mutex::default(),
             shipped: RwLock::default(),
             found: Mutex::default(),
+            switching: RwLock::default(),
         }
     }
 
@@ -290,6 +297,28 @@ impl Store {
 
     fn shipped_now(&self) -> Shipped {
         self.shipped.read().clone()
+    }
+
+    /// Has every take, push and undo switch versions through `through`.
+    pub fn set_switching(&self, through: Switching) {
+        *self.switching.write() = Some(through);
+    }
+
+    pub(super) fn switch_to(
+        &self,
+        fs: &Fs,
+        profile: &str,
+        to: &Manifest,
+        run: &mut dyn FnMut() -> bool,
+    ) -> Result<(), Error> {
+        let through = self.switching.read().clone();
+        match through {
+            Some(through) => through(fs, profile, to, run),
+            None => {
+                run();
+                Ok(())
+            }
+        }
     }
 
     pub fn set_plugin_module_gate(&self, gate: Gate) {

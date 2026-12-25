@@ -156,6 +156,7 @@ type Store struct {
 	pluginModules   map[string]shippedModule
 	pluginGate      func() error
 	gates           map[string]func() error
+	switching       Switching
 	found           map[moduleKey]foundFolder
 	removedProfiles map[string]bool
 }
@@ -182,6 +183,31 @@ func (s *Store) SetPluginModuleGate(refuse func() error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pluginGate = refuse
+}
+
+// Switching calls run, which makes a version with the manifest to the one that runs and says whether
+// another ran before, or refuses the version and leaves the running one.
+type Switching func(profile string, to Manifest, run func() bool) error
+
+// SetSwitching has every take, push and undo switch versions through through.
+func (s *Store) SetSwitching(through Switching) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.switching = through
+}
+
+func (s *Store) switchTo(profile string, to Manifest, run func() (bool, error)) (ran bool, err error) {
+	s.mu.Lock()
+	through := s.switching
+	s.mu.Unlock()
+	if through == nil {
+		return run()
+	}
+	refusal := through(profile, to, func() bool {
+		ran, err = run()
+		return ran
+	})
+	return ran, errors.Join(err, refusal)
 }
 
 func (s *Store) SetBuiltInGate(name string, refuse func() error) {

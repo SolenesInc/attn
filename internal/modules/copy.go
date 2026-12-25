@@ -169,7 +169,12 @@ func (s *Store) Push(profile, name string, c Copy, by Maker, check Check, now ti
 			return Taken{}, err
 		}
 	}
-	return s.runPushed(profile, name, c, version, now)
+	var pushed Taken
+	_, err = s.switchTo(profile, manifest, func() (bool, error) {
+		pushed, err = s.runPushed(profile, name, c, version, now)
+		return pushed.Ran, err
+	})
+	return pushed, err
 }
 
 // pushable refuses a stale copy, and says whether a version that ran holds the files that hash to

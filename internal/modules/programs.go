@@ -142,8 +142,10 @@ func (s *Store) SetStart(profile, name, program string, start *Start) error {
 }
 
 func writeWhole(path string, content []byte) error {
-	return replaceFile(path, content, func(*os.File) error { return nil })
+	return replaceFile(path, content, unsettled)
 }
+
+func unsettled(*os.File) error { return nil }
 
 // writeDurably is writeWhole for a file that a power cut must not leave empty.
 func writeDurably(path string, content []byte) error {
@@ -151,17 +153,27 @@ func writeDurably(path string, content []byte) error {
 }
 
 func replaceFile(path string, content []byte, settle func(*os.File) error) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	staged, err := stageFile(path, content, settle)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer os.Remove(staged)
+	return os.Rename(staged, path)
+}
+
+// stageFile writes content beside path, for a rename to put in its place.
+func stageFile(path string, content []byte, settle func(*os.File) error) (string, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	if err != nil {
+		return "", err
+	}
 	_, err = tmp.Write(content)
 	if err := errors.Join(err, settle(tmp), tmp.Close()); err != nil {
-		return err
+		os.Remove(tmp.Name())
+		return "", err
 	}
-	return os.Rename(tmp.Name(), path)
+	return tmp.Name(), nil
 }

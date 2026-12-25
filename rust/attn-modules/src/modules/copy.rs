@@ -235,7 +235,12 @@ impl Store {
         if !ran_before {
             self.check_scripts(fs, profile, name, &folder, &manifest, check)?;
         }
-        self.run_pushed(fs, profile, name, copy, version, now, taken)
+        let mut pushed = Ok(());
+        self.switch_to(fs, profile, &manifest, &mut || {
+            pushed = self.run_pushed(fs, profile, name, copy, version.clone(), now, taken);
+            taken.ran
+        })?;
+        pushed
     }
 
     /// Refuses a stale copy, and says whether a version that ran holds the files that hash to `hash`.

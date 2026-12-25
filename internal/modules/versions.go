@@ -336,7 +336,19 @@ func (s *Store) SetUp(profile, name string, now time.Time) error {
 // shipped module, and writes its files into the module's folder. A version that has not run is taken
 // from the folder as a save is: a problem in it leaves the running version, and Undo does not refuse.
 func (s *Store) Undo(profile, name string, to *int, check Check, now time.Time) (Taken, error) {
-	taken, written, err := s.undo(profile, name, to, now)
+	var taken Taken
+	var written Version
+	undo := func() (bool, error) {
+		var err error
+		taken, written, err = s.undo(profile, name, to, now)
+		return taken.Ran, err
+	}
+	var err error
+	if manifest, runs := s.undoRuns(profile, name, to); runs {
+		_, err = s.switchTo(profile, manifest, undo)
+	} else {
+		_, err = undo()
+	}
 	if err != nil || !written.NotRun {
 		return taken, err
 	}
@@ -347,6 +359,33 @@ func (s *Store) Undo(profile, name string, to *int, check Check, now time.Time) 
 		taken.Module, err = s.Get(profile, name)
 	}
 	return taken, err
+}
+
+// undoRuns is the manifest of the version an undo runs at once, when it runs one that reads.
+func (s *Store) undoRuns(profile, name string, to *int) (Manifest, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h, err := s.history(profile, name)
+	if err != nil {
+		return Manifest{}, false
+	}
+	version, err := s.undone(name, &h, to)
+	if err != nil || version.NotRun {
+		return Manifest{}, false
+	}
+	held, err := s.versionContents(profile, name, h, version.Number)
+	if err != nil {
+		return Manifest{}, false
+	}
+	manifest, err := ParseManifest(name, held.Files)
+	return manifest, err == nil
+}
+
+func (s *Store) undone(name string, h *history, to *int) (Version, error) {
+	if to == nil {
+		return s.undoOne(name, h)
+	}
+	return s.goTo(name, h, *to)
 }
 
 func (s *Store) undo(profile, name string, to *int, now time.Time) (taken Taken, written Version, err error) {
@@ -363,11 +402,7 @@ func (s *Store) undo(profile, name string, to *int, now time.Time) (taken Taken,
 	if err != nil {
 		return Taken{}, Version{}, err
 	}
-	if to == nil {
-		written, err = s.undoOne(name, &h)
-	} else {
-		written, err = s.goTo(name, &h, *to)
-	}
+	written, err = s.undone(name, &h, to)
 	if err != nil {
 		return Taken{}, Version{}, err
 	}

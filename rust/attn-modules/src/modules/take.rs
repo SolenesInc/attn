@@ -3,10 +3,13 @@ use std::time::SystemTime;
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
 
-use super::folder::{Contents, Files, is_folder, read_folder, remove_all, write_folder};
+use super::folder::{
+    Contents, Files, ShippedModule, is_folder, read_folder, remove_all, write_folder,
+};
 use super::manifest::{Error, Manifest, codes, parse_manifest};
 use super::problem::{Problem, problems_of, refused_for};
-use super::store::{FoundFolder, Maker, Module, Store, Version, has_scripts, not_found};
+use super::store::{FoundFolder, Maker, Module, State, Store, Version, has_scripts, not_found};
+use super::versions::History;
 
 /// What a take or an undo did: `ran` says that another version runs than before, and `problems_changed` that the
 /// folder's problems are others than the last take found. `kept` is the version an undo or a push kept the folder's
@@ -124,13 +127,25 @@ impl Store {
         check: Check<'_>,
     ) -> Result<bool, Error> {
         let manifest = parse_runnable(name, &folder.files)?;
-        let (known, ran) = self.run_known(fs, profile, name, &version.hash)?;
-        if known {
-            return Ok(ran);
+        let known = {
+            let state = self.state();
+            let history = self.history(fs, profile, name)?;
+            known_version(&state, name, &history, &version.hash).is_some()
+        };
+        if !known {
+            self.check_scripts(fs, profile, name, folder, &manifest, check)?;
         }
-        self.check_scripts(fs, profile, name, folder, &manifest, check)?;
-        self.run_checked(fs, profile, name, folder, version)?;
-        Ok(true)
+        let mut ran = Ok(false);
+        self.switch_to(fs, profile, &manifest, &mut || {
+            ran = match known {
+                true => self.run_known(fs, profile, name, &version.hash),
+                false => self
+                    .run_checked(fs, profile, name, folder, version.clone())
+                    .map(|()| true),
+            };
+            matches!(ran, Ok(true))
+        })?;
+        ran
     }
 
     /// Checks the scripts of files that are no version's yet, in a folder of their own.
@@ -165,39 +180,26 @@ impl Store {
         Ok(())
     }
 
-    /// Runs the shipped module or the version that ran before whose files hash to `hash`, when there is one, and says
-    /// whether one is known and whether another runs than before. The untouched copy of a module that nothing ships now,
-    /// such as a disabled plugin's, runs nothing.
-    fn run_known(
-        &self,
-        fs: &Fs,
-        profile: &str,
-        name: &str,
-        hash: &str,
-    ) -> Result<(bool, bool), Error> {
+    /// Runs the known version whose files hash to `hash`, and says whether another runs than before.
+    fn run_known(&self, fs: &Fs, profile: &str, name: &str, hash: &str) -> Result<bool, Error> {
         let state = self.state();
         let mut history = self.history(fs, profile, name)?;
-        let (mut known, mut number, mut recorded) = (false, 0, history.shipped.clone());
-        let shipped = state.shipped(name);
-        if shipped.is_some_and(|shipped| shipped.hash == hash) {
-            (known, recorded) = (true, hash.to_owned());
-        } else if shipped.is_none() && history.shipped == hash {
-            known = true;
-        } else if let Some(at) = history.holding(hash)
-            && !history.versions[at].not_run
-        {
-            (known, number) = (true, history.versions[at].number);
+        let known = known_version(&state, name, &history, hash);
+        let is_shipped = |shipped: &ShippedModule| shipped.hash == hash;
+        let recorded = match state.shipped(name).is_some_and(is_shipped) {
+            true => hash.to_owned(),
+            false => history.shipped.clone(),
+        };
+        let other = known.filter(|number| *number != history.running());
+        if other.is_none() && recorded == history.shipped {
+            return Ok(false);
         }
-        let ran = known && number != history.running();
-        if !ran && recorded == history.shipped {
-            return Ok((known, false));
-        }
-        if ran {
+        if let Some(number) = other {
             history.run(number);
         }
         history.shipped = recorded;
         self.write_history(fs, profile, name, &history)?;
-        Ok((known, ran))
+        Ok(other.is_some())
     }
 
     /// Runs files that passed their check: as the version that holds them already, or as the next.
@@ -226,6 +228,20 @@ impl Store {
         history.run(number);
         self.write_history(fs, profile, name, &history)
     }
+}
+
+/// The shipped module, 0, or the version that ran before whose files hash to `hash`. The untouched copy of a module that
+/// nothing ships now, such as a disabled plugin's, is 0 too.
+fn known_version(state: &State, name: &str, history: &History, hash: &str) -> Option<i64> {
+    let is_shipped = match state.shipped(name) {
+        Some(shipped) => shipped.hash == hash,
+        None => history.shipped == hash,
+    };
+    if is_shipped {
+        return Some(0);
+    }
+    let held = &history.versions[history.holding(hash)?];
+    (!held.not_run).then_some(held.number)
 }
 
 /// Reads module.toml as a folder that is to run must have it.

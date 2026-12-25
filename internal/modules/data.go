@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
+	"syscall"
 )
 
 // FormatPath prints a module data path as a JSON list of text.
@@ -33,6 +36,29 @@ type Tree map[string]any
 // Apply makes the change and says whether it moved anything: a put of the value already there, or a
 // removal of nothing, changes nothing.
 func (t Tree) Apply(change Change) bool { return set(t, change.Path, change.Value) }
+
+// Draft is a copy of the tree in which a change to one of the names leaves the tree as it is.
+func (t Tree) Draft(names []string) Tree {
+	draft := maps.Clone(t)
+	for _, name := range names {
+		if value, ok := draft[name]; ok {
+			draft[name] = copyKeyed(value)
+		}
+	}
+	return draft
+}
+
+func copyKeyed(value any) any {
+	keyed, ok := value.(map[string]any)
+	if !ok {
+		return value
+	}
+	copied := make(map[string]any, len(keyed))
+	for key, item := range keyed {
+		copied[key] = copyKeyed(item)
+	}
+	return copied
+}
 
 func set(at map[string]any, path []string, value any) bool {
 	if len(path) == 0 {
@@ -137,27 +163,153 @@ func (s *Store) LoadSaved(profile string, manifest Manifest) (Tree, error) {
 	return tree, nil
 }
 
-// Save writes the value of one top-level name whole, replacing its file at once, or removes the file
-// when the tree holds no such value.
-func (s *Store) Save(profile, module string, tree Tree, name string) error {
+// A SaveError says which name's value could not be written. Unrestored says that a file written
+// before it could not be put back either.
+type SaveError struct {
+	Name       string
+	Err        error
+	Unrestored bool
+}
+
+func (e *SaveError) Error() string { return e.Err.Error() }
+
+func (e *SaveError) Unwrap() error { return e.Err }
+
+// Refusal tells the caller that nothing was saved, why, and what holds instead.
+func (e *SaveError) Refusal(title, holds string) *Refusal {
+	cause := e.Err.Error()
+	var errno syscall.Errno
+	if errors.As(e.Err, &errno) {
+		cause = errno.Error()
+	}
+	return refused(CodeNotSaved, "Could not save %q in %s. %s. %s", e.Name, title, strings.ToUpper(cause[:1])+cause[1:], holds)
+}
+
+// Save writes the value of each top-level name whole, or removes the file of a name the tree holds
+// no value for: all of them, or none.
+func (s *Store) Save(profile, module string, tree Tree, names ...string) error {
+	return s.save(profile, module, tree, names, nil)
+}
+
+// SaveAnd saves as Save does and then runs next. When next returns false, the files go back to what
+// they held.
+func (s *Store) SaveAnd(profile, module string, tree Tree, names []string, next func() bool) error {
+	return s.save(profile, module, tree, names, next)
+}
+
+// savedChange is one name's file on its way to a new value: staged holds the value, and is empty for
+// a removal. before holds what the file held, and is empty when there was no file.
+type savedChange struct{ name, path, staged, before string }
+
+func (s *Store) save(profile, module string, tree Tree, names []string, next func() bool) error {
+	if len(names) == 0 {
+		if next != nil {
+			next()
+		}
+		return nil
+	}
+	changes := make([]savedChange, 0, len(names))
+	defer func() {
+		for _, change := range changes {
+			for _, left := range []string{change.staged, change.before} {
+				if left != "" {
+					os.Remove(left)
+				}
+			}
+		}
+	}()
+	if err := s.replaceSaved(profile, module, tree, names, next != nil, &changes); err != nil {
+		return err
+	}
+	if next == nil || next() {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := putBack(changes); err != nil {
+		return &SaveError{Name: names[0], Err: err, Unrestored: true}
+	}
+	return nil
+}
+
+func (s *Store) replaceSaved(profile, module string, tree Tree, names []string, mayGoBack bool, changes *[]savedChange) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, err := os.Stat(s.versions(profile, module)); !s.isShippedLocked(module) && err != nil {
 		return notFound(module)
 	}
-	path := s.savedFile(profile, module, name)
+	for _, name := range names {
+		change, err := stageSaved(s.savedFile(profile, module, name), tree, name)
+		if err != nil {
+			return &SaveError{Name: name, Err: err}
+		}
+		*changes = append(*changes, change)
+	}
+	for i := range *changes {
+		change := &(*changes)[i]
+		var err error
+		if mayGoBack || i < len(*changes)-1 {
+			err = change.keepBefore()
+		}
+		if err == nil {
+			err = change.replace()
+		}
+		if err != nil {
+			return &SaveError{Name: change.name, Err: err, Unrestored: putBack((*changes)[:i]) != nil}
+		}
+	}
+	return nil
+}
+
+func stageSaved(path string, tree Tree, name string) (savedChange, error) {
+	change := savedChange{name: name, path: path}
 	value, ok := tree[name]
 	if !ok {
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		return nil
+		return change, nil
 	}
 	content, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
+		return change, err
+	}
+	change.staged, err = stageFile(path, append(content, '\n'), unsettled)
+	return change, err
+}
+
+func (c *savedChange) keepBefore() error {
+	held, err := os.ReadFile(c.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err == nil {
+		c.before, err = stageFile(c.path, held, unsettled)
+	}
+	return err
+}
+
+func (c *savedChange) replace() error {
+	if c.staged != "" {
+		return os.Rename(c.staged, c.path)
+	}
+	return removeIfThere(c.path)
+}
+
+func putBack(changes []savedChange) error {
+	var failed error
+	for _, change := range changes {
+		if change.before != "" {
+			failed = errors.Join(failed, os.Rename(change.before, change.path))
+		} else {
+			failed = errors.Join(failed, removeIfThere(change.path))
+		}
+	}
+	return failed
+}
+
+func removeIfThere(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return writeWhole(path, append(content, '\n'))
+	return nil
 }
 
 func (s *Store) savedFile(profile, module, name string) string {

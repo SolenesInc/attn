@@ -536,6 +536,7 @@ const (
 	CodeNotRunning    = "not_running"
 	CodeTooLarge      = "too_large"
 	CodeStalePull     = "stale_pull"
+	CodeNotSaved      = "not_saved"
 )
 
 type Refusal struct {

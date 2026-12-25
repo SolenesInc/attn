@@ -488,6 +488,7 @@ func New(socketPath string) *Daemon {
 	d.home.modules.SetBuiltInGate("about", d.surfacesRefusal)
 	d.home.modules.SetBuiltInGate("pull-requests", d.surfacesRefusal)
 	d.home.modules.SetPluginModuleGate(d.surfacesRefusal)
+	d.home.modules.SetSwitching(d.switchModuleData)
 	d.wireGitExecution(productionGitExecutorConfig)
 	d.sessionTitleExec = d.execSessionTitle
 	d.loginEnv = newLoginEnv(&d.life, d.logf)
