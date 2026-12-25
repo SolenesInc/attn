@@ -69,7 +69,6 @@ impl Dispatches {
     }
 
     /// The first session of the delegation chain that a session is in, which is itself when nobody sent it.
-    #[expect(dead_code, reason = "delegations are not converted")]
     pub fn root(&self, session: &str) -> SessionID {
         let last = self.chain(session).pop();
         last.unwrap_or_else(|| session.into())

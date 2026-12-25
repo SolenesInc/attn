@@ -11,15 +11,9 @@ pub const UNCONVERTED: Unconverted = Unconverted {
         "restart_shared_codex",
     ],
     machine: &["adopt_server_conversation"],
-    parts: &[
-        (
-            "chats, and starts with a command, with text typed for the user (as the app starts the shell of a failed move check), or in an ask or a chat sign-in",
-            "the start is refused, and its error names what is not converted",
-        ),
-        (
-            "naming the automation that started a session, and whether it is in the queue of automations",
-            "the app shows such a session like any other",
-        ),
-    ],
+    parts: &[(
+        "chats, and starts with a command, with text typed for the user (as the app starts the shell of a failed move check), or in an ask or a chat sign-in",
+        "the start is refused, and its error names what is not converted",
+    )],
     ..Unconverted::NOTHING
 };

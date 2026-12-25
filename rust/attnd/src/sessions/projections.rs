@@ -210,10 +210,11 @@ impl Daemon {
         shown
     }
 
-    /// Shows what the sessions belong to: a member of the crew, a bot, a seed, a delegation and their pull requests.
+    /// Shows what the sessions belong to: a member of the crew, a bot, an automation, a seed, a delegation and their pull requests.
     async fn show_belongings(&self, sessions: &mut [Session]) {
         self.show_crew_and_bots(sessions).await;
         self.show_dispatches(sessions).await;
+        self.show_automations(sessions).await;
         self.show_routings(sessions).await;
         self.show_delegation_roles(sessions).await;
         self.show_push_bells(sessions).await;
@@ -239,6 +240,29 @@ impl Daemon {
             session.bot = bots.remove(id);
             let chat = routines.iter().rfind(|chat| chat.session == *id);
             session.routine = chat.map(|chat| chat.routine);
+        }
+    }
+
+    async fn show_automations(&self, sessions: &mut [Session]) {
+        let dispatches = self.dispatches().await;
+        if let [session] = sessions {
+            let root = dispatches.root(&session.id);
+            let run = self.starting_run(&session.id).await;
+            let queued = match root == session.id {
+                true => run.as_ref().is_some_and(|run| run.in_automations_queue),
+                false => self.session_in_automations_queue(&root).await,
+            };
+            session.automation = run.map(|run| run.provenance);
+            session.automations_queue = queued.then_some(true);
+            return;
+        }
+        let runs = self.starting_runs().await;
+        for session in sessions {
+            let run = runs.get(&session.id);
+            session.automation = run.map(|run| run.provenance.clone());
+            let first = runs.get(&dispatches.root(&session.id));
+            let queued = first.is_some_and(|run| run.in_automations_queue);
+            session.automations_queue = queued.then_some(true);
         }
     }
 
