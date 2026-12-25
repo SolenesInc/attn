@@ -16,6 +16,10 @@ pub fn register(f: &mut Features) {
 }
 
 impl Daemon {
+    pub fn clear_warnings(&self) {
+        self.warnings.lock().clear();
+    }
+
     pub fn add_warning(&self, code: &str, message: &str) {
         let warning = DaemonWarning {
             code: code.into(),

@@ -6,7 +6,6 @@ use std::sync::Arc;
 use crate::daemon::Daemon;
 
 impl Daemon {
-    #[expect(dead_code, reason = "agent_turn, which asks for it, is not converted")]
     pub async fn agent_turn(
         self: &Arc<Self>,
         session: &str,

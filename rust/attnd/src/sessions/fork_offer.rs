@@ -1,31 +1,54 @@
-//! The offer to open the session that a conversation was forked from, beside the fork.
+//! The offer to show the session that another one was forked from.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use attn_protocol::Session;
+use attn_garden::profiles::Code;
+use attn_protocol::{ForkOfferDismissMessage, ForkOfferOpenMessage, Session, SessionID};
+use attn_rt::receive::{From, Holds, Recovery, Rules, within_profile};
+use attn_store::{Kind, StoreError};
 use parking_lot::Mutex;
 
-use crate::daemon::Daemon;
 use crate::daemon::facts::SESSION_REREGISTERED;
+use crate::daemon::websocket::WsClient;
+use crate::daemon::{Daemon, Features, ProfileActionOutcome, ProfileActionResult};
+use crate::desktops_files::profile_action;
 
+/// The original of each fork that offers it.
 #[derive(Default)]
-pub struct ForkOffers {
-    originals: Mutex<HashMap<String, String>>,
-}
+pub struct ForkOffers(Mutex<HashMap<SessionID, SessionID>>);
 
 impl ForkOffers {
     pub fn offer(&self, fork: &str, original: &str) {
-        self.originals.lock().insert(fork.into(), original.into());
+        self.0.lock().insert(fork.into(), original.into());
     }
 
-    pub fn of(&self, fork: &str) -> Option<String> {
-        self.originals.lock().get(fork).cloned()
+    pub fn of(&self, fork: &str) -> Option<SessionID> {
+        self.0.lock().get(fork).cloned()
     }
 
     /// Whether there was one.
     pub fn end(&self, fork: &str) -> bool {
-        self.originals.lock().remove(fork).is_some()
+        self.0.lock().remove(fork).is_some()
     }
+}
+
+pub fn register(f: &mut Features) {
+    profile_action!(
+        f,
+        Daemon::fork_offer_open,
+        Served,
+        |d, profile, m: ForkOfferOpenMessage| d.require_session_in_profile(profile, &m.session_id)
+    );
+    f.commands.app(
+        Daemon::fork_offer_dismiss,
+        Holds,
+        within_profile(|d: &Daemon, profile, m: &ForkOfferDismissMessage| {
+            Box::pin(d.require_session_in_profile(profile, &m.session_id))
+        }),
+        Recovery::Served,
+        Rules::default(),
+    );
 }
 
 impl Daemon {
@@ -37,5 +60,75 @@ impl Daemon {
         if self.sessions.fork_offers.end(fork) {
             self.publish_fact(SESSION_REREGISTERED, fork).await;
         }
+    }
+
+    async fn fork_offer_dismiss(self: Arc<Self>, _: From<Self>, m: ForkOfferDismissMessage) {
+        self.end_fork_offer(m.session_id.trim()).await;
+    }
+
+    async fn fork_offer_open(self: Arc<Self>, from: From<Self>, m: ForkOfferOpenMessage) {
+        let open = self.open_fork_original(&from.client, m.session_id.trim());
+        self.run_profile_action(&from.client, &m.cmd, &m.request_id, open)
+            .await;
+    }
+
+    async fn open_fork_original(
+        self: &Arc<Self>,
+        client: &Arc<WsClient>,
+        fork: &str,
+    ) -> ProfileActionResult {
+        let store = self.client_store(client);
+        if store.session(fork).await.is_none() {
+            let reason = format!("session {fork} is not open");
+            return Err(StoreError::of(Kind::Profile(Code::NotFound), reason));
+        }
+        let Some(original) = self.sessions.fork_offers.of(fork) else {
+            return Ok(ProfileActionOutcome::default());
+        };
+        if store.session(&original).await.is_some() {
+            let beside = self.placement_beside(fork).await;
+            let shown = self.show_session(client, &original, beside).await?;
+            return Ok(self.ending_offer(fork, shown).await);
+        }
+        if store.session_ledger_entry(&original).await.is_none() {
+            self.end_fork_offer(fork).await;
+            return Err(StoreError::new(format!(
+                "open the original of {fork}: the session it was forked from is gone"
+            )));
+        }
+        let (d, client, fork) = (self.clone(), client.clone(), fork.to_string());
+        let reopen = async move {
+            d.reopen_beside(&original, &fork).await.map_err(|err| {
+                StoreError::new(format!(
+                    "reopen {original}, which {fork} was forked from: {err}"
+                ))
+            })?;
+            let shown = d.show_session(&client, &original, None).await?;
+            Ok(d.ending_offer(&fork, shown).await)
+        };
+        Ok(ProfileActionOutcome {
+            finish: Some(Box::pin(reopen)),
+            ..Default::default()
+        })
+    }
+
+    /// Ends the offer once the original shows, which is later for one on an outpost that has to be shown there first.
+    async fn ending_offer(
+        self: &Arc<Self>,
+        fork: &str,
+        mut shown: ProfileActionOutcome,
+    ) -> ProfileActionOutcome {
+        match shown.finish.take() {
+            Some(finish) => {
+                let (d, fork) = (self.clone(), fork.to_string());
+                shown.finish = Some(Box::pin(async move {
+                    let shown = finish.await?;
+                    d.end_fork_offer(&fork).await;
+                    Ok(shown)
+                }));
+            }
+            None => self.end_fork_offer(fork).await,
+        }
+        shown
     }
 }

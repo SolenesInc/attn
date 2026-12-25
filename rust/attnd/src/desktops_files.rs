@@ -143,7 +143,7 @@ macro_rules! profile_action {
         )
     };
 }
-use profile_action;
+pub(crate) use profile_action;
 
 /// Why everyone may send the answer of a request.
 const ANSWERS_A_REQUEST: &str = "request-correlated reply from the connected app";

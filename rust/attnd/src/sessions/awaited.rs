@@ -3,8 +3,10 @@ use std::sync::Arc;
 use attn_asks::automation::LaunchSpec;
 use attn_foundation::command::HandlerError;
 use attn_garden::profiles::{Placement, Profile};
+use attn_harness::Error;
 use attn_harness::harness::{Adoption, Installation, Kind, Receipt, Request};
-use attn_protocol::{Session, SessionLedgerEntry};
+use attn_protocol::{LinkRenameMessage, Session, SessionLedgerEntry};
+use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_store::StoreError;
 
@@ -177,7 +179,17 @@ impl Daemon {
     }
 
     /// Gives a linked harness the session's new name.
-    pub async fn link_renamed(&self, _session: &str, _label: &str) {}
+    pub async fn link_renamed(self: &Arc<Self>, session: &str, label: &str) {
+        let renamed = LinkRenameMessage {
+            session_id: session.into(),
+            label: label.into(),
+            ..LinkRenameMessage::default()
+        };
+        let linked: Result<(), Error> = self.call(&CancelCtx::background(), renamed).await;
+        if let Err(err) = linked {
+            self.logf(&format!("link rename: session={session}: {err}"));
+        }
+    }
 
     pub async fn tell_adapters_setting_changed(&self, key: &str) {
         for harness in self.harnesses().all() {
@@ -188,38 +200,13 @@ impl Daemon {
     }
 }
 
-fn not_here_yet(session: &str) -> HandlerError {
-    format!("session {session} cannot be changed yet").into()
-}
-
 impl Daemon {
-    pub async fn set_session_priority(&self, session: &str, _: bool) -> Result<(), HandlerError> {
-        Err(not_here_yet(session))
-    }
-
-    pub async fn rename_session(
-        &self,
+    /// Opens a closed session again beside another. None reopens yet.
+    pub async fn reopen_beside(
+        self: &Arc<Self>,
         session: &str,
-        _label: &str,
-        _by: &str,
+        _beside: &str,
     ) -> Result<(), HandlerError> {
-        Err(not_here_yet(session))
-    }
-
-    pub async fn authorize_snooze(
-        &self,
-        _caller: &str,
-        _session: &str,
-        _action: &str,
-    ) -> Result<(), HandlerError> {
-        Ok(())
-    }
-
-    pub async fn snooze_turn(&self, session: &str, _until: &str) -> Result<(), HandlerError> {
-        Err(not_here_yet(session))
-    }
-
-    pub async fn wake_turn(&self, session: &str) -> Result<(), HandlerError> {
-        Err(not_here_yet(session))
+        Err(format!("session {session} cannot be reopened yet").into())
     }
 }

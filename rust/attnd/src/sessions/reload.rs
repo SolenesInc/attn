@@ -13,6 +13,7 @@ use attn_protocol::{
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::equal_fold;
+use attn_rt::pausepoint;
 use attn_rt::receive::{From, Holds, Recovery, Refusal, Rules, within_profile};
 use attn_terminals::ptybackend::{SessionLaunchParams, SpawnOptions};
 use serde::Serialize;
@@ -27,6 +28,7 @@ use super::spawn_pipeline::deref;
 use crate::daemon::facts::SESSION_RESPAWNED;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{COMMANDS_INSTEAD, Daemon, Features, Nothing};
+use crate::pausepoints;
 use crate::terminals::with_lifecycle_id;
 
 const SHELL: &str = "shell";
@@ -145,6 +147,50 @@ impl Daemon {
         };
         self.complete_launch(completion.as_ref()).await;
         Ok(())
+    }
+
+    /// Starts a live session's agent again, so that it reads what it is launched with anew. One that cannot be started that
+    /// way keeps its agent.
+    pub async fn reload_session_agent(self: &Arc<Self>, id: &str) {
+        let id = id.trim();
+        let completion = {
+            let _lease = self.lock_session_lifecycle(id).await;
+            let phase = self.session_phase(id).await;
+            if phase != SessionPhase::Live {
+                return self.logf(&format!("reload: session {id} is {phase}; skipping"));
+            }
+            let session = self.store.session(id).await;
+            let Some(session) = session.filter(|session| !is_chat(session)) else {
+                return;
+            };
+            let agent = &session.agent;
+            if !self.agent_supports_chief_reload(agent, self.kind_of(id).await) {
+                return self.logf(&format!(
+                    "reload: agent {} for session {id} has no chief-guidance launch path; skipping",
+                    quote(agent)
+                ));
+            }
+            let options = match self.reload_options(&session).await {
+                Ok(options) => options,
+                Err(err) => {
+                    return self.logf(&format!(
+                        "reload: cannot reconstruct launch params for {id}: {err}; aborting (live worker preserved)"
+                    ));
+                }
+            };
+            let reloaded = self.execute_reload(&session, options).await;
+            pausepoint::at(pausepoints::SESSION_AGENT_RELOAD_ATTEMPTED).await;
+            match reloaded {
+                Ok(completion) => completion,
+                Err(err) => return self.logf(&format!("reload: {err}")),
+            }
+        };
+        self.complete_launch(completion.as_ref()).await;
+    }
+
+    fn agent_supports_chief_reload(&self, agent: &str, kind: Kind) -> bool {
+        let options = self.facts_or_none(agent, kind).options;
+        options.launch_instructions && options.resume
     }
 
     /// None when no terminal of the session runs. The caller holds the session's lease.

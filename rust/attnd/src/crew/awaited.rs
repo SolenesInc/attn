@@ -1,13 +1,18 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
+use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::cli_text;
 use attn_protocol::SessionID;
 use attn_protocol::go_values::REFUSAL_NOT_FOUND;
+use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
-use attn_store::RoutineChat;
+use attn_store::{BotChange, RoutineChat};
 
 use super::automation_provenance::automation_provenance;
+use super::bots::ChangedBot;
+use super::routines::{RoutineChange, RoutineScope};
 use crate::daemon::Daemon;
 
 /// The namespace of the crew's documents, and what a caller is told to use instead.
@@ -44,6 +49,46 @@ impl Daemon {
     /// Whether the user looks at the bot's chat now. No chat runs yet, so nobody does.
     pub fn bot_chat_seen(&self, _session: &str) -> bool {
         false
+    }
+
+    /// Names the bot or the routine whose chat the session is, or answers with nothing when it is neither's.
+    pub async fn rename_bot_or_routine_of(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+        name: &str,
+        by: &str,
+    ) -> Option<Result<(), HandlerError>> {
+        if let Some(bot) = self.bot_of_session(session).await {
+            let change = ChangedBot {
+                stored: BotChange {
+                    name: Some(name.into()),
+                    ..BotChange::default()
+                },
+                model: String::new(),
+                effort: String::new(),
+                from: SessionID::default(),
+            };
+            let named = self.set_bot(&bot.profile_id, &bot.id, change).await;
+            return Some(named.map(drop));
+        }
+        let chat = self.routine_chat_of_session(session).await?;
+        let scope = RoutineScope {
+            by: by.into(),
+            ..RoutineScope::of_app(&chat.profile_id)
+        };
+        let change = RoutineChange {
+            name: Some(name.into()),
+            ..RoutineChange::default()
+        };
+        let routine = self.routine_by_id(&chat.profile_id, chat.routine, false);
+        Some(match routine.await {
+            Ok(routine) => self
+                .set_routine(ctx, &scope, routine, change)
+                .await
+                .map(drop),
+            Err(err) => Err(err),
+        })
     }
 
     pub async fn routine_chat_of_session(&self, session: &str) -> Option<RoutineChat> {
