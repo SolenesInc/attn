@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A seed wait misses a target that closed while it was being saved or while the daemon was down",
+  "at": "2026-12-25T07:46:18.413Z",
+  "detail": "## Trigger\nAn agent runs `attn seed wait <seed> --seed-closes <target>` and the target closes between the open-check (rust/attnd/src/garden/wait_moves.rs:195-207) and the commit (:390), or the daemon stops between commit_seed_change (log.rs:330-332) and post_awaited_seed_closed (:360).\n\n## Why it matters\nwrite_seed_wait returns without re-checking awaited seeds, and home startup (daemon/job_queue.rs:180-183) settles harvest conditions but no seed waits. The waiting agent sleeps until its deadline. eb09af9cf added both checks to Go only.\n\n## What a fix needs\nPost already-closed awaited seeds after a wait is written, and settle seed waits at home startup, as Go does.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/garden/wait_moves.rs",
+    "line": 405
+  },
+  "culprit": "eb09af9cf475cc34bd7586b64d23a2303d316533"
+}
