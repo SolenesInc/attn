@@ -222,12 +222,22 @@ impl Daemon {
             let message = format!("limit is {}; list at least 1 process", m.limit);
             return Err(refuse(REFUSAL_INVALID_INPUT, message).into());
         }
+        if let Some(each) = m.each.filter(|each| *each < 1) {
+            let message = format!("each is {each}; list at least 1 process of each group");
+            return Err(refuse(REFUSAL_INVALID_INPUT, message).into());
+        }
         if self.machine_for(&m.host).is_here() {
             return self.processes_here_for_profile(ctx, &m, profile).await;
         }
         let mut asked = m.clone();
         if !profile.is_empty() && !filter_of(&m).is_empty() {
-            (asked.filter, asked.limit) = (None, i32::MAX.into());
+            asked = MachineProcessesMessage {
+                filter: None,
+                limit: i32::MAX.into(),
+                each: None,
+                expand: None,
+                ..asked
+            };
         }
         let processes: MachineProcesses = self.call_machine(ctx, asked).await?;
         if profile.is_empty() {
@@ -347,7 +357,11 @@ pub fn arrange(
     }
     kept.sort_by(|(a, _), (b, _)| descending(rank(a), rank(b)).then(a.pid.cmp(&b.pid)));
     let total = kept.len();
-    for (p, at) in kept.into_iter().take(shown(msg)) {
+    let mut room = Room::new(msg);
+    for (p, at) in kept {
+        if !room.takes(groups[at].group.owner.as_ref()) {
+            continue;
+        }
         groups[at].group.processes.push(MachineProcess {
             command: short_command(&p.command),
             cpu_cores: (!p.unreadable).then_some(p.cpu_cores),
@@ -429,7 +443,12 @@ pub fn redact(
         groups.push(g);
     }
     if let Some(at) = attn {
-        groups[at].processes.sort_by(|a, b| by_rank(a, b, msg));
+        let g = &mut groups[at];
+        g.processes.sort_by(|a, b| by_rank(a, b, msg));
+        if msg.each.is_some() {
+            let mut room = Room::new(msg);
+            g.processes.retain(|_| room.takes(g.owner.as_ref()));
+        }
     }
     let rank = |g: &MachineProcessGroup| match msg.sort.as_str() {
         SORT_MEMORY => g.memory as f64,
@@ -491,8 +510,11 @@ fn filter_redacted(
     }
     kept.sort_by(|(a, _), (b, _)| by_rank(a, b, msg));
     let total = kept.len();
-    for (p, at) in kept.into_iter().take(shown(msg)) {
-        groups[at].group.processes.push(p);
+    let mut room = Room::new(msg);
+    for (p, at) in kept {
+        if room.takes(groups[at].group.owner.as_ref()) {
+            groups[at].group.processes.push(p);
+        }
     }
     MachineProcesses {
         cpu_window_ms: processes.cpu_window_ms,
@@ -537,8 +559,41 @@ fn contains(text: &str, filter: &str) -> bool {
     to_lower(text).contains(filter)
 }
 
-fn shown(msg: &MachineProcessesMessage) -> usize {
-    usize::try_from(msg.limit).unwrap_or_default()
+/// Counts what a request lists: `limit` over all, or with `each` that many of every group and `limit` of the one in `expand`.
+struct Room<'a> {
+    msg: &'a MachineProcessesMessage,
+    listed: HashMap<String, i64>,
+}
+
+impl Room<'_> {
+    fn new(msg: &MachineProcessesMessage) -> Room<'_> {
+        Room {
+            msg,
+            listed: HashMap::new(),
+        }
+    }
+
+    fn takes(&mut self, owner: Option<&MachineProcessOwner>) -> bool {
+        let (group, most) = match self.msg.each {
+            None => ("", self.msg.limit),
+            Some(each) => {
+                let group = group_id(owner);
+                let expanded = group == self.msg.expand.as_deref().unwrap_or_default();
+                (group, if expanded { self.msg.limit } else { each })
+            }
+        };
+        let listed = self.listed.entry(group.into()).or_default();
+        *listed += 1;
+        *listed <= most
+    }
+}
+
+fn group_id(owner: Option<&MachineProcessOwner>) -> &str {
+    match owner {
+        None => "outside",
+        Some(owner) if owner.kind == OWNER_ATTN => "attn",
+        Some(owner) => owner.id.as_deref().unwrap_or_default(),
+    }
 }
 
 fn descending(a: f64, b: f64) -> Ordering {

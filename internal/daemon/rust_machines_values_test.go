@@ -92,6 +92,12 @@ func rustProcessesOf(d *daemon.Daemon, mine string, seed uint64) rustProcesses {
 		if random.IntN(2) == 0 {
 			msg.Filter = protocol.Ptr([]string{" RUST", "zsh", "secret", "attn", "éd", "build", "  "}[random.IntN(7)])
 		}
+		if random.IntN(2) == 0 {
+			msg.Each = protocol.Ptr(1 + random.IntN(2))
+			if random.IntN(3) > 0 {
+				msg.Expand = protocol.Ptr([]string{"attn", "outside", "own", "foreign", "loose"}[random.IntN(5)])
+			}
+		}
 		return msg
 	}
 	said.Asked, said.Hides = ask(), ask()
