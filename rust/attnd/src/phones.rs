@@ -19,6 +19,7 @@ mod phone_push;
 mod phone_push_fit;
 mod phone_push_note;
 mod phone_push_rules;
+mod senders;
 mod unconverted;
 mod whatsnew;
 
@@ -29,6 +30,7 @@ pub use home_gateway_commands::{
 };
 pub use pairing::{PHONES_UPDATED, Phones};
 pub use phone_picture::{PHONE_PICTURE_BYTES, PHONE_PICTURE_PIXELS, encode_phone_picture};
+pub use senders::SENDERS_UPDATED;
 
 use crate::daemon::Features;
 
@@ -45,5 +47,6 @@ pub fn register(f: &mut Features) {
     pairing::register(f);
     phone_push::register(f);
     phone_push_rules::register(f);
+    senders::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

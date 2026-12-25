@@ -469,6 +469,7 @@ files = [
   "internal/daemon/phone_push.go",
   "internal/daemon/phone_push_rules.go",
   "internal/daemon/phones.go",
+  "internal/daemon/senders.go",
   "internal/daemon/outpost_update.go",
   "internal/daemon/plugin_declarative.go",
   "internal/daemon/plugin_driver.go",

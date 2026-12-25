@@ -13,7 +13,7 @@ pub const UNCONVERTED: Unconverted = Unconverted {
             "no such client is let in",
         ),
         (
-            "the senders, home paths and agents' own state for a client that changes its profile",
+            "the home paths and agents' own state for a client that changes its profile",
             "the app keeps showing those of the profile it left",
         ),
         (

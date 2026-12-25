@@ -3,16 +3,6 @@
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    app: &["sender_pair_decide", "sender_unpair", "senders_get"],
-    socket: &[
-        "model_call_log",
-        "model_costs",
-        "sender_list",
-        "sender_model_call",
-        "sender_pair",
-        "sender_sessions",
-        "sender_unpair",
-    ],
     gateway: &[
         "approval_rule_revoke",
         "approval_rules",
@@ -33,8 +23,8 @@ pub const UNCONVERTED: Unconverted = Unconverted {
             "no terminal of an outpost can be shown yet: the feature that converts them opens it again once the outpost answers",
         ),
         (
-            "pushes about a bot's chat, and holding pushes while the user is at a computer",
-            "no chat runs and no app tells of its presence yet: bot_last_said, bot_chat_seen, failed_run_is_newest, session_fact_view and present_until stand in for them",
+            "pushes about a bot's chat",
+            "no chat runs yet: bot_last_said, bot_chat_seen and failed_run_is_newest stand in",
         ),
         (
             "the harnesses of plugins in a card's data",

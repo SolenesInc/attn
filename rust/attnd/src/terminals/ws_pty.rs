@@ -220,12 +220,15 @@ impl Daemon {
     }
 
     pub async fn note_terminal_focus(&self, terminal: &str) {
-        if let Some(session) = self.terminals.owner(terminal)
-            && let Err(err) = self
-                .store
-                .record_session_focus(&session, self.clock.wall())
-                .await
-        {
+        let Some(session) = self.terminals.owner(terminal) else {
+            return;
+        };
+        let Ok(profile) = self.store.session_profile_id(&session).await else {
+            return;
+        };
+        let store = self.store.for_profile(&profile);
+        let recorded = store.record_session_focus(&session, self.clock.wall());
+        if let Err(err) = recorded.await {
             self.logf(&format!("session focus: {session}: {err}"));
         }
     }
