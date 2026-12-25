@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Attention never sees tended seeds, so seed-wait and watched-seed turns go wrong",
+  "at": "2026-12-25T09:32:11.956Z",
+  "detail": "- Trigger: Any session that tends a seed — including a delegated session waiting on its own stake via `seed wait --stay`, or a session that ran `seed tend` while another quiet session watches that seed.\n- Why it matters: `Daemon::attention_tended_seeds` unconditionally returns `Vec::new()` instead of the session's stake plus growing tended seeds (Go: `internal/daemon/attention_facts.go:187-193` -> `commands_presence.go:32-70`; Rust already has `stake_in_own_profile` and `seeds_tended_by` in `rust/attnd/src/garden/commands.rs:944-998`). Because `tended` is always empty: (a) `facts.rs:161-173` leaves `facts.tended` empty and never pushes `WakeKind::Wait` — even for the session's own stake — so `rule:wake_registered` (`rust/attn-harness/src/attention/rules.rs:190-191`) does not suppress checkpoints during `seed wait`, causing wasted model calls and false turns; (b) `facts.rs:174, 325` fails to exclude self-tended watched seeds in `seed_wakes`, emitting a false `WakeKind::WatchedSeed` with `tender_active: Some(false)` (`facts.rs:338-340, 409`); (c) `checkpoints.rs:542-547` (`session_subjects`, used by `observe_unwatched:521` and `recheck_watchers_of_session:565`) and `checkpoints.rs:572-585` (`recheck_watchers`) omit non-stake tended seed IDs from `subjects`, so quiet watchers keyed on `wake.seed` in `ledger.rs:200-202, 335-337` are never rechecked when the tender stops or settles, losing turns owed to the user.\n- What a fix needs: Compute tended seeds in `Daemon::attention_tended_seeds` using `stake_in_own_profile` and `seeds_tended_by` (`rust/attnd/src/garden/commands.rs:944-998`), matching Go's `presenceWithSeeds` and logging errors.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/monitor/attention/facts.rs",
+    "line": 276
+  },
+  "culprit": "1ba9bda3466cc07d098a7ccfed2e3d4d5033485b"
+}
