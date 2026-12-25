@@ -67,8 +67,11 @@ func TestABotsRunsKeepTheBotChatShowsThatTheirAgentStartedWith(t *testing.T) {
 			b.reads("hello")
 			ended := []string{"all"}
 			requireEnded(t, b.world, session, "after the first run", ended...)
+			screen := watchChat(t, b.app, string(session), "watching", nil)
+			screen.next()
 			for _, value := range []string{"last", "sent", "all", "sent", "last", "all", "last"} {
 				setSetting(t, b.app, botChatShows, value)
+				screen.awaitState(func(s protocol.ChatState) bool { return protocol.Deref(s.Shows) == protocol.ChatShows(value) })
 				b.reads("under " + value)
 				ended = append(ended, value)
 				requireEnded(t, b.world, session, "after a change to "+value, ended...)
@@ -195,9 +198,10 @@ func TestABotsChatStateNamesItsBotChatShowsThroughASwitchAModelAndALogOfAnOlderA
 	session := b.bot.SessionID
 	screen := watchChat(t, b.app, string(session), "unstarted", nil)
 	screen.next()
+	screen.awaitState(func(s protocol.ChatState) bool { return s.Model != nil && protocol.Deref(s.Model.Model) != "" })
 	setSetting(t, b.app, botChatShows, "last")
 	screen.awaitState(func(s protocol.ChatState) bool { return protocol.Deref(s.Shows) == "last" })
-	requireTalked(t, "pick haiku", pickModel(t, b.app, string(session), "model-1", "haiku", "high"))
+	requireTalked(t, "pick luna", pickModel(t, b.app, string(session), "model-1", "gpt-6-luna", "high"))
 	requireShows(t, b.app, session, "model", "after a change of its model", "last")
 	b.reads("hello")
 	switchTo(t, b.app, string(session), "switch-1", fakeagent.Claude, "claude-sonnet-fake")
