@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: failed-reopen test needs a conversation to resume",
+  "at": "2026-12-25T13:17:22.310Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51787414814",
+  "repairs": "a4abbed8c7"
+}
