@@ -505,6 +505,7 @@ files = [
   "internal/daemon/native_build_cache.go",
   "internal/daemon/notebook.go",
   "internal/daemon/notebook_folders.go",
+  "internal/daemon/notebook_sync.go",
   "internal/daemon/notebooks_of_others.go",
   "internal/daemon/notice_runs.go",
   "internal/daemon/notifications.go",
