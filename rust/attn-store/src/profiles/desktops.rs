@@ -338,10 +338,13 @@ impl Store {
             }
             let profile = load_live_profile(at.tx, &profile_id)?;
             let tiles = session_tiles(at.tx, &session_id)?;
-            let (desktop, leaf_id) = match shown_session_tile(at.tx, tiles)? {
+            let (desktop, leaf_id) = match shown_session_tile(at, tiles)? {
                 Some(shown) => shown,
                 None => place_shown_session(at, &profile, &session_id)?,
             };
+            if at.store.unlisted_home(&desktop) {
+                return Err(refused(Code::Invalid, HOME_UNLISTED));
+            }
             let (profile, desktop) = show_leaf(at, profile, desktop, &leaf_id)?;
             Ok((profile, desktop, leaf_id))
         };

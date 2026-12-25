@@ -10,6 +10,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::rows::{desktop_without_panes, save_desktop};
 use super::{Arranging, load_desktop, load_live_profile, refused};
 use crate::error::{Result, StoreError};
+use crate::home_desktop::HOME_UNLISTED;
 use crate::launch_desktops::bind_terminal;
 use crate::sql::Sql;
 use crate::store::Store;
@@ -209,6 +210,10 @@ pub(crate) fn checked_edit(
     let current = load_desktop(at.tx, id)?;
     load_live_profile(at.tx, &current.profile_id)?;
     let edited = edit(current.clone())?;
+    let adds = |leaf: &String| !layouttree::has_leaf(&current.tree, leaf);
+    if at.store.unlisted_home(&current) && layouttree::leaf_ids(&edited.tree).iter().any(adds) {
+        return Err(refused(Code::Invalid, HOME_UNLISTED));
+    }
     let edited = Desktop {
         id: current.id,
         profile_id: current.profile_id,

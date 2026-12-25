@@ -5,12 +5,15 @@ mod play;
 
 use std::path::Path;
 
+use attn_garden::layouttree;
+use attn_garden::profiles::Desktop;
 use attn_protocol::{CopyRow, Session};
 use attn_rt::bus::log::EventLog;
 use attn_rt::docstore::{Change, DocumentsMemo, Schema, Write};
 use attn_rt::{CancelCtx, files};
 use attn_store::{
-    ChatHarness, DeleteProfileFacts, Kind, Succession, SuccessionFacts, trim_garden_receipts,
+    ChatHarness, DeleteProfileFacts, Kind, LeafMoveRequest, Succession, SuccessionFacts,
+    trim_garden_receipts,
 };
 use play::World;
 use serde_json::json;
@@ -145,6 +148,47 @@ async fn a_home_desktop_that_cannot_be_put_first_keeps_its_tiles() {
     let refused = store.reset_home_desktop(&profile.id).await.unwrap_err();
     assert_eq!(refused.to_string(), "stays");
     assert_eq!(store.home_desktop(&profile.id).await.unwrap(), before);
+}
+
+#[tokio::test]
+async fn nothing_goes_onto_a_home_that_is_no_desktop() {
+    let (_dir, world) = a_folder();
+    let store = &world.store;
+    let (profile, desktop) = store.create_profile("Work", "").await.unwrap();
+    let home = store.home_desktop(&profile.id).await.unwrap();
+    let dock = async |on: &str| {
+        let docking = |desktop: Desktop| {
+            let tree = layouttree::Node {
+                kind: "tile".into(),
+                tile_id: "tile-1".into(),
+                tile_kind: "markdown".into(),
+                ..layouttree::Node::default()
+            };
+            Ok::<_, attn_store::StoreError>(Desktop { tree, ..desktop })
+        };
+        store.edit_desktop_arrangement(on, docking).await
+    };
+    let refused = dock(&home.id).await.unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .starts_with("Home is a desktop only while")
+    );
+    dock(&desktop.id).await.unwrap();
+    let to_home = || LeafMoveRequest {
+        source_desktop_id: desktop.id.clone(),
+        target_desktop_id: home.id.clone(),
+        leaf_id: "tile-1".into(),
+        ..LeafMoveRequest::default()
+    };
+    let refused = store.move_leaf(to_home()).await.unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .starts_with("Home is a desktop only while")
+    );
+    store.list_home_desktop(true);
+    store.move_leaf(to_home()).await.unwrap();
 }
 
 #[tokio::test]

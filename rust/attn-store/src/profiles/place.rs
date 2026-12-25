@@ -207,7 +207,7 @@ pub(super) fn place_shown_session(
     session_id: &str,
 ) -> Result<(Desktop, String)> {
     let title = session_label_in(at.tx, session_id)?;
-    let (target, anchor_pane_id) = shown_session_place(at.tx, profile, session_id)?;
+    let (target, anchor_pane_id) = shown_session_place(at, profile, session_id)?;
     let pane_id = new_profile_entity_id("pane");
     let request = SessionPlacementRequest {
         session_id: session_id.into(),
@@ -224,10 +224,11 @@ pub(super) fn place_shown_session(
 
 /// Beside the session whose ask holds its terminal, or else on the current desktop.
 fn shown_session_place(
-    tx: &Connection,
+    at: &Arranging,
     profile: &Profile,
     session_id: &str,
 ) -> Result<(Desktop, String)> {
+    let tx = at.tx;
     let asker: Option<String> = tx
         .value(
             "SELECT a.session_id FROM terminal_bindings b JOIN asks a ON a.id = b.ask_id
@@ -238,7 +239,10 @@ fn shown_session_place(
     if let Some(asker) = asker
         && let Some(tile) = session_tiles(tx, &asker)?.into_iter().next()
     {
-        return Ok((load_desktop(tx, &tile.desktop_id)?, tile.tile_id));
+        let desktop = load_desktop(tx, &tile.desktop_id)?;
+        if !at.store.unlisted_home(&desktop) {
+            return Ok((desktop, tile.tile_id));
+        }
     }
     Ok((load_launch_desktop(tx, profile, "")?, String::new()))
 }
@@ -262,20 +266,25 @@ pub(super) fn session_tiles(tx: &Connection, session_id: &str) -> Result<Vec<Ses
     Ok(tiles)
 }
 
-/// The first tile with a window of its own, or else the first one.
+/// The first tile with a window of its own, or else the first one, and one on a Home that is no desktop only when there is
+/// no other.
 pub(super) fn shown_session_tile(
-    tx: &Connection,
+    at: &Arranging,
     tiles: Vec<SessionTile>,
 ) -> Result<Option<(Desktop, String)>> {
-    let mut first = None;
+    let (mut first, mut hidden) = (None, None);
     for tile in tiles {
-        let desktop = load_desktop(tx, &tile.desktop_id)?;
+        let desktop = load_desktop(at.tx, &tile.desktop_id)?;
+        if at.store.unlisted_home(&desktop) {
+            hidden.get_or_insert((desktop, tile.tile_id));
+            continue;
+        }
         if layouttree::popped(&desktop.tree, &tile.tile_id) {
             return Ok(Some((desktop, tile.tile_id)));
         }
         first.get_or_insert((desktop, tile.tile_id));
     }
-    Ok(first)
+    Ok(first.or(hidden))
 }
 
 pub(crate) fn remove_session_placement(

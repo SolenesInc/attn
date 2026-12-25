@@ -14,6 +14,7 @@ use super::{
     place_session_in_tree, refused, write_arrangement,
 };
 use crate::error::Result;
+use crate::home_desktop::HOME_UNLISTED;
 use crate::launch_desktops::load_or_create_numbered_desktop;
 use crate::sql::Sql;
 use crate::store::Store;
@@ -151,6 +152,9 @@ fn load_move_ends(at: &Arranging, request: &LeafMoveRequest) -> Result<(Desktop,
             source.id, source.profile_id, target.id, target.profile_id
         );
         return Err(refused(Code::CrossProfile, reason));
+    }
+    if at.store.unlisted_home(&target) {
+        return Err(refused(Code::Invalid, HOME_UNLISTED));
     }
     load_live_profile(at.tx, &source.profile_id)?;
     Ok((source, target))
@@ -384,6 +388,9 @@ fn move_terminal(
             target.id, target.profile_id
         );
         return Err(refused(Code::CrossProfile, reason));
+    }
+    if at.store.unlisted_home(&target) {
+        return Err(refused(Code::Invalid, HOME_UNLISTED));
     }
     let profile = load_live_profile(at.tx, &profile_id)?;
     let Some((desktop_id, tile_id)) = terminal_tile(at.tx, &terminal)? else {
