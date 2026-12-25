@@ -36,7 +36,6 @@ mod serving;
 mod standing;
 mod strict;
 mod transitions;
-mod unconverted;
 mod wait_moves;
 mod waits;
 mod watching;

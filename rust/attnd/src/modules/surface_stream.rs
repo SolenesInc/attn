@@ -428,7 +428,7 @@ impl Daemon {
         let profile = profile.await.map_err(|err| err.to_string())?.id;
         let location = self.current_agent_in_profile(session, &profile).await;
         let location = location.map_err(|err| err.to_string())?;
-        let host = self.origin_host(self.life.ctx());
+        let host = self.origin_host(&caller.ctx);
         let (name, title) = (said(&msg.surface), said(&msg.title));
         if is_surface_id(&name) {
             let key = SurfaceKey { profile, id: name };

@@ -269,7 +269,11 @@ impl Daemon {
     async fn planters_repo(self: &Arc<Self>, ctx: &CancelCtx, from: &PlantedFrom) -> Place {
         let directory = from.directory.trim();
         if !directory.is_empty() {
-            return self.repo_at(ctx, "", directory).await.unwrap_or_default();
+            let origin = self.origin_host(ctx);
+            return self
+                .repo_at(ctx, &origin, directory)
+                .await
+                .unwrap_or_default();
         }
         let Some(session) = self.store.session(from.session.trim()).await else {
             return Place::default();

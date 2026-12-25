@@ -22,7 +22,6 @@ use serde_json::{Map, json};
 
 use super::push::{is_beds_fact, is_garden_setting, is_seeds_fact};
 use super::roles::{SEED_BELL_CONSUMER, SEED_EVENTS};
-use super::unconverted::UNCONVERTED;
 use super::wait_moves::SEED_WAIT_VIEW_CHANGED;
 use crate::daemon::facts::SESSION_RESPAWNED;
 use crate::daemon::websocket::WsClient;
@@ -44,7 +43,6 @@ const DEADLINE_TICK: Duration = Duration::from_secs(60);
 const DEADLINE_TIMEOUT: Duration = Duration::from_secs(120);
 
 pub fn register(f: &mut Features) {
-    f.left_out(&UNCONVERTED);
     catalog(f);
     socket(f);
     app(f);
