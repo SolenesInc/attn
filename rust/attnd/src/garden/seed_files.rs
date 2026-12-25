@@ -527,16 +527,28 @@ impl Daemon {
             held_hash: held,
             ..SeedFileTransferHereMessage::new()
         };
-        let host = m.host.as_deref().unwrap_or_default();
-        let remote = !self.is_here(host);
-        let mut session = None;
-        if remote {
-            session = Some(self.outpost_session_for(host).await?);
-            here.host = host.into();
+        let named = m.host.as_deref().unwrap_or_default();
+        let from = match self.origin_of(ctx) {
+            Some(origin) => {
+                if let Some(id) = &m.source_session_id
+                    && self.session_host(id).await != origin.host
+                {
+                    return Err(Error::Other(format!(
+                        "session {id} does not run on {}",
+                        origin.name
+                    )));
+                }
+                Some((origin.host.clone(), origin.session.clone()))
+            }
+            None if self.is_here(named) => None,
+            None => Some((named.into(), self.outpost_session_for(named).await?)),
+        };
+        if let Some((host, _)) = &from {
+            here.host = host.clone();
             here.notebook_folder = Some(self.seed_notebook_folder(m.seed_id.trim()).await?);
         }
         let transferred: MachineTransfer = self.call(ctx, here).await?;
-        if let (Some(session), Some(receipt)) = (&session, &transferred.receipt) {
+        if let (Some((host, session)), Some(receipt)) = (&from, &transferred.receipt) {
             self.wait_for_notebook_seed_file(ctx, session, host, receipt)
                 .await?;
         }

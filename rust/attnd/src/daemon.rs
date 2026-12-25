@@ -42,7 +42,7 @@ mod ws_bus;
 mod ws_hello;
 mod ws_settings;
 
-pub use features::{COMMANDS_INSTEAD, End, Features, FirstPart, Runs, Unconverted, WHOLE_MACHINE};
+pub use features::{End, Features, FirstPart, Runs, Unconverted, WHOLE_MACHINE};
 pub use home_name::home_display_name;
 pub use machine_names::refuse_machine_name;
 pub use profile_action::{ProfileActionOutcome, ProfileActionResult};

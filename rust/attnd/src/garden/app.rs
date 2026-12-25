@@ -305,9 +305,8 @@ impl Daemon {
         let Some(m) = self.scoped_for_app(&from, m, false).await else {
             return;
         };
-        let caller = m.source_session_id.as_deref().unwrap_or_default().trim();
         let moved = self
-            .move_check(self.life.ctx(), &m, caller, Some(Actor::USER))
+            .move_check(self.life.ctx(), &m, Some(Actor::USER))
             .await;
         let (moved, error) = outcome(moved);
         let (seed, check_id) = moved.map(|moved| (moved.seed, moved.check_id)).unzip();
@@ -574,11 +573,10 @@ impl Daemon {
         mut m: SeedCheckMessage,
         mut conn: Conn,
     ) {
-        let (ctx, connected) = self.life.ctx().with_cancel();
+        let (ctx, connected) = caller.ctx.with_cancel();
         let checking = async {
             let by = self.scoped_for_socket(&caller, &mut m).await?;
-            let source = m.source_session_id.as_deref().unwrap_or_default().trim();
-            let moved = self.move_check(&ctx, &m, source, by).await;
+            let moved = self.move_check(&ctx, &m, by).await;
             moved.map_err(failure("check"))
         };
         let checked: Answer<SeedCheckResult> =
@@ -592,7 +590,7 @@ impl Daemon {
         mut m: SeedFileTransferMessage,
         mut conn: Conn,
     ) {
-        let (ctx, connected) = self.life.ctx().with_cancel();
+        let (ctx, connected) = caller.ctx.with_cancel();
         let transferring = async {
             let by = self.scoped_for_socket(&caller, &mut m).await?;
             let transferred = self.transfer_seed_file(&ctx, &m, by.as_ref()).await;

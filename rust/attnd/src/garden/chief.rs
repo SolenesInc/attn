@@ -196,11 +196,11 @@ impl Daemon {
 
     pub async fn seed_send_to_chief_command(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         caller: Caller,
         args: SeedSendToChiefArgs,
     ) -> Answer {
-        let shown = self.show_for(&caller, args.seed.trim(), None).await?;
+        let shown = self.show_for(&ctx, &caller, args.seed.trim(), None).await?;
         let asked = Scope {
             seed: shown.seed.id.clone(),
             ..Scope::default()

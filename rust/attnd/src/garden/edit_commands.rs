@@ -243,11 +243,11 @@ impl Daemon {
 
     pub async fn seed_export_command(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         caller: Caller,
         args: SeedExportArgs,
     ) -> Answer {
-        let shown = self.show_for(&caller, &args.seed, None).await?;
+        let shown = self.show_for(&ctx, &caller, &args.seed, None).await?;
         let body = self.read_seed_body_doc(&shown.seed.id).await;
         let text = body.map_err(failure("export"))?.stamp(&shown.seed.id);
         Then::answer(&SeedExportResult {

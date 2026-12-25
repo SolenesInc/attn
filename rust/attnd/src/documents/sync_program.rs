@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 static PACKED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/attn-notebook-sync.zst"));
 const SHA256: &str = env!("ATTN_NOTEBOOK_SYNC_SHA256");
 const NAME: &str = "attn-notebook-sync";
-const FOLDER: &str = "notebook-sync-program";
+const FOLDER: &str = "sync-program";
 
 /// Where the program is, written there now when it is not.
 pub async fn installed(data_root: &str) -> Result<String, String> {
