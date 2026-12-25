@@ -313,7 +313,7 @@ impl Daemon {
         let session = self.monitor_transcript_session(&m.session_id).await;
         let conversation = self.ledger_conversation(&session.ok_or(NOT_FOUND)?).await;
         let conversations = self.conversations_of(&conversation).await;
-        let chat = self.kind_of(&conversation.session).await == Kind::Chat.as_str();
+        let chat = self.kind_of(&conversation.session).await == Kind::Chat;
         let limit = if chat {
             i64::MAX as usize
         } else {

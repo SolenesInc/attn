@@ -91,10 +91,13 @@ fn used(answered: Result<OneShotResult, OneShotFailure>) -> Result<OneShotResult
 impl Daemon {
     pub(crate) async fn model_call_harnesses(&self) -> Vec<String> {
         let mut names = Vec::new();
-        for harness in self.harnesses() {
-            let answers = harness.terminal.one_shot().is_some();
-            if answers && harness.terminal.health(self.life.ctx()).await.offered {
-                names.push(harness.id.clone());
+        for harness in self.harnesses().all() {
+            let Some(terminal) = harness.terminal else {
+                continue;
+            };
+            let answers = terminal.one_shot().is_some();
+            if answers && terminal.health(self.life.ctx()).await.offered {
+                names.push(harness.id);
             }
         }
         names.sort();
@@ -188,7 +191,7 @@ impl Daemon {
             None => default_choice(&self.setting(&setting::MODEL_CALLS_MODEL)),
         };
         let (harness, call) = self.model_call_harness(profile, text(&m.harness)).await?;
-        if let Err(err) = self.machine_agent_executable(&harness).await {
+        if let Err(err) = self.machine_agent_executable(&harness, "").await {
             return Err(format!("{harness} executable was not found: {err}").into());
         }
         let model = match choice {

@@ -91,10 +91,11 @@ impl Daemon {
             if !self.session_host(session).await.is_empty() {
                 return None;
             }
-            let (anchor, linked) = self.monitor_anchor(session).await;
-            let terminal = match anchor.is_empty() {
-                true => self.primary_terminal(session).await,
-                false => anchor,
+            let anchor = self.monitor_anchor(session).await;
+            let linked = anchor.is_some();
+            let terminal = match anchor.filter(|anchor| !anchor.is_empty()) {
+                Some(anchor) => anchor,
+                None => self.primary_terminal(session).await,
             };
             if terminal.is_empty() {
                 return None;
@@ -212,7 +213,7 @@ impl Daemon {
         self.report_terminal_title(session).await;
         let driver = monitor.run_record();
         if !driver.id.is_empty() && driver.route.is_empty() {
-            let kind = Kind::read(&self.kind_of(session).await).unwrap_or(Kind::Terminal);
+            let kind = self.kind_of(session).await;
             let facts = SessionFacts {
                 run: driver.id.clone(),
                 run_owner: driver.owner.clone(),

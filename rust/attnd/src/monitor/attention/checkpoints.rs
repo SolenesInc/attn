@@ -165,7 +165,7 @@ impl Daemon {
             return;
         }
         let kind = self.kind_of(session).await;
-        let signals = self.signals_of(agent, &kind);
+        let signals = self.signals_of(agent, kind);
         let silent = silent_since(view);
         let now = self.clock.wall();
         let mut kept = self.monitor.attention.kept.lock();

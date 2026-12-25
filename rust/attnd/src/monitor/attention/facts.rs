@@ -11,6 +11,7 @@ use attn_harness::attention::{
     self, Automation, Background, Delegate, Facts, LAST_MESSAGE_MAX_CHARS, Launch, Pr, Recipient,
     RunStarter, Task, Tool, Wake, WakeKind, age_of,
 };
+use attn_harness::harness::Kind;
 use attn_protocol::go_values::{STATE_PENDING_APPROVAL, STATE_WORKING, STATUS_GROWING};
 use attn_protocol::{
     MonitorLastAssistantMessage, MonitorLastAssistantResult, Session, SessionID, SessionState,
@@ -110,7 +111,10 @@ impl Daemon {
             Ok(message) => (message, None),
             Err(err) => (String::new(), Some(err)),
         };
-        let signals = self.signals_of(&session.agent, &session.kind);
+        let signals = self.signals_of(
+            &session.agent,
+            Kind::read(&session.kind).unwrap_or(Kind::Terminal),
+        );
         let notified = view.notification_run || view.notification_stop;
         let focused = self.session_focused_at(id).await;
         let (turn, heard) = (&view.turn, last_heard_from(view));
@@ -344,7 +348,7 @@ impl Daemon {
         party: &Party,
     ) -> (SessionID, bool) {
         if let Some(session) = party.as_session() {
-            return (session.into(), self.session_live(ctx, session).await);
+            return (session.into(), self.session_live(session).await);
         }
         let live = self.live_session_of(party).await;
         (live.clone().unwrap_or_default(), live.is_some())
@@ -423,7 +427,7 @@ impl Daemon {
             }
             for (delegate, actor) in self.garden_dispatchers_by_session().await {
                 if self.session_of_actor(&actor).await.as_deref() != Some(session)
-                    || !self.session_live(ctx, &delegate).await
+                    || !self.session_live(&delegate).await
                 {
                     continue;
                 }
@@ -497,7 +501,7 @@ impl Daemon {
                 Some(view) => (view.state.state.clone(), turn_owed(&view)),
                 None => (record.state, record.turn_opened_at.is_some()),
             };
-            let live = self.session_live(ctx, &delegate).await;
+            let live = self.session_live(&delegate).await;
             let mut visited = HashSet::from([session.to_string()]);
             let active = live
                 && self

@@ -203,7 +203,7 @@ impl Daemon {
         let detail = m.detail.as_deref().unwrap_or_default().trim();
         self.trace_state_evidence(&session, origin(STATE_SOURCE_HOOK_NOTIFY, detail), &m.turn);
         let turn = notification_turn(&m.turn, detail);
-        self.report_turn(&Reporter::Terminal(m.id), self.clock.wall(), turn)
+        self.turn_reported(&Reporter::Terminal(m.id), self.clock.wall(), turn)
             .await;
         Ok(())
     }
@@ -225,7 +225,7 @@ impl Daemon {
             detail: stop_failure_detail(error, message),
             ..TurnEvent::default()
         };
-        self.report_turn(&Reporter::Terminal(m.id), self.clock.wall(), failed)
+        self.turn_reported(&Reporter::Terminal(m.id), self.clock.wall(), failed)
             .await;
         Ok(())
     }
@@ -239,7 +239,7 @@ impl Daemon {
         let trigger = m.trigger.as_deref().unwrap_or_default().trim();
         let from = origin(STATE_SOURCE_HOOK_COMPACTION, trigger);
         self.trace_state_evidence(&session, from, phase);
-        self.report_compacting(&Reporter::Terminal(m.id), m.active, trigger)
+        self.compacting_reported(&Reporter::Terminal(m.id), m.active, trigger)
             .await;
         Ok(())
     }

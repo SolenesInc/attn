@@ -26,6 +26,7 @@ pub(crate) mod title;
 mod trace;
 mod unconverted;
 
+pub(crate) use headless::HeadlessCall;
 pub use session_monitor::{Monitors, NoHarness};
 
 use std::sync::Arc;
@@ -77,7 +78,17 @@ impl Monitor {
 }
 
 impl Daemon {
-    pub(crate) async fn session_runtime_view(self: &Arc<Self>, session: &str) -> Option<View> {
+    /// Whether a reload replaced the run in the session.
+    pub fn run_replaced(&self, session: &str, run: &str) -> bool {
+        self.monitor.index.run_replaced(session, run)
+    }
+
+    /// The conversation that the activity line was written from is another now.
+    pub fn reset_session_activity(&self, session: &str) {
+        self.monitor.activity.forget(session);
+    }
+
+    pub(crate) async fn session_runtime_view(&self, session: &str) -> Option<View> {
         match self.committed_session_view(session) {
             Some(view) => Some(view),
             None => self.stored_monitor_view(session).await,

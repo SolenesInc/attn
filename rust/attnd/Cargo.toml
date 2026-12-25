@@ -12,6 +12,7 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+attn-adapters = { path = "../attn-adapters" }
 attn-asks = { path = "../attn-asks" }
 attn-documents = { path = "../attn-documents" }
 attn-foundation = { path = "../attn-foundation" }

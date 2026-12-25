@@ -73,7 +73,7 @@ impl Daemon {
         };
         let Some(row) = self.store.session(session).await else {
             return Policy {
-                signals: self.signals_of("", Kind::Terminal.as_str()),
+                signals: self.signals_of("", Kind::Terminal),
                 ..policy
             };
         };
@@ -89,7 +89,7 @@ impl Daemon {
                 .is_empty()
             && session_label_is_placeholder(&row.label, &row.directory, session);
         Policy {
-            signals: self.signals_of(&row.agent, &row.kind),
+            signals: self.signals_of(&row.agent, Kind::read(&row.kind).unwrap_or(Kind::Terminal)),
             chief_of_staff: !row.profile_id.is_empty()
                 && chief.is_some_and(|chief| chief == session),
             titles_allowed,

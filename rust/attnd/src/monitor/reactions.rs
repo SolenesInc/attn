@@ -11,7 +11,7 @@ use super::saver::same_exit_screen;
 use crate::daemon::Daemon;
 use crate::daemon::facts::{SESSION_LIVE_CHANGED, SESSION_STATE_CHANGED, SESSION_TITLE_CHANGED};
 use crate::pausepoints;
-use crate::sessions::awaited::session_runtime_fact;
+use crate::sessions::session_runtime_fact;
 
 const SESSION_BRANCH_CHANGED: &str = "session.branch.changed";
 const SESSION_MODEL_REQUEST_STARTED: &str = "session.model_request.started";
@@ -70,7 +70,7 @@ impl Daemon {
         self.react_file_reports(session, previous, view).await;
         let after_attention = self.observe_attention(session, previous, view).await;
         if previous.first_report_at.is_none() && view.first_report_at.is_some() {
-            self.note_launch_started(session).await;
+            self.note_launch_started(session);
         }
         let opens =
             changes.state && attention::opens_turn(&state.state) && turn.snoozed_until.is_none();

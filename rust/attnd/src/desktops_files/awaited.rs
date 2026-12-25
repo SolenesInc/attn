@@ -1,5 +1,6 @@
 use std::time::SystemTime;
 
+use attn_protocol::Session;
 use attn_store::FileActivity;
 
 use crate::daemon::Daemon;
@@ -33,4 +34,12 @@ impl Daemon {
             at: at.unwrap_or_else(attn_rt::golang::zero_time),
         }
     }
+}
+
+impl Daemon {
+    /// Removes the pictures that were pasted into a session that closed. None is kept here yet.
+    pub async fn forget_session_pictures(&self, _: &Session) {}
+
+    /// Closes the surfaces that the session showed. None is shown yet.
+    pub async fn close_session_surfaces(&self, _: &str) {}
 }

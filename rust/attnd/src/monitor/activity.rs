@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_foundation::{modeltiers, setting};
-use attn_harness::harness::{Bound, OneShotRequest};
+use attn_harness::harness::{Bound, Kind, OneShotRequest};
 use attn_harness::headless;
 use attn_machine::jobs::{EnqueueOptions, Failure, Job};
 use attn_protocol::{Session, SessionID, TranscriptActivityMessage, TranscriptActivityResult};
@@ -175,8 +175,8 @@ impl Daemon {
 
     fn generates_activity(&self, session: &Session) -> bool {
         let parent = session.parent_session_id.as_deref().unwrap_or_default();
-        let kind = &*session.kind;
-        parent.trim().is_empty() && self.adapter_facts(&session.agent, kind).activity
+        let kind = Kind::read(&session.kind).unwrap_or(Kind::Terminal);
+        parent.trim().is_empty() && self.facts_or_none(&session.agent, kind).activity
     }
 
     pub(crate) async fn write_session_activity(
@@ -426,7 +426,7 @@ impl Daemon {
             return Ok(());
         }
         let ActivityConfig { agent, model, .. } = self.parse_activity_config(raw).await?;
-        let executable = self.machine_agent_executable(&agent).await;
+        let executable = self.machine_agent_executable(&agent, "").await;
         executable.map_err(|err| {
             format!("session activity executable for {agent} was not found: {err}")
         })?;

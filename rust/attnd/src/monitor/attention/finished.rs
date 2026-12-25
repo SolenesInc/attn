@@ -271,8 +271,10 @@ impl Daemon {
             reason: reason.into(),
             ..SessionClose::default()
         };
-        let closing = self.begin_session_close_as_user(session, close).await?;
-        self.finish_session_close(session, closing).await;
+        let closing = self
+            .begin_session_close_as_user(session, close, None)
+            .await?;
+        self.finish_session_close(closing).await;
         self.notify_supervisor_close(session, reason).await;
         Ok(())
     }

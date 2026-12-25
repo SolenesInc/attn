@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use super::Daemon;
 
 /// The name of the bridge channel that carries a call.
-const BRIDGE_CALL: &str = "call";
+pub const BRIDGE_CALL: &str = "call";
 
 /// The answer of a part that only says that it is done, as Go's empty struct.
 #[derive(Default, Serialize, serde::Deserialize)]

@@ -8,7 +8,7 @@ use attn_session_monitor::{
 
 use crate::daemon::Daemon;
 use crate::pausepoints;
-use crate::sessions::awaited::{ConversationTransition, LiveTerminal};
+use crate::sessions::{ConversationTransition, LiveTerminal};
 
 fn still_pending(source: Option<&Arc<Monitor>>, proposed: &Conversation) -> bool {
     let Some(source) = source else { return true };

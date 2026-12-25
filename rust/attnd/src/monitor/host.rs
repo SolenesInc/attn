@@ -172,18 +172,18 @@ impl Host for MonitorHost {
     fn adapter(&self, session: &str, agent: &str) -> Arc<dyn Adapter> {
         match self.daemon.upgrade() {
             Some(d) => d.adapter_of(agent, d.monitor.index.kind(session)),
-            None => crate::sessions::awaited::unconnected(),
+            None => Arc::new(super::session_monitor::NoHarness),
         }
     }
 
     fn note_key(&self, terminal: &str, at: Duration) {
         if let Some(d) = self.daemon.upgrade() {
-            d.note_terminal_key(terminal, at);
+            d.terminals.note_key(terminal, at);
         }
     }
 
     fn last_key(&self, terminal: &str) -> Option<Duration> {
-        self.daemon.upgrade()?.last_terminal_key(terminal)
+        self.daemon.upgrade()?.terminals.last_key_of(terminal)
     }
 
     fn enqueue_title<'a>(
