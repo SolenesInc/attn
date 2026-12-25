@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use attn_documents::bot::{self, Bot, Line};
 use attn_foundation::statemarker;
-use attn_harness::chatlog::{CARD_ENTRY, Chat, Data, Entry};
+use attn_harness::chatlog::{CARD_ENTRY, Chat, Data, Entry, Kind, Outcome};
 use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
 use attn_protocol::{Ask, SessionID};
 use attn_rt::bus::Event;
@@ -66,11 +66,28 @@ fn said_by(last: Option<&Entry>) -> BotSaid {
         },
         Data::Assistant(said) => BotSaid {
             line: bot::first_line(&statemarker::strip(&said.text)),
+            seq: last.seq,
             at: Some(said_time(said.at)),
             ..BotSaid::default()
         },
         _ => BotSaid::default(),
     }
+}
+
+/// Skips the end of the run that the entry is in. A compaction ends too, and is no run.
+async fn run_ended_after(chat: &Chat, seq: i64) -> Result<bool, attn_harness::Error> {
+    let Some(own) = chat.first(seq, Kind::End).await? else {
+        return Ok(false);
+    };
+    let mut seq = own.seq;
+    while let Some(end) = chat.first(seq, Kind::End).await? {
+        seq = end.seq;
+        let quiet = matches!(&*end.data, Data::End(end) if end.outcome == Outcome::NO_REPLY);
+        if !quiet && chat.run_before(seq).await?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn is_card(entry: &Entry, cards: &str) -> bool {
@@ -263,6 +280,23 @@ impl Daemon {
             true
         });
         !ended
+    }
+
+    /// Whether a run that shows has ended after the one that wrote the text said.
+    pub async fn said_earlier(&self, session: &str, said: &BotSaid) -> bool {
+        if !said.card.is_empty() || said.seq == 0 {
+            return false;
+        }
+        let Ok(log) = self.open_chat_log().await else {
+            return false;
+        };
+        let ended = run_ended_after(&log.chat(session), said.seq).await;
+        ended.unwrap_or_else(|err| {
+            self.logf(&format!(
+                "bots: read whether a run of the chat {session} ended after its newest text: {err}"
+            ));
+            false
+        })
     }
 
     pub async fn bot_last_said(&self, session: &str) -> BotSaid {

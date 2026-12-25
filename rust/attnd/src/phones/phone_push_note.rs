@@ -259,7 +259,9 @@ impl Pushing {
                 return None;
             }
             said = d.bot_last_said(id).await;
-            if (said.line.text.is_empty() || said.asks) && session.state == IDLE {
+            if session.state == IDLE
+                && (said.line.text.is_empty() || said.asks || d.said_earlier(id, &said).await)
+            {
                 return None;
             }
         }

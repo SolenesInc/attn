@@ -241,7 +241,9 @@ pub fn register(f: &mut Features) {
                 terminal_id, bytes, ..
             } = asked;
             if let Some(terminal) = conn.terminals.get(&terminal_id) {
-                terminal.held.lock().credit += bytes;
+                let mut held = terminal.held.lock();
+                held.credit = held.credit.saturating_add(bytes);
+                drop(held);
                 d.flush_phone_terminal_soon(&conn, &terminal, Duration::ZERO);
             }
             Ok(())
