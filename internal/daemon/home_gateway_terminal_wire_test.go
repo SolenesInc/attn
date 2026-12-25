@@ -237,6 +237,29 @@ func TestAPhonePromptReachesTheAgentThroughTheSessionMonitor(t *testing.T) {
 	}
 }
 
+func TestWhatAPhoneTypesCountsAsTheUsersPromptAndHoldsTheCountdownOfItsTurn(t *testing.T) {
+	w, app, cli := quietNotificationsWorld(t, true)
+	setSetting(t, app, "phone_access_enabled", "true")
+	setSetting(t, app, "auto_settle_enabled", "true")
+	session, agent, owed := owingIdleAgent(t, w, app, cli)
+
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+	opened := phone.attach(app.Terminal(session), 80, 24, phoneCredit)
+	opened.read()
+	opened.typeLine("Yes, land it.")
+	if got := agent.Prompted(); got != "Yes, land it." {
+		t.Fatalf("the agent was prompted with %q, want what the phone typed", got)
+	}
+	testworld.AwaitStateAfter(app, owed, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	w.advance(autoSettleDefaultArm)
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.AutoSettleFiresAt != nil })
+
+	phone.send(homegateway.TerminalInput{Cmd: "terminal_input", TerminalID: opened.id, Data: "x"})
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool {
+		return protocol.Deref(s.AutoSettleHeld) && s.AutoSettleFiresAt == nil
+	})
+}
+
 func TestAPhoneGetsNoMoreOutputThanItsCreditAndAFreshScreenAfterFallingBehind(t *testing.T) {
 	w := newWorld(t)
 	desktop := w.App()
