@@ -4,7 +4,9 @@ mod world;
 
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +21,35 @@ use attn_rt::{CancelCtx, Lifetime};
 use tempfile::TempDir;
 use world::{pty_host, soon};
 
+/// Ends the hosts of a data folder when its pipe closes: as a failed test drops it, or as the test's process dies.
+struct Watcher(Child);
+
+const END_HOSTS: &str = r#"read -r _
+for entry in "$1"/harness-hosts/*/hosts/*.json; do
+  pid=$(sed -n 's/.*"host_pid": *\([0-9][0-9]*\).*/\1/p' "$entry" 2>/dev/null)
+  [ -n "$pid" ] && ps -ww -o args= -p "$pid" | grep -qF -- "$entry" || continue
+  for agent in $(pgrep -P "$pid"); do kill -KILL -- "-$agent"; done
+  kill "$pid"
+done"#;
+
+impl Watcher {
+    fn new(data_root: &str) -> Watcher {
+        let mut watch = Command::new("sh");
+        watch.args(["-c", END_HOSTS, "sh", data_root]);
+        let watch = watch.current_dir("/").process_group(0);
+        Watcher(watch.stdin(Stdio::piped()).spawn().unwrap())
+    }
+}
+
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        drop(self.0.stdin.take());
+        let _ = self.0.wait();
+    }
+}
+
 struct World {
+    _watcher: Watcher,
     dir: TempDir,
     cfg: Config,
     hosts: Hosts,
@@ -42,6 +72,7 @@ impl World {
         };
         fs::create_dir_all(&cfg.data_root).unwrap();
         World {
+            _watcher: Watcher::new(&cfg.data_root),
             hosts: Hosts::new(cfg.clone(), Lifetime::new()),
             dir,
             cfg,
