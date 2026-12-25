@@ -71,6 +71,7 @@
 ./cmd/attnd TestDaemonEnsureLeavesAPausedDaemonAndItsShellRunning
 ./cmd/attnd TestDaemonEnsureStartsOneDaemonForRacingCallersAndSaysWhyOneCannotStart
 ./cmd/attnd TestDaemonRestartRestoresThePreviousPluginWhenReplacementHasNotConnected go-daemon
+./cmd/attnd TestDaemonStartRecordsHowThePreviousRunEnded
 ./cmd/attnd TestDaemonStopKeepsTerminalsRunningUntilAskedToEndThem go-daemon
 ./cmd/attnd TestDaemonStopSignalsOnlyTheProcessThatHoldsTheDaemonLock
 ./cmd/attnd TestDamagedQuickCaptureDraftDoesNotBlockDaemonRestart
@@ -145,6 +146,7 @@
 ./internal/daemon TestACommandThatNamesAModuleTakesAFolderTheHomeDoesNotWatch
 ./internal/daemon TestAClosedDocumentKeepsItsAttributionOnlyWithItsFile
 ./internal/daemon TestAConsumerKeepsItsCursorAndItsKillSwitchAcrossARestart
+./internal/daemon TestACopyOfProductionIsNotItsPhonesHome
 ./internal/daemon TestACrewMemberDrawingKeepsTheColorsItsStyleAttributesName
 ./internal/daemon TestACrewMemberDrawingMayNameAGradientDefinedAfterTheShape
 ./internal/daemon TestACrewMemberDrawingTakesCurrentColorFromItsColorOrAGreyBothThemesShow
@@ -524,6 +526,7 @@
 ./internal/daemon TestReadModifyWriteLoopsLoseNoUpdate
 ./internal/daemon TestReadersChangeADraftMarkByMark
 ./internal/daemon TestReadingANoteThatIsNotUTF8ShowsItAndLeavesItsBytes
+./internal/daemon TestReadsKeepWorkingAfterABackupWhileTheDatabaseRefusesWrites
 ./internal/daemon TestRedockingATileKeepsTheSizeTheUserGaveIt
 ./internal/daemon TestRecordsMadeAfterClearingDuringAnUploadAreStillSent
 ./internal/daemon TestRegisteringAsAMemberBindsOneLiveSessionPerMember
@@ -609,6 +612,7 @@
 ./internal/daemon TestTheSweepActsOnlyOnWhatItCouldSee
 ./internal/daemon TestTheSweepKeepsAWorktreeAProcessWorksInButNotOneOnlyGitsFileWatcherWatches
 ./internal/daemon TestTheSweepRemovesLandedWorktreesHoweverTheyLandedAndKeepsWhatWouldBeLost
+./internal/daemon TestTheWebSocketAcceptsTheSocketFrameBudget
 ./internal/daemon TestTheWorktreeListFollowsGit
 ./internal/daemon TestTheWorktreeLogPagesNewestFirstPerRepository
 ./internal/daemon TestTheWorktreeSurfaceNamesEachMergedSignal
