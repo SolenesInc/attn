@@ -39,7 +39,48 @@ type sshMachine struct {
 	stop       func()
 	link       *sshLink
 	homeWrites *sshLink
+	bridge     *sshBridge
 }
+
+// sshBridge is the outpost bridge that a machine's `attn _bridge` carries, and where the next one is cut.
+type sshBridge struct {
+	mu   sync.Mutex
+	next *bridgeCut
+	end  context.CancelFunc
+}
+
+type bridgeCut struct {
+	fromHome bool
+	left     int
+	done     chan struct{}
+}
+
+func (b *sshBridge) opened(end context.CancelFunc) *bridgeCut {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	cut := b.next
+	b.next, b.end = nil, end
+	return cut
+}
+
+type cutWriter struct {
+	writer io.Writer
+	cut    *bridgeCut
+	end    context.CancelFunc
+}
+
+func (w cutWriter) Write(p []byte) (int, error) {
+	if len(p) < w.cut.left {
+		n, err := w.writer.Write(p)
+		w.cut.left -= n
+		return n, err
+	}
+	n, _ := w.writer.Write(p[:w.cut.left])
+	w.end()
+	close(w.cut.done)
+	return n, errors.New("ssh: the test cut the bridge")
+}
+
 type sshLink struct {
 	mu   sync.Mutex
 	gate *sshGate
@@ -156,6 +197,21 @@ func (s *SSH) HoldInputAfter(destination string, size int) (held <-chan struct{}
 	s.t.Helper()
 	link := s.machine(destination).homeWrites
 	return link.holdAfter(size), link.resume
+}
+
+// CutNextBridge ends the outpost bridge to the machine, and cuts the one that the home opens next once the home, or
+// otherwise the machine, has sent that many bytes on it. The channel closes at that cut.
+func (s *SSH) CutNextBridge(destination string, fromHome bool, after int) <-chan struct{} {
+	s.t.Helper()
+	bridge := s.machine(destination).bridge
+	bridge.mu.Lock()
+	defer bridge.mu.Unlock()
+	if bridge.end == nil {
+		s.t.Fatalf("no bridge reached %s yet", destination)
+	}
+	bridge.next = &bridgeCut{fromHome: fromHome, left: after, done: make(chan struct{})}
+	bridge.end()
+	return bridge.next.done
 }
 
 func NewSSH(t testing.TB) *SSH {
@@ -375,7 +431,7 @@ func (s *SSH) register(destination string, machine *sshMachine) {
 
 func (s *SSH) startMachine(prepare func(*exec.Cmd) (release func(), err error)) *sshMachine {
 	s.t.Helper()
-	link, homeWrites := newSSHLink(), newSSHLink()
+	link, homeWrites, bridge := newSSHLink(), newSSHLink(), &sshBridge{}
 	socket := filepath.Join(s.Dir, fmt.Sprintf("machine-%d.sock", s.nextMachine))
 	s.nextMachine++
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
@@ -433,14 +489,26 @@ func (s *SSH) startMachine(prepare func(*exec.Cmd) (release func(), err error)) 
 				}
 				defer input.Close()
 				defer inputWriter.Close()
+				var toMachine, toHome io.Writer = inputWriter, conn
+				if strings.Contains(req.Script, " _bridge") {
+					end := func() {
+						requestCancel()
+						conn.CloseRead()
+					}
+					if cut := bridge.opened(end); cut != nil && cut.fromHome {
+						toMachine = cutWriter{toMachine, cut, end}
+					} else if cut != nil {
+						toHome = cutWriter{toHome, cut, end}
+					}
+				}
 				copied := make(chan struct{})
 				go func() {
 					defer close(copied)
-					_, _ = io.Copy(sshLinkWriter{requestCtx, link, sshLinkWriter{requestCtx, homeWrites, inputWriter}}, conn)
+					_, _ = io.Copy(sshLinkWriter{requestCtx, link, sshLinkWriter{requestCtx, homeWrites, toMachine}}, conn)
 					inputWriter.Close()
 				}()
 				cmd.Stdin = input
-				cmd.Stdout = sshLinkWriter{requestCtx, link, conn}
+				cmd.Stdout = sshLinkWriter{requestCtx, link, toHome}
 				var stderr bytes.Buffer
 				cmd.Stderr = &stderr
 				err = cmd.Run()
@@ -463,7 +531,7 @@ func (s *SSH) startMachine(prepare func(*exec.Cmd) (release func(), err error)) 
 			})
 		}
 	}()
-	return &sshMachine{socket: socket, link: link, homeWrites: homeWrites, drain: workers.Wait, stop: sync.OnceFunc(func() {
+	return &sshMachine{socket: socket, link: link, homeWrites: homeWrites, bridge: bridge, drain: workers.Wait, stop: sync.OnceFunc(func() {
 		cancel()
 		listener.Close()
 		<-done
