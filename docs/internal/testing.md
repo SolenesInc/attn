@@ -107,9 +107,18 @@ workspace runs in the landing group `rust` with
 `scripts/landing-tests.sh rust`; the Go tests that the Rust `attnd` passes,
 `scripts/rust-target-tests.sh`; the comparer on made-up data,
 `scripts/enginecompare-made-up.sh`; the comparer of the commands of both
-`attnd`s, `scripts/attnd-compare/run.sh`. The
-landing gate runs on Linux only, so run the macOS job on a pushed branch before
-landing a change to `rust/`:
+`attnd`s, `scripts/attnd-compare/run.sh`.
+
+To spare your own machine, `scripts/rust-train.mjs` builds the Rust `attnd`,
+runs `make check-rust`, the comparer on made-up data, or Go tests on the landing
+runner, for a commit or your uncommitted worktree. Run it without arguments for
+its commands.
+`git config attn.rustStore <ssh target>:rust-train-judge/cache/attn/rust-builds`
+names the machine. The build store (`scripts/lib/rust-build-store.sh`) then
+copies a build of the same source from there before it compiles one.
+
+The landing gate runs on Linux only, so run the macOS job on a pushed branch
+before landing a change to `rust/`:
 
 ```sh
 git push origin HEAD:rust-probe/<seed>

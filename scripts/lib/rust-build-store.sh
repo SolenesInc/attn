@@ -90,7 +90,7 @@ load_recipe() {
       # rustc 1.100's own target for aarch64-apple-darwin; without it cc builds C for the SDK's 26.2 and ld warns against Go's 26.0.
       [[ "$triple" != *-apple-darwin ]] || declared=("MACOSX_DEPLOYMENT_TARGET=11.0")
       ;;
-    rust-attnd)
+    rust-attnd | rust-backend-driver | rust-bridge-driver)
       workspace=rust binary=attnd profile=release
       cargo_args=(--release -p attnd)
       if [[ "${ATTN_RUST_ATTND_PROFILE:-}" == debug ]]; then
@@ -103,6 +103,13 @@ load_recipe() {
         cmd/attn-notebook-sync go.mod go.sum scripts/build-notebook-sync.sh)
       while IFS= read -r crate; do roots+=("$crate"); done < <(cd "$repo" && compgen -G 'rust/attn*')
       declared=("ATTN_PTY_HOST_SNAPSHOT_FORMAT=$(bash "$repo/scripts/snapshot-format.sh")")
+      if [[ "$recipe" == rust-backend-driver ]]; then
+        binary=examples/backend_driver profile=debug
+        cargo_args=(-p attn-terminals --example backend_driver)
+      elif [[ "$recipe" == rust-bridge-driver ]]; then
+        binary=examples/bridge_driver profile=debug
+        cargo_args=(-p attn-links --example bridge_driver)
+      fi
       ;;
     *) die "unknown recipe '$recipe'"$'\n'"$usage" ;;
   esac
@@ -327,6 +334,21 @@ place_by_rename() {
   mv -f "$pending" "$destination"
 }
 
+copy_from_shared_store() {
+  local key="$1" destination="$2" shared pending status=0
+  shared="$(git -C "$repo" config --get attn.rustStore)" || return 1
+  mkdir -p "$store"
+  pending="$(mktemp "$store/.shared.XXXXXX")"
+  if scp -q -o BatchMode=yes -o ConnectTimeout=5 "$shared/$recipe/$key/$binary" "$pending"; then
+    place_by_rename "$pending" "$destination"
+  else
+    echo "rust-build-store: no $recipe of this source copied from attn.rustStore $shared, so it builds here" >&2
+    status=1
+  fi
+  rm -f "$pending"
+  return "$status"
+}
+
 evict_idle_entries() {
   find "$store" -mindepth 2 -maxdepth 2 -type d -mmin "+$idle_minutes" -exec rm -rf {} +
 }
@@ -374,6 +396,10 @@ provide() {
   provided="$entry/$binary" provided_stored=1
   if [[ -f "$entry/$binary" ]]; then
     touch "$entry"
+    return
+  fi
+  if copy_from_shared_store "$key" "$entry/$binary"; then
+    evict_idle_entries
     return
   fi
   mkdir -p "$store"

@@ -16,7 +16,9 @@ pnpm --dir app real-app:linux soak --provider ssh --target attn-linux --scenario
 
 - **Keep diagnostic runs off the landing runner:** send repeat runs, soaks, and
   reproductions to `attn-linux` (`--provider ssh --target attn-linux`), never to
-  the primary landing runner, which landings queue for.
+  the primary landing runner, which landings queue for. The one exception is
+  `scripts/rust-train.mjs`, whose jobs go on beside a landing and are then held
+  to half of the machine's threads.
 - **Edit on the host:** `sync` overwrites guest edits in
   `~/.local/share/attn-linux-runner/<checkout>/source`.
 - **Apple Silicon Lima/OrbStack VMs run ARM64 Linux:** leave x86_64

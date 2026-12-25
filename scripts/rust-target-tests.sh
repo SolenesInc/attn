@@ -17,10 +17,11 @@ bash scripts/build-libghostty-vt.sh
 bash scripts/build-attnd-linked.sh
 CGO_CFLAGS="$(cat go-cgo-cflags)" go build -ldflags=-w -o "$work/go/attnd" ./cmd/attnd
 cp "$work/bin/attn" "$work/go/attn"
-(cd rust && cargo build --locked -p attn-terminals --example backend_driver -p attn-links --example bridge_driver)
+cp "$(bash scripts/lib/rust-build-store.sh provide rust-backend-driver)" "$work/bin/backend_driver"
+cp "$(bash scripts/lib/rust-build-store.sh provide rust-bridge-driver)" "$work/bin/bridge_driver"
 # With its debug info attnd is 645 MB, and the update tests held 7.1 GB of its copies in memory (2026-12-25).
 [ "$(uname)" = Darwin ] || strip "$work/bin/attnd"
-export ATTN_E2E_BIN="$work/bin/attn" ATTN_E2E_GO_BIN="$work/go/attn" ATTN_TERMINALS_DRIVER="$PWD/rust/target/debug/examples/backend_driver" ATTN_LINKS_DRIVER="$PWD/rust/target/debug/examples/bridge_driver" ATTN_TEST_HISTORY_DIR="$work/history"
+export ATTN_E2E_BIN="$work/bin/attn" ATTN_E2E_GO_BIN="$work/go/attn" ATTN_TERMINALS_DRIVER="$work/bin/backend_driver" ATTN_LINKS_DRIVER="$work/bin/bridge_driver" ATTN_TEST_HISTORY_DIR="$work/history"
 # test-go.sh provides it only for a batch that names a TestModules test, and never on CI.
 # A build script of Rune reads CI, and the store keeps no build that depends on an undeclared variable.
 ATTN_MODULE_CHECK_BIN="${ATTN_MODULE_CHECK_BIN:-$(env -u CI bash scripts/lib/rust-build-store.sh provide attn-module-check)}"
