@@ -35,7 +35,7 @@ use super::{error_of, outcome};
 use crate::daemon::facts::WORKTREE_SESSIONS_REMOVED;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
-use crate::plugins::awaited::BeforeCreate;
+use crate::plugins::worktree::BeforeCreate;
 use crate::sessions::projections::SESSIONS_UPDATED;
 use crate::terminals::TERMINAL_BINDINGS_UPDATED;
 

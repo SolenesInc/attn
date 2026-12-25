@@ -847,6 +847,34 @@ impl Daemon {
         self.every_card_module_changed();
     }
 
+    /// Tells the client which modules of plugins its profile no longer has, and what it runs of the others.
+    pub async fn send_modules_of_plugins(
+        self: &Arc<Self>,
+        client: &Arc<WsClient>,
+        removed: &[String],
+        active: &[String],
+    ) {
+        let profile = client.selected_profile();
+        if profile.is_empty() {
+            return;
+        }
+        for name in removed {
+            if self.running_module(&profile, name).await.is_err() {
+                self.send_to_client(client, &module_removed(&profile, name));
+            }
+        }
+        for name in active {
+            let Ok(source) = self.running_module(&profile, name).await else {
+                continue;
+            };
+            self.send_to_client(client, &module_source_event(&profile, &source));
+            self.send_module_data(client, &profile, &source.manifest)
+                .await;
+            let programs = self.module_programs_event(&profile, &source).await;
+            self.send_to_client(client, &programs);
+        }
+    }
+
     async fn drop_plugin_modules(self: &Arc<Self>, names: &[String]) {
         match self.store.list_profiles(true).await {
             Ok(profiles) => {

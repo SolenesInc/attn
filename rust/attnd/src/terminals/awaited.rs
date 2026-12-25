@@ -3,6 +3,8 @@ use attn_protocol::TerminalText;
 use std::sync::Arc;
 
 use attn_rt::CancelCtx;
+use attn_store::SessionExitScreen;
+use attn_terminals::ptybackend::ExitInfo;
 use attn_terminals::ptybackend::Kind;
 
 use crate::daemon::Daemon;
@@ -15,6 +17,17 @@ pub fn typed_shell_input(text: &str, _reads_pastes: bool) -> String {
 }
 
 impl Daemon {
+    /// The end of a terminal whose launch is not over. Its screen is not read, because no agent is launched yet.
+    pub async fn hold_exit(&self, session: &str, info: &ExitInfo) -> SessionExitScreen {
+        let saved = self.store.session_exit_screen(session).await;
+        saved.unwrap_or_else(|| SessionExitScreen {
+            session_id: session.into(),
+            exit_code: info.exit_code.into(),
+            exit_signal: info.signal.clone(),
+            ..SessionExitScreen::default()
+        })
+    }
+
     /// Whether the session has a running terminal that is not among the closing ones. The caller holds `lock_end` of the
     /// session. Go also counts the terminals that run on an outpost; this daemon has no outpost.
     pub fn others_run(&self, session: &str, closing: &[String]) -> bool {

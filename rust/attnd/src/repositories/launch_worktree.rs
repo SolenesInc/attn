@@ -25,7 +25,7 @@ use super::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use super::worktree_surface::normalized;
 use super::worktree_unrecoverable::observing;
 use crate::daemon::Daemon;
-use crate::plugins::awaited::{AFTER_CREATE, AfterCreate, BEFORE_CREATE, CREATE_PROVIDER};
+use crate::plugins::worktree::{AFTER_CREATE, AfterCreate, BEFORE_CREATE, CREATE_PROVIDER};
 
 const LAUNCH_WORKTREE_MADE: &str = "launch-worktree-made-crash";
 const STEP_REPOSITORY: &str = "repository";

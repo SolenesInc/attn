@@ -185,16 +185,28 @@ impl Daemon {
         TierFacts::default()
     }
 
-    pub async fn resolve_tier_model(
-        &self,
-        _: &CancelCtx,
-        _profile: &str,
-        _harness: &str,
-        _tier: &str,
-        _named: &str,
-        shipped: &str,
-    ) -> String {
-        shipped.to_owned()
+    /// Tells the monitors what attn does on its own in each session. A shell has no such policy.
+    pub async fn push_monitor_policies(&self) {}
+
+    pub async fn arm_plugin_driver_silence_watch(&self, plugin: &str) {
+        for run in self.store.agent_driver_runs(plugin).await {
+            if let Some(monitor) = self.monitors.of(&run.session_id) {
+                monitor.arm_driver_silence(&run.run_id, plugin);
+            }
+        }
+    }
+
+    pub async fn arm_plugin_driver_silence_watch_for_every_run(&self) {
+        for run in self.store.plugin_driver_runs().await {
+            if let Some(monitor) = self.monitors.of(&run.session_id) {
+                monitor.arm_driver_silence(&run.run_id, &run.plugin_name);
+            }
+        }
+    }
+
+    /// Whether an agent's last words ask something. No model is called yet.
+    pub async fn classify_plugin_stop(&self, _: &Session, _text: &str) -> Result<String, String> {
+        Err("the classifier of the daemon is not converted".into())
     }
 }
 

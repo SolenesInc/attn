@@ -89,6 +89,7 @@ use crate::modules::Modules;
 use crate::monitor::Monitors;
 use crate::pausepoints;
 use crate::phones::Phones;
+use crate::plugins::Plugins;
 use crate::repositories::Repositories;
 use crate::sessions::Sessions;
 use crate::terminals::Terminals;
@@ -136,6 +137,7 @@ pub struct Daemon {
     pub crew: Crew,
     pub modules: Modules,
     pub monitors: Monitors,
+    pub plugins: Plugins,
     pub repositories: Repositories,
     pub delegation: Delegation,
     pub desktops_files: DesktopsFiles,
@@ -528,6 +530,7 @@ impl Daemon {
                 store.clone(),
             ),
             modules: Modules::new(d, &data_root, clock::process()),
+            plugins: Plugins::new(d, clock::process(), &store),
             catalog: features
                 .layer(d)
                 .unwrap_or_else(|problems| panic!("{problems}")),

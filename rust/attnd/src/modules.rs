@@ -15,6 +15,7 @@ mod surface_commands;
 mod surface_session;
 mod surface_stream;
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Weak};
 use std::time::SystemTime;
@@ -22,7 +23,7 @@ use std::time::SystemTime;
 use attn_foundation::setting::{
     BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, SURFACES_ENABLED, Setting,
 };
-use attn_modules::modules::{Error, Gate, Store};
+use attn_modules::modules::{Error, Gate, PluginModule, Store};
 use attn_rt::Clock;
 use attn_rt::files::{self, Fs};
 
@@ -63,6 +64,10 @@ impl Modules {
             opened_at: clock.now(),
             programs: module_programs::Programs::new(d, clock),
         }
+    }
+
+    pub fn set_plugin_modules(&self, provided: BTreeMap<String, PluginModule>) {
+        self.store.set_plugin_modules(provided);
     }
 
     async fn on_disk<T: Send + 'static>(

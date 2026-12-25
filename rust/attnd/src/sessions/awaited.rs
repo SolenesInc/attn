@@ -11,15 +11,15 @@ use attn_garden::garden::Execution;
 use attn_garden::profiles::{self, Code, Desktop, Placement, Profile};
 use attn_git::checkout::Admission;
 use attn_harness::Error;
-use attn_harness::harness::{self, Adapter, Kind, Reach, Request, ResolvedCaller, environ};
+use attn_harness::harness::{self, Adapter, Events, Kind, Reach, Request, ResolvedCaller, environ};
 use attn_harness::sessionstate::STATE_RECOVERABLE;
-use attn_protocol::{Harness, HarnessModel, Session, SessionID, SpawnSessionMessage};
+use attn_protocol::{Harness, Session, SessionID, SpawnSessionMessage};
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::{os_error, to_lower};
-use attn_store::{SessionClose, StoreError};
+use attn_store::{SessionClose, SessionExitScreen, StoreError};
 use attn_terminals::pty::resolve_command_path;
 use serde_json::json;
 
@@ -256,6 +256,26 @@ impl Daemon {
         Err(format!("unknown harness {harness}").into())
     }
 
+    /// The harnesses that this machine can run, those of plugins included. None is converted yet.
+    pub fn harnesses(&self) -> Vec<harness::Harness> {
+        Vec::new()
+    }
+
+    /// Takes what a harness reports of a session. No session has a harness yet, so nobody listens.
+    pub fn harness_events(&self) -> Option<Arc<dyn Events>> {
+        None
+    }
+
+    /// The way in which the owner of the run drives the agent. No agent runs here yet.
+    pub fn run_route(&self, _agent: &str, _run_owner: &str) -> Option<String> {
+        None
+    }
+
+    /// The launch that waits for the session's agent to start. No agent is launched yet.
+    pub fn claim_launch_watch(&self, _session: &str) -> Option<LaunchWatch> {
+        None
+    }
+
     /// Whether an adapter of the harness does not know yet that its program is installed. None for a harness that this
     /// daemon does not know, as it knows none yet.
     pub async fn harness_checking(&self, _: &str) -> Option<bool> {
@@ -451,9 +471,9 @@ impl Daemon {
         .await
     }
 
-    /// Whether attn runs the harness itself. No plugin brings another yet.
+    /// Whether attn runs the harness itself or a connected plugin brings it.
     pub fn knows_harness(&self, id: &str) -> bool {
-        HARNESSES.contains(&id)
+        HARNESSES.contains(&id) || self.has_driver(id)
     }
 
     /// Whether the session's agent runs in a terminal or in a chat.
@@ -514,18 +534,6 @@ impl Daemon {
             ..Request::default()
         };
         harness.accept(&facts, &pinned)
-    }
-
-    /// The model as its harness lists it, read again when `recheck` doubts what was cached. No harness is asked yet.
-    pub async fn harness_model(
-        &self,
-        _profile: &str,
-        _harness: &str,
-        _kind: Kind,
-        _id: &str,
-        _recheck: fn(&HarnessModel) -> bool,
-    ) -> Result<Option<HarnessModel>, String> {
-        Ok(None)
     }
 
     pub async fn rename_session(&self, session: &str, _label: &str) -> Result<(), HandlerError> {
@@ -591,6 +599,7 @@ impl Daemon {
         Err(format!("session {session} cannot be reloaded yet").into())
     }
 }
+
 /// Why a worktree can never be put back, as opposed to not now.
 #[derive(Debug)]
 pub struct WorktreeReturnRefused {
@@ -604,3 +613,15 @@ impl std::fmt::Display for WorktreeReturnRefused {
 }
 
 impl std::error::Error for WorktreeReturnRefused {}
+
+pub enum LaunchWatch {}
+
+impl LaunchWatch {
+    pub fn settle_started(self) {
+        match self {}
+    }
+
+    pub fn settle_exit(self, _: SessionExitScreen) {
+        match self {}
+    }
+}

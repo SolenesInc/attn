@@ -2169,3 +2169,71 @@ func (d *Daemon) RedactForeignProcessOwners(processes protocol.MachineProcesses,
 func MachineLinkCommands() map[string]bool { return machineLinkCommands }
 
 func MachineLinkRefusal(cmd string, msg any) error { return machineLinkRefusal(cmd, msg) }
+
+// PluginRules is how the daemon judges what a plugin sends, by the name of the rule, on text. ROOT in a question is root.
+func PluginRules(t testing.TB, root string) map[string]func(string) string {
+	read := func(question string, into any) {
+		t.Helper()
+		if err := json.Unmarshal([]byte(question), into); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := map[string]string{"SET": "/set/here", "BLANK": "  ", "PADDED": " /padded ", "RELATIVE": "here"}
+	return map[string]func(string) string{
+		"first_frame": func(frame string) string {
+			id, params, plugin, err := parsePluginHello([]byte(frame))
+			switch {
+			case !plugin:
+				return "a command"
+			case err != nil:
+				why, _, _ := strings.Cut(err.Error(), ": ")
+				return fmt.Sprintf("%s refused: %s", id, why)
+			}
+			return fmt.Sprintf("%s %q %q %d %q %v", id, params.Name, params.Version, params.Generation, params.Surfaces, params.SurfaceTimeoutsMS)
+		},
+		"surfaces": func(question string) string {
+			var asked struct {
+				Surfaces []string
+				Timeouts map[string]int64
+			}
+			read(question, &asked)
+			surfaces, err := validatePluginSurfaces(asked.Surfaces)
+			if err != nil {
+				return err.Error()
+			}
+			timeouts, err := parseSurfaceTimeouts(surfaces, asked.Timeouts)
+			if err != nil {
+				return err.Error()
+			}
+			return fmt.Sprint(timeouts)
+		},
+		"agent": normalizePluginAgent,
+		"capabilities": func(question string) string {
+			var asked map[string]bool
+			read(question, &asked)
+			capabilities, err := validatePluginDriverCapabilities(asked)
+			if err != nil {
+				return err.Error()
+			}
+			return fmt.Sprint(capabilities)
+		},
+		"skill_dirs": func(question string) string {
+			var dir pluginSkillDir
+			read(question, &dir)
+			if err := dir.validate(); err != nil {
+				return err.Error()
+			}
+			return strings.Join(resolvePluginSkillsDirs([]pluginSkillDir{dir}, func(key string) string { return env[key] }, "/home/a"), " ")
+		},
+		"log_value": func(question string) string { return providerLogValue(strings.Repeat(question, 100)) },
+		"rebuildable": func(question string) string {
+			var entry worktreeRebuildable
+			read(strings.ReplaceAll(question, "ROOT", root), &entry)
+			pinned, err := pinRebuildable(filepath.Join(root, "checkout"), []worktreeRebuildable{entry})
+			if err != nil {
+				return strings.ReplaceAll(err.Error(), root, "ROOT")
+			}
+			return pinned[0].Path + " " + pinned[0].Sha256
+		},
+	}
+}

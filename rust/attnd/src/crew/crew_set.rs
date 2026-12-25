@@ -6,6 +6,7 @@ use attn_garden::crew::{Bytes, COLLECTION_MEMBERS, Member, NAMESPACE, parse_icon
 use attn_harness::harness::Kind;
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{CrewMember, CrewSetMessage, CrewSetResultMessage, HarnessModel};
+use attn_rt::CancelCtx;
 use attn_rt::files;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::{equal_fold, to_lower};
@@ -17,6 +18,7 @@ use super::launch_desktops::store_launch_setting;
 use super::members::CrewAsker;
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
+use crate::plugins::harness_models::ModelScope;
 
 const UNSUPPORTED: &str = "unsupported";
 pub(super) const CHANGED_SINCE_READ: &str =
@@ -189,7 +191,7 @@ impl Daemon {
     }
 
     async fn with_crew_settings(
-        &self,
+        self: &Arc<Self>,
         mut member: Member,
         asked: &CrewSetMessage,
     ) -> Result<Member, HandlerError> {
@@ -278,7 +280,7 @@ impl Daemon {
 
     /// Refuses a harness, a model or an effort that the member could not start with.
     pub(super) async fn validate_crew_launch_selection(
-        &self,
+        self: &Arc<Self>,
         member: &Member,
         require_available: bool,
     ) -> Result<(), HandlerError> {
@@ -309,10 +311,14 @@ impl Daemon {
         if model.is_empty() || !adapter.options.discovery || !adapter.available() {
             return Ok(());
         }
-        let found = self.harness_model(&member.profile_id, &agent, kind, model, signed_out);
-        let found = found
-            .await
-            .map_err(|err| format!("validate model {}: {err}", quote(model)))?;
+        let scope = ModelScope {
+            profile: member.profile_id.clone(),
+            harness: agent.clone(),
+            kind: kind.as_str().into(),
+        };
+        let ctx = CancelCtx::background();
+        let found = self.harness_model(&ctx, &scope, model, signed_out).await;
+        let found = found.map_err(|err| format!("validate model {}: {err}", quote(model)))?;
         let Some(found) = found else {
             return Ok(());
         };
