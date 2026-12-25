@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Rust job lacked bun for seven plugin tests",
+  "at": "2026-12-25T06:05:04.649Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51728483988",
+  "repairs": "e401e75845"
+}
