@@ -160,11 +160,7 @@ impl Daemon {
             self.store.catch_up_file_activity(activity).await;
         }
         if !edited.is_empty() {
-            let profile_id = self
-                .store
-                .session_profile_id(session)
-                .await
-                .unwrap_or_default();
+            let profile_id = self.session_profile_owner(session).await;
             let machine = self.machine_id_of(&host);
             for (path, report) in edited {
                 let activity = FileActivity {

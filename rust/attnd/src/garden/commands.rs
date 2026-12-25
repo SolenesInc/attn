@@ -957,15 +957,20 @@ impl Daemon {
         if !self.enrollment_status().is_home() {
             return Ok(self.forward_command(&ctx, &caller, "presence", "").await?);
         }
-        if let Some(stake) = self.stake_in_own_profile(&caller.session).await {
-            result.seed_ids.push(stake);
-        }
-        for id in self.seeds_tended_by(&caller).await? {
-            if !result.seed_ids.contains(&id) {
-                result.seed_ids.push(id);
+        result.seed_ids = self.presence_seeds(&caller).await?;
+        Then::answer(&result)
+    }
+
+    /// The seed that the caller's session was sent to, and those that it tends.
+    pub async fn presence_seeds(self: &Arc<Self>, caller: &Caller) -> Result<Vec<String>> {
+        let stake = self.stake_in_own_profile(&caller.session).await;
+        let mut seeds = Vec::from_iter(stake);
+        for id in self.seeds_tended_by(caller).await? {
+            if !seeds.contains(&id) {
+                seeds.push(id);
             }
         }
-        Then::answer(&result)
+        Ok(seeds)
     }
 
     async fn stake_in_own_profile(&self, session: &str) -> Option<String> {

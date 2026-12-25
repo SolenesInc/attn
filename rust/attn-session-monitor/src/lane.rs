@@ -221,7 +221,7 @@ pub struct Attempt {
 }
 
 impl Attempt {
-    pub(crate) fn deferred(err: InputError) -> Attempt {
+    pub fn deferred(err: InputError) -> Attempt {
         Attempt {
             err: Some(err),
             ..Attempt::default()
@@ -308,6 +308,8 @@ pub enum InputError {
     ClosingRefusesUserInput,
     InitialPrompt,
     HarnessStarting,
+    /// The call to the machine that runs the session failed.
+    CallFailed(String),
     Other(String),
 }
 
@@ -372,7 +374,7 @@ impl fmt::Display for InputError {
                 "session input blocked while the initial prompt is pending"
             }
             InputError::HarnessStarting => "session input waits for the harness to start",
-            InputError::Other(text) => text,
+            InputError::CallFailed(text) | InputError::Other(text) => text,
         })?;
         match self {
             InputError::UserTyping(Some(after)) => {

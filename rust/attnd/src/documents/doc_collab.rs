@@ -331,10 +331,10 @@ impl Daemon {
     ) -> Result<(), Option<String>> {
         let delivery = Delivery::composed(&format!("{name}-{}", new_id()), text);
         let ctx = self.life.ctx();
-        match self.place_delivery(ctx, session, &delivery).await {
-            Ok(attempt) if attempt.stage == Stage::Placed => Ok(()),
-            Ok(attempt) => Err(attempt.err.map(|err| err.to_string())),
-            Err(err) => Err(Some(err.to_string())),
+        let attempt = self.place_delivery(ctx, session, &delivery).await;
+        match attempt.stage {
+            Stage::Placed => Ok(()),
+            _ => Err(attempt.err.map(|err| err.to_string())),
         }
     }
 

@@ -109,14 +109,12 @@ impl Daemon {
                     return returned.drop_all(&session);
                 }
                 let ctx = CancelCtx::background();
-                let refusal = match self.place_delivery(&ctx, &session, &head).await {
-                    Ok(attempt) if attempt.stage == Stage::Placed => {
-                        returned.drop_placed(&session, &head);
-                        continue;
-                    }
-                    Ok(attempt) => attempt.err,
-                    Err(err) => Some(InputError::Other(err.to_string())),
-                };
+                let attempt = self.place_delivery(&ctx, &session, &head).await;
+                if attempt.stage == Stage::Placed {
+                    returned.drop_placed(&session, &head);
+                    continue;
+                }
+                let refusal = attempt.err;
                 if let Some(delay) = refusal.as_ref().and_then(InputError::retry_delay) {
                     let d = self.clone();
                     let again = move || d.place_returned_now(session);

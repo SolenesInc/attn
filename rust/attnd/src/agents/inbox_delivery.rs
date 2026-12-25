@@ -835,13 +835,8 @@ impl Daemon {
             }
             bell.pending = Some(ring.clone());
             let delivery = Delivery::from_message(ring.message.clone());
-            let placed = self.place_delivery(ctx, session, &delivery).await;
-            let unanswered = placed.is_err();
-            let attempt = placed.unwrap_or_else(|err| {
-                let mut attempt = Attempt::default();
-                attempt.err = Some(InputError::Other(err.to_string()));
-                attempt
-            });
+            let attempt = self.place_delivery(ctx, session, &delivery).await;
+            let unanswered = matches!(attempt.err, Some(InputError::CallFailed(_)));
             let runs_a_turn = !unanswered
                 && attempt
                     .err

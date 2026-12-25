@@ -14,7 +14,9 @@ use attn_protocol::{
     SessionPullRequestSaveMessage, TranscriptActivityMessage, TranscriptActivityResult,
 };
 use attn_rt::{CancelCtx, golang, pausepoint};
-use attn_session_monitor::{AgentTurnAction, Attempt, CommandKind, Delivery, Monitor, PullRequest};
+use attn_session_monitor::{
+    AgentTurnAction, Attempt, CommandKind, Delivery, InputError, Monitor, PullRequest,
+};
 use attn_store::SessionPullRequestRecord;
 use attn_transcript::transcript::{self, EventPage, PageOptions};
 
@@ -181,9 +183,11 @@ impl Daemon {
         ctx: &CancelCtx,
         session: &str,
         delivery: &Delivery,
-    ) -> Result<Attempt, Error> {
-        let placed = self.call(ctx, delivery.message(session)).await?;
-        Ok(Attempt::from_result(placed))
+    ) -> Attempt {
+        match self.call(ctx, delivery.message(session)).await {
+            Ok(placed) => Attempt::from_result(placed),
+            Err(err) => Attempt::deferred(InputError::CallFailed(err.to_string())),
+        }
     }
 
     pub(crate) async fn change_pull_request_link(

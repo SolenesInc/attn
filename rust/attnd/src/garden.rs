@@ -54,7 +54,7 @@ pub use executions::merge as merge_execution;
 pub use listing::ListAsked;
 pub use log::LogEntry;
 pub use notes::NewNote;
-pub use parties::ViewLiveness;
+pub use parties::{ViewLiveness, wait_of};
 pub use planting::NewSeed;
 pub use push::{ClientGarden, is_beds_fact, is_seeds_fact};
 pub use read::GardenRead;

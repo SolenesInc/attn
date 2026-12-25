@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use attn_foundation::command::Caller;
 use attn_foundation::who::{Actor, Party};
 use attn_garden::garden::{Execution, Seed, closed};
 use attn_harness::Error;
@@ -23,36 +24,36 @@ use futures_util::future::BoxFuture;
 use super::ledger::{last_heard_from, turn_owed};
 use crate::crew::automation_provenance;
 use crate::daemon::Daemon;
+use crate::garden::{GardenRead, wait_of};
 
 const PATHFINDER: &str = "pathfinder";
 const ORCHESTRATOR: &str = "orchestrator";
 const PROTOTYPER: &str = "prototyper";
 
 struct Garden {
-    by_id: HashMap<String, Seed>,
-    waits: HashMap<String, attn_store::SeedWait>,
+    read: GardenRead,
+    by_id: HashMap<String, Arc<Seed>>,
 }
 
 impl Garden {
     fn seed(&self, id: &str) -> Option<attention::Seed> {
         let seed = self.by_id.get(id)?;
-        let (checks_done, checks_total) = (0, 0);
+        let checks = self.read.plots().effective_check_tally(id);
         Some(attention::Seed {
             id: id.into(),
             slug: seed.step_slug.clone(),
             title: seed.title.clone(),
             status: seed.status.to_string(),
-            checks_done,
-            checks_total,
+            checks_done: checks.reported + checks.confirmed,
+            checks_total: checks.total,
         })
     }
 
     /// When the wait of a seed ends that its tender closed the session for.
     fn waits_until(&self, id: &str) -> Option<SystemTime> {
-        let wait = self.waits.get(id)?;
-        let seed = self.by_id.get(id)?;
-        let waits = wait.open() && seed.status == STATUS_GROWING && wait.tender == seed.tender;
-        waits.then_some(wait.wait.deadline.0)
+        let wait = self.read.parties.waits.get(id)?;
+        let wait = wait_of(self.by_id.get(id)?, wait)?;
+        Some(wait.wait.deadline.0)
     }
 }
 
@@ -189,8 +190,8 @@ impl Daemon {
             .latest_automation_provenance_record_for_session(&session.to_string())
             .await;
         let record = record.inspect_err(|err| failed(err)).ok()??;
-        let (provenance, spec, read) = automation_provenance(&record);
-        read.inspect_err(|err| failed(err)).ok()?;
+        let (provenance, spec, complete) = automation_provenance(&record);
+        complete.inspect_err(|err| failed(err)).ok()?;
         let name = record.definition_name.clone();
         if provenance.superseded.unwrap_or_default() {
             return Some(Automation {
@@ -273,29 +274,30 @@ impl Daemon {
         }
     }
 
-    pub(super) async fn attention_tended_seeds(&self, _: &Session) -> Vec<String> {
-        Vec::new()
+    pub(super) async fn attention_tended_seeds(self: &Arc<Self>, session: &Session) -> Vec<String> {
+        let id = &session.id;
+        let caller = Caller {
+            session: id.to_string(),
+            profile: session.profile_id.to_string(),
+            ..Caller::default()
+        };
+        self.presence_seeds(&caller).await.unwrap_or_else(|err| {
+            self.logf(&format!("attention facts: tended seeds of {id}: {err}"));
+            Vec::new()
+        })
     }
 
     async fn attention_garden(&self, profile: &str) -> Garden {
-        let mut waits = HashMap::new();
-        let by_id = match self.read_garden(profile).await {
-            Ok(read) => {
-                let kept = read.parties.waits.iter();
-                waits = kept
-                    .map(|(id, wait)| (id.to_string(), wait.clone()))
-                    .collect();
-                let seeds = read.seeds().iter();
-                seeds
-                    .map(|seed| (seed.id.clone(), Seed::clone(seed)))
-                    .collect()
-            }
-            Err(err) => {
-                self.logf(&format!("attention facts: garden of {profile}: {err}"));
-                HashMap::new()
-            }
-        };
-        Garden { by_id, waits }
+        let read = self.read_garden(profile).await.unwrap_or_else(|err| {
+            self.logf(&format!("attention facts: garden of {profile}: {err}"));
+            GardenRead::default()
+        });
+        let by_id = read
+            .seeds()
+            .iter()
+            .map(|seed| (seed.id.clone(), Arc::clone(seed)))
+            .collect();
+        Garden { read, by_id }
     }
 
     async fn watched_seeds(&self, session: &str) -> Vec<String> {
@@ -428,17 +430,17 @@ impl Daemon {
             if automation.is_some_and(|automation| automation.next_run_in.is_some()) {
                 return true;
             }
-            for (delegate, actor) in self.dispatches().await.dispatchers.clone() {
-                if self.session_of_actor(&actor).await.as_deref() != Some(session)
-                    || !self.session_live(&delegate).await
+            for (delegate, actor) in &self.dispatches().await.dispatchers {
+                if self.session_of_actor(actor).await.as_deref() != Some(session)
+                    || !self.session_live(delegate).await
                 {
                     continue;
                 }
-                if self.reports_to_dispatcher(&delegate).await != Some(true) {
+                if self.reports_to_dispatcher(delegate).await != Some(true) {
                     continue;
                 }
                 if self
-                    .makes_progress(ctx, &delegate, seeds, now, visited)
+                    .makes_progress(ctx, delegate, seeds, now, visited)
                     .await
                 {
                     return true;
@@ -493,30 +495,30 @@ impl Daemon {
         now: SystemTime,
     ) -> Vec<Delegate> {
         let mut delegates = Vec::new();
-        for (delegate, actor) in self.dispatches().await.dispatchers.clone() {
-            if self.session_of_actor(&actor).await.as_deref() != Some(session) {
+        for (delegate, actor) in &self.dispatches().await.dispatchers {
+            if self.session_of_actor(actor).await.as_deref() != Some(session) {
                 continue;
             }
-            let Some(record) = self.store.session(&delegate).await else {
+            let Some(record) = self.store.session(delegate).await else {
                 continue;
             };
-            let (state, owes_user_turn) = match self.session_runtime_view(&delegate).await {
+            let (state, owes_user_turn) = match self.session_runtime_view(delegate).await {
                 Some(view) => (view.state.state.clone(), turn_owed(&view)),
                 None => (record.state, record.turn_opened_at.is_some()),
             };
-            let live = self.session_live(&delegate).await;
+            let live = self.session_live(delegate).await;
             let mut visited = HashSet::from([session.to_string()]);
             let active = live
                 && self
-                    .makes_progress(ctx, &delegate, seeds, now, &mut visited)
+                    .makes_progress(ctx, delegate, seeds, now, &mut visited)
                     .await;
-            let stake = self.dispatch_crown(&delegate).await.unwrap_or_default();
+            let stake = self.dispatch_crown(delegate).await.unwrap_or_default();
             let reports_here = self
-                .reports_to_dispatcher(&delegate)
+                .reports_to_dispatcher(delegate)
                 .await
                 .unwrap_or_default();
             delegates.push(Delegate {
-                session: delegate,
+                session: delegate.clone(),
                 stake,
                 live,
                 state,
@@ -556,7 +558,7 @@ impl Daemon {
         let party = dispatcher.party()?;
         let session = party.as_session()?;
         let stake = self.tended_stake_of(session).await?;
-        let waits = self.store.seed_wait(&stake.id).await.ok()?.is_some();
+        let waits = self.open_wait_of(&stake).await.ok()?.is_some();
         waits.then(|| session.into())
     }
 }

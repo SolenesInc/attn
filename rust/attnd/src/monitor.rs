@@ -7,8 +7,6 @@
 pub(crate) mod activity;
 pub(crate) mod activity_settings;
 mod attention;
-mod awaited;
-mod brout;
 pub(crate) mod calls;
 mod catch_up;
 mod conversation;
@@ -27,7 +25,6 @@ pub(crate) mod title;
 mod trace;
 mod unconverted;
 
-pub(crate) use awaited::MODEL_CALLS_RUNNING_TRIPWIRE;
 pub(crate) use calls::apply_committed_view;
 pub(crate) use headless::HeadlessCall;
 pub(crate) use saver::decode_pending;
