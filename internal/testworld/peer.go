@@ -10,6 +10,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -694,7 +695,10 @@ func AwaitSessionSince(p *Peer, mark int, id string, match func(protocol.Session
 	p.T.Helper()
 	var found protocol.Session
 	scanned := mark
-	p.until(func() string { return "an update of session " + id }, func() (bool, error) {
+	var shown []string
+	p.until(func() string {
+		return fmt.Sprintf("an update of session %s; this peer was shown: %s", id, strings.Join(shown, ", "))
+	}, func() (bool, error) {
 		for ; scanned < len(p.frames); scanned++ {
 			f := &p.frames[scanned]
 			var carrier struct {
@@ -705,11 +709,17 @@ func AwaitSessionSince(p *Peer, mark int, id string, match func(protocol.Session
 				continue
 			}
 			listed := len(carrier.Sessions) > 1
-			if f.took[id] || (f.consumed && (!listed || f.took == nil)) {
-				continue
-			}
 			if carrier.Session != nil {
 				carrier.Sessions = append(carrier.Sessions, *carrier.Session)
+			}
+			taken := f.took[id] || (f.consumed && (!listed || f.took == nil))
+			for _, s := range carrier.Sessions {
+				if s.ID == protocol.SessionID(id) {
+					shown = append(shown, shownState(s, taken))
+				}
+			}
+			if taken {
+				continue
 			}
 			for _, s := range carrier.Sessions {
 				if s.ID == protocol.SessionID(id) && match(s) {
@@ -731,6 +741,17 @@ func AwaitSessionSince(p *Peer, mark int, id string, match func(protocol.Session
 		return false, nil
 	})
 	return found
+}
+
+func shownState(s protocol.Session, taken bool) string {
+	state := string(s.State)
+	if reason := protocol.Deref(s.StateReason); reason != "" {
+		state += " (" + reason + ")"
+	}
+	if taken {
+		state += " to an earlier wait"
+	}
+	return state
 }
 
 func AwaitStateAfter(p *Peer, previous protocol.Session, match func(protocol.Session) bool) protocol.Session {
