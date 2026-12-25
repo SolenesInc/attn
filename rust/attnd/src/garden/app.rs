@@ -538,6 +538,7 @@ impl Daemon {
         match beds.by_id(id) {
             Some(bed) if !bed.profile_id.is_empty() && bed.profile_id != selected => Err(Denied {
                 reason: format!("bed {id} not found"),
+                refusal: None,
             }),
             _ => Ok(()),
         }

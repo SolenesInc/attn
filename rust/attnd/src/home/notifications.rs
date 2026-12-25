@@ -137,6 +137,7 @@ impl Daemon {
             Ok(Some(found)) if !found.profile_id.is_empty() && found.profile_id != selected => {
                 Err(Denied {
                     reason: format!("notification {id} not found"),
+                    refusal: None,
                 })
             }
             _ => Ok(()),

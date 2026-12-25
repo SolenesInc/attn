@@ -45,6 +45,7 @@ pub fn register(f: &mut Features) {
                 };
                 both.map_err(|_| Denied {
                     reason: format!("unknown session {}", m.id.trim()),
+                    refusal: None,
                 })
             })
         }),

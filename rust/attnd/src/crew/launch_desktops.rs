@@ -162,6 +162,7 @@ impl Daemon {
         let (owner, selected) = (quote(&owner), quote(selected));
         Err(Denied {
             reason: format!("{kind} {id} belongs to profile {owner}, not profile {selected}"),
+            refusal: None,
         })
     }
 

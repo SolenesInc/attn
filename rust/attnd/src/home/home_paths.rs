@@ -383,6 +383,7 @@ impl Daemon {
                             quote(&member.profile_id),
                             quote(selected)
                         ),
+                        refusal: None,
                     })
                 }
                 _ => Ok(()),

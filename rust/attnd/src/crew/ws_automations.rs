@@ -176,6 +176,7 @@ impl Daemon {
             {
                 Err(Denied {
                     reason: format!("automation {id} not found"),
+                    refusal: None,
                 })
             }
             _ => Ok(()),

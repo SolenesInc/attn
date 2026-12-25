@@ -435,6 +435,7 @@ impl Daemon {
         let found = self.routine_by_id(profile, id, true).await;
         found.map(drop).map_err(|err| Denied {
             reason: err.to_string(),
+            refusal: None,
         })
     }
 

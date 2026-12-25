@@ -117,6 +117,7 @@ impl Daemon {
             Ok(artifact) if !artifact.profile_id.is_empty() && artifact.profile_id != selected => {
                 Err(Denied {
                     reason: format!("no artifact {id}"),
+                    refusal: None,
                 })
             }
             _ => Ok(()),

@@ -1,3 +1,4 @@
+use attn_foundation::protocol::refusal_of;
 use attn_foundation::setting::{Setting, parse_bool};
 use attn_garden::garden::{COLLECTION_SEEDS, NAMESPACE, Seed, closed, validate_id};
 use attn_garden::profiles::Profile;
@@ -136,6 +137,7 @@ impl Daemon {
         let own = self.require_seed_in_profile(named, profile, archive).await;
         own.map_err(|err| Denied {
             reason: err.to_string(),
+            refusal: refusal_of(&err),
         })
     }
 

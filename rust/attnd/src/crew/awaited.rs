@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use attn_foundation::protocol::cli_text;
 use attn_protocol::SessionID;
+use attn_protocol::go_values::REFUSAL_NOT_FOUND;
 use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
 use attn_store::RoutineChat;
@@ -88,6 +89,7 @@ impl Daemon {
                 quote(profile)
             ))
             .into_owned(),
+            refusal: Some(REFUSAL_NOT_FOUND),
         })
     }
 

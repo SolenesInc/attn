@@ -1085,6 +1085,18 @@ func TestFailClosedUnixSocketCommandsRefuseCrossProfileAccess(t *testing.T) {
 		t.Fatalf("Unix-socket crew_charter_get for foreign profile succeeded: %+v", rawCrew)
 	}
 
+	seedB := plantSeedAs(t, w.Client(), sessB, "Side work")
+	rawSeed := sendSocketRaw(t, w.World, struct {
+		protocol.OpenSeedMessage
+		CallerID protocol.TerminalID `json:"caller_id"`
+	}{
+		OpenSeedMessage: protocol.OpenSeedMessage{Cmd: protocol.CmdOpenSeed, SeedID: seedB},
+		CallerID:        termA,
+	})
+	if rawSeed.Ok || protocol.Deref(rawSeed.Refusal) != protocol.RefusalNotFound {
+		t.Fatalf("Unix-socket open_seed for a foreign seed = ok %t, refusal %q, error %q, want not_found", rawSeed.Ok, protocol.Deref(rawSeed.Refusal), protocol.Deref(rawSeed.Error))
+	}
+
 	wtListA, err := cliA.WorktreeList(repo, 0)
 	if err != nil {
 		t.Fatalf("cliA.WorktreeList: %v", err)

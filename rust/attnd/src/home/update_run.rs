@@ -268,6 +268,7 @@ impl Daemon {
             Some(found) if !found.profile_id.is_empty() && found.profile_id != selected => {
                 Err(Denied {
                     reason: format!("update request {request} belongs to another profile"),
+                    refusal: None,
                 })
             }
             _ => Ok(()),

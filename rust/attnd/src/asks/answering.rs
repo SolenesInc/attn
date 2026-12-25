@@ -101,6 +101,7 @@ pub fn register(f: &mut Features) {
                 let own = d.require_ask_in_profile(profile, &m.ask_id).await;
                 own.map_err(|_| Denied {
                     reason: FORGOTTEN.into(),
+                    refusal: None,
                 })
             })
         }),
