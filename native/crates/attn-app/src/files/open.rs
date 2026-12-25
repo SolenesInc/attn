@@ -9,7 +9,7 @@ use attn_protocol::{
 use rune::Tx;
 
 use super::place::{self, From, Thing};
-use super::player;
+use super::videos::Recording;
 use crate::State;
 use crate::asks::panel::ScreenFile;
 use crate::file_openers::{EDITOR, Openers};
@@ -249,7 +249,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
         }
         With::Gallery => gallery::open_file(state, place.host, place.path, copied, tx),
         With::Player => {
-            let recording = player::Recording {
+            let recording = Recording {
                 host: place.host,
                 path: place.path,
             };

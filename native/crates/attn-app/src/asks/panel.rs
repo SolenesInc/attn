@@ -20,7 +20,7 @@ use crate::State;
 use crate::artifact::Shown;
 use crate::browser::PageId;
 use crate::files::place::{self, From, Thing};
-use crate::files::player::Recording;
+use crate::files::videos::Recording;
 use crate::markdown::links;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

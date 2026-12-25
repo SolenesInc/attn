@@ -415,7 +415,7 @@ pub fn bind(
             }
             if home_closed || (was && !is) {
                 requests::forget(state, attn_client::Reach::Home, tx);
-                files::player::disconnected(state);
+                files::videos::disconnected(state);
             }
             if was && !is {
                 harness::logo::disconnected(state);
@@ -548,7 +548,7 @@ pub(crate) fn take_shared_snapshot(state: &mut State, tx: &mut Tx) -> bool {
     }
     if home_closed || (was && !is) {
         requests::forget(state, attn_client::Reach::Home, tx);
-        files::player::disconnected(state);
+        files::videos::disconnected(state);
     }
     if was && !is {
         harness::logo::disconnected(state);

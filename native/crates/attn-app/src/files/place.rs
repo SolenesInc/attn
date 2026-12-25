@@ -1,7 +1,8 @@
 use attn_client::TileKey;
 use rune::Tx;
 
-use super::player::{self, Recording};
+use super::player;
+use super::videos::Recording;
 use crate::State;
 use crate::asks::panel::{self, Reference, ScreenFile, TextFile};
 use crate::markdown::links;

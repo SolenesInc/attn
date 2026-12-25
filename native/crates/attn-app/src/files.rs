@@ -17,6 +17,7 @@ mod bring;
 mod open;
 pub(crate) mod place;
 pub(crate) mod player;
+pub(crate) mod videos;
 
 pub(crate) use bring::{bring, bring_from_here, percent, progressed};
 pub(crate) use open::{Link, TerminalEditor, With, copy_path, of_seed, open, reveal};
