@@ -196,6 +196,111 @@ describe('a surface an ask links', () => {
       ),
   )
 
+  it.effect.each(['form', 'steps'])(
+    'puts back a pick the program does not take, and leaves it out of what the %s sends',
+    (around) =>
+      onAsk((w) =>
+        Effect.gen(function* () {
+          yield* shows(w, {
+            f: node(around, '', 'a', { submit: 'Read' }),
+            item: node('col', 'f', 'a'),
+            ink: node('choice', 'item', 'a', {
+              options: ['Teal', 'Ochre'],
+              value: 'Teal',
+              actions: { change: 'pick' },
+            }),
+            tags: node('choice', 'item', 'b', {
+              options: ['core', 'apps'],
+              multiple: true,
+              actions: { change: 'tag' },
+            }),
+            draft: node('choice', 'item', 'c', { options: ['Gray', 'Green'], value: 'Gray' }),
+          })
+          const picked = (locator: Locator.Locator) =>
+            Effect.map(
+              w.prop(locator, 'accessibilityState'),
+              (state) => (state as { readonly checked?: boolean }).checked,
+            )
+          const submitted = Effect.gen(function* () {
+            if (around === 'steps') yield* w.press(button('Review & send'))
+            yield* w.press(button('Read'))
+            const [last] = ran(w).slice(-1)
+            yield* settle(w, { outcome: 'ok' })
+            if (around === 'steps') yield* w.press(button('Answer again'))
+            return (last!.args as { readonly values: unknown }).values
+          })
+          const refused = { outcome: 'refused', reason: 'Ink unavailable' }
+          const unknown = { outcome: 'unknown', reason: 'Ink unavailable' }
+
+          for (const failed of [refused, unknown]) {
+            yield* w.press(role('radio', 'Ochre'))
+            assert.isTrue(yield* picked(role('radio', 'Ochre')))
+            yield* w.press(role('radio', 'Green'))
+            yield* settle(w, failed)
+            yield* sees(w, 'Ink unavailable')
+            assert.isTrue(yield* picked(role('radio', 'Teal')))
+            assert.isFalse(yield* picked(role('radio', 'Ochre')))
+            assert.deepStrictEqual(yield* submitted, { ink: 'Teal', tags: [], draft: 'Green' })
+          }
+
+          yield* w.press(role('checkbox', 'core'))
+          yield* settle(w, { outcome: 'ok' })
+          for (const [option, failed] of [
+            ['apps', refused],
+            ['core', unknown],
+          ] as const) {
+            yield* w.press(role('checkbox', option))
+            yield* settle(w, failed)
+            assert.isTrue(yield* picked(role('checkbox', 'core')))
+            assert.isFalse(yield* picked(role('checkbox', 'apps')))
+          }
+          yield* w.press(role('radio', 'Ochre'))
+          yield* settle(w, { outcome: 'ok' })
+          yield* w.press(role('radio', 'Teal'))
+          yield* settle(w, refused)
+          assert.deepStrictEqual(yield* submitted, { ink: 'Ochre', tags: ['core'], draft: 'Green' })
+        }),
+      ),
+  )
+
+  it.effect('empties a field on ok only of the text it sent, and only in the node that sent it', () =>
+    onAsk((w) =>
+      Effect.gen(function* () {
+        const f = node('form', '', 'a', { submit: 'Read' })
+        const entry = node('field', 'f', 'a', { label: 'Entry', clears: true, actions: { submit: 'send' } })
+        const held = () => w.prop(textbox('Entry'), 'value')
+        const send = (text: string) =>
+          Effect.andThen(w.type(textbox('Entry'), text), w.fire(textbox('Entry'), 'submit', {}))
+        yield* shows(w, { f, entry })
+        yield* send('First')
+        yield* w.type(textbox('Entry'), 'Second')
+        yield* settle(w, { outcome: 'ok' })
+        assert.strictEqual(yield* held(), 'Second')
+        yield* w.press(button('Read'))
+        const [read] = ran(w).slice(-1)
+        assert.deepStrictEqual(read?.args, { values: { entry: 'Second' } })
+        yield* settle(w, { outcome: 'ok' })
+
+        yield* send('Third')
+        yield* settle(w, { outcome: 'refused', reason: 'Not now' })
+        assert.strictEqual(yield* held(), 'Third')
+        yield* send('Third')
+        yield* settle(w, { outcome: 'ok' })
+        assert.strictEqual(yield* held(), '')
+
+        yield* send('Same')
+        const before = w.home(personal).request('surface_action')
+        yield* shows(w, { f })
+        yield* shows(w, { f, entry })
+        yield* send('Same')
+        yield* w.replyTo(before, { event: 'surface_action_result', outcome: 'ok' })
+        assert.strictEqual(yield* held(), 'Same')
+        yield* settle(w, { outcome: 'ok' })
+        assert.strictEqual(yield* held(), '')
+      }),
+    ),
+  )
+
   it.effect('says which answers are not sent beside the Send of the ask, until they are', () =>
     onAsk((w) =>
       Effect.gen(function* () {

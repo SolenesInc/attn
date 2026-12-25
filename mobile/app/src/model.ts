@@ -230,7 +230,10 @@ export type SurfaceUnsent = typeof SurfaceUnsent.Type
 export const SurfaceRun = Schema.Union([
   Schema.Struct({
     status: Schema.Literal('busy'),
+    /** Which run this is, as the node that sent an earlier one may be gone and its id taken again. */
+    run: Schema.Finite,
     takes: SurfaceDraft,
+    undo: Schema.NullOr(SurfaceDraft),
     move: Schema.NullOr(SurfaceMove),
     gives: Schema.NullOr(Schema.String),
     sending: SurfaceUnsent,
@@ -268,6 +271,8 @@ export const OwnerModel = Schema.Struct({
   images: Schema.Record(Schema.String, ImageState),
   diagrams: Schema.Record(Schema.String, DiagramState),
   surfaces: Schema.Record(Schema.String, SurfaceWork),
+  /** How many surface actions ran since the app started, which numbers each run. */
+  surfaceRuns: Schema.Finite,
   seedNotes: Schema.Record(Schema.String, NoteDraft),
   seedChanges: Schema.Record(Schema.String, Schema.Finite),
   gardenChanges: Schema.Record(Schema.String, Schema.Finite),
@@ -435,12 +440,14 @@ const ownerCases = {
     action: Schema.String,
     args: Schema.Record(Schema.String, Schema.Unknown),
     takes: SurfaceDraft,
+    undo: Schema.NullOr(SurfaceDraft),
     move: Schema.NullOr(SurfaceMove),
     gives: Schema.NullOr(Schema.String),
   },
   SettledSurfaceAction: {
     ...Surfaced,
     nodeId: Schema.String,
+    run: Schema.Finite,
     /** Empty when the program took the action. */
     failure: Schema.String,
   },
