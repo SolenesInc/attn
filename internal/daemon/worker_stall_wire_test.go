@@ -67,6 +67,31 @@ func TestARestartKeepsAWorkingAgentWhoseTerminalDoesNotAnswer(t *testing.T) {
 	}
 }
 
+func TestARestartRemovesASessionWhoseCloseItCutWhenItsTerminalNeverAnswers(t *testing.T) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
+		app := w.App()
+		agent := w.terminalClaude(t, app, "shop")
+		prepared := w.PauseAt(pausepoint.SessionTeardownPrepared)
+		app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(agent.id)})
+		prepared.Await()
+
+		agent.term.Stall(false, nil)
+		w.stopMidWork()
+		w.start()
+		w.awaitArmed(daemon.PTYRecoveryRetryTimer)
+		app = w.App()
+		if !slices.ContainsFunc(app.Initial.Warnings, func(x protocol.DaemonWarning) bool { return strings.Contains(x.Message, recoveryIncomplete) }) {
+			t.Fatalf("after the restart the app is warned %+v, want %q", app.Initial.Warnings, recoveryIncomplete)
+		}
+		w.clock.Fire(daemon.PTYRecoveryRetryTimer)
+		w.awaitArmed(daemon.PTYRecoveryRetryTimer)
+		w.clock.Fire(daemon.PTYRecoveryRetryTimer)
+		testworld.Await(app, protocol.EventSessionsUpdated, func(m protocol.SessionsUpdatedMessage) bool {
+			return !slices.ContainsFunc(m.Sessions, func(s protocol.Session) bool { return string(s.ID) == agent.id })
+		})
+	})
+}
+
 func assertStillWorking(t *testing.T, w *world, id string) {
 	t.Helper()
 	if got := queriedSession(t, w.Client(), id).State; got != protocol.SessionStateWorking {
