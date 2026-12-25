@@ -204,6 +204,10 @@ func (n *syncedNotebook) start() {
 	n.pair.Outpost.Start()
 	n.pair.Home.Start()
 	n.pair.App = n.pair.Home.App()
+	state := awaitNotebookState(n.t, n.pair, protocol.OutpostNotebookStateInSync)
+	if got, want := protocol.Deref(state.Conflicts), len(n.conflicts)/2; got != want {
+		n.t.Fatalf("the first in_sync after a start counts %d conflict copies, not %d", got, want)
+	}
 }
 
 func (n *syncedNotebook) requireSynced(round int) {
@@ -288,19 +292,22 @@ func childrenOf(t *testing.T, parent int) map[int]string {
 func TestANotebookSyncProgramKilledInTheMiddleOfASyncStartsAgainAndLosesNoText(t *testing.T) {
 	t.Parallel()
 	n := newSyncedNotebook(t)
-	if notebookSyncProgram(t, n.pair.Outpost.DaemonPID()) == 0 {
-		t.Skip("this daemon runs the sync itself, so nothing can end it alone")
+	stacks := slices.DeleteFunc([]*testworld.Stack{n.pair.Outpost, n.pair.Home}, func(stack *testworld.Stack) bool {
+		return notebookSyncProgram(t, stack.DaemonPID()) == 0
+	})
+	if len(stacks) == 0 {
+		t.Skip("these daemons run the sync themselves, so nothing can end it alone")
 	}
 	for _, stack := range []*testworld.Stack{n.pair.Outpost, n.pair.Home} {
 		go stack.Clock().FireEach(t.Context(), "notebook-sync-restart")
 		go stack.Clock().FireEach(t.Context(), daemon.NotebookStreamRetryTimer)
 	}
-	for round, stack := range []*testworld.Stack{n.pair.Outpost, n.pair.Home} {
-		if notebookSyncProgram(t, stack.DaemonPID()) == 0 {
-			continue
-		}
+	for round, stack := range stacks {
 		resume := n.startSending(fmt.Sprintf("large-%d.md", round))
 		killed := notebookSyncProgram(t, stack.DaemonPID())
+		if killed == 0 {
+			t.Fatal("the sync program ended before the test killed it")
+		}
 		if err := syscall.Kill(killed, syscall.SIGKILL); err != nil {
 			t.Fatal(err)
 		}
@@ -312,7 +319,7 @@ func TestANotebookSyncProgramKilledInTheMiddleOfASyncStartsAgainAndLosesNoText(t
 			t.Fatalf("the sync program is process %d after process %d was killed", again, killed)
 		}
 	}
-	t.Logf("the program was killed on each machine in the middle of a sync, and %d files are on both", len(n.texts))
+	t.Logf("the program of %d machines was killed in the middle of a sync, and %d files are on both", len(stacks), len(n.texts))
 }
 
 // heldOpen is what a process has open, as Linux names it.
