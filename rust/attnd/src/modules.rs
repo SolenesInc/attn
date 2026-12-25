@@ -35,7 +35,7 @@ pub use artifacts::{
 };
 pub use module_commands::{ModuleCall, argument_object};
 pub use module_data::raw;
-pub use module_source::{is_shipped, module_tile_of, parse_module_screen};
+pub use module_source::{is_shipped, module_tile_of, parse_module_screen, refused_module};
 pub use surface_session::{SurfaceAction, parse_surface_tile_params};
 
 pub struct Modules {

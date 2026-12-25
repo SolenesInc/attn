@@ -60,7 +60,7 @@ use attn_rt::keyed::KeyedLocks;
 pub use automation_provenance::automation_provenance;
 pub use awaited::NAMESPACE;
 pub use bot_commands::BOTS_UPDATED;
-pub use bots::versions_wire;
+pub use bots::{CHAT_LOG_CLOSED, versions_wire};
 pub use crew_documents::crew_handoff_time;
 pub use crew_paths::{validate_crew_handoffs_dir, validate_crew_letter_path};
 pub use crew_start::CrewStartRequest;

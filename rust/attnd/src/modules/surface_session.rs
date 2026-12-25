@@ -299,6 +299,22 @@ impl Daemon {
         self.with_surface(&key, |s| (s.title.clone(), s.tree.snapshot()))
     }
 
+    /// The machine that an open surface was drawn on, and the paths that it shows a file of.
+    pub fn surface_files(
+        &self,
+        profile: &str,
+        id: &str,
+    ) -> Result<(String, Vec<String>), HandlerError> {
+        let key = SurfaceKey {
+            profile: profile.into(),
+            id: id.into(),
+        };
+        self.with_surface(&key, |s| {
+            let files = s.tree.files().into_iter().map(Into::into).collect();
+            (s.host.clone(), files)
+        })
+    }
+
     pub(super) fn broadcast_surface_changes(&self, key: &SurfaceKey, changes: Vec<Change>) {
         if changes.is_empty() {
             return;

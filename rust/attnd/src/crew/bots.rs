@@ -31,7 +31,7 @@ const NOTHING_TO_SET: &str = "nothing_to_set";
 const NOTHING_TO_REVERT: &str = "nothing_to_revert";
 const NOT_NEWEST: &str = "not_newest";
 
-pub(super) const CHAT_LOG_CLOSED: &str = "the log of the chats is not open";
+pub const CHAT_LOG_CLOSED: &str = "the log of the chats is not open";
 pub(super) const BOTS_MODULE: &str = "bots";
 pub(super) const BOT_CHANGE_SCREEN: &str = "change";
 pub(super) const BOT_RUN_SCREEN: &str = "run";

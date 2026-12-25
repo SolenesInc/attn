@@ -4,7 +4,6 @@ use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
     app: &["code_nav_setup"],
-    gateway: &["file_chunk", "file_close", "file_open"],
     parts: &[
         (
             "reading a relative path or evidence on the outpost that the caller runs on",

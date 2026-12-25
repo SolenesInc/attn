@@ -17,7 +17,7 @@ use crate::daemon::{Daemon, Features, Nothing, Step};
 use crate::pausepoints;
 
 /// The kind of an ask's reference that names a file.
-const LINKS_A_FILE: &str = "file";
+pub(super) const LINKS_A_FILE: &str = "file";
 
 /// A file that a message links, on the machine that its writer worked on.
 #[derive(Clone, Debug, PartialEq, Eq)]

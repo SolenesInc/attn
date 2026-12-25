@@ -367,7 +367,7 @@ impl Daemon {
         }
     }
 
-    async fn home_gateway_profile_seed(&self, conn: &PhoneConn, id: &str) -> Result<Seed> {
+    pub async fn home_gateway_profile_seed(&self, conn: &PhoneConn, id: &str) -> Result<Seed> {
         let (seed, _) = self.read_seed(id).await?;
         if seed.profile_id != conn.phone.profile_id {
             return refuse(
