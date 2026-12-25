@@ -64,10 +64,10 @@ pub(crate) fn is_fence(message: &str) -> bool {
 }
 
 pub(crate) fn cpu_ms<T>(f: impl FnOnce() -> T) -> (T, f64) {
-    let mark = rune::thread_cpu_mark();
+    let mark = rune_luau::clock::mark();
     let out = f();
     let ms = mark
-        .and_then(rune::thread_cpu_since)
+        .and_then(rune_luau::clock::since)
         .map_or(0.0, |ns| ns / 1e6);
     (out, ms)
 }

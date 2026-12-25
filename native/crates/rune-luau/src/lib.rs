@@ -32,6 +32,7 @@
 #![allow(clippy::disallowed_methods)]
 
 mod card;
+pub mod clock;
 mod data;
 mod error;
 mod functions;

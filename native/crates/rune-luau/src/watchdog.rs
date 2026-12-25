@@ -24,6 +24,7 @@ use std::time::Duration;
 use mlua::{Lua, ffi};
 use rune::time::Instant;
 
+use crate::clock;
 use crate::error::WATCHDOG;
 
 /// The wall-clock bound on one entry, in budgets.
@@ -34,12 +35,13 @@ struct Deadline {
     /// The thread's CPU clock when the entry was armed; `None` without one. Converted at each
     /// check, so an entry armed before Windows knows the cycles' rate is charged from its start
     /// once it does (the first plugin's start-up included).
-    mark: Option<rune::ThreadCpuMark>,
+    mark: Option<clock::Mark>,
     /// The budget in nanoseconds of CPU time.
     limit_ns: f64,
     /// The budget in wall time: the deadline while there's no CPU reading.
     budget: Option<Instant>,
-    /// The wall-clock bound with a CPU clock: [`WALL_BACKSTOP`] budgets.
+    /// The wall-clock bound with a CPU clock: [`WALL_BACKSTOP`] budgets. `None` in a test that
+    /// counts time.
     backstop: Option<Instant>,
     /// When the entry was armed: what a backstop stop reports.
     armed: Instant,
@@ -78,10 +80,11 @@ pub(crate) fn arm(limit: Duration) -> Armed {
     let outer = DEADLINE.get().is_some();
     if !outer {
         let at = rune::time::now();
-        let mark = rune::thread_cpu_mark();
+        let mark = clock::mark();
         // A limit too large to add is no wall-clock limit (`None`), never a panic.
         let budget = at.checked_add(limit);
-        let backstop = mark.and_then(|_| at.checked_add(limit.saturating_mul(WALL_BACKSTOP)));
+        let backstop = (mark.filter(|_| !clock::counts_time()))
+            .and_then(|_| at.checked_add(limit.saturating_mul(WALL_BACKSTOP)));
         DEADLINE.set(Some(Deadline {
             mark,
             limit_ns: limit.as_nanos() as f64,
@@ -109,7 +112,7 @@ impl Drop for Armed {
 fn stop(d: Deadline) -> Option<Stop> {
     let now = rune::time::now();
     let past = |at: Option<Instant>| at.is_some_and(|at| now >= at);
-    match d.mark.and_then(rune::thread_cpu_since) {
+    match d.mark.and_then(clock::since) {
         Some(used) if used >= d.limit_ns => Some(Stop::Budget),
         Some(_) => past(d.backstop).then_some(Stop::Backstop),
         None => past(d.budget).then_some(Stop::Budget),
@@ -142,10 +145,7 @@ fn tell_backstop(state: *mut ffi::lua_State, d: Deadline) {
         .saturating_duration_since(d.armed)
         .as_secs_f64()
         * 1e3;
-    let cpu = d
-        .mark
-        .and_then(rune::thread_cpu_since)
-        .map_or(0.0, |ns| ns / 1e6);
+    let cpu = d.mark.and_then(clock::since).map_or(0.0, |ns| ns / 1e6);
     // Not `eprintln!`: it panics when stderr is a closed pipe, and this runs inside Luau's interrupt.
     writeln!(std::io::stderr().lock(), "luau: watchdog backstop stopped {at} after {wall:.3} ms wall with {cpu:.3} ms CPU charged (starved, not looping)").ok();
 }

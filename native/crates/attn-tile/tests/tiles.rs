@@ -2,6 +2,7 @@
 mod world;
 
 use std::collections::HashSet;
+use std::time::Duration;
 
 use attn_tile::Report;
 use world::{Window, example, files, hostile};
@@ -11,6 +12,10 @@ const NEIGHBOR: &str = "motion";
 fn beside_motion(name: &str) -> Window {
     Window::new(&[(name, &hostile(name)), (NEIGHBOR, &example(NEIGHBOR))])
 }
+
+/// What a script is charged for each reading of its clock, about what the watchdog's checks inside a
+/// long built-in are apart: a loop that never ends reaches its limit after 800 of them.
+const STEP: Duration = Duration::from_micros(10);
 
 #[test]
 fn every_hostile_tile_ends_stopped_with_its_reason_and_its_neighbor_runs_on() {
@@ -30,6 +35,7 @@ fn every_hostile_tile_ends_stopped_with_its_reason_and_its_neighbor_runs_on() {
         ("builtin-sort", ""),
         ("builtin-sortonly", ""),
     ];
+    rune_luau::clock::count_time(STEP);
     let mut wrong = Vec::new();
     for (name, fence) in screens {
         let mut window = beside_motion(name);
@@ -61,8 +67,7 @@ fn every_hostile_tile_ends_stopped_with_its_reason_and_its_neighbor_runs_on() {
             || neighbor.turns < 25
         {
             wrong.push(format!(
-                "{name}: stopped {:?}, reported {reported}; neighbor {neighbor:?}",
-                stats.stopped
+                "{name}: {stats:?}, reported {reported}; neighbor {neighbor:?}"
             ));
         }
     }
