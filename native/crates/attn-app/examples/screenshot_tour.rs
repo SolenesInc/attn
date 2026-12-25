@@ -3882,6 +3882,8 @@ enum Routed {
     Places,
     Cold,
     Tips,
+    Unread,
+    UnreadPath,
 }
 
 const AIR: &str = "/Users/victor";
@@ -4040,6 +4042,15 @@ fn launcher_routed(dark: bool, step: Routed) {
                 ..BrowseDirectoryResultMessage::new()
             })
         });
+    if matches!(step, Routed::Unread | Routed::UnreadPath) {
+        daemon.on("repositories_read", |_: &Request| {
+            message(RepositoriesReadResultMessage {
+                success: false,
+                error: Some("database is locked".into()),
+                ..RepositoriesReadResultMessage::new()
+            })
+        });
+    }
     let mut world = start(daemon);
     press(&mut world, Action::SessionNew);
     let name = match step {
@@ -4066,8 +4077,51 @@ fn launcher_routed(dark: bool, step: Routed) {
             world.gesture(|app| app.type_text("?"));
             "launcher-routed-tips"
         }
+        Routed::Unread => "launcher-routed-unread",
+        Routed::UnreadPath => {
+            world.gesture(|app| app.type_text("~/projects"));
+            "launcher-routed-unread-path"
+        }
     };
     snap(&mut world, name, dark);
+}
+
+/// The routed launcher's tips on a home with no outposts.
+fn launcher_routed_tips_alone(dark: bool) {
+    let mut state = launcher_state(dark, false);
+    if let Some(settings) = state.settings.as_mut() {
+        settings.insert("repository_resolver_enabled".into(), "true".into());
+    }
+    let daemon = launcher_serving(state);
+    daemon.on("repositories_read", |_: &Request| {
+        message(RepositoriesReadResultMessage {
+            success: true,
+            repositories: vec![Repository {
+                identity: "github.com/acme/shop".into(),
+                name: "shop".into(),
+                last_used: Some("2026-11-13T08:00:00Z".into()),
+                pinned_to: None,
+                places: vec![RepositoryPlace {
+                    machine: "home".into(),
+                    name: "Victors-Air".into(),
+                    reach: "here".into(),
+                    checkouts: vec![RepositoryCheckout {
+                        path: SHOP.into(),
+                        branch: "main".into(),
+                        main_repo: None,
+                        origin: String::new(),
+                        other_remotes: None,
+                    }],
+                    ..RepositoryPlace::default()
+                }],
+            }],
+            ..RepositoriesReadResultMessage::new()
+        })
+    });
+    let mut world = start(daemon);
+    press(&mut world, Action::SessionNew);
+    world.gesture(|app| app.type_text("?"));
+    snap(&mut world, "launcher-routed-tips-alone", dark);
 }
 
 fn shortcuts(dark: bool) {
@@ -12370,6 +12424,15 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         });
         scene("launcher_routed_tips", || {
             launcher_routed(dark, Routed::Tips)
+        });
+        scene("launcher_routed_tips_alone", || {
+            launcher_routed_tips_alone(dark)
+        });
+        scene("launcher_routed_unread", || {
+            launcher_routed(dark, Routed::Unread)
+        });
+        scene("launcher_routed_unread_path", || {
+            launcher_routed(dark, Routed::UnreadPath)
         });
         scene("shortcuts", || shortcuts(dark));
         scene("agent_palette", || agent_palette(dark));
