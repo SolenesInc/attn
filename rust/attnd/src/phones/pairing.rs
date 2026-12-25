@@ -451,7 +451,7 @@ impl Daemon {
         Ok(fields)
     }
 
-    async fn phones_snapshot(&self, profile: &str) -> PhonesUpdatedMessage {
+    pub async fn phones_snapshot(&self, profile: &str) -> PhonesUpdatedMessage {
         let link = self.started_cloud_link().await;
         let why_unlinked = link.as_ref().err().cloned().unwrap_or_default();
         let mut shown = PhonesUpdatedMessage {

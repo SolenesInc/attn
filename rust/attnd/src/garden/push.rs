@@ -91,7 +91,7 @@ impl FirstGarden {
 
 impl Daemon {
     /// The seeds that agents still work at, though they may be closed.
-    async fn pinned_seeds(&self, read: &GardenRead) -> HashSet<String> {
+    pub async fn pinned_seeds(&self, read: &GardenRead) -> HashSet<String> {
         let dispatches = self.dispatches().await;
         let crowns = dispatches.crowns.iter();
         crowns

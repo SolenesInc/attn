@@ -150,7 +150,7 @@ fn module_source(source: &Source) -> ModuleSource {
 }
 
 /// Whether what runs is attn's own version of one of its modules.
-fn is_shipped(source: &Source) -> bool {
+pub fn is_shipped(source: &Source) -> bool {
     source.version == 0 && source.plugin.is_empty() && modules::built_in(&source.name)
 }
 

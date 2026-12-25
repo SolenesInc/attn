@@ -6,6 +6,8 @@ mod session_reopen;
 mod supervisor_close_notification;
 mod unconverted;
 
+pub use awaited::session_snooze_instant;
+
 use crate::daemon::Features;
 
 pub fn register(f: &mut Features) {

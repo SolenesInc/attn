@@ -231,19 +231,23 @@ impl Daemon {
         Ok((any, store.unread_notification_count().await?))
     }
 
+    pub async fn unread_notifications(&self, profile: &str) -> NotificationsUpdatedMessage {
+        let mut message = NotificationsUpdatedMessage::new();
+        if let Ok(unread) = self.store.unread_notification_count(profile).await {
+            message.unread_count = unread;
+        }
+        if let Ok((critical, title)) = self.store.unread_critical_notifications(profile).await {
+            message.unread_critical_count = critical;
+            message.critical_title = Some(title).filter(|title| !title.is_empty());
+        }
+        message
+    }
+
     async fn notifications_updated(
         self: Arc<Self>,
         profile: String,
     ) -> Result<Map<String, Value>, String> {
-        let mut message = NotificationsUpdatedMessage::new();
-        if let Ok(unread) = self.store.unread_notification_count(&profile).await {
-            message.unread_count = unread;
-        }
-        if let Ok((critical, title)) = self.store.unread_critical_notifications(&profile).await {
-            message.unread_critical_count = critical;
-            message.critical_title = Some(title).filter(|title| !title.is_empty());
-        }
-        fields_of(&message)
+        fields_of(&self.unread_notifications(&profile).await)
     }
 
     pub async fn notify_task_terminal_failure(self: &Arc<Self>, job: &Job) {

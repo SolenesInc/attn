@@ -12,6 +12,7 @@ use attn_garden::garden;
 use attn_harness::attention::excluded;
 use attn_harness::harness::Kind;
 use attn_links::homegateway::*;
+use attn_modules::modules::RESERVED_NAME;
 use attn_network::cloudlink::{MAX_MESSAGE_BYTES, Phone, PushKey, SendError, Stream};
 use attn_protocol::go_values::{CREW_KEY_REF_PREFIX, MAX_SOCKET_FRAME_BYTES};
 use attn_protocol::{LaunchStep, Session, SessionDelegationRole};
@@ -27,6 +28,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, mpsc, oneshot};
 
+use super::home_gateway_cards::{CardResult, HeldCard, PhoneCards};
 use super::home_gateway_commands::{
     crew_start_unread, frame_of, read_address, sessions_closed_unread,
 };
@@ -41,6 +43,7 @@ use crate::daemon::facts::*;
 use crate::daemon::websocket::next_client_id;
 use crate::daemon::{Daemon, Features, home_display_name};
 use crate::garden::{is_beds_fact, is_seeds_fact};
+use crate::repositories::ws_pr::{AUTHOR_MUTE_CHANGED, REPO_MUTE_CHANGED};
 use crate::terminals::ClientId;
 
 const LAUNCH_API: i64 = 11;
@@ -93,6 +96,23 @@ const OF_STATE: [&str; 23] = [
     PHONES_CHANGED,
 ];
 
+/// Whether a card reads attn's own data anew after the event.
+fn changes_attn_data(name: &str) -> bool {
+    const FAMILIES: [&str; 5] = ["session.", "pr.", "notification.", "ask.", "crew."];
+    const EVENTS: [&str; 9] = [
+        PROFILE_ARRANGEMENT_CHANGED,
+        REPO_MUTE_CHANGED,
+        AUTHOR_MUTE_CHANGED,
+        OUTPOST_CHANGED,
+        SETTING_CHANGED,
+        AUTOMATION_CHANGED,
+        PHONES_CHANGED,
+        BOT_CHANGED,
+        SEED_WAIT_VIEW_CHANGED,
+    ];
+    EVENTS.contains(&name) || FAMILIES.iter().any(|family| name.starts_with(family))
+}
+
 pub struct HomeGatewayPhone {
     pub id: String,
     pub profile_id: String,
@@ -126,6 +146,8 @@ pub struct PhoneConn {
     pinged: Notify,
     pub surfaces: PhoneWatches,
     pub surface_results: mpsc::UnboundedSender<SurfaceResult>,
+    pub cards: PhoneCards,
+    pub card_results: mpsc::UnboundedSender<CardResult>,
     pub terminals: PhoneTerminals,
     terminal_order: KeyedOrder<String>,
 }
@@ -139,6 +161,7 @@ pub struct Sent {
     pub asks: HashMap<String, Vec<u8>>,
     pub seed_ids: Option<Vec<String>>,
     pub seeds: HashMap<String, HomeGatewaySeed>,
+    pub cards: HashMap<String, HeldCard>,
 }
 
 #[derive(Default)]
@@ -186,6 +209,14 @@ impl HomeGatewayConns {
         self.signal(|conn| conn.surfaces.note_changed(surface));
     }
 
+    pub fn card_changed(&self, module: &str) {
+        self.signal(|conn| conn.cards.changes.note_changed(module));
+    }
+
+    pub fn every_card_changed(&self) {
+        self.signal(|conn| conn.cards.changes.note_every_changed());
+    }
+
     pub fn draft_changed(&self, profile: &str, session: &str) {
         self.signal(|conn| {
             if conn.phone.profile_id == profile {
@@ -200,14 +231,17 @@ impl PhoneConn {
     fn new(
         phone: HomeGatewayPhone,
         stream: Stream,
-        results: mpsc::UnboundedSender<SurfaceResult>,
+        surface_results: mpsc::UnboundedSender<SurfaceResult>,
+        card_results: mpsc::UnboundedSender<CardResult>,
     ) -> PhoneConn {
         PhoneConn {
             id: next_client_id(),
             terminals: PhoneTerminals::default(),
             terminal_order: KeyedOrder::default(),
             surfaces: PhoneWatches::default(),
-            surface_results: results,
+            surface_results,
+            cards: PhoneCards::default(),
+            card_results,
             phone,
             caller: Actor::USER,
             stream,
@@ -425,6 +459,11 @@ impl Daemon {
                 conns.seed_changed(seed);
             }
         }
+        let is_garden = name == docstore::CHANGED
+            && (is_seeds_fact(&event.subject) || is_beds_fact(&event.subject));
+        if is_garden || changes_attn_data(name) {
+            conns.card_changed(RESERVED_NAME);
+        }
         if self.home_gateway_garden_changed(event).await {
             conns.nudge_garden();
         }
@@ -463,8 +502,10 @@ impl Daemon {
         phone: HomeGatewayPhone,
         stream: Stream,
     ) -> String {
-        let (results, surface_results) = mpsc::unbounded_channel();
-        let conn = Arc::new(PhoneConn::new(phone, stream, results));
+        let (surface_results, surfaces) = mpsc::unbounded_channel();
+        let (card_results, cards) = mpsc::unbounded_channel();
+        let conn = PhoneConn::new(phone, stream, surface_results, card_results);
+        let conn = Arc::new(conn);
         let Some(_held) = self.life.hold("home-gateway") else {
             conn.stream.close().await;
             return crate::daemon::STOPPING.into();
@@ -476,7 +517,7 @@ impl Daemon {
         };
         self.phones.conns.add(conn.clone());
         let ended = tokio::select! {
-            ended = self.serve_phone(&conn, surface_results) => ended,
+            ended = self.serve_phone(&conn, surfaces, cards) => ended,
             ended = closing_at_stop => ended,
         };
         self.detach_phone_terminals(&conn).await;
@@ -489,6 +530,7 @@ impl Daemon {
         self: &Arc<Self>,
         conn: &Arc<PhoneConn>,
         mut surface_results: mpsc::UnboundedReceiver<SurfaceResult>,
+        mut card_results: mpsc::UnboundedReceiver<CardResult>,
     ) -> Result<(), String> {
         let mut sent = Sent::default();
         self.home_gateway_welcome(conn, &mut sent).await?;
@@ -518,6 +560,12 @@ impl Daemon {
                 () = conn.surfaces.pending.notified() => self.home_gateway_send_surface_changes(conn).await,
                 Some(result) = surface_results.recv() => {
                     self.home_gateway_send_surface_changes_then_result(conn, &result).await
+                }
+                () = conn.cards.changes.pending.notified() => {
+                    self.home_gateway_send_card_changes(conn, &mut sent).await
+                }
+                Some(result) = card_results.recv() => {
+                    self.home_gateway_send_card_changes_then_result(conn, &mut sent, &result).await
                 }
                 () = conn.pinged.notified() => conn.send(&HomeGatewayPong::new()).await,
                 left = &mut ended => {
@@ -673,37 +721,50 @@ impl Daemon {
 
     async fn home_gateway_receive(self: &Arc<Self>, conn: &Arc<PhoneConn>) -> Result<(), String> {
         let mut parts = Vec::new();
+        let mut unsent = None;
         while let Some(frame) = conn.stream.recv().await {
             let frame = match join(&mut parts, frame) {
                 Ok(Some(frame)) => frame,
                 Ok(None) => continue,
                 Err(why) => return conn.refuse(&why).await,
             };
-            let heading: Heading = serde_json::from_str(&tolerant_json(&frame)).unwrap_or_default();
-            let cmd = &heading.cmd[..];
-            if cmd == "ping" {
-                conn.pinged.notify_one();
-                continue;
-            }
-            if let Some(serve) = self.features.gateway.get(cmd) {
-                serve(self.clone(), conn.clone(), &frame).await?;
-                continue;
-            }
-            let (id, named) = (&conn.phone.id, quote(cmd));
-            self.logf(&format!(
-                "Home Gateway: phone {id} sent {named}, which this home does not serve"
-            ));
-            let request_id = read_address(&frame).request_id.0;
-            if !request_id.is_empty() {
-                conn.send(&HomeGatewayUnserved {
-                    request_id,
-                    cmd: cmd.into(),
-                    ..HomeGatewayUnserved::new()
-                })
-                .await?;
+            if let Err(why) = self.home_gateway_serve_message(conn, &frame).await {
+                unsent.get_or_insert(why);
+                conn.stream.close().await;
             }
         }
-        Err("EOF".into())
+        Err(unsent.unwrap_or_else(|| "EOF".into()))
+    }
+
+    /// Fails when the phone cannot be answered.
+    async fn home_gateway_serve_message(
+        self: &Arc<Self>,
+        conn: &Arc<PhoneConn>,
+        frame: &[u8],
+    ) -> Result<(), String> {
+        let heading: Heading = serde_json::from_str(&tolerant_json(frame)).unwrap_or_default();
+        let cmd = &heading.cmd[..];
+        if cmd == "ping" {
+            conn.pinged.notify_one();
+            return Ok(());
+        }
+        if let Some(serve) = self.features.gateway.get(cmd) {
+            return serve(self.clone(), conn.clone(), frame).await;
+        }
+        let (id, named) = (&conn.phone.id, quote(cmd));
+        self.logf(&format!(
+            "Home Gateway: phone {id} sent {named}, which this home does not serve"
+        ));
+        let request_id = read_address(frame).request_id.0;
+        if request_id.is_empty() {
+            return Ok(());
+        }
+        conn.send(&HomeGatewayUnserved {
+            request_id,
+            cmd: cmd.into(),
+            ..HomeGatewayUnserved::new()
+        })
+        .await
     }
 
     async fn home_gateway_send_sessions(

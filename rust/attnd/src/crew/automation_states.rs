@@ -80,7 +80,7 @@ impl Daemon {
         self.send_to_client(&from.client, &answer);
     }
 
-    async fn automations_asked(
+    pub async fn automations_asked(
         &self,
         profile: &str,
         ids: &[i64],
@@ -100,7 +100,7 @@ impl Daemon {
         Ok(definitions)
     }
 
-    pub(super) async fn automation_state(
+    pub async fn automation_state(
         &self,
         definition: &AutomationDefinition,
     ) -> Result<AutomationState, StoreError> {
@@ -182,7 +182,7 @@ impl Daemon {
         self.send_to_client(&from.client, &answer);
     }
 
-    pub(super) async fn automation_version_views(
+    pub async fn automation_version_views(
         &self,
         id: i64,
     ) -> Result<Vec<AutomationVersion>, StoreError> {

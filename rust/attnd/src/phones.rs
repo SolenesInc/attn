@@ -1,17 +1,22 @@
 mod awaited;
 mod home_gateway;
 mod home_gateway_asks;
+mod home_gateway_card_commands;
+mod home_gateway_card_data;
+mod home_gateway_cards;
 mod home_gateway_commands;
 mod home_gateway_drafts;
 mod home_gateway_garden;
 mod home_gateway_surfaces;
 mod home_gateway_terminal;
 mod home_gateway_watches;
+mod module_facts;
 mod pairing;
 #[expect(dead_code, reason = "the files and chats of a phone call it")]
 mod phone_picture;
 mod phone_push_rules;
 mod unconverted;
+mod whatsnew;
 
 pub use awaited::PHONE_PICTURE_SUFFIX;
 pub use home_gateway::PhoneConn;
@@ -25,6 +30,7 @@ use crate::daemon::Features;
 pub fn register(f: &mut Features) {
     home_gateway::register(f);
     home_gateway_asks::register(f);
+    home_gateway_cards::register(f);
     home_gateway_commands::register(f);
     home_gateway_drafts::register(f);
     home_gateway_garden::register(f);

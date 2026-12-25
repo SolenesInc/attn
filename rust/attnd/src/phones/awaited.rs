@@ -16,12 +16,6 @@ impl Daemon {
         }
     }
 
-    /// Sends the cards that show the module to the phones again. No phone shows a card yet.
-    pub fn card_module_changed(&self, _module: &str) {}
-
-    /// Sends every card of a module to the phones again. No phone shows a card yet.
-    pub fn every_card_module_changed(&self) {}
-
     /// Sends an open surface to the phones that hold it open.
     pub fn phone_surface_changed(&self, surface: &str) {
         self.phones.conns.surface_changed(surface);

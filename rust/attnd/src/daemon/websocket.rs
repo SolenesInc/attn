@@ -172,6 +172,58 @@ impl Stages {
 }
 
 impl WsClient {
+    fn new(
+        raw: Option<OwnedFd>,
+        web_origin: String,
+        identity: Identity,
+    ) -> (Arc<WsClient>, Outbox<Outbound>) {
+        let (queue, outbox) = ClientQueue::new(
+            STREAM_QUEUE_SLOTS,
+            CONTROL_QUEUE_SLOTS,
+            COMMAND_CONTROL_BACKLOG,
+        );
+        let client = WsClient {
+            id: next_client_id(),
+            queue,
+            close_status: Mutex::default(),
+            hang_up: CancellationToken::new(),
+            aborted: CancellationToken::new(),
+            written: CancellationToken::new(),
+            writing: AtomicBool::new(false),
+            stopped_sending: AtomicBool::new(false),
+            raw: Mutex::new(raw),
+            web_origin,
+            identity: Mutex::new(identity),
+            attached: Mutex::default(),
+            terminal_order: KeyedOrder::default(),
+            arrangements: Mutex::default(),
+            gone: CancellationToken::new(),
+            garden: ClientGarden::default(),
+            stages: Stages::default(),
+        };
+        (Arc::new(client), outbox)
+    }
+
+    /// A client for a person who acts through something other than an app. Nothing but the answers to its own commands
+    /// reaches it, and what it began runs on when it is dropped.
+    pub fn standing_in(
+        within: &CancelCtx,
+        kind: &str,
+        profile: &str,
+    ) -> (Arc<WsClient>, Outbox<Outbound>) {
+        let identity = Identity {
+            said_hello: true,
+            kind: kind.into(),
+            capabilities: HashSet::new(),
+            trusted: false,
+            pid: 0,
+            profile_id: profile.into(),
+            profile_ctx: within.clone(),
+            profile_cancel: None,
+        };
+        WsClient::new(None, String::new(), identity)
+    }
+
     /// Whether this is the app itself, which may open what lies outside the Notebook.
     pub fn is_trusted(&self) -> bool {
         self.identity.lock().trusted
@@ -658,40 +710,18 @@ impl Daemon {
         let socket =
             WebSocketStream::from_raw_socket(TokioIo::new(upgraded), Role::Server, Some(limits))
                 .await;
-        let (queue, outbox) = ClientQueue::new(
-            STREAM_QUEUE_SLOTS,
-            CONTROL_QUEUE_SLOTS,
-            COMMAND_CONTROL_BACKLOG,
-        );
         let (profile_ctx, profile_cancel) = self.life.ctx().with_cancel();
-        let client = Arc::new(WsClient {
-            id: next_client_id(),
-            queue,
-            close_status: Mutex::default(),
-            hang_up: CancellationToken::new(),
-            aborted: CancellationToken::new(),
-            written: CancellationToken::new(),
-            writing: AtomicBool::new(false),
-            stopped_sending: AtomicBool::new(false),
-            raw: Mutex::new(raw),
-            web_origin,
-            identity: Mutex::new(Identity {
-                said_hello: false,
-                kind: String::new(),
-                capabilities: HashSet::new(),
-                trusted: false,
-                pid: 0,
-                profile_id: String::new(),
-                profile_ctx,
-                profile_cancel: Some(profile_cancel),
-            }),
-            attached: Mutex::default(),
-            terminal_order: KeyedOrder::default(),
-            arrangements: Mutex::default(),
-            gone: CancellationToken::new(),
-            garden: ClientGarden::default(),
-            stages: Stages::default(),
-        });
+        let identity = Identity {
+            said_hello: false,
+            kind: String::new(),
+            capabilities: HashSet::new(),
+            trusted: false,
+            pid: 0,
+            profile_id: String::new(),
+            profile_ctx,
+            profile_cancel: Some(profile_cancel),
+        };
+        let (client, outbox) = WsClient::new(raw, web_origin, identity);
         self.hub.track(&client);
         self.logf("WebSocket connection accepted, awaiting client_hello");
         let (sink, stream) = socket.split();
