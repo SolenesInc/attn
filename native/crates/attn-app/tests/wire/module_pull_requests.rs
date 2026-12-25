@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     Desktop, HarnessCatalogMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent, PR,
-    PRsUpdatedMessage, Profile,
+    PRsUpdatedMessage, Profile, TilePoint, TileRequestMessage,
 };
 use attn_testkit::tree::{below, pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -725,4 +725,88 @@ return {
         done_words.contains("ok:"),
         "confirmed plugin approve must deliver ok outcome back to screen: {done_words}"
     );
+}
+
+fn agent_presses(world: &mut World, id: &str, request: TileRequestMessage) {
+    let answer = world.agent_asks(TileRequestMessage {
+        action: "press".into(),
+        request_id: id.into(),
+        desktop_id: "d1".into(),
+        tile_id: "tile-prs".into(),
+        ..request
+    });
+    let answer = answer.unwrap_or_else(|| panic!("the window never answered {id}"));
+    assert_eq!(answer["success"], true, "{id}: {answer}");
+}
+
+fn asks_to_approve(world: &World) -> bool {
+    (world.screen())
+        .find(Target::key("module.confirm-dialog"))
+        .is_some()
+}
+
+#[test]
+fn an_agent_never_approves_with_the_pull_requests_screens_own_button_or_key() {
+    let mut world = open_prs(vec![pr("pr-1", "acme/web", 42, "Ship it", "me", "author")]);
+    world.daemon.on("approve_pr", |r| {
+        json!({ "event": "pr_action_result", "action": "approve", "id": r["id"], "success": true })
+    });
+    let shipped = pull_requests_module();
+    let mut edited = pull_requests_module();
+    edited.version = 1;
+    edited.title = "My pull requests".into();
+
+    for (n, (copy, module, person_confirms)) in [
+        ("shipped", shipped.clone(), false),
+        ("edited", edited, true),
+        ("restored", shipped, false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        world.daemon.emit(module);
+        world.settle();
+        press_key(&mut world, "j");
+        let screen = world.screen();
+        let button = Target::role("button").name("Approve");
+        let [x, y, w, h] = screen.bounds(button).expect("the row offers Approve");
+        let body = Target::key("module.tile-prs.body");
+        let [left, top, ..] = screen.bounds(body).unwrap();
+
+        let point = TileRequestMessage {
+            at: Some(TilePoint {
+                x: f64::from(x - left + w / 2.0),
+                y: f64::from(y - top + h / 2.0),
+            }),
+            ..TileRequestMessage::new()
+        };
+        let key = TileRequestMessage {
+            keys: Some(vec!["a".into()]),
+            ..TileRequestMessage::new()
+        };
+        for (way, request) in [("point", point), ("key", key)] {
+            agent_presses(&mut world, &format!("{copy} {way}"), request);
+            assert_eq!(
+                world.daemon.sent_of("approve_pr").len(),
+                n,
+                "{copy}: an agent's {way} approved"
+            );
+            assert!(
+                !asks_to_approve(&world),
+                "{copy}: an agent's {way} opened the person's confirmation"
+            );
+        }
+
+        press_key(&mut world, "a");
+        assert_eq!(asks_to_approve(&world), person_confirms, "{copy}");
+        if person_confirms {
+            world.gesture(|app| app.click(Target::key("module.confirm.confirm")));
+            world.settle();
+        }
+        assert_eq!(
+            world.daemon.sent_of("approve_pr").len(),
+            n + 1,
+            "{copy}: the person still approves"
+        );
+    }
 }

@@ -10,7 +10,7 @@ use attn_protocol::{
     SessionPushBellSetMessage, SetSessionPriorityMessage, SetSettingMessage, SettleTurnMessage,
     SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage, WakeTurnMessage,
 };
-use attn_tile::{Data, Outcome};
+use attn_tile::{By, Data, Outcome};
 use attn_ui::blocks::Actions;
 use attn_ui::system::{Button, Look, Spot};
 use attn_ui::{Dialog, Tokens};
@@ -68,6 +68,22 @@ impl On {
     }
 }
 
+/// What an agent's press in a screen may run. A command that changes something at the home or outside
+/// attn is the person's.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ForAgents {
+    /// The command as far as it only opens or moves something in the person's window, as its [`On`]
+    /// says, such as a dialog that the person then answers.
+    InWindow,
+    Never,
+}
+
+impl ForAgents {
+    fn run(self, on: On, args: &Args) -> bool {
+        self == ForAgents::InWindow && on.window(args)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Confirm {
     None,
@@ -78,78 +94,202 @@ struct CommandSpec {
     name: &'static str,
     target: Target,
     on: On,
+    agents: ForAgents,
     confirm: Confirm,
 }
 
-const fn cmd(name: &'static str, target: Target, on: On) -> CommandSpec {
+const fn cmd(name: &'static str, target: Target, on: On, agents: ForAgents) -> CommandSpec {
     CommandSpec {
         name,
         target,
         on,
+        agents,
         confirm: Confirm::None,
     }
 }
 
 const COMMANDS: &[CommandSpec] = &[
-    cmd("pr.refresh", Target::PullRequest, On::Attn),
-    cmd("pr.open", Target::PullRequest, On::Window),
-    cmd("pr.newSession", Target::PullRequest, On::Window),
-    cmd("pr.chooseHarness", Target::PullRequest, On::Window),
+    cmd(
+        "pr.refresh",
+        Target::PullRequest,
+        On::Attn,
+        ForAgents::Never,
+    ),
+    cmd(
+        "pr.open",
+        Target::PullRequest,
+        On::Window,
+        ForAgents::InWindow,
+    ),
+    cmd(
+        "pr.newSession",
+        Target::PullRequest,
+        On::Window,
+        ForAgents::Never,
+    ),
+    cmd(
+        "pr.chooseHarness",
+        Target::PullRequest,
+        On::Window,
+        ForAgents::InWindow,
+    ),
     CommandSpec {
         confirm: Confirm::UnlessBuiltIn,
-        ..cmd("pr.approve", Target::PullRequest, On::Attn)
+        ..cmd(
+            "pr.approve",
+            Target::PullRequest,
+            On::Attn,
+            ForAgents::Never,
+        )
     },
-    cmd("pr.merge", Target::PullRequest, On::Window),
-    cmd("pr.mute", Target::PullRequest, On::Attn),
-    cmd("pr.muteAuthor", Target::PullRequest, On::Attn),
-    cmd("pr.muteRepo", Target::PullRequest, On::Attn),
-    cmd("desktop.goTo", Target::Desktop, On::Window),
-    cmd("seed.open", Target::Seed, On::Window),
-    cmd("seed.wakeNow", Target::Seed, On::Attn),
-    cmd("seed.cancelWait", Target::Seed, On::Window),
-    cmd("seed.resumeHere", Target::Seed, On::Attn),
-    cmd("seed.handOver", Target::Seed, On::Window),
-    cmd("asks.show", Target::Ask, On::Window),
-    cmd("session.follow", Target::Follow, On::Window),
-    cmd("link.open", Target::Link, On::Window),
-    cmd("file.open", Target::File, On::Window),
-    cmd("whatsNew.dismiss", Target::WhatsNew, On::Attn),
-    cmd("agent.open", Target::Agent, On::Window),
-    cmd("chat.model", Target::Agent, On::WindowWhen(names_no_model)),
-    cmd("session.settle", Target::Agent, On::Attn),
+    cmd(
+        "pr.merge",
+        Target::PullRequest,
+        On::Window,
+        ForAgents::InWindow,
+    ),
+    cmd("pr.mute", Target::PullRequest, On::Attn, ForAgents::Never),
+    cmd(
+        "pr.muteAuthor",
+        Target::PullRequest,
+        On::Attn,
+        ForAgents::Never,
+    ),
+    cmd(
+        "pr.muteRepo",
+        Target::PullRequest,
+        On::Attn,
+        ForAgents::Never,
+    ),
+    cmd(
+        "desktop.goTo",
+        Target::Desktop,
+        On::Window,
+        ForAgents::InWindow,
+    ),
+    cmd("seed.open", Target::Seed, On::Window, ForAgents::InWindow),
+    cmd("seed.wakeNow", Target::Seed, On::Attn, ForAgents::Never),
+    cmd(
+        "seed.cancelWait",
+        Target::Seed,
+        On::Window,
+        ForAgents::InWindow,
+    ),
+    cmd("seed.resumeHere", Target::Seed, On::Attn, ForAgents::Never),
+    cmd(
+        "seed.handOver",
+        Target::Seed,
+        On::Window,
+        ForAgents::InWindow,
+    ),
+    cmd("asks.show", Target::Ask, On::Window, ForAgents::InWindow),
+    cmd(
+        "session.follow",
+        Target::Follow,
+        On::Window,
+        ForAgents::Never,
+    ),
+    cmd("link.open", Target::Link, On::Window, ForAgents::InWindow),
+    cmd("file.open", Target::File, On::Window, ForAgents::InWindow),
+    cmd(
+        "whatsNew.dismiss",
+        Target::WhatsNew,
+        On::Attn,
+        ForAgents::Never,
+    ),
+    cmd("agent.open", Target::Agent, On::Window, ForAgents::InWindow),
+    cmd(
+        "chat.model",
+        Target::Agent,
+        On::WindowWhen(names_no_model),
+        ForAgents::InWindow,
+    ),
+    cmd("session.settle", Target::Agent, On::Attn, ForAgents::Never),
     cmd(
         "session.snooze",
         Target::Agent,
         On::WindowWhen(|args| args.text("until").is_none()),
+        ForAgents::InWindow,
     ),
-    cmd("session.unsnooze", Target::Agent, On::Attn),
-    cmd("session.priority", Target::Agent, On::Attn),
+    cmd(
+        "session.unsnooze",
+        Target::Agent,
+        On::Attn,
+        ForAgents::Never,
+    ),
+    cmd(
+        "session.priority",
+        Target::Agent,
+        On::Attn,
+        ForAgents::Never,
+    ),
     cmd(
         "session.rename",
         Target::Agent,
         On::WindowWhen(names_nothing),
+        ForAgents::InWindow,
     ),
-    cmd("session.reload", Target::Agent, On::Attn),
-    cmd("session.close", Target::Agent, On::Attn),
-    cmd("session.cancelCountdown", Target::Agent, On::Attn),
-    cmd("session.wait", Target::Agent, On::Attn),
-    cmd("session.phoneNotifications", Target::Agent, On::Attn),
-    cmd("desktop.moveTo", Target::Agent, On::Window),
-    cmd("crew.start", Target::Member, On::Attn),
-    cmd("crew.close", Target::Member, On::Attn),
-    cmd("crew.details", Target::Member, On::Window),
-    cmd("bot.new", Target::Bot, On::WindowWhen(names_nothing)),
-    cmd("bot.cancel", Target::Bot, On::Window),
-    cmd("bot.set", Target::Bot, On::Attn),
-    cmd("bot.revert", Target::Bot, On::Attn),
-    cmd("bot.remove", Target::Bot, On::Window),
-    cmd("bot.page", Target::Bot, On::Window),
-    cmd("routine.new", Target::Routine, On::Attn),
-    cmd("routine.set", Target::Routine, On::Attn),
-    cmd("routine.remove", Target::Routine, On::Attn),
-    cmd("routine.run", Target::Routine, On::Attn),
-    cmd("routine.revert", Target::Routine, On::Attn),
-    cmd("module.showScreen", Target::Screen, On::Window),
+    cmd("session.reload", Target::Agent, On::Attn, ForAgents::Never),
+    cmd("session.close", Target::Agent, On::Attn, ForAgents::Never),
+    cmd(
+        "session.cancelCountdown",
+        Target::Agent,
+        On::Attn,
+        ForAgents::Never,
+    ),
+    cmd("session.wait", Target::Agent, On::Attn, ForAgents::Never),
+    cmd(
+        "session.phoneNotifications",
+        Target::Agent,
+        On::Attn,
+        ForAgents::Never,
+    ),
+    cmd(
+        "desktop.moveTo",
+        Target::Agent,
+        On::Window,
+        ForAgents::InWindow,
+    ),
+    cmd("crew.start", Target::Member, On::Attn, ForAgents::Never),
+    cmd("crew.close", Target::Member, On::Attn, ForAgents::Never),
+    cmd(
+        "crew.details",
+        Target::Member,
+        On::Window,
+        ForAgents::InWindow,
+    ),
+    cmd(
+        "bot.new",
+        Target::Bot,
+        On::WindowWhen(names_nothing),
+        ForAgents::InWindow,
+    ),
+    cmd("bot.cancel", Target::Bot, On::Window, ForAgents::Never),
+    cmd("bot.set", Target::Bot, On::Attn, ForAgents::Never),
+    cmd("bot.revert", Target::Bot, On::Attn, ForAgents::Never),
+    cmd("bot.remove", Target::Bot, On::Window, ForAgents::InWindow),
+    cmd("bot.page", Target::Bot, On::Window, ForAgents::InWindow),
+    cmd("routine.new", Target::Routine, On::Attn, ForAgents::Never),
+    cmd("routine.set", Target::Routine, On::Attn, ForAgents::Never),
+    cmd(
+        "routine.remove",
+        Target::Routine,
+        On::Attn,
+        ForAgents::Never,
+    ),
+    cmd("routine.run", Target::Routine, On::Attn, ForAgents::Never),
+    cmd(
+        "routine.revert",
+        Target::Routine,
+        On::Attn,
+        ForAgents::Never,
+    ),
+    cmd(
+        "module.showScreen",
+        Target::Screen,
+        On::Window,
+        ForAgents::InWindow,
+    ),
 ];
 
 /// What ends the turn of the agent it names, now or once that agent works.
@@ -169,6 +309,12 @@ const FILE_OPEN: &str = "file.open";
 const CANCELLED: &str = "Cancelled";
 const OUT_OF_VIEW: &str = "The person does not see this screen, so it cannot open or move anything in their window. Ask them to go to it.";
 
+fn for_the_person(command: &str) -> String {
+    format!(
+        "An agent sent this press, and attn runs {command} only for the person. Ask them to press it."
+    )
+}
+
 struct Prompt {
     title: String,
     lead: String,
@@ -184,27 +330,47 @@ pub(crate) struct Confirming {
 }
 
 /// The actions without a target a screen runs as their keys would: those attn's built-in screens offer.
-const AS_KEYS: [(Action, On); 14] = [
-    (Action::SessionNew, On::Window),
-    (Action::OpenCrew, On::Window),
-    (Action::OpenChiefSetup, On::Window),
-    (Action::ToggleNotifications, On::Window),
-    (Action::ToggleAutomations, On::Window),
-    (Action::SessionGoToDashboard, On::Window),
-    (Action::SessionJumpToWaiting, On::Window),
-    (Action::SessionNextRun, On::Window),
-    (Action::SidebarAgentList, On::Window),
-    (Action::DesktopOverview, On::Window),
-    (Action::UiActionMenu, On::Window),
-    (Action::UiOpenSettings, On::Window),
-    (Action::OpenWhatsNew, On::Window),
-    (Action::SessionToggleSidebar, On::Window),
+const AS_KEYS: [(Action, On, ForAgents); 14] = [
+    (Action::SessionNew, On::Window, ForAgents::InWindow),
+    (Action::OpenCrew, On::Window, ForAgents::InWindow),
+    (Action::OpenChiefSetup, On::Window, ForAgents::InWindow),
+    (Action::ToggleNotifications, On::Window, ForAgents::InWindow),
+    (Action::ToggleAutomations, On::Window, ForAgents::InWindow),
+    (
+        Action::SessionGoToDashboard,
+        On::Window,
+        ForAgents::InWindow,
+    ),
+    (
+        Action::SessionJumpToWaiting,
+        On::Window,
+        ForAgents::InWindow,
+    ),
+    (Action::SessionNextRun, On::Window, ForAgents::InWindow),
+    (Action::SidebarAgentList, On::Window, ForAgents::InWindow),
+    (Action::DesktopOverview, On::Window, ForAgents::InWindow),
+    (Action::UiActionMenu, On::Window, ForAgents::InWindow),
+    (Action::UiOpenSettings, On::Window, ForAgents::InWindow),
+    (Action::OpenWhatsNew, On::Window, ForAgents::InWindow),
+    (
+        Action::SessionToggleSidebar,
+        On::Window,
+        ForAgents::InWindow,
+    ),
 ];
 
-/// A press in the screen `tile`, which the person either saw then or did not.
+/// A press in the screen `tile`, the person's or an agent's as `by` says, which the person either
+/// saw then or did not.
 struct Press<'a> {
     tile: &'a TileKey,
     seen: bool,
+    by: &'a By,
+}
+
+impl Press<'_> {
+    fn agents(&self) -> bool {
+        matches!(self.by, By::Agent { .. })
+    }
 }
 
 pub(super) struct Args<'a>(&'a Data);
@@ -244,14 +410,19 @@ pub(super) fn run(
     tile: &TileKey,
     command: &str,
     args: &Data,
+    by: &By,
     outcome: Outcome,
     tx: &mut Tx,
 ) {
     let press = Press {
         tile,
         seen: super::seen(state).contains(tile),
+        by,
     };
     if let Some(spec) = COMMANDS.iter().find(|c| c.name == command) {
+        if press.agents() && !spec.agents.run(spec.on, &Args(args)) {
+            return outcome.refused(for_the_person(command));
+        }
         let confirms =
             spec.confirm == Confirm::UnlessBuiltIn && !super::is_shipped_builtin(state, tile);
         if !press.seen && (confirms || spec.on.window(&Args(args))) {
@@ -263,9 +434,12 @@ pub(super) fn run(
             execute(state, &press, spec, args, outcome, tx)
         };
     }
-    match AS_KEYS.iter().find(|(action, _)| action.id() == command) {
-        Some((_, on)) if !press.seen && on.window(&Args(args)) => outcome.refused(OUT_OF_VIEW),
-        Some((action, _)) if crate::dispatch(state, action.clone(), tx) => outcome.ok(),
+    match AS_KEYS.iter().find(|(action, ..)| action.id() == command) {
+        Some((_, on, agents)) if press.agents() && !agents.run(*on, &Args(args)) => {
+            outcome.refused(for_the_person(command))
+        }
+        Some((_, on, _)) if !press.seen && on.window(&Args(args)) => outcome.refused(OUT_OF_VIEW),
+        Some((action, ..)) if crate::dispatch(state, action.clone(), tx) => outcome.ok(),
         Some(_) => outcome.refused(format!("attn cannot run {command} here")),
         None => outcome.refused(format!("a screen cannot run {command}")),
     }
@@ -497,6 +671,7 @@ fn confirm(state: &mut State, tx: &mut Tx) {
     let press = Press {
         tile: &tile,
         seen: true,
+        by: &By::Person,
     };
     execute(state, &press, spec, &args, outcome, tx);
 }
@@ -658,7 +833,10 @@ fn on_pull_request(
             };
             match find_pr(state, &id) {
                 Ok(pr) => {
-                    crate::home::pull_requests::open(state, &pr.id, &pr.url, tx);
+                    if !press.agents() {
+                        crate::home::pull_requests::visit(state, &pr.id);
+                    }
+                    crate::home::pull_requests::open_url(state, &pr.url, tx);
                     outcome.ok();
                 }
                 Err(why) => outcome.refused(why),

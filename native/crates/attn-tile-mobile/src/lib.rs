@@ -157,7 +157,7 @@ impl Phone {
             command,
             args,
             write,
-            unprompted,
+            by,
             mut outcome,
             ..
         } = called;
@@ -170,7 +170,7 @@ impl Phone {
             }
         } else {
             let attns = command.contains('.');
-            if attns && unprompted {
+            if attns && !by.pressed() {
                 return outcome.needs_press(&command);
             }
             if !attns {
@@ -178,7 +178,7 @@ impl Phone {
             }
             ask["command"] = json!(command);
             ask["args"] = args.to_json();
-            ask["unprompted"] = json!(unprompted);
+            ask["unprompted"] = json!(!by.pressed());
         }
         self.asked.push(ask);
         self.waiting.insert(id, outcome);

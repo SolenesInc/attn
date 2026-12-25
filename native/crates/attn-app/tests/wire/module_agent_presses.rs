@@ -316,3 +316,192 @@ fn an_agents_press_on_the_card_of_a_failed_script_reloads_nothing() {
     };
     assert_refused_at(&mut world, "Reload", &reload, &empty);
 }
+
+/// Runs the command that `e` points at with `r`, points at the next one with `n`, and says how the
+/// last one ended.
+const RUNS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local commands = { COMMANDS }
+local at = 1
+local said = "nothing yet"
+
+local function run()
+	local it = commands[at]
+	local result = attn.run(it.run, it.with)
+	said = `{it.run}: {result.outcome} {result.reason or ""}`
+end
+
+return {
+	render = function()
+		return ui.keys({ key = "runs.keys", keys = { { "r", "run" }, { "n", "next" } }, onKey = function(e)
+			if e.name == "n" then
+				at += 1
+			else
+				run()
+			end
+		end }, { ui.col({ grow = 1, minH = 0 }, {
+			ui.button({ key = "runs.add", label = "Add", onPress = run }),
+			ui.text(said, { key = "runs.said", wrap = true }),
+		}) })
+	end,
+}
+"#;
+
+/// Each command that changes something at the home or outside attn, with what the person's press
+/// would give it.
+const THE_PERSONS: &[(&str, &str)] = &[
+    ("session.priority", "id = 'api', on = true"),
+    ("session.close", "id = 'api'"),
+    ("session.reload", "id = 'api'"),
+    ("session.settle", "id = 'api'"),
+    ("session.snooze", "id = 'api', ['until'] = '1h'"),
+    ("session.unsnooze", "id = 'api'"),
+    ("session.rename", "id = 'api', name = 'Mine'"),
+    ("session.wait", "id = 'api', ['until'] = '1h'"),
+    ("session.cancelCountdown", "id = 'api'"),
+    ("session.phoneNotifications", "id = 'api', level = 'none'"),
+    ("session.follow", "on = true"),
+    ("chat.model", "id = 'api', model = 'other'"),
+    ("pr.approve", "id = 'pr-1'"),
+    ("pr.refresh", ""),
+    ("pr.newSession", "id = 'pr-1'"),
+    ("pr.mute", "id = 'pr-1'"),
+    ("pr.muteAuthor", "author = 'alice'"),
+    ("pr.muteRepo", "repo = 'acme/web'"),
+    ("seed.wakeNow", "id = 's-1'"),
+    ("seed.resumeHere", "id = 's-1'"),
+    ("whatsNew.dismiss", ""),
+    ("crew.start", "member = 'mia'"),
+    ("crew.close", "member = 'mia'"),
+    ("bot.new", "name = 'Ada'"),
+    ("bot.cancel", ""),
+    ("bot.set", "bot = 'ada', name = 'Ida'"),
+    ("bot.revert", "bot = 'ada', what = 'instructions'"),
+    ("routine.new", "bot = 'ada', name = 'Daily', prompt = 'Go'"),
+    ("routine.set", "routine = 1, prompt = 'Go'"),
+    ("routine.remove", "routine = 1"),
+    ("routine.run", "routine = 1"),
+    ("routine.revert", "routine = 1"),
+];
+
+fn running(commands: &[(&str, &str)], state: InitialStateMessage) -> World {
+    let listed: Vec<String> = (commands.iter())
+        .map(|(run, with)| format!("{{ run = '{run}', with = {{ {with} }} }}"))
+        .collect();
+    drawn_by(&RUNS.replace("COMMANDS", &listed.join(", ")), state)
+}
+
+fn said(world: &World) -> String {
+    super::drawn_words(world, "tile.choice-tile").unwrap_or_default()
+}
+
+/// The commands the window sent the home, without the answers to the agent's own requests.
+fn sent(world: &World) -> Vec<Value> {
+    let mut sent = world.daemon.sent();
+    sent.retain(|message| message["cmd"] != "tile_result");
+    sent
+}
+
+#[test]
+fn an_agents_press_runs_none_of_the_persons_commands_and_a_persons_press_still_does() {
+    let mut world = running(THE_PERSONS, drawing_state(None));
+    let before = sent(&world);
+    for (command, _) in THE_PERSONS {
+        agent_presses_keys(&mut world, &["r"]);
+        let words = said(&world);
+        assert!(
+            words.contains(&format!("{command}: refused An agent sent this press")),
+            "{command}: {words}"
+        );
+        agent_presses_keys(&mut world, &["n"]);
+    }
+    assert_eq!(sent(&world), before, "nothing reached the home");
+
+    let mut world = running(THE_PERSONS, drawing_state(None));
+    let button = middle(&world.screen(), add());
+    agent_presses(&mut world, "by point", at(&button));
+    assert!(world.daemon.sent_of("set_session_priority").is_empty());
+    click(&mut world, "runs.add");
+    world.settle();
+    assert_eq!(
+        world.daemon.sent_of("set_session_priority").len(),
+        1,
+        "the person's press right after the agent's is theirs"
+    );
+}
+
+#[test]
+fn an_agents_press_still_opens_and_moves_things_in_the_window() {
+    let mut world = running(
+        &[
+            (
+                "link.open",
+                "url = 'https://example.com/a', where = 'system'",
+            ),
+            ("ui.openSettings", ""),
+        ],
+        drawing_state(None),
+    );
+    agent_presses_keys(&mut world, &["r"]);
+    assert_eq!(world.opened_links(), ["https://example.com/a"]);
+    assert!(said(&world).contains("link.open: ok"), "{}", said(&world));
+    agent_presses_keys(&mut world, &["n", "r"]);
+    assert!(
+        said(&world).contains("ui.openSettings: ok"),
+        "{}",
+        said(&world)
+    );
+}
+
+/// A list whose row hears a key of its own, inside a screen that hears the same key.
+const KEYS_IN_A_ROW: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local store = require("@attn/store")
+local said = "nothing yet"
+
+local agents = store.of("attn").list("sessions", {
+	order = function(s) return { "all", s.id } end,
+	row = function(s)
+		return ui.row({ w = "full", h = 40 }, {
+			ui.keys({ key = "row.keys", keys = { { "x", "Raise" } }, onKey = function()
+				local result = attn.run("session.priority", { id = s.id, on = true })
+				said = `row: {result.outcome} {result.reason or ""}`
+			end }, { ui.text(s.id, {}) }),
+		})
+	end,
+})
+
+return {
+	render = function()
+		return ui.keys({ key = "row.outer", keys = { { "x", "Outer" }, { "f", "Focus" } }, onKey = function(e)
+			if e.name == "f" then attn.focus("row.keys") else said = "outer" end
+		end }, { ui.col({ grow = 1, minH = 0 }, {
+			ui.text(said, { key = "row.said", wrap = true }),
+			ui.list({ key = "row.list", from = agents, rowHeight = 40 }),
+		}) })
+	end,
+}
+"#;
+
+#[test]
+fn an_agents_key_in_a_lists_row_stays_the_agents_and_the_persons_next_one_is_theirs() {
+    let mut world = drawn_by(KEYS_IN_A_ROW, drawing_state(None));
+    let raised = |world: &World| world.daemon.sent_of("set_session_priority").len();
+
+    assert_eq!(agent_presses_keys(&mut world, &["f"]), json!([]));
+    world.settle();
+    assert_eq!(agent_presses_keys(&mut world, &["x"]), json!([]));
+    world.settle();
+    let said = says(&world, "row.said").expect("the screen draws");
+    assert!(
+        said.starts_with("row: refused An agent sent this press"),
+        "{said}"
+    );
+    assert_eq!(raised(&world), 0);
+
+    world.gesture(|app| app.press("x"));
+    world.settle();
+    assert_eq!(raised(&world), 1, "{:?}", says(&world, "row.said"));
+}

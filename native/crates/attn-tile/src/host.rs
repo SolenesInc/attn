@@ -11,6 +11,7 @@ use rune::{El, Tx, Waker, col};
 use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
 use crate::asks::{AsksAt, AsksOf};
+use crate::by::By;
 use crate::cards::{CardShown, PartAt, Parts, PartsOf};
 use crate::controls::Controls;
 use crate::doors::{self, Done, Doors, Failure, Popover, SharedDoors};
@@ -92,7 +93,7 @@ pub struct Called<K = String> {
     pub command: String,
     pub args: Data,
     pub write: Option<Change>,
-    pub unprompted: bool,
+    pub by: By,
     pub outcome: Outcome,
 }
 
@@ -190,7 +191,7 @@ enum Source {
 
 const SURFACE_SCREEN: &str = "surface.luau";
 const RENDER: &str = "";
-const PERSONS_ACTS: [&str; 3] = ["press", "middle-press", "link"];
+const PRESSES: [&str; 3] = ["press", "middle-press", "link"];
 
 impl Source {
     fn module(&self) -> String {
@@ -1219,7 +1220,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 command: call.command,
                 args: call.args,
                 write: call.write,
-                unprompted: call.unprompted,
+                by: call.by,
                 outcome: Outcome {
                     done: Some(call.done),
                     run: None,
@@ -1776,8 +1777,8 @@ pub(crate) fn options<S: 'static>(
             screen::exports(lua, module, started_doors.clone())
         })
         .around(move |_, tx, kind, run| {
-            let persons_act = PERSONS_ACTS.contains(&kind) && !around.borrow().passive;
-            handled(&around, &around_screen, persons_act, tx, run);
+            let pressed = PRESSES.contains(&kind) && !around.borrow().passive;
+            handled(&around, &around_screen, pressed, tx, run);
         })
         .around_read(move |_, run| {
             if fences::stops(&read) {
@@ -1982,19 +1983,19 @@ fn forget_memos(script: &Script) {
     script.set_reduced_motion(false);
 }
 
-/// Runs a handler of the script, which may run a command or write home data when it is a
-/// `persons_act`, then carries out the focus and the scroll it asked for.
+/// Runs a handler of the script, which may run a command or write home data when it answers a press,
+/// key or drop, as `pressed` says, then carries out the focus and the scroll it asked for.
 fn handled(
     doors: &SharedDoors,
     screen: &Screen,
-    persons_act: bool,
+    pressed: bool,
     mut tx: Option<&mut Tx>,
     run: &mut dyn FnMut(Option<&mut Tx>),
 ) {
-    doors.borrow_mut().user_event = persons_act;
+    doors.borrow_mut().press = pressed.then(|| By::now(true));
     entered(doors, "a handler", || run(tx.as_deref_mut()));
     doors.borrow().publish_canvases();
-    doors.borrow_mut().user_event = false;
+    doors.borrow_mut().press = None;
     if let Some(tx) = tx {
         flush_doors_focus(doors, screen, tx);
     }

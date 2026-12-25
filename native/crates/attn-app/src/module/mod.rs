@@ -1766,9 +1766,10 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         command,
         args,
         write,
-        unprompted,
+        by,
         outcome,
     } = called;
+    let _theirs = by.scope();
     if let Some(change) = write {
         return change_data(state, &tile, change, outcome, tx);
     }
@@ -1776,10 +1777,10 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         return crate::surface::act(state, &tile, command, &args, outcome, tx);
     }
     if owner.is_none() && commands::is_attns(&command) {
-        if unprompted {
+        if !by.pressed() {
             return outcome.needs_press(&command);
         }
-        return commands::run(state, &tile, &command, &args, outcome, tx);
+        return commands::run(state, &tile, &command, &args, &by, outcome, tx);
     }
     let Some(module) = owner.or_else(|| module_of(state, &tile)) else {
         return outcome.refused(format!(
@@ -1794,7 +1795,7 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         command,
         module,
         tile: run_tile(state, &tile),
-        unprompted: unprompted.then_some(true),
+        unprompted: (!by.pressed()).then_some(true),
         ..RunModuleCommandMessage::new()
     };
     run_command(state, run, outcome, tx);

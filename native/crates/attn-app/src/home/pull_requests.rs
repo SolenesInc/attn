@@ -510,11 +510,6 @@ pub(crate) fn start_session(state: &mut State, id: &str, spot: Spot, choose: boo
     }
 }
 
-pub(crate) fn open(state: &mut State, id: &str, url: &str, tx: &mut Tx) {
-    visit(state, id);
-    open_url(state, url, tx);
-}
-
 fn marks(pr: &PR, key: &str, t: &Tokens) -> Vec<El> {
     let mut marks = Vec::new();
     if pr.has_new_changes {
@@ -580,7 +575,7 @@ fn marks(pr: &PR, key: &str, t: &Tokens) -> Vec<El> {
     marks
 }
 
-fn visit(state: &mut State, pr: &str) {
+pub(crate) fn visit(state: &mut State, pr: &str) {
     let _ = state.daemon.send(&PRVisitedMessage {
         id: pr.to_owned(),
         ..PRVisitedMessage::new()
@@ -847,7 +842,7 @@ fn repo_group(
         )
 }
 
-fn open_url(state: &mut State, url: &str, tx: &mut Tx) {
+pub(crate) fn open_url(state: &mut State, url: &str, tx: &mut Tx) {
     if let Err(why) = tx.open_url(url) {
         state
             .window

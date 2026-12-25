@@ -126,7 +126,7 @@ pub(crate) fn follow(
     tx: &mut Tx,
 ) -> bool {
     let called = state.scripts.take_called();
-    let pressed = called.iter().any(|called| !called.unprompted);
+    let pressed = called.iter().any(|called| called.by.pressed());
     for called in called {
         crate::module::carry_out(state, called, tx);
     }

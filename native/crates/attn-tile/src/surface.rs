@@ -17,6 +17,7 @@ use attn_ui::system::{Type, words};
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col};
 use rune_luau::{Data, HostNode};
 
+use crate::by::By;
 use crate::choice;
 use crate::doors::{Call, Done, SharedDoors};
 use crate::fields::{Field, FieldsOf, Submitted};
@@ -1422,7 +1423,7 @@ fn dispatch_action(
         command: action.to_owned(),
         args: Data::Map(args),
         write: None,
-        unprompted: false,
+        by: By::now(true),
         done,
     });
 }

@@ -10,10 +10,12 @@
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 use std::ffi::c_void;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use mlua::thread::ThreadStatus;
 use mlua::{Function, LightUserData, Lua, MultiValue, Table, Thread, Value};
+use rune::input_tag;
 use rune::time::Instant;
 use rustc_hash::FxHashMap;
 
@@ -62,6 +64,8 @@ pub(crate) struct Sched {
     by_thread: FxHashMap<*const c_void, u64>,
     defers: VecDeque<(Thread, MultiValue)>,
     jobs: FxHashMap<u64, Thread>,
+    /// The input tag of each task that tagged input led to, by thread, whose keys are weak.
+    tags: Option<Table>,
     next: u64,
     /// A deadline was set since the host last read [`Sched::take_changed`].
     changed: bool,
@@ -79,6 +83,7 @@ impl Sched {
             by_thread: FxHashMap::default(),
             defers: VecDeque::new(),
             jobs: FxHashMap::default(),
+            tags: None,
             next: 0,
             changed: false,
             errors: Vec::new(),
@@ -225,6 +230,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<(Table, Function)> {
         "defer",
         lua.create_function(|lua, (target, args): (Value, MultiValue)| {
             let thread = thread_of(lua, target, "task.defer")?;
+            keep_tag(lua, &thread)?;
             with(lua, |s| s.defers.push_back((thread.clone(), args)));
             Ok(thread)
         })?,
@@ -234,6 +240,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<(Table, Function)> {
         lua.create_function(
             |lua, (seconds, target, args): (Option<f64>, Value, MultiValue)| {
                 let thread = thread_of(lua, target, "task.delay")?;
+                keep_tag(lua, &thread)?;
                 with(lua, |s| {
                     let at = s.now() + seconds.unwrap_or(0.0).max(0.0);
                     s.park(thread.clone(), at, Some(args));
@@ -269,9 +276,39 @@ fn with<R>(lua: &Lua, f: impl FnOnce(&mut Sched) -> R) -> Option<R> {
     lua.app_data_mut::<Sched>().map(|mut s| f(&mut s))
 }
 
+/// Has `thread` run under the input tag of now whenever it runs later, unless it has one of its own.
+fn keep_tag(lua: &Lua, thread: &Thread) -> mlua::Result<()> {
+    let Some(tag) = input_tag::current() else {
+        return Ok(());
+    };
+    let tags = match with(lua, |s| s.tags.clone()).flatten() {
+        Some(tags) => tags,
+        None => {
+            let weak = lua.create_table()?;
+            weak.raw_set("__mode", "k")?;
+            let tags = lua.create_table()?;
+            tags.set_metatable(Some(weak))?;
+            with(lua, |s| s.tags = Some(tags.clone()));
+            tags
+        }
+    };
+    if !tags.contains_key(thread)? {
+        tags.raw_set(thread, &*tag)?;
+    }
+    Ok(())
+}
+
+fn kept_tag(lua: &Lua, thread: &Thread) -> Option<Rc<str>> {
+    let tags = with(lua, |s| s.tags.clone()).flatten()?;
+    let tag: Option<String> = tags.raw_get(thread).ok()?;
+    tag.map(Rc::from)
+}
+
 /// Resumes `thread` with `args` and parks it by what it yielded. An error in the task is
-/// recorded, not raised: one failing task doesn't stop the code that started it.
+/// recorded, not raised: one failing task doesn't stop the code that started it. A task that tagged
+/// input led to runs under that tag, whatever resumes it.
 pub(crate) fn run(lua: &Lua, thread: &Thread, args: impl mlua::IntoLuaMulti) {
+    let _tag = kept_tag(lua, thread).map(|tag| input_tag::scope(Some(tag)));
     match thread.resume::<MultiValue>(args) {
         Ok(out) if thread.status() == ThreadStatus::Resumable => park(lua, thread, out),
         Ok(_) => {}
@@ -283,6 +320,10 @@ pub(crate) fn run(lua: &Lua, thread: &Thread, args: impl mlua::IntoLuaMulti) {
 }
 
 fn park(lua: &Lua, thread: &Thread, out: MultiValue) {
+    if let Err(err) = keep_tag(lua, thread) {
+        let err = ScriptError::from(err);
+        with(lua, |s| s.errors.push(err));
+    }
     let tag = match out.front() {
         Some(Value::LightUserData(p)) => p.0,
         _ => std::ptr::null_mut(),

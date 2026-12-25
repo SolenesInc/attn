@@ -6,7 +6,7 @@ use attn_client::{Desktop, Reply, TileKey};
 use attn_protocol::{TilePoint, TileRequestMessage, TileResultMessage};
 use attn_tile::DrawnBy;
 use base64::Engine as _;
-use rune::{Key, KeyEvent, Mods, Pick, Picked, Tx};
+use rune::{Key, KeyEvent, Mods, Pick, Picked, Tx, input_tag};
 
 use crate::State;
 use crate::markdown::Shows;
@@ -487,6 +487,7 @@ fn press(
         );
     };
     if let Some(names) = request.keys {
+        let _tag = input_tag::scope(Some(id.as_str().into()));
         let missed = (names.into_iter())
             .filter(|name| !give_key(state, place, name, tx))
             .collect();
@@ -528,6 +529,7 @@ fn press(
             if on_attns.get() {
                 return answer(state, &id, failed(ATTNS_PART.into()));
             }
+            let _tag = input_tag::scope(Some(id.as_str().into()));
             match pointer {
                 Pointer::Hover(at) => tx.point_in(within, at),
                 Pointer::Press(at) => tx.press_in(within, at),

@@ -6,6 +6,7 @@ use rune::El;
 use rune_luau::mlua;
 use rune_luau::{Completer, Data, Host, Row};
 
+use crate::by::By;
 use crate::canvas::{Canvas, List, Shared};
 use crate::controls::{Controls, Entry, Overlay};
 use crate::fences;
@@ -25,7 +26,8 @@ pub(crate) struct Doors {
     pub(crate) rows: rune_luau::Rows,
     pub(crate) dark: bool,
     pub(crate) inks: Rc<Inks>,
-    pub(crate) user_event: bool,
+    /// The press, key or drop whose handler runs now, until its one command claims it.
+    pub(crate) press: Option<By>,
     pub(crate) passive: bool,
     /// Drawn for an agent alone: what the script asks for the keyboard goes unheard.
     pub(crate) unseen: bool,
@@ -126,7 +128,7 @@ pub(crate) struct Call {
     pub(crate) command: String,
     pub(crate) args: Data,
     pub(crate) write: Option<Change>,
-    pub(crate) unprompted: bool,
+    pub(crate) by: By,
     pub(crate) done: Done,
 }
 
@@ -327,14 +329,14 @@ impl Doors {
         }
     }
 
-    /// Has attn open the link `url` that the person pressed in the screen's own text.
+    /// Has attn open the link `url` that was pressed in the screen's own text.
     pub(crate) fn open_link(&mut self, url: &str) {
         self.calls.push(Call {
             owner: None,
             command: "link.open".to_owned(),
             args: Data::Map(BTreeMap::from([("url".to_owned(), Data::from(url))])),
             write: None,
-            unprompted: false,
+            by: By::now(true),
             done: Done::Surface(Box::new(|_, _| {})),
         });
     }
@@ -562,13 +564,13 @@ pub(crate) fn bind(
                 "attn.run(\"{command}\"): a screen's action cannot run the id attn called it with"
             )));
         }
-        let unprompted = !claim_press(lua, &waited, &mut d, false)?;
+        let by = By::now(claim_press(lua, &waited, &mut d, false)?);
         d.calls.push(Call {
             owner: None,
             command,
             args,
             write: None,
-            unprompted,
+            by,
             done: Done::Script(done),
         });
         Ok(())
@@ -585,8 +587,8 @@ fn claim_press(
     d: &mut Doors,
     allow_after_wait: bool,
 ) -> mlua::Result<bool> {
-    if d.user_event {
-        d.user_event = false;
+    if d.press.is_some() && d.press == Some(By::now(true)) {
+        d.press = None;
         let typed = lua.create_table()?;
         for (key, field) in &d.fields {
             typed.raw_set(key.as_str(), field.typed)?;
@@ -668,7 +670,7 @@ pub(crate) fn bind_store_writes(
                 command: String::new(),
                 args: Data::Nil,
                 write: Some(change),
-                unprompted: false,
+                by: By::now(true),
                 done: Done::Script(done),
             });
             Ok(())

@@ -365,8 +365,7 @@ declare attn: {
 	--   seed.cancelWait          { id }           asks the person to confirm ending the wait without waking its agent;
 	--                                              ok once attn asked
 	--   seed.resumeHere          { id }           resumes the waiting agent's closed session where it ran; ok once attn
-	--                                              asked, and attn shows why when that fails; in a screen the
-	--                                              person does not see, the outcome says why instead
+	--                                              asked, and attn shows why when that fails
 	--   seed.handOver            { id }           opens attn's delegation of the seed to another agent
 	-- On the crew member that member names, a key of crew:
 	--   crew.start               { member }       starts the member and shows its agent
@@ -374,7 +373,7 @@ declare attn: {
 	--   crew.details             { member }       opens the member in attn's crew panel
 	-- On pull requests in pull_requests:
 	--   pr.refresh               {}                 refreshes pull requests from GitHub
-	--   pr.open                  { id }             marks the PR visited and opens its URL
+	--   pr.open                  { id }             opens its URL; the person's press also marks the PR visited
 	--   pr.newSession            { id, anchor? }    starts a new worktree session for the PR
 	--   pr.chooseHarness         { id, anchor? }    opens the harness picker for a new worktree session
 	--   pr.approve               { id }             asks the person to confirm approving the pull request; refuses if cancelled
@@ -405,9 +404,11 @@ declare attn: {
 	-- session.toggleSidebar. sidebar.agentList calls action("sidebar.agentList") of the screen that
 	-- draws the sidebar, when it exports action. whatsNew.dismiss hides the What's new banner for this release.
 	-- A command that changes the home gives its outcome once the home answers.
-	-- In a screen the person does not see, a command that opens or moves something in their window is
-	-- refused, and so are session.follow, pr.newSession and bot.cancel. Every other command makes its
-	-- change and leaves the window as it is.
+	-- A press that an agent sends, with `attn surface press` or `attn tile press`, runs a command of
+	-- attn's only when it opens or moves something in the person's window, such as the question of
+	-- pr.merge: session.snooze without until opens attn's menu, and with until it is refused.
+	-- session.follow, pr.newSession and bot.cancel are refused too. In a screen the person does not
+	-- see, such a press runs none of attn's commands. The outcome says why.
 	-- Any other name runs the module's own [command.<name>] with args as given.
 	-- A handler's first call is one command or write to home data. After its answer, the handler
 	-- may call only store.put, store.remove and reads, any number of times, each after the one

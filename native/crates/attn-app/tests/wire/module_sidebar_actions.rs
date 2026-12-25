@@ -8,7 +8,7 @@ use attn_protocol::{
     ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, OutpostInfo, PhonePairing,
     PhonesUpdatedMessage, ProfileArrangementChangedMessage, Session, SessionDelegationRole,
     SessionPullRequest, SessionPushBell, SessionStateChangedMessage, SessionUnregisteredMessage,
-    SettingsUpdatedMessage,
+    SettingsUpdatedMessage, TilePoint, TileRequestMessage,
 };
 use std::collections::BTreeMap;
 
@@ -2116,6 +2116,37 @@ fn a_sidebar_screen_that_exports_action_takes_the_agent_list_action_as_the_perso
             "from {way}, the field the call focused has the keyboard"
         );
     }
+}
+
+#[test]
+fn an_agents_press_that_reaches_the_sidebars_action_stays_the_agents() {
+    let mut world = with_screens(TAKES_ACTIONS, TAKES_ACTIONS);
+    let bounds = |key: &str| world.screen().bounds(Target::key(key)).expect(key);
+    let [left, top, ..] = bounds("module.tile-mine.body");
+    let [x, y, w, h] = bounds("tile.tile-mine:mine.run");
+    let answer = world.agent_asks(TileRequestMessage {
+        request_id: "agent".into(),
+        action: "press".into(),
+        desktop_id: "d1".into(),
+        tile_id: "tile-mine".into(),
+        at: Some(TilePoint {
+            x: f64::from(x - left + w / 2.0),
+            y: f64::from(y - top + h / 2.0),
+        }),
+        ..TileRequestMessage::new()
+    });
+    assert_eq!(answer.expect("the window answers")["success"], true);
+    world.settle();
+    assert_eq!(heard(&world, "module.sidebar"), "sidebar.agentList");
+    assert_eq!(sent(&world, "settle_turn", &["session_id"]), json!([]));
+
+    world.gesture(|app| app.click(Target::key("tile.tile-mine:mine.run")));
+    world.settle();
+    assert_eq!(
+        sent(&world, "settle_turn", &["session_id"]),
+        json!([{ "session_id": "a" }]),
+        "the person's press right after it is theirs"
+    );
 }
 
 #[test]

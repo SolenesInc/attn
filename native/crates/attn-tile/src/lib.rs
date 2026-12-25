@@ -4,6 +4,7 @@
 mod agents;
 mod asks;
 mod bar;
+mod by;
 mod canvas;
 mod cards;
 mod choice;
@@ -35,6 +36,7 @@ mod times;
 pub mod timing;
 
 pub use asks::{AskPart, AsksOf};
+pub use by::By;
 pub use cards::{CardShown, Opens, PartAt, PartCall, PartsOf};
 pub use drawn_by::{DrawnBy, HostDrawn};
 pub use fields::{Fields, FieldsOf, PastesOf};

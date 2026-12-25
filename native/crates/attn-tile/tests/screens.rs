@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use attn_tile::store::{Change, path};
-use attn_tile::{Data, Keep, Kept, Report, Saved, part_key};
+use attn_tile::{By, Data, Keep, Kept, Report, Saved, part_key};
 use world::{Window, World};
 
 const ITEMS: &str = r#"
@@ -1910,11 +1910,11 @@ fn a_handlers_press_is_for_its_first_command_and_one_after_it_runs_unprompted() 
         if !is_write {
             assert_eq!(call.command, "reply");
         }
-        assert!(!call.unprompted, "{button}'s first call is the press's");
+        assert!(call.by.pressed(), "{button}'s first call is the press's");
         call.outcome.ok();
         window.frames(2);
         let after = the_one_call(&mut window);
-        assert!(after.unprompted, "{button}'s second call: {after:?}");
+        assert!(!after.by.pressed(), "{button}'s second call: {after:?}");
         after.outcome.refused("no press");
         window.frames(2);
         assert_eq!(problems(&mut window), Vec::<String>::new());
@@ -1984,11 +1984,11 @@ fn a_hover_runs_its_command_unprompted_and_leaves_the_press_its_own() {
     window.rt.pointer_move(x, y);
     window.frames(2);
     let hovered = the_one_call(&mut window);
-    assert_eq!((from(&hovered), hovered.unprompted), ("hover", true));
+    assert_eq!((from(&hovered), &hovered.by), ("hover", &By::Screen));
 
     press(&mut window, "hovers", "send");
     let pressed = the_one_call(&mut window);
-    assert_eq!((from(&pressed), pressed.unprompted), ("press", false));
+    assert_eq!((from(&pressed), &pressed.by), ("press", &By::Person));
 }
 
 const DRAGS: &str = r#"
@@ -2026,9 +2026,12 @@ fn a_drags_moves_run_their_command_unprompted_and_its_drop_runs_its_own() {
     window.frames(2);
     let called = std::mem::take(&mut window.world_mut().called);
     let (drop, moves) = called.split_last().expect("the drag ran its commands");
-    assert_eq!((from(drop), drop.unprompted), ("up", false));
+    assert_eq!((from(drop), &drop.by), ("up", &By::Person));
     assert!(
-        !moves.is_empty() && moves.iter().all(|c| from(c) == "move" && c.unprompted),
+        !moves.is_empty()
+            && moves
+                .iter()
+                .all(|c| from(c) == "move" && c.by == By::Screen),
         "{moves:?}"
     );
 }
@@ -3210,7 +3213,7 @@ fn a_screen_reads_with_no_press_as_it_starts_from_a_frame_and_from_a_timer_and_g
     for _ in 0..12 {
         window.frames(1);
         for call in std::mem::take(&mut window.world_mut().called) {
-            asked.push((from(&call).to_owned(), call.unprompted));
+            asked.push((from(&call).to_owned(), call.by.clone()));
             let count = Data::Integer(asked.len() as i64);
             call.outcome
                 .answered(Data::Map([("count".to_owned(), count)].into()));
@@ -3219,7 +3222,7 @@ fn a_screen_reads_with_no_press_as_it_starts_from_a_frame_and_from_a_timer_and_g
     window.frames(2);
     assert_eq!(
         asked,
-        ["start", "frame", "timer"].map(|from| (from.to_owned(), true))
+        ["start", "frame", "timer"].map(|from| (from.to_owned(), By::Screen))
     );
     assert!(
         said(&window).contains("start ok 1, frame ok 2, timer ok 3"),
@@ -4821,4 +4824,142 @@ fn a_field_keeps_all_that_is_typed_when_one_render_is_slow() {
     let drawn = said(&window);
     assert!(drawn.contains("Call the dentist"), "{drawn}");
     assert_eq!(window.stats("form").strikes, 1, "one render was slow");
+}
+
+const AGENTS_INPUT: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+
+local function twice(from)
+	attn.run("reply", { from = from })
+	attn.run("reply", { from = from .. " after" })
+end
+
+return {
+	render = function()
+		return ui.keys({ key = "keys", keys = { { "j", "next" } }, onKey = function()
+			attn.run("reply", { from = "key" })
+		end }, { ui.col({ grow = 1 }, {
+			ui.button({ key = "send", label = "Send", onPress = function()
+				task.delay(0.05, function() attn.run("reply", { from = "timer" }) end)
+				task.defer(function() attn.run("reply", { from = "deferred" }) end)
+				twice("press")
+			end }),
+			ui.button({ key = "other", label = "Other", onPress = function() twice("other") end }),
+			ui.drag({ key = "handle", onDrag = function(event)
+				if event.phase ~= "down" then
+					attn.run("reply", { from = event.phase })
+				end
+			end }, { ui.row({ w = 80, h = 40 }, { ui.text("handle", {}) }) }),
+		}) })
+	end,
+}
+"#;
+
+/// Sends what `send` does with the pointer as input tagged `request`, as the app sends an agent's.
+fn as_agent(window: &mut Window, request: &str, send: impl FnOnce(&mut rune::Tx)) {
+    window.update_tx(|_, tx| {
+        let _tag = rune::input_tag::scope(Some(request.into()));
+        send(tx);
+    });
+    window.frames(1);
+}
+
+fn agent_presses(window: &mut Window, request: &str, key: &str) {
+    let part = part_key("agents", key);
+    let (x, y) = window.rt.find(&part).expect("the part is drawn");
+    as_agent(window, request, |tx| tx.press_in(part, [x, y]));
+}
+
+fn agent(request: &str, pressed: bool) -> By {
+    By::Agent {
+        request: request.into(),
+        pressed,
+    }
+}
+
+/// Who ran each command until the screen rests, by what the command says it is from. Each is
+/// answered ok at once.
+fn who_ran(window: &mut Window) -> std::collections::BTreeMap<String, By> {
+    let mut ran = std::collections::BTreeMap::new();
+    for _ in 0..12 {
+        for call in std::mem::take(&mut window.world_mut().called) {
+            let was = ran.insert(from(&call).to_owned(), call.by.clone());
+            assert_eq!(was, None, "{call:?} ran once");
+            call.outcome.ok();
+        }
+        window.frames(1);
+    }
+    ran
+}
+
+fn by<const N: usize>(who: [(&str, By); N]) -> std::collections::BTreeMap<String, By> {
+    who.map(|(from, by)| (from.to_owned(), by)).into()
+}
+
+#[test]
+fn all_that_an_agents_input_leads_to_is_the_agents_and_a_persons_press_after_it_is_theirs() {
+    let mut window = Window::screen("agents", AGENTS_INPUT);
+    window.frames(2);
+
+    agent_presses(&mut window, "r1", "send");
+    let ran = who_ran(&mut window);
+    let of = |pressed, later: By| {
+        by([
+            ("press", pressed),
+            ("press after", later.clone()),
+            ("deferred", later.clone()),
+            ("timer", later),
+        ])
+    };
+    assert_eq!(ran, of(agent("r1", true), agent("r1", false)));
+
+    press(&mut window, "agents", "send");
+    assert_eq!(who_ran(&mut window), of(By::Person, By::Screen));
+
+    let handle = part_key("agents", "handle");
+    let (x, y) = window.rt.find(&handle).expect("the handle is drawn");
+    as_agent(&mut window, "r2", |tx| {
+        tx.drag_in(handle, [x, y], [x + 20.0, y]);
+    });
+    assert_eq!(
+        who_ran(&mut window),
+        by([("move", agent("r2", false)), ("up", agent("r2", true))])
+    );
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+}
+
+#[test]
+fn a_handler_that_waits_keeps_whose_press_it_answers_while_another_presses() {
+    for person_first in [false, true] {
+        let mut window = Window::screen("agents", AGENTS_INPUT);
+        window.frames(2);
+        let first = |window: &mut Window| match person_first {
+            true => press(window, "agents", "other"),
+            false => agent_presses(window, "r1", "other"),
+        };
+        first(&mut window);
+        let waits = the_one_call(&mut window);
+        match person_first {
+            true => agent_presses(&mut window, "r2", "send"),
+            false => press(&mut window, "agents", "send"),
+        }
+        waits.outcome.ok();
+        let ran = who_ran(&mut window);
+        let (press, others, after) = match person_first {
+            true => (agent("r2", true), agent("r2", false), By::Screen),
+            false => (By::Person, By::Screen, agent("r1", false)),
+        };
+        assert_eq!(
+            ran,
+            by([
+                ("press", press),
+                ("press after", others.clone()),
+                ("deferred", others.clone()),
+                ("timer", others),
+                ("other after", after),
+            ]),
+            "the person first: {person_first}"
+        );
+    }
 }
