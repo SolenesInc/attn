@@ -3,7 +3,7 @@ use std::sync::Arc;
 use attn_foundation::command::HandlerError;
 use attn_foundation::setting;
 use attn_harness::chatlog::Log;
-use attn_protocol::ChatPlaceMessage;
+use attn_protocol::{ChatModelMessage, ChatPlaceMessage};
 use attn_rt::CancelCtx;
 
 use crate::daemon::Daemon;
@@ -49,6 +49,11 @@ impl Daemon {
 impl Daemon {
     /// Puts a card in a chat. No chat runs yet, so there is none to put it in.
     pub async fn place_chat_card(&self, _card: ChatPlaceMessage) -> Result<(), HandlerError> {
+        Err("no chat runs in this daemon yet".into())
+    }
+
+    /// Gives a chat another model or effort. No chat runs yet.
+    pub async fn choose_chat_model(&self, _chosen: ChatModelMessage) -> Result<(), HandlerError> {
         Err("no chat runs in this daemon yet".into())
     }
 

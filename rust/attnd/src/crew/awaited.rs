@@ -32,6 +32,11 @@ impl Daemon {
         Err(format!("the outcome of a run is not written on its seed {seed} yet").into())
     }
 
+    /// Starts the chat of a new bot in its folder, and adds the bot with it. This daemon starts no chat yet.
+    pub async fn start_bot_chat(&self, _bot: &Bot, _folder: &str) -> Result<(), HandlerError> {
+        Err("no chat runs in this daemon yet".into())
+    }
+
     /// Starts the automations that wait for a review request. None runs yet.
     pub async fn observe_github_review_requests(&self, _: &str, _: &[PR], _: SystemTime) {}
 

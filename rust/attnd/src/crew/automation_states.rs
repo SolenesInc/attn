@@ -41,7 +41,7 @@ pub fn register(f: &mut Features) {
     );
 }
 
-fn trigger_words(spec: &DefinitionSpec) -> String {
+pub(super) fn trigger_words(spec: &DefinitionSpec) -> String {
     let schedule = spec.trigger.schedule.as_ref();
     match schedule {
         _ if !spec.bot.is_empty() => spec.trigger.routine_words().unwrap_or_default(),
@@ -76,7 +76,7 @@ impl Daemon {
             }
         }
         answer.profile_id = profile;
-        answer.definition_ids = m.definition_ids;
+        answer.definition_ids = m.definition_ids.filter(|ids| !ids.is_empty());
         self.send_to_client(&from.client, &answer);
     }
 
