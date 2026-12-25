@@ -854,7 +854,6 @@ impl Daemon {
     }
 
     /// Removes the files that went with asks which are gone. It holds the attachments itself.
-    #[expect(dead_code, reason = "no ask is closed here yet")]
     pub(super) async fn remove_discarded_ask_files(&self, ids: &[String]) {
         pausepoint::at(pausepoints::ASK_FILES_DISCARDING).await;
         let _held = self.asks.attachments.lock().await;

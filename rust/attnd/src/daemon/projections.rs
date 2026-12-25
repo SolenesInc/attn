@@ -4,16 +4,22 @@ use std::sync::Arc;
 use attn_foundation::buildinfo;
 use attn_garden::layouttree::{encode_layout, layout_empty};
 use attn_garden::profiles;
-use attn_protocol::{Desktop, DesktopPane, Profile};
+use attn_protocol::{Desktop, DesktopPane, Profile, SettingsUpdatedMessage};
 use attn_rt::pausepoint;
 use attn_store::{ArrangementCursor, StoreError};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use super::facts::PROFILE_ARRANGEMENT_CHANGED;
+use super::facts::{
+    PROFILE_ARRANGEMENT_CHANGED, PROFILE_CREATED, PROFILE_DELETED, PROFILE_RENAMED,
+};
 use super::websocket::{Arrangements, Outbound, WsClient};
 use super::{Daemon, Features};
+use crate::asks::{ASKS_UPDATED, DRAFTS_UPDATED};
+use crate::garden::GARDEN_SEEDS_CHANGED;
+use crate::home::NOTIFICATIONS_UPDATED;
 use crate::pausepoints;
+use crate::sessions::SESSIONS_UPDATED;
 use crate::terminals::TERMINAL_BINDINGS_UPDATED;
 
 const PROFILES_CHANGED: &str = "profiles_changed";
@@ -46,6 +52,14 @@ pub fn protocol_profile(profile: profiles::Profile) -> Profile {
 pub fn register(f: &mut Features) {
     f.snapshot_for_all(PROFILES_CHANGED, profiles_of);
     f.first_screen(|d, _| profiles_of(d));
+    f.projections
+        .on([PROFILE_CREATED, PROFILE_RENAMED], |d, _| async move {
+            d.project_snapshot(PROFILES_CHANGED).await;
+        });
+    f.projections.on([PROFILE_DELETED], |d, _| async move {
+        d.project_snapshot(PROFILES_CHANGED).await;
+        d.project_snapshot(TERMINAL_BINDINGS_UPDATED).await;
+    });
     f.projections
         .on([PROFILE_ARRANGEMENT_CHANGED], |d, event| async move {
             d.project_snapshot(PROFILES_CHANGED).await;
@@ -87,6 +101,19 @@ impl Daemon {
             .await;
     }
 
+    /// None when the snapshot is not for a client that shows this profile.
+    async fn snapshot_message(
+        self: &Arc<Self>,
+        event: &str,
+        profile_id: &str,
+    ) -> Result<Option<String>, String> {
+        let fields = self.features.snapshot_fields(self, event, profile_id);
+        Ok(fields.await?.map(|mut fields| {
+            fields.insert("event".into(), json!(event));
+            Value::Object(fields).to_string()
+        }))
+    }
+
     async fn send_snapshot(self: &Arc<Self>, event: &str) -> Result<(), String> {
         let mut built: HashMap<String, String> = HashMap::new();
         for client in self.hub.clients() {
@@ -94,15 +121,10 @@ impl Daemon {
             let message = match built.get(&profile_id) {
                 Some(message) => message.clone(),
                 None => {
-                    let fields = self
-                        .features
-                        .snapshot_fields(self, event, &profile_id)
-                        .await?;
-                    let Some(mut fields) = fields else {
+                    let message = self.snapshot_message(event, &profile_id).await?;
+                    let Some(message) = message else {
                         continue;
                     };
-                    fields.insert("event".into(), json!(event));
-                    let message = Value::Object(fields).to_string();
                     built.insert(profile_id, message.clone());
                     message
                 }
@@ -110,6 +132,35 @@ impl Daemon {
             self.send_outbound(&client, Outbound::Text(message));
         }
         Ok(())
+    }
+
+    /// What a client shows of a profile beside its desktops, for one that changes to it.
+    pub async fn send_profile_snapshots(self: &Arc<Self>, client: &Arc<WsClient>) {
+        let profile_id = client.selected_profile();
+        let send = async |event| match self.snapshot_message(event, &profile_id).await {
+            Ok(Some(message)) => {
+                self.send_outbound(client, Outbound::Text(message));
+            }
+            Ok(None) => {}
+            Err(err) => self.logf(&format!("{event}: {err}")),
+        };
+        send(SESSIONS_UPDATED).await;
+        let settings = SettingsUpdatedMessage {
+            settings: Some(self.settings_snapshot(&profile_id).await),
+            profile_id: Some(profile_id.clone()),
+            ..SettingsUpdatedMessage::new()
+        };
+        self.send_to_client(client, &settings);
+        for event in [
+            TERMINAL_BINDINGS_UPDATED,
+            GARDEN_SEEDS_CHANGED,
+            ASKS_UPDATED,
+            DRAFTS_UPDATED,
+            NOTIFICATIONS_UPDATED,
+        ] {
+            send(event).await;
+        }
+        self.send_module_sources(client);
     }
 
     pub async fn live_protocol_profiles(&self) -> Result<Vec<Profile>, StoreError> {

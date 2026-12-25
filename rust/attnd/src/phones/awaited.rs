@@ -12,6 +12,9 @@ pub enum PhoneConn {}
 pub const PHONE_PICTURE_SUFFIX: &str = ".phone.jpg";
 
 impl Daemon {
+    /// Cuts the phones that were paired with a profile that is gone. None is connected yet.
+    pub async fn cloud_link_profile_removed(&self, _profile: &str) {}
+
     /// Tells the phones that a chat's draft changed. None is connected yet.
     pub fn phone_draft_changed(&self, _profile: &str, _session: &str) {}
 

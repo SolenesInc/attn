@@ -4,12 +4,14 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::cli_text;
 use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, parse_bool};
 use attn_foundation::who::MemberKey;
-use attn_garden::crew::Member;
+use attn_garden::crew::{COLLECTION_MEMBERS, Member, validate_id};
 use attn_protocol::PR;
 use attn_rt::CancelCtx;
+use attn_rt::docstore::DocError;
+use attn_rt::files;
 use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
-use attn_store::RoutineChat;
+use attn_store::{RoutineChat, StoreError};
 
 use crate::daemon::Daemon;
 
@@ -19,7 +21,68 @@ pub const NAMESPACE: (&str, &str) = (
     "use attn crew commands to read or change crew in your profile",
 );
 
+/// Held while a step must not run beside an automation. None runs yet, so it holds nothing.
+pub struct AutomationsHeld;
+
 impl Daemon {
+    pub async fn holding_automations(&self) -> AutomationsHeld {
+        AutomationsHeld
+    }
+
+    /// Why the profile cannot go: its Chief is in session. No Chief is started here.
+    pub async fn profile_delete_refusal(&self, _: &str) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    /// Gives each profile that has none its Chief, and names those that got one. No Chief is made yet.
+    pub async fn ensure_chiefs_deferred(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// How many members of the profile still have a home on disk, besides its Chief and those that retired.
+    pub async fn crew_members_with_homes(&self, profile: &str) -> Result<i64, StoreError> {
+        let identities = self.store.crew_identities().await?;
+        let members = self
+            .documents
+            .collection(NAMESPACE.0, COLLECTION_MEMBERS)
+            .await;
+        let members = match members {
+            Err(DocError::Undeclared { .. }) => return Ok(0),
+            members => self.documents.all(&members?).await?,
+        };
+        let root = self.data_root.to_string_lossy().into_owned();
+        let homes = members.iter().filter_map(|document| {
+            let member = Member::decode(document.body.as_bytes()).map_err(|err| {
+                self.logf(&format!(
+                    "crew: member {} has an unreadable record: {err}",
+                    document.id
+                ))
+            });
+            let member = member.ok()?;
+            let invalid = validate_id(&member.id).err();
+            if invalid.is_some() || member.id != document.id {
+                self.logf(&format!(
+                    "crew: member {} has an invalid identity {}: {}",
+                    document.id,
+                    quote(&member.id),
+                    invalid.as_deref().unwrap_or("<nil>")
+                ));
+                return None;
+            }
+            let identity = identities.get(&member.id)?;
+            let counts = identity.profile_id == profile && !identity.retired && !identity.chief;
+            counts.then(|| member.home_dir(&root))
+        });
+        let homes: Vec<String> = homes.collect();
+        let kept = files::run(move |fs| {
+            homes
+                .iter()
+                .filter(|home| fs.metadata(home).is_ok())
+                .count()
+        });
+        Ok(kept.await as i64)
+    }
+
     /// Starts the automations that wait for a review request. None runs yet.
     pub async fn observe_github_review_requests(&self, _: &str, _: &[PR], _: SystemTime) {}
 

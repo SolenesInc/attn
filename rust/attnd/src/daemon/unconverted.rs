@@ -3,13 +3,19 @@
 use crate::daemon::Unconverted;
 
 pub const UNCONVERTED: Unconverted = Unconverted {
-    app: &[
-        "profile_create",
-        "profile_delete",
-        "profile_rename",
-        "profile_select",
-    ],
     parts: &[
+        (
+            "a client that leaves its profile ends its chats, pairing codes, file watches, block docs and live docs there",
+            "no client can hold one yet: the feature that converts them registers a left_profile",
+        ),
+        (
+            "the client of a Mac keeps its terminals when it changes its profile",
+            "no such client is let in",
+        ),
+        (
+            "the crew, senders, phones, vents, bots, home paths and agents' own state for a client that changes its profile",
+            "the app keeps showing those of the profile it left",
+        ),
         (
             "the app's warnings about terminals that recovery could not reach",
             "only the log tells of them",

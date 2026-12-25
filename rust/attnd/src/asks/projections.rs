@@ -17,7 +17,7 @@ use crate::daemon::facts::{
 };
 use crate::daemon::{Daemon, Features};
 
-const ASKS_UPDATED: &str = "asks_updated";
+pub const ASKS_UPDATED: &str = "asks_updated";
 const SESSION_REREGISTERED: &str = "session.reregistered";
 const SEED_WAIT_VIEW_CHANGED: &str = "seed.wait_view.changed";
 const SETTING_CHANGED: &str = "setting.changed";

@@ -1,4 +1,5 @@
 mod ask_command_runs;
+mod ask_images;
 mod ask_references;
 mod attachments;
 mod drafts;
@@ -6,6 +7,9 @@ mod projections;
 mod quick_captures;
 mod reading;
 mod unconverted;
+
+pub use drafts::DRAFTS_UPDATED;
+pub use projections::ASKS_UPDATED;
 
 use attn_foundation::setting;
 

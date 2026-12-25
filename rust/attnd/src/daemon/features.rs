@@ -74,7 +74,6 @@ type RunJob =
     Arc<dyn Fn(Arc<Daemon>, CancelCtx, Job) -> BoxFuture<Result<String, Failure>> + Send + Sync>;
 type RenderFailure = Box<dyn Fn(Arc<Daemon>, Job) -> BoxFuture<NotificationRecord> + Send + Sync>;
 type OnClient = Box<dyn Fn(Arc<Daemon>, Arc<WsClient>) -> BoxFuture<()> + Send + Sync>;
-type OnProfile = Box<dyn Fn(Arc<Daemon>, String) -> BoxFuture<()> + Send + Sync>;
 type OnPhone =
     Box<dyn Fn(Arc<Daemon>, Arc<PhoneConn>, &[u8]) -> BoxFuture<Result<(), String>> + Send + Sync>;
 type OnChannel = Arc<dyn Fn(Arc<Daemon>, Conn, NewChannel) -> BoxFuture<()> + Send + Sync>;
@@ -177,7 +176,6 @@ pub struct Features {
     http: Vec<(&'static str, OnHttp)>,
     client_gone: Vec<OnClient>,
     left_profile: Vec<OnClient>,
-    profile_deleted: Vec<OnProfile>,
     home_reset: Vec<OnReset>,
     left_out_settings: HashSet<&'static str>,
     left_out_steps: HashSet<Step>,
@@ -461,15 +459,6 @@ impl Features {
             .push(Box::new(move |d, client| Box::pin(run(d, client))));
     }
 
-    /// Runs when a profile has been deleted.
-    pub fn profile_deleted<F: Future<Output = ()> + Send + 'static>(
-        &mut self,
-        run: impl Fn(Arc<Daemon>, String) -> F + Send + Sync + 'static,
-    ) {
-        self.profile_deleted
-            .push(Box::new(move |d, profile| Box::pin(run(d, profile))));
-    }
-
     /// Forgets what the feature keeps in memory of the home, when this machine stops being it.
     pub fn home_reset(&mut self, forget: impl Fn(&Daemon) + Send + Sync + 'static) {
         self.home_reset.push(Box::new(forget));
@@ -672,13 +661,6 @@ impl Features {
     pub async fn tell_left_profile(&self, d: &Arc<Daemon>, client: &Arc<WsClient>) {
         for run in &self.left_profile {
             run(d.clone(), client.clone()).await;
-        }
-    }
-
-    #[expect(dead_code, reason = "deleting a profile is not converted")]
-    pub async fn tell_profile_deleted(&self, d: &Arc<Daemon>, profile: &str) {
-        for run in &self.profile_deleted {
-            run(d.clone(), profile.to_string()).await;
         }
     }
 

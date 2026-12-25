@@ -25,6 +25,7 @@ mod machine_path;
 mod machine_setting_keys;
 mod migration_failure;
 mod profile_action;
+mod profiles;
 pub mod projections;
 mod pty_exit;
 mod recovery;
@@ -372,6 +373,7 @@ pub fn register(f: &mut Features) {
     ws_bus::register(f);
     bus::register(f);
     bus_pin_alarm::register(f);
+    profiles::register(f);
     projections::register(f);
     recovery::register(f);
     warnings::register(f);

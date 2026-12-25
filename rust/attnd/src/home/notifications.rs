@@ -15,7 +15,7 @@ use crate::daemon::facts::{NOTIFICATION_CREATED, NOTIFICATION_READ};
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features, fields_of};
 
-const NOTIFICATIONS_UPDATED: &str = "notifications_updated";
+pub const NOTIFICATIONS_UPDATED: &str = "notifications_updated";
 const TASK_FAILED: &str = "task_failed";
 
 pub fn register(f: &mut Features) {

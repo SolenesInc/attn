@@ -10,13 +10,12 @@ use attn_protocol::{
     WorktreeRepository, WorktreeSweepLogMessage, WorktreeSweepLogResult,
 };
 use attn_rt::golang::filepath::{clean, eval_symlinks};
-use attn_rt::golang::quote;
 use attn_rt::receive::{
     Denied, From, Holds, Recovery, Refusal, Rules, Scope, SocketCaller, within_profile_shared,
 };
 use attn_rt::socket::Conn;
 use attn_rt::{CancelCtx, files};
-use attn_store::{SessionDirectoryUse, StoreError, WORKTREE_SWEEP_PINNED, WORKTREE_SWEEP_UNKNOWN};
+use attn_store::{SessionDirectoryUse, WORKTREE_SWEEP_PINNED, WORKTREE_SWEEP_UNKNOWN};
 use parking_lot::Mutex;
 
 use super::checkout_coordinator::{canonical, path_at_or_below};
@@ -94,10 +93,6 @@ pub fn register(f: &mut Features) {
             };
             d.project_worktree_message(profiles, &changed).await;
         });
-    f.profile_deleted(|d, profile| async move {
-        d.repositories.worktree_creators.forget_profile(&profile);
-        d.hand_over_saved_worktrees(&profile).await;
-    });
 }
 
 fn of_kept_worktree() -> Scope<Daemon, WorktreeKeepMessage> {
@@ -239,56 +234,6 @@ impl Daemon {
         let uses = uses.unwrap_or_default();
         self.add_workers(&mut owners, &uses, &[root]).await;
         owners.0
-    }
-
-    /// Gives the saved worktrees of a deleted profile to the only other profile that worked there, or to nobody when
-    /// several did.
-    async fn hand_over_saved_worktrees(&self, deleted: &str) {
-        let handed = async {
-            let failed = |doing: &str, err: StoreError| format!("{doing}: {err}");
-            let mut rows = self
-                .store
-                .saved_checkouts("")
-                .await
-                .map_err(|err| failed("list saved checkouts", err))?;
-            rows.retain(|row| row.owner == deleted);
-            if rows.is_empty() {
-                return Ok(());
-            }
-            let live = self
-                .store
-                .list_profiles(false)
-                .await
-                .map_err(|err| failed("list live profiles for saved checkouts", err))?;
-            let uses =
-                self.store.session_directory_uses().await.map_err(|err| {
-                    failed("read session directory uses for saved checkouts", err)
-                })?;
-            for row in rows {
-                let mut workers = Owners::default();
-                let root = normalized(&row.path).await;
-                self.add_workers(&mut workers, &uses, &[root]).await;
-                let mut heirs = workers.0;
-                heirs.retain(|id| id != deleted && live.iter().any(|profile| profile.id == *id));
-                let heir = match &heirs[..] {
-                    [] => continue,
-                    [only] => only,
-                    _ => "",
-                };
-                let (generation, now) = (&row.generation, self.clock.wall());
-                let given = self.store.set_saved_checkout_owner(generation, heir, now);
-                if let Err(err) = given.await {
-                    self.logf(&format!(
-                        "delete profile {deleted}: reassign saved checkout {generation} to {}: {err}",
-                        quote(heir)
-                    ));
-                }
-            }
-            Ok::<(), String>(())
-        };
-        if let Err(err) = handed.await {
-            self.logf(&format!("delete profile {deleted}: {err}"));
-        }
     }
 
     pub async fn repo_owner_profiles(&self, repo: &str) -> Vec<String> {

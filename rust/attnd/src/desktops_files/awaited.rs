@@ -52,6 +52,9 @@ impl Daemon {
     /// Forgets the cached files when they came from another home. No file is cached yet.
     pub async fn file_cache_belongs_to(&self, _: &str) {}
 
+    /// Forgets the cached files of profiles that are gone. No file is cached yet.
+    pub async fn forget_files_of_deleted_profiles(&self) {}
+
     pub fn open_sent_files_enabled(&self) -> bool {
         self.on(&setting::OPEN_SENT_FILES_ENABLED)
     }

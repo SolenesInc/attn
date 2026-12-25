@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -8,7 +9,9 @@ use attn_garden::layouttree::TileLeaf;
 use attn_garden::profiles::{self, Code, Desktop};
 use attn_modules::modules::valid_name;
 use attn_protocol::LeafMoved;
+use attn_rt::files;
 use attn_rt::gojson;
+use attn_rt::golang::text::os_error;
 use attn_rt::golang::{self, quote};
 use attn_store::StoreError;
 use serde_json::json;
@@ -171,6 +174,26 @@ impl Daemon {
 
     /// Closes the surfaces that the desktop showed, unless an ask shows them.
     pub async fn close_desktop_surfaces(&self, _: &Desktop) {}
+
+    /// Closes the surfaces of a profile that is gone. None is open yet.
+    pub async fn close_profile_surfaces(&self, _profile: &str) {}
+
+    /// Runs the modules that the profile has a folder of. None runs yet.
+    pub async fn set_up_modules_of(self: &Arc<Self>, _profile: &str) {}
+
+    /// Ends the programs of a profile that is gone, and removes the modules with their files. No program runs yet.
+    pub async fn remove_modules_of_profile(&self, profile: &str) {
+        let folder = self.data_root.join("modules").join(profile);
+        let removed = files::run(move |fs| fs.remove_dir_all(folder)).await;
+        if let Err(err) = removed
+            && err.kind() != ErrorKind::NotFound
+        {
+            self.logf(&format!(
+                "delete profile {profile}: remove module folder: {}",
+                os_error(&err)
+            ));
+        }
+    }
 
     /// Where the module's programs keep their own files, across versions and restarts.
     pub fn module_files_folder(&self, profile: &str, name: &str) -> PathBuf {

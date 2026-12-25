@@ -14,7 +14,7 @@ use super::attachments::{OF_ASK, OF_QUICK_CAPTURE, is_chat, uploaded_for};
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
 
-const DRAFTS_UPDATED: &str = "drafts_updated";
+pub const DRAFTS_UPDATED: &str = "drafts_updated";
 
 pub const FOR_CHAT: &str = "chat";
 pub const FOR_ASK: &str = "ask";

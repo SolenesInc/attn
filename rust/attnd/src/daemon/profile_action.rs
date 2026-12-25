@@ -34,6 +34,8 @@ pub struct ProfileActionOutcome {
 struct Asked {
     action: String,
     request_id: String,
+    /// What the client showed when it asked.
+    profile: String,
 }
 
 enum Ran {
@@ -52,6 +54,7 @@ impl Daemon {
         let asked = Asked {
             action: action.into(),
             request_id: request_id.into(),
+            profile: client.selected_profile(),
         };
         if request_id.trim().is_empty() {
             let reason = format!("{action} needs a request_id");
@@ -110,6 +113,9 @@ impl Daemon {
         if outcome.arranges {
             self.send_arrangement(client, &asked.request_id).await;
         }
+        if client.selected_profile() != asked.profile {
+            self.send_profile_snapshots(client).await;
+        }
         let answer = ProfileActionResultMessage {
             action: asked.action,
             request_id: asked.request_id,
@@ -166,6 +172,7 @@ impl Daemon {
                 let asked = Asked {
                     action: action.into(),
                     request_id: request_id.into(),
+                    profile: client.selected_profile(),
                 };
                 self.send_profile_action_refusal(client, asked, Code::CrossProfile, &denied.reason);
             }
