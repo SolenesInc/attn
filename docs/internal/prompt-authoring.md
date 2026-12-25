@@ -33,6 +33,15 @@ Run `go run ./cmd/prompt-editor help` for subcommands (`surfaces`, `context`,
 - **Workflow scorecard** (no model calls): driven by
   `.agents/skills/improve-workflow/SKILL.md` (`node scripts/workflow-scorecard.mjs --help`).
 
+## What needs the user
+
+- Estimate an eval's cost at API prices before you run it. Up to $10, run it
+  without asking. Above that, ask the user first. A skill that sets its own
+  limit keeps it.
+- Ask the user to approve the exact text of a new or changed prompt surface
+  before you land it, also when only agents read it, such as a refusal or a
+  hint.
+
 ## Corrected classes
 
 Classes fixed with `attn-workflow`'s Correction process. If a class recurs, the
