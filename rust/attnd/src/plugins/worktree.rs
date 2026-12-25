@@ -240,12 +240,12 @@ impl Daemon {
     ) -> attn_git::Result<SurfaceHandler> {
         let registry = self.plugins.registry();
         loop {
-            let (handler, mut registered) = registry.surface_handler(plugin, surface);
+            let (handler, mut changed) = registry.surface_handler(plugin, surface);
             if let Some(handler) = handler {
                 return Ok(handler);
             }
             tokio::select! {
-                _ = registered.changed() => {}
+                _ = changed.changed() => {}
                 () = self.login_env.plugins_had_their_time.cancelled() => {
                     return registry.surface_handler(plugin, surface).0.ok_or_else(|| {
                         let plugin = quote(plugin);

@@ -6,6 +6,15 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-26]
+
+### Fixed
+- **A plugin command is done when its sessions take input again.** Updating,
+  replacing, linking or reloading a harness plugin answered a moment too early,
+  so a prompt sent right after it to a running session could be refused. The
+  command now waits for those sessions. When an update or a replacement does not
+  bring them back within a minute, it fails and Attn restores the previous copy.
+
 ## [2026-12-25]
 
 ### Changed

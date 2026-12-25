@@ -89,6 +89,11 @@ func dialDriver(t *testing.T, w *world, name string) *driverPeer {
 }
 
 func dialDriverAt(t *testing.T, dial func() (net.Conn, error), name string) *driverPeer {
+	return dialStartedDriver(t, dial, name, 1)
+}
+
+// dialStartedDriver connects as the plugin process that attn started as generation, without registering a harness.
+func dialStartedDriver(t *testing.T, dial func() (net.Conn, error), name string, generation uint64) *driverPeer {
 	t.Helper()
 	conn, err := dial()
 	if err != nil {
@@ -105,7 +110,7 @@ func dialDriverAt(t *testing.T, dial func() (net.Conn, error), name string) *dri
 	}
 	t.Cleanup(d.hangUp)
 	go d.listen()
-	if err := d.call("hello", pluginHelloParams(name, pluginWireAPIVersion, 1), nil); err != nil {
+	if err := d.call("hello", pluginHelloParams(name, pluginWireAPIVersion, generation), nil); err != nil {
 		t.Fatalf("the daemon refused plugin %s: %v", name, err)
 	}
 	return d

@@ -364,7 +364,7 @@ impl Daemon {
             return;
         }
         loop {
-            let next = self.next_driver_registration();
+            let next = self.next_plugin_change();
             tokio::pin!(next);
             if self.has_driver(&agent) || !self.await_plugin_registration(ctx, &agent, next).await {
                 return;

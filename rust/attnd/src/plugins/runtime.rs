@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Weak};
 
 use attn_foundation::config;
@@ -6,10 +6,11 @@ use attn_foundation::launchenv::merge_environment;
 use attn_harness::harness::environ;
 use attn_machine::procreap::{self, Entry, ReapOutcome};
 use attn_machine::supervise::{
-    Exit, Options, Process, Snapshot, StartFunc, StartRequest, Supervisor, start_command,
+    Exit, Options, Process, START_DEADLINE, Snapshot, StartFunc, StartRequest, Supervisor,
+    start_command,
 };
 use attn_modules::plugins::{self, ENTRYPOINT_BUN, ENTRYPOINT_EXECUTABLE, Manifest, ManifestIssue};
-use attn_rt::golang::{filepath, quote};
+use attn_rt::golang::{duration_string, filepath, quote};
 use attn_rt::{BoxFuture, Clock, files, process};
 use attn_store::{NotificationRecord, NotificationSeverity};
 
@@ -17,6 +18,7 @@ use crate::daemon::facts::{NOTIFICATION_CREATED, PLUGIN_HEALTH_CHANGED};
 use crate::daemon::{Daemon, STOPPING};
 
 const PLUGIN_PARKED: &str = "plugin_parked";
+const HARNESS_RETURN_TIMER: &str = "plugin-harness-return";
 
 /// Go's folder for what belongs to plugins, which is the socket's and not the data's where the two differ.
 fn beside_socket(name: &str) -> String {
@@ -291,7 +293,50 @@ impl Daemon {
         let connected = supervisor
             .await_connected(self.life.ctx(), name, generation)
             .await;
-        connected.map_err(|err| format!("plugin {err}"))
+        connected.map_err(|err| format!("plugin {err}"))?;
+        self.await_harnesses_of_active_runs(name).await
+    }
+
+    /// Waits until the plugin that just connected drives its running sessions again.
+    async fn await_harnesses_of_active_runs(&self, plugin: &str) -> Result<(), String> {
+        let agents = self.agents_of_active_runs(plugin).await;
+        if agents.is_empty() {
+            return Ok(());
+        }
+        let registry = self.plugins.registry();
+        let mut limit = self.clock.new_timer(HARNESS_RETURN_TIMER, START_DEADLINE);
+        loop {
+            let next = registry.next_change();
+            let Some(agent) = registry.unregistered_agent(plugin, &agents) else {
+                return Ok(());
+            };
+            let (named, harness) = (quote(plugin), quote(agent));
+            if registry.get(plugin).is_none() {
+                return Err(format!(
+                    "plugin {named} disconnected before it registered harness {harness}, which has running sessions"
+                ));
+            }
+            tokio::select! {
+                () = next => {}
+                _ = limit.fired() => {
+                    let waited = duration_string(START_DEADLINE);
+                    return Err(format!(
+                        "plugin {named} connected but did not register harness {harness}, which has running sessions, within {waited}"
+                    ));
+                }
+                () = self.life.done().cancelled() => return Err(STOPPING.into()),
+            }
+        }
+    }
+
+    async fn agents_of_active_runs(&self, plugin: &str) -> Vec<String> {
+        let mut agents = BTreeSet::new();
+        for run in self.store.agent_driver_runs(plugin).await {
+            if let Some(session) = self.store.session(&run.session_id).await {
+                agents.insert(session.agent);
+            }
+        }
+        agents.into_iter().collect()
     }
 
     /// The environment of a command that runs for a plugin or a module: attn's own, the login shell's over it, and the

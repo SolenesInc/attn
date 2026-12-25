@@ -140,10 +140,68 @@ func TestAReplacementPluginThatNeverConnectsIsTakenBackAtTheStartDeadline(t *tes
 	})
 }
 
+func TestAReplacedPluginAnswersOnceItsRunningSessionTakesInputAgain(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	plugin := pluginsInstalled(t, w, app)
+	session := plugin.runSession(app)
+
+	plugin.replace()
+	returned := dialStartedDriver(t, w.DialUnix, "provider", plugin.awaitStart())
+	w.awaitArmedSince(pluginsHarnessReturnTimer, plugin.armings)
+	select {
+	case result := <-plugin.answers:
+		t.Fatalf("the replacement answered success=%t %q before the new copy registered its harness", result.Success, protocol.Deref(result.Error))
+	default:
+	}
+	returned.register(string(scriptedAgent), pluginsDirectInput)
+
+	if result := plugin.result(); !result.Success {
+		t.Fatalf("replacing a plugin whose harness came back answered %q, want success", protocol.Deref(result.Error))
+	}
+	pluginsTakesInput(t, app, returned, session)
+}
+
+func TestAReplacementPluginThatNeverRegistersTheHarnessOfARunningSessionIsTakenBack(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	plugin := pluginsInstalled(t, w, app)
+	session := plugin.runSession(app)
+
+	plugin.replace()
+	dialStartedDriver(t, w.DialUnix, "provider", plugin.awaitStart())
+	w.awaitArmedSince(pluginsHarnessReturnTimer, plugin.armings)
+	w.advance(supervise.StartDeadline)
+	restored := dialStartedDriver(t, w.DialUnix, "provider", plugin.awaitStart())
+	restored.register(string(scriptedAgent), pluginsDirectInput)
+
+	result := plugin.result()
+	reason := protocol.Deref(result.Error)
+	if result.Success || !strings.Contains(reason, `did not register harness "snipe"`) || !strings.HasSuffix(reason, "; restored the previous copy") {
+		t.Fatalf("replacing a plugin with one that never registers its harness answered success=%t %q, want a refusal that names the harness and the restored copy", result.Success, reason)
+	}
+	pluginsTakesInput(t, app, restored, session)
+}
+
+const pluginsHarnessReturnTimer stepclock.Name = "plugin-harness-return"
+
+var pluginsDirectInput = map[string]bool{"state_reporting": true, "message_delivery": true}
+
+func pluginsTakesInput(t *testing.T, app *testworld.Peer, driver *driverPeer, session string) {
+	t.Helper()
+	request := sendFeedback(app, session, "check the rounding")
+	var input deliveredMessage
+	driver.answer(driver.asked("driver.deliver_message", &input), map[string]bool{"ok": true})
+	if result := feedbackResult(app, request); !result.Success || input.Text != "check the rounding" {
+		t.Fatalf("the running session answered success=%t %q and its plugin was given %q, want the input delivered", result.Success, protocol.Deref(result.Error), input.Text)
+	}
+}
+
 type pluginReplacement struct {
 	t       *testing.T
 	w       *world
 	starts  string
+	script  string
 	armings uint64
 	answers chan protocol.PluginActionResultMessage
 }
@@ -152,20 +210,42 @@ type pluginReplacement struct {
 // generation attn started them as, and connect only when the test does it for them.
 func pluginsReplacing(t *testing.T, w *world, app *testworld.Peer) *pluginReplacement {
 	t.Helper()
+	r := pluginsInstalled(t, w, app)
+	r.awaitStart()
+	r.replace()
+	return r
+}
+
+func pluginsInstalled(t *testing.T, w *world, app *testworld.Peer) *pluginReplacement {
+	t.Helper()
 	starts := filepath.Join(t.TempDir(), "starts")
 	if err := syscall.Mkfifo(starts, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	script := "#!/bin/sh\necho \"$ATTN_PLUGIN_GENERATION\" >'" + starts + "'\nexec sleep 3600\n"
-	r := &pluginReplacement{t: t, w: w, starts: starts, armings: w.clock.Armings(), answers: make(chan protocol.PluginActionResultMessage, 1)}
+	r := &pluginReplacement{t: t, w: w, starts: starts, script: script, armings: w.clock.Armings(), answers: make(chan protocol.PluginActionResultMessage, 1)}
 	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: pluginsCheckout(t, w.Path("checkouts", "old"), "provider", "0.1.0", script)}, "install", "provider")
-	r.awaitStart()
-	replacement := pluginsCheckout(t, w.Path("checkouts", "new"), "provider", "0.2.0", script)
-	installer := w.App()
+	return r
+}
+
+func (r *pluginReplacement) replace() {
+	r.t.Helper()
+	replacement := pluginsCheckout(r.t, r.w.Path("checkouts", "new"), "provider", "0.2.0", r.script)
+	installer := r.w.App()
 	go func() {
 		r.answers <- pluginsRequest(installer, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: replacement}, "install")
 	}()
-	return r
+}
+
+// runSession connects the installed copy as a harness and leaves one session running on it.
+func (r *pluginReplacement) runSession(app *testworld.Peer) string {
+	r.t.Helper()
+	driver := dialStartedDriver(r.t, r.w.DialUnix, "provider", r.awaitStart())
+	driver.register(string(scriptedAgent), pluginsDirectInput)
+	awaitDriverAvailable(app, string(scriptedAgent))
+	session, run := spawnDriven(r.w, app, driver, r.w.Path("shop"))
+	awaitingInput(r.t, app, driver, session, run)
+	return session
 }
 
 // awaitStart waits until the next copy runs and its start deadline is armed, and returns its generation.

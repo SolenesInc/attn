@@ -398,9 +398,9 @@ impl Daemon {
         self.plugins.registry().has_driver(agent)
     }
 
-    /// Ends when the next plugin registers a harness after the call.
-    pub fn next_driver_registration(&self) -> impl Future<Output = ()> + use<> {
-        self.plugins.registry().next_registration()
+    /// Ends when a plugin registers something or goes away after the call.
+    pub fn next_plugin_change(&self) -> impl Future<Output = ()> + use<> {
+        self.plugins.registry().next_change()
     }
 
     /// The session that the plugin's report is about, once the plugin may report on the run.

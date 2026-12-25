@@ -258,11 +258,17 @@ a copied plugin whose source Attn recorded (which the card shows), and Disable
 or Enable on each installed plugin.
 
 When a command replaces a running plugin, it answers once the new plugin has
-connected; a first install answers once the plugin is installed and started. A
-replacement or update that exits or has not connected 60 seconds after it
-started is taken back: Attn restores the previous copy, restarts it, and the
-command fails with the reason. A reload has no previous copy to restore, so it
-fails, and Attn restarts the reloaded plugin as it does after a crash.
+connected and registered the harness of every session it still drives, so those
+sessions take input again. A first install answers once the plugin is installed
+and started.
+
+A replacement or update is taken back when the new plugin exits or loses its
+connection first, has not connected 60 seconds after it started, or has not
+registered one of those harnesses 60 seconds after it connected: Attn restores
+the previous copy, restarts it, and the command fails with the reason. A reload
+has no previous copy to restore, so only the command fails: a plugin that stays
+connected keeps running, and Attn restarts any other as
+[When the plugin restarts](#when-the-plugin-restarts) says.
 
 The restart reaches only the plugin's own process. Code the harness loaded from
 the plugin's folder, such as an extension a TUI agent runs in its own process,

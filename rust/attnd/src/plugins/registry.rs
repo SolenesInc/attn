@@ -60,7 +60,7 @@ pub struct SurfaceHandler {
 /// The plugins that are connected, and what each one handles.
 pub struct Registry {
     connected: RwLock<Connected>,
-    registered: watch::Sender<()>,
+    changed: watch::Sender<()>,
 }
 
 #[derive(Default)]
@@ -93,7 +93,7 @@ impl Registry {
     pub fn new(priorities: HashMap<String, i64>) -> Registry {
         let registry = Registry {
             connected: RwLock::default(),
-            registered: watch::Sender::new(()),
+            changed: watch::Sender::new(()),
         };
         registry.set_priorities(priorities);
         registry
@@ -126,6 +126,7 @@ impl Registry {
             handlers.retain(|handler| handler.plugin != *name);
             !handlers.is_empty()
         });
+        self.changed.send_replace(());
     }
 
     pub fn get(&self, name: &str) -> Option<Arc<Connection>> {
@@ -158,7 +159,7 @@ impl Registry {
             });
         }
         connected.sort();
-        self.registered.send_replace(());
+        self.changed.send_replace(());
         Ok(())
     }
 
@@ -174,7 +175,7 @@ impl Registry {
             .into_iter()
             .flatten()
             .filter(|handler| handler.plugin == plugin);
-        (of_plugin.next().cloned(), self.registered.subscribe())
+        (of_plugin.next().cloned(), self.changed.subscribe())
     }
 
     pub fn handlers_for_surface(&self, surface: &str) -> Vec<SurfaceHandler> {
@@ -238,7 +239,7 @@ impl Registry {
             ));
         }
         connected.drivers.insert(agent, driver);
-        self.registered.send_replace(());
+        self.changed.send_replace(());
         Ok(())
     }
 
@@ -247,11 +248,20 @@ impl Registry {
         connected.drivers.contains_key(&lookup_name(agent))
     }
 
-    /// Ends at the first registration after the call.
-    pub fn next_registration(&self) -> impl Future<Output = ()> + use<> {
-        let mut registered = self.registered.subscribe();
+    /// The first of the agents that the plugin has not registered as its harness.
+    pub fn unregistered_agent<'a>(&self, plugin: &str, agents: &'a [String]) -> Option<&'a String> {
+        let connected = self.connected.read();
+        agents.iter().find(|agent| {
+            let driver = connected.drivers.get(*agent);
+            driver.is_none_or(|driver| driver.plugin != plugin)
+        })
+    }
+
+    /// Ends when a plugin registers something or goes away after the call.
+    pub fn next_change(&self) -> impl Future<Output = ()> + use<> {
+        let mut changed = self.changed.subscribe();
         async move {
-            let _ = registered.changed().await;
+            let _ = changed.changed().await;
         }
     }
 
