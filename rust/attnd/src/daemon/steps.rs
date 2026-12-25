@@ -116,7 +116,8 @@ pub enum Step {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum When {
     Always,
-    /// Only while this daemon is the active home, and has been since the list began.
+    /// Only while this daemon is the active home, and has been since the list began. The step's context ends when it stops
+    /// being that; every other step's ends with the daemon.
     AtHome,
     /// Only on a home, also while it is held.
     OnHomeMachine,
@@ -342,7 +343,8 @@ impl Daemon {
                 NotIdle => self.role.idle_reason().is_none(),
             };
             if due {
-                let ctx = home.unwrap_or(self.life.ctx()).clone();
+                let ctx = home.filter(|_| *when == AtHome);
+                let ctx = ctx.unwrap_or(self.life.ctx()).clone();
                 self.features.run_step(self, *step, ctx).await?;
             }
         }
