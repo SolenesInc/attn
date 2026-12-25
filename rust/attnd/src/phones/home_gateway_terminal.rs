@@ -5,9 +5,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::protocol::{encode_pty_output_frame, pty_output_frame_header_bytes};
+use attn_harness::harness::Kind;
 use attn_links::homegateway::*;
 use attn_network::cloudlink::MAX_MESSAGE_BYTES;
+use attn_protocol::ChatSendMessage;
 use attn_rt::{CancelCtx, pausepoint};
+use attn_session_monitor::{Delivery, Stage};
 use attn_terminals::ptybackend::{AttachOptions, Error, OutputEvent, Stream};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
@@ -15,7 +18,7 @@ use parking_lot::Mutex;
 use tokio::sync::mpsc;
 
 use super::home_gateway::PhoneConn;
-use super::home_gateway_commands::{frame_of, terminal_command_unread};
+use super::home_gateway_commands::{frame_of, submit_prompt_unread, terminal_command_unread};
 use crate::daemon::{Daemon, Features};
 use crate::pausepoints;
 use crate::terminals::{MAX_PTY_DIM_VALUE, PtySize};
@@ -295,9 +298,68 @@ pub fn register(f: &mut Features) {
             Ok(())
         },
     );
+    f.gateway(
+        "submit_prompt",
+        submit_prompt_unread,
+        |d, conn, asked| async move {
+            let life = d.life.clone();
+            life.go("homeGatewaySubmitPrompt", async move {
+                d.home_gateway_submit_prompt(&conn, asked).await;
+            });
+            Ok(())
+        },
+    );
 }
 
 impl Daemon {
+    async fn home_gateway_submit_prompt(self: &Arc<Self>, conn: &PhoneConn, asked: SubmitPrompt) {
+        let refused = self.submit_phone_prompt(conn, &asked).await.err();
+        let result = SubmitResult {
+            request_id: asked.request_id,
+            delivered: refused.is_none(),
+            message: refused,
+            ..SubmitResult::new()
+        };
+        let _ = conn.send(&result).await;
+    }
+
+    async fn submit_phone_prompt(
+        self: &Arc<Self>,
+        conn: &PhoneConn,
+        asked: &SubmitPrompt,
+    ) -> Result<(), String> {
+        let id = &*asked.session_id;
+        let store = self.store.for_profile(&conn.phone.profile_id);
+        let Some(session) = store.session(id).await else {
+            return Err(format!(
+                "session {id} is not a session of this pairing's profile"
+            ));
+        };
+        let chat = session.kind == Kind::Chat.as_str();
+        if asked.text.trim().is_empty() && (asked.pictures.is_empty() || !chat) {
+            return Err("there is no text to send".into());
+        }
+        if chat {
+            let sent = ChatSendMessage {
+                request_id: asked.request_id.clone(),
+                session_id: id.into(),
+                text: asked.text.clone(),
+                pictures: Some(asked.pictures.clone()).filter(|pictures| !pictures.is_empty()),
+                after_turn: asked.after_turn,
+                ..ChatSendMessage::new()
+            };
+            let sent = self.send_to_chat(&conn.phone.profile_id, sent).await;
+            return sent.map_err(|err| err.to_string());
+        }
+        let delivery = Delivery::composed(&asked.request_id, &asked.text);
+        let ctx = CancelCtx::background();
+        let attempt = self.place_delivery(&ctx, id, &delivery).await;
+        match attempt.stage {
+            Stage::Placed => Ok(()),
+            _ => Err(attempt.err.map(|err| err.to_string()).unwrap_or_default()),
+        }
+    }
+
     async fn phone_shows(&self, conn: &PhoneConn, id: &str) -> bool {
         let shown = conn.terminals.get(id).is_some();
         if !shown {

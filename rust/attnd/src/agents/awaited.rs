@@ -6,12 +6,16 @@ use attn_foundation::setting;
 use attn_harness::Error;
 use attn_harness::chatlog::Log;
 use attn_harness::harness::Kind;
-use attn_harness::harness::{Choice, Compaction};
-use attn_protocol::{ChatModelMessage, ChatPlaceMessage, SessionID, SpawnSessionMessage};
+use attn_harness::harness::{Choice, Compaction, NoChat};
+use attn_protocol::{
+    ChatApproveMessage, ChatModelMessage, ChatPlaceMessage, ChatSendMessage, SessionID,
+    SpawnSessionMessage,
+};
 use attn_rt::CancelCtx;
 use attn_rt::golang::text::to_lower;
+use attn_rt::receive::PartError;
 
-use crate::daemon::{COMMANDS_INSTEAD, Daemon};
+use crate::daemon::{COMMANDS_INSTEAD, Daemon, Nothing};
 
 pub type SkillsDirsOf = Box<dyn FnOnce(&str) -> Vec<String> + Send>;
 
@@ -95,6 +99,34 @@ impl Daemon {
     /// Puts a card in a chat. No chat runs yet, so there is none to put it in.
     pub async fn place_chat_card(&self, _card: ChatPlaceMessage) -> Result<(), HandlerError> {
         Err("no chat runs in this daemon yet".into())
+    }
+
+    /// Sends the user's message to a chat. No chat runs yet.
+    pub async fn send_to_chat(
+        &self,
+        _profile: &str,
+        _sent: ChatSendMessage,
+    ) -> Result<(), HandlerError> {
+        Err("no chat runs in this daemon yet".into())
+    }
+
+    /// Answers the call that a chat waits with. The part that does it on the chat's machine is not converted.
+    pub async fn answer_chat_call(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        answer: ChatApproveMessage,
+    ) -> Result<(), PartError> {
+        let session = answer.session_id.clone();
+        self.call::<_, Nothing>(ctx, answer).await?;
+        self.broadcast_session_state_changed(&session).await;
+        Ok(())
+    }
+
+    /// The profile of a chat that a client of the profile may reach.
+    pub async fn chat_profile_for(&self, profile: &str, session: &str) -> Result<String, NoChat> {
+        let found = self.store.for_profile(profile).session(session).await;
+        let found = found.ok_or_else(|| NoChat(session.into()))?;
+        Ok(found.profile_id)
     }
 
     /// Gives a chat another model or effort. No chat runs yet.

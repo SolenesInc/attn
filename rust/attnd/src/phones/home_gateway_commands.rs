@@ -25,6 +25,7 @@ pub struct Address {
     pub session_id: Lenient,
     pub crew_member: Lenient,
     pub artifact_id: Lenient,
+    pub courier: Lenient,
 }
 
 /// A text, or nothing for a value of any other type.
@@ -117,8 +118,8 @@ macro_rules! unread {
             frame_of(&answer).ok()
         }
     )*};
-    (@why $answer:ident, $why:ident) => { $answer { error: Some($why), ..$answer::new() } };
-    (@why $answer:ident, $why:ident, message) => { $answer { message: $why, ..$answer::new() } };
+    (@why $answer:ident, $why:ident) => { $answer { error: $why.into(), ..$answer::new() } };
+    (@why $answer:ident, $why:ident, $said:ident) => { $answer { $said: $why.into(), ..$answer::new() } };
 }
 
 fn request(to: &Address) -> String {
@@ -145,6 +146,10 @@ fn terminal(to: &Address) -> String {
     to.terminal_id.0.clone()
 }
 
+fn courier(to: &Address) -> String {
+    to.courier.0.clone()
+}
+
 fn artifact(to: &Address) -> String {
     to.artifact_id.0.clone()
 }
@@ -156,6 +161,11 @@ unread! {
     ask_dismiss_unread: HomeGatewayAskDismissResult { request_id: request, ask_id: ask };
     ask_image_unread: HomeGatewayAskImageError { request_id: request }, message;
     ask_seed_mentions_unread: HomeGatewayAskSeedMentionsResult { request_id: request };
+    chat_approve_unread: HomeGatewayChatApproveResult { request_id: request };
+    chat_rows_unread: HomeGatewayChatRowsResult { request_id: request };
+    chat_watch_unread: HomeGatewayCourierEnded { courier: courier }, reason;
+    chat_picture_unread: HomeGatewayChatPictureError { request_id: request }, message;
+    chat_result_unread: HomeGatewayChatResult { request_id: request };
     chat_draft_save_unread: HomeGatewayChatDraftSaveResult { request_id: request };
     crew_start_unread: HomeGatewayCrewStartResult { request_id: request, crew_member: member };
     file_unread: HomeGatewayFileError { request_id: request }, message;
@@ -166,6 +176,7 @@ unread! {
     seed_get_unread: HomeGatewaySeedError { request_id: request }, message;
     seed_lookup_unread: HomeGatewaySeedLookupResult { request_id: request };
     seed_result_unread: HomeGatewaySeedResult { request_id: request, seed_id: seed };
+    submit_prompt_unread: SubmitResult { request_id: request }, message;
     surface_action_unread: HomeGatewaySurfaceActionResult { request_id: request };
     terminal_command_unread: TerminalError { terminal_id: terminal }, message;
     sessions_closed_unread: HomeGatewaySessionsClosedResult { request_id: request };
