@@ -111,6 +111,8 @@ pub struct Stage {
     answers: HashMap<i64, Value>,
     waiting: Option<i64>,
     gone: bool,
+    /// How many programs have ended whose end the daemon still handles.
+    ends: usize,
     /// A program ends in this step.
     is_ending: bool,
     /// How long to wait for what Go did. A play that differs has little of it left.
@@ -326,6 +328,18 @@ static UNREAD: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 static FLOW: LazyLock<Regex> = LazyLock::new(|| regex(r"\b(sign-(in|out)/)[0-9a-f]{16}\b"));
+/// What a shell, macOS and the play put in the environment of a program.
+const NOT_FROM_ATTN: [&str; 6] = [
+    "_",
+    "PWD",
+    "SHLVL",
+    "OLDPWD",
+    "__CF_USER_TEXT_ENCODING",
+    "ATTN_PLAY_PROGRAM",
+];
+const CHAT_AGENT_ENDED: &str = "chat-agent-ended";
+const CHAT_AGENT_END_HANDLED: &str = "chat-agent-end-handled";
+static PLATFORM: LazyLock<Regex> = LazyLock::new(|| regex(r"\b(linux|darwin)-(amd64|arm64)\b"));
 static PORT: LazyLock<Regex> = LazyLock::new(|| regex(r"\b127\.0\.0\.1:[0-9]{4,5}\b"));
 static UUID: LazyLock<Regex> =
     LazyLock::new(|| regex(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"));
@@ -524,6 +538,7 @@ impl Stage {
             answers: HashMap::new(),
             waiting: None,
             gone: false,
+            ends: 0,
             is_ending: false,
             patience: STUCK,
             left: None,
@@ -606,10 +621,14 @@ impl Stage {
             .stdout(Stdio::null())
             .stderr(errors.unwrap())
             .kill_on_drop(true);
-        if let Some(point) = self.dies_at {
-            command.env("ATTN_PAUSE_AT", format!("{point}*"));
-            command.env("ATTN_PAUSE_SOCK", format!("{}/pause.sock", self.root));
-        }
+        let points = [
+            Some(CHAT_AGENT_ENDED),
+            Some(CHAT_AGENT_END_HANDLED),
+            self.dies_at,
+        ];
+        let points: Vec<String> = points.iter().flatten().map(|at| format!("{at}*")).collect();
+        command.env("ATTN_PAUSE_AT", points.join(","));
+        command.env("ATTN_PAUSE_SOCK", format!("{}/pause.sock", self.root));
         let mut child = command.spawn().unwrap();
         let (nth_clock, mut clock) = tokio::select! {
             clock = self.clocks.recv() => clock.unwrap(),
@@ -628,6 +647,7 @@ impl Stage {
             .unwrap();
         self.waiting = None;
         self.gone = false;
+        self.ends = 0;
         self.is_dying = false;
         self.clock = Some(clock);
         self.nth_clock = nth_clock;
@@ -719,7 +739,8 @@ impl Stage {
         }
     }
 
-    /// Notes what happened, and says whether the daemon died.
+    /// Notes what happened, and says whether the daemon died. A switch can be told of twice in a step, by the person's order
+    /// and by the end of the program, in either language.
     async fn take(&mut self, event: Event) -> bool {
         match event {
             Event::Daemon(said) => {
@@ -733,16 +754,18 @@ impl Stage {
                 } else if let Some(line) = said["log"].as_str() {
                     self.log.push(line.into());
                 } else {
+                    let text = without_empties(said["said"].clone()).to_string();
                     match said["said"][0].as_str() {
                         Some("keep") => self.keep(&said["said"]),
                         Some("left") => {
-                            self.left = said["said"][2]["harness"].as_str().map(Into::into)
+                            self.left = said["said"][2]["harness"].as_str().map(Into::into);
+                            if self.step.said.contains(&text) {
+                                return false;
+                            }
                         }
                         _ => {}
                     }
-                    self.step
-                        .said
-                        .push(without_empties(said["said"].clone()).to_string());
+                    self.step.said.push(text);
                 }
             }
             Event::DaemonGone => {
@@ -772,7 +795,7 @@ impl Stage {
                     .collect();
                 env.retain(|entry| {
                     let name = entry.split('=').next().unwrap();
-                    !["_", "PWD", "SHLVL", "OLDPWD", "ATTN_PLAY_PROGRAM"].contains(&name)
+                    !name.starts_with("ATTN_PAUSE_") && !NOT_FROM_ATTN.contains(&name)
                 });
                 env.sort_unstable();
                 self.step.read.push(format!(
@@ -823,6 +846,11 @@ impl Stage {
                 _ => {}
             },
             Event::Paused(point, mut conn) => {
+                match &point[..] {
+                    CHAT_AGENT_ENDED => self.ends += 1,
+                    CHAT_AGENT_END_HANDLED => self.ends = self.ends.saturating_sub(1),
+                    _ => {}
+                }
                 if self.dies_at != Some(&point[..]) || !self.step.died.is_empty() {
                     let _ = conn.write_all(b"go\n").await;
                     return false;
@@ -932,6 +960,9 @@ impl Stage {
                         return false;
                     }
                 }
+                if !self.ends_handled().await {
+                    return false;
+                }
                 self.step.timers.clone_from(&want.timers);
                 return true;
             }
@@ -957,6 +988,25 @@ impl Stage {
                 }
             }
         }
+    }
+
+    /// Waits until the daemon has done all it does when a program ends. Its rows go before that, in either language. False
+    /// when the daemon died.
+    async fn ends_handled(&mut self) -> bool {
+        while self.ends > 0 {
+            match tokio::time::timeout(self.patience, self.events.recv()).await {
+                Ok(event) => {
+                    if self.take(event.unwrap()).await {
+                        return false;
+                    }
+                }
+                Err(_) => {
+                    self.step.err += " (it never handled an end)";
+                    return true;
+                }
+            }
+        }
+        true
     }
 
     /// Waits until the host has written down the end of each program that ended. Else the next daemon reads of it at once
@@ -1060,7 +1110,9 @@ impl Stage {
     }
 
     fn masked(&mut self, text: &str) -> String {
-        let mut text = text.replace(&self.root, "<root>");
+        let mut text = MACHINE.replace_all(text, "<machine>").into_owned();
+        text = PLATFORM.replace_all(&text, "<platform>").into_owned();
+        text = text.replace(&self.root, "<root>");
         let slug = self.root.replace('/', "-");
         text = text.replace(&slug, "<root-slug>");
         for asked in REQUEST.captures_iter(&text) {
@@ -1116,7 +1168,6 @@ impl Stage {
         text = UNREAD.replace_all(&text, "<unread>").into_owned();
         text = FLOW.replace_all(&text, "$1<flow>").into_owned();
         text = PORT.replace_all(&text, "127.0.0.1:<port>").into_owned();
-        text = MACHINE.replace_all(&text, "<machine>").into_owned();
         text = TOOK.replace_all(&text, "$1<took>").into_owned();
         text = MILLIS
             .replace_all(&text, |found: &regex::Captures<'_>| self.time(&found[0]))

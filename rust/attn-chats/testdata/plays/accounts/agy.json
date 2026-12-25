@@ -94,7 +94,7 @@
   },
   {
     "did": "{\"do\":\"install\"}",
-    "gives": "{\"install\":{\"message\":\"attn has no download of agy for linux-amd64\",\"phase\":\"failed\",\"provider\":\"agy\"},\"provider\":{\"id\":\"agy\",\"kind\":\"agy\",\"message\":\"no agy was found\",\"name\":\"agy\",\"status\":\"not_installed\"}}",
+    "gives": "{\"install\":{\"message\":\"attn has no download of agy for <platform>\",\"phase\":\"failed\",\"provider\":\"agy\"},\"provider\":{\"id\":\"agy\",\"kind\":\"agy\",\"message\":\"no agy was found\",\"name\":\"agy\",\"status\":\"not_installed\"}}",
     "at": [
       1,
       0
@@ -102,7 +102,7 @@
   },
   {
     "did": "{\"do\":\"install\"}",
-    "gives": "{\"install\":{\"message\":\"attn has no download of agy for linux-amd64\",\"phase\":\"failed\",\"provider\":\"agy\"},\"provider\":{\"id\":\"agy\",\"kind\":\"agy\",\"message\":\"no agy was found\",\"name\":\"agy\",\"status\":\"not_installed\"}}",
+    "gives": "{\"install\":{\"message\":\"attn has no download of agy for <platform>\",\"phase\":\"failed\",\"provider\":\"agy\"},\"provider\":{\"id\":\"agy\",\"kind\":\"agy\",\"message\":\"no agy was found\",\"name\":\"agy\",\"status\":\"not_installed\"}}",
     "at": [
       1,
       0

@@ -94,7 +94,7 @@
   },
   {
     "did": "{\"do\":\"install\"}",
-    "gives": "{\"install\":{\"message\":\"attn has no download of Codex for linux-amd64\",\"phase\":\"failed\",\"provider\":\"openai\"},\"provider\":{\"id\":\"openai\",\"kind\":\"codex\",\"message\":\"no codex was found\",\"name\":\"Codex\",\"status\":\"not_installed\"}}",
+    "gives": "{\"install\":{\"message\":\"attn has no download of Codex for <platform>\",\"phase\":\"failed\",\"provider\":\"openai\"},\"provider\":{\"id\":\"openai\",\"kind\":\"codex\",\"message\":\"no codex was found\",\"name\":\"Codex\",\"status\":\"not_installed\"}}",
     "at": [
       1,
       0
@@ -102,7 +102,7 @@
   },
   {
     "did": "{\"do\":\"install\"}",
-    "gives": "{\"install\":{\"message\":\"attn has no download of Codex for linux-amd64\",\"phase\":\"failed\",\"provider\":\"openai\"},\"provider\":{\"id\":\"openai\",\"kind\":\"codex\",\"message\":\"no codex was found\",\"name\":\"Codex\",\"status\":\"not_installed\"}}",
+    "gives": "{\"install\":{\"message\":\"attn has no download of Codex for <platform>\",\"phase\":\"failed\",\"provider\":\"openai\"},\"provider\":{\"id\":\"openai\",\"kind\":\"codex\",\"message\":\"no codex was found\",\"name\":\"Codex\",\"status\":\"not_installed\"}}",
     "at": [
       1,
       0

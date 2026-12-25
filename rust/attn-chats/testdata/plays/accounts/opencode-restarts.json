@@ -194,7 +194,7 @@
   },
   {
     "did": "{\"do\":\"install\"}",
-    "gives": "{\"install\":{\"message\":\"attn has no download of OpenCode for linux-amd64\",\"phase\":\"failed\",\"provider\":\"opencode\"},\"provider\":{\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\"}}",
+    "gives": "{\"install\":{\"message\":\"attn has no download of OpenCode for <platform>\",\"phase\":\"failed\",\"provider\":\"opencode\"},\"provider\":{\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\"}}",
     "at": [
       1,
       0
@@ -212,7 +212,7 @@
   },
   {
     "did": "{\"do\":\"install\"}",
-    "gives": "{\"install\":{\"message\":\"attn has no download of OpenCode for linux-amd64\",\"phase\":\"failed\",\"provider\":\"opencode\"},\"provider\":{\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\"}}",
+    "gives": "{\"install\":{\"message\":\"attn has no download of OpenCode for <platform>\",\"phase\":\"failed\",\"provider\":\"opencode\"},\"provider\":{\"id\":\"opencode\",\"kind\":\"opencode\",\"message\":\"no opencode was found\",\"name\":\"OpenCode\",\"status\":\"not_installed\"}}",
     "at": [
       1,
       0

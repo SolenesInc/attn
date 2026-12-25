@@ -2,7 +2,7 @@
 //! ask of it. internal/harness/internal/rustvalues/chatdaemon is the same daemon with the chats in Go.
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::Write;
+use std::io::{BufRead, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -28,9 +28,9 @@ use futures_util::future::{BoxFuture, ready};
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::UnixListener;
 use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::mpsc;
 
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
@@ -190,10 +190,8 @@ pub async fn run(config: &str) {
     let all = builtin::all(&move |_| seen.clone() as Arc<dyn Host>, &deps);
     let chats = all.into_iter().map(|of| (of.id, of.chat.unwrap()));
     let chats: Arc<Harnesses> = Arc::new(chats.collect());
-    orders.set_nonblocking(true).unwrap();
-    let orders = tokio::net::UnixStream::from_std(orders).unwrap();
-    let mut orders = BufReader::new(orders).lines();
-    while let Some(line) = orders.next_line().await.unwrap() {
+    let mut orders = lines_of(orders);
+    while let Some(line) = orders.recv().await {
         let order: Order = serde_json::from_str(&line).unwrap();
         let later = order.later;
         let (daemon, chats, log) = (daemon.clone(), chats.clone(), log.clone());
@@ -210,6 +208,20 @@ pub async fn run(config: &str) {
             answered.await.unwrap();
         }
     }
+}
+
+/// The lines that come over the connection. It stays a blocking one, so that `print` writes a long line whole.
+fn lines_of(conn: UnixStream) -> mpsc::UnboundedReceiver<String> {
+    let (tells, lines) = mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        let read = std::io::BufReader::new(conn).lines();
+        for line in read.map_while(Result::ok) {
+            if tells.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    lines
 }
 
 fn as_json(value: &impl serde::Serialize) -> Value {

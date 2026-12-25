@@ -140,7 +140,7 @@
   },
   {
     "did": "{\"do\":\"install\"}",
-    "gives": "{\"install\":{\"message\":\"attn has no download of Pi for linux-amd64\",\"phase\":\"failed\",\"provider\":\"pi\"},\"provider\":{\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"no pi was found\",\"name\":\"Pi\",\"status\":\"not_installed\"}}",
+    "gives": "{\"install\":{\"message\":\"attn has no download of Pi for <platform>\",\"phase\":\"failed\",\"provider\":\"pi\"},\"provider\":{\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"no pi was found\",\"name\":\"Pi\",\"status\":\"not_installed\"}}",
     "at": [
       1,
       0
@@ -158,7 +158,7 @@
   },
   {
     "did": "{\"do\":\"install\"}",
-    "gives": "{\"install\":{\"message\":\"attn has no download of Pi for linux-amd64\",\"phase\":\"failed\",\"provider\":\"pi\"},\"provider\":{\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"no pi was found\",\"name\":\"Pi\",\"status\":\"not_installed\"}}",
+    "gives": "{\"install\":{\"message\":\"attn has no download of Pi for <platform>\",\"phase\":\"failed\",\"provider\":\"pi\"},\"provider\":{\"id\":\"pi\",\"kind\":\"pi\",\"message\":\"no pi was found\",\"name\":\"Pi\",\"status\":\"not_installed\"}}",
     "at": [
       1,
       0
