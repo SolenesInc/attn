@@ -624,7 +624,7 @@ impl Daemon {
             let missing = no_such_terminal(err);
             let refuses = !unanswered(err) && (!missing || self.on_outpost(terminal).await);
             if refuses && is_user_keystroke_source(source) {
-                self.send_to_client(client, &json!({"event": "command_error", "cmd": "pty_input", "error": err.to_string(), "terminal_id": terminal}));
+                self.send_terminal_refusal(client, "pty_input", terminal, &err.to_string());
             }
             if !missing {
                 self.logf(&format!("pty_input failed for {terminal}: {err}"));
@@ -745,7 +745,7 @@ impl Daemon {
             return;
         }
         if let Some(client) = self.hub.client(owner) {
-            self.send_to_client(&client, &json!({"event": "command_error", "cmd": "pty_resize", "error": err.to_string(), "terminal_id": terminal}));
+            self.send_terminal_refusal(&client, "pty_resize", terminal, &err.to_string());
         } else if let Some(phone) = self.phones.conns.with_id(owner) {
             self.phone_terminal_error(&phone, terminal, &err.to_string())
                 .await;
@@ -873,6 +873,10 @@ impl Daemon {
         }
     }
 
+    fn send_terminal_refusal(&self, client: &Arc<WsClient>, cmd: &str, terminal: &str, why: &str) {
+        self.send_to_client(client, &json!({"event": "command_error", "cmd": cmd, "success": false, "error": why, "terminal_id": terminal}));
+    }
+
     fn refuse_terminal(
         &self,
         client: &Arc<WsClient>,
@@ -883,7 +887,7 @@ impl Daemon {
         match refusal {
             Refusal::Recovering => self.send_command_error(client, cmd, refusal.reason()),
             Refusal::Denied(denied) => {
-                self.send_to_client(client, &json!({"event": "command_error", "cmd": cmd, "error": denied.reason, "terminal_id": terminal}));
+                self.send_terminal_refusal(client, cmd, terminal, &denied.reason);
             }
         }
     }

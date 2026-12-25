@@ -71,7 +71,7 @@ impl Error {
     }
 
     /// Go's `fmt.Errorf("%w: ...", kind)`.
-    pub(super) fn says(kind: Kind, detail: &str) -> Error {
+    pub fn says(kind: Kind, detail: &str) -> Error {
         Error {
             text: format!("{}: {detail}", kind.says()),
             kinds: vec![kind],

@@ -9,6 +9,7 @@ use attn_protocol::{Command, Locator, PLACEMENTS, UpdateStatusMessage};
 use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
 use attn_rt::socket::Conn;
+use attn_terminals::ptybackend::{self, Kind};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -22,6 +23,16 @@ pub const BRIDGE_CALL: &str = "call";
 /// The answer of a part that only says that it is done, as Go's empty struct.
 #[derive(Default, Serialize, serde::Deserialize)]
 pub struct Nothing {}
+
+/// What an outpost says of a terminal it no longer has is the same error as for one that is gone here.
+fn terminal_bridge_error(err: bridge::Error) -> PartError {
+    match err.kind() {
+        bridge::Kind::Rejected(call) if call.reason.contains("session not found") => {
+            ptybackend::Error::says(Kind::SessionNotFound, &err.to_string()).into()
+        }
+        _ => err.into(),
+    }
+}
 
 /// The place that a message names: the field that says it, and what the field holds. None for a command without one.
 pub fn placement(cmd: &str, message: &Value) -> Option<(Locator, String)> {
@@ -100,9 +111,9 @@ impl Daemon {
         let fields = serde_json::to_value(&message)?;
         match self.bridge(M::CMD, &fields).await? {
             Some(conn) => {
-                let answer = conn
-                    .call(ctx, BRIDGE_CALL, &message, &bridge::Route::new())
-                    .await?;
+                let route = bridge::Route::new();
+                let answer = conn.call(ctx, BRIDGE_CALL, &message, &route).await;
+                let answer = answer.map_err(terminal_bridge_error)?;
                 Ok(serde_json::from_str(answer.text())?)
             }
             None => {
