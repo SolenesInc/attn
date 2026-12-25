@@ -6,7 +6,7 @@ use attn_foundation::protocol::RefusedError;
 use attn_git::git::{Identity, parse_identity};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_rt::files::Fs;
-use attn_rt::gojson;
+use attn_rt::gojson::{self, from_json, to_json};
 use attn_rt::golang::text::{PathError, to_lower};
 use attn_rt::golang::url::Url;
 use attn_rt::golang::{self, filepath, quote, zero_if_null};
@@ -570,33 +570,36 @@ fn canonicalize_directory(
     Ok(())
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct PullRequestInput {
-    pub provider: String,
-    pub host: String,
-    pub owner: String,
-    pub repository: String,
-    pub number: i64,
-    pub url: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub title: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub body: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub author: String,
-    pub draft: bool,
-    pub state: String,
-    pub head_sha: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub head_ref: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub head_repository: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub base_sha: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub base_ref: String,
+from_json! {
+    #[derive(Clone, PartialEq, Serialize)]
+    #[serde(deny_unknown_fields)]
+    pub struct PullRequestInput {
+        pub provider: String,
+        pub host: String,
+        pub owner: String,
+        pub repository: String,
+        pub number: i64,
+        pub url: String,
+        #[serde(skip_serializing_if = "gojson::is_default")]
+        pub title: String,
+        #[serde(skip_serializing_if = "gojson::is_default")]
+        pub body: String,
+        #[serde(skip_serializing_if = "gojson::is_default")]
+        pub author: String,
+        pub draft: bool,
+        pub state: String,
+        pub head_sha: String,
+        #[serde(skip_serializing_if = "gojson::is_default")]
+        pub head_ref: String,
+        #[serde(skip_serializing_if = "gojson::is_default")]
+        pub head_repository: String,
+        #[serde(skip_serializing_if = "gojson::is_default")]
+        pub base_sha: String,
+        #[serde(skip_serializing_if = "gojson::is_default")]
+        pub base_ref: String,
+    }
 }
+to_json!(PullRequestInput);
 
 static FULL_SHA: LazyLock<Regex> =
     LazyLock::new(|| Regex::new("^[0-9a-fA-F]{40}$").expect("a fixed pattern"));

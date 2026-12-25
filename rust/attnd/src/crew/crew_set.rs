@@ -125,6 +125,10 @@ impl Daemon {
         }
         let key = self.crew_asked_member(asker, &asked.member).await?.id;
         loop {
+            let _starting = match asked.notebook_root {
+                Some(_) => Some(self.crew.starts.lock().await),
+                None => None,
+            };
             let (member, revision) = self.crew_member_record(&key).await?;
             if asked
                 .expected_revision
@@ -152,8 +156,12 @@ impl Daemon {
             if let Some(root) = &asked.notebook_root {
                 let (placed, revision) = self.place_chief_notebook(before, revision, root).await?;
                 member.home = placed.home;
-                member.cwd = placed.cwd;
-                member.awareness_dirs = placed.awareness_dirs;
+                if asked.cwd.is_none() {
+                    member.cwd = placed.cwd;
+                }
+                if asked.awareness_dirs.is_none() && asked.clear_awareness_dirs != Some(true) {
+                    member.awareness_dirs = placed.awareness_dirs;
+                }
                 expected = revision;
             }
             let shows_elsewhere = setting.is_some();

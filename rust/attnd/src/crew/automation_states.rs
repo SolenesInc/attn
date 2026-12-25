@@ -59,7 +59,7 @@ impl Daemon {
         from: From<Self>,
         m: AutomationStatesGetMessage,
     ) {
-        let profile = from.client.selected_profile();
+        let profile = from.profile;
         let asked = m.definition_ids.as_deref().unwrap_or_default();
         let definitions = match self.automations_asked(&profile, asked).await {
             Ok(definitions) => definitions,
@@ -163,7 +163,7 @@ impl Daemon {
         m: AutomationVersionsGetMessage,
     ) {
         let id = m.definition_id;
-        let store = self.store.for_profile(&from.client.selected_profile());
+        let store = self.store.for_profile(&from.profile);
         let found = store.automation_definition_including_deleted(id).await;
         let found = match found {
             Ok(found) => found,

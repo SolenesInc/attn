@@ -339,7 +339,10 @@ func askAutomation(ask func(string, func(string) string, ...string)) {
 		"https://github.com/owner/repo/pull/42/", "https://github.com/other/repo/pull/42",
 		"ABCDEF0", "xyz",
 		"\"draft\":false", "\"draft\":true,\"title\":\"A <b>\",\"body\":\"x\",\"author\":\"me\",\"head_ref\":\"h\",\"head_repository\":\"r\",\"base_sha\":\"s\",\"base_ref\":\"main\"",
-	), request+" {}", request+"\n ")...)
+		"\"draft\":false", "\"draft\":null,\"title\":null,\"body\":null,\"author\":null,\"head_ref\":null,\"head_repository\":null,\"base_sha\":null,\"base_ref\":null",
+		":42,", ":null,",
+		"\"github\"", "null",
+	), request+" {}", request+"\n ", "null")...)
 	ask("automation pull request url", func(raw string) string {
 		host, owner, repository, number, err := automation.ParsePullRequestURL(raw)
 		if err != nil {

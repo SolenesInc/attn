@@ -255,7 +255,7 @@ impl Daemon {
     }
 
     async fn bot_new_app(self: Arc<Self>, from: From<Self>, m: BotNewMessage) {
-        let profile = from.client.selected_profile();
+        let profile = from.profile;
         let made = async {
             self.bots_refusal()?;
             self.new_bot(&profile, &m.name).await
@@ -265,7 +265,7 @@ impl Daemon {
     }
 
     async fn bot_set_app(self: Arc<Self>, from: From<Self>, m: BotSetMessage) {
-        let profile = from.client.selected_profile();
+        let profile = from.profile;
         let change = ChangedBot {
             stored: BotChange {
                 name: m.name,
@@ -286,7 +286,7 @@ impl Daemon {
     }
 
     async fn bot_revert_app(self: Arc<Self>, from: From<Self>, m: BotRevertMessage) {
-        let profile = from.client.selected_profile();
+        let profile = from.profile;
         let reverted = async {
             self.bots_refusal()?;
             let only = m.version.unwrap_or_default();
@@ -297,7 +297,7 @@ impl Daemon {
     }
 
     async fn bot_remove_app(self: Arc<Self>, from: From<Self>, m: BotRemoveMessage) {
-        let profile = from.client.selected_profile();
+        let profile = from.profile;
         let removed = async {
             self.bots_refusal()?;
             self.remove_bot(&profile, &m.bot).await
@@ -310,7 +310,7 @@ impl Daemon {
         if !self.bots_on() {
             return;
         }
-        let store = self.store.for_profile(&from.client.selected_profile());
+        let store = self.store.for_profile(&from.profile);
         match store.bot_versions(&m.bot).await {
             Ok(versions) => {
                 let answer = BotVersionsMessage {

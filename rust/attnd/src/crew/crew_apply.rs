@@ -6,13 +6,12 @@ use attn_protocol::go_values::{AGENT_MSG_STATUS_NOTIFIED, AGENT_MSG_STATUS_QUEUE
 use attn_protocol::{
     CrewApplyMessage, CrewApplyResult, CrewApplyResultMessage, Session, SessionID, session_id,
 };
-use attn_rt::golang::text::equal_fold;
 use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, within_profile};
 use attn_transcript::prompts::render_text;
 
 use super::chief_member::member_has_no_harness;
 use super::crew_close::notice;
-use super::members::CrewAsker;
+use super::members::{CrewAsker, crew_runs_own};
 use crate::daemon::websocket::WsClient;
 use crate::daemon::{Daemon, Features};
 
@@ -85,8 +84,7 @@ impl Daemon {
         if member.harness().is_empty() {
             return Err(member_has_no_harness(&member).into());
         }
-        let same_harness = equal_fold(session.agent.trim(), &member.harness());
-        if same_harness && session.kind == member.session_kind() {
+        if crew_runs_own(&member, &session.agent, &session.kind) {
             return self.crew_apply_in_place(member, session.id).await;
         }
         self.crew_request_harness_switch(member, session.id).await
