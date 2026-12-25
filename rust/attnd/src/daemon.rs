@@ -507,10 +507,13 @@ impl Daemon {
             log,
             _pid_file: pid_file,
         });
-        d.run_steps(steps::BEFORE_HOME, None).await?;
-        d.start_home_role();
-        let home = d.role.context();
-        d.run_steps(steps::START, home.as_ref()).await?;
+        let home = match d.run_start_steps().await {
+            Ok(home) => home,
+            Err(err) => {
+                d.remove_unserved_socket().await;
+                return Err(err.into());
+            }
+        };
         let (recovering, recovered) = (d.clone(), home.clone());
         d.go_held("startupRecovery", |_| async move {
             recovering.startup_recovery(recovered).await
@@ -531,6 +534,23 @@ impl Daemon {
         });
         if found.await {
             self.logf(&format!("Removed legacy state file: {}", path.display()));
+        }
+    }
+
+    async fn run_start_steps(self: &Arc<Self>) -> Result<Option<attn_rt::CancelCtx>, String> {
+        self.run_steps(steps::BEFORE_HOME, None).await?;
+        self.start_home_role();
+        let home = self.role.context();
+        self.run_steps(steps::START, home.as_ref()).await?;
+        Ok(home)
+    }
+
+    /// Whoever sees the socket takes the daemon for one that serves it.
+    async fn remove_unserved_socket(&self) {
+        let bound = self.unserved_socket.lock().take().is_some();
+        if bound {
+            let path = config::socket_path();
+            files::run(move |fs| fs.remove_file(path)).await.ok();
         }
     }
 
