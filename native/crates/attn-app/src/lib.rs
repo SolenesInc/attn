@@ -821,7 +821,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     presence::follow(state, vis.window_visible);
     let browsed_pages = browser::follow(state, &vis, tx);
     let launch_tiles = launch_tile::poll(state, now, &vis, tx);
-    let lost_keyboard = focus::return_tile_keyboard(state, tx);
+    let lost_keyboard = focus::return_tile_keyboard(state, tx) | chat::write_when_held(state, tx);
     let scripted = scripts::follow(state, now, &vis, tx);
     let acted = tile_agent::follow(state, now, tx);
     state.terminals.ask_for_frame(tx);
@@ -928,7 +928,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     }
     let browsed_pages = browser::follow(state, &vis, tx);
     let launch_tiles = launch_tile::poll(state, now, &vis, tx);
-    let lost_keyboard = focus::return_tile_keyboard(state, tx);
+    let lost_keyboard = focus::return_tile_keyboard(state, tx) | chat::write_when_held(state, tx);
     let scripted = scripts::follow(state, now, &vis, tx);
     let acted = tile_agent::follow(state, now, tx);
     state.terminals.ask_for_frame(tx);

@@ -514,7 +514,10 @@ pub(super) fn card(
         };
         El::from(built.build(t))
             .key(format!("tile.{pane}.chat.card.{part}"))
-            .on_press(move |state: &mut State, tx: &mut Tx| answer(state, &s, &k, choice, None, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| {
+                super::stop_reading(state);
+                answer(state, &s, &k, choice, None, tx)
+            })
     };
     let lasting = Lasting::of(value);
     let foot = match reason {
@@ -618,6 +621,7 @@ pub(super) fn card(
                 approval_answers(vec![
                     El::from(button("Refuse", "↩", Look::Primary, "refuse")).on_press(
                         move |state: &mut State, tx: &mut Tx| {
+                            super::stop_reading(state);
                             refuse_with_reason(state, &refuse_s, tx)
                         },
                     ),

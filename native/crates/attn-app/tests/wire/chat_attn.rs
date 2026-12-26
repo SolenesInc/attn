@@ -68,6 +68,7 @@ fn what_attn_handed_a_chat_is_one_line_that_opens_its_text_and_where_it_came_fro
     assert!(!closed.contains("unread items"), "{closed}");
     assert!(world.runtime_is_at_rest(), "an idle chat draws nothing");
 
+    press(&mut world, Key::Escape);
     world.gesture(|app| app.click(Target::key(line.clone())));
     world.settle();
     assert!(said(&world, &line).contains("unread items"));

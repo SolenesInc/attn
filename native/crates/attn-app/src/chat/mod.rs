@@ -62,6 +62,7 @@ pub(crate) struct Tiles {
     cards_drawn: RefCell<BTreeMap<attn_client::TileKey, Option<El>>>,
     rules: rules::Rules,
     covered: bool,
+    reading: Option<String>,
     revision: u64,
 }
 
@@ -676,10 +677,53 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn set_up_new(state: &mut State, tx: &mut Tx) {
-    if let Some((session, pane)) = held(state) {
+    if let Some((session, _)) = held(state) {
         talk::set_up_new_chat(state, &session, tx);
-        talk::write_in_new_chat(state, &pane, &session, tx);
     }
+}
+
+/// Leaves the composer of the chat in `pane` for its rows, whose words the person selects and whose
+/// keys they use, until the keyboard is given to a tile again or the composer takes it.
+fn read(state: &mut State, pane: &str) {
+    state.window.desk.chats.reading = Some(pane.to_owned());
+}
+
+pub(crate) fn stop_reading(state: &mut State) {
+    state.window.desk.chats.reading = None;
+}
+
+/// Puts a keyboard that nothing on screen has into the composer of the chat tile holding it, unless
+/// the person reads the chat or has a call to answer.
+pub(crate) fn write_when_held(state: &mut State, tx: &mut Tx) -> bool {
+    let left = {
+        let holder = state.window.keyboard.as_ref();
+        let reading = state.window.desk.chats.reading.as_deref();
+        reading.is_some_and(|pane| holder.is_none_or(|holder| holder.pane != pane))
+    };
+    if left {
+        stop_reading(state);
+    }
+    if tx.focused().is_some()
+        || !matches!(
+            crate::focus::active(state, tx),
+            crate::focus::ActiveFocus::Tile(_)
+        )
+        || crate::visibility::covered(state, tx).tiles
+    {
+        return false;
+    }
+    let Some((session, pane)) = held(state) else {
+        return false;
+    };
+    let chats = &state.window.desk.chats;
+    if chats.reading.is_some()
+        || chats.tiles.get(&session).is_none_or(approval::waits)
+        || !chip_mounted(state, &session)
+    {
+        return false;
+    }
+    tx.focus(talk::composer_key(&pane), false);
+    true
 }
 
 pub(crate) fn follow_clock(state: &mut State) -> bool {
@@ -825,6 +869,7 @@ pub(crate) fn body(
         false => (failed_start, empty_bot),
     };
     let bottom_session = session.to_owned();
+    let read_pane = pane.to_owned();
     let rows =
         attn_ui::system::holds_keys(col().key(view_key(pane)).role("log").label("Chat"), held)
             .w_full()
@@ -834,6 +879,11 @@ pub(crate) fn body(
             .scroll(ScrollSpec { stick_bottom: true })
             .on_at_bottom_if(move |state: &mut State, at: bool| {
                 set_at_bottom(state, &bottom_session, at)
+            })
+            .on_press_within(move |state: &mut State, tx: &mut Tx| {
+                if tx.focused().is_none() {
+                    read(state, &read_pane);
+                }
             })
             .child(list)
             .children(below_rows);
@@ -1213,6 +1263,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     if approval::key(state, (&pane, &session), ev, tx) {
+        read(state, &pane);
         return true;
     }
     let view = view_key(&pane);
@@ -1223,9 +1274,12 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         .talks
         .get(&session)
         .is_some_and(|talk| talk.writing);
-    let Some(read) = read_of(state, &view, writing, ev, tx) else {
+    let Some(step) = read_of(state, &view, writing, ev, tx) else {
         return false;
     };
+    if !matches!(step, Read::Write(_)) {
+        read(state, &pane);
+    }
     let chats = &mut state.window.desk.chats;
     chats.revision += 1;
     let Some(tile) = chats.tiles.get_mut(&session) else {
@@ -1233,7 +1287,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     };
     let last = tile.items.len().checked_sub(1);
     let at = tile.row().and_then(|key| tile.at(key));
-    let to = match read {
+    let to = match step {
         Read::Pending => return true,
         Read::Leave => {
             if tile.on.take().is_some() {
