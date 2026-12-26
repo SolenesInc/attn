@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestNewFileWatcherWatchesOnlyParentDirAndSuppressesSelfWrites (test race)",
+  "at": "2026-12-26T22:19:08.075Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52006415142"
+}
