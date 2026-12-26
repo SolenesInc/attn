@@ -5262,7 +5262,7 @@
                   "field": {
                     "name": "set_by",
                     "kind": "text",
-                    "description": "Name of the session or crew member that set the authorization; blank when the user set it in the app."
+                    "description": "Name of the session, crew member or MCP client that set the authorization; blank when the user set it in the app."
                   },
                   "test": "present"
                 },
@@ -5279,7 +5279,7 @@
                           "field": {
                             "name": "set_by",
                             "kind": "text",
-                            "description": "Name of the session or crew member that set the authorization; blank when the user set it in the app."
+                            "description": "Name of the session, crew member or MCP client that set the authorization; blank when the user set it in the app."
                           }
                         }
                       },
@@ -5400,7 +5400,7 @@
                     "field": {
                       "name": "set_by",
                       "kind": "text",
-                      "description": "Name of the session or crew member that set the authorization; blank when the user set it in the app."
+                      "description": "Name of the session, crew member or MCP client that set the authorization; blank when the user set it in the app."
                     },
                     "test": "present"
                   },
@@ -5417,7 +5417,7 @@
                             "field": {
                               "name": "set_by",
                               "kind": "text",
-                              "description": "Name of the session or crew member that set the authorization; blank when the user set it in the app."
+                              "description": "Name of the session, crew member or MCP client that set the authorization; blank when the user set it in the app."
                             }
                           }
                         }
@@ -5544,22 +5544,22 @@
                 }
               },
               {
-                "name": "set_by",
+                "name": "removed_by",
                 "node": {
                   "kind": "when",
                   "condition": {
                     "field": {
                       "name": "set_by",
                       "kind": "text",
-                      "description": "Name of the session or crew member that set the authorization; blank when the user set it in the app."
+                      "description": "Name of the session, crew member or MCP client that set the authorization; blank when the user set it in the app."
                     },
                     "test": "present"
                   },
                   "children": [
                     {
                       "kind": "text",
-                      "id": "delegation.authorization-set-by",
-                      "source": "content/delegation/authorization-set-by.md",
+                      "id": "delegation.authorization-removed-by",
+                      "source": "content/delegation/authorization-removed-by.md",
                       "bindings": [
                         {
                           "name": "set_by",
@@ -5568,7 +5568,7 @@
                             "field": {
                               "name": "set_by",
                               "kind": "text",
-                              "description": "Name of the session or crew member that set the authorization; blank when the user set it in the app."
+                              "description": "Name of the session, crew member or MCP client that set the authorization; blank when the user set it in the app."
                             }
                           }
                         }
@@ -13504,5 +13504,5 @@
       ]
     }
   ],
-  "definitions_hash": "1df9eeae69a6bfbb077488efa68fc99423ebc3c80da8d1133b896a18ab1a993a"
+  "definitions_hash": "1b4c7ef0de7c60ddedb37af448d5871167ee81c04862e379e97d13af0f439ec1"
 }

@@ -14,10 +14,10 @@ import (
 )
 
 const (
-	peerHeader      = "This message is from another agent, not from your user."
-	steerLine       = "The sender chose not to stop your turn."
+	peerHeader      = "from lead, another agent"
+	steerLine       = "Your turn is still running."
 	interruptLine   = "Your work so far is in this conversation."
-	interruptOrigin = "who stopped your turn to send this"
+	interruptOrigin = "who stopped your turn"
 )
 
 func sendPeerMessage(t *testing.T, cli *client.Client, from, to, body string, flags ...string) *protocol.AgentMsgResult {

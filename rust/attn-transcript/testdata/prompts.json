@@ -395,7 +395,7 @@
     4194302,
     4194303
    ],
-   "sha256": "b963afa65a7b570a6bbba050d0660a84dfb0245964c096ca293d51b8f1fb3ff2"
+   "sha256": "65ead2885b7776ef04ee85362b006bb0f44cc0220c9a7e37558e83030eebad5c"
   },
   {
    "recipient": "session",
@@ -684,7 +684,7 @@
     0,
     1
    ],
-   "sha256": "e6bb3a3341611b527410710dfabb7ea8554aacacbef0b810d7e47f636e61b88a"
+   "sha256": "437cef26fe6f8077aa3fc54062837efb8276ab65e2f3f5c3c1ceb0a37898cf76"
   },
   {
    "recipient": "session",
@@ -699,7 +699,7 @@
     2,
     3
    ],
-   "sha256": "af91c2c6ece0b980bf4d00ade2421d5866b90e605a03b915d06f732ed13838ea"
+   "sha256": "54a67a4949c7cbc4f64997a8ea1625ed0cbce89eaa4a7562d1de69604bc5d6ad"
   },
   {
    "recipient": "session",
@@ -714,7 +714,7 @@
     2,
     3
    ],
-   "sha256": "cbc8f1a5e4a1f38364b610ca0812d6ac7244b1167566b8c52006bbfe39cfeded"
+   "sha256": "2bea566858ce0f1651a2580bd3f47d535e99216fe14a15b642b929dc0eb99ee7"
   },
   {
    "recipient": "session",
@@ -1114,7 +1114,7 @@
     6,
     7
    ],
-   "sha256": "2f9be766353f97e631fb852a5f6780b8396a1a6c2ad887d0ab59b38ee5820a4a"
+   "sha256": "7acc26cadaa07f80c784bf419e39488a3bb1f18e2072e331682cfa1c1db1bf5c"
   },
   {
    "recipient": "delegation",
@@ -1129,7 +1129,7 @@
     2,
     3
    ],
-   "sha256": "b6f4d198c572708b18bcfb68c4d87a6a743aa4b9b7bd4dcf7c6146ed0429bc95"
+   "sha256": "fcc0bce1419196fb9a68ba12e5390e1e02f2ec9f6722d44673d8a1a2f0cbf54d"
   },
   {
    "recipient": "automation",
@@ -1524,7 +1524,7 @@
    "masks": [
     0
    ],
-   "sha256": "741c37b1fb549f145c519657f499cb43113aeb2f4ef0c82d0b592fbfe2216e56"
+   "sha256": "1956635884554c59303ec2dbcf3eb8d707be381aed5e7189eaf3f5773ff6df75"
   },
   {
    "recipient": "attn-skill",
@@ -3221,7 +3221,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "107ae139fd31c02078f821047546f1fde6b5936925f56a8411e440e54cd4d063",
+   "instructions": "f826e0812c47935d1ac48bc647ab480a42dd685f5b611dcc7a7fd3745b81aff0",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3249,7 +3249,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "27b7d9c0e51c6b9dddcbaa7b8584eaaedc465855e3f628d4057ba878d5a2291b",
+   "instructions": "1c77f5347d771c1163d3c66f5572851e066901272c5e85accfac2e587b1a30d3",
    "shell_hints": "ab15c31ef3872c36d8f403d6b1a1abfca4dc9d4c1431f75c0ed12470e78a4341"
   },
   {
@@ -3286,7 +3286,7 @@
     "IntentMap": "A map.",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "9353d31746d6befd63b9820c9f0fafb5e0ff05f95ba20f737f679ab7e66d4684",
+   "instructions": "25b5dae5ba0f01365ef24a40965a7fdc6c4beb983ab0af84c2c16d190f061381",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3314,7 +3314,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": true
    },
-   "instructions": "de8c46b570a8b9aafe0a032eac9cc523ae882d73059f2a84f49fae37c72b5954",
+   "instructions": "f5938fed220d209ab2880026488c6baf854e38bb1833747aecbdc63918a2a288",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3342,7 +3342,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "551d719572f44d3bf7e8f8a5fe9ab26cb621e1138520d3b97e52b183d4ab62ea",
+   "instructions": "7a4696ca93ef70798c0c52ce86cd35c78c9bf9717b6792fa83d1ae7c4cb05f6c",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3370,7 +3370,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "f6a8557c2ab0b7e5f258c8de9929523bac8845380f64bf37e14c3b868d6dc0e9",
+   "instructions": "32829123dd3883f9f31eac6c2f6d40e38a15f1e0bfdd7fd6e87ede6643d30386",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3398,7 +3398,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "356347082a032b112277fe13997d7d5c137c0b94da1126c8ba719b0208b42a02",
+   "instructions": "de9055c53b5e026af3f70fdc9fe9e6933c0598c3dea486f23df21328600d5cd6",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3426,7 +3426,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "cd530a51f8257185919b6e6ad2e656c81e049409c9f13b53517082b984ffb24f",
+   "instructions": "bc4d56bbd104d0057218397b7cdec9956852d50959bf56f2d061652c34c28c5b",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3454,7 +3454,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "9866ca58bb468d2b7db35e66ae856640057676722d6b4d7792ad7c24923d7f3c",
+   "instructions": "840e7c793a1734ea184cbbac56ffba9ef9bfadcd4561015016510e1be482939c",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3484,7 +3484,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "f1dedf7befe2ff1e09efe13941d71ea1ccd35a783f72ec1d4b83fb6eae493ec4",
+   "instructions": "44fe52cfbc4b3e7ea1003d7fc9a11005c51467acf916bffbc0bc45ca675f120c",
    "shell_hints": "7f7a74b803b4007cee3e101e69394b0b281d090ed97a80654b24df798bfb5a37"
   },
   {
@@ -3514,7 +3514,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3544,7 +3544,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "52dcfe8d6410b429ab1c7bb9ed0d4e4cd9908c326af48137c11b4f7d8d8b01f7",
+   "instructions": "851f1b0597fb426ba8196d88cd0a8ba817272dd4c44ab65eff8806a77c41aad5",
    "shell_hints": "87332d5df8cfb4f3f9649c70f7a622ae5e98d1d9209e4624a5a1ecfaa10c31d4"
   },
   {
@@ -3574,7 +3574,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3604,7 +3604,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "3412696e5ae3e73063f07f2acd08eb4f2a7a0fc9d5101b3f33cb8b9bdfbd6376",
+   "instructions": "cbf9443ebc1175955e9a7d17489c272ba1a4a673d527dd754093bf1180be8303",
    "shell_hints": "76941b87b90f96c30dd4f4564830d0319b3fdadfac549e57f1ae050e7db07f1b"
   },
   {
@@ -3634,7 +3634,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3664,7 +3664,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "2e9c0820feaca93bafbf9feeb7371fab6987caec2bebf9cb15572b1fc3c80a36",
+   "instructions": "661e7e874193b9351465becc03f687b65c491af5c262b868445445a0bf4053c9",
    "shell_hints": "84cb23f5ee6dba268c3876a39f8fac216f39e4a96f36071437d97f21c3cc3ed1"
   },
   {
@@ -3694,7 +3694,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3724,7 +3724,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "b020761996c5c3d462754879e5c4331f3044c4aa18d53d231dbab300bf8e7a83",
+   "instructions": "a78316d35a66d701b385e10137e50c8ba2ee7da75d4b1d99c2ca09e40f854332",
    "shell_hints": "d21ccbea05a0f1fc13118dea430902c44c3a077a0bf7d037f09be1d50d28abed"
   },
   {
@@ -3754,7 +3754,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3784,7 +3784,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "3412696e5ae3e73063f07f2acd08eb4f2a7a0fc9d5101b3f33cb8b9bdfbd6376",
+   "instructions": "cbf9443ebc1175955e9a7d17489c272ba1a4a673d527dd754093bf1180be8303",
    "shell_hints": "76941b87b90f96c30dd4f4564830d0319b3fdadfac549e57f1ae050e7db07f1b"
   },
   {
@@ -3814,7 +3814,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3844,7 +3844,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "2e9c0820feaca93bafbf9feeb7371fab6987caec2bebf9cb15572b1fc3c80a36",
+   "instructions": "661e7e874193b9351465becc03f687b65c491af5c262b868445445a0bf4053c9",
    "shell_hints": "84cb23f5ee6dba268c3876a39f8fac216f39e4a96f36071437d97f21c3cc3ed1"
   },
   {
@@ -3874,7 +3874,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3904,7 +3904,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "f1dedf7befe2ff1e09efe13941d71ea1ccd35a783f72ec1d4b83fb6eae493ec4",
+   "instructions": "44fe52cfbc4b3e7ea1003d7fc9a11005c51467acf916bffbc0bc45ca675f120c",
    "shell_hints": "7f7a74b803b4007cee3e101e69394b0b281d090ed97a80654b24df798bfb5a37"
   },
   {
@@ -3934,7 +3934,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "3206258fca1e981d9d507c9d715d6ba6fcb5cc7afc18901d2fb1d48075f1fcc2",
+   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   }
  ],
@@ -3943,7 +3943,7 @@
    "name": "attn",
    "leaf": false,
    "description": "",
-   "files": "c0f25ece91859bf0507d6ebda584ae1cd17926ee335f3d8d58a7ce75d5d971d8"
+   "files": "b9f54b068fb281598d91570901152a31fa06fa7c1e7fb623537c192d0e277171"
   },
   {
    "name": "attn-workflow",

@@ -29,7 +29,7 @@ var (
 		Use("delegation.seed-no-checks", "content/delegation/seed-no-checks.md"))
 	seedContract        = toolsOr(seedContractText("delegation.seed-tools", "content/delegation/seed-tools.md"), seedContractText("delegation.seed", "content/delegation/seed.md"))
 	authorization       = TextField("authorization", "The task's authorization as stored on the seed: how far the user lets the task go.")
-	authorizationSetter = TextField("set_by", "Name of the session or crew member that set the authorization; blank when the user set it in the app.")
+	authorizationSetter = TextField("set_by", "Name of the session, crew member or MCP client that set the authorization; blank when the user set it in the app.")
 	authorizationRule   = Use("delegation.authorization-rule", "content/delegation/authorization-rule.md")
 	authorizationLine   = Join("\n", Choose(Present(authorizationSetter),
 		Use("delegation.authorization", "content/delegation/authorization.md", Bind("set_by", Input(authorizationSetter)), Bind("authorization", Input(authorization))),
@@ -45,7 +45,8 @@ var (
 			Exact(Use("delegation.authorization-replaces", "content/delegation/authorization-replaces.md", Bind("previous", Quoted(previousAuthorization)))))),
 		Bind("delegated", authorizationDelegated))
 	authorizationCleared = Use("delegation.authorization-cleared", "content/delegation/authorization-cleared.md",
-		Bind("seed_id", Input(seedID)), Bind("seed_title", Quoted(seedTitle)), Bind("set_by", authorizationChangedBy),
+		Bind("seed_id", Input(seedID)), Bind("seed_title", Quoted(seedTitle)), Bind("removed_by", When(Present(authorizationSetter),
+			Use("delegation.authorization-removed-by", "content/delegation/authorization-removed-by.md", Bind("set_by", Input(authorizationSetter))))),
 		Bind("previous", Quoted(previousAuthorization)), Bind("delegated", authorizationDelegated))
 	authorizationDelegated = toolsOr(Use("delegation.authorization-delegated-tools", "content/delegation/authorization-delegated-tools.md"),
 		Use("delegation.authorization-delegated", "content/delegation/authorization-delegated.md"))
