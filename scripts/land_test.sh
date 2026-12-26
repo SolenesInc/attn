@@ -459,7 +459,7 @@ expect_steps() {
 }
 expect_steps "$(git rev-parse HEAD)" passed choose-tests check-rust landing-tests native-wire-as-linux sync-history
 
-for embedded in rust/attnd-linked/approval/src/lib.rs internal/colors/schemes/example.json internal/modules/builtin/example/module.toml internal/modules/builtin/example/logo.png internal/claudemod/mod/example.tsx internal/attndoc/testdata/golden/example.attndoc; do
+for embedded in rust/attnd-linked/approval/src/lib.rs cli/attn/src/example.rs internal/colors/schemes/example.json internal/modules/builtin/example/module.toml internal/modules/builtin/example/logo.png internal/claudemod/mod/example.tsx internal/attndoc/testdata/golden/example.attndoc; do
   mkdir -p "$(dirname "$embedded")"
   printf '\n' >"$embedded"
   git add "$embedded"
@@ -474,20 +474,23 @@ git mv internal/modules/builtin/example internal/modules/moved
 gate 'A folder that a Rust crate reads moves away'
 grep -qF -- '--rust-crates attn-modules --unit' "$LAND_CHECK_LOG" || { echo 'a landing that moves files away did not test the crate that names their old folder' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 
-# scripts/land-recheck.sh builds the Rust when the landing or what arrived on main touches it.
+# scripts/land-recheck.sh builds the Rust when both the landing and what arrived on main touch it.
 recheck() {
   : >"$LAND_CHECK_LOG"
   env LAND_CHECKED_BASE="$1" LAND_BASE="$2" "${@:3}" bash "$root/scripts/land-recheck.sh" >"$work/output" 2>&1
 }
-recheck HEAD~1 HEAD
-expect_checks check-rust
+expect_no_build() {
+  [ ! -s "$LAND_CHECK_LOG" ] || { echo "a recheck built the Rust although only $1 touches it" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+}
 recheck HEAD~2 HEAD~1
 expect_checks check-rust
+recheck HEAD~1 HEAD~1
+expect_no_build 'the landing'
 recheck HEAD~2 HEAD~1 LAND_CHECK_EXIT=2 && { echo 'a recheck whose Rust does not build exited 0' >&2; exit 1; }
 printf 'more\n' >>README.md
 git commit -qam 'A landing without Rust'
-recheck HEAD~1 HEAD~1
-[ ! -s "$LAND_CHECK_LOG" ] || { echo 'a recheck without Rust built it' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+recheck HEAD~2 HEAD~1
+expect_no_build 'what arrived'
 git reset -q --hard HEAD~1
 
 mkdir -p mobile/core/src

@@ -106,8 +106,8 @@ land
 `scripts/land-gate.sh` yourself.
 
 When `main` moved during the gate, `scripts/land-recheck.sh` runs
-`make check-rust` on the rebased commits, if they or the commits that arrived
-touch the Rust workspace. When it fails, follow `land guide` on a failed
+`make check-rust` on the rebased commits, if both they and the commits that
+arrived touch the Rust workspace. When it fails, follow `land guide` on a failed
 recheck.
 
 Each gate run, also one that fails or is stopped, leaves the seconds of its
