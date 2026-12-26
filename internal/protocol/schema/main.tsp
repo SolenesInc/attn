@@ -5536,7 +5536,7 @@ model TileCloseResult {
   closed: boolean;
 }
 
-// An app runs an action on a session surface (outside any module) for the person.
+// An app runs an action on a session surface (outside any module) for the person, or for an agent that pressed.
 @extension("x-on", #{ home: true })
 model SurfaceActionMessage {
   cmd: "surface_action";
@@ -5546,6 +5546,7 @@ model SurfaceActionMessage {
   node_id: string;
   args?: Record<unknown>;
   run_id: string;
+  agent?: string; // The agent whose press led to it, as the tile_request named it
   request_id?: string;
 }
 
@@ -6026,6 +6027,7 @@ model TileRequestMessage {
   at?: TilePoint;
   drag?: TileDrag;
   hover?: TilePoint;
+  agent?: string; // The agent that presses, such as Agent Fix the build, or none outside a session
 }
 
 enum TileAction {

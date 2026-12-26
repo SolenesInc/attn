@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "452f49e82efa";
+pub const PROTOCOL_VERSION: &str = "a7acc1fcd7f8";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -29933,6 +29933,8 @@ pub struct SurfaceActionMessage {
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub action: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub args: Option<BTreeMap<String, serde_json::Value>>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub cmd: String,
@@ -29952,6 +29954,7 @@ impl Default for SurfaceActionMessage {
     fn default() -> Self {
         Self {
             action: Default::default(),
+            agent: Default::default(),
             args: Default::default(),
             cmd: "surface_action".to_string(),
             node_id: Default::default(),
@@ -31423,6 +31426,8 @@ pub struct TileRequestMessage {
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub action: TileAction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<TilePoint>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub desktop_id: String,
@@ -31445,6 +31450,7 @@ impl Default for TileRequestMessage {
     fn default() -> Self {
         Self {
             action: Default::default(),
+            agent: Default::default(),
             at: Default::default(),
             desktop_id: Default::default(),
             drag: Default::default(),

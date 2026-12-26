@@ -4990,24 +4990,24 @@ return {
 }
 "#;
 
-/// Sends what `send` does with the pointer as input tagged `request`, as the app sends an agent's.
-fn as_agent(window: &mut Window, request: &str, send: impl FnOnce(&mut rune::Tx)) {
+/// Sends what `send` does with the pointer as input tagged `name`, as the app sends an agent's.
+fn as_agent(window: &mut Window, name: &str, send: impl FnOnce(&mut rune::Tx)) {
     window.update_tx(|_, tx| {
-        let _tag = rune::input_tag::scope(Some(request.into()));
+        let _tag = rune::input_tag::scope(Some(name.into()));
         send(tx);
     });
     window.frames(1);
 }
 
-fn agent_presses(window: &mut Window, request: &str, key: &str) {
+fn agent_presses(window: &mut Window, name: &str, key: &str) {
     let part = part_key("agents", key);
     let (x, y) = window.rt.find(&part).expect("the part is drawn");
-    as_agent(window, request, |tx| tx.press_in(part, [x, y]));
+    as_agent(window, name, |tx| tx.press_in(part, [x, y]));
 }
 
-fn agent(request: &str, pressed: bool) -> By {
+fn agent(name: &str, pressed: bool) -> By {
     By::Agent {
-        request: request.into(),
+        name: name.into(),
         pressed,
     }
 }

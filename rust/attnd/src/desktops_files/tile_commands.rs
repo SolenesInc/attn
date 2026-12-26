@@ -547,7 +547,8 @@ impl Daemon {
         args: TilePressArgs,
     ) -> Result<Then, HandlerError> {
         let tile = self.callers_tile(&caller, &args.tile).await?;
-        let request = tile_press_request(args)?;
+        let mut request = tile_press_request(args)?;
+        request.agent = self.presser(&caller).await;
         let why = tile.rules().refuses_press;
         if !why.is_empty() {
             return Err(refuse(CODE_REFUSED, why).into());

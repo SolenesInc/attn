@@ -39,7 +39,9 @@ pub(crate) struct Doors {
     /// The id the script's `action` is being called with.
     pub(crate) acting: Option<String>,
     pub(crate) calls: Vec<Call>,
-    pub(crate) focus: Option<(String, bool)>,
+    pub(crate) focus: Option<KeyboardAsk>,
+    /// The part that would have the keyboard had the person done what an agent's input did last.
+    pub(crate) agents_part: Option<String>,
     pub(crate) reveal: Option<String>,
     /// The menus the last render drew open, by name, and when each opened.
     pub(crate) menus: BTreeMap<String, i64>,
@@ -148,6 +150,14 @@ pub(crate) enum Done {
     Surface(SurfaceDone),
 }
 
+/// The part `key` asking for the keyboard, with a `ring` around it or not.
+pub(crate) struct KeyboardAsk {
+    pub(crate) key: String,
+    pub(crate) ring: bool,
+    /// Whether an agent's input led to it, which leaves the keyboard where the person types.
+    pub(crate) agents: bool,
+}
+
 impl Doors {
     pub(crate) fn tokens(&self, dark: bool) -> attn_ui::Tokens {
         self.inks.tokens(dark)
@@ -160,10 +170,7 @@ impl Doors {
             && (tx.focused()).is_some_and(|key| {
                 !self.key_owners.contains(key)
                     && key != crate::host::rendered(&self.name)
-                    && !(self.standing.values()).any(|c| {
-                        c.keys.iter().any(|keys| &*keys.at == key)
-                            || c.escapes.iter().any(|field| &*field.at == key)
-                    })
+                    && !(self.standing.values()).any(|controls| controls.hold(key))
             })
     }
 
@@ -337,6 +344,11 @@ impl Doors {
         }
     }
 
+    pub(crate) fn ask_keyboard(&mut self, key: String, ring: bool, by: &By) {
+        let agents = by.agent().is_some();
+        self.focus = Some(KeyboardAsk { key, ring, agents });
+    }
+
     /// Has attn open the link `url` that was pressed in the screen's own text.
     pub(crate) fn open_link(&mut self, url: &str) {
         self.calls.push(Call {
@@ -464,7 +476,8 @@ pub(crate) fn bind(
         "focus",
         host.lua().create_function(move |_, key: String| {
             let mut doors = d.borrow_mut();
-            doors.focus = Some((doors.part(&key), false));
+            let part = doors.part(&key);
+            doors.ask_keyboard(part, false, &By::now(true));
             Ok(())
         })?,
     )?;

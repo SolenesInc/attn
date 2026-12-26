@@ -1788,7 +1788,7 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         return change_data(state, &tile, change, outcome, tx);
     }
     if owner.as_deref() == Some(crate::surface::OWNER) {
-        return crate::surface::act(state, &tile, command, &args, outcome, tx);
+        return crate::surface::act(state, &tile, command, &args, &by, outcome, tx);
     }
     if owner.is_none() && commands::is_attns(&command) {
         if !by.pressed() {

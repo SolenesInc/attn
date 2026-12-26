@@ -364,7 +364,7 @@ impl Daemon {
         a: SurfacePressArgs,
     ) -> Result<Then, HandlerError> {
         let profile = self.surface_tile_profile(&caller, &a.surface).await?;
-        let request = tile_press_request(TilePressArgs {
+        let mut request = tile_press_request(TilePressArgs {
             keys: a.keys,
             hover: a.hover,
             at: a.at,
@@ -372,6 +372,7 @@ impl Daemon {
             to: a.to,
             ..TilePressArgs::default()
         })?;
+        request.agent = self.presser(&caller).await;
         let pressed = self.ask_surface_tile(&profile, &a.surface, request).await?;
         Then::answer(&SurfacePressResult {
             missed: pressed.missed.filter(|missed| !missed.is_empty()),

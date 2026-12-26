@@ -238,7 +238,7 @@ fn format_surface_answers(recorded: &Map<String, Json>) -> String {
     lines.join("\n")
 }
 
-/// What the person did in a surface.
+/// What the person or an agent did in a surface.
 pub struct SurfaceAction {
     pub profile: String,
     pub surface: String,
@@ -246,6 +246,8 @@ pub struct SurfaceAction {
     pub action: String,
     pub run_id: String,
     pub args: Map<String, Json>,
+    /// The agent whose press led to it, such as Agent Fix the build, or none when the person did it.
+    pub agent: Option<String>,
 }
 
 impl Daemon {
@@ -547,6 +549,7 @@ impl Daemon {
             action: msg.action,
             run_id: msg.run_id,
             args: args.collect(),
+            agent: msg.agent,
         });
         let mut event = action_result(msg.request_id);
         match ran.await {
@@ -578,7 +581,13 @@ impl Daemon {
             args.insert("surface".into(), name.into());
             args.entry("id").or_insert(a.node.into());
             return Ok(stream
-                .call(&self.life, &a.run_id, &a.action, &Json::Object(args))
+                .call(
+                    &self.life,
+                    &a.run_id,
+                    &a.action,
+                    &Json::Object(args),
+                    a.agent.as_deref(),
+                )
                 .await);
         }
         Ok(match self.deliver_surface_answers(&key, a).await {
@@ -614,6 +623,7 @@ impl Daemon {
         })?;
         let summary = format_surface_answers(&recorded);
         let values = [
+            ("sender", a.agent.as_deref().unwrap_or("The user")),
             ("title", &*quote(&title)),
             ("surface", id),
             ("summary", &summary),

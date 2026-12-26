@@ -148,7 +148,8 @@ fn agent_presses_keys(world: &mut World, keys: &[&str]) -> Value {
         keys: Some(keys.iter().map(|&key| key.to_owned()).collect()),
         ..TileRequestMessage::new()
     };
-    agent_presses(world, "keys", request)["missed"].clone()
+    let id = format!("keys-{}", world.daemon.sent_of("tile_result").len());
+    agent_presses(world, &id, request)["missed"].clone()
 }
 
 fn agent_presses_part(world: &mut World, id: &str, target: Target) {
@@ -343,4 +344,62 @@ fn an_agents_press_opens_and_moves_things_in_the_window() {
         "{}",
         said(&world)
     );
+}
+
+const ASKS_FOR_THE_KEYBOARD: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local store = require("@attn/store")
+local heard = ""
+local agents = store.of("attn").list("sessions", {
+	order = function(s) return { "all", s.id } end,
+	row = function(s)
+		return ui.keys({ key = "takes.row", keys = { { "x", "Mark" } }, onKey = function() heard ..= "[row]" end }, { ui.text(s.id, {}) })
+	end,
+})
+return {
+	render = function()
+		return ui.keys({ key = "takes.keys", keys = { { "f", "Write" }, { "g", "After" }, { "r", "Row" } }, onKey = function(e)
+			heard ..= e.name
+			if e.name == "f" then attn.focus("takes.note") end
+			if e.name == "r" then attn.focus("takes.row") end
+		end }, { ui.col({ grow = 1, minH = 0 }, {
+			ui.text("heard " .. heard, {}),
+			ui.field({ key = "takes.note", label = "Note" }),
+			ui.list({ key = "takes.agents", from = agents, rowHeight = 40 }),
+		}) })
+	end,
+}
+"#;
+
+#[test]
+fn an_agents_press_leaves_the_person_the_keyboard_and_its_next_key_reaches_the_row_it_went_to() {
+    let mut state = drawing_state(None);
+    let desktop = &mut state.desktops.as_mut().unwrap()[0];
+    desktop.active_pane_id = "p0".into();
+    desktop.panes[0].runtime_id = "r-p0".into();
+    let mut world = drawn_by(ASKS_FOR_THE_KEYBOARD, state);
+    let typed = |world: &mut World, when: &str| {
+        let before = world.daemon.sent_of("pty_input").len();
+        world.gesture(|app| app.type_text("x"));
+        world.settle();
+        let typed = world.daemon.sent_of("pty_input").len() - before;
+        assert_eq!(typed, 1, "{when}");
+    };
+    typed(&mut world, "before the agent");
+    for (key, missed) in [
+        ("f", false),
+        ("g", false),
+        ("x", true),
+        ("r", false),
+        ("x", false),
+    ] {
+        let expected = if missed { json!([key]) } else { json!([]) };
+        assert_eq!(agent_presses_keys(&mut world, &[key]), expected, "{key}");
+        world.settle();
+        typed(&mut world, key);
+    }
+    assert!(said(&world).contains("heard fgr[row]"), "{}", said(&world));
+    agent_presses_part(&mut world, "note", Target::role("text-input").name("Note"));
+    typed(&mut world, "after the agent's press on the field");
 }

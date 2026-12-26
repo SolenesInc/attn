@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use crate::reads::Reads as _;
 use attn_client::{Desktop, Reply, TileKey};
 use attn_protocol::{TilePoint, TileRequestMessage, TileResultMessage};
@@ -482,8 +484,9 @@ fn press(
             failed("a press in this tile would count as the user's own".into()),
         );
     };
+    let agent: Rc<str> = request.agent.unwrap_or_default().into();
     if let Some(names) = request.keys {
-        let _tag = input_tag::scope(Some(id.as_str().into()));
+        let _tag = input_tag::scope(Some(agent));
         let missed = (names.into_iter())
             .filter(|name| !give_key(state, place, name, tx))
             .collect();
@@ -515,7 +518,7 @@ fn press(
             return answer(state, &id, refused("not_shown"));
         };
         let at = |p: &TilePoint| [x + p.x as f32, y + p.y as f32];
-        let _tag = input_tag::scope(Some(id.as_str().into()));
+        let _tag = input_tag::scope(Some(agent));
         match &pointer {
             Pointer::Hover(p) => tx.point_in(within, at(p)),
             Pointer::Press(p) => tx.press_in(within, at(p)),
@@ -551,7 +554,7 @@ fn give_key(state: &mut State, place: &TileKey, name: &str, tx: &mut Tx) -> bool
     if state.scripts.press_surface_key(place, &ev, tx) {
         return true;
     }
-    let script = state.scripts.keys(place, tx);
+    let script = state.scripts.agents_keys(place, tx);
     script.iter().any(|keys| keys.press(state, &ev, tx))
 }
 
