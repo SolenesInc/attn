@@ -210,10 +210,8 @@ func TestTheModuleGuideTeachesScreensAndTheTypesOfWhatTheyRead(t *testing.T) {
 		surfaceGuide := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "surface"})
 		for name, text := range map[string]string{"overview": guide, "luau": luau, "programs": programs, "surface": surfaceGuide} {
 			toAgents := toolWords(t, text)
-			for _, unwanted := range []string{"attn module", "module_start("} {
-				if strings.Contains(toAgents, unwanted) {
-					t.Errorf("the module %s guide an agent reads through its tools holds %q", name, unwanted)
-				}
+			if strings.Contains(toAgents, "attn module") {
+				t.Errorf("the module %s guide an agent reads through its tools holds a command as the CLI takes it", name)
 			}
 		}
 		if code, _ := refusedModule(t, cli, "module guide", command.ModuleGuideArgs{Part: "colors"}); code != "not_found" {

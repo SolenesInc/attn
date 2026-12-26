@@ -151,7 +151,7 @@ export type Run = {
 export type Program = {
 	module: string,
 	program: string,
-	state: string, -- stopped, changed, crashed when attn stopped restarting it, or started while the person has it started
+	state: string, -- stopped, changed after a plugin update, crashed when attn stopped restarting it, or started
 }
 
 export type Phone = {

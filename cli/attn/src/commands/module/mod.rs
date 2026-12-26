@@ -285,10 +285,7 @@ fn pushed_module(pushed: &ModulePushResult) -> String {
         let _ = writeln!(out, "started again: {}", pushed.started.join(", "));
     }
     for program in &pushed.waiting {
-        let _ = writeln!(
-            out,
-            "waits for the person: attn module start {module} {program}"
-        );
+        let _ = writeln!(out, "not running: attn module start {module} {program}");
     }
     out
 }

@@ -960,7 +960,7 @@ impl Daemon {
         }
     }
 
-    /// Runs each program that the person started on what it runs from now, and stops the others of the module.
+    /// Runs each started program on what it runs from now, and stops the others of the module.
     pub async fn sync_module_programs(self: &Arc<Self>, profile: &str, module: &str) {
         let of = ModuleKey::new(profile, module);
         let mut wanted = BTreeSet::new();
@@ -992,7 +992,7 @@ impl Daemon {
         self.send_module_programs(profile, module).await;
     }
 
-    /// The person's start of each program of the module, as far as the file reads.
+    /// The start of each program of the module, as far as the file reads.
     pub(super) async fn program_starts(
         &self,
         profile: &str,
@@ -1010,7 +1010,7 @@ impl Daemon {
         })
     }
 
-    /// Starts what the person had started, once the module is set up.
+    /// Starts what was started before, once the module is set up.
     pub async fn start_module_programs(self: &Arc<Self>, key: &ModuleKey) {
         let starts = self.program_starts(&key.profile, &key.module).await;
         if !starts.is_empty() {
@@ -1153,13 +1153,6 @@ pub fn caller_kind(caller: &command::Caller) -> Caller {
 pub fn join_callers(callers: &[Caller]) -> String {
     let names: Vec<&str> = callers.iter().map(|caller| caller.text()).collect();
     names.join(" and ")
-}
-
-fn programs_label(module: &str, program: &str) -> String {
-    match program.is_empty() {
-        true => format!("every program of {module}"),
-        false => format!("{program} of {module}"),
-    }
 }
 
 fn state_of_phase(phase: Phase) -> &'static str {
@@ -1357,13 +1350,6 @@ impl Daemon {
         let NamedPrograms {
             profile, source, ..
         } = &named;
-        if !is_person(caller) {
-            let asked = programs_label(module, program);
-            let message = format!(
-                "only the person starts a program; an agent session asked to start {asked}"
-            );
-            return Err(refuse("person_only", message).into());
-        }
         if source.version == 0 && source.plugin.is_empty() {
             let message = format!(
                 "{module} runs as attn ships it, and a program runs only from a version of the profile's own"

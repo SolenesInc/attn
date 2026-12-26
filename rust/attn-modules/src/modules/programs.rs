@@ -10,7 +10,7 @@ use super::manifest::is_missing;
 use super::manifest::{Caller, Command, Effect, Error, Manifest, Program};
 use super::store::{Source, Store, known_name};
 
-/// A program as the person started it.
+/// A program as it was started.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Start {
     pub hash: String,
@@ -118,7 +118,7 @@ impl Store {
         self.starts_file(profile, name)
     }
 
-    /// Each program the person started, as they started it. It runs while the running version keeps that start.
+    /// Each started program, as it was started. It runs while the running version keeps that start.
     pub fn starts(
         &self,
         fs: &Fs,
@@ -189,7 +189,7 @@ impl Store {
         write_whole(fs, &self.starts_file(profile, name), content.as_bytes())
     }
 
-    /// Records the person's start of a program, or with no start, the person's stop.
+    /// Records the start of a program, or with no start, its stop.
     pub fn set_start(
         &self,
         fs: &Fs,

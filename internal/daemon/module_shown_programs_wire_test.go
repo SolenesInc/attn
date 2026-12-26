@@ -216,7 +216,7 @@ func TestModulesRunNoShownProgramAfterTheHomeRestartsUntilAnAppShowsThem(t *test
 	})
 }
 
-func TestModulesListAShownProgramAsWaitingWhileItIsDueAndStopItWhenItsLineChanges(t *testing.T) {
+func TestModulesListAShownProgramAsWaitingWhileItIsDueAndFollowAChangeOfItsLine(t *testing.T) {
 	requireModuleChecker(t)
 	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -243,23 +243,16 @@ func TestModulesListAShownProgramAsWaitingWhileItIsDueAndStopItWhenItsLineChange
 
 		always := strings.Replace(watchManifest, "when  = \"shown\"\n", "", 1)
 		m.apply(always)
-		m.advance(time.Minute)
-		m.ran("watch", 1, "a minute after a version without the line")
-		if got := m.listed("watch"); got.State != protocol.ModuleProgramStateChanged || got.When != nil {
-			t.Fatalf("after a version without the line, module programs lists %+v, want changed with no when", got)
+		m.ran("watch", 2, "after a version without the line")
+		if got := m.listed("watch"); got.State != protocol.ModuleProgramStateWaiting || got.When != nil || got.NextStartAt == nil {
+			t.Fatalf("after a version without the line, module programs lists %+v, want waiting for its next start with no when", got)
 		}
-		m.start()
-		m.ran("watch", 2, "started again without the line")
 
 		m.apply(watchManifest)
-		m.report(app, "desktop-1", "tile-1", true)
 		m.advance(time.Minute)
-		m.ran("watch", 2, "shown for a minute after a version with the line back")
-		if got := m.listed("watch"); got.State != protocol.ModuleProgramStateChanged {
-			t.Fatalf("after a version with the line back, module programs lists %+v, want changed", got)
-		}
-		m.start()
-		m.ran("watch", 3, "started again while its module is shown")
+		m.ran("watch", 2, "a minute after a version with the line back, with its module not shown")
+		m.report(app, "desktop-1", "tile-1", true)
+		m.ran("watch", 3, "once its module is shown")
 
 		writeModuleFiles(t, m.folder, map[string]string{"module.toml": strings.Replace(watchManifest, "every = \"10s\"\n", "", 1)})
 		if code, message := refusedFolder(t, cli, "feed"); code != "bad_manifest" || !strings.Contains(message, "program.watch") {

@@ -5063,8 +5063,8 @@ model ModulePushResult {
   made: boolean; // The pushed files are a new version; false when a version held them already
   ran: boolean; // False when the version with the pushed files ran already
   kept?: int32; // The version that now holds the files the folder held, when no version held them before
-  started: string[]; // The programs the push changed and, the person having pushed, started again
-  waiting: string[]; // The programs that wait for the person's start
+  started: string[]; // The started programs that the push changed and started again
+  waiting: string[]; // The programs that wait for a start
 }
 
 // A file of a module on its way between the home and a folder on a caller's machine.
@@ -5241,9 +5241,9 @@ model ModuleScreenProgram {
   state: ModuleProgramStatus;
 }
 
-// What a screen reads of a program in store.of("attn")'s programs. stopped: the person has not started it, or stopped it; changed:
+// What a screen reads of a program in store.of("attn")'s programs. stopped: nobody has started it, or somebody stopped it; changed:
 // started on files the running version no longer has; crashed: it kept crashing, so attn stopped restarting it;
-// started: the person started it, whether a process of it runs now or not.
+// started: somebody started it, whether a process of it runs now or not.
 enum ModuleProgramStatus { stopped, changed, crashed, started }
 
 // The state of each program of a module, sent to the profile's apps when one of its programs starts, stops or crashes for
@@ -5360,8 +5360,8 @@ model RunModuleCommandResultEvent {
   result?: ModuleCommandRunResult;
 }
 
-// stopped: the person has not started it, or stopped it; changed: started on files the running version no longer
-// has, so stopped until the person starts it again; crashed: crashed too often, so stopped until started again; waiting:
+// stopped: nobody has started it, or somebody stopped it; changed: started on files that an update of its plugin
+// replaced, so stopped until somebody starts it again; crashed: crashed too often, so stopped until started again; waiting:
 // a program that runs every so often or on a call, between its runs.
 enum ModuleProgramState { stopped, changed, starting, running, backoff, crashed, waiting }
 

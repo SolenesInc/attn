@@ -204,7 +204,7 @@ func TestModulesReplaceNoFolderThatHoldsWhatIsNoPartOfThem(t *testing.T) {
 	awaitModuleSource(app, mark, "board", 3)
 }
 
-func TestModulesStartAProgramAgainOnlyWhenThePersonPushedItsChange(t *testing.T) {
+func TestAPushNamesTheProgramsItStartedAgainAndThoseThatWaitForAStart(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
@@ -225,39 +225,14 @@ func TestModulesStartAProgramAgainOnlyWhenThePersonPushedItsChange(t *testing.T)
 		}
 	}
 	save("one")
-	if first := asPerson[protocol.ModulePushResult](t, cli, "module push", command.ModulePushArgs{Folder: folder}); !slices.Equal(first.Waiting, []string{"adapter", "sweeper"}) || len(first.Started) != 0 {
-		t.Fatalf("the first push = %s, want both programs waiting for the person", jsonOf(t, first))
+	if first := pushModule(t, cli, folder); !slices.Equal(first.Waiting, []string{"adapter", "sweeper"}) || len(first.Started) != 0 {
+		t.Fatalf("the first push = %s, want both programs waiting for a start", jsonOf(t, first))
 	}
-	mark := len(app.Log())
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
-	pid := awaitAdapterPID(app, mark)
+	runModule[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
 
 	save("two")
-	mark = len(app.Log())
-	byPerson := asPerson[protocol.ModulePushResult](t, cli, "module push", command.ModulePushArgs{Folder: folder})
-	if !slices.Equal(byPerson.Started, []string{"adapter"}) || !slices.Equal(byPerson.Waiting, []string{"sweeper"}) {
-		t.Fatalf("a push by the person = %s, want adapter started again and sweeper waiting", jsonOf(t, byPerson))
-	}
-	if next := awaitAdapterPID(app, mark); next == pid {
-		t.Fatalf("after a push by the person the adapter still runs as pid %d, on the files before", pid)
-	}
-
-	save("three")
-	byAgent := pushModule(t, cli, folder)
-	if len(byAgent.Started) != 0 || !slices.Equal(byAgent.Waiting, []string{"adapter", "sweeper"}) {
-		t.Fatalf("a push by an agent = %s, want both programs waiting for the person", jsonOf(t, byAgent))
-	}
-	states := map[string]protocol.ModuleProgramState{}
-	for _, program := range asPerson[protocol.ModuleProgramsResult](t, cli, "module programs", command.ModuleProgramsArgs{Module: "feed"}).Programs {
-		states[program.Program] = program.State
-	}
-	if want := map[string]protocol.ModuleProgramState{"adapter": protocol.ModuleProgramStateChanged, "sweeper": protocol.ModuleProgramStateStopped}; !maps.Equal(states, want) {
-		t.Fatalf("after a push by an agent the programs are %v, want %v", states, want)
-	}
-
-	save("four")
-	if after := asPerson[protocol.ModulePushResult](t, cli, "module push", command.ModulePushArgs{Folder: folder}); len(after.Started) != 0 {
-		t.Fatalf("the person's push after an agent's = %s, want the agent's changed program still waiting", jsonOf(t, after))
+	if next := pushModule(t, cli, folder); !slices.Equal(next.Started, []string{"adapter"}) || !slices.Equal(next.Waiting, []string{"sweeper"}) {
+		t.Fatalf("a push with adapter started = %s, want adapter started again and sweeper waiting", jsonOf(t, next))
 	}
 }
 

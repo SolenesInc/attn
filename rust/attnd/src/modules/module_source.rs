@@ -16,8 +16,8 @@ use attn_foundation::setting::{
 };
 use attn_garden::profiles::{self, Code};
 use attn_modules::modules::{
-    self, CHECKER_NAME, Error, Files, MANIFEST_NAME, Manifest, Module, Problem, Source, Store,
-    When, codes, valid_name, wire_files,
+    self, CHECKER_NAME, Error, Files, MANIFEST_NAME, Manifest, Module, Problem, Source, Start,
+    Store, When, codes, valid_name, wire_files,
 };
 use attn_modules::surface;
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
@@ -667,6 +667,7 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let (key, _turn) = self.module_turn(caller, module).await?;
         self.settle_module_in_turn(&key).await;
+        let started = self.started_programs(&key).await;
         let check = self.module_check().await;
         let (of, now) = (key.clone(), self.clock.wall());
         let undo = self
@@ -674,7 +675,7 @@ impl Daemon {
             .checking(move |store, fs| store.undo(fs, &of.profile, &of.module, to, &*check, now));
         let (undone, result) = undo.await;
         if undone.ran {
-            self.module_version_changed(&key.profile, module).await;
+            self.module_version_changed(&key, &started).await;
         }
         if undone.problems_changed {
             self.to_profile_clients(&key.profile, &self.module_folder_event(&key));
@@ -720,7 +721,14 @@ impl Daemon {
         Then::answer(&ModuleRemoveResult { module: a.module })
     }
 
-    pub async fn module_version_changed(self: &Arc<Self>, profile: &str, name: &str) {
+    /// Tells the apps of the version that runs now and runs the started programs on it. The answer names those it changed.
+    pub(super) async fn module_version_changed(
+        self: &Arc<Self>,
+        key: &ModuleKey,
+        started: &BTreeMap<String, Start>,
+    ) -> Vec<String> {
+        let (profile, name) = (key.profile.as_str(), key.module.as_str());
+        let restarted = self.carry_starts(key, started).await;
         match self.running_module(profile, name).await {
             Err(err) => {
                 self.logf(&format!(
@@ -738,6 +746,7 @@ impl Daemon {
         }
         self.card_module_changed(name);
         self.send_file_openers().await;
+        restarted
     }
 
     /// The modules that the client's profile shows, with what is wrong with the folder of each.

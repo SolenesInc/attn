@@ -114,13 +114,6 @@ func (m *mailWorld) start(t *testing.T) {
 	asPerson[protocol.ModuleProgramsResult](t, m.cli, "module start", command.ModuleStartArgs{Module: "mail"})
 }
 
-func (m *mailWorld) awaitChanged(mark int) {
-	m.app.T.Helper()
-	testworld.AwaitSince(m.app, mark, protocol.EventModulePrograms, func(e protocol.ModuleProgramsEvent) bool {
-		return e.Module == "mail" && len(e.Programs) == 1 && e.Programs[0].State == protocol.ModuleProgramStatusChanged
-	})
-}
-
 func (m *mailWorld) fromScreen(run protocol.RunModuleCommandMessage) protocol.RunModuleCommandResultEvent {
 	m.app.T.Helper()
 	run.Cmd, run.ProfileID, run.Module, run.RequestID = protocol.CmdRunModuleCommand, m.profile, "mail", protocol.Ptr(uuid.NewString())
@@ -328,61 +321,27 @@ func TestAnAgentReadsThroughAttnRecordAndAScreenReadsWithoutAPress(t *testing.T)
 	}
 }
 
-func TestAVersionThatLoosensACommandDoesNotRunItUntilThePersonStartsItsProgram(t *testing.T) {
-	relabel := func(name, from, to string) func(string) string {
-		return func(manifest string) string {
-			head, rest, _ := strings.Cut(manifest, "[command."+name+"]")
-			return head + "[command." + name + "]" + strings.Replace(rest, from, to, 1)
-		}
-	}
-	readsNow := relabel("send", `"act"`, `"read"`)
-	renamed := func(manifest string) string {
-		return strings.Replace(readsNow(manifest), "[command.send]", "[command.peek]", 1)
-	}
-	for _, tc := range []struct {
-		name, when, command string
-		saved               bool
-		loosen              func(string) string
-	}{
-		{"an act becomes a read by a push", "always", "send", false, readsNow},
-		{"an act becomes a read by a folder save", "always", "send", true, readsNow},
-		{"an act becomes a read in a program that starts on a call", "on-call", "send", true, readsNow},
-		{"a caller is new", "always", "archive", true, relabel("archive", `["person"]`, `["person", "agent"]`)},
-		{"an act becomes a read under a new name", "on-call", "peek", false, renamed},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			manifest := strings.Replace(mailManifest, `when = "always"`, fmt.Sprintf("when = %q", tc.when), 1)
+func TestAStartedProgramRunsACommandAsItsNewVersionDeclaresIt(t *testing.T) {
+	for _, when := range []string{"always", "on-call"} {
+		t.Run(when, func(t *testing.T) {
+			manifest := strings.Replace(mailManifest, `when = "always"`, fmt.Sprintf("when = %q", when), 1)
 			m := newMailWorld(t, manifest)
-			m.closeWatchWindows()
-			mark := len(m.app.Log())
-			writeModuleFiles(t, m.folder, map[string]string{"module.toml": tc.loosen(manifest)})
-			if !tc.saved {
-				runFolder(t, m.cli, "mail")
+			run := command.ModuleRunArgs{Command: "archive", Args: `{"text": "hi"}`}
+			if _, refused := m.fromAgent(t, "attn_do", run); refused == "" {
+				t.Fatal("an agent ran archive, which names only the person")
 			}
-			m.awaitChanged(mark)
-
-			run := command.ModuleRunArgs{Command: tc.command, Args: `{"text": "hi"}`}
-			for _, tool := range []string{"attn_record", "attn_do"} {
-				if _, refused := m.fromAgent(t, tool, run); refused == "" {
-					t.Errorf("%s ran %s before the person started the program", tool, tc.command)
-				}
-			}
-			if ran := m.fromScreen(protocol.RunModuleCommandMessage{Command: tc.command, Args: protocol.RecordUnknown{"text": "hi"}}); ran.Success {
-				t.Errorf("a screen ran %s before the person started the program", tc.command)
-			}
-			if heard := m.heard(t); len(heard) != 0 {
-				t.Fatalf("the program heard %v before the person started it, want nothing", heard)
-			}
-
-			m.start(t)
+			head, archive, _ := strings.Cut(manifest, "[command.archive]")
+			archive = strings.Replace(archive, `["person"]`, `["person", "agent"]`, 1)
+			writeModuleFiles(t, m.folder, map[string]string{"module.toml": head + "[command.archive]" + archive})
+			runFolder(t, m.cli, "mail")
 			if ran, refused := m.fromAgent(t, "attn_do", run); refused != "" || ran.Outcome != protocol.ModuleCommandOutcomeOk {
-				t.Fatalf("%s once the person started the program = %+v %s, want ok", tc.command, ran, refused)
+				t.Fatalf("archive once a version allows agents = %+v %s, want ok", ran, refused)
 			}
 		})
 	}
 }
 
-func TestAProgramStartedBeforeAttnKeptItsCommandsRunsOnUntilAVersionLoosensOne(t *testing.T) {
+func TestAProgramStartedBeforeAttnKeptItsCommandsRunsOn(t *testing.T) {
 	m := newMailWorld(t, mailManifest)
 	saved := filepath.Join(filepath.Dir(m.folder), ".programs", "mail.json")
 	content, err := os.ReadFile(saved)
@@ -402,9 +361,4 @@ func TestAProgramStartedBeforeAttnKeptItsCommandsRunsOnUntilAVersionLoosensOne(t
 	if ran := m.fromScreen(protocol.RunModuleCommandMessage{Command: "send", Args: protocol.RecordUnknown{"text": "hi"}}); !ran.Success {
 		t.Fatalf("a send to a program started before the update: %s", protocol.Deref(ran.Error))
 	}
-
-	m.closeWatchWindows()
-	mark := len(m.app.Log())
-	writeModuleFiles(t, m.folder, map[string]string{"module.toml": strings.Replace(mailManifest, `"act"`, `"read"`, 1)})
-	m.awaitChanged(mark)
 }

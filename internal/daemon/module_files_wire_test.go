@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -14,7 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestTheAppsStartNamingNoProgramStartsAChangedProgramAndLeavesARunningOneAsItIs(t *testing.T) {
+func TestTheAppsStartNamingNoProgramStartsAStoppedProgramAndLeavesARunningOneAsItIs(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
@@ -32,9 +31,8 @@ func TestTheAppsStartNamingNoProgramStartsAChangedProgramAndLeavesARunningOneAsI
 	awaitPolled(app, mark)
 
 	mark = len(app.Log())
-	writeModuleFiles(t, folder, map[string]string{"module.toml": feedManifest + strings.Replace(pollProgram, `"1m"`, `"2m"`, 1)})
-	runFolder(t, cli, "feed")
-	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusStarted, "poll": protocol.ModuleProgramStatusChanged})
+	asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "poll"})
+	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusStarted, "poll": protocol.ModuleProgramStatusStopped})
 
 	mark = len(app.Log())
 	requestID := uuid.NewString()

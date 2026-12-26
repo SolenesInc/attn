@@ -84,7 +84,7 @@ func programsMessagesSince(t *testing.T, app *testworld.Peer, mark int) int {
 	return count
 }
 
-func TestAScreenHearsAProgramStartStopChangeAndCrashButNothingAsATimedOneRuns(t *testing.T) {
+func TestAScreenHearsAProgramStartStopAndCrashButNothingAsATimedOneRuns(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
@@ -120,14 +120,6 @@ func TestAScreenHearsAProgramStartStopChangeAndCrashButNothingAsATimedOneRuns(t 
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
 	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusStarted, "poll": protocol.ModuleProgramStatusStarted})
 
-	mark = len(app.Log())
-	writeModuleFiles(t, folder, map[string]string{"settings.json": "{}"})
-	runFolder(t, cli, "feed")
-	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusChanged, "poll": protocol.ModuleProgramStatusChanged})
-
-	mark = len(app.Log())
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed"})
-	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusStarted, "poll": protocol.ModuleProgramStatusStarted})
 	mark = len(app.Log())
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "adapter"})
 	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusStopped, "poll": protocol.ModuleProgramStatusStarted})

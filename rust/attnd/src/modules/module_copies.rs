@@ -25,7 +25,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 
 use super::module_data::ModuleKey;
 use super::module_folders::maker_of;
-use super::module_programs::{ProgramKey, STARTED, is_person};
+use super::module_programs::{ProgramKey, STARTED};
 use super::module_source::{ModuleTile, filled, refused_module};
 use crate::daemon::{Daemon, Features};
 use crate::desktops_files::caller_paths::{caller_destination, caller_file, explain};
@@ -212,13 +212,10 @@ impl Daemon {
             store.push(fs, &of.profile, &of.module, &copy, by, &*check, now)
         });
         let (pushed, result) = push.await;
-        let mut restarted = Vec::new();
-        if pushed.ran {
-            if is_person(caller) {
-                restarted = self.carry_starts(&key, &started).await;
-            }
-            self.module_version_changed(&key.profile, name).await;
-        }
+        let restarted = match pushed.ran {
+            true => self.module_version_changed(&key, &started).await,
+            false => Vec::new(),
+        };
         result.map_err(refused_module)?;
         self.settle_module_in_turn(&key).await;
         if pushed.problems_changed || had_no_folder {
@@ -236,8 +233,8 @@ impl Daemon {
         })
     }
 
-    /// The person's start of each program that the running version keeps.
-    async fn started_programs(&self, key: &ModuleKey) -> BTreeMap<String, Start> {
+    /// The start of each program that the running version keeps.
+    pub(super) async fn started_programs(&self, key: &ModuleKey) -> BTreeMap<String, Start> {
         let Ok(source) = self.running_module(&key.profile, &key.module).await else {
             return BTreeMap::new();
         };
@@ -249,9 +246,9 @@ impl Daemon {
         starts
     }
 
-    /// Moves the person's start of each program that the running version changed to that version, and ends its process, so
+    /// Moves the start of each program that the running version changed to that version, and ends its process, so
     /// the next sync starts it on the files that run now.
-    async fn carry_starts(
+    pub(super) async fn carry_starts(
         &self,
         key: &ModuleKey,
         started: &BTreeMap<String, Start>,

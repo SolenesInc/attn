@@ -67,7 +67,7 @@ commands:
       - {code: run_refused, fix: "The module's program refused; the message says why."}
       - {code: run_unknown, fix: "It may have acted. Look at the tile before you call again; the run id in the message returns the same answer and runs nothing."}
       - {code: not_allowed, fix: "Call a method that {attn tile show} lists for the tile."}
-      - {code: not_running, fix: "Ask the person to start the module's program with {attn module start}."}
+      - {code: not_running, fix: "Start the module's program with {attn module start}."}
       - {code: bad_value, fix: "Pass the arguments {attn tile show} gives for the method."}
 
   - name: tile wait
@@ -87,7 +87,7 @@ commands:
       - {code: no_event, fix: "Wait for an event that {attn tile show} lists for the tile."}
       - {code: timeout, fix: "Read the current value with a method of the tile, or wait again."}
       - {code: tile_closed, fix: "Find the tile again with {attn tile ls}."}
-      - {code: not_running, fix: "Ask the person to start the module's program with {attn module start}."}
+      - {code: not_running, fix: "Start the module's program with {attn module start}."}
 
   - name: tile shot
     summary: take a picture of a tile

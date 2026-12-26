@@ -387,7 +387,7 @@ impl Daemon {
         };
         if !started.manifest.labels(of_program).cover(declared) {
             let message = format!(
-                "command {name} of {module} changed its effect or allow since the person started program {of_program}, which runs it"
+                "program {of_program} of {module} still runs an older version of command {name}: try again in a moment"
             );
             return Err(refuse(codes::NOT_RUNNING, message).into());
         }
