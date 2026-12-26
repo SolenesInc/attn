@@ -1289,6 +1289,90 @@ fn a_scripts_choice_keeps_the_persons_picks_and_its_form_hands_them_on() {
     assert_eq!(picked(&window, "left", "ink"), [] as [usize; 0]);
 }
 
+/// Types `text` while each of Cmd, Ctrl and Alt is held, one after another.
+fn type_with_each_modifier(window: &mut Window, text: &str) {
+    let none = Mods::default();
+    for mods in [
+        Mods { cmd: true, ..none },
+        Mods { ctrl: true, ..none },
+        Mods { alt: true, ..none },
+    ] {
+        window.rt.key(KeyEvent {
+            key: Key::Text(text.into()),
+            mods,
+        });
+        window.frames(2);
+    }
+}
+
+#[test]
+fn a_shortcut_with_a_digit_leaves_the_picks_of_the_choice_that_has_the_keyboard() {
+    let _turn = pointer();
+    let mut surface = boards(&["board"]);
+    apply(
+        &mut surface,
+        vec![
+            node("item", "col", "", "a", map(&[])),
+            choice("ink", "a", &["Teal", "Ochre"], &[]),
+        ],
+    );
+    pick(&mut surface, "ink", 0);
+    type_with_each_modifier(&mut surface, "2");
+    assert_eq!(picked(&surface, "ink", 2), [0]);
+    type_text(&mut surface, "2");
+    assert_eq!(picked(&surface, "ink", 2), [1]);
+
+    let source = PICKS.replace("INKS", r#"{ "Teal", "Ochre" }"#);
+    let screens = [("left", source.as_str())];
+    let mut screen = Window::module_screens("post", &screens, (500.0, 700.0), |world| {
+        world.scripts.show_surfaces(true);
+    });
+    screen.frames(3);
+    press_at(&mut screen, &attn_tile::part_key("left", "reach"));
+    type_with_each_modifier(&mut screen, "2");
+    assert!(!said(&screen).contains("left tags"), "{}", said(&screen));
+    type_text(&mut screen, "2");
+    assert!(
+        said(&screen).contains("left tags 1 nil [core+apps]"),
+        "{}",
+        said(&screen)
+    );
+}
+
+#[test]
+fn a_choice_alone_inside_a_screens_keys_picks_by_digit_and_leaves_them_the_other_keys() {
+    let _turn = pointer();
+    let source = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local heard = ""
+local function hears(what)
+	return function(event) heard ..= `{what}({event.text or event.value or "Escape"})` end
+end
+return { render = function()
+	return ui.col({ grow = 1 }, {
+		ui.keys({ key = "around", keys = { "Escape" }, onKey = hears("key"), onText = hears("text") }, {
+			ui.choice({ key = "ink", options = { "Teal", "Ochre" }, onChange = hears("pick") }),
+		}),
+		ui.button({ key = "reach", label = "Reach", onPress = function() attn.focus("ink") end }),
+		ui.text("heard " .. heard, {}),
+	})
+end }
+"#;
+    let mut window = Window::module_screens("post", &[("left", source)], (500.0, 500.0), |world| {
+        world.scripts.show_surfaces(true);
+    });
+    window.frames(3);
+    press_at(&mut window, &attn_tile::part_key("left", "reach"));
+    type_text(&mut window, "2 ");
+    press_key(&mut window, Key::Escape);
+    assert!(
+        said(&window).contains("heard pick(Ochre)text( )key(Escape)"),
+        "{}",
+        said(&window)
+    );
+}
+
 const REVIEW: &str = r#"
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")

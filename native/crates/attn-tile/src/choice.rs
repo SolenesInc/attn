@@ -40,6 +40,9 @@ pub(crate) fn change(picked: Vec<String>, multiple: bool) -> Vec<(&'static str, 
 
 /// The option that a digit key picks, counted from 1.
 pub(crate) fn by_digit(options: &[String], k: &KeyEvent) -> Option<String> {
+    if k.mods.cmd || k.mods.ctrl || k.mods.alt {
+        return None;
+    }
     let digit: usize = crate::nodes::key_name(k)?.parse().ok()?;
     options.get(digit.checked_sub(1)?).cloned()
 }
