@@ -256,13 +256,18 @@ fn chat_placement(facts: &Facts, session_id: &str) -> Option<(String, String)> {
         .find_map(pane_on)
 }
 
-pub(crate) fn open_page(state: &mut State, bot_ref: &str, tx: &mut Tx) -> Result<(), String> {
+pub(crate) fn open_page(
+    state: &mut State,
+    bot_ref: &str,
+    tab: Option<&str>,
+    tx: &mut Tx,
+) -> Result<(), String> {
     let Some(bot) = resolve(&state.facts, bot_ref) else {
         return Err(format!("No bot {bot_ref} in this profile"));
     };
     let beside = chat_placement(&state.facts, &bot.session_id);
     let subject = serde_json::json!({ "bot": bot.id }).to_string();
-    crate::module::show_tile_beside(state, "bots", "page", Some(&subject), beside, tx)
+    crate::module::show_tile_beside(state, "bots", "page", Some(&subject), beside, tab, tx)
 }
 
 pub(crate) fn request_remove(state: &mut State, bot_ref: &str, _tx: &mut Tx) -> Result<(), String> {

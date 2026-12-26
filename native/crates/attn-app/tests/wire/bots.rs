@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Bot, BotsUpdatedMessage, Desktop, DesktopPane, HarnessCatalogMessage, InitialStateMessage,
-    ModuleLocalData, ModuleScreen, ModuleSourceEvent, Profile, ProfileArrangementChangedMessage,
-    Session, SessionRegisteredMessage, SettingsUpdatedMessage,
+    ModuleScreen, ModuleSourceEvent, Profile, ProfileArrangementChangedMessage, Session,
+    SessionRegisteredMessage, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Answer, Daemon, Target, World, key_event, message};
@@ -66,10 +66,6 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
                 ..ModuleScreen::default()
             },
         ],
-        local_data: vec![ModuleLocalData {
-            name: "open-tab".into(),
-            r#in: "window".into(),
-        }],
         ..ModuleSourceEvent::new()
     }
 }

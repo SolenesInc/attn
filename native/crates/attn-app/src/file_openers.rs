@@ -106,7 +106,7 @@ pub(crate) fn show(
     let subject = serde_json::json!({ "path": path }).to_string();
     let beside = beside.map(|at| (at.desktop.clone(), at.tile.clone()));
     if let Err(why) =
-        crate::module::show_tile_beside(state, module, screen, Some(&subject), beside, tx)
+        crate::module::show_tile_beside(state, module, screen, Some(&subject), beside, None, tx)
     {
         state
             .window

@@ -809,7 +809,7 @@ pub(crate) fn body(
                             .size(attn_ui::system::Size::Regular)
                             .on_press(move |state: &mut State, tx: &mut Tx| {
                                 if let Err(why) =
-                                    crate::sidebar::bots::open_page(state, &bot_id, tx)
+                                    crate::sidebar::bots::open_page(state, &bot_id, None, tx)
                                 {
                                     state.window.notify(why, tx);
                                 }

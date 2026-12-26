@@ -714,6 +714,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         handled
     }
 
+    /// Whether the screen drawn at `key` runs its script.
+    pub fn runs(&self, key: &K) -> bool {
+        self.tiles.borrow().get(key).is_some_and(|t| t.running())
+    }
+
     /// Calls the `action` that the script of the screen drawn at `key` exports, with `id`, as a
     /// person's act. Returns whether the script exports one.
     pub fn act(&self, key: &K, id: &str, tx: &mut Tx) -> bool {

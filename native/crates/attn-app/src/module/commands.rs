@@ -1155,7 +1155,7 @@ fn on_bot(state: &mut State, command: &str, args: &Args, tx: &mut Tx) -> Result<
             let Some(bot) = args.text("bot") else {
                 return Err("attn.run(\"bot.page\") needs bot, the bot's id or name".into());
             };
-            crate::sidebar::bots::open_page(state, &bot, tx)?;
+            crate::sidebar::bots::open_page(state, &bot, args.text("tab").as_deref(), tx)?;
             Ok(Ran::Here)
         }
         _ => Err(format!("a screen cannot run {command}")),

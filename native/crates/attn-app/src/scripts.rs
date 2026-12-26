@@ -145,6 +145,7 @@ pub(crate) fn follow(
     for called in follow.called {
         crate::module::carry_out(state, called, tx);
     }
+    crate::module::hand_awaited_action(state, tx);
     crate::module::machine::save(state, follow.saved);
     crate::markdown::images::follow_modules(state, &shown, tx);
     if crate::module::asks_drawn_moved(state) {
