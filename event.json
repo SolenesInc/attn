@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: overtime restart test timeout on macOS (lost state reason)",
+  "at": "2026-12-26T07:37:31.307Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51830653234"
+}
