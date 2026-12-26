@@ -191,8 +191,6 @@ impl Talk {
         (self.pending_sends.in_flight()).is_some_and(|flight| flight.dispatched)
     }
 
-    /// Takes over the composer another window held for the chat, before anything typed here that
-    /// the daemon does not have.
     /// A composer with `draft` and the pictures and files of this one.
     pub(super) fn with_draft(&self, draft: TextEdit) -> Talk {
         Talk {
@@ -204,6 +202,8 @@ impl Talk {
         }
     }
 
+    /// Takes over the composer another window held for the chat, before anything typed here that
+    /// the daemon does not have.
     pub(super) fn take_over(&mut self, held: Talk) {
         self.lose_point();
         let typed = match self.holds_unsaved() {
