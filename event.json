@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A discarded agent's folder comes back after a chat changes harness",
+  "at": "2026-12-26T21:39:51.730Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51965058987",
+  "severity": "p2",
+  "source": "ci",
+  "culprit": "8d907812065a83c65f188b9a217e4fb4d20ff5ca"
+}
