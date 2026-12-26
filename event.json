@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: macOS Rust daemon job over its time limit",
+  "at": "2026-12-26T07:32:33.655Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51900998720"
+}
