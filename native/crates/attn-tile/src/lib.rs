@@ -16,6 +16,7 @@ mod files;
 mod form;
 pub mod give_way;
 mod host;
+mod idle;
 mod inks;
 mod kinds;
 mod local;

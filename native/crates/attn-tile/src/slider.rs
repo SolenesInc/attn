@@ -78,6 +78,11 @@ impl Sliders {
         self.0.insert(key.to_owned(), Rc::downgrade(&slid));
         slid
     }
+
+    /// Whether the person drags one now.
+    pub(crate) fn is_dragged(&self) -> bool {
+        (self.0.values().filter_map(Weak::upgrade)).any(|slid| slid.borrow().dragged)
+    }
 }
 
 fn look_of(args: &NodeArgs) -> Result<SliderLook, String> {

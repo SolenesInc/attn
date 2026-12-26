@@ -2,10 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use attn_app::Action;
 use attn_protocol::{
-    AttachmentPutResult, AttachmentResult, AttachmentResultMessage, ModuleCommandRunResult,
-    ModuleDataChange, ModuleDataChangedEvent, ModuleProgramsEvent, ModuleRemovedEvent,
-    ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ProfileArrangementChangedMessage,
-    RunModuleCommandResultEvent, SettingsUpdatedMessage,
+    AttachmentPutResult, AttachmentResult, AttachmentResultMessage, Desktop, InitialStateMessage,
+    ModuleCommandRunResult, ModuleDataChange, ModuleDataChangedEvent, ModuleProgramsEvent,
+    ModuleRemovedEvent, ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, Profile,
+    ProfileArrangementChangedMessage, RunModuleCommandResultEvent, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Target, World, message};
@@ -1922,4 +1922,76 @@ fn a_module_screens_tile_and_palette_command_carry_the_modules_title() {
             "the palette offers {want:?}: {titles:?}"
         );
     }
+}
+
+/// A module's screen `stage/screen` in the tile `m` of the profile `work`, beside an agent's.
+pub(super) fn stage_tile() -> serde_json::Value {
+    json!({"type": "tile", "tile_id": "m", "tile_kind": "module",
+        "tile_params": json!({"module": "stage", "screen": "screen"}).to_string()})
+}
+
+/// The window on a desktop of the profile `work` that holds [`stage_tile`], drawn by `source`.
+pub(super) fn in_a_profile(source: ModuleSourceEvent) -> World {
+    let settings = BTreeMap::from([("modules_enabled".to_owned(), "true".to_owned())]);
+    let mut world = super::markdown::start_with_state(
+        row([pane("a"), stage_tile()]),
+        InitialStateMessage {
+            settings: Some(settings),
+            ..InitialStateMessage::new()
+        },
+    );
+    world.daemon.emit(source);
+    world.settle();
+    world
+}
+
+/// The daemon shows `desktop` of `profile` in the window.
+pub(super) fn arrange(world: &mut World, profile: &str, desktop: Desktop) {
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: profile.into(),
+            name: profile.into(),
+            current_desktop_id: desktop.id.clone(),
+            ..Profile::default()
+        },
+        desktops: vec![desktop],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+}
+
+/// The window shows another profile and then `work` again, whose home sends `source` again.
+pub(super) fn to_another_profile_and_back(world: &mut World, source: ModuleSourceEvent) {
+    let other = Desktop {
+        id: "other/desktop_1".into(),
+        profile_id: "other".into(),
+        ..super::markdown::desktop(serde_json::Value::Null, 1)
+    };
+    arrange(world, "other", other);
+    let back = super::markdown::desktop(row([pane("a"), stage_tile()]), 2);
+    arrange(world, "work", back);
+    world.daemon.emit(source);
+    world.settle();
+}
+
+const PRESSED: &str = r#"
+local ui = require("@rune/ui")
+local pressed = 0
+return {
+	render = function()
+		return ui.col({}, {
+			ui.text(`{pressed} presses`, { key = "stage.pressed" }),
+			ui.button({ key = "stage.add", label = "Add", onPress = function() pressed += 1 end }),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn a_module_tile_shown_again_after_a_profile_switch_hears_the_persons_press() {
+    let source = || super::module_escape::module("stage", PRESSED);
+    let mut world = in_a_profile(source());
+    to_another_profile_and_back(&mut world, source());
+    world.gesture(|app| app.click(Target::key("stage.add")));
+    assert_eq!(says(&world, "stage.pressed").as_deref(), Some("1 presses"));
 }

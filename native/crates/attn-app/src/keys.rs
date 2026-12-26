@@ -184,6 +184,9 @@ fn heard_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> 
     if closed_header_pop && crate::desktop::header_pop::close_returning_focus(state, tx) {
         return true;
     }
+    if escape && tx.focused().is_none() && crate::module::fill::escape_unfocused(state, ev, tx) {
+        return true;
+    }
     route(state, ev, &ctx, trace, tx) || disarmed || closed_header_pop
 }
 

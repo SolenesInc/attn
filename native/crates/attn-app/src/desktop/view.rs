@@ -232,7 +232,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                     state.terminals.reads(),
                     crate::files::player::revision(state),
                     crate::files::player::enabled(state),
-                    state.pictures.full_video.is_some(),
+                    (state.pictures.full_video.is_some(), &state.window.filled),
                 ),
             ),
         ),
