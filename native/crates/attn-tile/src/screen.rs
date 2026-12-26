@@ -20,6 +20,7 @@ use rune_luau::{Data, Host, Press, Script};
 use crate::asks::{Asks, AsksAt};
 use crate::cards::{CardLook, CardShown, Opens, PartAt};
 use crate::choice::Picks;
+use crate::controls::{self, Entry};
 use crate::doors::{self, Failure, SharedDoors};
 use crate::fences;
 use crate::inks::Inks;
@@ -366,6 +367,8 @@ struct List {
     /// The key each item's row gave itself, and the key its list drew it under.
     drawn_as: HashMap<String, (String, String)>,
     clocked: HashSet<String>,
+    /// The names of the fields that each row and head drew.
+    fields: HashMap<String, BTreeSet<String>>,
     shown: bool,
     cursor: Option<String>,
     keys: Option<Rc<[String]>>,
@@ -405,6 +408,7 @@ impl List {
             versions: HashMap::new(),
             drawn_as: HashMap::new(),
             clocked: HashSet::new(),
+            fields: HashMap::new(),
             shown: false,
             cursor: None,
             keys: None,
@@ -613,6 +617,8 @@ impl List {
             }
             self.pictured.remove(&key);
             self.versions.remove(&key);
+            self.drawn_as.remove(&key);
+            self.fields.remove(&key);
         }
     }
 }
@@ -640,7 +646,7 @@ impl Row {
 }
 
 /// The element key of the row `row` of the list drawn under the element key `list`.
-fn row_key(list: &str, row: &str) -> String {
+pub(crate) fn row_key(list: &str, row: &str) -> String {
     format!("{list}/{row}")
 }
 
@@ -1495,6 +1501,7 @@ impl Screen {
             list.versions.remove(key);
             list.drawn_as.remove(key);
             list.clocked.remove(key);
+            list.fields.remove(key);
             (self.drawn_parts.borrow_mut()).remove(&BuiltBy::Row(id, key.to_owned()));
             if list.cursor.as_deref() == Some(key) {
                 list.cursor = None;
@@ -1674,6 +1681,40 @@ impl Screen {
         el
     }
 
+    /// Builds the row or head `row` of list `id` as the `ui.list` keyed `list` draws it, and keeps
+    /// the key it gave itself and the fields it drew.
+    fn entry(&self, id: usize, list: &str, row: &str, build: impl FnOnce() -> El) -> El {
+        self.doors.borrow_mut().entry = Some(Entry::default());
+        let drawn = build();
+        let mut entry = (self.doors.borrow_mut().entry.take()).unwrap_or_default();
+        let fields = std::mem::take(&mut entry.fields);
+        let drawn_as = row_key(list, row);
+        if let Some(kept) = self.lists.borrow_mut().get_mut(id) {
+            if let Some(own) = drawn.key_ref() {
+                (kept.drawn_as).insert(row.to_owned(), (own.to_owned(), drawn_as.clone()));
+            }
+            match fields.is_empty() {
+                true => kept.fields.remove(row),
+                false => kept.fields.insert(row.to_owned(), fields),
+            };
+        }
+        controls::standing(drawn, entry, &drawn_as, &self.doors)
+    }
+
+    /// Hashes what the fields that `list` drew in `row` hold: a row or a head shows the text it was
+    /// built with.
+    fn hash_fields(&self, list: &List, row: &str, h: &mut DefaultHasher) {
+        if let Some(names) = list.fields.get(row) {
+            let doors = self.doors.borrow();
+            for held in names
+                .iter()
+                .filter_map(|name| doors.fields.get_key_value(name))
+            {
+                held.hash(h);
+            }
+        }
+    }
+
     /// The sections of list `id` that hold placed items, in the list's order.
     pub(crate) fn sections_of(&self, id: usize) -> Vec<String> {
         (self.lists.borrow().get(id))
@@ -1719,6 +1760,7 @@ impl Screen {
         let open_row = open.clone();
         let list_key = key.clone();
         let head_prefix = format!("{prefix}{list_key}/");
+        let head_list = key.clone();
         let row_asks = asks.clone();
         let build = move |state: &S, key: &str| {
             let asks = row_asks.as_ref();
@@ -1732,6 +1774,7 @@ impl Screen {
                 (screen.asks)
                     .reads(&memo, asks.map(|of| (of, state)))
                     .hash(&mut h);
+                screen.hash_fields(list, key, &mut h);
                 if list.clocked.contains(key) {
                     minute.hash(&mut h);
                 }
@@ -1739,18 +1782,14 @@ impl Screen {
             };
             rune::memo::memo_with_hash(memo.clone(), version, || {
                 let row = screen.with_asks(&memo, asks, state, || {
-                    screen.build_row::<S>(id, key, selected)
+                    screen.entry(id, &list_key, key, || {
+                        screen.build_row::<S>(id, key, selected)
+                    })
                 });
                 let row = match &open_row {
                     Some(open) => open.attach(row, vec![("key", Data::from(key))]),
                     None => row,
                 };
-                if let Some(own) = row.key_ref()
-                    && let Some(list) = screen.lists.borrow_mut().get_mut(id)
-                {
-                    let drawn = (own.to_owned(), row_key(&list_key, key));
-                    list.drawn_as.insert(key.to_owned(), drawn);
-                }
                 row.key(memo)
             })
         };
@@ -1759,16 +1798,21 @@ impl Screen {
             let asks = asks.as_ref();
             let key = format!("{HEAD_ROW}{section}");
             let mut h = DefaultHasher::new();
-            let versions = screen.lists.borrow()[id].versions.get(&key).copied();
+            {
+                let lists = screen.lists.borrow();
+                let list = &lists[id];
+                (moved, list.versions.get(&key), screen.look_at()).hash(&mut h);
+                screen.hash_fields(list, &key, &mut h);
+            }
             let memo = format!("{head_prefix}{key}");
-            (moved, versions, screen.look_at()).hash(&mut h);
             (screen.asks)
                 .reads(&memo, asks.map(|of| (of, state)))
                 .hash(&mut h);
             rune::memo::memo_with_hash(memo.clone(), h.finish(), || {
-                screen
-                    .with_asks(&memo, asks, state, || screen.build_head::<S>(id, section))
-                    .key(memo)
+                let head = screen.with_asks(&memo, asks, state, || {
+                    screen.entry(id, &head_list, &key, || screen.build_head::<S>(id, section))
+                });
+                head.key(memo)
             })
         };
         let count = rows.len();

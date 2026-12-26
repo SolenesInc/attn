@@ -7,6 +7,7 @@ mod bar;
 mod canvas;
 mod cards;
 mod choice;
+mod controls;
 mod doors;
 mod drawn_by;
 mod fences;

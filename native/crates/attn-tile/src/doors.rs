@@ -7,6 +7,7 @@ use rune_luau::mlua;
 use rune_luau::{Completer, Data, Host, Row};
 
 use crate::canvas::{Canvas, List, Shared};
+use crate::controls::{Controls, Entry, Overlay};
 use crate::fences;
 use crate::give_way::{Asked, Frees, GivesWay};
 use crate::inks::Inks;
@@ -56,6 +57,12 @@ pub(crate) struct Doors {
     /// `ui.keys`).
     pub(crate) key_owners: BTreeSet<String>,
     pub(crate) popovers: Vec<Popover>,
+    /// The row or head of a `ui.list` being built, or none while `render` runs.
+    pub(crate) entry: Option<Entry>,
+    /// The controls of the rows and heads that are mounted, by the key each is drawn under.
+    pub(crate) standing: BTreeMap<String, Controls>,
+    /// How many menus and popovers rows and heads opened.
+    pub(crate) opened: u64,
     /// Each `ui.drop` and `ui.desktopChip` drawn since the screen started, by key, kept across renders as a list row
     /// a render reuses runs no node.
     pub(crate) drops: BTreeMap<String, String>,
@@ -90,7 +97,7 @@ pub(crate) enum Popover {
         anchor: String,
         beside: Box<dyn FnOnce(String) -> Vec<rune::El>>,
     },
-    Placed(rune::El),
+    Placed(Vec<rune::El>),
 }
 
 /// An error the script raised, and whether the person closed the notice of it.
@@ -139,7 +146,12 @@ impl Doors {
     pub(crate) fn on_a_control(&self, tx: &rune::Tx) -> bool {
         !tx.text_focused()
             && (tx.focused()).is_some_and(|key| {
-                !self.key_owners.contains(key) && key != crate::host::rendered(&self.name)
+                !self.key_owners.contains(key)
+                    && key != crate::host::rendered(&self.name)
+                    && !(self.standing.values()).any(|c| {
+                        c.keys.iter().any(|keys| &*keys.at == key)
+                            || c.escapes.iter().any(|field| &*field.at == key)
+                    })
             })
     }
 
@@ -148,16 +160,25 @@ impl Doors {
         (self.root.as_deref() == Some(key)).then(|| crate::host::rendered(&self.name))
     }
 
-    /// Opens what `beside` hangs from the element keyed as it is given.
-    pub(crate) fn open_popover(
-        &mut self,
-        anchor: String,
-        beside: impl FnOnce(String) -> Vec<rune::El> + 'static,
-    ) {
-        self.popovers.push(Popover::Opened {
-            anchor,
-            beside: Box::new(beside),
-        });
+    /// The menus and popovers that mounted rows and heads hold open.
+    pub(crate) fn standing_overlays(&self) -> impl Iterator<Item = &Overlay> {
+        self.standing.values().flat_map(|c| c.overlays.iter())
+    }
+
+    pub(crate) fn has_modal(&self) -> bool {
+        self.modal || self.standing_overlays().any(|overlay| overlay.modal)
+    }
+
+    pub(crate) fn has_popover(&self) -> bool {
+        !self.popovers.is_empty() || self.standing_overlays().next().is_some()
+    }
+
+    /// When the menu named `menu` opened, when it was open in the drawing before.
+    pub(crate) fn menu_opened(&self, menu: &str) -> Option<i64> {
+        let in_entries = (self.standing_overlays())
+            .filter_map(|overlay| overlay.menu.as_ref())
+            .find(|(name, _)| name == menu);
+        (self.menus_were.get(menu).copied()).or(in_entries.map(|(_, opened)| *opened))
     }
 
     /// The key of the element of the part the script keyed `key`.
@@ -320,6 +341,8 @@ impl Doors {
             unseen: self.unseen,
             name: std::mem::take(&mut self.name),
             subject: std::mem::take(&mut self.subject),
+            standing: std::mem::take(&mut self.standing),
+            opened: self.opened,
             ..Doors::default()
         };
     }
