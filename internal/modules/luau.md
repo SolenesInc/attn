@@ -39,7 +39,7 @@ return {
 - `ui.list` scrolls on its own, so keep it the last child of a column with `grow = 1, minH = 0`. Pass `scrollY = false` to share scroll with an enclosing `ui.col({ scrollY = true })`.
 - `row` and `head` may draw `ui.field`, `ui.keys`, `ui.menu` and `ui.popover`, as in [Controls in a row](#controls-in-a-row). Draw `ui.nameCard` from `render` only.
 - Use `attn.size()` for layout size (treat `0, 0` before first layout as wide). Per-frame motion uses `attn.everyFrame(true)` with exported `frame(dt)`: return `true` only when parts must rebuild (`nil` or `false` updates canvases and `ui.live` values without rebuilding parts). `task.wait(seconds)` and `task.delay(seconds, fn)` are for waiting.
-- `attn.run(command, args)` and a write to home data (`store.put(...parts, value)`, `store.remove(...parts)`) run only from a user act (press, key/text, submit, paste, menu pick, drop, link press, or `action` call — not `frame`, `reappear`, hover, `onFocus`, drag move, or scroll) and return `{ outcome, result, reason, run }`. The module's own commands with `effect = "read"` also run with no such act: from a scroll, a hover, a timer, or a task (in `frame` and `reappear`, wrap it in `task.spawn`), but never while a screen draws or orders a list. A handler may run at most one command or home write first; after it answers, only `store.put`, `store.remove` and reads may run (sequentially). Writes to window and machine data answer at once from any handler, timer, or `frame`, outside that limit.
+- `attn.run(command, args)` and a write to home data (`store.put(...parts, value)`, `store.remove(...parts)`) run only from a user act (press, key/text, submit, paste, menu pick, drop, link press, or `action` call — not `frame`, `reappear`, hover, `onFocus`, drag move, or scroll) and return `{ outcome, result, reason, run }`. The module's own commands with `effect = "read"` also run with no such act: from a scroll, a hover, a timer, or a task (in `frame` and `reappear`, wrap it in `task.spawn`), but never while a screen draws or orders a list. A handler may run at most one command or home write first; after it answers, only `store.put`, `store.remove` and reads may run (sequentially). A timer, `frame`, or a task that no user act started cannot write.
 - Bind `Escape` in a screen only while it has somewhere to go back to (such as closing a detail view), so `Escape` still lets the user leave the tile.
 - A `ui.list` row's key, for an `anchor` or `attn.scrollIntoView`, is `<list key>/<item key>`.
 - Give every `ui.keys` a `key` (the check requires it). Keys are scoped to each screen drawing (`attn.focus`, `attn.scrollIntoView`, and overlay `anchor` act only on the calling drawing). `attn.focus(key)` on a `ui.list` shows its cursor, on its first row unless it is already on one of its rows. A `ui.keys` hears unbound typed keys in `onText` (`{ text, paste }`), including while a `ui.list` inside holds focus, so typing on a list can feed a field with `attn.appendText(key, text)` and `attn.focus(key)`. Space on a focused control inside presses it instead. Neither `attn.setText` nor `attn.appendText` runs the field's `onChange`; read `attn.text(key)` for the updated text.
@@ -49,22 +49,27 @@ return {
 
 ## Controls in a row
 
-A row's controls work while the row is in view, and its shortcuts run before those of a `ui.keys` around the list. Put the item's key in each control's key, because a screen's parts share one set of keys. attn runs `row` again only when the item, its selection or a value it read changes, so keep which menu is open in data the row reads (here `[data.open]` with `in = "window"`), not in a local variable:
+A row's controls work while the row is in view, and its shortcuts run before those of a `ui.keys` around the list. Put the item's key in each control's key, because a screen's parts share one set of keys. attn runs `row` again only when the item, its selection or a value it read changes, and not when a local variable does. So keep which row's menu is open in a local variable, and draw that one menu in `render`, beside the list: `{ ui.list({ key = "tasks", from = tasks }), menu() }`.
 
 ```luau
+local open: string? = nil
+local function close() open = nil end
+local function remove(id) store.remove("tasks", id) end
 local tasks = store.list("tasks", {
 	order = function(task, read, key) return { "all", key } end,
 	row = function(task, read, at)
 		local id = at.key
-		local function remove() store.remove("tasks", id) end
-		return ui.keys({ key = "row-" .. id, keys = { { "x", "Remove" } }, onKey = remove }, {
+		return ui.keys({ key = "row-" .. id, keys = { { "x", "Remove" } }, onKey = function() remove(id) end }, {
 			ui.field({ key = "note-" .. id, label = "Note on " .. task.title, onSubmit = function(e) store.put("notes", id, e.text) end }),
-			ui.button({ key = "more-" .. id, label = "More", onPress = function() store.put("open", id) end }),
-			ui.menu({ key = "menu-" .. id, anchor = "more-" .. id, open = read.value("open") == id, label = task.title,
-				items = { { key = "remove", label = "Remove" } }, onPick = remove, onDismiss = function() store.remove("open") end }),
+			ui.button({ key = "more-" .. id, label = "More", onPress = function() open = id end }),
 		})
 	end,
 })
+local function menu()
+	local id = open
+	return id and ui.menu({ key = "menu", anchor = "more-" .. id, open = true, label = "Task", onDismiss = close,
+		items = { { key = "remove", label = "Remove" } }, onPick = function() close() remove(id) end })
+end
 ```
 
 ## Draw with @rune/ui
@@ -119,7 +124,9 @@ Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`,
 
 A module declares `[data.<name>]` in `module.toml`; its own screens read it with `store.read.value("<name>", ...)` and list it with `store.list("<name>", spec)`. Store collections as maps keyed by item id so `store.list("<name>", spec)` updates one item at a time.
 
-Without `in`, a name lives at the home, where programs, agents, and other machines reach it. Use `in = "window"` for a typed filter, open peek, or picked row, and `in = "machine"` for filter choices and folded sections. Both survive a reload and a home restart. A window's drawings of a screen share them: `attn.drawing()` names each one.
+The data lives at the home, where programs, agents and every client of the person reach it. Add `saved = true` for what should last after the home restarts, such as a typed search or folded sections. Keep what belongs to one drawing, such as an open menu or a picked row, in a local variable of the script, which starts over when the module reloads.
+
+When a field's text is kept there, show what another client typed with `attn.setText`, but not while a write of your own waits for its answer: older text would replace newer letters.
 
 Screens write their own module's data with `store.put(...parts, value)` and `store.remove(...parts)` (home data must `allow` `"person"`). `attn.now()` has 1-second resolution: add a counter when a key made from it is taken.
 

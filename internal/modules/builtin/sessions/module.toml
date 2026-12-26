@@ -6,13 +6,13 @@ script = "sessions.luau"
 place  = "sidebar"
 
 [data.view]
-in = "machine"
+saved = true
 
 [data.lists]
-in = "window"
+saved = true
 
 [data.filter]
-in = "window"
+saved = true
 
 [screen.home]
 script = "home.luau"

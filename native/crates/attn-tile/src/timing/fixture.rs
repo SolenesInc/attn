@@ -343,7 +343,7 @@ pub fn shipped_load() -> Vec<Change> {
         Data::String("attn".into()),
     ));
     changes.push(Change::put(
-        path(&["sessions", "lists", "sessions", "agents"]),
+        path(&["sessions", "lists", "agents"]),
         Data::Bool(true),
     ));
     let tiles =
@@ -461,7 +461,7 @@ pub fn view_roles(rep: usize) -> Change {
 /// time, and clears it.
 pub fn filter_key(rep: usize) -> Change {
     const TYPED: &str = "task 77";
-    let text = path(&["sessions", "filter", "sessions", "text"]);
+    let text = path(&["sessions", "filter", "text"]);
     match rep % (TYPED.len() + 1) {
         at if at < TYPED.len() => Change::put(text, Data::String(TYPED[..=at].into())),
         _ => Change::remove(text),

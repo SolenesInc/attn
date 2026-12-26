@@ -310,9 +310,8 @@ declare store: {
 	list: (...any) -> List,
 	read: Read,
 	-- Puts a value into this module's own data at (...parts): store.put("todo", key, value).
-	-- Data with in = "window" or "machine" is written at once, from any handler, a timer or frame.
-	-- Data at the home is written only from the person's own press or key, where its [data] allow
-	-- names "person".
+	-- Written only from the person's own press or key, where the data's allow names "person", and
+	-- never from a timer or frame.
 	put: (...any) -> Outcome,
 	-- Removes the value at (...parts) in this module's own data, on put's terms:
 	-- store.remove("todo", key).
@@ -388,7 +387,8 @@ declare attn: {
 	--   bot.set                  { bot, name?, description?, instructions? }  updates the bot
 	--   bot.revert               { bot, what, version? }  brings back the bot's instructions or description from before its newest change; what: instructions or description; version: refused unless it is the newest
 	--   bot.remove               { bot }          asks the person to confirm removing the bot, naming what goes and what stays
-	--   bot.page                 { bot }          opens or focuses the bot's page beside its chat
+	--   bot.page                 { bot, tab? }    opens or focuses the bot's page beside its chat; tab turns it to
+	--                                              profile, instructions, routines, or routines/<id> for one routine
 	-- On routines, while bots are on as above (routine is the routine's id in automations; revision: refused unless it is the newest):
 	--   routine.new              { bot, name, prompt, cron?, at?, time_zone?, catch_up? }  gives the bot a routine; cron or at;
 	--                                              time_zone: the home's clock when absent; catch_up, for runs that
@@ -412,7 +412,7 @@ declare attn: {
 	-- Any other name runs the module's own [command.<name>] with args as given.
 	-- A handler's first call is one command or write to home data. After its answer, the handler
 	-- may call only store.put, store.remove and reads, any number of times, each after the one
-	-- before it answered. Writes to window and machine data do not count.
+	-- before it answered.
 	run: (command: string, args: { [string]: any }?) -> Outcome,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
 	size: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
@@ -443,7 +443,7 @@ declare attn: {
 	-- { path }, the file's absolute path, unless the user chose another opener in Settings; needs
 	-- tile_calls_enabled.
 	subject: () -> any?,
-	drawing: () -> string, -- names this drawing of the screen, the same across versions; window data is shared by every drawing in the window, so put what is one drawing's own under it: store.put("filter", attn.drawing(), text)
+	drawing: () -> string, -- names this drawing of the screen, the same across versions: "sidebar" in the sidebar
 	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes
 	-- Puts text in the ui.field keyed key, all selected, and returns whether it did: after the
 	-- handler waited on attn.run, only if the person has not typed in that field since the press.
