@@ -534,7 +534,7 @@ fn evidence_resolves_as_gos_table_says() {
             reason: Reason::BackgroundParked,
         },
         Case {
-            name: "a finished verdict waits while the program still says what its turn left running",
+            name: "a finished verdict stands while the program still says what its turn left running",
             terminal: TerminalEvidence {
                 program_status: left_running(mins(2)),
                 last_busy_at: ago(mins(3)),
@@ -544,25 +544,6 @@ fn evidence_resolves_as_gos_table_says() {
                 background_work: true,
                 turn_ever_opened: true,
                 last_classifier: seen(Source::Classifier, Claim::Idle, mins(2)),
-                prompt_idle_at: ago(mins(1)),
-                ..ConversationEvidence::default()
-            },
-            state: Some(STATE_WORKING),
-            reason: Reason::BackgroundParked,
-        },
-        Case {
-            name: "and stands once the parked window is over",
-            terminal: TerminalEvidence {
-                program_status: left_running(mins(31)),
-                last_busy_at: ago(mins(32)),
-                last_movement: ago(mins(31)),
-                ..TerminalEvidence::default()
-            },
-            conversation: ConversationEvidence {
-                background_work: true,
-                turn_ever_opened: true,
-                last_classifier: seen(Source::Classifier, Claim::Idle, mins(31)),
-                prompt_idle_at: ago(mins(30)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_IDLE),

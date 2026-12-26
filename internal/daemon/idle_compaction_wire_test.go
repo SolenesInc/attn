@@ -280,66 +280,90 @@ func TestAParkedAgentGetsRingsWithoutWaitingForItsWindowToExpire(t *testing.T) {
 }
 
 func TestAnAgentThatLeavesACommandRunningIsParkedThoughClaudeSaysItWorks(t *testing.T) {
-	for _, tc := range []struct {
-		verdict     string
-		wantExpired protocol.SessionState
-		wantReason  string
-	}{
-		{"PARKED", protocol.SessionStateIdle, "parked_expired"},
-		{"DONE", protocol.SessionStateIdle, "classifier_verdict"},
-		{"WAITING", protocol.SessionStateWaitingInput, "classifier_verdict"},
+	inWorldWithVerdicts(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		agent := w.labeledTerminalClaude(t, app)
+		registerSessions(t, w, cli, "sender")
+		settleAgentTurn(t, w, app, agent.id)
+		app.TypeLine(agent.id, "deploy to staging")
+		agent.term.ProgramStatus(pty.ProgramWorking)
+		w.advance(time.Second)
+
+		agent.stopWithBackgroundWork("The deploy is running.")
+		agent.term.ProgramStatusSaying(pty.ProgramWorking, "2 shells still running")
+		answerTurnVerdict(t, w, "PARKED")
+		w.advance(time.Minute)
+		if err := cli.RecordNotification(protocol.TerminalID(agent.self), protocol.HookTurnPromptIdle, "Claude is waiting for your input"); err != nil {
+			t.Fatalf("notify idle_prompt: %v", err)
+		}
+		w.advance(5 * time.Minute)
+		agent.term.ProgramStatusSaying(pty.ProgramWorking, "1 shell still running")
+		w.advance(time.Minute)
+
+		parked := queriedSession(t, cli, agent.id)
+		if parked.State != protocol.SessionStateWorking || protocol.Deref(parked.StateReason) != "background_parked" || protocol.Deref(parked.TurnOwed) {
+			t.Fatalf("with its command running the agent is %s (%s), turn owed %v; want it parked with no turn owed",
+				parked.State, protocol.Deref(parked.StateReason), protocol.Deref(parked.TurnOwed))
+		}
+		sendAgentMessage(t, cli, "sender", agent.id, "sent while its command runs")
+		w.advance(0)
+		if got := agent.promptsContaining(inboxDoorbell); got != 1 {
+			t.Fatalf("mail sent while its command runs rang %d times, want 1: %q", got, agent.prompts())
+		}
+		agent.term.ProgramStatus(pty.ProgramWorking)
+		w.advance(0)
+		if taken := queriedSession(t, cli, agent.id); taken.State != protocol.SessionStateWorking || protocol.Deref(taken.StateReason) == "background_parked" {
+			t.Fatalf("the turn that the ring began shows %s (%s), want it running", taken.State, protocol.Deref(taken.StateReason))
+		}
+
+		readInbox(t, cli, agent.id, 0)
+		agent.stopWithBackgroundWork("Read it. The deploy is still running.")
+		agent.term.ProgramStatusSaying(pty.ProgramWorking, "1 shell still running")
+		answerTurnVerdict(t, w, "PARKED")
+		w.advance(time.Minute)
+		w.advance(28 * time.Minute)
+		if got := queriedSession(t, cli, agent.id); protocol.Deref(got.StateReason) != "background_parked" {
+			t.Fatalf("29 minutes in the agent is %s (%s), want it parked", got.State, protocol.Deref(got.StateReason))
+		}
+		w.advance(2 * time.Minute)
+		expired := queriedSession(t, cli, agent.id)
+		if expired.State != protocol.SessionStateIdle || protocol.Deref(expired.StateReason) != "parked_expired" || !protocol.Deref(expired.TurnOwed) {
+			t.Fatalf("past the parked window the agent is %s (%s), turn owed %v; want idle (parked_expired) and the turn owed",
+				expired.State, protocol.Deref(expired.StateReason), protocol.Deref(expired.TurnOwed))
+		}
+	})
+}
+
+func TestAnAgentThatFinishesOrAsksShowsItWhileACommandItLeftStillRuns(t *testing.T) {
+	for verdict, want := range map[string]protocol.SessionState{
+		"DONE":    protocol.SessionStateIdle,
+		"WAITING": protocol.SessionStateWaitingInput,
 	} {
-		t.Run(tc.verdict, func(t *testing.T) {
+		t.Run(verdict, func(t *testing.T) {
 			inWorldWithVerdicts(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
 				agent := w.labeledTerminalClaude(t, app)
-				registerSessions(t, w, cli, "sender")
 				settleAgentTurn(t, w, app, agent.id)
-				app.TypeLine(agent.id, "deploy to staging")
+				app.TypeLine(agent.id, "start the dev server")
 				agent.term.ProgramStatus(pty.ProgramWorking)
 				w.advance(time.Second)
 
-				agent.stopWithBackgroundWork("The deploy is running.")
+				agent.stopWithBackgroundWork("The dev server runs on port 3000.")
 				agent.term.ProgramStatusSaying(pty.ProgramWorking, "2 shells still running")
-				answerTurnVerdict(t, w, tc.verdict)
-				w.advance(time.Minute)
-				if err := cli.RecordNotification(protocol.TerminalID(agent.self), protocol.HookTurnPromptIdle, "Claude is waiting for your input"); err != nil {
-					t.Fatalf("notify idle_prompt: %v", err)
-				}
+				answerTurnVerdict(t, w, verdict)
 				w.advance(5 * time.Minute)
 				agent.term.ProgramStatusSaying(pty.ProgramWorking, "1 shell still running")
 				w.advance(time.Minute)
+				rests := queriedSession(t, cli, agent.id)
+				if rests.State != want || protocol.Deref(rests.StateReason) != "classifier_verdict" || !protocol.Deref(rests.TurnOwed) {
+					t.Fatalf("with its command running the agent is %s (%s), turn owed %v; want %s (classifier_verdict) and the turn owed",
+						rests.State, protocol.Deref(rests.StateReason), protocol.Deref(rests.TurnOwed), want)
+				}
 
-				parked := queriedSession(t, cli, agent.id)
-				if parked.State != protocol.SessionStateWorking || protocol.Deref(parked.StateReason) != "background_parked" || protocol.Deref(parked.TurnOwed) {
-					t.Fatalf("with its command running the agent is %s (%s), turn owed %v; want it parked with no turn owed",
-						parked.State, protocol.Deref(parked.StateReason), protocol.Deref(parked.TurnOwed))
-				}
-				sendAgentMessage(t, cli, "sender", agent.id, "sent while its command runs")
-				w.advance(0)
-				if got := agent.promptsContaining(inboxDoorbell); got != 1 {
-					t.Fatalf("mail sent while its command runs rang %d times, want 1: %q", got, agent.prompts())
-				}
 				agent.term.ProgramStatus(pty.ProgramWorking)
 				w.advance(0)
-				if taken := queriedSession(t, cli, agent.id); taken.State != protocol.SessionStateWorking || protocol.Deref(taken.StateReason) == "background_parked" {
-					t.Fatalf("the turn that the ring began shows %s (%s), want it running", taken.State, protocol.Deref(taken.StateReason))
-				}
-
-				readInbox(t, cli, agent.id, 0)
-				agent.stopWithBackgroundWork("Read it. The deploy is still running.")
-				agent.term.ProgramStatusSaying(pty.ProgramWorking, "1 shell still running")
-				answerTurnVerdict(t, w, tc.verdict)
-				w.advance(time.Minute)
-				w.advance(28 * time.Minute)
-				if got := queriedSession(t, cli, agent.id); protocol.Deref(got.StateReason) != "background_parked" {
-					t.Fatalf("29 minutes in the agent is %s (%s), want it parked", got.State, protocol.Deref(got.StateReason))
-				}
-				w.advance(2 * time.Minute)
-				expired := queriedSession(t, cli, agent.id)
-				if expired.State != tc.wantExpired || protocol.Deref(expired.StateReason) != tc.wantReason || !protocol.Deref(expired.TurnOwed) {
-					t.Fatalf("past the parked window the agent is %s (%s), turn owed %v; want %s (%s) and the turn owed",
-						expired.State, protocol.Deref(expired.StateReason), protocol.Deref(expired.TurnOwed), tc.wantExpired, tc.wantReason)
+				if resumed := queriedSession(t, cli, agent.id); resumed.State != protocol.SessionStateWorking {
+					t.Fatalf("once Claude works again the agent is %s (%s), want it working", resumed.State, protocol.Deref(resumed.StateReason))
 				}
 			})
 		})

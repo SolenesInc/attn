@@ -191,14 +191,16 @@ func Resolve(terminal TerminalEvidence, conversation ConversationEvidence, polic
 	}
 
 	if e.BackgroundWork {
-		if parkedWindowOpen(e, policy, now) {
-			return Resolution{State: protocol.SessionStateWorking, Reason: ReasonBackgroundParked}
-		}
 		if r, ok := classifierVerdict(e); ok {
 			return r
 		}
-		if parkedVerdict(e) && (promptIdleConfirmed(e) || showsBackgroundWork(e)) {
-			return settled(e, ReasonParkedExpired, policy, now)
+		if parkedVerdict(e) {
+			if parkedWindowOpen(e, policy, now) {
+				return Resolution{State: protocol.SessionStateWorking, Reason: ReasonBackgroundParked}
+			}
+			if promptIdleConfirmed(e) || showsBackgroundWork(e) {
+				return settled(e, ReasonParkedExpired, policy, now)
+			}
 		}
 		if ClassifierVerdictPending(e.ConversationEvidence, policy, now) {
 			return Resolution{State: protocol.SessionStateWorking, Reason: ReasonBackgroundWork}
@@ -410,7 +412,7 @@ func turnAborted(e evidence) bool {
 
 func parkedVerdict(e evidence) bool {
 	return e.LastClassifier != nil &&
-		(e.LastClassifier.Claim == ClaimParked || showsBackgroundWork(e)) &&
+		e.LastClassifier.Claim == ClaimParked &&
 		!supersededByBusy(e.LastClassifier, e)
 }
 

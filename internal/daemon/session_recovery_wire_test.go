@@ -92,7 +92,7 @@ func TestARestartAsksForAVerdictOnlyOnAReplyThatHadNone(t *testing.T) {
 			w := newTitlingWorld(t, tc.harness)
 			judgeWith := func(judge func(*fakeagent.HeadlessTask)) {
 				w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
-					if strings.Contains(task.Prompt, "Classify how this assistant message ends") {
+					if task.JudgesATurn() {
 						judge(task)
 						return
 					}

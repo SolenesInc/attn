@@ -198,7 +198,7 @@ func TestRealClaudeThatStopsWithAShellInTheBackgroundStaysWorkingUntilTheTurnAft
 	}
 }
 
-func TestRealClaudeThatLeavesAShellRunningIsParkedAndTakesMailWhileTheShellRuns(t *testing.T) {
+func TestRealClaudeThatAsksWithAShellRunningWaitsForTheUserAndTakesMailWhileTheShellRuns(t *testing.T) {
 	t.Parallel()
 	s, app, model, recipient, work := realClaudeThatRunsBash(t)
 	const reviewer = "rev-1111-2222"
@@ -208,7 +208,7 @@ func TestRealClaudeThatLeavesAShellRunningIsParkedAndTakesMailWhileTheShellRuns(
 	model.RunBackgroundBashAfter(asked, "cat "+deploy)
 	model.Script([]fakeclaudeapi.Rule{{
 		When:  fakeclaudeapi.When{Prompt: "running in background"},
-		Reply: fakeclaudeapi.Reply{Text: "The deploy is running. <!-- attn:state=idle -->"},
+		Reply: fakeclaudeapi.Reply{Text: "The deploy is running. Which region is next? <!-- attn:state=waiting_input -->"},
 	}})
 	asking := len(app.Log())
 	typedByAnAgent(app, recipient, asked)
@@ -216,7 +216,7 @@ func TestRealClaudeThatLeavesAShellRunningIsParkedAndTakesMailWhileTheShellRuns(
 	defer shell.Close()
 	app.AwaitScreen(recipient, "1 shell still running")
 	testworld.AwaitSessionSince(app, asking, recipient, func(s protocol.Session) bool {
-		return s.State == protocol.SessionStateWorking && protocol.Deref(s.StateReason) == string(sessionstate.ReasonBackgroundParked)
+		return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.StateReason) == string(sessionstate.ReasonClassifierVerdict)
 	})
 
 	mark := model.Mark()

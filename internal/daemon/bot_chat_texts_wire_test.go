@@ -139,7 +139,7 @@ func TestWhatABotUnderLastSaidLastIsWhatAttnJudgesItsStopFromWhileItsCommandsRun
 			task.AnswerWithCacheThenIdle("The server runs. Which page first?", 1000, 5*time.Minute, "serve")
 		case task.Prompt == fakeagent.IdlePrompt:
 			task.SetBackgroundTasks("serve")
-		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+		case task.JudgesATurn():
 			judged <- task.Prompt
 			task.Answer(`{"verdict":"WAITING"}`)
 		default:

@@ -172,11 +172,12 @@ the vision check and the model call spare. Rules for adding claims:
   `blocked kind=permission`; AskUserQuestion/MCP elicitation →
   `blocked kind=question` (~20 ms after PreToolUse, PermissionRequest ~40 ms);
   other dialog → `blocked`; login failure → `blocked kind=auth`; turn done →
-  `done`; fresh/interrupted → `idle`; failure → `error`.
-- A turn that ends while background work runs reports `working` instead of
-  `done`, with the text `N shells still running` or `N background tasks still
-  running`, about 20 ms after `Stop` and again when N changes. A new turn
-  reports `working` without text up to 170 ms before its `UserPromptSubmit`.
+  `done`, or `working` while background work runs; fresh/interrupted →
+  `idle`; failure → `error`.
+- A turn that ends while background work runs reports `working` with the text
+  `N shells still running` or `N background tasks still running`, about 20 ms
+  after `Stop` and again when N changes. A new turn reports `working` without
+  text up to 170 ms before its `UserPromptSubmit`.
   The `idle_prompt` notification came 60 s after 35 of the 52 stops that no
   turn followed within 66 s, and never after the other 17
   `[2.1.358, 77 such stops in daemon logs, 2026-12-26]`.

@@ -3,7 +3,6 @@ package main_test
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/bridge"
@@ -21,7 +20,7 @@ func TestAnOutpostsSessionTitleCallIsInTheHomesModelCallLogOnceThoughItsReportAr
 	outpost.Vars = append(outpost.Vars, "ATTN_HEADLESS_TASKS=on")
 	titleHeld := make(chan struct{})
 	outpost.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
-		if strings.Contains(task.Prompt, "Classify how this assistant message ends") {
+		if task.JudgesATurn() {
 			select {
 			case <-titleHeld:
 			case <-t.Context().Done():

@@ -869,7 +869,7 @@ func awaitTitleTask(app *testworld.Peer, session string, match func(protocol.Tas
 func answerTurnVerdict(t *testing.T, w *world, verdict string) {
 	t.Helper()
 	task := w.HeadlessTask()
-	if !strings.Contains(task.Prompt, "Classify how this assistant message ends the agent's turn") {
+	if !task.JudgesATurn() {
 		t.Fatalf("the daemon asked %q, want the turn's verdict", task.Prompt)
 	}
 	task.Answer(`{"verdict":"` + verdict + `"}`)

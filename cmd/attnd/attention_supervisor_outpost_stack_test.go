@@ -22,7 +22,7 @@ func TestTheSupervisorOpensTheTurnOfAnOutpostAgentThatStoppedQuietly(t *testing.
 		switch {
 		case strings.Contains(task.Prompt, "Decide whether this agent's turn should open to the user now."):
 			task.Answer(`{"verdict":"OPEN","label":"unread report","reason":"the fix landed and only this session reports it"}`)
-		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+		case task.JudgesATurn():
 			task.Answer(`{"verdict":"DONE"}`)
 		default:
 			task.Answer("Refund flow")
@@ -82,7 +82,7 @@ func TestTheSupervisorSurfacesAnOutpostAgentAfterRestartOnceTheOutpostReconnects
 	home.Vars = append(home.Vars, "ATTN_HEADLESS_TASKS=on")
 	home.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 		switch {
-		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+		case task.JudgesATurn():
 			task.Answer(`{"verdict":"DONE"}`)
 		default:
 			task.Answer("Refund flow")

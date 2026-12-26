@@ -115,7 +115,7 @@ func TestARestartOpensNoTurnTheSupervisorAlreadyOpened(t *testing.T) {
 			case strings.Contains(task.Prompt, supervisorQuestion):
 				judged.Add(1)
 				task.Answer(openAnswer)
-			case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+			case task.JudgesATurn():
 				task.Answer(`{"verdict":"DONE"}`)
 			default:
 				task.Answer("Refund flow")
@@ -279,7 +279,7 @@ func TestStartingWorkDuringJudgingDiscardsStaleVerdict(t *testing.T) {
 				onJudge()
 				task.Answer(openDelegateAnswer)
 				close(done)
-			case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+			case task.JudgesATurn():
 				task.Answer(`{"verdict":"DONE"}`)
 			default:
 				task.Answer("Migration")
@@ -339,7 +339,7 @@ func TestEnablingTheSupervisorJudgesQuietStopsRecordedWhileOff(t *testing.T) {
 					case strings.Contains(task.Prompt, supervisorQuestion):
 						judged.Add(1)
 						task.Answer(openAnswer)
-					case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+					case task.JudgesATurn():
 						task.Answer(`{"verdict":"DONE"}`)
 					default:
 						task.Answer("Refund flow")
@@ -467,7 +467,7 @@ func TestAnUnansweredAskReopensASettledTurnAfterStopWaitAndAcrossRestart(t *test
 			case strings.Contains(task.Prompt, supervisorQuestion):
 				modelCalls.Add(1)
 				task.Answer(`{"verdict":"QUIET","label":null,"reason":"nothing else to do"}`)
-			case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+			case task.JudgesATurn():
 				task.Answer(`{"verdict":"DONE"}`)
 			default:
 				task.Answer("Cache store")

@@ -434,7 +434,7 @@ func TestAUserMessageTheOutpostModReturnsWhileWorkingReachesTheAgentWhenItParks(
 	}
 	m.run.ProgramStatus("state=done:app=claude-code")
 	task := m.outpost.HeadlessTask()
-	if !strings.Contains(task.Prompt, "Classify how this assistant message ends the agent's turn") {
+	if !task.JudgesATurn() {
 		t.Fatalf("the outpost asked %q, want the turn's verdict", task.Prompt)
 	}
 	task.Answer(`{"verdict":"PARKED"}`)

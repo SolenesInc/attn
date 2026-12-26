@@ -373,7 +373,7 @@ func botWithAQuestion(t *testing.T) *routineWorld {
 			task.AnswerWithCacheThenIdle("The server runs. Which page first?", 1000, 5*time.Minute, "serve")
 		case task.Prompt == fakeagent.IdlePrompt:
 			task.SetBackgroundTasks("serve")
-		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+		case task.JudgesATurn():
 			task.Answer(`{"verdict":"WAITING"}`)
 		case strings.Contains(task.Prompt, "Check the rent."):
 			task.Answer(noWords)

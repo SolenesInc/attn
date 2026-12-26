@@ -670,7 +670,7 @@ func TestEnrollmentLeavesHomeJobsIdleUntilTheMachineLeaves(t *testing.T) {
 	outpost.Vars = append(outpost.Vars, "ATTN_HEADLESS_TASKS=")
 	outpost.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 		switch {
-		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+		case task.JudgesATurn():
 			task.Answer(`{"verdict":"DONE"}`)
 		case strings.Contains(strings.Join(task.Argv, " "), "--json-schema"):
 			task.Answer(`{"state":"waiting_input"}`)

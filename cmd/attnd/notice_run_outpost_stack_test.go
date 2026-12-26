@@ -25,7 +25,7 @@ func TestAnOutpostAgentsNoticeRunIsInTheHomesNoticeRunsOnceThoughItsReportArrive
 		switch {
 		case strings.Contains(task.Prompt, "Decide whether this agent's turn should open to the user now."):
 			task.Answer(`{"verdict":"FINISHED","label":"finished","reason":"the fix landed and nothing is left"}`)
-		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+		case task.JudgesATurn():
 			task.Answer(`{"verdict":"DONE"}`)
 		default:
 			task.Answer("Refund flow")

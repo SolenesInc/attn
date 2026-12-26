@@ -119,6 +119,11 @@ type HeadlessTask struct {
 	t          testing.TB
 }
 
+// JudgesATurn reports whether the task asks the turn classifier how an agent's turn ended.
+func (task *HeadlessTask) JudgesATurn() bool {
+	return strings.Contains(task.Prompt, "Classify how the agent's turn ended")
+}
+
 func (task *HeadlessTask) Answer(text string) {
 	task.answer <- headlessAnswer{Text: text}
 }

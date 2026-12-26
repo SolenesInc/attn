@@ -52,7 +52,7 @@ func withSupervisorAnswering(t *testing.T, w *world, supervisor, classifier func
 		switch {
 		case strings.Contains(task.Prompt, supervisorQuestion):
 			supervisor(task)
-		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+		case task.JudgesATurn():
 			classifier(task)
 		default:
 			task.Answer("Refund flow")

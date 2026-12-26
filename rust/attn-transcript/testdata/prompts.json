@@ -3,7 +3,7 @@
   "activity first": "252c9e20cd58f7409adf327ddd16c4000d0248d63537919ab078164c03ec9636",
   "activity system": "076627dc2ebf59eac63a71040913b109284c2773e65c48cbd64c765e2c42778a",
   "activity user": "a1483eb93f9082e9e7b097908bcb4d6dd829b0752efa3218e8ce1a98544e4c0f",
-  "classifier": "741dfde81ae734e22bc8bf2eedc56898853e0c1c919196747c4575b5bb1082d3",
+  "classifier": "0fe75cc9b9027aa9d331203636c1136acc782605186f830987057e5d11efeff0",
   "garden guidance": "a8bcadb0ae92a7d0579884f6351b63e4ed2ee247cd5379d9f811ebcbe4c37ee7"
  },
  "attn_map": [
@@ -1350,7 +1350,7 @@
    "masks": [
     0
    ],
-   "sha256": "e4bbce86354d012184a1a982234b4ff75d892330d5ea4ff2390f27b49569bd5d"
+   "sha256": "8a593947410b9cce958f6fe43fa99c2515bf31e1d24a4aa405732a09a21ec185"
   },
   {
    "recipient": "session-title",
@@ -1524,7 +1524,7 @@
    "masks": [
     0
    ],
-   "sha256": "6d18e6a2525a98015bf41241c7ba1d746ad9b51031599904886411d649a3bac5"
+   "sha256": "72dd0efb0ed3ebb51db5dfd1088125f63da263d8a9b63a51827386d1fbecc1a2"
   },
   {
    "recipient": "attn-skill",
@@ -2030,7 +2030,7 @@
    "masks": [
     0
    ],
-   "sha256": "134f6ae2acaf7f2dfa8e8e8e962a94731224d855723445ae363c871985f7dc99"
+   "sha256": "7f2d7af8de1afb0652a7f941ef4f7e0adb490cf1904314540e9f434d89d8b65d"
   },
   {
    "recipient": "attn-workflow-skill",
@@ -3933,13 +3933,13 @@
    "name": "attn",
    "leaf": false,
    "description": "",
-   "files": "38e9221fdbf04ad0c99b1c50ced78f2687ebaa8240430ceecc6f7160cf15517c"
+   "files": "179a4732e58ab94129ea330474fa047095beb32ddd518cac32bad4aab77e7f05"
   },
   {
    "name": "attn-workflow",
    "leaf": false,
    "description": "Use when an assigned role refers to this skill, the user asks you to work as a Pathfinder, Prototyper, or Orchestrator in the current conversation, or the user requests its processes for investigation, discussion, alignment, debugging, prototyping, interface design, planning, implementation, refactoring, performance work, review, building a feature map, a `drive-\u003capp\u003e` skill or a verification skill that drives a product live, orchestration, or correcting a kind of mistake that keeps coming back.",
-   "files": "13e1d17dd97915af9033f85910668ec16f7456738974afb96a289da5c8e3617e"
+   "files": "5c368cc05a9ed06685325d78a382f02562c513c12221dcb4e52a09a464fdfb71"
   },
   {
    "name": "a-discuss",

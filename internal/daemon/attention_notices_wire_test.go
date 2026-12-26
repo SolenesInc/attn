@@ -40,7 +40,7 @@ func waitingOnADeploy(t *testing.T, w *world, supervisor bool, elapsedAnswer str
 			task.Answer(elapsedAnswer)
 		case strings.Contains(task.Prompt, supervisorQuestion):
 			task.Answer(quietWaitAnswer)
-		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+		case task.JudgesATurn():
 			task.Answer(`{"verdict":"DONE"}`)
 		default:
 			task.Answer("Deploy work")
@@ -224,7 +224,7 @@ func TestAStuckForegroundWorkingAgentOpensATurnWithItsVerdict(t *testing.T) {
 			switch {
 			case strings.Contains(task.Prompt, supervisorQuestion):
 				task.Answer(stuckWaitAnswer)
-			case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+			case task.JudgesATurn():
 				task.Answer(`{"verdict":"DONE"}`)
 			default:
 				task.Answer("Orders migration")
@@ -259,7 +259,7 @@ func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *t
 				task.Answer(elapsedAnswer)
 			case strings.Contains(task.Prompt, supervisorQuestion):
 				task.Answer(quietWaitAnswer)
-			case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+			case task.JudgesATurn():
 				task.Answer(`{"verdict":"PARKED"}`)
 			default:
 				task.Answer("Deploy work")
@@ -442,7 +442,7 @@ func delegateStopsQuietly(t *testing.T, supervisor bool, role string, answer str
 		switch {
 		case strings.Contains(task.Prompt, supervisorQuestion):
 			task.Answer(answer)
-		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+		case task.JudgesATurn():
 			task.Answer(`{"verdict":"DONE"}`)
 		default:
 			task.Answer("Migration")
@@ -600,7 +600,7 @@ func TestADelegateThatAsksTheUserOpensItsTurnWithoutAskingItsDispatcher(t *testi
 			case strings.Contains(task.Prompt, supervisorQuestion):
 				t.Errorf("the supervisor asked a model although rule:ask_open applies: %q", task.Prompt)
 				task.Answer(openDelegateAnswer)
-			case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+			case task.JudgesATurn():
 				task.Answer(`{"verdict":"DONE"}`)
 			default:
 				task.Answer("Migration")
@@ -660,7 +660,7 @@ func TestADelegateWhoseTurnIsOwedSendsItsDispatcherNoNoticeWhileItWaits(t *testi
 		switch {
 		case strings.Contains(task.Prompt, supervisorQuestion):
 			task.Answer(stuckWaitAnswer)
-		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+		case task.JudgesATurn():
 			task.Answer(`{"verdict":"DONE"}`)
 		default:
 			task.Answer("Migration")
@@ -705,7 +705,7 @@ func terminalDelegateStopsQuietly(t *testing.T, w *world) *terminalDelegation {
 		switch {
 		case strings.Contains(task.Prompt, supervisorQuestion):
 			task.Answer(openDelegateAnswer)
-		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+		case task.JudgesATurn():
 			task.Answer(`{"verdict":"DONE"}`)
 		default:
 			task.Answer("Migration")

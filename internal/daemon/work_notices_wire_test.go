@@ -54,7 +54,7 @@ func TestAWaitEndsWhenTheSupervisorChecksADelegateOfItsClosedTender(t *testing.T
 		switch {
 		case strings.Contains(task.Prompt, supervisorQuestion):
 			task.Answer(openDelegateAnswer)
-		case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+		case task.JudgesATurn():
 			task.Answer(`{"verdict":"DONE"}`)
 		default:
 			task.Answer("Migration")
