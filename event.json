@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestEveryHarnessAnswersTheContractWithItsFake fails: chat adapters state Options.Yolo, the contract test kept the old values",
+  "at": "2026-12-26T21:04:47.528Z",
+  "fixesBug": "a10ad12f7d3ba778f5ea7f71654008be4ddb7772"
+}
