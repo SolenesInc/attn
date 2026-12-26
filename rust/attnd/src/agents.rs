@@ -12,6 +12,7 @@ mod approval_rules;
 mod attn_stack;
 mod chat_accounts;
 mod chat_agents;
+mod chat_go_back;
 mod chat_place;
 mod chat_switch;
 mod chat_talk;
@@ -81,6 +82,7 @@ pub fn register(f: &mut Features) {
     attn_stack::register(f);
     chat_accounts::register(f);
     chat_agents::register(f);
+    chat_go_back::register(f);
     chat_place::register(f);
     chat_switch::register(f);
     chat_talk::register(f);
