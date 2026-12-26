@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A connected phone does not list a shell that left its ask for a tile",
+  "at": "2026-12-26T19:20:27.204Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51965058987",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "0b39b32006391aa45dbdbef3df5d2f276b98e9de"
+}
