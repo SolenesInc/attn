@@ -10,12 +10,19 @@ on:
       os:
         required: true
         type: string
+      beside_go:
+        default: false
+        type: boolean
   workflow_dispatch:
     inputs:
       os:
         required: true
         type: choice
         options: [macos-15, ubuntu-24.04]
+      beside_go:
+        description: Also compare the Rust daemon with the Go one (Linux)
+        default: true
+        type: boolean
 
 permissions:
   actions: read
@@ -25,8 +32,8 @@ jobs:
   crates:
     name: Crates / ${{ inputs.os }}
     runs-on: ${{ inputs.os }}
-    # 2026-12-26: 95 and 115 min on macos-15 (runs 51880766422, 51900998720); 24 and 31 min on Linux the day before.
-    timeout-minutes: 240
+    # 2026-12-26: 49 to 115 min on macos-15 (runs 51930569863, 51880766422, 51900998720); 24 to 31 min on Linux.
+    timeout-minutes: ${{ inputs.os == 'macos-15' && 200 || 90 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -35,7 +42,10 @@ jobs:
       - name: Feature check, rustfmt and clippy
         run: make check-rust
 
+      # A test that hangs ends here, and the last line of this step names it: "has been running for over 60 seconds".
+      # 2026-12-26: 25 to 100 min on macos-15 (runs 51930569863, 51900998720), 13 min on Linux (run 51930583183).
       - name: Cargo test
+        timeout-minutes: ${{ inputs.os == 'macos-15' && 150 || 40 }}
         working-directory: rust
         run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
 
@@ -50,6 +60,10 @@ jobs:
       - name: The Claude SDK corpus replayed on the Rust port
         run: make test-rust-claude-sdk
 
+      - name: The Go tests that reach the Rust code through its drivers
+        if: runner.os == 'Linux'
+        run: scripts/rust-target-tests.sh --part drivers -v
+
       - name: Upload test receipts
         if: always()
         uses: ./.github/actions/upload-test-receipts
@@ -61,12 +75,17 @@ jobs:
         if: github.ref == 'refs/heads/main'
         run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
 
+  # On Linux the jobs Daemon (1) to (4) of ci.yml run these tests against the same attnd.
   daemons:
-    name: Daemons / ${{ inputs.os }}
+    name: Daemons (${{ matrix.part }}) / ${{ inputs.os }}
+    if: inputs.os == 'macos-15'
     runs-on: ${{ inputs.os }}
-    # 2026-12-26 on macos-15: the Go tests alone took 88 to 100 min (runs 51900998720, 51880766422, 51895933261), and
-    # setup and the two checks after them more than 31 (run 51900998720). 31 to 37 min on Linux the day before.
-    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    # 2026-12-26: the whole list in one job took 80 to 100 min, 20 of them builds (runs 51930569863, 51900998720).
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -83,10 +102,34 @@ jobs:
           bun-version: ${{ steps.bun.outputs.version }}
 
       - name: The Go tests that the Rust attnd passes
-        run: scripts/rust-target-tests.sh -v
+        run: scripts/rust-target-tests.sh --part ${{ matrix.part }}/2 -v
+
+      - name: Upload test receipts
+        if: always()
+        uses: ./.github/actions/upload-test-receipts
+        with:
+          name: rust-daemons-${{ inputs.os }}-${{ matrix.part }}
+
+      - name: Keep this repository's crates out of the Rust cache
+        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
+        if: github.ref == 'refs/heads/main'
+        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+
+  beside-go:
+    name: Beside the Go daemon
+    if: inputs.os == 'ubuntu-24.04' && inputs.beside_go
+    runs-on: ${{ inputs.os }}
+    # 2026-12-26: the comparison took 23 to 28 min (run 51930583183), 21 of them builds.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-rust-daemon
+
+      - name: The tests that run a Go daemon beside the Rust one
+        run: scripts/rust-target-tests.sh --part beside-go -v
 
       - name: The Go and the Rust daemon answer alike on made-up data
-        if: runner.os == 'Linux'
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           scripts/enginecompare-made-up.sh
@@ -95,7 +138,7 @@ jobs:
         if: always()
         uses: ./.github/actions/upload-test-receipts
         with:
-          name: rust-daemons-${{ inputs.os }}
+          name: rust-beside-go
 
       - name: Keep this repository's crates out of the Rust cache
         # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.

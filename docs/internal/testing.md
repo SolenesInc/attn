@@ -105,9 +105,10 @@ releases carry. No target builds the Go daemon in `cmd/attnd` into one of them. 
 workspace runs in the landing group `rust` with
 `make check-rust`, and in CI's `Rust` jobs on Linux and macOS. By hand:
 `scripts/landing-tests.sh rust`; the Go tests that the Rust `attnd` passes,
-`scripts/rust-target-tests.sh`; the comparer on made-up data,
-`scripts/enginecompare-made-up.sh`; the comparer of the commands of both
-`attnd`s, `scripts/attnd-compare/run.sh`. The
+`scripts/rust-target-tests.sh`, which CI runs on macOS only, because its
+`Daemon` jobs run them on Linux; the comparer on made-up data,
+`scripts/enginecompare-made-up.sh`, which CI runs each night; the comparer of
+the commands of both `attnd`s, `scripts/attnd-compare/run.sh`. The
 landing gate runs on Linux only, so run the macOS job on a pushed branch before
 landing a change to `rust/`:
 

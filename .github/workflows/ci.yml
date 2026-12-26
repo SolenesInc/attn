@@ -598,6 +598,7 @@ jobs:
     uses: ./.github/workflows/rust.yml
     with:
       os: ubuntu-24.04
+      beside_go: ${{ needs.changes.outputs.full == 'true' }}
 
   attn-cli:
     name: CLI
