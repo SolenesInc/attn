@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "ui.video's Open in your player opens any file in the system app, past the script guard",
+  "at": "2026-12-26T23:21:00.776Z",
+  "detail": "- Commit: 6c865282fed6be38b781d5714a347b06306a03b0\n- Location: native/crates/attn-tile/src/video.rs:369-382,427-435; native/crates/attn-app/src/files/parts.rs:55-61; files/open.rs:52-57,212,245-250,297-304; files/videos.rs:642-663\n- Severity: P0\n- Title: ui.video's Open in your player opens any file in the system app, past the script guard\n- Trigger: a module screen draws ui.video with file = { path = \"/path/payload.command\" } (or .sh, .dmg, .pkg, .html, or a file on an outpost). file_of checks only that the path is absolute. With video_player_enabled off (the macOS default) or on Linux it draws \"Open in your player\" without showing the path. A press, by the person or by an agent (attn tile press), goes to files::open with Link::in_system_app, which forces With::SystemApp and skips With::of and the SCRIPT_FILE_TYPES -> ItsFolder guard, then tx.open_path. With the player on, videos::ask passes any file to Player::url without a type check.\n- Effect: a Luau module screen, which needs no host-program approval, can launch scripts or any file in the OS handler, also with no person involved.\n- Fix: accept only video file types for ui.video, and do not let Link::in_system_app skip the script guard for other types.\n- Confirmed: reviewer and a fresh subagent by reading the code at 980fab0576; not run live. Still on origin/main cdba1fc185.\n",
+  "severity": "p0",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/src/video.rs",
+    "line": 369
+  },
+  "culprit": "6c865282fed6be38b781d5714a347b06306a03b0"
+}
