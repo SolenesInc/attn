@@ -6476,6 +6476,7 @@
     "after_turn": true,
     "allow_user_composer": true,
     "ask": "a <b> & é\u2028",
+    "back_to": -7,
     "bot_instructions": -7,
     "bypass_initial_gate": true,
     "cmd": "a <b> & é\u2028",

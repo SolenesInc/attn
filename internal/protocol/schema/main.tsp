@@ -13069,6 +13069,8 @@ model SessionPlaceMessage {
   ask?: string;
   // The person's words, when the text the agent reads says more.
   shown?: string;
+  // The entry of the user's message that the text replaces, once the chat went back to before it.
+  back_to?: safeint;
 }
 model SessionPlacePicture {
   ...ChatPicture;
@@ -13422,6 +13424,10 @@ model ChatWentBackRow {
   brings_back: boolean;
   // When, ms since the epoch.
   at?: safeint;
+  // The request_id of the chat_send or the chat_bring_back that did it last.
+  requestId?: string;
+  // The inputs that waited then, taken back as an interrupt does, oldest first.
+  withdrawn?: ChatWithdrawnInput[];
 }
 
 enum ChatFromKind { automation, session, seed, ask, attn }

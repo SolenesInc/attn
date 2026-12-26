@@ -3,7 +3,7 @@ use std::sync::Arc;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     Add, Attn, Change, CompactTrigger, Data, End, Entry, HANDED_ENTRY, Input, Notice, NoticeEvent,
-    User,
+    Point, User,
 };
 use attn_harness::harness::ID;
 
@@ -55,6 +55,7 @@ pub(crate) fn entry_of(add: &Add) -> Entry {
         id: add.id.clone(),
         changed: 0,
         data: Arc::new(add.data.clone()),
+        point: Point::default(),
     }
 }
 
@@ -206,7 +207,7 @@ impl Turn {
             }));
             self.stopped = true;
         }
-        self.stopped |= st.stopping();
+        self.stopped |= st.stopping() || st.going_back;
         self.stopped
     }
 }

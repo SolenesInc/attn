@@ -62,6 +62,15 @@ pub trait ChatPart: Send + Sync {
         session: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
+    /// Puts back the turns that the go-back of that entry set aside, in place of those since.
+    fn bring_back<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        request: &'a str,
+        go_back: i64,
+    ) -> BoxFuture<'a, Result<(), Error>>;
+
     /// Gives the model that was chosen.
     fn model<'a>(
         &'a self,
@@ -164,6 +173,8 @@ pub struct RowsQuery {
     pub limit: Option<i64>,
     pub work: Option<String>,
     pub waiting: bool,
+    /// Reads the turns that this go-back set aside.
+    pub aside: Option<i64>,
 }
 
 errors! {

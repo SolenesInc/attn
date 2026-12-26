@@ -183,6 +183,19 @@ impl<P: Protocol> ChatPart for Chats<P> {
             .to_the_end(|chats| async move { chats.user_acted(&session).await })
     }
 
+    fn bring_back<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        request: &'a str,
+        go_back: i64,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        let (ctx, session, request) = (ctx.clone(), session.to_string(), request.to_string());
+        self.0.chats().to_the_end(|chats| async move {
+            chats.bring_back(&ctx, &session, &request, go_back).await
+        })
+    }
+
     fn model<'a>(
         &'a self,
         ctx: &'a CancelCtx,

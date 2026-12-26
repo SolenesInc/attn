@@ -179,18 +179,21 @@ impl Daemon {
     ) -> Result<(), PartError> {
         if m.back_to.is_some() {
             self.require_go_back()?;
-            return Err("attn cannot go back in a chat yet".into());
         }
         let ids = m.pictures.as_deref().unwrap_or_default();
         let compacts = m.text.trim() == COMPACT;
         if compacts && !ids.is_empty() {
             return Err("/compact takes no pictures".into());
         }
+        if compacts && m.back_to.is_some() {
+            return Err("/compact cannot replace a message".into());
+        }
         let mut delivery = match compacts {
             true => Delivery::chat_compact(&m.request_id),
             false => Delivery::composed(&m.request_id, &m.text),
         };
         delivery.after_turn = !compacts && m.after_turn.unwrap_or_default();
+        delivery.back_to = m.back_to;
         delivery.pictures = self.chat_pictures(profile, &m.session_id, ids).await?;
         let placed = self.place_delivery(ctx, &m.session_id, &delivery).await;
         match placed.err {

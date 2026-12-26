@@ -71,6 +71,14 @@ pub enum TurnUse {
     Interrupt,
 }
 
+/// The user's message that an input replaces, once the chat went back to before it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BackTo {
+    pub entry: i64,
+    /// What the person's client calls the input.
+    pub request_id: String,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Input {
     pub id: String,
@@ -88,6 +96,7 @@ pub struct Input {
     pub turn: TurnUse,
     /// The person asked for these words to wait for the running turn's end.
     pub after_turn: bool,
+    pub back_to: Option<BackTo>,
     pub pending_approval: bool,
     pub asked_in_turn: bool,
 }

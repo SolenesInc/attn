@@ -6,8 +6,9 @@ use attn_rt::golang::quote;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use super::Point;
 use crate::names::{names, stored_names};
-use crate::{Error, RawJson};
+use crate::{Error, RawJson, harness};
 
 names! {
     pub enum Kind {
@@ -122,6 +123,7 @@ pub struct Entry {
     pub id: String,
     pub changed: i64,
     pub data: Arc<Data>,
+    pub point: Point,
 }
 
 /// Starts the ids of a message that the bot sent while no run was open, and of the end that makes it a run of its own.
@@ -241,6 +243,8 @@ stored_names! {
         HIDDEN = "hidden",
         /// A routine's run reported the text to its bot.
         REPORTED = "reported",
+        /// The turns after an earlier message left the chat here.
+        WENT_BACK = "went_back",
     }
 
     pub struct CompactTrigger {
@@ -444,7 +448,20 @@ pub struct Notice {
     /// attn's input started the run that the person continued.
     #[serde(skip_serializing_if = "is_default")]
     pub by_attn: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    pub went_back: Option<WentBack>,
     pub at: i64,
+}
+
+/// What a go-back set aside.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WentBack {
+    /// How many of the user's messages left.
+    pub turns: i64,
+    /// The harness that can bring them back, empty when none can.
+    #[serde(skip_serializing_if = "is_default")]
+    pub kept_by: harness::ID,
 }
 
 impl Notice {

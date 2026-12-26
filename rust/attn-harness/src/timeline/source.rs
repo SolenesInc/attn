@@ -13,7 +13,10 @@ use tokio::sync::Mutex;
 use super::present::{optional, truthy};
 use super::project::{Hiding, RunStart, author};
 use super::rows::run_before;
-use super::{Options, Timeline, WINDOW_MAX, WINDOW_MIN, change, diff, nonzero, rows, start};
+use super::{
+    GoesBack, Options, Timeline, WINDOW_MAX, WINDOW_MIN, change, conversation, diff, nonzero, rows,
+    start,
+};
 use crate::Error;
 use crate::chatlog::{
     self, Applied, BackgroundTask, Chat, CompactTrigger, Data, Desired, End, Entry, Input, Notice,
@@ -30,6 +33,9 @@ pub type CompactThreshold = Arc<dyn Fn(&str, &str, i64) -> i64 + Send + Sync>;
 /// From a harness and the mode the person picked to the mode it runs in and those it has.
 pub type Permission = Arc<dyn Fn(&str, &str) -> Option<ChatPermission> + Send + Sync>;
 
+/// Gives how a chat goes back while that harness runs it, and nothing when it cannot.
+pub type GoesBackOf = Arc<dyn Fn(&str) -> Option<GoesBack> + Send + Sync>;
+
 /// Gives bot_chat_shows in a bot's own chat, and nothing in every other chat.
 pub type Shows = Arc<dyn Fn() -> attn_rt::BoxFuture<String> + Send + Sync>;
 
@@ -39,14 +45,15 @@ pub struct Harnesses {
     pub compact_threshold: Option<CompactThreshold>,
     pub permission: Option<Permission>,
     pub shows: Option<Shows>,
+    pub goes_back: Option<GoesBackOf>,
 }
 
 /// The chat's timeline as a stream of loads. The context ends the wait for more of the log. A read that has begun runs to
 /// its end.
-pub fn source(chat: Chat, conversation: &str, harnesses: Harnesses) -> courier::Source {
+pub fn source(chat: Chat, session: &str, harnesses: Harnesses) -> courier::Source {
     let source = Arc::new(Mutex::new(Source {
         chat,
-        conversation: conversation.into(),
+        session: session.into(),
         harnesses,
         shown: None,
     }));
@@ -61,25 +68,33 @@ pub fn source(chat: Chat, conversation: &str, harnesses: Harnesses) -> courier::
 
 struct Source {
     chat: Chat,
-    conversation: String,
+    session: String,
     harnesses: Harnesses,
     /// What the loads until now show, once there was one.
     shown: Option<(View, Timeline)>,
 }
 
 impl Source {
+    async fn open(&mut self) -> Result<Load, Error> {
+        let harnesses = self.harnesses.clone();
+        let view = View::open(&self.chat, &self.session, harnesses).await?;
+        let timeline = view.timeline(&self.chat).await?;
+        let bytes = start(&timeline)?;
+        self.shown = Some((view, timeline));
+        Ok(Load { bytes, fresh: true })
+    }
+
     async fn pull(&mut self, ctx: &CancelCtx) -> Result<Load, Error> {
         let Some((view, held)) = &mut self.shown else {
-            let harnesses = self.harnesses.clone();
-            let view = View::open(&self.chat, &self.conversation, harnesses).await?;
-            let timeline = view.timeline(&self.chat).await?;
-            let bytes = start(&timeline)?;
-            self.shown = Some((view, timeline));
-            return Ok(Load { bytes, fresh: true });
+            return self.open().await;
         };
         loop {
             self.chat.wait(ctx, view.position).await?;
-            view.apply(self.chat.changed(view.position).await?);
+            let read = self.chat.changed(view.position).await?;
+            if read.turned_at != view.turned_at {
+                return self.open().await;
+            }
+            view.apply(read);
             let timeline = view.timeline(&self.chat).await?;
             let ops = diff(held, &timeline);
             *held = timeline;
@@ -97,6 +112,7 @@ impl Source {
 #[derive(Default)]
 struct View {
     conversation: String,
+    turned_at: i64,
     harnesses: Harnesses,
     position: i64,
     window: Vec<Entry>,
@@ -128,10 +144,11 @@ struct Compacting {
 }
 
 impl View {
-    async fn open(chat: &Chat, conversation: &str, harnesses: Harnesses) -> Result<View, Error> {
+    async fn open(chat: &Chat, session: &str, harnesses: Harnesses) -> Result<View, Error> {
         let newest = chat.page(0, 1).await?;
         let mut view = View {
-            conversation: conversation.into(),
+            conversation: conversation(session, newest.turned_at),
+            turned_at: newest.turned_at,
             harnesses,
             position: newest.position,
             newest: newest.entries.last().map_or(0, |entry| entry.seq),
@@ -143,6 +160,11 @@ impl View {
         };
         if let Some(shows) = &view.harnesses.shows {
             view.shows_at_open = shows().await;
+        }
+        if view.turned_at != 0 {
+            for entry in chat.every_end().await?.entries {
+                view.count(&entry);
+            }
         }
         for entry in chat.marks(view.newest + 1).await?.entries {
             view.learn(&entry);
@@ -192,11 +214,17 @@ impl View {
         Ok(())
     }
 
+    fn count(&mut self, entry: &Entry) {
+        if let Data::End(end) = &*entry.data {
+            self.tokens.insert(entry.seq, spent(end.usage.as_ref()));
+        }
+    }
+
     fn learn(&mut self, entry: &Entry) {
         self.run.learn(entry);
+        self.count(entry);
         match &*entry.data {
             Data::End(end) => {
-                self.tokens.insert(entry.seq, spent(end.usage.as_ref()));
                 if let Some(context) = end.context
                     && entry.seq >= self.context_at
                 {
@@ -254,6 +282,11 @@ impl View {
             true => &self.applied.harness,
             false => &self.desired.harness,
         }
+    }
+
+    fn goes_back(&self) -> Option<GoesBack> {
+        let goes_back = self.harnesses.goes_back.as_ref()?;
+        goes_back(self.active_harness())
     }
 
     /// Whether another harness than that runs the chat, when both are known.
@@ -324,12 +357,9 @@ impl View {
     }
 
     fn change(&mut self, entry: Entry) {
-        match &*entry.data {
-            Data::End(end) => {
-                self.tokens.insert(entry.seq, spent(end.usage.as_ref()));
-            }
-            Data::Notice(notice) => self.notice(entry.seq, notice),
-            _ => {}
+        self.count(&entry);
+        if let Data::Notice(notice) = &*entry.data {
+            self.notice(entry.seq, notice);
         }
         if self.run.entry != 0 && entry.seq > self.run.entry {
             self.run.speech.hear(&entry.data);
@@ -346,6 +376,7 @@ impl View {
             run: self.window_run.clone(),
             hides: Hiding::of(&self.run.speech),
             tail: Texts::of(&self.applied.shows),
+            goes_back: self.goes_back(),
             ..Options::default()
         };
         Ok(Timeline {

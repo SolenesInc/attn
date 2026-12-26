@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -33,8 +34,20 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 	defer control.close()
 	control.start()
 	c := &chatClaude{control: control, model: args.value("--model"), effort: args.value("--effort"), session: args.value("--resume")}
-	if c.session == "" {
+	resumed := c.session
+	if c.session == "" || args.has("--fork-session") {
 		c.session = "fake-claude-" + strconv.Itoa(os.Getpid())
+	}
+	if c.memory, err = openClaudeSession(cfg, c.session, resumed, args.value("--resume-session-at")); err != nil {
+		var gone noClaudeMessage
+		if !errors.As(err, &gone) {
+			fmt.Fprintln(os.Stderr, "fake claude:", err)
+			return 1
+		}
+		failed := c.result(true, "")
+		failed["errors"] = []string{"No message found with message.uuid of: " + string(gone)}
+		c.write(failed)
+		return 1
 	}
 	for line := initialize; ; {
 		if line == nil {
@@ -126,6 +139,7 @@ type chatClaude struct {
 	asks         map[string]chan json.RawMessage
 	asked        int
 	read         []string
+	memory       *claudeSession
 }
 
 // claudeWaiting is the method of the ACPRead each user message a stand-in claude keeps while its turn runs makes.
@@ -150,10 +164,29 @@ func (c *chatClaude) write(lines ...any) {
 	defer c.mu.Unlock()
 	for _, l := range lines {
 		if frame, ok := l.(map[string]any); ok && frame["type"] != "control_response" {
-			frame["uuid"] = uuid.NewString()
+			id := uuid.NewString()
+			frame["uuid"] = id
+			if frame["type"] == "assistant" {
+				c.remember(id, "assistant: "+claudeSaid(frame))
+			}
 		}
 	}
 	_ = printJSONLines(lines...)
+}
+
+func (c *chatClaude) remember(id, said string) {
+	if err := c.memory.hear(id, said); err != nil {
+		fmt.Fprintln(os.Stderr, "fake claude:", err)
+	}
+}
+
+func claudeSaid(assistant map[string]any) string {
+	message, _ := json.Marshal(assistant["message"])
+	var said struct {
+		Content json.RawMessage `json:"content"`
+	}
+	_ = json.Unmarshal(message, &said)
+	return claudeText(said.Content)
 }
 
 // queue takes a user message as the CLI does: the next turn when none is open, else one more message for the turn
@@ -170,6 +203,15 @@ func (c *chatClaude) queue(message queuedUser) {
 	}
 	c.mu.Unlock()
 	c.turn(message)
+}
+
+// recall returns what the session holds before messages, and adds them to it.
+func (c *chatClaude) recall(messages []queuedUser) []string {
+	remembers := c.memory.remembers()
+	for _, m := range messages {
+		c.remember(m.uuid, "user: "+m.prompt)
+	}
+	return remembers
 }
 
 func (c *chatClaude) next() {
@@ -266,7 +308,7 @@ func (c *chatClaude) turn(messages ...queuedUser) {
 	c.lifecycle("started", messages...)
 	go func() {
 		dir, _ := os.Getwd()
-		asked := headlessTask{Harness: Claude, Chat: true, Prompt: first.prompt, Images: first.images, Composed: first.composed, Priority: first.priority, Steered: first.steered, Instructions: c.instructions, Snapshot: c.snapshot, MCPServers: c.mcpServers, Session: c.session, Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
+		asked := headlessTask{Harness: Claude, Chat: true, Prompt: first.prompt, Images: first.images, Composed: first.composed, Priority: first.priority, Steered: first.steered, Instructions: c.instructions, Snapshot: c.snapshot, MCPServers: c.mcpServers, Session: c.session, Remembers: c.recall(messages), Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
 		answer, err := c.headless(asked)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "fake claude:", err)
@@ -279,6 +321,7 @@ func (c *chatClaude) turn(messages ...queuedUser) {
 			c.lifecycle("started", steers...)
 			messages = steers
 			steer := batch(steers)
+			asked.Remembers = c.recall(steers)
 			asked.Prompt, asked.Images, asked.Composed, asked.Priority, asked.Steered = steer.prompt, steer.images, steer.composed, steer.priority, true
 			if answer, err = c.headless(asked); err != nil {
 				fmt.Fprintln(os.Stderr, "fake claude:", err)

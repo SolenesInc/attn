@@ -4492,8 +4492,14 @@ type ChatWentBackRow struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
+	// RequestID corresponds to the JSON schema field "requestId".
+	RequestID *string `json:"requestId,omitempty,omitzero"`
+
 	// Turns corresponds to the JSON schema field "turns".
 	Turns int `json:"turns"`
+
+	// Withdrawn corresponds to the JSON schema field "withdrawn".
+	Withdrawn []ChatWithdrawnInput `json:"withdrawn,omitempty,omitzero"`
 }
 
 type ChatWithdrawnInput struct {
@@ -19498,6 +19504,9 @@ type SessionPlaceMessage struct {
 
 	// Ask corresponds to the JSON schema field "ask".
 	Ask *string `json:"ask,omitempty,omitzero"`
+
+	// BackTo corresponds to the JSON schema field "back_to".
+	BackTo *int `json:"back_to,omitempty,omitzero"`
 
 	// BotInstructions corresponds to the JSON schema field "bot_instructions".
 	BotInstructions *int `json:"bot_instructions,omitempty,omitzero"`

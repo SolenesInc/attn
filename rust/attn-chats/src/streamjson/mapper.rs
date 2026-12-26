@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::future::ready;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
@@ -8,7 +9,7 @@ use attn_claude_sdk::claudesdk::{
     UserMessage, to_raw,
 };
 use attn_harness::Error;
-use attn_harness::chatlog::{BackgroundTask, End, Input, Outcome};
+use attn_harness::chatlog::{BackgroundTask, End, Input, Outcome, SessionRef};
 use attn_harness::harness::TurnUse;
 use attn_protocol::ChatPicture;
 use attn_rt::CancelCtx;
@@ -372,6 +373,32 @@ impl chat::Mapper for Mapper {
             current: config.model,
             models: Some(config.models).filter(|models| !models.is_empty()),
         }
+    }
+
+    /// Nothing is ever cut out of a session: the cut opens a copy of it.
+    fn keep<'a>(
+        &'a mut self,
+        _: &'a CancelCtx,
+        session: &'a str,
+    ) -> BoxFuture<'a, Result<Option<SessionRef>, Error>> {
+        let kept = SessionRef {
+            session: session.into(),
+            ..SessionRef::default()
+        };
+        Box::pin(ready(Ok(Some(kept))))
+    }
+
+    fn cut<'a>(
+        &'a mut self,
+        _: &'a CancelCtx,
+        session: &'a str,
+        at: &'a str,
+    ) -> BoxFuture<'a, Result<SessionRef, Error>> {
+        let cut = SessionRef {
+            session: session.into(),
+            at: at.into(),
+        };
+        Box::pin(ready(Ok(cut)))
     }
 
     fn resolve_model(&self, agent_config: &str, id: &str) -> String {

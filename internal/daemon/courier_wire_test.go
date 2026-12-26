@@ -56,7 +56,10 @@ type chatRow struct {
 	Withdrawn []struct {
 		Text string `json:"text"`
 	} `json:"withdrawn"`
-	Of struct {
+	Back       *protocol.ChatBack `json:"back"`
+	Turns      int                `json:"turns"`
+	BringsBack bool               `json:"brings_back"`
+	Of         struct {
 		Data json.RawMessage `json:"data"`
 	} `json:"of"`
 	Module      string          `json:"module"`

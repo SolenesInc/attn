@@ -43,6 +43,9 @@ pub(super) struct Saved {
     pub(super) tokens: Tokens,
     #[serde(skip_serializing_if = "is_default")]
     pub(super) limit: Option<Limit>,
+    /// The newest message of the run that the session keeps, by its UUID.
+    #[serde(skip_serializing_if = "is_default")]
+    pub(super) newest: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

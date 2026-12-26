@@ -97,10 +97,16 @@ pub async fn pump(
             return steer_stored(of, stored, &opts).await;
         }
     }
+    let st = of.turn().1;
+    if st.going_back {
+        if !st.ending().await {
+            st.stop().await;
+        }
+        return Ok(());
+    }
     if unanswered {
         return Ok(());
     }
-    let st = of.turn().1;
     if opts.stop_on_switch && st.switching() {
         if !st.ending().await {
             st.stop().await;

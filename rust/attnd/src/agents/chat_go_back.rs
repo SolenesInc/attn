@@ -24,11 +24,13 @@ impl Daemon {
 
     async fn bring_chat_back(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         m: ChatBringBackMessage,
     ) -> Result<Nothing, PartError> {
         self.require_go_back()?;
-        self.chat_of(&m.session_id).await?;
-        Err("attn cannot bring turns back yet".into())
+        let chat = self.chat_of(&m.session_id).await?;
+        chat.bring_back(&ctx, &m.session_id, &m.request_id, m.go_back)
+            .await?;
+        Ok(Nothing {})
     }
 }

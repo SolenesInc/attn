@@ -40,6 +40,13 @@ pub mod permission_mode {
 }
 use permission_mode::{ACCEPT_EDITS, AUTO, YOLO};
 
+/// What a harness does with the turns that leave when its chat goes back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GoesBack {
+    /// Keeps them, so that the chat can bring them back.
+    KeepsTurns,
+}
+
 #[derive(Clone)]
 pub struct Definition {
     pub protocol: Protocol,
@@ -62,6 +69,8 @@ pub struct Definition {
     pub mcp_caller: &'static str,
     pub skill_prefix: &'static str,
     pub marks_background: bool,
+    /// Whether its chats can go back to an earlier message, and how.
+    pub goes_back: Option<GoesBack>,
     pub steers_by_prompt: bool,
     pub stop_drops_steers: bool,
     pub instructions_meta: Vec<&'static str>,
@@ -141,6 +150,7 @@ fn definition(protocol: Protocol, harness: Harness, executable: Executable) -> D
         mcp_caller: "",
         skill_prefix: "",
         marks_background: false,
+        goes_back: None,
         steers_by_prompt: false,
         stop_drops_steers: false,
         instructions_meta: Vec::new(),
@@ -163,6 +173,7 @@ fn claude_code() -> Definition {
         approved_prefix: "mcp__attn__",
         map_at_launch: true,
         marks_background: true,
+        goes_back: Some(GoesBack::KeepsTurns),
         efforts: EffortSource::InDiscovery,
         modes: BTreeMap::from([
             (ACCEPT_EDITS, PERMISSION_MODE_ACCEPT_EDITS),

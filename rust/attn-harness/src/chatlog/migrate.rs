@@ -40,6 +40,7 @@ const MIGRATIONS: &[(i64, &str)] = migrations![
     1797991695810989 "instructions_loaded",
     1797992178697212 "input_bot_instructions",
     1798069613930587 "input_bot_routines",
+    1798300854931243 "go_back",
 ];
 
 /// The versions of the log's schema that this build knows, oldest first.

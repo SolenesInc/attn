@@ -6,6 +6,7 @@ mod calls;
 mod catchup;
 mod compaction;
 mod conn;
+mod goback;
 mod harness;
 mod idle;
 mod instructions;
@@ -62,7 +63,7 @@ use attn_harness::harness::{
     self as api, CHAT_IDLE_TIMER, CHAT_RETRY_TIMER, CompactionResult, Host, LaunchRequest, Left,
     Reporter, STOP_HOLD, SessionID, Stop, StopTargetOver, TurnEvent, TurnUse,
 };
-use attn_harness::{Error, cause};
+use attn_harness::{Error, cause, timeline};
 use attn_protocol::{ApprovalRule, ChatFrom, ChatStopTarget};
 use attn_ptyhost::harnesshost;
 use attn_rt::clock::FuncTimer;
@@ -386,6 +387,10 @@ impl Chat {
             state.serve_stored = true;
             return Ok(());
         }
+        let turned = self.go_back(ctx).await?;
+        if turned && extra.inputs.is_empty() && self.log.stored().await?.is_empty() {
+            return Ok(());
+        }
         let head = self.log.head().await?;
         if self.leaves_for(&head).is_some() {
             if changes_inputs(&extra) {
@@ -498,6 +503,10 @@ impl Chat {
     }
 
     async fn come_to_rest(self: &Arc<Self>, ctx: &CancelCtx, serves: bool) {
+        if self.log.going_back().await.is_ok_and(|to| to.is_some()) {
+            let _ = self.serve(ctx).await;
+            return;
+        }
         let Ok(head) = self.log.head().await else {
             return;
         };
@@ -1007,7 +1016,9 @@ impl Chat {
             if self.log.entry(&stop).await?.is_some() {
                 return Ok(());
             }
-            if target.is_some_and(|target| target.conversation != self.id) {
+            let turned_at = self.log.head().await?.turned_at;
+            let conversation = timeline::conversation(&self.id, turned_at);
+            if target.is_some_and(|target| target.conversation != conversation) {
                 return Err(StopTargetOver.into());
             }
             let inputs = self.log.stored().await?;

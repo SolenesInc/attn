@@ -72,6 +72,7 @@ pub(super) struct Fx<'a> {
 struct ClosedRun {
     compact: CompactTrigger,
     compact_input: String,
+    newest: String,
 }
 
 /// The effects of one step of the core, in their order.
@@ -149,6 +150,11 @@ from_json! {
         session_id: String,
         model: String,
         effort: Option<String>,
+    }
+
+    struct KeptMessage {
+        uuid: String,
+        parent_tool_use_id: Option<String>,
     }
 
     struct Initialized {
@@ -344,7 +350,23 @@ impl<'a> Fx<'a> {
         }
     }
 
+    /// Remembers the newest message that the session keeps in its own line, which no subagent's message is.
+    fn heard(&mut self, message: &Message) {
+        if !matches!(
+            message.kind().as_str(),
+            "assistant" | "user" | "system/compact_boundary"
+        ) {
+            return;
+        }
+        let kept: KeptMessage = read(message.raw.get()).unwrap_or_default();
+        if kept.parent_tool_use_id.is_none() && !kept.uuid.is_empty() {
+            self.s.newest = kept.uuid;
+            self.dirty = true;
+        }
+    }
+
     async fn yielded(&mut self, message: &Message) {
+        self.heard(message);
         if message.kind() == "system/init" {
             return self.system_init(message.raw.get()).await;
         }
@@ -648,6 +670,7 @@ impl<'a> Fx<'a> {
         ClosedRun {
             compact: std::mem::take(&mut self.s.compact),
             compact_input: std::mem::take(&mut self.s.compact_input),
+            newest: std::mem::take(&mut self.s.newest),
         }
     }
 
@@ -684,6 +707,9 @@ impl<'a> Fx<'a> {
         let quiet = run.compact == CompactTrigger::IDLE;
         let (id, at) = (self.end_id(), self.at());
         self.m.end(self.st, id, end, at, quiet);
+        if !run.newest.is_empty() {
+            self.st.mark(run.newest);
+        }
     }
 
     fn compaction_failure(&self, end: &End) -> String {

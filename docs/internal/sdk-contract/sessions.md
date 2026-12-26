@@ -9,7 +9,7 @@ How the SDK at the pin asks the CLI to resume, continue, fork, name and rewind a
 - `continue: true` gives `--continue`, and the CLI continues the latest session in its working directory, with the same id and the earlier turn. (scenario `sessions/continue-latest`)
 - `forkSession: true` beside `resume` gives `--resume=<id> --fork-session`. The fork gets a new session id and holds the earlier turn. With `sessionId` it gets that id, from `--session-id=<id>` after `--fork-session`. A later plain resume of the original holds only the original's own turn. (scenario `sessions/fork`)
 - `sessionId` gives `--session-id=<id>`, the session takes that id, and `resume` with it finds the session. (scenario `sessions/session-id`)
-- `resumeSessionAt` gives `--resume-session-at=<uuid>` after `--fork-session`. Resuming at a prompt's UUID keeps what came before that prompt. At the first prompt the model sees no earlier turn, and at the second it sees the first turn and its reply. (scenario `sessions/resume-at-message`)
+- `resumeSessionAt` gives `--resume-session-at=<uuid>` after `--fork-session`. The fork keeps the message it names and all before it, and drops what follows. At the first prompt the model sees that prompt joined to the new one, without its reply. To leave a prompt out, name the last message before it. (scenario `sessions/resume-at-message`)
 - `resumeDropsTurn` gives `--resume-drops-turn=<uuid>` last. Resuming at the second prompt or at the first, each dropping the second turn, ends with an `error_during_execution` result. `query()` throws `error_result`, and the CLI exits 1. (scenario `sessions/resume-at-message`)
 - `sessionStore` gives `--session-mirror`. (sweep `sessionStore#0`)
 

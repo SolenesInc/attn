@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "7b0e33f99fbf";
+pub const PROTOCOL_VERSION: &str = "5ec2e68771e0";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -5637,7 +5637,11 @@ pub struct ChatWentBackRow {
     pub brings_back: bool,
     pub entry: i64,
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requestId: Option<String>,
     pub turns: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub withdrawn: Option<Vec<ChatWithdrawnInput>>,
 }
 
 impl Default for ChatWentBackRow {
@@ -5648,12 +5652,14 @@ impl Default for ChatWentBackRow {
             brings_back: Default::default(),
             entry: Default::default(),
             id: Default::default(),
+            requestId: Default::default(),
             turns: Default::default(),
+            withdrawn: Default::default(),
         }
     }
 }
 
-read_object!(ChatWentBackRow requires [0, 2, 3, 4, 5] reads [0 "_tag" _tag required, 1 "at" at plain, 2 "brings_back" brings_back required, 3 "entry" entry required, 4 "id" id required, 5 "turns" turns required]);
+read_object!(ChatWentBackRow requires [0, 2, 3, 4, 6] reads [0 "_tag" _tag required, 1 "at" at plain, 2 "brings_back" brings_back required, 3 "entry" entry required, 4 "id" id required, 5 "requestId" requestId plain, 6 "turns" turns required, 7 "withdrawn" withdrawn many_or_none]);
 
 impl ChatWentBackRow {
     #[must_use]
@@ -25076,6 +25082,8 @@ pub struct SessionPlaceMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub back_to: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bot_instructions: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bypass_initial_gate: Option<bool>,
@@ -25113,6 +25121,7 @@ impl Default for SessionPlaceMessage {
             after_turn: Default::default(),
             allow_user_composer: Default::default(),
             ask: Default::default(),
+            back_to: Default::default(),
             bot_instructions: Default::default(),
             bypass_initial_gate: Default::default(),
             cmd: "session_place".to_string(),
@@ -25135,7 +25144,7 @@ impl Default for SessionPlaceMessage {
     }
 }
 
-read_object!(SessionPlaceMessage requires [5, 7, 11, 12, 15, 18] reads [0 "after_turn" after_turn plain, 1 "allow_user_composer" allow_user_composer plain, 2 "ask" ask plain, 3 "bot_instructions" bot_instructions plain, 4 "bypass_initial_gate" bypass_initial_gate plain, 5 "cmd" cmd required, 6 "compact" compact plain, 7 "delivery_id" delivery_id required, 8 "expected_conversation" expected_conversation plain, 9 "expected_driver_run" expected_driver_run plain, 10 "from" from plain, 11 "origin" origin required, 12 "phase" phase required, 13 "pictures" pictures many_or_none, 14 "ring" ring plain, 15 "session_id" session_id required, 16 "shown" shown plain, 17 "source" source plain, 18 "text" text required, 19 "turn" turn plain, 20 "user_words" user_words plain]);
+read_object!(SessionPlaceMessage requires [6, 8, 12, 13, 16, 19] reads [0 "after_turn" after_turn plain, 1 "allow_user_composer" allow_user_composer plain, 2 "ask" ask plain, 3 "back_to" back_to plain, 4 "bot_instructions" bot_instructions plain, 5 "bypass_initial_gate" bypass_initial_gate plain, 6 "cmd" cmd required, 7 "compact" compact plain, 8 "delivery_id" delivery_id required, 9 "expected_conversation" expected_conversation plain, 10 "expected_driver_run" expected_driver_run plain, 11 "from" from plain, 12 "origin" origin required, 13 "phase" phase required, 14 "pictures" pictures many_or_none, 15 "ring" ring plain, 16 "session_id" session_id required, 17 "shown" shown plain, 18 "source" source plain, 19 "text" text required, 20 "turn" turn plain, 21 "user_words" user_words plain]);
 
 impl SessionPlaceMessage {
     #[must_use]

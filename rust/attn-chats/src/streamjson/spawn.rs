@@ -9,7 +9,7 @@ use attn_claude_sdk::claudesdk::{
 };
 use attn_foundation::launchenv::{self, Agent};
 use attn_harness::Error;
-use attn_harness::chatlog::{Applied, Desired};
+use attn_harness::chatlog::{Applied, Desired, Head};
 use attn_harness::harness::{AGENT_CREDENTIAL_ENV, Kind, chat_anchor};
 use attn_rt::{files, random};
 use attn_transcript::hooks::{self, Hooks};
@@ -36,7 +36,7 @@ struct Prepared {
 impl Mapper {
     pub(super) async fn start(&mut self, spawning: Spawning) -> Result<Spawn, Error> {
         let head = self.chat.log().head().await?;
-        let prepared = self.options(&spawning, &head.agent_session).await?;
+        let prepared = self.options(&spawning, &head).await?;
         let agent_mode = prepared.options.permission_mode.clone();
         let launch = prepare_startup(prepared.options, &[]).await?;
         let beginning = Beginning {
@@ -93,7 +93,7 @@ impl Mapper {
         env
     }
 
-    async fn options(&self, spawning: &Spawning, session: &str) -> Result<Prepared, Error> {
+    async fn options(&self, spawning: &Spawning, head: &Head) -> Result<Prepared, Error> {
         let (chat, host) = (&self.chat, self.chat.host());
         let def = chat.harness().def();
         let executable = host.executable(def.id(), Kind::Chat, &def.executable, "");
@@ -135,9 +135,14 @@ impl Mapper {
         if spawning.desired.harness == *def.id() {
             runs = set_model(&mut options, &spawning.desired);
         }
-        match session {
-            "" => options.title = Some(CHAT_TITLE.into()),
-            session => options.resume = Some(session.into()),
+        match (&head.open_from, &head.agent_session[..]) {
+            (Some(from), _) => {
+                options.resume = Some(from.session.clone());
+                options.fork_session = Some(true);
+                options.resume_session_at = Some(from.at.clone());
+            }
+            (None, "") => options.title = Some(CHAT_TITLE.into()),
+            (None, session) => options.resume = Some(session.into()),
         }
         Ok(Prepared {
             options,

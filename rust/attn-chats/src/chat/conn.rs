@@ -6,7 +6,7 @@ use attn_foundation::crashpoint;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     Add, Applied, Author, BackgroundTask, Batch, Change, Data, Desired, Head, Hold, Input,
-    InputChange, InputState, MAX_BATCH_LINES, Mark, Outcome, SettleModel, Wait,
+    InputChange, InputState, MAX_BATCH_LINES, Mark, Outcome, Place, SessionRef, SettleModel, Wait,
 };
 use attn_harness::harness::{self, CHAT_WAKE_TIMER, CompactionResult, ModelCall, TurnUse};
 use attn_ptyhost::harnesshost::{self, Host, Watch, journal_path, read_exit};
@@ -93,14 +93,6 @@ impl std::fmt::Display for NotSupported {
 
 impl std::error::Error for NotSupported {}
 
-/// A place in one of the harness's sessions, in the harness's own words.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SessionRef {
-    pub session: String,
-    /// Empty for the whole session.
-    pub at: String,
-}
-
 /// The model an agent runs, and those it offers when it says so.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Offered {
@@ -177,6 +169,7 @@ pub struct Step {
     pub got: Vec<Received>,
 
     pub(super) chat: Arc<Chat>,
+    pub(super) going_back: bool,
     /// Read only when an input that attn sent waits.
     pub(super) in_bot_chat: bool,
     pub(super) batch: Batch,
@@ -189,7 +182,6 @@ pub struct Step {
     compacted: Vec<harness::Compaction>,
     model_calls: Vec<(i64, ModelCall)>,
     start_refusal: String,
-    pub mark: Option<String>,
 }
 
 impl Step {
@@ -351,7 +343,16 @@ impl Step {
 
     /// Names the place in the harness's session that the newest entry ends at.
     pub fn mark(&mut self, at: impl Into<String>) {
-        self.mark = Some(at.into());
+        let mut added = self.batch.entries.iter().rev();
+        let newest = added.find_map(|change| match change {
+            Change::Add(add) => Some(add.id.clone()),
+            Change::Place { id, .. } => Some(id.clone()),
+            _ => None,
+        });
+        self.batch.places.push(Place {
+            entry: newest.unwrap_or_default(),
+            at: at.into(),
+        });
     }
 
     pub fn change(&mut self, change: Change) {
@@ -531,6 +532,7 @@ impl Conn {
             stored: held.stored,
             waiting: held.waiting,
             held: held.held,
+            going_back: held.going_back,
             got: Vec::new(),
             chat: self.chat.clone(),
             batch: Batch::default(),
@@ -543,7 +545,6 @@ impl Conn {
             compacted: Vec::new(),
             model_calls: Vec::new(),
             start_refusal: String::new(),
-            mark: None,
         };
         let journaled = lines.last().map(|line| line.end);
         let (mut passed, mut ended) = (0, false);

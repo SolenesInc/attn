@@ -421,6 +421,7 @@ impl Daemon {
                     pending_approval: order.pending_approval,
                     asked_in_turn: order.in_turn,
                     bot_instructions: None,
+                    back_to: None,
                 };
                 let conversation = h.conversation(&SessionFacts::new(id, "", Kind::Chat));
                 let took = match &order.what[..] {
@@ -491,6 +492,7 @@ impl Daemon {
                     limit: order.limit,
                     work: order.work.clone(),
                     waiting: order.waiting,
+                    aside: None,
                 };
                 let rows = h.rows(ctx, &id, query).await?;
                 Ok(serde_json::from_str(rows.text())?)

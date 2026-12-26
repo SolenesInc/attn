@@ -191,6 +191,7 @@ fn a_chat_costs_what_go_counts() {
                 id: id.into(),
                 changed: 0,
                 data: Arc::new(Data::End(end.clone())),
+                point: attn_harness::chatlog::Point::Unmarked,
             })
             .collect();
         let spent: Vec<Observation> = spent_by(&entries);

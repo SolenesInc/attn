@@ -296,6 +296,9 @@ fn entry_events(log: &Log, entry: &Entry, newest: bool, over: bool) -> (Vec<Even
                     let line = compaction_line(&notice.event, compaction);
                     events.push(event(EventKind::Compaction, notice.at, line));
                 }
+            } else if let Some(went) = &notice.went_back {
+                let text = went_back(went.turns);
+                events.push(of_role("attn", event(EventKind::Attn, notice.at, text)));
             } else if notice.event == NoticeEvent::COMPACTED && !notice.text.is_empty() {
                 let text = notice.text.clone();
                 events.push(event(EventKind::Compaction, notice.at, text));
@@ -317,6 +320,14 @@ fn entry_events(log: &Log, entry: &Entry, newest: bool, over: bool) -> (Vec<Even
         event.cursor = after.to_string();
     }
     (events, open)
+}
+
+fn went_back(turns: i64) -> String {
+    let messages = match turns {
+        1 => "1 message of theirs".into(),
+        turns => format!("{turns} messages of theirs"),
+    };
+    format!("The user went back here. {messages}, and what followed, are set aside.")
 }
 
 fn call_input(call: &Call) -> String {

@@ -1,19 +1,20 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use attn_protocol::{
-    ChatAssistantRow, ChatAttnRow, ChatAuthor, ChatCallApproval, ChatCallRow, ChatEndRow,
-    ChatNoticeRow, ChatRateLimit, ChatReasoningRow, ChatTurnRow, ChatUserRow, ChatWithdrawnInput,
-    ChatWorkRow,
+    ChatAssistantRow, ChatAttnRow, ChatAuthor, ChatBack, ChatCallApproval, ChatCallRow, ChatEndRow,
+    ChatNoticeRow, ChatRateLimit, ChatReasoningRow, ChatTurnRow, ChatUserRow, ChatWentBackRow,
+    ChatWithdrawnInput, ChatWorkRow,
 };
 use serde::Serialize;
 use serde_json::value::{RawValue, to_raw_value};
 
 use super::present::{one_line, optional, present_command, present_diff, present_output, truthy};
-use super::{Row, nonzero};
+use super::{GoesBack, Row, nonzero};
 use crate::RawJson;
 use crate::chatlog::{
     self, Approval, ApprovalChoice, ApprovalState, Author, Call, CallStatus, Card, CompactTrigger,
-    Compaction, Data, End, Entry, Kind, Notice, NoticeEvent, Outcome, Speech, Texts, ToolKind,
+    Compaction, Data, End, Entry, Kind, Notice, NoticeEvent, Outcome, Point, Speech, Texts,
+    ToolKind, WentBack,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -22,6 +23,8 @@ pub struct Options {
     pub work: String,
     pub over: bool,
     pub live: bool,
+    /// None for turns that no person can go back to or bring back from here.
+    pub goes_back: Option<GoesBack>,
     pub(super) run: RunStart,
     /// What a person does not see of the run that the entries end inside.
     pub(super) hides: Hiding,
@@ -200,6 +203,10 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                     pictures: some_of(&said.pictures),
                     ask: optional(&said.ask),
                     at: nonzero(said.at),
+                    back: options
+                        .goes_back
+                        .as_ref()
+                        .and_then(|of| of.offer(&entry.point)),
                     ..ChatUserRow::default()
                 });
                 placed.message = true;
@@ -273,7 +280,10 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                 if notice.quiet() {
                     continue;
                 }
-                placed.row = drawn(&notice_row(entry, notice));
+                placed.row = match &notice.went_back {
+                    Some(went) => drawn(&went_back_row(entry, notice, went, options)),
+                    None => drawn(&notice_row(entry, notice)),
+                };
                 placed.began = notice.at;
             }
             Data::Card(card) => {
@@ -435,15 +445,6 @@ fn notice_row(entry: &Entry, notice: &Notice) -> ChatNoticeRow {
         let named = notice.author.as_ref().filter(|by| !by.name.is_empty());
         text = named.map_or(words.into(), |by| format!("{} {words}", by.name));
     }
-    let withdrawn = notice.withdrawn.iter().map(|input| ChatWithdrawnInput {
-        input: optional(&input.input),
-        author: ChatAuthor {
-            id: input.author.id.clone(),
-            name: input.author.name.clone(),
-        },
-        text: input.text.clone(),
-        pictures: some_of(&input.pictures),
-    });
     ChatNoticeRow {
         id: entry.id.clone(),
         entry: entry.seq,
@@ -452,8 +453,53 @@ fn notice_row(entry: &Entry, notice: &Notice) -> ChatNoticeRow {
         text,
         at: nonzero(notice.at),
         requestId: optional(&notice.request_id),
-        withdrawn: Some(withdrawn.collect()).filter(|inputs: &Vec<_>| !inputs.is_empty()),
+        withdrawn: withdrawn(notice),
         ..ChatNoticeRow::default()
+    }
+}
+
+fn withdrawn(notice: &Notice) -> Option<Vec<ChatWithdrawnInput>> {
+    let inputs = notice.withdrawn.iter().map(|input| ChatWithdrawnInput {
+        input: optional(&input.input),
+        author: ChatAuthor {
+            id: input.author.id.clone(),
+            name: input.author.name.clone(),
+        },
+        text: input.text.clone(),
+        pictures: some_of(&input.pictures),
+    });
+    Some(inputs.collect()).filter(|inputs: &Vec<_>| !inputs.is_empty())
+}
+
+impl GoesBack {
+    fn offer(&self, point: &Point) -> Option<ChatBack> {
+        let reaches = match point {
+            Point::First => true,
+            Point::Marked(harness) => *harness == self.harness,
+            Point::Unmarked => false,
+        };
+        reaches.then_some(ChatBack {
+            brings_back: self.keeps_turns,
+        })
+    }
+}
+
+fn went_back_row(
+    entry: &Entry,
+    notice: &Notice,
+    went: &WentBack,
+    options: &Options,
+) -> ChatWentBackRow {
+    let runs = options.goes_back.as_ref().map(|of| &of.harness);
+    ChatWentBackRow {
+        id: entry.id.clone(),
+        entry: entry.seq,
+        turns: went.turns,
+        brings_back: runs.is_some_and(|harness| *harness == went.kept_by),
+        at: nonzero(notice.at),
+        requestId: optional(&notice.request_id),
+        withdrawn: withdrawn(notice),
+        ..ChatWentBackRow::default()
     }
 }
 

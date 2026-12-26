@@ -1,10 +1,14 @@
 package daemon_test
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 func TestGoingBackInAChatIsRefusedByItsSettingsNameWhileThatIsOff(t *testing.T) {
@@ -19,5 +23,334 @@ func TestGoingBackInAChatIsRefusedByItsSettingsNameWhileThatIsOff(t *testing.T) 
 		if r := talkToChat(app, request, message); r.Success || !strings.Contains(protocol.Deref(r.Error), "chat_go_back_enabled") {
 			t.Errorf("%s with the setting off answered %+v, want a refusal that names chat_go_back_enabled", request, r)
 		}
+	}
+}
+
+// claudeRunner is what a test needs of a world or a stack to answer a Claude chat's turns.
+type claudeRunner interface {
+	HeadlessTask() *fakeagent.HeadlessTask
+}
+
+// goingBack drives a Claude chat that may go back, by the words of its messages.
+type goingBack struct {
+	t       *testing.T
+	w       claudeRunner
+	app     *testworld.Peer
+	session protocol.SessionID
+	sends   int
+}
+
+func newGoingBack(t *testing.T, w claudeRunner, app *testworld.Peer, session string) *goingBack {
+	t.Helper()
+	setSetting(t, app, "chat_go_back_enabled", "true")
+	return &goingBack{t: t, w: w, app: app, session: protocol.SessionID(session)}
+}
+
+func claudeChatThatGoesBack(t *testing.T) (*world, *goingBack) {
+	t.Helper()
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	return w, newGoingBack(t, w, app, claudeChatFake().idle(t, w, app))
+}
+
+func (g *goingBack) send(message protocol.ChatSendMessage) protocol.ChatResultMessage {
+	g.t.Helper()
+	g.sends++
+	message.Cmd, message.SessionID = protocol.CmdChatSend, g.session
+	if message.RequestID == "" {
+		message.RequestID = "words-" + strconv.Itoa(g.sends)
+	}
+	return talkToChat(g.app, message.RequestID, message)
+}
+
+// says sends words and answers their run, which it returns as Claude saw it.
+func (g *goingBack) says(message protocol.ChatSendMessage, answer string) *fakeagent.HeadlessTask {
+	g.t.Helper()
+	mark := len(g.app.Log())
+	requireTalked(g.t, "sending "+message.Text, g.send(message))
+	task := g.w.HeadlessTask()
+	if task.Prompt != message.Text {
+		g.t.Fatalf("Claude read %q, want only the words %q", task.Prompt, message.Text)
+	}
+	task.Answer(answer)
+	turnEnded(g.app, string(g.session), mark)
+	return task
+}
+
+func (g *goingBack) backTo(entry int64, words, answer string) *fakeagent.HeadlessTask {
+	g.t.Helper()
+	return g.says(protocol.ChatSendMessage{Text: words, BackTo: protocol.Ptr(int(entry))}, answer)
+}
+
+func (g *goingBack) bringBack(request string, goBack int64) {
+	g.t.Helper()
+	bring := protocol.ChatBringBackMessage{Cmd: protocol.CmdChatBringBack, RequestID: request, SessionID: g.session, GoBack: int(goBack)}
+	screen := watchChat(g.t, g.app, string(g.session), "screen-"+request, nil)
+	requireTalked(g.t, "bringing turns back", talkToChat(g.app, request, bring))
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "went_back" && r.RequestID == request })
+}
+
+func (g *goingBack) rows() []chatRow {
+	g.t.Helper()
+	return readChatRows(g.t, g.app, protocol.ChatRowsMessage{SessionID: g.session}).Rows
+}
+
+func (g *goingBack) aside(goBack int64) []chatRow {
+	g.t.Helper()
+	return readChatRows(g.t, g.app, protocol.ChatRowsMessage{SessionID: g.session, Aside: protocol.Ptr(int(goBack)), From: protocol.Ptr(1)}).Rows
+}
+
+// find returns the live row whose text is words.
+func (g *goingBack) find(words string) chatRow {
+	g.t.Helper()
+	rows := g.rows()
+	at := slices.IndexFunc(rows, func(r chatRow) bool { return r.Text == words })
+	if at < 0 {
+		g.t.Fatalf("the chat's rows are %q, want one that says %q", backTexts(rows), words)
+	}
+	return rows[at]
+}
+
+func wentBack(t *testing.T, rows []chatRow) chatRow {
+	t.Helper()
+	at := slices.IndexFunc(rows, func(r chatRow) bool { return r.Tag == "went_back" })
+	if at < 0 {
+		t.Fatalf("the chat's rows are %q, want one where it went back", backTexts(rows))
+	}
+	return rows[at]
+}
+
+// backTexts are the rows' words, with how many turns left where the chat went back.
+func backTexts(rows []chatRow) string {
+	var texts []string
+	for _, r := range rows {
+		text := r.Tag + ": " + r.Text
+		if r.Tag == "went_back" {
+			text += strconv.Itoa(r.Turns)
+		}
+		texts = append(texts, text)
+	}
+	return strings.Join(texts, " | ")
+}
+
+func requireRows(t *testing.T, what string, rows []chatRow, want string) {
+	t.Helper()
+	if got := backTexts(rows); got != want {
+		t.Fatalf("%s the rows are %q, want %q", what, got, want)
+	}
+	requireEachRowOnce(t, rows)
+}
+
+func requireRemembers(t *testing.T, what string, task *fakeagent.HeadlessTask, want ...string) {
+	t.Helper()
+	if !slices.Equal(task.Remembers, want) {
+		t.Fatalf("%s Claude remembers %q before the prompt, want %q", what, task.Remembers, want)
+	}
+}
+
+func TestAClaudeChatGoesBackToAMessageAndKeepsTheTurnsThatLeftToReadAndToBringBack(t *testing.T) {
+	_, g := claudeChatThatGoesBack(t)
+	first := g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
+	g.says(protocol.ChatSendMessage{Text: "third"}, "three")
+	for _, words := range []string{"first", "second", "third"} {
+		if back := g.find(words).Back; back == nil || !back.BringsBack {
+			t.Fatalf("the row of %q offers %+v, want going back, with turns that can return", words, back)
+		}
+	}
+	screen := watchChat(t, g.app, string(g.session), "screen-1", nil)
+	screen.next()
+
+	left := g.find("second").Entry
+	task := g.backTo(left, "another way", "four")
+	requireRemembers(t, "after going back", task, "user: first", "assistant: one")
+	if task.Session == first.Session {
+		t.Fatalf("the chat went back inside session %s, want a copy of it, which leaves the old turns whole", first.Session)
+	}
+	rows := g.rows()
+	requireRows(t, "after going back", rows, "user: first | assistant: one | went_back: 2 | user: another way | assistant: four")
+	went := wentBack(t, rows)
+	if !went.BringsBack || went.RequestID != "words-4" {
+		t.Fatalf("the chat went back in row %+v, want one that offers to bring the turns back and names the send", went)
+	}
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "four" })
+	requireRows(t, "on a screen that was open as the chat went back", drawnRows(slices.Clone(screen.rows)), backTexts(rows))
+	aside := g.aside(went.Entry)
+	requireRows(t, "among the turns that left", aside, "user: second | assistant: two | user: third | assistant: three")
+	if slices.ContainsFunc(aside, func(r chatRow) bool { return r.Back != nil }) {
+		t.Fatalf("a turn that left offers going back to it: %+v", aside)
+	}
+	if r := g.send(protocol.ChatSendMessage{Text: "again", BackTo: protocol.Ptr(int(left))}); r.Success || protocol.Deref(r.Error) != "that message is not in the chat any more" {
+		t.Fatalf("going back to a message that left answered %+v, want it refused as gone", r)
+	}
+
+	g.bringBack("bring-1", went.Entry)
+	requireRows(t, "after bringing the turns back", g.rows(), "user: first | assistant: one | user: second | assistant: two | user: third | assistant: three | went_back: 1")
+	requireRows(t, "among the turns that left then", g.aside(went.Entry), "user: another way | assistant: four")
+	task = g.says(protocol.ChatSendMessage{Text: "and now?"}, "five")
+	requireRemembers(t, "after bringing the turns back", task, "user: first", "assistant: one", "user: second", "assistant: two", "user: third", "assistant: three")
+	if task.Session != first.Session {
+		t.Fatalf("the turns came back in session %s, want the old session %s to go on", task.Session, first.Session)
+	}
+
+	g.bringBack("bring-2", went.Entry)
+	requireRows(t, "after swapping again", g.rows(), "user: first | assistant: one | went_back: 3 | user: another way | assistant: four")
+	requireRows(t, "among the turns that left again", g.aside(went.Entry), "user: second | assistant: two | user: third | assistant: three | user: and now? | assistant: five")
+	task = g.says(protocol.ChatSendMessage{Text: "on we go"}, "six")
+	requireRemembers(t, "after swapping again", task, "user: first", "assistant: one", "user: another way", "assistant: four")
+}
+
+func TestAChatThatWorksStopsAsItGoesBackAndReturnsTheWordsThatWaited(t *testing.T) {
+	w, g := claudeChatThatGoesBack(t)
+	setPermissionMode(t, g.app, string(g.session), protocol.ChatPermissionModeAcceptEdits)
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	requireTalked(t, "a send", g.send(protocol.ChatSendMessage{Text: "second"}))
+	w.HeadlessTask().AskToUse(fakeagent.ToolAsk{Name: "Bash", Input: map[string]any{"command": "make release"}})
+	testworld.AwaitSession(g.app, string(g.session), func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+	requireTalked(t, "words for later", g.send(protocol.ChatSendMessage{Text: "later", AfterTurn: protocol.Ptr(true)}))
+
+	mark := len(g.app.Log())
+	requireTalked(t, "going back", g.send(protocol.ChatSendMessage{RequestID: "back-1", Text: "another way", BackTo: protocol.Ptr(int(g.find("second").Entry))}))
+	task := w.HeadlessTask()
+	for strings.HasPrefix(task.Prompt, fakeagent.PermissionPrompt) {
+		task = w.HeadlessTask()
+	}
+	if task.Prompt != "another way" {
+		t.Fatalf("after going back Claude read %q, want the new words", task.Prompt)
+	}
+	requireRemembers(t, "after going back in a run", task, "user: first", "assistant: one")
+	task.Answer("four")
+	turnEnded(g.app, string(g.session), mark)
+	rows := slices.DeleteFunc(g.rows(), func(r chatRow) bool { return r.Tag == "notice" })
+	requireRows(t, "after going back in a run", rows, "user: first | assistant: one | went_back: 1 | user: another way | assistant: four")
+	went := wentBack(t, rows)
+	if went.RequestID != "back-1" || len(went.Withdrawn) != 1 || went.Withdrawn[0].Text != "later" {
+		t.Fatalf("the chat went back in row %+v, want it to return the words that waited", went)
+	}
+}
+
+func TestAChatGoesBackToItsFirstMessageAndToAPointBeforeAnEarlierGoBack(t *testing.T) {
+	_, g := claudeChatThatGoesBack(t)
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
+	g.says(protocol.ChatSendMessage{Text: "third"}, "three")
+	g.backTo(g.find("third").Entry, "third again", "four")
+	inner := wentBack(t, g.rows())
+	requireRemembers(t, "after going back twice in a row", g.backTo(g.find("third again").Entry, "third once more", "five"), "user: first", "assistant: one", "user: second", "assistant: two")
+	task := g.backTo(g.find("first").Entry, "start over", "six")
+	requireRemembers(t, "after going back to the first message", task)
+	rows := g.rows()
+	requireRows(t, "after going back to the first message", rows, "went_back: 3 | user: start over | assistant: six")
+
+	g.bringBack("bring-1", wentBack(t, rows).Entry)
+	requireRows(t, "after bringing those turns back", g.rows(), "user: first | assistant: one | user: second | assistant: two | went_back: 1 | went_back: 1 | user: third once more | assistant: five | went_back: 1")
+	requireRows(t, "among the turns that the first go-back set aside", g.aside(inner.Entry), "user: third | assistant: three")
+	task = g.says(protocol.ChatSendMessage{Text: "go on"}, "seven")
+	requireRemembers(t, "after bringing those turns back", task, "user: first", "assistant: one", "user: second", "assistant: two", "user: third once more", "assistant: five")
+}
+
+func TestAChatRefusesToGoBackToAMessageThatJoinedARun(t *testing.T) {
+	w, g := claudeChatThatGoesBack(t)
+	mark := len(g.app.Log())
+	requireTalked(t, "a send", g.send(protocol.ChatSendMessage{Text: "first"}))
+	first := w.HeadlessTask()
+	requireTalked(t, "words that join the run", g.send(protocol.ChatSendMessage{Text: "and this"}))
+	w.AwaitClaudeWaiting()
+	first.Answer("one")
+	w.HeadlessTask().Answer("both")
+	turnEnded(g.app, string(g.session), mark)
+	joined := g.find("and this")
+	if joined.Back != nil {
+		t.Fatalf("the message that joined a run offers %+v, want no going back to it", joined.Back)
+	}
+	before := backTexts(g.rows())
+	if r := g.send(protocol.ChatSendMessage{Text: "another way", BackTo: protocol.Ptr(int(joined.Entry))}); r.Success || protocol.Deref(r.Error) != "the chat cannot go back to that message" {
+		t.Fatalf("going back to it answered %+v, want a refusal", r)
+	}
+	requireRows(t, "after the refusal", g.rows(), before)
+}
+
+func TestWhatAttnHasWaitingGoesToTheAgentAfterTheWordsThatTookTheChatBack(t *testing.T) {
+	w, g := claudeChatThatGoesBack(t)
+	cli := w.Client()
+	registerSessions(t, w, cli, "lead")
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	requireTalked(t, "a send", g.send(protocol.ChatSendMessage{Text: "second"}))
+	w.HeadlessTask()
+	sendAgentMessage(t, cli, "lead", string(g.session), "the build is red")
+
+	requireTalked(t, "going back", g.send(protocol.ChatSendMessage{Text: "another way", BackTo: protocol.Ptr(int(g.find("second").Entry))}))
+	task := w.HeadlessTask()
+	if task.Prompt != "another way" {
+		t.Fatalf("after going back Claude read %q, want the new words first", task.Prompt)
+	}
+	mark := len(g.app.Log())
+	task.Answer("four")
+	task = w.HeadlessTask()
+	if !strings.Contains(task.Prompt, "attn inbox") {
+		t.Fatalf("after the new words Claude read %q, want what attn had waiting", task.Prompt)
+	}
+	requireRemembers(t, "as it reads what attn had waiting", task, "user: first", "assistant: one", "user: another way", "assistant: four")
+	task.Answer("read")
+	testworld.AwaitSessionSince(g.app, mark, string(g.session), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+}
+
+func TestASessionOfAnotherHarnessThatSawTheTurnsThatLeftLeavesWithThem(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	session := claudeChatFake().idle(t, w, app)
+	g := newGoingBack(t, w, app, session)
+	pick := func(h fakeagent.Harness, model string) {
+		t.Helper()
+		request := "pick-" + strconv.Itoa(len(app.Log()))
+		mark := len(app.Log())
+		requireTalked(t, "a switch to "+string(h), talkToChat(app, request, protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: request, SessionID: g.session, Harness: protocol.Ptr(string(h)), Model: model}))
+		testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.Agent == string(h) })
+	}
+	codexReads := func(words string) string {
+		t.Helper()
+		mark := len(app.Log())
+		requireTalked(t, "words for Codex", g.send(protocol.ChatSendMessage{Text: words}))
+		read := w.AwaitACPRead(acpPrompt).Text
+		turnEnded(app, session, mark)
+		return read
+	}
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
+	pick(fakeagent.Codex, "gpt-6.2-astra")
+	codexReads("to codex")
+	if back := g.find("second").Back; back != nil {
+		t.Fatalf("while Codex runs the chat, a message Claude answered offers %+v, want no going back", back)
+	}
+	pick(fakeagent.Claude, "claude-sonnet-fake")
+
+	g.backTo(g.find("second").Entry, "another way", "four")
+	pick(fakeagent.Codex, "gpt-6.2-astra")
+	read := codexReads("codex again")
+	if !strings.Contains(read, "another way") || !strings.Contains(read, "first") || strings.Contains(read, "to codex") || strings.Contains(read, "second") {
+		t.Fatalf("Codex read %q, want it told the live chat from its start and nothing that left", read)
+	}
+	if went := wentBack(t, g.rows()); went.BringsBack {
+		t.Fatalf("while Codex runs the chat, the row where Claude went back is %+v, want it to offer nothing", went)
+	}
+}
+
+func TestTheTranscriptAgentsReadShowsTheLiveChatAndWhereTurnsWereSetAside(t *testing.T) {
+	w, g := claudeChatThatGoesBack(t)
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
+	g.backTo(g.find("second").Entry, "another way", "four")
+	read, err := w.Client().SessionTranscript(string(g.session), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var texts []string
+	for _, event := range read.Events {
+		texts = append(texts, event.Kind+": "+protocol.Deref(event.Text))
+	}
+	slices.Reverse(texts)
+	want := "user: first | assistant: one | attn: The user went back here. 1 message of theirs, and what followed, are set aside. | user: another way | assistant: four"
+	if got := strings.Join(texts, " | "); got != want {
+		t.Fatalf("the transcript is %q, want %q", got, want)
 	}
 }

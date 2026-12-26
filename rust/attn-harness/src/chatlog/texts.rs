@@ -117,7 +117,7 @@ impl Chat {
         }
         let told = self
             .read_entries(
-                "chat = ?1 AND seq < ?2 AND kind IN (?3, ?4) AND seq > COALESCE((SELECT seq FROM entry WHERE chat = ?1 AND seq < ?2 AND kind = ?5 ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq",
+                "chat = ?1 AND seq < ?2 AND kind IN (?3, ?4) AND seq > COALESCE((SELECT seq FROM @entry WHERE chat = ?1 AND seq < ?2 AND kind = ?5 ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq",
                 vec![
                     before.into(),
                     name(Kind::Assistant),

@@ -195,6 +195,7 @@ fn input_change(asked: InputChangeAsked) -> InputChange {
             bot_instructions: input.instructions,
             ask: input.ask,
             shown: input.shown,
+            go_back: None,
         })),
         InputChangeAsked::Move(to) => InputChange::Move(Move {
             id: to.id,
@@ -222,6 +223,7 @@ impl BatchAsked {
             journal_ended: self.journal_ended,
             out: self.out,
             passed: self.passed,
+            places: Vec::new(),
             waits: self
                 .waits
                 .into_iter()
@@ -312,6 +314,7 @@ fn or<T: ToString>(answer: Answered<T>) -> String {
 fn screen(chat: &Chat, shows: &str) -> Source {
     let shows = shows.to_string();
     let harnesses = Harnesses {
+        goes_back: None,
         compact_threshold: Some(Arc::new(|id, model, size| {
             size - (id.len() + model.len()) as i64
         })),
@@ -409,6 +412,7 @@ async fn play(scenario: &str) -> String {
             }
             Step::Rows(asked) => {
                 let query = Query {
+                    goes_back: None,
                     from: asked.from,
                     to: asked.to,
                     limit: asked.limit,

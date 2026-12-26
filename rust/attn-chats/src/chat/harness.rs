@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use attn_adapters::chatdef::{self, Definition};
+use attn_adapters::chatdef::{self, Definition, GoesBack};
 use attn_foundation::setting::{
-    self, CHAT_AGENTS_ENABLED, CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED, Setting, YOUR_NAME,
+    self, CHAT_AGENTS_ENABLED, CHAT_GO_BACK_ENABLED, CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED,
+    Setting, YOUR_NAME,
 };
-use attn_harness::chatlog::{self, Author, Batch, CompactTrigger, InputChange};
+use attn_harness::chatlog::{self, Author, Batch, CannotGoBack, CompactTrigger, Head, InputChange};
 use attn_harness::harness::{
     AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, Card, Conversation,
     ConversationRef, ConversationStore, Custody, Ending, Health, Host, ID, Input, Kind,
@@ -13,7 +14,7 @@ use attn_harness::harness::{
     SessionID, TurnUse, Voice,
 };
 use attn_harness::timeline::{self, Harnesses, Query};
-use attn_harness::{Error, RawJson};
+use attn_harness::{Error, RawJson, cause};
 use attn_machine::courier;
 use attn_protocol::{ChatFrom, ChatPermission, ChatStopTarget, TranscriptActivityResult};
 use attn_ptyhost::harnesshost::Hosts;
@@ -54,6 +55,8 @@ struct Parts {
     chats: Mutex<HashMap<SessionID, Arc<Chat>>>,
     /// The one setting that a definition asks for, as a timeline reads it while it cannot wait.
     background_compaction: ShortMutex<String>,
+    /// Whether chats may go back, as a timeline reads it while it cannot wait.
+    go_back_on: ShortMutex<bool>,
 }
 
 impl Harness {
@@ -65,6 +68,7 @@ impl Harness {
             mappers,
             chats: Mutex::default(),
             background_compaction: ShortMutex::default(),
+            go_back_on: ShortMutex::default(),
         }))
     }
 
@@ -151,7 +155,24 @@ impl Harness {
         value
     }
 
-    pub(super) async fn read_compaction_setting(&self, changed: &str) {
+    async fn read_go_back(&self) {
+        let on = setting::parse_bool(&self.host().setting(&CHAT_GO_BACK_ENABLED).await);
+        *self.0.go_back_on.lock() = on;
+    }
+
+    /// How a chat goes back while that harness runs it.
+    fn goes_back(&self, id: &str) -> Option<timeline::GoesBack> {
+        let how = chatdef::of(id)?.goes_back?;
+        self.0.go_back_on.lock().then(|| timeline::GoesBack {
+            harness: id.into(),
+            keeps_turns: how == GoesBack::KeepsTurns,
+        })
+    }
+
+    pub(super) async fn read_timeline_setting(&self, changed: &str) {
+        if changed == CHAT_GO_BACK_ENABLED.key {
+            self.read_go_back().await;
+        }
         if changed == CODEX_CHAT_BACKGROUND_COMPACTION_ENABLED.key {
             self.read_background_compaction().await;
         }
@@ -319,6 +340,7 @@ impl Harness {
     pub async fn timeline(&self, session: &str) -> Result<courier::Source, Error> {
         let chat = self.held_chat(session).await?;
         self.read_background_compaction().await;
+        self.read_go_back().await;
         let h = self.clone();
         let compact_threshold = move |id: &str, model: &str, window: i64| {
             let value = h.0.background_compaction.lock().clone();
@@ -338,24 +360,40 @@ impl Harness {
             let chat = of.clone();
             Box::pin(async move { chat.shows().await })
         };
+        let h = self.clone();
+        let goes_back = move |id: &str| h.goes_back(id);
         let harnesses = Harnesses {
             compact_threshold: Some(Arc::new(compact_threshold)),
             permission: Some(Arc::new(permission)),
             shows: Some(Arc::new(shows)),
+            goes_back: Some(Arc::new(goes_back)),
         };
         Ok(timeline::source(chat.log.clone(), session, harnesses))
     }
 
     pub async fn rows(&self, session: &str, query: RowsQuery) -> Result<RawJson, Error> {
         let chat = self.held_chat(session).await?;
+        let (log, goes_back) = match query.aside {
+            Some(go_back) => {
+                let deck = chat.store.deck(session, go_back).await?;
+                let none = || format!("this chat has no go-back {go_back}");
+                (deck.ok_or_else(none)?, None)
+            }
+            None => {
+                self.read_go_back().await;
+                let head = chat.log.head().await?;
+                (chat.log.clone(), self.goes_back(active_harness(&head)))
+            }
+        };
         let query = Query {
             from: query.from.unwrap_or_default(),
             to: query.to.unwrap_or_default(),
             limit: query.limit.unwrap_or_default(),
             work: query.work.unwrap_or_default(),
             waiting: query.waiting,
+            goes_back,
         };
-        let page = timeline::read_rows(&chat.log, query).await?;
+        let page = timeline::read_rows(&log, query).await?;
         Ok(RawJson::new(json(&page)?))
     }
 
@@ -368,6 +406,38 @@ impl Harness {
     ) -> Result<(), Error> {
         let chat = self.held_chat(session).await?;
         chat.interrupt(ctx, request, target).await
+    }
+
+    pub async fn bring_back(
+        &self,
+        ctx: &CancelCtx,
+        session: &str,
+        request: &str,
+        go_back: i64,
+    ) -> Result<(), Error> {
+        let chat = self.held_chat(session).await?;
+        self.require_go_back()?;
+        let asked = chatlog::GoBack {
+            to: go_back,
+            swap: true,
+            request_id: request.into(),
+            ..chatlog::GoBack::default()
+        };
+        let input = chatlog::Input {
+            id: format!("bring-back/{request}"),
+            author: self.person().await,
+            go_back: Some(asked),
+            ..chatlog::Input::default()
+        };
+        chat.keep_go_back(ctx, input).await
+    }
+
+    fn require_go_back(&self) -> Result<(), Error> {
+        if self.def().goes_back.is_some() {
+            return Ok(());
+        }
+        let name = &self.def().harness.display_name;
+        Err(format!("a {name} chat cannot go back").into())
     }
 
     pub async fn approve(
@@ -406,6 +476,13 @@ impl Harness {
         chat.log.commit(batch).await?;
         chat.clear_start_refusal();
         Ok(())
+    }
+}
+
+fn active_harness(head: &Head) -> &str {
+    match head.desired.harness.is_empty() {
+        true => &head.applied.harness,
+        false => &head.desired.harness,
     }
 }
 
@@ -448,6 +525,9 @@ impl ChatConversation {
     }
 
     async fn try_deliver(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
+        if input.back_to.is_some() {
+            return self.go_back(ctx, input).await;
+        }
         let chat = self.h.held_chat(&self.session).await?;
         let users = input.voice == Voice::User;
         let the_persons = users && input.ring.is_none();
@@ -510,9 +590,40 @@ impl ChatConversation {
             chat.start_batch(ctx, None, batch).await?;
             chat.disarm_compact_timer().await;
         } else {
-            self.keep_and_serve(ctx, &chat, batch).await?;
+            chat.keep_and_serve(ctx, batch).await?;
         }
         Ok(self.taken(took))
+    }
+
+    async fn go_back(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
+        let chat = self.h.held_chat(&self.session).await?;
+        let Some(to) = input.back_to else {
+            return Ok(deferred("no message to go back to"));
+        };
+        if let Err(err) = self.h.require_go_back() {
+            return Ok(rejected(&err));
+        }
+        chat.clear_start_refusal();
+        let asked = chatlog::GoBack {
+            to: to.entry,
+            request_id: to.request_id,
+            ..chatlog::GoBack::default()
+        };
+        let input = chatlog::Input {
+            id: input.id,
+            author: self.h.person().await,
+            text: input.text,
+            pictures: chat.log.keep_pictures(input.pictures).await?,
+            turn: TurnUse::Queue,
+            ask: input.ask,
+            shown: input.shown,
+            go_back: Some(asked),
+            ..chatlog::Input::default()
+        };
+        match chat.keep_go_back(ctx, input).await {
+            Err(err) if cause::<CannotGoBack>(&*err).is_some() => Ok(rejected(&err)),
+            kept => kept.map(|()| self.taken(TurnUse::Queue)),
+        }
     }
 
     async fn try_compact(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
@@ -535,22 +646,42 @@ impl ChatConversation {
             stopped_at: the_persons.then_some(0),
             ..Batch::default()
         };
-        self.keep_and_serve(ctx, &chat, batch).await?;
+        chat.keep_and_serve(ctx, batch).await?;
         Ok(self.taken(TurnUse::Queue))
     }
+}
 
+impl Chat {
     /// Once the chat has the input, an agent that does not start shows in the chat and refuses nothing.
-    async fn keep_and_serve(
-        &self,
-        ctx: &CancelCtx,
-        chat: &Arc<Chat>,
-        batch: Batch,
-    ) -> Result<(), Error> {
-        let _ = chat.sync_desired().await;
-        chat.commit(ctx, batch).await?;
-        chat.disarm_compact_timer().await;
-        let _ = chat.serve(ctx).await;
+    async fn keep_and_serve(self: &Arc<Self>, ctx: &CancelCtx, batch: Batch) -> Result<(), Error> {
+        let _ = self.sync_desired().await;
+        self.commit(ctx, batch).await?;
+        self.disarm_compact_timer().await;
+        let _ = self.serve(ctx).await;
         Ok(())
+    }
+
+    /// Keeps an input that takes the chat back once what runs has stopped.
+    async fn keep_go_back(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        input: chatlog::Input,
+    ) -> Result<(), Error> {
+        let batch = Batch {
+            inputs: vec![InputChange::Take(Box::new(input))],
+            cancel_holds: true,
+            stopped_at: Some(0),
+            ..Batch::default()
+        };
+        self.keep_and_serve(ctx, batch).await
+    }
+}
+
+fn rejected(why: &Error) -> Custody {
+    Custody {
+        outcome: Outcome::Rejected,
+        reason: why.to_string(),
+        ..Custody::default()
     }
 }
 

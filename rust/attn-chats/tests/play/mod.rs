@@ -1322,6 +1322,8 @@ impl Stage {
         format!("<time after {far}>")
     }
 
+    /// What the daemon stored, without where a chat can go back to, which Go never kept: session_mark and the newest
+    /// message in the state of a Claude chat.
     fn dump(&self) -> Vec<Row> {
         let path = format!("{}/chatlog.db", self.root);
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
@@ -1330,7 +1332,7 @@ impl Stage {
         };
         db.busy_timeout(STUCK).unwrap();
         let mut tables = db
-            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('schema_migrations', 'sqlite_sequence') ORDER BY name")
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('schema_migrations', 'sqlite_sequence', 'session_mark') ORDER BY name")
             .unwrap();
         let tables = tables.query_map([], |row| row.get::<_, String>(0)).unwrap();
         let mut all = Vec::new();
@@ -1360,6 +1362,7 @@ impl Stage {
                     };
                     spread(&name, value, &mut line);
                 }
+                line.retain(|(name, _)| name != "journal_state.newest");
                 all.push(line);
             }
         }

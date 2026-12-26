@@ -119,7 +119,8 @@ impl Chat {
     }
 
     pub(super) async fn claim(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
-        if !self.log.stored().await?.is_empty() {
+        let goes_back = self.log.going_back().await?.is_some();
+        if goes_back || !self.log.stored().await?.is_empty() {
             self.serve(ctx).await?;
             let head = self.log.head().await?;
             if head.harness != *self.h.id() && self.leaves_for(&head).is_none() {

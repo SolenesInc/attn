@@ -236,7 +236,9 @@ export interface ChatWentBackRow {
     readonly brings_back: boolean;
     readonly entry:       number;
     readonly id:          string;
+    readonly requestId?:  string;
     readonly turns:       number;
+    readonly withdrawn?:  ChatWithdrawnInput[];
     [property: string]: unknown;
 }
 

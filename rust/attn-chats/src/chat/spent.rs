@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use attn_foundation::config;
-use attn_harness::chatlog::{Call, Data, Entry, NEWEST, ToolKind};
+use attn_harness::chatlog::{Call, Data, Entry, ToolKind};
 use attn_harness::harness::ToolUse;
 use attn_network::tooldetect;
 use attn_transcript::sessioncost::{Observation, PURPOSE_AGENT, Usage};
@@ -60,11 +60,11 @@ pub(super) fn spent_by(entries: &[Entry]) -> Vec<Observation> {
 
 impl Chat {
     pub async fn report_usage(&self) {
-        let marks = match self.log.marks(NEWEST).await {
-            Ok(marks) => marks,
+        let ends = match self.log.every_end().await {
+            Ok(ends) => ends,
             Err(err) => return self.logf(&format!("read what its runs spent: {err}")),
         };
-        let spent = spent_by(&marks.entries);
+        let spent = spent_by(&ends.entries);
         if !spent.is_empty() {
             let events = self.host().events();
             events.usage(&self.id, USAGE_SOURCE, true, spent).await;

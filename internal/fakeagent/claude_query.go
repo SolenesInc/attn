@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-var claudeQueryFlags = flagSpec{values: map[string]bool{"--output-format": true, "--input-format": true, "--mcp-config": true, "--resume": true}}
+var claudeQueryFlags = flagSpec{values: map[string]bool{"--output-format": true, "--input-format": true, "--mcp-config": true, "--resume": true, "--resume-session-at": true}}
 
 // claudeQuery serves claude started as the SDK starts it when no recording is set to play: it answers each control
 // request, answers the user message through the test as a headless task, and exits once stdin ends.

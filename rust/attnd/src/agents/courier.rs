@@ -118,15 +118,13 @@ impl Daemon {
         m: ChatRowsMessage,
     ) -> Result<ChatRows, PartError> {
         let chat = self.chat_of(&m.session_id).await?;
-        if let Some(aside) = m.aside {
-            return Err(format!("this chat has no go-back {aside}").into());
-        }
         let query = RowsQuery {
             from: m.from,
             to: m.to,
             limit: m.limit,
             work: m.work,
             waiting: m.waiting.unwrap_or_default(),
+            aside: m.aside,
         };
         let page = chat.rows(&ctx, &m.session_id, query).await?;
         Ok(ChatRows {

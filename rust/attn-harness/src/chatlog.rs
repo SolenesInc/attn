@@ -6,6 +6,7 @@
 
 mod backup;
 mod entry;
+mod go_back;
 mod migrate;
 mod pictures;
 mod silence;
@@ -13,6 +14,7 @@ mod texts;
 
 pub use backup::*;
 pub use entry::*;
+pub use go_back::{CannotGoBack, GoBack, Place, Point, SessionMark, SessionRef, Turned};
 pub use migrate::migrations;
 pub use pictures::*;
 pub use silence::*;
@@ -35,6 +37,8 @@ use rusqlite::{OptionalExtension, Row, ToSql, Transaction, TransactionBehavior, 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{oneshot, watch};
+
+use go_back::{LIVE, POINT, going_back, input_known, may_go_back, on_side, point_named};
 
 use crate::error::errors;
 use crate::harness::{self, BotTold, Choice, TurnUse};
@@ -107,6 +111,7 @@ impl Log {
             log: self.0.clone(),
             id: id.into(),
             seen,
+            side: LIVE,
         }
     }
 
@@ -115,7 +120,7 @@ impl Log {
         let session = agent_session.to_string();
         let find = move |tx: &Transaction| {
             let mut found = tx.prepare(
-                "SELECT id FROM chat WHERE agent_session = ?1 UNION SELECT chat FROM harness_session WHERE session = ?1 ORDER BY 1",
+                "SELECT id FROM chat WHERE agent_session = ?1 UNION SELECT chat FROM harness_session WHERE session = ?1 UNION SELECT chat FROM aside_session WHERE session = ?1 ORDER BY 1",
             )?;
             let chats = found.query_map([session], |row| text(row, 0))?;
             Ok(chats.collect::<Result<_, _>>()?)
@@ -133,6 +138,9 @@ impl Log {
                 "waiting",
                 "held",
                 "harness_session",
+                "session_mark",
+                "go_back",
+                "aside_session",
             ];
             for table in tables {
                 tx.execute(&format!("DELETE FROM {table} WHERE chat = ?"), [&id])?;
@@ -167,6 +175,8 @@ pub struct Chat {
     log: Arc<Shared>,
     id: Arc<str>,
     seen: Seen,
+    /// The go-back whose turns it reads, or LIVE.
+    side: i64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -277,6 +287,10 @@ pub struct Head {
     pub applied: Applied,
     pub stopped_at: i64,
     pub background: Vec<BackgroundTask>,
+    /// Where the next agent opens the session that the chat went back in, until that has an id.
+    pub open_from: Option<SessionRef>,
+    /// The position at which the chat last went back or brought turns back, 0 for never.
+    pub turned_at: i64,
 }
 
 impl Head {
@@ -332,6 +346,7 @@ pub struct Batch {
     pub background: Option<Vec<BackgroundTask>>,
     /// Commits the batch only while this entry begins the open run, or is the open compaction outside a run.
     pub running: Option<i64>,
+    pub places: Vec<Place>,
 }
 
 #[derive(Clone, Debug)]
@@ -375,6 +390,11 @@ pub enum InputChange {
     /// Takes back the prompt that this input began, with every input it carried.
     MarkUnsent(String),
     SettleRing(String),
+    /// Names where the harness kept the turns that the go-back of this input sets aside.
+    Keep {
+        id: String,
+        kept: SessionRef,
+    },
 }
 
 /// Takes an input to its end state.
@@ -406,6 +426,8 @@ pub struct Input {
     pub ask: String,
     /// What the person wrote, when the text says more.
     pub shown: String,
+    /// The chat goes back before an agent gets the input.
+    pub go_back: Option<GoBack>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -445,6 +467,7 @@ pub struct Read {
     pub applied: Applied,
     pub applied_agent_runs: bool,
     pub background: Vec<BackgroundTask>,
+    pub turned_at: i64,
 }
 
 /// The batch contradicts the log. The words say how, or nothing.
@@ -621,10 +644,10 @@ impl Chat {
     }
 
     pub async fn count(&self, after: i64, before: i64, kinds: &[Kind]) -> Result<i64> {
-        let kinds = kind_list(kinds);
+        let (kinds, side) = (kind_list(kinds), self.side);
         let count = move |tx: &Transaction, chat: &str| {
             Ok(tx.query_row(
-                "SELECT count(*) FROM entry WHERE chat = ? AND seq > ? AND seq < ? AND kind IN (SELECT value FROM json_each(?))",
+                &on_side(side, "SELECT count(*) FROM @entry WHERE chat = ? AND seq > ? AND seq < ? AND kind IN (SELECT value FROM json_each(?))"),
                 params![chat, after, before, kinds],
                 |row| row.get(0),
             )?)
@@ -666,9 +689,17 @@ impl Chat {
         .await
     }
 
+    /// The entry with that id, live or set aside, so that nothing is taken twice.
     pub async fn entry(&self, id: &str) -> Result<Option<Entry>> {
-        self.read_entry("chat = ? AND id = ?", vec![id.to_string().into()])
-            .await
+        let which = "entry WHERE chat = ? AND id = ?";
+        let read = self.read_from(which.into(), vec![id.to_string().into()]);
+        Ok(read.await?.entries.into_iter().next())
+    }
+
+    /// The ends of every run, those that were set aside too, for what counts the chat's cost.
+    pub async fn every_end(&self) -> Result<Read> {
+        let which = "entry WHERE chat = ? AND kind = ? ORDER BY seq";
+        self.read_from(which.into(), vec![name(Kind::End)]).await
     }
 
     pub async fn entries_with_prefix(&self, prefix: &str) -> Result<Read> {
@@ -688,7 +719,8 @@ impl Chat {
     }
 
     pub async fn speech_before(&self, before: i64) -> Result<Speech> {
-        self.read(move |tx, chat| speech_before(tx, chat, before, &BTreeMap::new()))
+        let side = self.side;
+        self.read(move |tx, chat| speech_before(tx, chat, side, before, &BTreeMap::new()))
             .await
     }
 
@@ -740,7 +772,7 @@ impl Chat {
     pub async fn bot_told(&self, until: Option<i64>) -> Result<BotTold> {
         let last = |column: &str| {
             let sent = format!(
-                "(SELECT i.{column} FROM input i JOIN entry e ON e.chat = i.chat AND e.id = ?3 || i.id WHERE i.chat = ?1 AND i.state = ?2 AND i.{column} IS NOT NULL"
+                "(SELECT i.{column} FROM input i JOIN entry e ON e.chat = i.chat AND e.id = ?3 || i.id AND e.aside = 0 WHERE i.chat = ?1 AND i.state = ?2 AND i.{column} IS NOT NULL"
             );
             format!(
                 "COALESCE({sent} AND (?4 IS NULL OR e.seq <= ?4) ORDER BY e.seq DESC LIMIT 1), {sent} ORDER BY e.seq LIMIT 1))"
@@ -769,7 +801,7 @@ impl Chat {
 
     pub async fn ends_after(&self, after: i64) -> Result<bool> {
         self.exists(
-            "SELECT EXISTS (SELECT 1 FROM entry WHERE chat = ? AND seq > ? AND kind = ?)",
+            "SELECT EXISTS (SELECT 1 FROM @entry WHERE chat = ? AND seq > ? AND kind = ?)",
             vec![after.into(), name(Kind::End)],
         )
         .await
@@ -777,9 +809,10 @@ impl Chat {
 
     /// The end of the newest run that ended, 0 when none has.
     pub async fn last_end(&self) -> Result<i64> {
-        let read = |tx: &Transaction, chat: &str| {
+        let side = self.side;
+        let read = move |tx: &Transaction, chat: &str| {
             Ok(tx.query_row(
-                "SELECT COALESCE((SELECT seq FROM entry WHERE chat = ? AND kind = ? ORDER BY seq DESC LIMIT 1), 0)",
+                &on_side(side, "SELECT COALESCE((SELECT seq FROM @entry WHERE chat = ? AND kind = ? ORDER BY seq DESC LIMIT 1), 0)"),
                 params![chat, name(Kind::End)],
                 |row| row.get(0),
             )?)
@@ -790,7 +823,7 @@ impl Chat {
     /// Whether a run that shows has ended after the entry at that place.
     pub async fn shown_end_after(&self, seq: i64) -> Result<bool> {
         self.exists(
-            "SELECT EXISTS (SELECT 1 FROM entry WHERE chat = ? AND seq > ? AND kind = ? AND json_extract(data, '$.outcome') != ?)",
+            "SELECT EXISTS (SELECT 1 FROM @entry WHERE chat = ? AND seq > ? AND kind = ? AND json_extract(data, '$.outcome') != ?)",
             vec![
                 seq.into(),
                 name(Kind::End),
@@ -801,9 +834,10 @@ impl Chat {
     }
 
     async fn exists(&self, query: &'static str, args: Vec<Value>) -> Result<bool> {
+        let query = on_side(self.side, query);
         let read = move |tx: &Transaction, chat: &str| {
             let args = of_chat(chat, args);
-            Ok(tx.query_row(query, rusqlite::params_from_iter(args), |row| row.get(0))?)
+            Ok(tx.query_row(&query, rusqlite::params_from_iter(args), |row| row.get(0))?)
         };
         self.read(read).await
     }
@@ -821,9 +855,14 @@ impl Chat {
 
     /// The first argument of the condition is the chat, and the others follow it.
     async fn read_entries(&self, which: &'static str, args: Vec<Value>) -> Result<Read> {
+        let from = on_side(self.side, &format!("@entry WHERE {which}"));
+        self.read_from(from, args).await
+    }
+
+    async fn read_from(&self, from: String, args: Vec<Value>) -> Result<Read> {
         let read = move |tx: &Transaction, chat: &str| {
             let head = read_head(tx, chat)?;
-            let query = format!("SELECT seq, id, kind, data, changed FROM entry WHERE {which}");
+            let query = format!("SELECT seq, id, kind, data, changed, {POINT} FROM {from}");
             let mut query = tx.prepare_cached(&query)?;
             let mut rows = query.query(rusqlite::params_from_iter(of_chat(chat, args)))?;
             let mut entries = Vec::new();
@@ -836,6 +875,7 @@ impl Chat {
                     id,
                     changed: row.get(4)?,
                     data: Arc::new(data),
+                    point: point_named(text(row, 5)?),
                 });
             }
             Ok(Read {
@@ -845,6 +885,7 @@ impl Chat {
                 desired: head.desired,
                 applied: head.applied,
                 background: head.background,
+                turned_at: head.turned_at,
             })
         };
         self.read(read).await
@@ -862,6 +903,7 @@ impl Chat {
                 stored: inputs_where(tx, STORED_INPUTS, of_chat(chat, stored_args()))?,
                 waiting: waiting(tx, chat)?,
                 held: held(tx, chat)?,
+                going_back: !going_back(tx, chat)?.is_empty(),
             })
         };
         self.read(read).await
@@ -953,12 +995,14 @@ pub struct StepState {
     pub stored: Vec<Input>,
     pub waiting: Vec<Wait>,
     pub held: Vec<Hold>,
+    /// The chat goes back once its agent has ended.
+    pub going_back: bool,
 }
 
 /// Past every entry of a chat.
 pub const NEWEST: i64 = i64::MAX;
 
-const RUN_START: &str = "chat = ? AND seq < ? AND kind IN (SELECT value FROM json_each(?)) AND seq > COALESCE((SELECT seq FROM entry WHERE chat = ? AND seq < ? AND kind = ? ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq LIMIT 1";
+const RUN_START: &str = "chat = ? AND seq < ? AND kind IN (SELECT value FROM json_each(?)) AND seq > COALESCE((SELECT seq FROM @entry WHERE chat = ? AND seq < ? AND kind = ? ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq LIMIT 1";
 
 /// What follows the chat among the arguments of RUN_START.
 fn run_start_args(chat: &str, before: i64) -> Vec<Value> {
@@ -975,17 +1019,19 @@ fn run_start_args(chat: &str, before: i64) -> Vec<Value> {
 fn run_start<T>(
     tx: &Transaction,
     chat: &str,
+    side: i64,
     before: i64,
     columns: &str,
     read: impl FnOnce(&Row) -> rusqlite::Result<T>,
 ) -> rusqlite::Result<Option<T>> {
     let args = of_chat(chat, run_start_args(chat, before));
-    tx.prepare_cached(&format!("SELECT {columns} FROM entry WHERE {RUN_START}"))?
+    let query = format!("SELECT {columns} FROM @entry WHERE {RUN_START}");
+    tx.prepare_cached(&on_side(side, &query))?
         .query_row(rusqlite::params_from_iter(args), read)
         .optional()
 }
 
-const STORED_INPUTS: &str = "chat = ? AND state = ?";
+const STORED_INPUTS: &str = "chat = ? AND state = ? AND go_back = ''";
 
 fn stored_args() -> Vec<Value> {
     vec![InputState::STORED.to_string().into()]
@@ -1067,7 +1113,7 @@ fn turn_use(name: &str) -> Result<TurnUse> {
 
 fn read_head(tx: &Transaction, chat: &str) -> Result<Head> {
     let mut query = tx.prepare_cached(
-        "SELECT position, agent_session, agent_config, journal_host, journal_offset, journal_ended, out_seq, harness, leaving_for, owed, desired, desired_gen, applied, stopped_at, background FROM chat WHERE id = ?",
+        "SELECT position, agent_session, agent_config, journal_host, journal_offset, journal_ended, out_seq, harness, leaving_for, owed, desired, desired_gen, applied, stopped_at, background, open_from, turned_at FROM chat WHERE id = ?",
     )?;
     let mut rows = query.query([chat])?;
     let Some(row) = rows.next()? else {
@@ -1092,6 +1138,8 @@ fn read_head(tx: &Transaction, chat: &str) -> Result<Head> {
         applied: from_text(&text(row, 12)?, "a chat's applied config")?.unwrap_or_default(),
         stopped_at: row.get(13)?,
         background: from_text(&text(row, 14)?, "a chat's background tasks")?.unwrap_or_default(),
+        open_from: from_text(&text(row, 15)?, "where a chat opens its session")?,
+        turned_at: row.get(16)?,
     })
 }
 
@@ -1111,18 +1159,20 @@ fn journal_state(tx: &Transaction, chat: &str) -> rusqlite::Result<Vec<u8>> {
 fn speech_before(
     tx: &Transaction,
     chat: &str,
+    side: i64,
     before: i64,
     touched: &BTreeMap<String, Data>,
 ) -> Result<Speech> {
-    let opener = run_start(tx, chat, before, "kind", |row| text(row, 0))?;
+    let opener = run_start(tx, chat, side, before, "kind", |row| text(row, 0))?;
     if let Some(kind) = opener
         && kind != Kind::Attn.to_string()
     {
         return Ok(Speech::begun(kind == Kind::User.to_string()));
     }
-    let mut query = tx.prepare_cached(
-        "SELECT id, kind, data FROM entry WHERE chat = ?1 AND seq < ?2 AND kind IN ('notice', 'attn', 'user', 'assistant') AND seq > COALESCE((SELECT seq FROM entry WHERE chat = ?1 AND seq < ?2 AND kind = 'end' ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq",
-    )?;
+    let mut query = tx.prepare_cached(&on_side(
+        side,
+        "SELECT id, kind, data FROM @entry WHERE chat = ?1 AND seq < ?2 AND kind IN ('notice', 'attn', 'user', 'assistant') AND seq > COALESCE((SELECT seq FROM @entry WHERE chat = ?1 AND seq < ?2 AND kind = 'end' ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq",
+    ))?;
     let mut rows = query.query(params![chat, before])?;
     let mut speech = Speech::default();
     while let Some(row) = rows.next()? {
@@ -1139,7 +1189,7 @@ fn inputs_where(
     which: &str,
     args: impl Iterator<Item = Value>,
 ) -> Result<Vec<Input>> {
-    let mut query = tx.prepare_cached(&format!("SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, ask, shown, bot_instructions_version FROM input WHERE {which} ORDER BY seq"))?;
+    let mut query = tx.prepare_cached(&format!("SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, ask, shown, bot_instructions_version, go_back FROM input WHERE {which} ORDER BY seq"))?;
     let mut rows = query.query(rusqlite::params_from_iter(args))?;
     let mut inputs = Vec::new();
     while let Some(row) = rows.next()? {
@@ -1159,6 +1209,7 @@ fn inputs_where(
             ask: text(row, 10)?,
             shown: text(row, 11)?,
             bot_instructions: row.get(12)?,
+            go_back: from_text(&text(row, 13)?, "where an input goes back to")?,
         });
     }
     Ok(inputs)
@@ -1202,17 +1253,12 @@ fn held(tx: &Transaction, chat: &str) -> Result<Vec<Hold>> {
 
 /// Sets the harness that holds the chat aside, with what it needs to come back to it.
 fn park(tx: &Transaction, chat: &str, head: &Head) -> Result<()> {
-    let seen = match head.owed {
-        Some(owed) => owed,
-        None => last_seq(tx, chat)?,
+    let seen = match (&head.open_from, head.owed) {
+        (Some(_), _) => 0,
+        (None, Some(owed)) => owed,
+        (None, None) => last_seq(tx, chat)?,
     };
-    let applied = text_or_empty(&Applied {
-        harness: head.harness.clone(),
-        instructions_version: head.applied.instructions_version,
-        instructed: head.applied.instructed,
-        instructions_in_session: head.applied.instructions_in_session,
-        ..Applied::default()
-    })?;
+    let applied = text_or_empty(&applied_in_session(head))?;
     tx.execute(
         "INSERT INTO harness_session (chat, harness, session, config, seen, applied) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (chat, harness) DO UPDATE SET session = excluded.session, config = excluded.config, seen = excluded.seen, applied = excluded.applied",
         params![chat, head.harness, head.agent_session, head.agent_config, seen, applied],
@@ -1221,12 +1267,24 @@ fn park(tx: &Transaction, chat: &str, head: &Head) -> Result<()> {
         tx.execute(&format!("DELETE FROM {table} WHERE chat = ?"), [chat])?;
     }
     tx.execute(
-        "UPDATE chat SET harness = '', agent_session = '', agent_config = '', journal_host = '', journal_offset = 0, journal_ended = '', journal_state = X'', owed = NULL, applied = '', background = '' WHERE id = ?",
+        "UPDATE chat SET harness = '', agent_session = '', agent_config = '', open_from = '', journal_host = '', journal_offset = 0, journal_ended = '', journal_state = X'', owed = NULL, applied = '', background = '' WHERE id = ?",
         [chat],
     )?;
     Ok(())
 }
 
+/// What of the applied config the harness's session keeps while no agent runs it.
+fn applied_in_session(head: &Head) -> Applied {
+    Applied {
+        harness: head.harness.clone(),
+        instructions_version: head.applied.instructions_version,
+        instructed: head.applied.instructed,
+        instructions_in_session: head.applied.instructions_in_session,
+        ..Applied::default()
+    }
+}
+
+/// Counts the entries that were set aside too, so that no place is given twice.
 fn last_seq(tx: &Transaction, chat: &str) -> rusqlite::Result<i64> {
     let last = "SELECT COALESCE(MAX(seq), 0) FROM entry WHERE chat = ?";
     tx.query_row(last, [chat], |row| row.get(0))
@@ -1249,13 +1307,13 @@ fn commit(tx: &Transaction, chat: &str, batch: Batch) -> Result<(Head, Option<i6
     head.position = writer.at;
     let background = Some(&head.background).filter(|tasks| !tasks.is_empty());
     tx.prepare_cached(
-        "INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, journal_ended, out_seq, leaving_for, owed, desired, desired_gen, applied, stopped_at, background)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, journal_ended, out_seq, leaving_for, owed, desired, desired_gen, applied, stopped_at, background, open_from)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO UPDATE SET position = excluded.position, agent_session = excluded.agent_session,
             agent_config = excluded.agent_config, journal_host = excluded.journal_host, journal_offset = excluded.journal_offset,
             journal_ended = excluded.journal_ended, out_seq = excluded.out_seq, leaving_for = excluded.leaving_for, owed = excluded.owed,
             desired = excluded.desired, desired_gen = excluded.desired_gen, applied = excluded.applied, stopped_at = excluded.stopped_at,
-            background = excluded.background",
+            background = excluded.background, open_from = excluded.open_from",
     )?
     .execute(params![
         chat,
@@ -1273,6 +1331,7 @@ fn commit(tx: &Transaction, chat: &str, batch: Batch) -> Result<(Head, Option<i6
         text_or_empty(&head.applied)?,
         head.stopped_at,
         optional_text(background)?,
+        optional_text(head.open_from.as_ref())?,
     ])?;
     if let Some(state) = writer.state {
         tx.execute(
@@ -1349,7 +1408,7 @@ impl Writer<'_> {
             self.store(id, data)?;
         }
         for change in batch.inputs {
-            changed |= self.input(change)?;
+            changed |= self.input(head, change)?;
         }
         if let Some(journal) = batch.journal {
             if journal.host != head.journal.host {
@@ -1379,10 +1438,19 @@ impl Writer<'_> {
             &batch.released,
         )?;
         if batch.forget_agent_session {
+            self.forget_marks(&head.agent_session)?;
+            if let Some(from) = &head.open_from {
+                self.forget_marks(&from.session)?;
+            }
             changed |= replace(&mut head.agent_session, String::new());
+            changed |= replace(&mut head.open_from, None);
         }
         if !batch.agent_session.is_empty() {
             changed |= replace(&mut head.agent_session, batch.agent_session);
+            changed |= replace(&mut head.open_from, None);
+        }
+        for place in batch.places {
+            changed |= self.mark(head, &place)?;
         }
         if !batch.agent_config.is_empty() {
             changed |= replace(&mut head.agent_config, batch.agent_config);
@@ -1513,7 +1581,7 @@ impl Writer<'_> {
         match change {
             Change::Send { key, said } => self.send(&key, said, applied),
             Change::Place { id, card } => {
-                let run = run_start(self.tx, self.chat, NEWEST, "id", |row| text(row, 0))?;
+                let run = run_start(self.tx, self.chat, LIVE, NEWEST, "id", |row| text(row, 0))?;
                 let run = run.unwrap_or_default();
                 self.add(Add {
                     id,
@@ -1523,7 +1591,7 @@ impl Writer<'_> {
             Change::Add(mut add) => {
                 if let Data::End(end) = &mut add.data
                     && end.outcome == Outcome::ANSWERED
-                    && speech_before(self.tx, self.chat, NEWEST, &self.touched)?.silent()
+                    && speech_before(self.tx, self.chat, LIVE, NEWEST, &self.touched)?.silent()
                 {
                     end.outcome = Outcome::NO_REPLY;
                 }
@@ -1554,7 +1622,7 @@ impl Writer<'_> {
     }
 
     fn send(&mut self, key: &str, said: Assistant, applied: &Applied) -> Result<()> {
-        let open = run_start(self.tx, self.chat, NEWEST, "id", |row| text(row, 0))?;
+        let open = run_start(self.tx, self.chat, LIVE, NEWEST, "id", |row| text(row, 0))?;
         if open.is_some() {
             return self.add(Add {
                 id: format!("say/{key}"),
@@ -1579,11 +1647,12 @@ impl Writer<'_> {
     }
 
     fn note(&mut self, notice: Notice, applied: &Applied) -> Result<()> {
-        let Some(run) = run_start(self.tx, self.chat, NEWEST, "id", |row| text(row, 0))? else {
+        let Some(run) = run_start(self.tx, self.chat, LIVE, NEWEST, "id", |row| text(row, 0))?
+        else {
             return Err(NotRunning.into());
         };
         if notice.event == NoticeEvent::HIDDEN {
-            let speech = speech_before(self.tx, self.chat, NEWEST, &self.touched)?;
+            let speech = speech_before(self.tx, self.chat, LIVE, NEWEST, &self.touched)?;
             if speech.wrote {
                 return Err(PersonWrote.into());
             }
@@ -1601,7 +1670,7 @@ impl Writer<'_> {
     }
 
     fn running(&self, entry: i64) -> Result<()> {
-        match run_start(self.tx, self.chat, NEWEST, "seq", |row| {
+        match run_start(self.tx, self.chat, LIVE, NEWEST, "seq", |row| {
             row.get::<_, i64>(0)
         })? {
             Some(open) if open == entry => return Ok(()),
@@ -1648,15 +1717,21 @@ impl Writer<'_> {
         Ok(())
     }
 
-    fn input(&self, change: InputChange) -> Result<bool> {
+    fn input(&self, head: &Head, change: InputChange) -> Result<bool> {
         let (sent, unsent) = (InputState::SENT, InputState::UNSENT);
         match change {
             InputChange::Take(input) => {
+                if let Some(to) = &input.go_back {
+                    if input_known(self.tx, self.chat, &input.id)? {
+                        return Ok(false);
+                    }
+                    may_go_back(self.tx, self.chat, head, to)?;
+                }
                 let ring = optional_text(input.ring.as_ref())?;
                 let pictures = Some(&input.pictures).filter(|pictures| !pictures.is_empty());
                 let taken = self.execute(
-                    "INSERT INTO input (chat, id, seq, author_id, author_name, text, pictures, turn, state, ring, compact, ring_settled, origin, ask, shown, bot_instructions_version)
-                    SELECT ?1, ?2, COALESCE(MAX(seq), 0) + 1, ?3, ?4, ?5, ?6, ?7, 'stored', ?8, ?9, ?8 = '', ?10, ?11, ?12, ?13 FROM input WHERE chat = ?1
+                    "INSERT INTO input (chat, id, seq, author_id, author_name, text, pictures, turn, state, ring, compact, ring_settled, origin, ask, shown, bot_instructions_version, go_back)
+                    SELECT ?1, ?2, COALESCE(MAX(seq), 0) + 1, ?3, ?4, ?5, ?6, ?7, 'stored', ?8, ?9, ?8 = '', ?10, ?11, ?12, ?13, ?14 FROM input WHERE chat = ?1
                     ON CONFLICT DO NOTHING",
                     &[
                         &self.chat,
@@ -1672,6 +1747,7 @@ impl Writer<'_> {
                         &input.ask,
                         &input.shown,
                         &input.bot_instructions,
+                        &optional_text(input.go_back.as_ref())?,
                     ],
                 )?;
                 Ok(taken > 0)
@@ -1719,6 +1795,13 @@ impl Writer<'_> {
                     &[&self.chat, &id],
                 )?;
                 Ok(settled > 0)
+            }
+            InputChange::Keep { id, kept } => {
+                let kept = self.execute(
+                    "UPDATE input SET go_back = json_set(go_back, '$.kept', json(?)) WHERE chat = ? AND id = ? AND state = 'stored' AND go_back != ''",
+                    &[&json(&kept)?, &self.chat, &id],
+                )?;
+                Ok(kept > 0)
             }
         }
     }
