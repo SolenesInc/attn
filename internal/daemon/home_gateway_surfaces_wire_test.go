@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"path/filepath"
 	"reflect"
@@ -276,7 +277,8 @@ func TestAPhoneGetsALongSurfaceWholeAndIsToldWhenOneIsTooLargeOrSurfacesAreOff(t
 	phone.actionFails(phone.acts(opened.Surface, "t", "press", nil), "surfaces_enabled")
 }
 
-func TestAPhoneActsOnASurfaceAsTheDesktopDoes(t *testing.T) {
+func surfaceWorldWithAgent(t *testing.T) (surfaceWorld, string, *fakeagent.Run) {
+	t.Helper()
 	w := newWorld(t, fakeagent.Claude)
 	s := surfaceWorld{t: t, w: w, app: w.App(), cli: w.Client()}
 	setSetting(t, s.app, "phone_access_enabled", "true")
@@ -286,6 +288,11 @@ func TestAPhoneActsOnASurfaceAsTheDesktopDoes(t *testing.T) {
 	s.app.TypeLine(asker, "open the form")
 	agent.Prompted()
 	agent.Reply("Opening it. <!-- attn:state=waiting_input -->")
+	return s, asker, agent
+}
+
+func TestAPhoneActsOnASurfaceAsTheDesktopDoes(t *testing.T) {
+	s, asker, agent := surfaceWorldWithAgent(t)
 	phone := s.phone("phone", s.app.SelectedProfile())
 	form := s.openFile(asker, "", `{"title":"Deploy","nodes":[{"id":"f","k":"form","p":{"submit":"Ship"},"c":[{"id":"tag","k":"field"}]}]}`)
 
@@ -321,6 +328,88 @@ func TestAPhoneActsOnASurfaceAsTheDesktopDoes(t *testing.T) {
 	phone.actionEnds(lost, homegateway.HomeGatewayActionOutcomeUnknown, "the script ended before it answered")
 
 	phone.actionFails(phone.acts("sf-never1", "go", "ship", nil), "no surface sf-never1 in this profile")
+}
+
+func (s surfaceWorld) desktopActs(surface, node, action string, args map[string]any) protocol.SurfaceActionResultEvent {
+	s.t.Helper()
+	request := uuid.NewString()
+	sent := protocol.RecordUnknown{"surface": surface, "id": node}
+	maps.Copy(sent, args)
+	return testworld.Request(s.app, protocol.SurfaceActionMessage{
+		Cmd: protocol.CmdSurfaceAction, ProfileID: s.app.SelectedProfile(), RequestID: protocol.Ptr(request), RunID: "run-" + request,
+		Surface: surface, NodeID: node, Action: action, Args: sent,
+	}, protocol.EventSurfaceActionResult, func(m protocol.SurfaceActionResultEvent) bool { return protocol.Deref(m.RequestID) == request })
+}
+
+func (s surfaceWorld) answers(surface string) map[string]any {
+	s.t.Helper()
+	return runSurface[protocol.SurfaceReadResult](s.t, s.cli, "", "surface read", command.SurfaceReadArgs{Surface: surface}).Answers
+}
+
+func TestAnAgentLearnsWhichButtonSentAReplyFromTheDesktopAndThePhone(t *testing.T) {
+	s, asker, agent := surfaceWorldWithAgent(t)
+	phone := s.phone("phone", s.app.SelectedProfile())
+	opened := s.openFile(asker, "", `{"title":"Review a post","nodes":[{"id":"post","k":"form","c":[{"id":"title","k":"field"},
+		{"id":"draft","k":"button","p":{"label":"Save draft","actions":{"press":"save"}}},{"id":"send","k":"button","p":{"label":"Publish","actions":{"press":"publish"}}}]}]}`)
+	title := map[string]any{"values": map[string]any{"title": "Trip to Rome"}}
+	for _, reply := range []struct {
+		name, node, action string
+		args               map[string]any
+		inbox              string
+	}{
+		{"one button of a form", "draft", "save", title, "Action: \"save\" (node \"draft\")\n- title = \"Trip to Rome\""},
+		{"the other button with the same title", "send", "publish", title, "Action: \"publish\" (node \"send\")\n- title = \"Trip to Rome\""},
+		{"a form with inputs named like the reply's own fields", "f", "submit", map[string]any{"values": map[string]any{"action": "refund", "node_id": "n-1"}},
+			"Action: \"submit\" (node \"f\")\n- action = \"refund\"\n- node_id = \"n-1\""},
+		{"steps", "review", "submit", map[string]any{
+			"items": map[string]any{
+				"one": map[string]any{"verdict": "kept", "values": map[string]any{"pick": "Leave"}},
+				"two": map[string]any{"verdict": "skipped", "values": map[string]any{}},
+			},
+			"values": map[string]any{"pick": "Leave"},
+		}, "Action: \"submit\" (node \"review\")\n- one (kept): {\"pick\":\"Leave\"}\n- two: skipped"},
+		{"a button outside a form", "go", "release", nil, `{"action":"release","node_id":"go"}`},
+		{"a choice of several outside a form", "teams", "pick", map[string]any{"value": "web", "values": []any{"core", "web"}},
+			`{"action":"pick","node_id":"teams","value":"web","values":["core","web"]}`},
+	} {
+		want := map[string]any{"action": reply.action, "node_id": reply.node}
+		maps.Copy(want, reply.args)
+		for from, send := range map[string]func(){
+			"the desktop": func() {
+				if result := s.desktopActs(opened.Surface, reply.node, reply.action, reply.args); protocol.Deref(result.Outcome) != protocol.ModuleCommandOutcomeOk {
+					t.Fatalf("%s from the desktop ended as %+v, want ok", reply.name, result)
+				}
+			},
+			"the phone": func() {
+				phone.actionEnds(phone.acts(opened.Surface, reply.node, reply.action, reply.args), homegateway.HomeGatewayActionOutcomeOk, "")
+			},
+		} {
+			send()
+			told := fmt.Sprintf("The user submitted \"Review a post\" (%s):\n%s", opened.Surface, reply.inbox)
+			if got := agent.Prompted(); !strings.Contains(got, told) {
+				t.Errorf("%s from %s told the agent\n%s\nwant\n%s", reply.name, from, got, told)
+			}
+			agent.Reply("Noted. <!-- attn:state=waiting_input -->")
+			if got := s.answers(opened.Surface); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s from %s reads as %v, want %v", reply.name, from, got, want)
+			}
+		}
+	}
+
+	s.desktopActs(opened.Surface, "send", "publish", title)
+	allow := s.w.RefuseDatabaseCommits()
+	failed := s.desktopActs(opened.Surface, "draft", "save", map[string]any{"values": map[string]any{"title": "Lost"}})
+	allow()
+	if protocol.Deref(failed.Outcome) != protocol.ModuleCommandOutcomeRefused || !strings.Contains(protocol.Deref(failed.Reason), "could not deliver answers") {
+		t.Fatalf("a reply that could not be delivered ended as %+v, want it refused", failed)
+	}
+	if got := s.answers(opened.Surface); got["action"] != "publish" || !reflect.DeepEqual(got["values"], title["values"]) {
+		t.Errorf("after a failed delivery the surface reads as %v, want the reply before it", got)
+	}
+	file := runSurface[protocol.SurfaceReadResult](t, s.cli, protocol.SessionID(asker), "surface read", command.SurfaceReadArgs{Path: s.w.Path("docs", "form.surface.json")})
+	if file.Answers != nil {
+		t.Errorf("reading the file gave the answers %v, want none", file.Answers)
+	}
 }
 
 func TestAPhoneGetsWhatAScriptChangedBeforeItsOutcomeNoLaterThanTheOutcome(t *testing.T) {

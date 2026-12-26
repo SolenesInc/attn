@@ -18,7 +18,7 @@ attn surface open review.surface.json
 
 `attn surface open` opens the tile beside your session and prints its id (such as `sf-7k3f9m`) and address (`attn://surface/sf-7k3f9m`). Pass `--id sf-7k3f9m` to update that surface in place without opening a second tile. Outside attn (when attn is not running, or when opening a surface file outside an attn session), `attn surface open review.surface.json` prints the surface's plain form to standard output.
 
-When the person submits a `form` or finishes a `steps` surface (and no live script is attached), attn delivers their answers directly to your session's inbox and saves them so `attn surface read <id>` shows them too.
+When a surface has no live script, attn sends the person's reply to your inbox and saves the latest reply for `attn surface read <id>`. Replies arrive when the person submits a `form`, finishes `steps`, or presses a button that declares an action such as `"actions": {"press": "publish"}`. Each reply includes `action` and `node_id` for the node that sent it, such as `{"action": "publish", "node_id": "send", "values": {"title": "Trip to Rome"}}`. A `steps` reply also includes `items`, with each item's verdict and values.
 
 ## Example: stepping through items one at a time (`steps`)
 
