@@ -56,6 +56,9 @@ async fn a_folder_is_trusted_under_a_trusted_root_or_where_an_agent_of_the_profi
         "projects/scratch",
         "projects-old/scratch",
         "notebook/crew/keel",
+        "downloads/.git",
+        "downloads/invoices",
+        "downloads/photos",
     ] {
         std::fs::create_dir_all(root.join(name)).unwrap();
     }

@@ -314,10 +314,8 @@ pub(super) fn repository_root(fs: &Fs, ctx: &CancelCtx, folder: &str) -> Result<
     let mut current = canonicalize_path(fs, folder);
     loop {
         still_wanted(ctx)?;
-        if let Ok(info) = disk::lstat(fs, join(&[&current, ".git"])) {
-            if !info.is_dir()
-                && let Some(main_repo) = main_repo_from_worktree(fs, &current)
-            {
+        if marks_repository(fs, &join(&[&current, ".git"])) {
+            if let Some(main_repo) = main_repo_from_worktree(fs, &current) {
                 return Ok(canonicalize_path(fs, &main_repo));
             }
             return Ok(current);
@@ -368,11 +366,11 @@ pub fn generate_worktree_path(main_repo: &str, branch: &str) -> String {
     join(&[&dir(main_repo), &name])
 }
 
-/// The nearest folder with a .git in it, or empty.
+/// The nearest folder with a .git in it that git takes for a repository, or empty.
 pub fn repository_top(fs: &Fs, path: &str) -> String {
     let mut current = clean(path);
     loop {
-        if disk::stat(fs, join(&[&current, ".git"])).is_ok() {
+        if marks_repository(fs, &join(&[&current, ".git"])) {
             return current;
         }
         let parent = dir(&current);
@@ -381,4 +379,9 @@ pub fn repository_top(fs: &Fs, path: &str) -> String {
         }
         current = parent;
     }
+}
+
+fn marks_repository(fs: &Fs, git_path: &str) -> bool {
+    disk::stat(fs, git_path)
+        .is_ok_and(|info| !info.is_dir() || disk::lstat(fs, join(&[git_path, "HEAD"])).is_ok())
 }
