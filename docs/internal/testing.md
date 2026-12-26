@@ -108,13 +108,14 @@ workspace runs in the landing group `rust` with
 `scripts/rust-target-tests.sh`, which CI runs on macOS only, because its
 `Daemon` jobs run them on Linux; the comparer on made-up data,
 `scripts/enginecompare-made-up.sh`, which CI runs each night; the comparer of
-the commands of both `attnd`s, `scripts/attnd-compare/run.sh`. The
-landing gate runs on Linux only, so run the macOS job on a pushed branch before
-landing a change to `rust/`:
+the commands of both `attnd`s, `scripts/attnd-compare/run.sh`.
+
+The landing gate runs on Linux only, and that is enough to land a change to
+`rust/`. Start no full macOS list for a single change: it takes over an hour of a
+Mac. When the change touches code that only a Mac runs, run the tests of that
+part there, by name, and name them in the landing note:
 
 ```sh
-git push origin HEAD:rust-probe/<seed>
-gh workflow run rust.yml --ref rust-probe/<seed> -f os=macos-15
-gh run watch "$(gh run list --workflow rust.yml --branch rust-probe/<seed> --limit 1 --json databaseId --jq '.[0].databaseId')"
-git push origin --delete rust-probe/<seed>
+(cd rust && cargo test --locked -p <crate> <test>)
+./scripts/test-go.sh --packages -run '^TestName$' ./internal/daemon
 ```
