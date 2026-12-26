@@ -18,6 +18,8 @@ readonly store
 # with two targets. After a day of versions release held 23 GB on Linux and 31 GB on a Mac.
 readonly shared_debug_limit_gb=16
 readonly shared_release_limit_gb=24
+# The crates of a release build without its incremental state.
+readonly shared_public_limit_gb=$shared_release_limit_gb
 # A debug build of attnd from nothing takes about 9.5 GB of memory (2026-12-26).
 readonly debug_build_memory_gb=10
 
@@ -100,9 +102,12 @@ load_recipe() {
     rust-attnd)
       workspace=rust binary=attnd profile=release
       cargo_args=(--release -p attnd)
-      if [[ "${ATTN_RUST_ATTND_PROFILE:-}" == debug ]]; then
-        profile=debug cargo_args=(-p attnd)
-      fi
+      case "${ATTN_RUST_ATTND_PROFILE:-release}" in
+        release) ;;
+        public) profile=public cargo_args=(--profile public -p attnd) ;;
+        debug) profile=debug cargo_args=(-p attnd) ;;
+        *) die "ATTN_RUST_ATTND_PROFILE is '$ATTN_RUST_ATTND_PROFILE'; it takes release, public or debug" ;;
+      esac
       roots=(rust/Cargo.toml rust/Cargo.lock rust/clippy.toml rust/.cargo cli/Cargo.toml cli/attn cli/protocol internal/store internal/colors/schemes
         internal/attnskill/retired_attn_skill_blobs.txt internal/chatlog/migrations internal/prompts docs/guide internal/catalog/content
         internal/modules/{attn.d.luau,builtin,guide.md,luau.md,programs.md,surface.md} internal/surface/{guide.md,reference.md}

@@ -38,6 +38,33 @@ via `Attn-Seed:` trailers):
   and re-run `release.sh` with the same version (if a macOS job failed only
   because no runner picked it up, rerun that job instead).
 
+- **Rehearse the Linux programs without releasing.** Give it a commit and a
+  run whose preflight built that commit with the `public` profile. The
+  programs end as workflow artifacts:
+
+  ```sh
+  gh workflow run release-preflight.yml -f attnd_profile=public
+  gh workflow run release-linux.yml -f version=0.16.0 -f ref=<sha> \
+    -f preflight_run=<run id> -f preflight_attempt=1
+  ```
+
+## Where the Linux programs of a release come from
+
+- On the commit that prepares a release, CI's Release Preflight builds attnd
+  with the Cargo profile `public` (one codegen unit, thin LTO), checks the
+  three programs and uploads them with a `bundle.json`, for seven days.
+- `release-linux.yml` takes the bundle of the CI run and attempt that
+  `scripts/release-tag-gate.sh` accepted, writes the release's identity into a
+  copy of attnd and runs the checks again.
+- `scripts/linux-bundle.sh` refuses a bundle that is missing, expired, damaged,
+  or built from another commit, a changed tree or other settings. The release
+  then compiles the programs with the same profile, which took 32 minutes on
+  amd64 and 37 on arm64 on 2026-12-26, against 7 seconds for a bundle. The run
+  shows a notice, and the step's log says why.
+- The Mac app keeps the `release` profile. On GitHub's `macos-15` runner with
+  7 GB of memory the `public` attnd was still compiling after 59 minutes
+  (run 52018557042).
+
 ## The Chromium engine in a release
 
 - The release app carries the CEF framework that `internal/chromium/engine.lock`

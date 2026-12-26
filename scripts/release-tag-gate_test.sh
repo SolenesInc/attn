@@ -20,7 +20,7 @@ if [[ "$1" == api ]] && [[ "$*" == *'/actions/workflows/app-acceptance.yml/runs?
 fi
 if [[ "$1" == api ]] && [[ "$*" == *'/actions/workflows/ci.yml/runs?'* ]]; then
   if [[ "${FAKE_ACCEPTANCE_MODE:-success}" != missing ]]; then
-    printf '2026-08-29T10:00:00Z\t42\t%s\tcompleted\tsuccess\t%s\n' "$FAKE_ACCEPTANCE_SHA" \
+    printf '2026-08-29T10:00:00Z\t42\t%s\tcompleted\tsuccess\t%s\t3\n' "$FAKE_ACCEPTANCE_SHA" \
       'https://github.com/example/attn/actions/runs/42'
   fi
   exit 0
@@ -117,6 +117,8 @@ git -C "$repo" update-ref refs/remotes/origin/reviewed "$accepted_sha"
 run_gate v99.98.97 >"$work/success.out"
 grep -Fq 'v99.98.97 is accepted' "$work/success.out"
 grep -Fq "release_sha=$accepted_sha" "$GITHUB_OUTPUT"
+grep -Fxq 'accepted_run=42' "$GITHUB_OUTPUT"
+grep -Fxq 'accepted_attempt=3' "$GITHUB_OUTPUT"
 
 grep -Fq "manual App acceptance receipt is green for $accepted_sha" "$work/success.out"
 export FAKE_APP_MODE=missing

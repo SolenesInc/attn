@@ -17,6 +17,18 @@ codegen-units = 1
 panic = "unwind"
 strip = "debuginfo"
 
+# What a public release carries on Linux. 2026-12-26, amd64: 118 MB against 167 MB for [profile.release] stripped, and
+# 37.5 against 51.9 MB compressed, for about twice the compile time.
+[profile.public]
+inherits = "release"
+lto = "thin"
+incremental = false
+strip = "symbols"
+
+[profile.public.package.attnd]
+codegen-units = 1
+strip = "symbols"
+
 [profile.dev]
 panic = "unwind"
 debug = "line-tables-only"

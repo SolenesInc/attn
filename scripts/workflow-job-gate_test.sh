@@ -42,7 +42,7 @@ if [[ "$1 $2" == "api --paginate" ]] && [[ "$*" == *'/actions/workflows/'*'/runs
       if $mode == "missing" then [] else [
         {created_at: "2026-08-29T10:00:00Z", id: 42, head_sha: $sha, event: $event, status: $status,
          conclusion: (if $conclusion == "none" then null else $conclusion end),
-         html_url: "https://github.com/example/attn/actions/runs/42"}
+         run_attempt: 3, html_url: "https://github.com/example/attn/actions/runs/42"}
       ] end)}' | jq -r "$filter"
   exit 0
 fi
@@ -92,7 +92,8 @@ expect_failure() {
   fi
 }
 
-"$gate" ci.yml "$sha" push main Acceptance >"$work/success.out"
+"$gate" ci.yml "$sha" push main Acceptance "$work/accepted" >"$work/success.out"
+[[ "$(cat "$work/accepted")" == '42 3' ]] || { echo "the gate named run and attempt '$(cat "$work/accepted")', not '42 3'" >&2; exit 1; }
 grep -Fq 'ci.yml run 42 and Acceptance are green' "$work/success.out"
 grep -Fq 'api --paginate repos/example/attn/actions/workflows/ci.yml/runs?event=push' "$FAKE_GH_LOG"
 grep -Fq 'head_sha=' "$FAKE_GH_LOG"

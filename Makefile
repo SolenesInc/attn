@@ -133,6 +133,11 @@ build: git-hooks generate-prompts $(NATIVE_VT_DEP)
 	$(STAMP_ATTND) "$$built" "$(DAEMON_OUTPUT)"
 	bash ./scripts/rust-cli.sh build --out "$(OUTPUT)"$(if $(CLI_TARGET), --target $(CLI_TARGET))
 
+# Writes this checkout's identity, VERSION and CHANNEL into a copy of the finished attnd BUILT.
+.PHONY: stamp-attnd
+stamp-attnd:
+	$(STAMP_ATTND) "$(BUILT)" "$(DAEMON_OUTPUT)"
+
 PTY_HOST_BINARY := pty-host/target/release/attn-pty-host
 
 # Phony on purpose: the computed snapshot format must reach rustc even when no

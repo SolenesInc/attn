@@ -131,7 +131,7 @@ done
 mkdir -p "$work/repo/rust/.cargo" && : > "$work/repo/rust/.cargo/config.toml"
 printf '#!/usr/bin/env bash\necho format\n' > "$work/repo/scripts/snapshot-format.sh"
 printf '#!/usr/bin/env bash\nmkdir -p "$(dirname "$1")"\n[[ -e "$1" ]] || echo sync > "$1"\n' > "$work/repo/scripts/build-notebook-sync.sh"
-printf '[workspace]\nmembers = ["attnd", "attn-low"]\nresolver = "2"\n' > "$work/repo/rust/Cargo.toml"
+printf '[workspace]\nmembers = ["attnd", "attn-low"]\nresolver = "2"\n\n[profile.public]\ninherits = "release"\n' > "$work/repo/rust/Cargo.toml"
 printf '[package]\nname = "attnd"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\nattn-low = { path = "../attn-low" }\n' > "$work/repo/rust/attnd/Cargo.toml"
 printf '[package]\nname = "attn-low"\nversion = "0.0.0"\nedition = "2021"\n' > "$work/repo/rust/attn-low/Cargo.toml"
 printf 'mod gone;\nfn main() { println!("{} {}", attn_low::low(), gone::WORD); }\n' > "$work/repo/rust/attnd/src/main.rs"
@@ -145,7 +145,7 @@ rm "$work/third/rust/attnd/src/gone.rs"
 provide_attnd() {
   attnd="$(env -u GITHUB_ACTIONS ATTN_RUST_ATTND_PROFILE="$2" bash "$work/$1/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 }
-for profile in release debug; do
+for profile in release debug public; do
   provide_attnd repo "$profile"
   [[ "$("$attnd")" == 'low first' ]]
   provide_attnd third "$profile"
@@ -164,4 +164,12 @@ done
 printf 'fn main() { println!("{} in CI", attn_low::low()); }\n' > "$work/third/rust/attnd/src/main.rs"
 attnd="$(GITHUB_ACTIONS=true ATTN_RUST_ATTND_PROFILE=debug bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 [[ "$("$attnd")" == 'low in CI' && -d "$work/third/rust/target/debug" ]] || { echo 'the debug build of attnd in CI did not use the target folder that the Rust cache keeps' >&2; exit 1; }
+attnd_as() { env -u GITHUB_ACTIONS ATTN_RUST_ATTND_PROFILE="$1" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd; }
+public="$(attnd_as public 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
+[[ "$public" != "$(attnd_as release 2>/dev/null)" && "$public" != "$(attnd_as debug 2>/dev/null)" ]] || { echo 'a public attnd shares its store entry with one of another profile' >&2; exit 1; }
+if attnd_as publik > "$work/profile.out" 2> "$work/profile.log"; then
+  echo "the store took an unknown profile of attnd: $(cat "$work/profile.out")" >&2
+  exit 1
+fi
+grep -q "is 'publik'; it takes release, public or debug" "$work/profile.log" || { cat "$work/profile.log"; exit 1; }
 echo 'rust build store: OK'

@@ -18,6 +18,8 @@ jobs:
     outputs:
       release_sha: ${{ steps.validate.outputs.release_sha }}
       release_version: ${{ steps.version.outputs.version }}
+      accepted_run: ${{ steps.validate.outputs.accepted_run }}
+      accepted_attempt: ${{ steps.validate.outputs.accepted_attempt }}
     permissions:
       actions: read
       checks: read
@@ -65,185 +67,19 @@ jobs:
       tag: ${{ github.event.client_payload.tag }}
     secrets: inherit
 
-  linux-amd64:
-    name: Linux amd64 daemon
+  linux:
+    name: Linux programs
     needs: [validate-tag, macos-app]
     permissions:
+      actions: read
       contents: write
-    runs-on: ubuntu-24.04
-
-    steps:
-      - name: Resolve release tag
-        env:
-          RELEASE_TAG_INPUT: ${{ github.event.client_payload.tag }}
-          RELEASE_SHA_INPUT: ${{ needs.validate-tag.outputs.release_sha }}
-        run: |
-          RELEASE_TAG="$RELEASE_TAG_INPUT"
-          RELEASE_SHA="$RELEASE_SHA_INPUT"
-
-          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid release tag: $RELEASE_TAG"
-            exit 1
-          fi
-          if ! [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Invalid release SHA: $RELEASE_SHA"
-            exit 1
-          fi
-
-          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
-          echo "RELEASE_SHA=$RELEASE_SHA" >> "$GITHUB_ENV"
-          echo "RELEASE_VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
-
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.RELEASE_SHA }}
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            go-cgo-cflags
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: '1.100.0'
-
-      - name: Set up Zig
-        uses: ./.github/actions/setup-toolchains
-        with:
-          zig: 'true'
-
-      - name: Build Linux amd64 daemon
-        run: |
-          make build-linux-amd64 VERSION="${RELEASE_VERSION}" CHANNEL=release OUTPUT=/tmp/attn-linux-amd64 DAEMON_OUTPUT=/tmp/attnd-linux-amd64
-
-      - name: Validate Linux amd64 daemon
-        run: |
-          /tmp/attnd-linux-amd64 --version
-          file /tmp/attnd-linux-amd64 /tmp/attn-linux-amd64
-          scripts/check-attnd-carries-sync.sh /tmp/attnd-linux-amd64
-
-      - name: Upload Linux amd64 daemon
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release upload "${RELEASE_TAG}" /tmp/attnd-linux-amd64 /tmp/attn-linux-amd64 --clobber
-
-      - name: Build Linux amd64 shared PTY host
-        run: |
-          make build-pty-host-linux-amd64
-          cp dist/pty-host/linux_amd64/attn-pty-host /tmp/attn-pty-host-linux-amd64
-          file /tmp/attn-pty-host-linux-amd64
-
-      - name: Check the Linux amd64 shared PTY host runs where the daemon runs
-        run: scripts/check-binary-glibc.sh /tmp/attnd-linux-amd64 /tmp/attn-linux-amd64 /tmp/attn-pty-host-linux-amd64
-
-      - name: Upload Linux amd64 shared PTY host
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release upload "${RELEASE_TAG}" /tmp/attn-pty-host-linux-amd64 --clobber
-
-      - name: Upload Linux amd64 checksums
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          (cd /tmp && sha256sum attnd-linux-amd64 attn-linux-amd64 attn-pty-host-linux-amd64 > SHA256SUMS-linux-amd64)
-          gh release upload "${RELEASE_TAG}" /tmp/SHA256SUMS-linux-amd64 --clobber
-
-
-  linux-arm64:
-    name: Linux arm64 daemon
-    needs: [validate-tag, macos-app]
-    permissions:
-      contents: write
-    runs-on: ubuntu-24.04-arm
-
-    steps:
-      - name: Resolve release tag
-        env:
-          RELEASE_TAG_INPUT: ${{ github.event.client_payload.tag }}
-          RELEASE_SHA_INPUT: ${{ needs.validate-tag.outputs.release_sha }}
-        run: |
-          RELEASE_TAG="$RELEASE_TAG_INPUT"
-          RELEASE_SHA="$RELEASE_SHA_INPUT"
-
-          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid release tag: $RELEASE_TAG"
-            exit 1
-          fi
-          if ! [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Invalid release SHA: $RELEASE_SHA"
-            exit 1
-          fi
-
-          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
-          echo "RELEASE_SHA=$RELEASE_SHA" >> "$GITHUB_ENV"
-          echo "RELEASE_VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
-
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.RELEASE_SHA }}
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            go-cgo-cflags
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: '1.100.0'
-
-      - name: Set up Zig
-        uses: ./.github/actions/setup-toolchains
-        with:
-          zig: 'true'
-
-      - name: Build Linux arm64 daemon
-        run: |
-          make build-linux-arm64 VERSION="${RELEASE_VERSION}" CHANNEL=release OUTPUT=/tmp/attn-linux-arm64 DAEMON_OUTPUT=/tmp/attnd-linux-arm64
-
-      - name: Validate Linux arm64 daemon
-        run: |
-          /tmp/attnd-linux-arm64 --version
-          file /tmp/attnd-linux-arm64 /tmp/attn-linux-arm64
-          scripts/check-attnd-carries-sync.sh /tmp/attnd-linux-arm64
-
-      - name: Upload Linux arm64 daemon
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release upload "${RELEASE_TAG}" /tmp/attnd-linux-arm64 /tmp/attn-linux-arm64 --clobber
-
-      - name: Build Linux arm64 shared PTY host
-        run: |
-          make build-pty-host-linux-arm64
-          cp dist/pty-host/linux_arm64/attn-pty-host /tmp/attn-pty-host-linux-arm64
-          file /tmp/attn-pty-host-linux-arm64
-
-      - name: Check the Linux arm64 shared PTY host runs where the daemon runs
-        run: scripts/check-binary-glibc.sh /tmp/attnd-linux-arm64 /tmp/attn-linux-arm64 /tmp/attn-pty-host-linux-arm64
-
-      - name: Upload Linux arm64 shared PTY host
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release upload "${RELEASE_TAG}" /tmp/attn-pty-host-linux-arm64 --clobber
-
-      - name: Upload Linux arm64 checksums
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          (cd /tmp && sha256sum attnd-linux-arm64 attn-linux-arm64 attn-pty-host-linux-arm64 > SHA256SUMS-linux-arm64)
-          gh release upload "${RELEASE_TAG}" /tmp/SHA256SUMS-linux-arm64 --clobber
-
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      version: ${{ needs.validate-tag.outputs.release_version }}
+      ref: ${{ needs.validate-tag.outputs.release_sha }}
+      preflight_run: ${{ needs.validate-tag.outputs.accepted_run }}
+      preflight_attempt: ${{ needs.validate-tag.outputs.accepted_attempt }}
+      tag: ${{ github.event.client_payload.tag }}
 
   # Nothing is public until every gate above has passed and every asset is
   # attached. A failure anywhere leaves the draft for inspection: fix it, re-run
@@ -251,7 +87,7 @@ jobs:
   # set is right.
   publish:
     name: Publish release
-    needs: [validate-tag, macos-app, linux-amd64, linux-arm64]
+    needs: [validate-tag, macos-app, linux]
     permissions:
       contents: write
     runs-on: ubuntu-latest

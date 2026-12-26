@@ -718,6 +718,14 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/release-preflight.yml
+    with:
+      # The commit that prepares a release, as the concurrency group above recognizes it.
+      attnd_profile: >-
+        ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
+        && (startsWith(github.event.head_commit.message, 'chore(release): prepare v')
+        || (startsWith(github.event.head_commit.message, 'Merge pull request ')
+        && contains(github.event.head_commit.message, '/release/v')))
+        && 'public' || 'release' }}
 
   # The Go port of the Agent SDK against the genuine SDK on the pinned, newest,
   # floor and one rotating CLI (docs/internal/sdk-parity.md). It downloads each

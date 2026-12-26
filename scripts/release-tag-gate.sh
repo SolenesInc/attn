@@ -55,10 +55,17 @@ else
     app-acceptance.yml "$tag_sha" workflow_dispatch main 'App acceptance'
   echo "release tag gate: manual App acceptance receipt is green for $tag_sha"
 fi
-"$script_root/workflow-job-gate.sh" ci.yml "$tag_sha" push main Acceptance
+accepted_file="$(mktemp)"
+trap 'rm -f "$accepted_file"' EXIT
+"$script_root/workflow-job-gate.sh" ci.yml "$tag_sha" push main Acceptance "$accepted_file"
+read -r accepted_run accepted_attempt <"$accepted_file"
 "$script_root/workflow-job-gate.sh" ci-macos.yml "$tag_sha" push main 'Full macOS run'
 
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
-  echo "release_sha=$tag_sha" >>"$GITHUB_OUTPUT"
+  {
+    echo "release_sha=$tag_sha"
+    echo "accepted_run=$accepted_run"
+    echo "accepted_attempt=$accepted_attempt"
+  } >>"$GITHUB_OUTPUT"
 fi
-echo "release tag gate: $tag is accepted at $tag_sha"
+echo "release tag gate: $tag is accepted at $tag_sha by CI run $accepted_run, attempt $accepted_attempt"
