@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: An agent's picture of a video tile is blank while the video pipeline is still compiling",
+  "at": "2026-12-26T03:26:17.205Z",
+  "detail": "- Commit: 1bdcd1f77f4003810bcb248a5a6eb7b649949a20\n- Location: native/Cargo.toml:9-15; in the Rune pin b67b64023: crates/rune-render-core/src/upload/surfaces.rs:284-316,408-421, scaled/fork_capture_surfaces.rs:25-61, crates/rune-host/src/window/host/draw/settle.rs:599-625\n- Severity: P1\n- Title: a subtree capture of a video tile returns a blank video area while surface pipelines compile\n- Trigger: after app start or GPU recreation, an agent runs attn tile shot on an unseen video tile (or a module tile with ui.video). The first video frame starts the background \"rune-video-pipeline\" build; the capture does not wait for renderer.surfaces_pending(), and prepare_surfaces_for_format_generic returns early with surfaces None.\n- Effect: the shot reports success with the video area blank.\n- Fix: in the Rune fork hold captures that have surfaces while surfaces_pending(), or build them synchronously for captures (as scaled.rs:700 does for element shaders), add a test, and bump the pin.\n- Confirmed: reviewer and a fresh subagent from source; no live GPU run. Still on origin/main 037638661c.\n"
+}
