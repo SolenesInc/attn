@@ -320,7 +320,7 @@ pub(crate) fn placed(
         false => shelf_drawing(state, &crate::colors(&state.facts.settings, part.dark).ui),
     };
     Ok(attn_tile::Placed {
-        drawn: drawn.map(Into::into),
+        drawn,
         goes_at: give_way::SHELF,
         version,
     })
@@ -1769,7 +1769,6 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         by,
         outcome,
     } = called;
-    let _theirs = by.scope();
     if let Some(change) = write {
         return change_data(state, &tile, change, outcome, tx);
     }
@@ -1780,7 +1779,7 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         if !by.pressed() {
             return outcome.needs_press(&command);
         }
-        return commands::run(state, &tile, &command, &args, &by, outcome, tx);
+        return commands::run(state, &tile, &command, &args, outcome, tx);
     }
     let Some(module) = owner.or_else(|| module_of(state, &tile)) else {
         return outcome.refused(format!(

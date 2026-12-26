@@ -28,15 +28,6 @@ impl By {
         }
     }
 
-    /// Holds that what runs until this is dropped is theirs, so that a script which carrying out one
-    /// screen's command runs, such as the sidebar's `action`, acts for the same one.
-    pub fn scope(&self) -> input_tag::Scope {
-        input_tag::scope(match self {
-            By::Agent { request, .. } => Some(request.clone()),
-            By::Person | By::Screen => None,
-        })
-    }
-
     /// Whether a press, key or drop is behind it, the person's or an agent's.
     pub fn pressed(&self) -> bool {
         match self {

@@ -2131,18 +2131,18 @@ fn a_sidebar_screen_that_exports_action_takes_the_agent_list_action_as_the_perso
 }
 
 #[test]
-fn an_agents_press_that_reaches_the_sidebars_action_stays_the_agents() {
-    an_agents_press_settles_nothing_and_the_persons_next_one_does(None);
+fn an_agents_press_that_reaches_the_sidebars_action_runs_its_command() {
+    an_agents_press_settles(None);
 }
 
 #[test]
-fn an_agents_press_in_a_popped_out_tile_that_reaches_the_sidebars_action_stays_the_agents() {
-    an_agents_press_settles_nothing_and_the_persons_next_one_does(Some(
+fn an_agents_press_in_a_popped_out_tile_that_reaches_the_sidebars_action_runs_its_command() {
+    an_agents_press_settles(Some(
         json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0}),
     ));
 }
 
-fn an_agents_press_settles_nothing_and_the_persons_next_one_does(window: Option<Value>) {
+fn an_agents_press_settles(window: Option<Value>) {
     let popped_out = window.is_some();
     let mut world = with_screens_and_tile_in(window, TAKES_ACTIONS, TAKES_ACTIONS);
     let window = (world.tile_windows().first()).map(|window| window.key.clone());
@@ -2168,18 +2168,9 @@ fn an_agents_press_settles_nothing_and_the_persons_next_one_does(window: Option<
     assert_eq!(answer.expect("the window answers")["success"], true);
     world.settle();
     assert_eq!(heard(&world, "module.sidebar"), "sidebar.agentList");
-    assert_eq!(sent(&world, "settle_turn", &["session_id"]), json!([]));
-
-    let all_agents = Target::key("tile.tile-mine:mine.run");
-    match &window {
-        Some(window) => world.tile_gesture(window, |app| app.click(all_agents)),
-        None => world.gesture(|app| app.click(all_agents)),
-    }
-    world.settle();
     assert_eq!(
         sent(&world, "settle_turn", &["session_id"]),
-        json!([{ "session_id": "a" }]),
-        "the person's press right after it is theirs"
+        json!([{ "session_id": "a" }])
     );
 }
 
