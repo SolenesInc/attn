@@ -1,0 +1,239 @@
+package daemon_test
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+)
+
+// launchedWith is the agent of a chat that reaches attn's tools at the URL of a launch with this query.
+func launchedWith(t *testing.T, w *world, session protocol.SessionID, query string) agentToolsCaller {
+	t.Helper()
+	return agentToolsCaller{w: w, bearer: agentCredential(t, w, "c."+string(session)), endpoint: "http://" + w.WSAddr + "/mcp" + query}
+}
+
+func (c agentToolsCaller) offered(t *testing.T) map[string]string {
+	t.Helper()
+	session, err := c.connect(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := session.ListTools(context.Background(), &mcp.ListToolsParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	offered := map[string]string{}
+	for _, tool := range listed.Tools {
+		offered[tool.Name] = tool.Description
+	}
+	return offered
+}
+
+// answers is what the agent reads when it calls the tool, whether attn served it or not.
+func (c agentToolsCaller) answers(t *testing.T, tool string, args map[string]any) string {
+	t.Helper()
+	result, err := c.tool(t, tool, args, nil)
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	if result.IsError {
+		return "refused: " + resultText(result)
+	}
+	return resultText(result)
+}
+
+func (c agentToolsCaller) says(t *testing.T, markdown string) {
+	t.Helper()
+	if got := c.answers(t, "say", map[string]any{"markdown": markdown}); !strings.Contains(got, `"outcome":"sent"`) {
+		t.Fatalf("say %q answered %q, want it sent", markdown, got)
+	}
+}
+
+func assistantTexts(rows []chatRow) []string {
+	var texts []string
+	for _, r := range rows {
+		if r.Tag == "assistant" {
+			texts = append(texts, r.Text)
+		}
+	}
+	return texts
+}
+
+// foldedTexts are the texts that a person finds when they open the chat's work rows.
+func (b *changedBot) foldedTexts() []string {
+	b.t.Helper()
+	var texts []string
+	for _, r := range readChatRows(b.t, b.app, protocol.ChatRowsMessage{SessionID: b.bot.SessionID}).Rows {
+		if r.Tag == "work" {
+			from, to := int(r.From), int(r.To)
+			texts = append(texts, assistantTexts(readChatRows(b.t, b.app, protocol.ChatRowsMessage{SessionID: b.bot.SessionID, From: &from, To: &to, Work: &r.ID}).Rows)...)
+		}
+	}
+	return texts
+}
+
+func (b *changedBot) requireTexts(when string, messages, folded []string) {
+	b.t.Helper()
+	rows := readChatRows(b.t, b.app, protocol.ChatRowsMessage{SessionID: b.bot.SessionID}).Rows
+	if got := assistantTexts(rows); !slices.Equal(got, messages) {
+		b.t.Fatalf("%s the chat's messages are %q, want %q, in %q", when, got, messages, rowTexts(rows))
+	}
+	if got := b.foldedTexts(); !slices.Equal(got, folded) {
+		b.t.Fatalf("%s the work rows hold the texts %q, want %q", when, got, folded)
+	}
+}
+
+// inATurn runs during while a turn that wrote "before the gate" waits in a call, then has it write "after the gate" and
+// end.
+func (b *changedBot) inATurn(request string, during func()) {
+	b.t.Helper()
+	held, release := b.fake.held(b.t)
+	screen := watchChat(b.t, b.app, string(b.bot.SessionID), request, nil)
+	mark := sendToChat(b.t, b.app, string(b.bot.SessionID), request, held)
+	b.fake.prompted(b.t, b.world, string(b.bot.SessionID))
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+	during()
+	release()
+	turnEnded(b.app, string(b.bot.SessionID), mark)
+}
+
+func newSayingBot(t *testing.T, fake chatFake) *changedBot {
+	t.Helper()
+	b := newChangedBot(t, fake)
+	setSetting(t, b.app, botChatShows, "sent")
+	return b
+}
+
+func TestSayIsOfferedOnlyToABotsOwnChatWhoseAgentStartedWithSent(t *testing.T) {
+	b := newSayingBot(t, acpChatFake(fakeagent.Codex))
+	b.makesRoutine("", "Mail", mailLine)
+	runBot[protocol.RoutineRun](t, b.cli, "routine run", command.RoutineRunArgs{Bot: b.bot.ID, Routine: "Mail"})
+	routine := runBot[protocol.Routine](t, b.cli, "routine show", command.RoutineShowArgs{Bot: b.bot.ID, Routine: "Mail"})
+	plain := protocol.SessionID(acpChat(t, b.world, b.app, fakeagent.Codex, ""))
+
+	bot := launchedWith(t, b.world, b.bot.SessionID, "?shows=sent")
+	const help = "Send a message to the user in your chat. They do not see text that you write outside `say`."
+	if got := strings.TrimSpace(bot.offered(t)["say"]); got != help {
+		t.Errorf("a bot under sent is offered say with the help %q, want %q", got, help)
+	}
+	if got := bot.answers(t, "skill", map[string]any{"command": "say"}); !strings.Contains(got, help) {
+		t.Errorf("skill tells a bot under sent of say %q, want its help", got)
+	}
+	if got := bot.answers(t, "skill", map[string]any{}); !strings.Contains(got, "Send a message to the user in your chat: say") {
+		t.Error("skill() does not list say for a bot under sent")
+	}
+
+	for name, agent := range map[string]agentToolsCaller{
+		"a bot under last":                launchedWith(t, b.world, b.bot.SessionID, "?shows=last"),
+		"a bot under all":                 launchedWith(t, b.world, b.bot.SessionID, "?shows=all"),
+		"a bot whose launch had no value": launchedWith(t, b.world, b.bot.SessionID, ""),
+		"a routine's run":                 launchedWith(t, b.world, protocol.Deref(routine.Session), "?shows=sent"),
+		"a normal agent":                  launchedWith(t, b.world, plain, "?shows=sent"),
+	} {
+		if _, offered := agent.offered(t)["say"]; offered {
+			t.Errorf("%s is offered say", name)
+		}
+		if got := agent.answers(t, "skill", map[string]any{}); strings.Contains(got, ": say") {
+			t.Errorf("skill() lists say for %s", name)
+		}
+		if got, unknown := agent.answers(t, "say", map[string]any{"markdown": "hello"}), agent.answers(t, "nosuch", map[string]any{"markdown": "hello"}); got != strings.ReplaceAll(unknown, "nosuch", "say") {
+			t.Errorf("say answers %s %q, want what an unknown tool gets, %q", name, got, unknown)
+		}
+	}
+	for name, agent := range map[string]agentToolsCaller{"a bot under sent": bot, "a normal agent": launchedWith(t, b.world, plain, "")} {
+		got, _ := agent.script(t, "attn_record", `return say({markdown: "hello"})`)
+		unknown, failed := agent.script(t, "attn_record", `return nosuch({markdown: "hello"})`)
+		if !failed || got != strings.ReplaceAll(unknown, "nosuch", "say") {
+			t.Errorf("say in a script answers %s %q, want what an unknown function gets, %q", name, got, unknown)
+		}
+	}
+	unknown := b.cli.RunCommand("nosuch", b.bot.SessionID, map[string]string{"markdown": "hello"}, nil)
+	if err := b.cli.RunCommand("say", b.bot.SessionID, map[string]string{"markdown": "hello"}, nil); err == nil || unknown == nil || err.Error() != strings.ReplaceAll(unknown.Error(), "nosuch", "say") {
+		t.Errorf("say as a command answers %v, want what an unknown command gets, %v", err, unknown)
+	}
+}
+
+func TestWhatABotSendsWithSayIsItsMessagesAndEveryOtherTextOfTheTurnIsWork(t *testing.T) {
+	for _, fake := range []chatFake{acpChatFake(fakeagent.Codex), attnxChatFake()} {
+		t.Run(fake.name, func(t *testing.T) {
+			b := newSayingBot(t, fake)
+			bot := launchedWith(t, b.world, b.bot.SessionID, "?shows=sent")
+			sent := []string{"The rent is due on Friday.", "I paid it."}
+			b.inATurn("words-1", func() {
+				if got := bot.answers(t, "say", map[string]any{"markdown": " \n"}); !strings.Contains(got, "markdown is empty") {
+					t.Errorf("an empty say is answered %q, want a refusal that says it is empty", got)
+				}
+				bot.says(t, sent[0])
+				bot.says(t, sent[1])
+				b.requireTexts("while the run is open", sent, []string{"before the gate"})
+			})
+			b.requireTexts("once the run ended", sent, []string{"before the gate", "after the gate"})
+			b.awaitLastLine(sent[1])
+
+			if got := bot.answers(t, "say", map[string]any{"markdown": "One more thing."}); !strings.HasPrefix(got, "refused: no_open_turn") {
+				t.Errorf("say after the turn ended is answered %q, want a refusal", got)
+			}
+			b.requireTexts("after a say with no turn open", sent, []string{"before the gate", "after the gate"})
+		})
+	}
+}
+
+func TestATurnUnderSentThatSentNothingShowsItsNewestTextUnlessTheBotPutACardThere(t *testing.T) {
+	b := newSayingBot(t, acpChatFake(fakeagent.Codex))
+	b.inATurn("words-1", func() { b.requireTexts("while the run is open", nil, []string{"before the gate"}) })
+	b.requireTexts("after a turn with text alone", []string{"after the gate"}, []string{"before the gate"})
+	b.awaitLastLine("after the gate")
+
+	var asked protocol.Ask
+	b.inATurn("words-2", func() { asked = askFrom(t, b.cli, b.bot.SessionID, "", firstJobAsk, "First job", b.Dir) })
+	b.requireTexts("after a turn with a question", []string{"after the gate"}, []string{"before the gate", "before the gate", "after the gate"})
+	if cards := questionCards(t, b.app, b.bot.SessionID); len(cards) != 1 || !strings.Contains(cards[0], asked.ID) {
+		t.Fatalf("the chat's cards are %q, want the question's alone", cards)
+	}
+
+	b.inATurn("words-3", func() { b.makesRoutine(b.bot.SessionID, "Mail", mailLine) })
+	b.requireTexts("after a turn that made a routine", []string{"after the gate", "after the gate"}, []string{"before the gate", "before the gate", "after the gate", "before the gate"})
+	if cards := questionCards(t, b.app, b.bot.SessionID); len(cards) != 2 || !strings.Contains(cards[1], "Made the routine Mail") {
+		t.Fatalf("the chat's cards are %q, want the question's and the routine's", cards)
+	}
+}
+
+func TestABotWhoseSettingChangesFromLastToSentReadsAboutSayIsOfferedItAndIsShownByIt(t *testing.T) {
+	b := newChangedBot(t, claudeChatFake())
+	session := string(b.bot.SessionID)
+	turn := func(value string, wantSay bool, during func(agentToolsCaller), answer string) {
+		t.Helper()
+		setSetting(t, b.app, botChatShows, value)
+		mark := sendToChat(t, b.app, session, "words-"+value, "hello")
+		task := b.HeadlessTask()
+		agent := launchedWith(t, b.world, b.bot.SessionID, "")
+		var servers map[string]struct {
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal(task.MCPServers, &servers); err != nil {
+			t.Fatal(err)
+		}
+		agent.endpoint = servers["attn"].URL
+		if _, offered := agent.offered(t)["say"]; offered != wantSay {
+			t.Errorf("under %s the agent at %s is offered say: %t, want %t", value, agent.endpoint, offered, wantSay)
+		}
+		if reads := strings.Contains(task.Instructions, "what you send with `say`"); reads != wantSay {
+			t.Errorf("under %s the launch text tells of say: %t, want %t", value, reads, wantSay)
+		}
+		during(agent)
+		task.Answer(answer)
+		turnEnded(b.app, session, mark)
+	}
+	turn("last", false, func(agentToolsCaller) {}, "The rent is due.")
+	b.requireTexts("under last", []string{"The rent is due."}, nil)
+	turn("sent", true, func(agent agentToolsCaller) { agent.says(t, "I paid it.") }, "I told them.")
+	b.requireTexts("under sent", []string{"The rent is due.", "I paid it."}, []string{"I told them."})
+	b.awaitLastLine("I paid it.")
+}

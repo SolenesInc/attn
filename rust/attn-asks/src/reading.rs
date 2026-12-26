@@ -4,7 +4,7 @@ use std::future::ready;
 
 use attn_foundation::command::{
     CODE_LIST_AND_REFERENCE, CODE_NO_SUCH_COMMAND, CODE_NO_SUCH_REFERENCE, CODE_NO_SUCH_TOPIC,
-    GuideArgs, Handler, HandlerError, SkillArgs, Then, refuse, typed, usage,
+    Caller, GuideArgs, Handler, HandlerError, SkillArgs, Then, refuse, typed, usage,
 };
 use attn_modules::guide;
 use attn_rt::golang::{quote, tolerant_text};
@@ -14,21 +14,23 @@ use attn_transcript::prompts::attn_map;
 pub fn handlers(
     command_rules: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
 ) -> [(&'static str, Handler); 2] {
-    let skill =
-        typed(move |_, caller, args| ready(run_skill(&args, &command_rules, caller.through_tools)));
+    let skill = typed(move |_, caller, args| ready(run_skill(&caller, &args, &command_rules)));
     let guide = typed(|_, _, args| ready(run_guide(&args)));
     [("skill", skill), ("guide", guide)]
 }
 
 pub fn run_skill(
+    caller: &Caller,
     args: &SkillArgs,
     command_rules: impl Fn(&str) -> Option<String>,
-    through_tools: bool,
 ) -> Result<Then, HandlerError> {
     let (reference, name) = (args.reference.trim(), args.command.trim());
     if !name.is_empty() {
         if args.list || !reference.is_empty() {
             return Err(usage("pass one of {reference}, {list} and {command}").into());
+        }
+        if let Some(tool) = caller.launch_tool(name) {
+            return Then::answer(&tool.rules);
         }
         let Some(rules) = command_rules(name) else {
             let unknown = format!("{name} is not a command or a family of commands");
@@ -44,7 +46,9 @@ pub fn run_skill(
         return Then::answer(&(skill_reference_names().join("\n") + "\n"));
     }
     if reference.is_empty() {
-        return Then::teach(attn_map(through_tools) + "\n");
+        let lines = caller.launch_tools.iter().map(|tool| &tool.map_line[..]);
+        let lines: Vec<_> = lines.collect();
+        return Then::teach(attn_map(caller.through_tools, &lines) + "\n");
     }
     let file = reference.strip_suffix(".md").unwrap_or(reference);
     let Some(content) = skill_file(&format!("references/{file}.md")) else {

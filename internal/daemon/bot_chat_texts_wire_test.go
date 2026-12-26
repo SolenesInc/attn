@@ -1,16 +1,13 @@
 package daemon_test
 
 import (
-	"database/sql"
 	"encoding/json"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/victorarias/attn/internal/analytics"
-	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
@@ -89,46 +86,26 @@ func TestATurnOfTwoTextsUnderLastIsOneMessageEverywhereAPersonOrARoutineReadsIt(
 			got = append(got, string(run.BotChat))
 		}
 	}
-	if want := []string{`{"hidden":1,"shows":"last","texts":2}`}; !slices.Equal(got, want) {
+	if want := []string{`{"hidden":1,"sent":0,"shows":"last","texts":2}`}; !slices.Equal(got, want) {
 		t.Fatalf("the run records tell of the bot's chat %q, want %q", got, want)
 	}
 }
 
 func TestATurnUnderSentWithACardAndNothingSentRingsNoPhoneWithAnEarlierTurnsText(t *testing.T) {
 	b, phone := textsBot(t, "sent")
-	b.makesRoutine(b.bot.SessionID, "Mail", mailLine)
-	owed := b.writesTwoTexts("words-1")
-	phone.expect("waiting", "after the gate")
-	b.awaitLastLine("after the gate")
-
-	b.stop()
-	func() {
-		db, err := sql.Open("sqlite3", filepath.Join(b.Dir, chatlog.FileName))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer db.Close()
-		marked, err := db.Exec("UPDATE entry SET data = json_set(data, '$.sent', json('true')) WHERE kind = ? AND json_extract(data, '$.text') = 'before the gate'", chatlog.KindAssistant)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if n, _ := marked.RowsAffected(); n != 1 {
-			t.Fatalf("marked %d texts as sent, want 1", n)
-		}
-	}()
-	b.start()
-	b.app, b.cli = b.TrustedApp(), b.Client()
-	b.requireExcerpt("Mail", "You: before the gate")
+	setSetting(t, b.app, "modules_enabled", "true")
+	b.makesRoutine("", "Mail", mailLine)
+	b.inATurn("words-1", func() { launchedWith(t, b.world, b.bot.SessionID, "?shows=sent").says(t, "The rent is due.") })
+	phone.expect("waiting", "The rent is due.")
+	b.awaitLastLine("The rent is due.")
+	b.requireExcerpt("Mail", "You: The rent is due.")
 
 	session := string(b.bot.SessionID)
-	owed = testworld.AwaitSessionFromConnect(b.app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	if protocol.Deref(owed.TurnOwed) {
-		settleFromApp(b.app, owed)
+	settleFromApp(b.app, testworld.AwaitSession(b.app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) }))
+	mark := sendToChat(t, b.app, session, "words-2", "run attn chat place bots/change --subject '{\"bot\":\""+b.bot.ID+"\"}' --text Pinned")
+	if rows := turnRows(t, b.app, session, mark); rows[len(rows)-1].Text != "Pinned" {
+		t.Fatalf("after a turn that placed a card the chat reads %q, want the card last", rowTexts(rows))
 	}
-	mark := sendToChat(t, b.app, session, "words-2", "run attn bot set Ledger --description 'Tracks subscriptions'")
-	turnEnded(b.app, session, mark)
-	requireCards(t, b.app, b.bot, "after a turn that only changed the bot", "Made the routine Mail routine 1", "Set description description 1")
-	b.awaitLastLine("before the gate")
 	mark = sendToChat(t, b.app, session, "words-3", `say "All done."`)
 	turnEnded(b.app, session, mark)
 	phone.expectLoud("waiting", "All done.")

@@ -200,7 +200,7 @@ fn the_skills_are_those_that_go_bundles() {
     assert_eq!(stack.collect::<Vec<_>>(), want.collect::<Vec<_>>());
     assert_eq!(prompts::hint_settings(), go.hint_settings);
     assert_eq!(
-        [false, true].map(|tools| hash(prompts::attn_map(tools))),
+        [false, true].map(|tools| hash(prompts::attn_map(tools, &[]))),
         go.attn_map
     );
 }

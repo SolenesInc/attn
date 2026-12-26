@@ -4,7 +4,7 @@ use super::{AdapterFacts, TurnStarts};
 
 pub const AGENT_CREDENTIAL_ENV: &str = "ATTN_AGENT_CREDENTIAL";
 
-pub const APPROVED_AGENT_TOOLS: [&str; 4] = ["attn_record", "skill", "ask", "tell"];
+pub const APPROVED_AGENT_TOOLS: [&str; 5] = ["attn_record", "skill", "ask", "tell", "say"];
 
 pub fn resolve_executable(env_var: &str, configured: &str, fallback: &str) -> String {
     let named = match env_var {

@@ -148,6 +148,7 @@ var CommandRuns = map[string]Locator{
 	"routine run":             LocatorHome,
 	"routine revert":          LocatorHome,
 	"routine report":          LocatorHome,
+	"say":                     LocatorHome,
 	"seed search":             LocatorHome,
 	"seed plant":              LocatorHome,
 	"seed plot":               LocatorHome,

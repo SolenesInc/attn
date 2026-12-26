@@ -10,7 +10,7 @@ import (
 
 const AgentCredentialEnv = "ATTN_AGENT_CREDENTIAL"
 
-var ApprovedAgentTools = []string{"attn_record", "skill", "ask", "tell"}
+var ApprovedAgentTools = []string{"attn_record", "skill", "ask", "tell", "say"}
 
 func ResolveExecutable(envVar, configured, fallback string) string {
 	if v := strings.TrimSpace(configured); v != "" {

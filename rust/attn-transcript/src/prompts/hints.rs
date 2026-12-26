@@ -71,10 +71,15 @@ impl Launch {
     }
 }
 
-pub fn attn_map(through_tools: bool) -> String {
+/// The map of what attn can do. The launch lines are those of the tools that only the reader's launch is offered.
+pub fn attn_map(through_tools: bool, launch_lines: &[&str]) -> String {
     let (event, name, spelling) = match through_tools {
         true => ("attn-map-tools", "tool_hints", TOOL),
         false => ("attn-map", "shell_hints", SHELL),
     };
-    render_text("session", event, &[(name, &CATALOG_HINTS.always(spelling))])
+    let mut hints = CATALOG_HINTS.always(spelling);
+    for line in launch_lines.iter().filter(|_| through_tools) {
+        hints += &format!("\n{line}");
+    }
+    render_text("session", event, &[(name, &hints)])
 }

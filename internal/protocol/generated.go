@@ -3842,6 +3842,9 @@ type ChatPicture struct {
 }
 
 type ChatPlaceMessage struct {
+	// ByAgent corresponds to the JSON schema field "by_agent".
+	ByAgent *bool `json:"by_agent,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
@@ -16716,6 +16719,15 @@ type SavedWorktreePhase string
 const SavedWorktreePhaseRestoring SavedWorktreePhase = "restoring"
 const SavedWorktreePhaseSaved SavedWorktreePhase = "saved"
 const SavedWorktreePhaseSaving SavedWorktreePhase = "saving"
+
+type SayOutcome string
+
+const SayOutcomeSent SayOutcome = "sent"
+
+type SayResult struct {
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome SayOutcome `json:"outcome"`
+}
 
 type ScreenProblem struct {
 	// Fix corresponds to the JSON schema field "fix".

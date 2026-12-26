@@ -974,15 +974,15 @@
   {
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "read": [
-      "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.1-terra\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\"]}}"
+      "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.1-terra\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\"]}}"
     ],
     "rows": [
-      "chat chat: position=102 | journal_offset=7180 | out_seq=22 | desired.permission_mode=accept_edits | desired_gen=4 | applied.agent_mode=files | applied.desired_gen=4",
+      "chat chat: position=102 | journal_offset=7197 | out_seq=22 | desired.permission_mode=accept_edits | desired_gen=4 | applied.agent_mode=files | applied.desired_gen=4",
       "new table=entry | chat=chat | seq=30 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=100"
     ],
     "at": [
       102,
-      7180
+      7197
     ]
   },
   {
@@ -996,23 +996,23 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"gpt-6.1-terra\",\"20000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=104 | journal_offset=7820 | out_seq=23 | agent_config.after=21 | journal_state.ended=21 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-10/81\",\"taken\":true,\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-10\",\"request\":\"input-10/81\"}] | journal_state.answer= | journal_state.retried= | journal_state.said= | journal_state.stopping=",
+      "chat chat: position=104 | journal_offset=7837 | out_seq=23 | agent_config.after=21 | journal_state.ended=21 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-10/81\",\"taken\":true,\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-10\",\"request\":\"input-10/81\"}] | journal_state.answer= | journal_state.retried= | journal_state.said= | journal_state.stopping=",
       "entry chat 27: data.event=compaction_failed | changed=103",
       "new table=entry | chat=chat | seq=31 | id=end/<agent1>/21 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=20370 | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=20000 | data.usage.output=50 | changed=103"
     ],
     "at": [
       104,
-      7820
+      7837
     ]
   },
   {
     "did": "write {\"request\":\"input-10/81\",\"status\":\"placed\",\"type\":\"submission\"}",
     "rows": [
-      "chat chat: position=105 | journal_offset=7900 | journal_state.sending="
+      "chat chat: position=105 | journal_offset=7917 | journal_state.sending="
     ],
     "at": [
       105,
-      7900
+      7917
     ]
   },
   {
@@ -1027,7 +1027,7 @@
     ],
     "at": [
       106,
-      7900
+      7917
     ]
   },
   {
@@ -1038,22 +1038,22 @@
     ],
     "at": [
       107,
-      7900
+      7917
     ]
   },
   {
     "did": "{\"do\":\"model\",\"effort\":\"high\",\"model\":\"anthropic/claude-opus-5-6\"}",
     "gives": "\"anthropic/claude-opus-5-6\"",
     "read": [
-      "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\"]}}"
+      "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\"]}}"
     ],
     "rows": [
-      "chat chat: position=110 | journal_offset=8257 | out_seq=24 | desired.effort=high | desired.harness=attnx | desired.model=anthropic/claude-opus-5-6 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=6 | applied.desired_gen=6 | applied.model=anthropic/claude-opus-5-6 | leaving_for.harness=",
+      "chat chat: position=110 | journal_offset=8291 | out_seq=24 | desired.effort=high | desired.harness=attnx | desired.model=anthropic/claude-opus-5-6 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=6 | applied.desired_gen=6 | applied.model=anthropic/claude-opus-5-6 | leaving_for.harness=",
       "new table=entry | chat=chat | seq=33 | id=<notice4> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=high | data.model.harness=attnx | data.model.id=anthropic/claude-opus-5-6 | data.text=Ada switched from Codex to attnx · anthropic/claude-opus-5-6 · high | changed=108"
     ],
     "at": [
       110,
-      8257
+      8291
     ]
   },
   {
@@ -1068,7 +1068,7 @@
     ],
     "at": [
       111,
-      8257
+      8291
     ]
   },
   {
@@ -1077,12 +1077,12 @@
       "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"*\"]}}"
     ],
     "rows": [
-      "chat chat: position=114 | journal_offset=8499 | out_seq=25 | desired.permission_mode=yolo | desired_gen=7 | applied.agent_mode=* | applied.desired_gen=7",
+      "chat chat: position=114 | journal_offset=8533 | out_seq=25 | desired.permission_mode=yolo | desired_gen=7 | applied.agent_mode=* | applied.desired_gen=7",
       "new table=entry | chat=chat | seq=34 | id=<notice5> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from Accept edits to YOLO | changed=112"
     ],
     "at": [
       114,
-      8499
+      8533
     ]
   },
   {
@@ -1090,7 +1090,7 @@
     "gives": "{\"rows\":[{\"_tag\":\"card\",\"at\":<time>,\"entry\":1,\"id\":\"card/card-2\",\"module\":\"notes\",\"screen\":\"row\",\"subject\":{\"n\":0},\"text\":\"Card 0\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":2,\"event\":\"info\",\"id\":\"problem/<agent1>/attn\",\"text\":\"attnx has a problem with the MCP server attn: it did not start\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"id\":\"u/input-1\",\"text\":\"go on\"}]}",
     "at": [
       114,
-      8499
+      8533
     ]
   },
   {
@@ -1098,7 +1098,7 @@
     "gives": "{}",
     "at": [
       114,
-      8499
+      8533
     ]
   },
   {
@@ -1106,7 +1106,7 @@
     "gives": "{\"rows\":[{\"_tag\":\"card\",\"at\":<time>,\"entry\":1,\"id\":\"card/card-2\",\"module\":\"notes\",\"screen\":\"row\",\"subject\":{\"n\":0},\"text\":\"Card 0\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":2,\"event\":\"info\",\"id\":\"problem/<agent1>/attn\",\"text\":\"attnx has a problem with the MCP server attn: it did not start\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":5,\"event\":\"info\",\"id\":\"retry/<agent2>/770\",\"text\":\"Asking the model again: The process ended while the model answered.\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":6,\"id\":\"m/<agent1>/2.0/again\",\"text\":\"Hm.\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":7,\"event\":\"interrupted\",\"id\":\"stop/stop-2\",\"requestId\":\"stop-2\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":8,\"harness\":\"attnx\",\"id\":\"end/<agent1>/3\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":9,\"event\":\"continued\",\"id\":\"continue/end/<agent1>/3\",\"text\":\"Ada continued\"},{\"_tag\":\"attn\",\"at\":<time>,\"entry\":10,\"from\":{\"kind\":\"attn\",\"name\":\"attn\"},\"id\":\"u/continue/end/<agent1>/3\",\"text\":\"The user stopped your last turn.\\nCarry on from where you stopped.\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":11,\"event\":\"interrupted\",\"id\":\"stop/input-4\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":12,\"harness\":\"attnx\",\"id\":\"end/<agent1>/5\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":13,\"id\":\"u/input-4\",\"text\":\"go on\"},{\"_tag\":\"call\",\"entry\":14,\"id\":\"c/<agent1>/7/call0\",\"kind\":\"execute\",\"ms\":<took>,\"name\":\"codemode\",\"output\":{\"text\":\"it ran\"},\"status\":\"done\",\"subject\":\"await tools.bash({command: 'ls'})\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":16,\"event\":\"info\",\"id\":\"retry/<agent4>/889\",\"text\":\"Asking the model again: The process ended while the model answered.\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":17,\"id\":\"m/<agent1>/9.0/again\",\"text\":\"Well, this is it.\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":18,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"call\",\"diff\":{\"added\":1,\"patch\":\"-draft\\n+final\",\"removed\":1},\"entry\":19,\"id\":\"c/<agent1>/10/call0\",\"kind\":\"edit\",\"ms\":<took>,\"name\":\"edit\",\"status\":\"interrupted\",\"subject\":\"notes.txt\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":20,\"event\":\"interrupted\",\"id\":\"stop/stop-7\",\"requestId\":\"stop-7\",\"text\":\"Ada interrupted\",\"withdrawn\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-6\",\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-7\",\"text\":\"go on\"}]},{\"_tag\":\"end\",\"at\":<time>,\"entry\":21,\"harness\":\"attnx\",\"id\":\"end/<agent1>/12\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":22,\"event\":\"compaction_failed\",\"id\":\"n/<agent1>/c/in/input-8\",\"text\":\"Compaction failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":23,\"event\":\"interrupted\",\"id\":\"stop/input-9\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":24,\"harness\":\"attnx\",\"id\":\"end/<agent1>/15\",\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":25,\"id\":\"u/input-9\",\"text\":\"go on\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":26,\"id\":\"m/<agent1>/17.0\",\"text\":\"Well, this is it.\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":27,\"event\":\"compaction_failed\",\"id\":\"n/<agent1>/c/18\",\"text\":\"Compaction failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":28,\"event\":\"info\",\"id\":\"retry/<agent4>/6793\",\"text\":\"Asking the model again: Too many requests\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":29,\"event\":\"interrupted\",\"id\":\"stop/input-13\",\"text\":\"Ada interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":30,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":31,\"harness\":\"attnx\",\"id\":\"end/<agent1>/21\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":32,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched from attnx · openai/gpt-6.1-terra · high to Codex\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":33,\"event\":\"model\",\"id\":\"<notice4>\",\"text\":\"Ada switched from Codex to attnx · anthropic/claude-opus-5-6 · high\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":34,\"event\":\"info\",\"id\":\"<notice5>\",\"text\":\"Ada switched from Accept edits to YOLO\"}]}",
     "at": [
       114,
-      8499
+      8533
     ]
   },
   {
@@ -1121,7 +1121,7 @@
     ],
     "at": [
       115,
-      8499
+      8533
     ]
   },
   {
@@ -1133,7 +1133,7 @@
     ],
     "at": [
       116,
-      8499
+      8533
     ]
   },
   {
@@ -1145,7 +1145,7 @@
     ],
     "at": [
       116,
-      8499
+      8533
     ]
   },
   {
@@ -1153,32 +1153,32 @@
     "gives": "[1,true,\"<root>/bin/agent\",\"OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key; Anthropic needs an API key in attnx.anthropic_key\"]",
     "at": [
       116,
-      8499
+      8533
     ]
   },
   {
     "did": "write {\"server\":\"attn\",\"type\":\"problem\",\"why\":\"\"}",
     "rows": [
-      "chat chat: position=117 | journal_offset=8559 | agent_config.problems.attn=",
+      "chat chat: position=117 | journal_offset=8593 | agent_config.problems.attn=",
       "new table=entry | chat=chat | seq=35 | id=problem/<agent4>/attn | kind=notice | data.at=<time> | data.event=info | data.text=attnx has a problem with the MCP server attn:  | changed=117"
     ],
     "at": [
       117,
-      8559
+      8593
     ]
   },
   {
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "read": [
-      "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\"]}}"
+      "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\"]}}"
     ],
     "rows": [
-      "chat chat: position=120 | journal_offset=8916 | out_seq=26 | desired.permission_mode=accept_edits | desired_gen=8 | applied.agent_mode=files | applied.desired_gen=8",
+      "chat chat: position=120 | journal_offset=8967 | out_seq=26 | desired.permission_mode=accept_edits | desired_gen=8 | applied.agent_mode=files | applied.desired_gen=8",
       "new table=entry | chat=chat | seq=36 | id=<notice6> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=118"
     ],
     "at": [
       120,
-      8916
+      8967
     ]
   },
   {
@@ -1190,7 +1190,7 @@
     ],
     "at": [
       121,
-      8916
+      8967
     ]
   },
   {
@@ -1205,7 +1205,7 @@
     ],
     "at": [
       122,
-      8916
+      8967
     ]
   },
   {
@@ -1214,19 +1214,19 @@
       "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"*\"]}}"
     ],
     "rows": [
-      "chat chat: position=125 | journal_offset=9158 | out_seq=27 | desired.permission_mode=yolo | desired_gen=9 | applied.agent_mode=* | applied.desired_gen=9",
+      "chat chat: position=125 | journal_offset=9209 | out_seq=27 | desired.permission_mode=yolo | desired_gen=9 | applied.agent_mode=* | applied.desired_gen=9",
       "new table=entry | chat=chat | seq=37 | id=<notice7> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from Accept edits to YOLO | changed=123"
     ],
     "at": [
       125,
-      9158
+      9209
     ]
   },
   {
     "did": "put {\"botNotes\":[\"Another agent finished.\"]}",
     "at": [
       125,
-      9158
+      9209
     ]
   },
   {
@@ -1241,7 +1241,7 @@
     ],
     "at": [
       126,
-      9158
+      9209
     ]
   },
   {
@@ -1249,7 +1249,7 @@
     "err": "call no-such-call waits on no answer",
     "at": [
       126,
-      9158
+      9209
     ]
   },
   {
@@ -1259,12 +1259,12 @@
       "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.1-terra\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"*\"]}}"
     ],
     "rows": [
-      "chat chat: position=129 | journal_offset=9395 | out_seq=28 | desired.model=openai/gpt-6.1-terra | desired_gen=10 | applied.desired_gen=10 | applied.model=openai/gpt-6.1-terra",
+      "chat chat: position=129 | journal_offset=9446 | out_seq=28 | desired.model=openai/gpt-6.1-terra | desired_gen=10 | applied.desired_gen=10 | applied.model=openai/gpt-6.1-terra",
       "new table=entry | chat=chat | seq=38 | id=<notice8> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=high | data.model.harness=attnx | data.model.id=openai/gpt-6.1-terra | data.text= | changed=127"
     ],
     "at": [
       129,
-      9395
+      9446
     ]
   },
   {
@@ -1277,7 +1277,7 @@
     ],
     "at": [
       129,
-      9395
+      9446
     ]
   },
   {
@@ -1285,7 +1285,7 @@
     "gives": "{\"rows\":[{\"_tag\":\"card\",\"at\":<time>,\"entry\":1,\"id\":\"card/card-2\",\"module\":\"notes\",\"screen\":\"row\",\"subject\":{\"n\":0},\"text\":\"Card 0\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":2,\"event\":\"info\",\"id\":\"problem/<agent1>/attn\",\"text\":\"attnx has a problem with the MCP server attn: it did not start\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":5,\"event\":\"info\",\"id\":\"retry/<agent2>/770\",\"text\":\"Asking the model again: The process ended while the model answered.\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":6,\"id\":\"m/<agent1>/2.0/again\",\"text\":\"Hm.\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":7,\"event\":\"interrupted\",\"id\":\"stop/stop-2\",\"requestId\":\"stop-2\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":8,\"harness\":\"attnx\",\"id\":\"end/<agent1>/3\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":9,\"event\":\"continued\",\"id\":\"continue/end/<agent1>/3\",\"text\":\"Ada continued\"},{\"_tag\":\"attn\",\"at\":<time>,\"entry\":10,\"from\":{\"kind\":\"attn\",\"name\":\"attn\"},\"id\":\"u/continue/end/<agent1>/3\",\"text\":\"The user stopped your last turn.\\nCarry on from where you stopped.\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":11,\"event\":\"interrupted\",\"id\":\"stop/input-4\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":12,\"harness\":\"attnx\",\"id\":\"end/<agent1>/5\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":13,\"id\":\"u/input-4\",\"text\":\"go on\"},{\"_tag\":\"call\",\"entry\":14,\"id\":\"c/<agent1>/7/call0\",\"kind\":\"execute\",\"ms\":<took>,\"name\":\"codemode\",\"output\":{\"text\":\"it ran\"},\"status\":\"done\",\"subject\":\"await tools.bash({command: 'ls'})\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":16,\"event\":\"info\",\"id\":\"retry/<agent4>/889\",\"text\":\"Asking the model again: The process ended while the model answered.\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":17,\"id\":\"m/<agent1>/9.0/again\",\"text\":\"Well, this is it.\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":18,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"call\",\"diff\":{\"added\":1,\"patch\":\"-draft\\n+final\",\"removed\":1},\"entry\":19,\"id\":\"c/<agent1>/10/call0\",\"kind\":\"edit\",\"ms\":<took>,\"name\":\"edit\",\"status\":\"interrupted\",\"subject\":\"notes.txt\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":20,\"event\":\"interrupted\",\"id\":\"stop/stop-7\",\"requestId\":\"stop-7\",\"text\":\"Ada interrupted\",\"withdrawn\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-6\",\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-7\",\"text\":\"go on\"}]},{\"_tag\":\"end\",\"at\":<time>,\"entry\":21,\"harness\":\"attnx\",\"id\":\"end/<agent1>/12\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":22,\"event\":\"compaction_failed\",\"id\":\"n/<agent1>/c/in/input-8\",\"text\":\"Compaction failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":23,\"event\":\"interrupted\",\"id\":\"stop/input-9\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":24,\"harness\":\"attnx\",\"id\":\"end/<agent1>/15\",\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":25,\"id\":\"u/input-9\",\"text\":\"go on\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":26,\"id\":\"m/<agent1>/17.0\",\"text\":\"Well, this is it.\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":27,\"event\":\"compaction_failed\",\"id\":\"n/<agent1>/c/18\",\"text\":\"Compaction failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":28,\"event\":\"info\",\"id\":\"retry/<agent4>/6793\",\"text\":\"Asking the model again: Too many requests\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":29,\"event\":\"interrupted\",\"id\":\"stop/input-13\",\"text\":\"Ada interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":30,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":31,\"harness\":\"attnx\",\"id\":\"end/<agent1>/21\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":32,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched from attnx · openai/gpt-6.1-terra · high to Codex\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":33,\"event\":\"model\",\"id\":\"<notice4>\",\"text\":\"Ada switched from Codex to attnx · anthropic/claude-opus-5-6 · high\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":34,\"event\":\"info\",\"id\":\"<notice5>\",\"text\":\"Ada switched from Accept edits to YOLO\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":35,\"event\":\"info\",\"id\":\"problem/<agent4>/attn\",\"text\":\"attnx has a problem with the MCP server attn: \"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":36,\"event\":\"info\",\"id\":\"<notice6>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":37,\"event\":\"info\",\"id\":\"<notice7>\",\"text\":\"Ada switched from Accept edits to YOLO\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":38,\"event\":\"model\",\"id\":\"<notice8>\",\"text\":\"Ada switched the model\"}]}",
     "at": [
       129,
-      9395
+      9446
     ]
   },
   {
@@ -1293,7 +1293,7 @@
     "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"card\",\"at\":<time>,\"entry\":1,\"id\":\"card/card-2\",\"module\":\"notes\",\"screen\":\"row\",\"subject\":{\"n\":0},\"text\":\"Card 0\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":2,\"event\":\"info\",\"id\":\"problem/<agent1>/attn\",\"text\":\"attnx has a problem with the MCP server attn: it did not start\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":5,\"event\":\"info\",\"id\":\"retry/<agent2>/770\",\"text\":\"Asking the model again: The process ended while the model answered.\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":6,\"id\":\"m/<agent1>/2.0/again\",\"text\":\"Hm.\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":7,\"event\":\"interrupted\",\"id\":\"stop/stop-2\",\"requestId\":\"stop-2\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":8,\"harness\":\"attnx\",\"id\":\"end/<agent1>/3\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":9,\"event\":\"continued\",\"id\":\"continue/end/<agent1>/3\",\"text\":\"Ada continued\"},{\"_tag\":\"attn\",\"at\":<time>,\"entry\":10,\"from\":{\"kind\":\"attn\",\"name\":\"attn\"},\"id\":\"u/continue/end/<agent1>/3\",\"text\":\"The user stopped your last turn.\\nCarry on from where you stopped.\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":11,\"event\":\"interrupted\",\"id\":\"stop/input-4\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":12,\"harness\":\"attnx\",\"id\":\"end/<agent1>/5\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":13,\"id\":\"u/input-4\",\"text\":\"go on\"},{\"_tag\":\"call\",\"entry\":14,\"id\":\"c/<agent1>/7/call0\",\"kind\":\"execute\",\"ms\":<took>,\"name\":\"codemode\",\"output\":{\"text\":\"it ran\"},\"status\":\"done\",\"subject\":\"await tools.bash({command: 'ls'})\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":16,\"event\":\"info\",\"id\":\"retry/<agent4>/889\",\"text\":\"Asking the model again: The process ended while the model answered.\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":17,\"id\":\"m/<agent1>/9.0/again\",\"text\":\"Well, this is it.\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":18,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"call\",\"diff\":{\"added\":1,\"patch\":\"-draft\\n+final\",\"removed\":1},\"entry\":19,\"id\":\"c/<agent1>/10/call0\",\"kind\":\"edit\",\"ms\":<took>,\"name\":\"edit\",\"status\":\"interrupted\",\"subject\":\"notes.txt\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":20,\"event\":\"interrupted\",\"id\":\"stop/stop-7\",\"requestId\":\"stop-7\",\"text\":\"Ada interrupted\",\"withdrawn\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-6\",\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-7\",\"text\":\"go on\"}]},{\"_tag\":\"end\",\"at\":<time>,\"entry\":21,\"harness\":\"attnx\",\"id\":\"end/<agent1>/12\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":22,\"event\":\"compaction_failed\",\"id\":\"n/<agent1>/c/in/input-8\",\"text\":\"Compaction failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":23,\"event\":\"interrupted\",\"id\":\"stop/input-9\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":24,\"harness\":\"attnx\",\"id\":\"end/<agent1>/15\",\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":25,\"id\":\"u/input-9\",\"text\":\"go on\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":26,\"id\":\"m/<agent1>/17.0\",\"text\":\"Well, this is it.\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":27,\"event\":\"compaction_failed\",\"id\":\"n/<agent1>/c/18\",\"text\":\"Compaction failed\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":28,\"event\":\"info\",\"id\":\"retry/<agent4>/6793\",\"text\":\"Asking the model again: Too many requests\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":29,\"event\":\"interrupted\",\"id\":\"stop/input-13\",\"text\":\"Ada interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":30,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":31,\"harness\":\"attnx\",\"id\":\"end/<agent1>/21\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":32,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched from attnx · openai/gpt-6.1-terra · high to Codex\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":33,\"event\":\"model\",\"id\":\"<notice4>\",\"text\":\"Ada switched from Codex to attnx · anthropic/claude-opus-5-6 · high\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":34,\"event\":\"info\",\"id\":\"<notice5>\",\"text\":\"Ada switched from Accept edits to YOLO\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":35,\"event\":\"info\",\"id\":\"problem/<agent4>/attn\",\"text\":\"attnx has a problem with the MCP server attn: \"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":36,\"event\":\"info\",\"id\":\"<notice6>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":37,\"event\":\"info\",\"id\":\"<notice7>\",\"text\":\"Ada switched from Accept edits to YOLO\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":38,\"event\":\"model\",\"id\":\"<notice8>\",\"text\":\"Ada switched the model\"}],\"state\":{\"compactThreshold\":272000,\"context\":20370,\"contextWindow\":1050000,\"inbox\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-10\",\"steer\":false,\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-11\",\"steer\":false,\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-12\",\"steer\":false,\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-13\",\"steer\":false,\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-14\",\"steer\":false,\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-15\",\"steer\":false,\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-16\",\"steer\":false,\"text\":\"go on\"},{\"author\":{\"id\":\"attn\",\"name\":\"attn\"},\"from\":{\"kind\":\"attn\",\"name\":\"attn\"},\"input\":\"storm-1\",\"steer\":false,\"text\":\"look at @file.rs and\\nsay why\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"storm-2\",\"steer\":false,\"text\":\"/no-such-command now\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-18\",\"steer\":false,\"text\":\"go on\"}],\"model\":{\"effort\":\"high\",\"harness\":\"attnx\",\"model\":\"openai/gpt-6.1-terra\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"yolo\"]},\"status\":\"idle\",\"tokens\":52850}}}],true]",
     "at": [
       129,
-      9395
+      9446
     ]
   },
   {
@@ -1301,14 +1301,14 @@
     "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:27:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:26:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Well, this is it.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:25:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:22:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:19:2\",\"is_error\":true,\"kind\":\"tool_result\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/10/call0\",\"tool_name\":\"edit\"},{\"cursor\":\"c1:19:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"edits\\\":[],\\\"path\\\":\\\"notes.txt\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/10/call0\",\"tool_name\":\"edit\"},{\"cursor\":\"c1:17:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Well, this is it.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:14:2\",\"kind\":\"tool_result\",\"text\":\"it ran\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/7/call0\",\"tool_name\":\"codemode\"},{\"cursor\":\"c1:14:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"code\\\":\\\"await tools.bash({command: 'ls'})\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/7/call0\",\"tool_name\":\"codemode\"},{\"cursor\":\"c1:13:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:10:1\",\"kind\":\"attn\",\"role\":\"attn\",\"text\":\"The user stopped your last turn.\\nCarry on from where you stopped.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:6:1\",\"kind\":\"thinking\",\"role\":\"assistant\",\"text\":\"Hm.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:1:1\",\"kind\":\"card\",\"text\":\"Card 0\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:38:0\"}",
     "at": [
       129,
-      9395
+      9446
     ]
   },
   {
     "did": "nothing more",
     "at": [
       129,
-      9395
+      9446
     ]
   }
 ]

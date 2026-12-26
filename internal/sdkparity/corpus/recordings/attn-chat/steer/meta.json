@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/steer",
-  "scenario_sha256": "491639833b9cba457822a33e999aeb2561acf9e916754f92f98dae9c37cced10",
+  "scenario_sha256": "6c2d3b53118cbfacc871ea2f4131128104f8f8f77136cde704b76e42c9386fcd",
   "sdk": "0.3.356",
   "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 4562,
+  "duration_ms": 10560,
   "identical_runs": 10
 }

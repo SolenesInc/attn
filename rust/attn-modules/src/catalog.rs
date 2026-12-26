@@ -247,6 +247,9 @@ pub struct Command {
     pub hidden: bool,
     pub map: Option<FamilyMap>,
     pub file: String,
+    /// What the tools URL of a launch must say for its agent to be offered the command, as a tool of its own. No script,
+    /// map or CLI has such a command.
+    pub only_with: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -334,8 +337,13 @@ impl Command {
         !self.runs.as_str().is_empty()
     }
 
+    /// Whether every session's agent is offered the command.
     pub fn is_tool(&self) -> bool {
-        self.through_layer() && self.is_offered()
+        self.through_layer() && self.is_offered() && !self.is_launch_tool()
+    }
+
+    pub fn is_launch_tool(&self) -> bool {
+        self.only_with.as_ref().is_some_and(|with| !with.is_empty())
     }
 }
 
@@ -515,10 +523,9 @@ impl Catalog {
             })
             .collect();
         let grouped: HashSet<&str> = self.groups.iter().map(|g| g.name.as_str()).collect();
-        let bare = self
-            .commands
-            .iter()
-            .filter(|c| !c.name.contains(' ') && !grouped.contains(c.name.as_str()));
+        let bare = self.commands.iter().filter(|c| {
+            !c.name.contains(' ') && !c.is_launch_tool() && !grouped.contains(c.name.as_str())
+        });
         out.extend(bare.map(|c| TopLevel {
             name: &c.name,
             summary: &c.summary,
@@ -668,7 +675,19 @@ impl Catalog {
         if command.map.is_some() && (!top || self.group(&command.name).is_some()) {
             add(": map belongs to the family: put it on the group, or on the command only when the command is the whole family".into());
         }
-        if (command.tool || command.upfront) && !command.is_tool() {
+        if command.is_launch_tool()
+            && (!top
+                || !command.tool
+                || !command.through_layer()
+                || !command.is_offered()
+                || command.map.is_some())
+        {
+            add(
+                ": only_with is for an offered command of one word with tool: true and no map"
+                    .into(),
+            );
+        }
+        if (command.tool || command.upfront) && !command.is_tool() && !command.is_launch_tool() {
             add(": tool and upfront are for an offered command".into());
         }
         if !command.returns.is_empty() && !command.is_tool() {

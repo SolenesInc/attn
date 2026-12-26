@@ -13,7 +13,8 @@
           "mcp__attn__attn_record",
           "mcp__attn__skill",
           "mcp__attn__ask",
-          "mcp__attn__tell"
+          "mcp__attn__tell",
+          "mcp__attn__say"
         ],
         "disallowedTools": [
           "AskUserQuestion"

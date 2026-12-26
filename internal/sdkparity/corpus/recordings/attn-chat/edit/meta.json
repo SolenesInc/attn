@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/edit",
-  "scenario_sha256": "5ead72f5d05d8b8c6cb3c2c026e9bc20c2ed443ca77768860ca82c4072eeb27a",
+  "scenario_sha256": "6f7736b5877c64baa0c8b1451ad59ad7a3163027c2ae6c5df0dff43425e8cdd6",
   "sdk": "0.3.356",
   "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 979,
+  "duration_ms": 2375,
   "identical_runs": 10
 }

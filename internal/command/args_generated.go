@@ -300,6 +300,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"routine run":             {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists.", "off": "Turn it on first with routine_set.", "working": "Run it again once that run has ended."}},
 		"routine revert":          {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists. Name a removed one by its id.", "nothing_to_revert": "Change the routine with routine_set.", "exists": "Rename the bot's other routine with routine_set, then revert.", "revision_conflict": "Read the routine again with routine_show, then revert it if you still want to."}},
 		"routine report":          {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"say":                     {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"seed search":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed plant":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed plot":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_a_plot": "Pass a plot payload: a JSON object with title, body, checks and children, as {attn seed guide} describes."}},
@@ -1181,6 +1182,10 @@ type RoutineRevertArgs struct {
 
 type RoutineReportArgs struct {
 	Report string `json:"report,omitempty"`
+}
+
+type SayArgs struct {
+	Markdown string `json:"markdown,omitempty"`
 }
 
 type SeedSearchArgs struct {

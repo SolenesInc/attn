@@ -168,6 +168,10 @@ type Command struct {
 	Hidden            bool             `yaml:"hidden"`
 	Map               *FamilyMap       `yaml:"map"`
 	File              string           `yaml:"-"`
+
+	// OnlyWith is what the tools URL of a launch must say for its agent to be offered the command, as a tool of its own. No
+	// script, map or CLI has such a command.
+	OnlyWith map[string]string `yaml:"only_with"`
 }
 
 type Error struct {
@@ -392,7 +396,10 @@ func (c *Command) IsOffered() bool { return c.Offered == nil || *c.Offered }
 
 func (c *Command) ThroughLayer() bool { return c.Runs != "" }
 
-func (c *Command) IsTool() bool { return c.ThroughLayer() && c.IsOffered() }
+// IsTool holds for a command that every session's agent is offered.
+func (c *Command) IsTool() bool { return c.ThroughLayer() && c.IsOffered() && !c.IsLaunchTool() }
+
+func (c *Command) IsLaunchTool() bool { return len(c.OnlyWith) > 0 }
 
 type TopLevel struct {
 	Name    string
@@ -411,7 +418,7 @@ func (c *Catalog) TopLevel() []TopLevel {
 	}
 	for i := range c.Commands {
 		cmd := &c.Commands[i]
-		if strings.Contains(cmd.Name, " ") {
+		if strings.Contains(cmd.Name, " ") || cmd.IsLaunchTool() {
 			continue
 		}
 		if _, grouped := c.Group(cmd.Name); grouped {
@@ -513,7 +520,10 @@ func (c *Catalog) check() []string {
 		if _, grouped := c.Group(cmd.Name); cmd.Map != nil && (!top || grouped) {
 			add("%s: map belongs to the family: put it on the group, or on the command only when the command is the whole family", where)
 		}
-		if (cmd.Tool || cmd.Upfront) && !cmd.IsTool() {
+		if cmd.IsLaunchTool() && (!top || !cmd.Tool || !cmd.ThroughLayer() || !cmd.IsOffered() || cmd.Map != nil) {
+			add("%s: only_with is for an offered command of one word with tool: true and no map", where)
+		}
+		if (cmd.Tool || cmd.Upfront) && !cmd.IsTool() && !cmd.IsLaunchTool() {
 			add("%s: tool and upfront are for an offered command", where)
 		}
 		if cmd.Returns != "" && !cmd.IsTool() {

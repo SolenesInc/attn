@@ -100,7 +100,8 @@ record!(Command, "catalog.Command", {
     "needs_session" => needs_session, "anyone" => anyone, "caller" => caller,
     "runs_without_daemon" => runs_without_daemon, "result" => result, "returns" => returns,
     "receipt" => receipt, "picture" => picture, "errors" => errors, "examples" => examples,
-    "offered" => offered, "reason" => reason, "usage" => usage, "hidden" => hidden, "map" => map
+    "offered" => offered, "reason" => reason, "usage" => usage, "hidden" => hidden, "map" => map,
+    "only_with" => only_with
 });
 record!(Error, "catalog.Error", { "code" => code, "fix" => fix, "usage" => usage });
 record!(Arg, "catalog.Arg", {
@@ -181,6 +182,18 @@ impl Decode for BTreeMap<String, Type> {
         from.pairs(id, "map[string]catalog.Type", |from, name, value| {
             let mut found = Type::default();
             if found.decode(from, value)? || from.is_null(value) && !self.contains_key(name) {
+                self.insert(name.to_owned(), found);
+            }
+            Ok(())
+        })
+    }
+}
+
+impl Decode for BTreeMap<String, String> {
+    fn decode(&mut self, from: &mut Decoder, id: NodeId) -> Decoded {
+        from.pairs(id, "map[string]string", |from, name, value| {
+            let mut found = String::new();
+            if found.decode(from, value)? || from.is_null(value) {
                 self.insert(name.to_owned(), found);
             }
             Ok(())

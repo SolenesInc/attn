@@ -30,6 +30,8 @@ type toolDefinition struct {
 	Setting     string         `json:"setting,omitempty"`
 	Receipt     []string       `json:"receipt,omitempty"`
 	Picture     string         `json:"picture,omitempty"`
+
+	OnlyWith map[string]string `json:"onlyWith,omitempty"`
 }
 
 type scriptTool struct {
@@ -43,7 +45,7 @@ func writeTools(c *catalog.Catalog, goRoot string) error {
 	var tools []toolDefinition
 	for i := range c.Commands {
 		cmd := &c.Commands[i]
-		if !cmd.IsTool() {
+		if !cmd.IsTool() && !cmd.IsLaunchTool() {
 			continue
 		}
 		where := fmt.Sprintf("%s: %s", cmd.File, cmd.Name)
@@ -59,6 +61,7 @@ func writeTools(c *catalog.Catalog, goRoot string) error {
 			Setting:     c.Setting(cmd),
 			Receipt:     cmd.Receipt,
 			Picture:     cmd.Picture,
+			OnlyWith:    cmd.OnlyWith,
 		}
 		if len(tool.InputSchema["properties"].(map[string]any)) > 0 {
 			tool.Args = argsForm(tool.InputSchema)

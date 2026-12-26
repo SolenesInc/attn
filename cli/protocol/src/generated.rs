@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "43a1694bf2cf";
+pub const PROTOCOL_VERSION: &str = "452f49e82efa";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -5326,6 +5326,8 @@ pub struct ChatPicture {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ChatPlaceMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_agent: Option<bool>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5345,6 +5347,7 @@ pub struct ChatPlaceMessage {
 impl Default for ChatPlaceMessage {
     fn default() -> Self {
         Self {
+            by_agent: Default::default(),
             cmd: "chat_place".to_string(),
             key: Default::default(),
             module: Default::default(),
@@ -24647,6 +24650,13 @@ pub struct SavedWorktree {
     pub saved_at: String,
 }
 pub type SavedWorktreePhase = String;
+pub type SayOutcome = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "missing_as_zero", serde(default))]
+pub struct SayResult {
+    #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
+    pub outcome: SayOutcome,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "missing_as_zero", serde(default))]
 pub struct ScreenProblem {

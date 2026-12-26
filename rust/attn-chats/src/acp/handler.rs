@@ -1165,7 +1165,10 @@ impl<'a> Fx<'a> {
         self.h.forget_early_refusal();
         let same_message = chunk.message_id.is_empty() || chunk.message_id == self.h.message;
         let newest = self.h.tail.newest();
-        let goes_on = |newest: &&Entry| same_message && words.is_kind_of(&newest.data);
+        let goes_on = |newest: &&Entry| {
+            let sent = matches!(&*newest.data, Data::Assistant(said) if said.sent);
+            same_message && !sent && words.is_kind_of(&newest.data)
+        };
         if let Some(newest) = newest.filter(goes_on) {
             return self.st.change(Change::Append {
                 id: newest.id.clone(),

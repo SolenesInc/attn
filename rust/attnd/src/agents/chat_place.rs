@@ -59,6 +59,7 @@ impl Daemon {
             screen: screen.into(),
             subject,
             text: args.text,
+            by_agent: Some(true),
             ..ChatPlaceMessage::new()
         };
         Then::answer(&self.call::<_, ChatPlaceResult>(&ctx, card).await?)
@@ -146,6 +147,7 @@ impl Daemon {
             screen: m.screen,
             subject,
             text: m.text,
+            by_agent: m.by_agent.unwrap_or_default(),
         };
         let id = chat.place(&ctx, &m.session_id, card).await?;
         Ok(ChatPlaceResult { id })

@@ -1088,6 +1088,7 @@ impl Chat {
             screen: card.screen,
             subject: card.subject,
             text: card.text,
+            by_agent: card.by_agent,
             at: self.now(),
             ..chatlog::Card::default()
         };

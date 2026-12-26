@@ -26,6 +26,7 @@ mod inbox_gate;
 mod inbox_paste;
 mod inbox_start_cause;
 mod returned_input;
+mod say;
 mod tender_resume;
 mod unconverted;
 mod ws_session_message;
@@ -33,7 +34,7 @@ mod ws_session_message;
 pub use agent_msg::reads_inbox_doorbells;
 pub use agent_peek::NoPeek;
 pub use agent_script::{call_limit, refuse_unless_it_reads};
-pub use agent_tools::{AgentTool, check_arguments, tool_catalog};
+pub use agent_tools::{AgentTool, SHOWS_OF_LAUNCH, check_arguments, tool_catalog};
 pub use chat_agents::{ChatAgents, chats};
 pub use chat_watch::{ChatViewer, ChatWatches, ack_courier_of, close_courier_of};
 pub use courier::ChatRows;
@@ -88,6 +89,7 @@ pub fn register(f: &mut Features) {
     commands_agent::register(f);
     courier::register(f);
     inbox_delivery::register(f);
+    say::register(f);
     ws_session_message::register(f);
     f.left_out(&unconverted::UNCONVERTED);
 }

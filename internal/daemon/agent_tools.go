@@ -41,6 +41,8 @@ type agentToolDefinition struct {
 	Setting     string          `json:"setting"`
 	Receipt     []string        `json:"receipt"`
 	Picture     string          `json:"picture"`
+
+	OnlyWith map[string]string `json:"onlyWith"`
 }
 
 type scriptToolDefinition struct {
@@ -208,6 +210,7 @@ var agentToolsCatalog = sync.OnceValue(func() agentToolCatalog {
 	if err := json.Unmarshal(agentToolDefinitions, &catalog); err != nil {
 		panic(err)
 	}
+	catalog.Tools = slices.DeleteFunc(catalog.Tools, func(def agentToolDefinition) bool { return len(def.OnlyWith) > 0 })
 	return catalog
 })
 

@@ -328,6 +328,8 @@ type Card struct {
 	Text    string          `json:"text"`
 	Run     string          `json:"run,omitempty"`
 	At      int64           `json:"at"`
+	// ByAgent: the chat's agent put it there to show the user something. Any other card is a record that attn keeps.
+	ByAgent bool `json:"by_agent,omitempty"`
 }
 
 type Context struct {

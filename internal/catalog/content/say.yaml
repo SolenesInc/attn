@@ -1,0 +1,13 @@
+commands:
+  - name: say
+    summary: send a message to the user in your chat
+    only_with: {shows: sent}
+    runs: home
+    grant: own
+    effect: record
+    tool: true
+    doc: |
+      Send a message to the user in your chat. They do not see text that you write outside `say`.
+    args:
+      - {name: markdown, type: markdown, required: true, cli: "--file"}
+    result: SayResult

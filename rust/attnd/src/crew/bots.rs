@@ -288,6 +288,7 @@ impl Daemon {
             key: String::new(),
             subject: json!({"bot": bot.id, "what": what, "version": number}),
             text: version.title.clone(),
+            by_agent: false,
         };
         if let Err(err) = self.place_bot_card(bot, card).await {
             let id = &bot.id;
