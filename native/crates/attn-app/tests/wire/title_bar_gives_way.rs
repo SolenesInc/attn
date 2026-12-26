@@ -231,6 +231,116 @@ fn the_sessions_bar_gives_up_and_takes_back_what_attns_own_does_at_each_width() 
     }
 }
 
+/// Says which of `STEPS` the bar has taken, and lists them all.
+const TAKES: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local steps = STEPS
+return {
+	render = function()
+		local at = {}
+		for i, each in steps do
+			at[i] = each[2]
+		end
+		local step = attn.giveWay({ holds = {}, at = at })
+		local taken = {}
+		for _, each in steps do
+			if step >= each[2] then
+				table.insert(taken, each[1])
+			end
+		end
+		return ui.box({ w = if step >= OWN then 10 else 60, h = 10, shrink = false }, {
+			ui.text("taken " .. table.concat(taken, ","), { key = "taken", wrap = false }),
+		})
+	end,
+}
+"#;
+
+const NUMBERED: &str = r#"{ { "names", 10 }, { "critical", 20 }, { "runs", 30 }, { "own", 35 }, { "profile", 40 }, { "desktops", 50 }, { "shelf", 60 }, { "pill", 70 } }"#;
+const NAMED: &str = r#"{ { "names", attn.barSteps.names }, { "critical", attn.barSteps.critical }, { "runs", attn.barSteps.runs }, { "own", attn.barSteps.runs + 5 }, { "profile", attn.barSteps.profileName }, { "desktops", attn.barSteps.desktops }, { "shelf", attn.barSteps.shelf }, { "pill", attn.barSteps.pillWord } }"#;
+
+/// The module `name`, with one screen in the title bar at `at` that draws [`TAKES`].
+fn taking(name: &str, at: &str, steps: &str, own: &str) -> ModuleSourceEvent {
+    let script = TAKES.replace("STEPS", steps).replace("OWN", own);
+    ModuleSourceEvent {
+        module: name.into(),
+        title: name.into(),
+        profile_id: "work".into(),
+        version: 1,
+        files: [("bar.luau".to_owned(), script)].into(),
+        screens: vec![ModuleScreen {
+            name: "bar".into(),
+            place: "title-bar".into(),
+            script: Some("bar.luau".into()),
+            at: Some(at.into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+#[test]
+fn a_screen_that_names_attns_steps_and_one_that_numbers_them_give_way_together_with_attns_parts() {
+    let mut world = sessions(At::NineTiles);
+    world
+        .daemon
+        .emit(taking("numbered", "start", NUMBERED, "35"));
+    (world.daemon).emit(taking("named", "end", NAMED, "attn.barSteps.runs + 5"));
+    let taken = |world: &World, module: &str| {
+        let key = format!("tile.titlebar.{module}:bar:taken");
+        let node = world.screen().find(Target::key(key))?;
+        (node.name?.strip_prefix("taken ")).map(str::to_owned)
+    };
+    world.settle_until("both screens draw", |world| {
+        taken(world, "numbered").is_some() && taken(world, "named").is_some()
+    });
+    let whole = rect(&world, "titlebar.profile.slot").unwrap()[2];
+
+    let widths: Vec<usize> = (NARROW..=WIDE).step_by(40).collect();
+    let mut forms = [Vec::new(), Vec::new()];
+    for (back, width) in
+        (widths.iter().rev().map(|width| (0, *width))).chain(widths.iter().map(|width| (1, *width)))
+    {
+        resize(&mut world, width);
+        let said = taken(&world, "named").unwrap();
+        assert_eq!(
+            taken(&world, "numbered").as_ref(),
+            Some(&said),
+            "at {width}"
+        );
+        let took = |step: &str| said.split(',').any(|taken| taken == step);
+
+        let parts = parts(&world);
+        let wide = |key: &str| rect(&world, key).map(|rect| rect[2]);
+        let caret = wide("sessions-bar.pill.caret");
+        let names = caret.is_some_and(|caret| wide("sessions-bar.pill.trail") > Some(caret + 1.0));
+        let desktops = parts.keys().any(|part| part.starts_with("desktop"));
+        let left = [
+            ("names", names),
+            ("critical", parts.contains_key("critical")),
+            ("runs", parts.contains_key("runs")),
+            ("profile", parts["titlebar.profile.slot"][2] >= whole),
+            ("desktops", desktops),
+            ("shelf", parts.contains_key("shelf")),
+            ("pill", caret.is_some()),
+        ];
+        for (step, whole) in left {
+            assert_eq!(took(step), !whole, "{step} at {width}: {said:?}");
+        }
+        if forms[back].last() != Some(&said) {
+            forms[back].push(said);
+        }
+    }
+    let [narrowing, mut widening] = forms;
+    widening.reverse();
+    assert_eq!(widening, narrowing, "each comes back in reverse");
+    assert!(
+        narrowing.iter().any(|taken| taken.ends_with("own")),
+        "a step of its own comes between two of attn's: {narrowing:?}"
+    );
+    assert!(narrowing.last().unwrap().ends_with("pill"), "{narrowing:?}");
+}
+
 /// [`crowded`], with twenty more agents that wait on a machine attn can't reach.
 fn far_away() -> InitialStateMessage {
     let mut state = crowded();

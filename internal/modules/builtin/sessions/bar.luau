@@ -10,8 +10,9 @@ local desktops = require("./desktops")
 local NAMED = 3
 -- attn's own: BADGE_OVERHANG in desktop_chip.rs
 local BADGE_ROOM = 6
--- attn's own: RUNS and DESKTOPS in give_way.rs
-local GATHERS, NO_DESKTOPS = 30, 50
+local STEPS_OF_AN_OLDER_APP = { runs = 30, desktops = 50 }
+local host_steps = attn.barSteps or STEPS_OF_AN_OLDER_APP
+local GATHERS, NO_DESKTOPS = host_steps.runs, host_steps.desktops
 local said: string? = nil
 
 local function run(command: string, args: any?)

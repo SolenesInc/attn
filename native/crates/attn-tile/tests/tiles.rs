@@ -438,6 +438,9 @@ end
 for name in store.of("attn") do
 	table.insert(names, "StoreOf." .. name)
 end
+for name in require("@attn/attn").barSteps do
+	table.insert(names, "BarSteps." .. name)
+end
 table.sort(names)
 return { render = function() return ui.text(table.concat(names, " "), {}) end }
 "#,
@@ -447,7 +450,9 @@ return { render = function() return ui.text(table.concat(names, " "), {}) end }
     let methods: Vec<&str> = text
         .split(|c: char| !(c.is_alphanumeric() || c == '.'))
         .filter(|word| {
-            word.starts_with("List.") || word.starts_with("Read.") || word.starts_with("StoreOf.")
+            ["List.", "Read.", "StoreOf.", "BarSteps."]
+                .iter()
+                .any(|library| word.starts_with(library))
         })
         .collect();
     let missing: Vec<&&str> = (methods.iter())
