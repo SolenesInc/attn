@@ -118,9 +118,12 @@ func testCommands(request captureRequest, programs []testhistory.CargoTestProgra
 	if err != nil {
 		return nil, err
 	}
-	doc := exec.Command("cargo", slices.Concat([]string{"test", "--doc", "--color=never"}, request.cargoArguments)...)
-	doc.Env = os.Environ()
-	commands := []testCommand{{command: doc, failure: "error: a doc test failed"}}
+	var commands []testCommand
+	if slices.ContainsFunc(programs, func(p testhistory.CargoTestProgram) bool { return strings.HasSuffix(p.Unit, " --lib") }) {
+		doc := exec.Command("cargo", slices.Concat([]string{"test", "--doc", "--color=never"}, request.cargoArguments)...)
+		doc.Env = os.Environ()
+		commands = append(commands, testCommand{command: doc, failure: "error: a doc test failed"})
+	}
 	for _, start := range starts {
 		at := slices.IndexFunc(programs, func(p testhistory.CargoTestProgram) bool {
 			return filepath.Base(p.Executable) == filepath.Base(start.Command[0])

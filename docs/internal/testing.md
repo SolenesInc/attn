@@ -101,10 +101,20 @@ Tests in the crates under `rust/attnd-linked` run in the landing group
 `scripts/landing-tests.sh attnd-linked`.
 
 The `rust/` workspace holds the daemon that `make build`, apps, outposts and
-releases carry. No target builds the Go daemon in `cmd/attnd` into one of them. The
-workspace runs in the landing group `rust` with
-`make check-rust`, and in CI's `Rust` jobs on Linux and macOS. By hand:
-`scripts/landing-tests.sh rust`; the Go tests that the Rust `attnd` passes,
+releases carry. No target builds the Go daemon in `cmd/attnd` into one of them.
+For a change to the workspace, or to a file outside it that a crate reads, the
+landing gate runs:
+
+- `make check-rust`, which compiles every crate and all of its tests
+- the tests of each crate that the change touches, and of each crate whose Rust
+  code names a changed file or its folder. So write the path in the code of the
+  crate that reads the file, such as `"../../internal/modules/builtin"`
+- each test of another crate that failed on `main` and has not cleared
+- the tests of every crate, when the change touches `rust/Cargo.toml` or
+  `rust/.cargo/`, or replaces or removes a dependency in `rust/Cargo.lock`
+
+CI's `Rust` jobs run every crate's tests: on Linux after the landing, and on macOS
+each night and for a release. By hand: `scripts/landing-tests.sh rust`; the Go tests that the Rust `attnd` passes,
 `scripts/rust-target-tests.sh`, which CI runs on macOS only, because its
 `Daemon` jobs run them on Linux; the comparer on made-up data,
 `scripts/enginecompare-made-up.sh`, which CI runs each night; the comparer of

@@ -93,7 +93,7 @@ func (list RecipeList) SelectedGroups(changed []string) []Group {
 	return groups
 }
 
-func RecipeCommand(unit string) string {
+func RecipeCommand(unit string, rustCrates map[string]bool) string {
 	if checkLandingUnit(unit) != nil {
 		return ""
 	}
@@ -102,14 +102,17 @@ func RecipeCommand(unit string) string {
 		return fmt.Sprintf("./scripts/test-go.sh --packages -count=1 -run '^%s$' %s", fields[2], fields[1])
 	}
 	args, _ := cargoTestArgs(unit)
-	return "(cd " + cargoWorkspace(unit) + " && cargo test " + strings.Join(args, " ") + ")"
+	return "(cd " + cargoWorkspace(unit, rustCrates) + " && cargo test " + strings.Join(args, " ") + ")"
 }
 
-func cargoWorkspace(unit string) string {
+func cargoWorkspace(unit string, rustCrates map[string]bool) string {
 	if workspace, ok := CargoSuiteWorkspaces[unit]; ok {
 		return workspace
 	}
-	return "native"
+	if rustCrates[strings.Fields(unit)[1]] {
+		return CargoSuiteWorkspaces[CargoRustSuiteUnit]
+	}
+	return CargoSuiteWorkspaces[CargoSuiteUnit]
 }
 
 func (list RecipeList) Named(names []string) ([]Group, error) {

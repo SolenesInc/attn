@@ -376,30 +376,37 @@ func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
 	repo := newCheckout(t)
 	start := time.Now().Add(-time.Hour).Truncate(time.Second)
 	repo.write("scripts/landing-tests", "group native ^native/\ncargo .\ngroup attnd-linked ^rust/attnd-linked/\ncargo rust/attnd-linked\ngroup rust ^rust/attnd/\ncargo rust\n")
-	repo.write("native/.gitignore", "/target\n")
+	repo.write(".gitignore", "target\nCargo.lock\n")
 	repo.write("native/Cargo.toml", "[workspace]\nresolver = \"3\"\nmembers = [\"crates/*\"]\n")
 	repo.write("native/crates/good/Cargo.toml", "[package]\nname = \"good\"\nversion = \"0.0.0\"\nedition = \"2024\"\n")
 	repo.write("native/crates/good/src/lib.rs", fmt.Sprintf(cargoTestSource, "false"))
 	repo.write("native/crates/good/tests/wire.rs", "#[test]\nfn passes() {}\n")
-	repo.commit("a failing native test", start)
-	native := filepath.Join(repo.dir, "native")
+	repo.write("rust/Cargo.toml", "[workspace]\nresolver = \"3\"\nmembers = [\"attnd\"]\n")
+	repo.write("rust/attnd/Cargo.toml", "[package]\nname = \"attnd\"\nversion = \"0.0.0\"\nedition = \"2024\"\n")
+	repo.write("rust/attnd/src/lib.rs", fmt.Sprintf(cargoTestSource, "false"))
+	repo.commit("a failing native test and a failing daemon test", start)
 	captureCargo := func() string {
 		repo.followMain()
-		out, _ := repo.command(native, "capture", "cargo", "--", "--no-fail-fast").CombinedOutput()
+		var both strings.Builder
+		for _, workspace := range []string{"native", "rust"} {
+			out, _ := repo.command(filepath.Join(repo.dir, workspace), "capture", "cargo", "--", "--no-fail-fast").CombinedOutput()
+			both.Write(out)
+		}
 		repo.sync()
-		return string(out)
+		return both.String()
 	}
 	if out := captureCargo(); !strings.Contains(out, "test tests::holds ... FAILED") || strings.Contains(out, `"reason"`) {
 		t.Fatalf("capture must print what cargo test prints, without cargo's JSON messages:\n%s", out)
 	}
 	repo.write("native/crates/good/src/lib.rs", fmt.Sprintf(cargoTestSource, "true"))
-	repo.commit("fix it", start.Add(time.Minute))
+	repo.write("rust/attnd/src/lib.rs", fmt.Sprintf(cargoTestSource, "true"))
+	repo.commit("fix them", start.Add(time.Minute))
 	captureCargo()
 
 	repo.git("checkout", "-q", "-b", "change")
 	repo.write("native/crates/good/src/lib.rs", fmt.Sprintf(cargoTestSource, "true")+"\npub fn more() {}\n")
 	repo.write("rust/attnd-linked/Cargo.toml", "[workspace]\n")
-	repo.write("rust/attnd/Cargo.toml", "[package]\n")
+	repo.write("rust/attnd/src/more.rs", "\n")
 	out, code := repo.history("select", "--main", "main", "--json")
 	if code != 0 {
 		t.Fatalf("select exited %d", code)
@@ -420,6 +427,9 @@ func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
 	}
 	if failed.Command != "(cd native && cargo test -p good --lib)" {
 		t.Fatalf("rerun command %q", failed.Command)
+	}
+	if daemon := choiceOf(t, selection, "cargo attnd --lib"); daemon.Status != testhistory.Selected || daemon.Command != "(cd rust && cargo test -p attnd --lib)" {
+		t.Fatalf("a daemon test that failed on main and passed once since runs until it clears, in rust/: %+v", daemon)
 	}
 	for _, choice := range selection.Choices {
 		if choice.Unit == "cargo good --test wire" {

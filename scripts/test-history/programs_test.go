@@ -91,6 +91,26 @@ fn starts_as_cargo_starts_it() {
 	}
 }
 
+func TestAProgramWithoutALibraryRunsSideBySide(t *testing.T) {
+	t.Parallel()
+	project, spool := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(project, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range map[string]string{
+		"Cargo.toml":  "[package]\nname = \"program\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
+		"src/main.rs": "fn main() {}\n\n#[test]\nfn holds() {}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(project, path), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := historyCommand(t, spool, project, "capture", "cargo", "--side-by-side", "--", "-p", "program").CombinedOutput()
+	if err != nil || outcomeOf(onlyReceipt(t, spool), "cargo program --bin program") != testhistory.Pass {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
 func TestStoppedCargoProgramsAreNotReportedAsFailed(t *testing.T) {
 	t.Parallel()
 	spool := t.TempDir()

@@ -111,6 +111,43 @@ native_clippy_scope() {
   echo "${crates% }"
 }
 
+locked_packages() {
+  git show "$1:rust/Cargo.lock" 2>/dev/null | awk 'BEGIN { RS = ""; FS = "\n" } /\nsource = / { print $2, $3 }' | sort
+}
+
+rust_dependency_replaced() {
+  [ -n "$(comm -23 <(locked_packages "$(git merge-base "$base" HEAD)") <(locked_packages HEAD))" ]
+}
+
+rust_crates_naming() {
+  local tops
+  tops="$(sed -E 's#/.*#/#; s#\.#\\.#g' <<<"$1" | sort -u | paste -sd'|' -)"
+  { git grep -oE "($tops)[A-Za-z0-9_./-]*" -- 'rust/*.rs' ':!rust/attnd-linked' || true; } | files="$1" awk '
+    BEGIN {
+      count = split(ENVIRON["files"], list, "\n")
+      for (i = 1; i <= count; i++) {
+        path = list[i]
+        do named[path] = 1; while (sub(/\/[^\/]*$/, "", path) && path ~ /\//)
+      }
+    }
+    {
+      crate = $0; sub(/^rust\//, "", crate); sub(/\/.*/, "", crate)
+      path = $0; sub(/^[^:]*:/, "", path); sub(/[.\/]+$/, "", path)
+      if (path in named) print crate
+    }
+  '
+}
+
+builds_the_pty_host=scripts/lib/rust-build-store.sh
+
+rust_crates_to_test() {
+  local files crate
+  files="$(grep -E "$rust_paths" <<<"$changed" | sed -E "s#^rust/##; s#^(pty-host/.*|ghostty-vt\\.pin)\$#$builds_the_pty_host#" | sort -u)"
+  { cut -d/ -f1 <<<"$files"; rust_crates_naming "$files"; } | sort -u | while IFS= read -r crate; do
+    if [ "$crate" != attnd-linked ] && [ -f "rust/$crate/Cargo.toml" ]; then echo "$crate"; fi
+  done | paste -sd' ' -
+}
+
 landing_test_packages() {
   local package
   awk -v wanted=" ${landing_groups[*]-} " '
@@ -132,12 +169,13 @@ scenarios_failed_on_main() {
   sed -n 's/^native //p' "$1"
 }
 
-landing_tests_vetting_go_unless_check_go_runs() {
-  if [ "${#go_checks[@]}" -gt 0 ]; then
-    scripts/landing-tests.sh --no-go-vet "$@"
-  else
-    scripts/landing-tests.sh "$@"
+landing_tests_beside_the_checks() {
+  local options=()
+  if [ "${#go_checks[@]}" -gt 0 ]; then options+=(--no-go-vet); fi
+  if touches "$rust_paths" && ! touches '^rust/(Cargo\.toml$|\.cargo/)' && ! rust_dependency_replaced; then
+    options+=(--rust-crates "$(rust_crates_to_test)")
   fi
+  scripts/landing-tests.sh ${options[@]+"${options[@]}"} "$@"
 }
 
 run_landing_tests() {
@@ -145,7 +183,7 @@ run_landing_tests() {
   shift
   if [ "$landing_tests" = baseline ]; then
     echo "land: running the baseline landing tests (ATTN_LAND_BASELINE=1)"
-    landing_tests_vetting_go_unless_check_go_runs "$@"
+    landing_tests_beside_the_checks "$@"
     return
   fi
   while IFS= read -r unit || [ -n "$unit" ]; do
@@ -157,10 +195,10 @@ run_landing_tests() {
   done <"$units_file"
   if [ "${#units[@]}" -eq 0 ]; then
     echo "land: choosing landing tests failed; running the baseline groups $*" >&2
-    landing_tests_vetting_go_unless_check_go_runs "$@"
+    landing_tests_beside_the_checks "$@"
     return
   fi
-  landing_tests_vetting_go_unless_check_go_runs "${units[@]}"
+  landing_tests_beside_the_checks "${units[@]}"
 }
 
 run_go_checks_beside_landing_tests() {
@@ -299,7 +337,7 @@ trap finish_gate EXIT
 trap 'exit 130' INT TERM HUP
 
 scripts/check-cloud-relay-privacy
-changed="$(git diff --name-only "$base...HEAD")"
+changed="$(git diff --no-renames --name-only "$base...HEAD")"
 choose_landing_groups
 
 timed_step choose-tests choose_landing_tests "$units_file"

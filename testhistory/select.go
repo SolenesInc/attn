@@ -20,6 +20,9 @@ const Window = 14 * 24 * time.Hour
 func CargoTestUnits(repoPath string) []string {
 	rest, ok := strings.CutPrefix(repoPath, "native/crates/")
 	if !ok {
+		rest, ok = strings.CutPrefix(repoPath, "rust/")
+	}
+	if !ok || strings.HasPrefix(rest, "attnd-linked/") {
 		return nil
 	}
 	pkg, file, ok := strings.Cut(rest, "/")
@@ -98,6 +101,7 @@ type SelectRequest struct {
 	Groups       []Group
 	ChangedTests []string
 	Inventory    Inventory
+	RustCrates   map[string]bool
 	Failures     Failures
 	HostOS       string
 }
@@ -153,7 +157,7 @@ func Select(request SelectRequest) Selection {
 		if choice := choices[unit]; choice != nil {
 			return choice
 		}
-		choice := &Choice{Unit: unit, Command: RecipeCommand(unit)}
+		choice := &Choice{Unit: unit, Command: RecipeCommand(unit, request.RustCrates)}
 		if standing, ok := request.Failures.Standing(unit, request.HostOS); ok {
 			choice.Standing = &standing
 		}

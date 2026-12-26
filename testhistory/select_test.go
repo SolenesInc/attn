@@ -622,6 +622,10 @@ func TestCargoTargetsFollowCargosTargetDiscovery(t *testing.T) {
 		"native/crates/app/tests/a/b/c.rs":       nil,
 		"native/crates/app/Cargo.toml":           nil,
 		"native/Cargo.toml":                      nil,
+		"rust/attn-git/src/lib.rs":               {"cargo attn-git --lib", "cargo attn-git --doc"},
+		"rust/attnd/tests/commands/main.rs":      {"cargo attnd --test commands"},
+		"rust/attnd-linked/engine/src/lib.rs":    nil,
+		"rust/Cargo.toml":                        nil,
 		"app/src/lib.rs":                         nil,
 	}
 	for path, want := range cases {

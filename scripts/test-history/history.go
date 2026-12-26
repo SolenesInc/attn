@@ -225,19 +225,35 @@ func (t tree) inventory() (testhistory.Inventory, error) {
 			inventory[unit] = inventory[unit] || builds[file]
 		}
 	}
-	crates, err := t.files("native/crates/")
-	if err != nil {
-		return nil, err
-	}
-	for _, file := range crates {
-		for _, unit := range testhistory.CargoTestUnits(file) {
-			inventory[unit] = true
+	for _, crates := range []string{"native/crates/", "rust/"} {
+		files, err := t.files(crates)
+		if err != nil {
+			return nil, err
+		}
+		for _, file := range files {
+			for _, unit := range testhistory.CargoTestUnits(file) {
+				inventory[unit] = true
+			}
 		}
 	}
 	for unit := range testhistory.CargoSuiteWorkspaces {
 		inventory[unit] = true
 	}
 	return inventory, nil
+}
+
+func (t tree) rustCrates() (map[string]bool, error) {
+	files, err := t.files("rust/")
+	if err != nil {
+		return nil, err
+	}
+	crates := map[string]bool{}
+	for _, file := range files {
+		if folder, ok := strings.CutSuffix(file, "/Cargo.toml"); ok {
+			crates[strings.TrimPrefix(folder, "rust/")] = true
+		}
+	}
+	return crates, nil
 }
 
 func (t tree) constrainedTestFiles() (map[string]bool, error) {

@@ -57,6 +57,10 @@ func (c selectionContext) request(at tree, base string, groupNames []string) (te
 	if err != nil {
 		return testhistory.SelectRequest{}, err
 	}
+	rustCrates, err := at.rustCrates()
+	if err != nil {
+		return testhistory.SelectRequest{}, err
+	}
 	changed, err := changesBetween(base, at)
 	if err != nil {
 		return testhistory.SelectRequest{}, err
@@ -68,7 +72,7 @@ func (c selectionContext) request(at tree, base string, groupNames []string) (te
 		}
 	}
 	return testhistory.SelectRequest{
-		Groups: groups, ChangedTests: changed.tests, Inventory: inventory,
+		Groups: groups, ChangedTests: changed.tests, Inventory: inventory, RustCrates: rustCrates,
 		Failures: c.failures, HostOS: c.key.Lane.OS,
 	}, nil
 }
@@ -234,7 +238,11 @@ func explainCommand(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	result := explanation{Unit: *unit, ClearedAfter: testhistory.ClearedAfter, Command: testhistory.RecipeCommand(*unit), Freshness: context.freshness()}
+	rustCrates, err := worktree.rustCrates()
+	if err != nil {
+		return fail(err)
+	}
+	result := explanation{Unit: *unit, ClearedAfter: testhistory.ClearedAfter, Command: testhistory.RecipeCommand(*unit, rustCrates), Freshness: context.freshness()}
 	result.Note = inventory.Unavailable(*unit)
 	result.Available = result.Note == ""
 	if standing, ok := (testhistory.Failures{*unit: history.Lanes}).Standing(*unit, context.key.Lane.OS); ok {

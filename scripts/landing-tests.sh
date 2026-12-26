@@ -6,13 +6,22 @@ source scripts/lib/gate-steps.sh
 
 list=scripts/landing-tests
 groups="$(awk '$1 == "group" { print $2 }' "$list")"
-usage="usage: scripts/landing-tests.sh [--no-go-vet] <group>... | --unit '<unit>'...; groups: $(paste -sd' ' - <<<"$groups")"
+usage="usage: scripts/landing-tests.sh [--no-go-vet] [--rust-crates '<crate>...'] <group>... | --unit '<unit>'...; groups: $(paste -sd' ' - <<<"$groups")"
 cargo_unit_shape="'cargo .', 'cargo rust/attnd-linked', 'cargo rust', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"
 go_vet_options=()
-if [ "${1:-}" = --no-go-vet ]; then
-  go_vet_options=(-vet=off)
-  shift
-fi
+rust_tests=--workspace
+while :; do
+  case "${1:-}" in
+    --no-go-vet) go_vet_options=(-vet=off); shift ;;
+    --rust-crates)
+      [ "$#" -ge 2 ] || { echo "$usage" >&2; exit 2; }
+      rust_tests=""
+      for crate in $2; do rust_tests+=" -p $crate"; done
+      shift 2
+      ;;
+    *) break ;;
+  esac
+done
 [ "$#" -gt 0 ] || { echo "$usage" >&2; exit 2; }
 requested="$*"
 
@@ -42,10 +51,33 @@ fi
 cargo_suite="cargo ."
 cargo_suites="$cargo_suite"$'\ncargo rust/attnd-linked\ncargo rust'
 is_cargo_suite() { grep -qxF -- "$1" <<<"$cargo_suites"; }
-cargo_workspace() { if is_cargo_suite "$1" && [ "$1" != "$cargo_suite" ]; then echo "${1#cargo }"; else echo native; fi; }
-if grep -qxF -- "$cargo_suite" <<<"$entries"; then
-  entries="$(suites="$cargo_suites" awk 'BEGIN { split(ENVIRON["suites"], list, "\n"); for (i in list) suite[list[i]] = 1 } $1 != "cargo" || $0 in suite' <<<"$entries")"
-fi
+cargo_workspace() {
+  local crate
+  if [ "$1" = "$cargo_suite" ]; then echo native; return; fi
+  if is_cargo_suite "$1"; then echo "${1#cargo }"; return; fi
+  read -r _ crate _ <<<"$1"
+  if [ -f "rust/$crate/Cargo.toml" ]; then echo rust; else echo native; fi
+}
+cargo_test_args() {
+  case "$1" in
+    'cargo rust') echo "$rust_tests" ;;
+    *) if is_cargo_suite "$1"; then echo --workspace; else echo "-p ${1#cargo }"; fi ;;
+  esac
+}
+runs_with_its_suite() {
+  local suite="$cargo_suite" crate
+  if [ "$(cargo_workspace "$1")" = rust ]; then suite='cargo rust'; fi
+  grep -qxF -- "$suite" <<<"$entries" || return 1
+  read -r _ crate _ <<<"$1"
+  case "$(cargo_test_args "$suite") " in *--workspace* | *" -p $crate "*) ;; *) return 1 ;; esac
+}
+entries="$(while IFS= read -r unit; do
+  case "$unit" in
+    ('cargo rust') [ -n "$rust_tests" ] || continue ;;
+    ('cargo '*) is_cargo_suite "$unit" || ! runs_with_its_suite "$unit" || continue ;;
+  esac
+  echo "$unit"
+done <<<"$entries")"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/attn-landing-tests.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
@@ -142,17 +174,13 @@ settle_all_go_units() {
 cargo_entries="$(awk '$1 == "cargo"' <<<"$entries")"
 awk '$1 == "cargo" { print NR, $0 }' <<<"$entries" >"$work/cargo-units"
 run_cargo_units() {
-  local run unit fields args capture_options status workspace
+  local run unit args capture_options status workspace
   while read -r run unit; do
-    read -r -a fields <<<"$unit"
     workspace="$(cargo_workspace "$unit")"
-    args=(--workspace)
+    read -r -a args <<<"$(cargo_test_args "$unit")"
     capture_options=()
     if [ "$unit" = 'cargo rust' ]; then capture_options=(--side-by-side); fi
-    if ! is_cargo_suite "$unit"; then
-      args=(-p "${fields[@]:1}")
-      capture_options=(--unit "$unit")
-    fi
+    if ! is_cargo_suite "$unit"; then capture_options=(--unit "$unit"); fi
     echo "landing tests: cargo test ${args[*]} (in $workspace/)"
     status=0
     if [[ "$unit" != *' --doc' ]]; then
@@ -169,9 +197,9 @@ settle_cargo_units() {
     if ! summarize "$work/cargo-$run.json" "$(cat "$work/cargo-$run.status")" "$unit"; then
       failed=1
       cat "$work/cargo-$run.log" >&2
-      awk -v suite="$unit" -v workspace="$workspace" '$1 != "PASS" && $1 != "SKIP" {
+      awk -v suite="$unit" -v workspace="$workspace" -v suite_args="$(cargo_test_args "$unit")" '$1 != "PASS" && $1 != "SKIP" {
         if ($2 " " $3 == suite) {
-          print "repro: (cd " workspace " && cargo test --workspace)"
+          print "repro: (cd " workspace " && cargo test " suite_args ")"
           print "history: go tool test-history explain --test '\''" suite "'\''"
         } else {
           args = "-p " $3 " " $4
