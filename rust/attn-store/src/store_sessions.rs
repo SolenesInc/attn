@@ -533,6 +533,17 @@ impl Store {
         read.await.unwrap_or_default()
     }
 
+    pub async fn session_kind(&self, id: &str) -> Option<String> {
+        if id.is_empty() {
+            return None;
+        }
+        if let Some(session) = self.session(id).await {
+            return Some(session.kind);
+        }
+        let entry = self.session_ledger_entry(id).await;
+        entry.map(|entry| entry.kind)
+    }
+
     /// Go's List: the open sessions by their label, of one state or of any for "".
     pub async fn sessions(&self, state: &str) -> Vec<Session> {
         let state = state.to_string();

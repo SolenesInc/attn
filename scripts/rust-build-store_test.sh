@@ -128,6 +128,7 @@ for input in internal/attnskill/retired_attn_skill_blobs.txt internal/modules/{a
   printf 'fixture\n' > "$work/repo/$input"
 done
 : > "$work/repo/rust/clippy.toml"
+mkdir -p "$work/repo/rust/.cargo" && : > "$work/repo/rust/.cargo/config.toml"
 printf '#!/usr/bin/env bash\necho format\n' > "$work/repo/scripts/snapshot-format.sh"
 printf '#!/usr/bin/env bash\nmkdir -p "$(dirname "$1")"\n[[ -e "$1" ]] || echo sync > "$1"\n' > "$work/repo/scripts/build-notebook-sync.sh"
 printf '[workspace]\nmembers = ["attnd", "attn-low"]\nresolver = "2"\n' > "$work/repo/rust/Cargo.toml"

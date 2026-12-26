@@ -16,7 +16,9 @@ Go opens SQLite through mattn/go-sqlite3 3.53.4 with `sqliteDSN` (`internal/stor
 | A transaction that writes | `BEGIN IMMEDIATE`, from `_txlock=immediate` | `BEGIN DEFERRED` | `Database::write_then` |
 | Prepared statements kept | 64 | 16 | not set: the cache is per connection and changes no answer |
 
-The two builds differ in compile options too. None changes an answer that attn's SQL gets. Go has `ENABLE_UPDATE_DELETE_LIMIT`, `OMIT_DEPRECATED` and `DEFAULT_MEMSTATUS=0`. Rust has `ENABLE_FTS5`, `ENABLE_STAT4`, `ENABLE_DBSTAT_VTAB`, `ENABLE_COLUMN_METADATA`, `ENABLE_LOAD_EXTENSION`, `ENABLE_API_ARMOR`, `SOUNDEX` and `USE_URI`. No Go SQL uses `UPDATE` or `DELETE` with `LIMIT`, FTS5, `soundex` or `dbstat` (searched on 2026-12-23), and a statement that did would fail in Rust, not answer differently. `STAT4` only changes the plans that `ANALYZE` informs, and attn runs no `ANALYZE`.
+`rust/.cargo/config.toml` builds Rust's SQLite as Go's is built in the two options that change what a statement costs: `SQLITE_DEFAULT_MEMSTATUS=0`, without which every allocation of every connection takes one lock, and no `SQLITE_ENABLE_STAT4`. `build.rs` refuses a build without them, such as one that Cargo starts outside `rust/`.
+
+The other compile options differ too, and none changes an answer that attn's SQL gets. Go has `ENABLE_UPDATE_DELETE_LIMIT` and `OMIT_DEPRECATED`. Rust has `ENABLE_FTS5`, `ENABLE_DBSTAT_VTAB`, `ENABLE_COLUMN_METADATA`, `ENABLE_LOAD_EXTENSION`, `ENABLE_API_ARMOR`, `SOUNDEX` and `USE_URI`. No Go SQL uses `UPDATE` or `DELETE` with `LIMIT`, FTS5, `soundex` or `dbstat` (searched on 2026-12-23), and a statement that did would fail in Rust, not answer differently.
 
 ## JSON
 

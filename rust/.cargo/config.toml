@@ -1,0 +1,4 @@
+[env]
+# SQLite as go-cgo-cflags and mattn/go-sqlite3 build it. 2026-12-26, attn-linux, 20 waiting agents: 466 ms of CPU a
+# second built with STAT4 and counted memory, 92 without them, 4.8 once their poll also asked nothing (Go: 7.3).
+LIBSQLITE3_FLAGS = "-USQLITE_ENABLE_STAT4 -DSQLITE_DEFAULT_MEMSTATUS=0"

@@ -9,5 +9,5 @@ trap 'rm -rf "$work"' EXIT
 bash scripts/build-libghostty-vt.sh >&2
 bash scripts/build-attnd-linked.sh >&2
 CGO_CFLAGS="$(cat go-cgo-cflags)" go build -ldflags=-w -o "$work/attnd-go" ./cmd/attnd
-cargo build --manifest-path rust/Cargo.toml --locked -p attnd
+(cd rust && cargo build --locked -p attnd)
 go run ./scripts/attnd-compare -go "$work/attnd-go" -rust rust/target/debug/attnd "$@"

@@ -3,7 +3,10 @@
 
 mod play;
 
+use std::future::Future as _;
 use std::path::Path;
+use std::pin::pin;
+use std::task::{Context, Poll, Waker};
 
 use attn_protocol::{CopyRow, Session};
 use attn_rt::bus::log::EventLog;
@@ -105,6 +108,14 @@ async fn whoever_acts_on_a_closed_session_can_tell_that_it_is_closed() {
     for refused in [added, switched, succeeded.map(drop)] {
         assert_eq!(refused.unwrap_err().kind(), Kind::SessionClosed);
     }
+}
+
+#[tokio::test]
+async fn the_kind_of_no_session_is_known_without_the_database() {
+    let (_dir, world) = a_folder();
+    let asked = pin!(world.store.session_kind(""));
+    let answer = asked.poll(&mut Context::from_waker(Waker::noop()));
+    assert_eq!(answer, Poll::Ready(None));
 }
 
 #[tokio::test]

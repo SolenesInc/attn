@@ -167,13 +167,7 @@ impl Daemon {
     }
 
     pub async fn kind_of(&self, session: &str) -> Kind {
-        let kind = match self.store.session(session).await {
-            Some(session) => Some(session.kind),
-            None => {
-                let entry = self.store.session_ledger_entry(session).await;
-                entry.map(|entry| entry.kind)
-            }
-        };
+        let kind = self.store.session_kind(session).await;
         kind.and_then(|kind| Kind::read(&kind))
             .unwrap_or(Kind::Terminal)
     }

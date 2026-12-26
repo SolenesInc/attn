@@ -1,6 +1,7 @@
 #![allow(clippy::disallowed_methods)]
 
 use std::collections::BTreeMap;
+use std::ffi::CStr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::TryRecvError;
@@ -70,6 +71,16 @@ fn insert(
         )?;
         Ok(())
     }
+}
+
+#[test]
+fn sqlite_is_built_as_go_builds_it() {
+    let built_with = |option: &CStr| {
+        // SAFETY: the option is a C string that outlives the call.
+        unsafe { rusqlite::ffi::sqlite3_compileoption_used(option.as_ptr()) != 0 }
+    };
+    assert!(built_with(c"DEFAULT_MEMSTATUS=0"));
+    assert!(!built_with(c"ENABLE_STAT4"));
 }
 
 #[tokio::test]
