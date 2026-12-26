@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "c113cfd35c4ae8ca2ea3645b1b78d327a24b4806",
+  "head": "9627a7cb7e1408e523aeb334938ad6d3536aee84",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 466.793,
+    "ranOn": "54a390e3454d48a4882187f3e99a74d4938472b5"
+  },
+  "fixesBugs": [
+    "5c8881e",
+    "ba25894"
+  ],
+  "noMediaReason": "Only which keys a picker takes changes; the note shows it in a table",
+  "recordings": []
+}
