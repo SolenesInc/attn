@@ -486,7 +486,7 @@ declare ui: {
 	switch: (props: Props) -> any, -- { label, hideLabel, on, onToggle, name, disabled }; with hideLabel, only assistive technology reads the label
 	slider: (props: Props) -> any, -- { key, label, value, onChange = fn({ value }), disabled }: value is from 0 to 1, and only assistive technology reads the label. The thumb follows a drag by itself, and onChange runs once, as the person lets go or presses a key on it
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
-	canvas: (props: Props) -> any, -- { key, onPointer }: shows the drawing of attn.canvas(key)
+	canvas: (props: Props) -> any, -- { key, onPointer = fn({ x, y, w, h, down }) }: shows the drawing of attn.canvas(key). onPointer runs as the pointer moves over it, and is no press even while the button is down
 	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, title, actions = { { key, label, look, disabled } }, returnFocus, onHover, onAction, onDismiss }: draws its children in attn's own panel beside the part keyed anchor, so its child takes no fill, border or shadow of its own. With title it is attn's small form: the title, the children one under another, and the actions, whose key onAction hears and whose look is "primary", "quiet", "danger" or absent; it sets its own width and takes no w, onHover or label. returnFocus = true gives the keyboard back to the anchor as it closes
 	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu, with title as written over its items
 	snoozeMenu: (props: {

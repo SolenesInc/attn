@@ -1516,7 +1516,7 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
                 moved.borrow_mut().pointer = (e.x, e.y, true, e.pressing);
                 match &handler {
                     Some(p) => {
-                        hover.borrow_mut().passive = !e.pressing;
+                        hover.borrow_mut().passive = true;
                         p.run(
                             s,
                             tx,

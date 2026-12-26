@@ -2036,6 +2036,91 @@ fn a_drags_moves_run_their_command_unprompted_and_its_drop_runs_its_own() {
     );
 }
 
+const DRAWS: &str = r##"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local store = require("@attn/store")
+local cv = attn.canvas("pad")
+local moves, held, refused = 0, 0, 0
+local function put(from)
+	return pcall(function() store.put("strokes", from, from) end)
+end
+return {
+	render = function()
+		return ui.col({ grow = 1, w = "full" }, {
+			ui.canvas({ key = "pad", w = 300, h = 100, onPointer = function(e)
+				moves += 1
+				if e.down then
+					held += 1
+					cv:rect(e.x, 0, 10, 100, "#ff0000")
+				end
+				local n = moves
+				task.delay(0.05, function()
+					if not put("later") then refused += 1 end
+					attn.run("reply", { from = "later " .. n })
+				end)
+				if not put("move") then refused += 1 end
+				attn.run("reply", { from = "move " .. n })
+			end }),
+			ui.button({ key = "save", label = "Save", onPress = function() put("button") end }),
+			ui.text(`{moves} moves {held} held {refused} refused`),
+		})
+	end,
+}
+"##;
+
+fn red_pixels(window: &mut Window) -> usize {
+    let pixels = window.rt.capture_subtree_pixels("root").expect("capture");
+    (pixels.rgba().as_chunks::<4>().0.iter())
+        .filter(|p| p[0] > 200 && p[1] < 60 && p[2] < 60 && p[3] > 200)
+        .count()
+}
+
+#[test]
+fn a_canvas_draws_every_move_of_a_held_pointer_and_no_move_is_a_press() {
+    let mut window = Window::screen("agents", DRAWS);
+    window.frames(2);
+    let pad = part_key("agents", "pad");
+    let (x, y) = window.rt.find(&pad).expect("the canvas is drawn");
+
+    window.rt.pointer_move(x - 60.0, y);
+    window.frames(1);
+    window.rt.pointer_down(x - 60.0, y);
+    let mut drawn = red_pixels(&mut window);
+    for step in 1..=3 {
+        window.rt.pointer_move(x - 60.0 + step as f32 * 30.0, y);
+        window.frames(1);
+        let now = red_pixels(&mut window);
+        assert!(now > drawn, "move {step} drew: {drawn} then {now} pixels");
+        drawn = now;
+    }
+    window.rt.pointer_up(x + 30.0, y);
+    let ran = who_ran(&mut window);
+    let commands = ["move", "later"].map(|from| (1..=5).map(move |n| format!("{from} {n}")));
+    let by_the_screen = (commands.into_iter().flatten())
+        .map(|from| (from, By::Screen))
+        .collect();
+    assert_eq!(ran, by_the_screen);
+    let shown = said(&window);
+    assert!(shown.contains("5 moves 3 held 10 refused"), "{shown}");
+
+    press(&mut window, "agents", "save");
+    let save = the_one_call(&mut window);
+    assert_eq!(save.by, By::Person);
+    assert!(save.write.is_some(), "the button saves: {save:?}");
+    save.outcome.ok();
+
+    as_agent(&mut window, "r1", |tx| {
+        tx.drag_in(pad, [x, y], [x + 20.0, y]);
+    });
+    let ran = who_ran(&mut window);
+    assert!(
+        !ran.is_empty() && ran.values().all(|by| *by == agent("r1", false)),
+        "{ran:?}"
+    );
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+}
+
 const VOLUME: &str = r#"
 local ui = require("@rune/ui")
 local store = require("@attn/store")
@@ -2648,6 +2733,80 @@ fn reference_modules_check_and_run_their_frames_keys_and_drags_with_no_strike() 
                 && reports.iter().all(|r| r.runs && r.problem.is_none()),
             "{name}: {stats:?} {reports:?}"
         );
+    }
+}
+
+#[test]
+fn the_game_saves_a_new_best_once_as_a_touch_or_enter_starts_it_again_or_goes_on() {
+    let best = |window: &mut Window| {
+        let call = the_one_call(window);
+        assert_eq!(call.by, By::Person);
+        let Some(Change {
+            value: Some(Data::Integer(best)),
+            path: at,
+            ..
+        }) = &call.write
+        else {
+            panic!("want the best score saved, got {call:?}")
+        };
+        assert_eq!(*at, path(&["scores", "best"]));
+        assert!(*best > 0, "{best}");
+        call.outcome
+    };
+    for (ends, touch) in [("over", true), ("over", false), ("paused", true)] {
+        let mut window = Window::screen("game", &world::example("game"));
+        window.frames(30);
+        let (x, y) = (window.rt.find(&part_key("game", "field"))).expect("the field is drawn");
+        window.rt.pointer_down(x, y);
+        window.rt.pointer_up(x, y);
+        window.frames(2);
+        let shown = said(&window);
+        assert!(
+            !shown.contains("Enter or a touch"),
+            "one touch starts it: {shown}"
+        );
+        window.rt.key(key_event(rune::Key::Right, false));
+        window.frames(300);
+        if ends == "over" {
+            let over = (0..200).any(|_| {
+                window.frames(60);
+                said(&window).contains("Game over")
+            });
+            assert!(over, "the game ends: {}", said(&window));
+            assert!(window.world().called.is_empty(), "nothing saved it yet");
+        } else {
+            window.rt.key(key_event(rune::Key::Text("p".into()), false));
+            window.frames(2);
+            best(&mut window).refused("the home is away");
+            window.frames(2);
+            assert!(said(&window).contains("Paused"), "{}", said(&window));
+        }
+        window.frames(60);
+        let paints = window.rt.paint_count();
+        window.frames(60);
+        assert_eq!(window.rt.paint_count(), paints, "{ends}: it rests");
+
+        if touch {
+            window.rt.pointer_move(x, y);
+            window.rt.pointer_down(x, y);
+        } else {
+            window.rt.key(key_event(rune::Key::Enter, false));
+        }
+        window.frames(2);
+        best(&mut window).ok();
+        if touch {
+            for step in 1..=5 {
+                window.rt.pointer_move(x + step as f32 * 10.0, y);
+                window.frames(1);
+            }
+            window.rt.pointer_up(x + 50.0, y);
+        }
+        window.frames(5);
+        let shown = said(&window);
+        assert!(shown.contains("Arrows or WASD steer"), "{ends}: {shown}");
+        assert!(!shown.contains("Enter or a touch"), "{ends}: {shown}");
+        assert!(window.world().called.is_empty(), "{ends}: saved twice");
+        assert_eq!(problems(&mut window), Vec::<String>::new());
     }
 }
 

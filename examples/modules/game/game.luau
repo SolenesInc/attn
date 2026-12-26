@@ -61,6 +61,7 @@ local function flushBest()
 end
 
 local function start()
+	W, H = cv:size()
 	if W == 0 then return end
 	reset()
 	state = "playing"
@@ -183,7 +184,7 @@ local function onKey(e: any)
 end
 
 local function onTouch(e: any)
-	if not e.down then return end
+	if e.phase ~= "down" then return end
 	if state == "paused" then
 		state = "playing"
 		note = KEYS
@@ -246,8 +247,10 @@ return {
 					stat("Pulse", if cooldown == 0 then "ready" else string.format("%.0f s", math.ceil(cooldown)), if cooldown == 0 then "success" else "text-3"),
 				}),
 				ui.text(note, { size = 13, color = "text-2", px = 14, pb = 8 }),
-				ui.box({ grow = 1, w = "full", fill = "panel" }, {
-					ui.canvas({ key = "field", w = "full", h = "full", onPointer = onTouch }),
+				ui.drag({ onDrag = onTouch, grow = 1, w = "full" }, {
+					ui.box({ grow = 1, w = "full", h = "full", fill = "panel" }, {
+						ui.canvas({ key = "field", w = "full", h = "full" }),
+					}),
 				}),
 			}),
 		})
