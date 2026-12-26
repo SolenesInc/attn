@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: The glibc CI job fails on a cold Rust cache: find runs on rust/target, which the shared build folder no longer creates",
+  "at": "2026-12-26T01:25:33.228Z",
+  "detail": "- Commit: ea7bd6b5186f15206e347f9f26095e04278828dc (with 2c4e59e89eabd3e0f1485fd31af450e0f5f95e83)\n- Location: .github/workflows/rust.yml:131-134, scripts/lib/rust-build-store.sh:349-387\n- Severity: P1\n- Title: glibc CI job fails on main on a cold Rust cache\n- Trigger: the glibc job on refs/heads/main misses Swatinem/rust-cache. Release \"provide rust-attnd\" now builds under ~/.cache/attn/rust-attnd-build/rust/target, so nothing creates rust/target and the step's find rust/target exits 1.\n- Effect: the job fails on main once the cache misses, and rust-cache no longer caches its build outputs.\n- Fix: skip the cleanup when rust/target is absent, or have CI opt out of the shared folder or cache the real target folder.\n- Confirmed: reviewer and a fresh subagent; CI run 51861867229 only passed on a pre-2c4e59e89 cache.\n"
+}
