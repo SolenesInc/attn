@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The instance-build update test cannot fail: its binary is no longer a source build",
+  "at": "2026-12-26T01:25:20.492Z",
+  "detail": "- Commit: 7c6d44d669975368e580f417f140396f6a1a51d2 (with 42f98ca5d)\n- Location: scripts/rust-app-guard.sh:19, rust/attnd/tests/isolation.rs:117-146\n- Severity: P1\n- Title: The regression test for 390b91f cannot fail\n- Trigger: scripts/rust-app-guard.sh sets ATTN_CHANNEL=source, but 42f98ca5d removed option_env!(\"ATTN_CHANNEL\") from buildinfo.rs, so the unstamped test attnd reports channel \"unknown\". update_plan() then returns the \"make rust-app\" error at update_run.rs:347 even without refuse_build_for_one_instance() (line 343).\n- Effect: the fix can be removed or broken and every test passes.\n- Fix: give the test binary a real channel = \"source\" stamp (scripts/stamp-attnd or the buildinfo slot), assert it, and drop the dead ATTN_CHANNEL.\n- Confirmed: reviewer and a fresh subagent; deleting line 343 at 918eb7b44 still passes all 3 isolation tests.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "scripts/rust-app-guard.sh",
+    "line": 19
+  },
+  "culprit": "7c6d44d669975368e580f417f140396f6a1a51d2"
+}
