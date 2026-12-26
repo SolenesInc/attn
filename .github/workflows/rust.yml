@@ -131,4 +131,4 @@ jobs:
       - name: Keep this repository's crates out of the Rust cache
         # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
         if: github.ref == 'refs/heads/main'
-        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+        run: "[ ! -d rust/target ] || find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +"
