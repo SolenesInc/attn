@@ -186,7 +186,7 @@ func (p cardPhone) ended(result homegateway.HomeGatewayModuleResult, want homega
 	}
 }
 
-func TestAPhoneGetsAModulesCardAndDataOnlyWhileItWatchesTheModule(t *testing.T) {
+func TestModulesSendAPhoneTheirCardAndDataOnlyWhileItWatchesThem(t *testing.T) {
 	c := newCardWorld(t)
 	c.puts(`["inbox","12"]`, `{"text":"hi","at":[1,2]}`)
 	phone, idle := c.phone("phone", c.profile), c.phone("idle", c.profile)
@@ -226,7 +226,7 @@ func TestAPhoneGetsAModulesCardAndDataOnlyWhileItWatchesTheModule(t *testing.T) 
 	}
 }
 
-func TestAPhonesCardWritesAndRunsTheModulesOwnCommandsAsThePerson(t *testing.T) {
+func TestModulesCardOnAPhoneWritesAndRunsItsOwnCommandsAsThePerson(t *testing.T) {
 	c := newCardWorld(t)
 	phone := c.phone("phone", c.profile)
 	phone.watches("desk")
@@ -269,7 +269,7 @@ func TestAPhonesCardWritesAndRunsTheModulesOwnCommandsAsThePerson(t *testing.T) 
 	phone.ended(reply("too late"), homegateway.HomeGatewayActionOutcomeRefused, "modules_enabled")
 }
 
-func TestAPhoneReadsOnlyTheFilesAModulesSurfaceShows(t *testing.T) {
+func TestModulesLetAPhoneReadOnlyTheFilesTheirSurfaceShows(t *testing.T) {
 	c := newCardWorld(t)
 	picture, secret := c.w.Path("docs", "shot.png"), c.w.Path("docs", "secret.txt")
 	content := flatPNG(t, 3, 2)
@@ -290,7 +290,7 @@ func TestAPhoneReadsOnlyTheFilesAModulesSurfaceShows(t *testing.T) {
 	stranger.refusedFile("another profile's picture", inbox, picture)
 }
 
-func TestAPhoneReadsThePicturesOfAModuleOnlyWhileItShowsACardOfIt(t *testing.T) {
+func TestModulesLetAPhoneReadTheirPicturesOnlyWhileItShowsTheirCard(t *testing.T) {
 	c := newCardWorld(t)
 	files := asPerson[protocol.ModuleFilesResult](t, c.cli, "module files", command.ModuleFilesArgs{Module: "desk"}).Path
 	content := flatPNG(t, 3, 2)
@@ -321,7 +321,7 @@ func TestAPhoneReadsThePicturesOfAModuleOnlyWhileItShowsACardOfIt(t *testing.T) 
 	stranger.refusedFile("another profile's picture", card, "photos/shot.png")
 }
 
-func TestAPhonesCardAboutAnAskHasItOnceItIsAnswered(t *testing.T) {
+func TestModulesCardOnAPhoneAboutAnAskHasItOnceItIsAnswered(t *testing.T) {
 	c := newCardWorld(t)
 	asked, err := c.cli.AskOpen("s1", "", cacheAsk, "", t.TempDir())
 	if err != nil {
@@ -344,7 +344,7 @@ func TestAPhonesCardAboutAnAskHasItOnceItIsAnswered(t *testing.T) {
 	}
 }
 
-func TestAPhonesCardRunsAttnsCommandsAsTheDesktopDoesAndNoneOfItsWindows(t *testing.T) {
+func TestModulesCardOnAPhoneRunsAttnsCommandsAsTheDesktopDoesAndNoneOfItsWindows(t *testing.T) {
 	gh := mockserver.New()
 	t.Cleanup(gh.Close)
 	pull := mockserver.MockPR{Repo: "acme/shop", Number: 1, Title: "Add checkout", Role: "reviewer"}
@@ -407,7 +407,7 @@ func TestAPhonesCardRunsAttnsCommandsAsTheDesktopDoesAndNoneOfItsWindows(t *test
 	stranger.ended(stranger.runs("session.priority", s1(nil), nil), homegateway.HomeGatewayActionOutcomeRefused, "desk")
 }
 
-func TestEveryCommandOfAttnsThatACardRunsEnds(t *testing.T) {
+func TestModulesCardEndsEveryCommandOfAttnThatItRuns(t *testing.T) {
 	requireModuleChecker(t)
 	gh := mockserver.New()
 	t.Cleanup(gh.Close)
