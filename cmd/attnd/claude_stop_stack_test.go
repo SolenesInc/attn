@@ -198,6 +198,34 @@ func TestRealClaudeThatStopsWithAShellInTheBackgroundStaysWorkingUntilTheTurnAft
 	}
 }
 
+func TestRealClaudeThatLeavesAShellRunningIsParkedAndTakesMailWhileTheShellRuns(t *testing.T) {
+	t.Parallel()
+	s, app, model, recipient, work := realClaudeThatRunsBash(t)
+	const reviewer = "rev-1111-2222"
+	register(t, s, reviewer, "reviewer")
+	const asked = "start the deploy"
+	deploy := makeFifo(t, filepath.Join(work, "deploy.fifo"))
+	model.RunBackgroundBashAfter(asked, "cat "+deploy)
+	model.Script([]fakeclaudeapi.Rule{{
+		When:  fakeclaudeapi.When{Prompt: "running in background"},
+		Reply: fakeclaudeapi.Reply{Text: "The deploy is running. <!-- attn:state=idle -->"},
+	}})
+	asking := len(app.Log())
+	typedByAnAgent(app, recipient, asked)
+	shell := toolReading(t, deploy)
+	defer shell.Close()
+	app.AwaitScreen(recipient, "1 shell still running")
+	testworld.AwaitSessionSince(app, asking, recipient, func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateWorking && protocol.Deref(s.StateReason) == string(sessionstate.ReasonBackgroundParked)
+	})
+
+	mark := model.Mark()
+	if sent := s.Run(testworld.Invocation{Args: []string{"agent", "msg", recipient, "the discount is applied after tax"}, Session: reviewer}); sent.Code != 0 {
+		t.Fatalf("attn agent msg exited %d: %s%s", sent.Code, sent.Stdout, sent.Stderr)
+	}
+	model.AwaitPromptSince(t, mark, "unread items in your attn inbox")
+}
+
 func TestAnAPIErrorAfterRealClaudesGoalRefusedAStopKeepsShowingTheErrorUntilTheNextPrompt(t *testing.T) {
 	t.Parallel()
 	_, app, model, recipient, work := realClaudeThatRunsBash(t)

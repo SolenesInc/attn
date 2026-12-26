@@ -648,15 +648,20 @@ fn holds_program_status(e: &Evidence, obs: &pty::Observation, source: Source) ->
 
 fn record_program_status(e: &mut Evidence, obs: &pty::Observation, source: Source) {
     let claim = program_status_claim(&obs.claim);
-    if claim == Some(Claim::Busy) {
+    let status = claim.and_then(|claim| observed(source, claim, &obs.detail, obs.at));
+    let of_a_turn = |status: &Observation| {
+        status.claim == Claim::Busy
+            && !sessionstate::tells_of_background_work(status, &e.conversation)
+    };
+    if status.as_ref().is_some_and(of_a_turn) {
         e.terminal.last_busy_at = Some(obs.at);
         if read_before_verdict(e, obs.at) {
             return;
         }
     }
     e.terminal.heartbeat = None;
-    match claim {
-        Some(claim) => e.terminal.program_status = observed(source, claim, &obs.detail, obs.at),
+    match status {
+        Some(status) => e.terminal.program_status = Some(status),
         None => e.clear_program_status(),
     }
 }

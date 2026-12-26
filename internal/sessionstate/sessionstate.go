@@ -160,7 +160,7 @@ func Resolve(terminal TerminalEvidence, conversation ConversationEvidence, polic
 		if r, ok := harnessEdge(e, policy); ok {
 			return r
 		}
-		if r, ok := programStatusEdge(*e.ProgramStatus); ok {
+		if r, ok := programStatusEdge(*e.ProgramStatus); ok && !showsBackgroundWork(e) {
 			return r
 		}
 	} else if fresh(e.Heartbeat, ClaimBusy, now, policy.HeartbeatTTL) && !readBefore(e.Heartbeat, e.LastHarnessEvent) {
@@ -191,16 +191,14 @@ func Resolve(terminal TerminalEvidence, conversation ConversationEvidence, polic
 	}
 
 	if e.BackgroundWork {
+		if parkedWindowOpen(e, policy, now) {
+			return Resolution{State: protocol.SessionStateWorking, Reason: ReasonBackgroundParked}
+		}
 		if r, ok := classifierVerdict(e); ok {
 			return r
 		}
-		if parkedVerdict(e) {
-			if parkedWindowOpen(e, policy, now) {
-				return Resolution{State: protocol.SessionStateWorking, Reason: ReasonBackgroundParked}
-			}
-			if promptIdleConfirmed(e) {
-				return settled(e, ReasonParkedExpired, policy, now)
-			}
+		if parkedVerdict(e) && (promptIdleConfirmed(e) || showsBackgroundWork(e)) {
+			return settled(e, ReasonParkedExpired, policy, now)
 		}
 		if ClassifierVerdictPending(e.ConversationEvidence, policy, now) {
 			return Resolution{State: protocol.SessionStateWorking, Reason: ReasonBackgroundWork}
@@ -323,6 +321,16 @@ func liveSignal(e evidence) *Observation {
 	return e.Heartbeat
 }
 
+// TellsOfBackgroundWork reports whether a program that says it works means what its ended turn left running. A turn that
+// begins says no words.
+func TellsOfBackgroundWork(status Observation, conversation ConversationEvidence) bool {
+	return status.Claim == ClaimBusy && status.Detail != "" && conversation.BackgroundWork
+}
+
+func showsBackgroundWork(e evidence) bool {
+	return e.ProgramStatus != nil && TellsOfBackgroundWork(*e.ProgramStatus, e.ConversationEvidence)
+}
+
 func programStatusEdge(o Observation) (Resolution, bool) {
 	switch o.Claim {
 	case ClaimBusy:
@@ -402,7 +410,7 @@ func turnAborted(e evidence) bool {
 
 func parkedVerdict(e evidence) bool {
 	return e.LastClassifier != nil &&
-		e.LastClassifier.Claim == ClaimParked &&
+		(e.LastClassifier.Claim == ClaimParked || showsBackgroundWork(e)) &&
 		!supersededByBusy(e.LastClassifier, e)
 }
 

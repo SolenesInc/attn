@@ -1524,7 +1524,7 @@
    "masks": [
     0
    ],
-   "sha256": "109202e01f32ac4400e3ba609c599dce464abc7b0619985242e46f37755f94f5"
+   "sha256": "6d18e6a2525a98015bf41241c7ba1d746ad9b51031599904886411d649a3bac5"
   },
   {
    "recipient": "attn-skill",
@@ -2030,7 +2030,7 @@
    "masks": [
     0
    ],
-   "sha256": "715b895f642155e6d3d357f9f511711ebadcdcd94cf7663546347e729f93ccf7"
+   "sha256": "134f6ae2acaf7f2dfa8e8e8e962a94731224d855723445ae363c871985f7dc99"
   },
   {
    "recipient": "attn-workflow-skill",
@@ -3933,13 +3933,13 @@
    "name": "attn",
    "leaf": false,
    "description": "",
-   "files": "c0f25ece91859bf0507d6ebda584ae1cd17926ee335f3d8d58a7ce75d5d971d8"
+   "files": "38e9221fdbf04ad0c99b1c50ced78f2687ebaa8240430ceecc6f7160cf15517c"
   },
   {
    "name": "attn-workflow",
    "leaf": false,
    "description": "Use when an assigned role refers to this skill, the user asks you to work as a Pathfinder, Prototyper, or Orchestrator in the current conversation, or the user requests its processes for investigation, discussion, alignment, debugging, prototyping, interface design, planning, implementation, refactoring, performance work, review, building a feature map, a `drive-\u003capp\u003e` skill or a verification skill that drives a product live, orchestration, or correcting a kind of mistake that keeps coming back.",
-   "files": "0ac047f4b595ec855bbd7feba9399fa30bbaa33074bdebf972af6359e6f7e090"
+   "files": "13e1d17dd97915af9033f85910668ec16f7456738974afb96a289da5c8e3617e"
   },
   {
    "name": "a-discuss",

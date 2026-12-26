@@ -173,8 +173,9 @@ func holdsProgramStatus(e *Evidence, obs pty.Observation, source sessionstate.So
 
 func programStatusEvidence(obs pty.Observation, at time.Time, source sessionstate.Source) func(*Evidence) {
 	claim, reported := ProgramStatusClaim(obs.Claim)
+	status := sessionstate.Observation{Source: source, Claim: claim, Detail: obs.Detail, ObservedAt: at}
 	return func(e *Evidence) {
-		if claim == sessionstate.ClaimBusy {
+		if claim == sessionstate.ClaimBusy && !sessionstate.TellsOfBackgroundWork(status, e.ConversationEvidence) {
 			e.LastBusyAt = at
 			if readBeforeVerdict(e, at) {
 				return
@@ -185,12 +186,7 @@ func programStatusEvidence(obs pty.Observation, at time.Time, source sessionstat
 			e.ClearProgramStatus()
 			return
 		}
-		e.ProgramStatus = &sessionstate.Observation{
-			Source:     source,
-			Claim:      claim,
-			Detail:     obs.Detail,
-			ObservedAt: at,
-		}
+		e.ProgramStatus = &status
 	}
 }
 

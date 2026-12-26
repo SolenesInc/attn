@@ -314,6 +314,11 @@ fn passed(since: SystemTime, now: SystemTime) -> Duration {
     now.duration_since(since).unwrap_or_default()
 }
 
+/// Whether a program that says it works means what its ended turn left running. A turn that begins says no words.
+pub fn tells_of_background_work(status: &Observation, conversation: &ConversationEvidence) -> bool {
+    status.claim == Claim::Busy && !status.detail.is_empty() && conversation.background_work
+}
+
 fn program_status_edge(status: &Observation) -> Option<Resolution> {
     let (state, reason) = match status.claim {
         Claim::Busy => (STATE_WORKING, Reason::ProgramWorking),
@@ -339,8 +344,11 @@ impl<'a> Evidence<'a> {
         }
 
         if let Some(status) = &terminal.program_status {
-            let edge = self.harness_edge(policy);
-            if let Some(resolved) = edge.or_else(|| program_status_edge(status)) {
+            let said = || match self.shows_background_work() {
+                true => None,
+                false => program_status_edge(status),
+            };
+            if let Some(resolved) = self.harness_edge(policy).or_else(said) {
                 return resolved;
             }
         } else if self.heartbeat_busy(policy, now) {
@@ -422,16 +430,15 @@ impl<'a> Evidence<'a> {
     }
 
     fn background_work(self, policy: &Policy, now: SystemTime, stuck: bool) -> Resolution {
+        if self.parked_window_open(policy, now) {
+            return answer(STATE_WORKING, Reason::BackgroundParked);
+        }
         if let Some(verdict) = self.classifier_verdict() {
             return verdict;
         }
-        if self.parked_verdict().is_some() {
-            if self.parked_window_open(policy, now) {
-                return answer(STATE_WORKING, Reason::BackgroundParked);
-            }
-            if self.prompt_idle_confirmed() {
-                return self.settled(Reason::ParkedExpired, policy, now);
-            }
+        let at_prompt = self.prompt_idle_confirmed() || self.shows_background_work();
+        if self.parked_verdict().is_some() && at_prompt {
+            return self.settled(Reason::ParkedExpired, policy, now);
         }
         if classifier_verdict_pending(self.conversation, policy, now) {
             return answer(STATE_WORKING, Reason::BackgroundWork);
@@ -537,8 +544,8 @@ impl<'a> Evidence<'a> {
 
     fn parked_verdict(self) -> Option<&'a Observation> {
         let verdict = self.conversation.last_classifier.as_ref()?;
-        let stands = verdict.claim == Claim::Parked && !self.superseded_by_busy(verdict);
-        stands.then_some(verdict)
+        let parks = verdict.claim == Claim::Parked || self.shows_background_work();
+        (parks && !self.superseded_by_busy(verdict)).then_some(verdict)
     }
 
     fn parked_window_open(self, policy: &Policy, now: SystemTime) -> bool {
@@ -557,6 +564,11 @@ impl<'a> Evidence<'a> {
             _ => return None,
         };
         Some(answer_from(state, Reason::ClassifierVerdict, verdict))
+    }
+
+    fn shows_background_work(self) -> bool {
+        let status = self.terminal.program_status.as_ref();
+        status.is_some_and(|status| tells_of_background_work(status, self.conversation))
     }
 
     fn waits_on_user(self) -> bool {

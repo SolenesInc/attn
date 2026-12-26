@@ -517,6 +517,11 @@ func (t *Terminal) ProgramStatus(claim string) {
 	t.observe(pty.SourceProgramStatus, claim, "")
 }
 
+// ProgramStatusSaying reports a program status with the words the program shows beside it.
+func (t *Terminal) ProgramStatusSaying(claim, detail string) {
+	t.observe(pty.SourceProgramStatus, claim, detail)
+}
+
 func (t *Terminal) WorkerReportsItsProcessRunning() {
 	t.observe(pty.SourceWorkerInfo, "working", "watch subscribe replay")
 }

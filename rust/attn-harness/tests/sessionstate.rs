@@ -517,6 +517,106 @@ fn evidence_resolves_as_gos_table_says() {
             reason: Reason::Stuck,
         },
         Case {
+            name: "a program that says what its ended turn left running holds a parked verdict",
+            terminal: TerminalEvidence {
+                program_status: left_running(mins(1)),
+                last_busy_at: ago(mins(3)),
+                last_movement: ago(mins(2)),
+                ..TerminalEvidence::default()
+            },
+            conversation: ConversationEvidence {
+                background_work: true,
+                turn_ever_opened: true,
+                last_classifier: seen(Source::Classifier, Claim::Parked, mins(2)),
+                ..ConversationEvidence::default()
+            },
+            state: Some(STATE_WORKING),
+            reason: Reason::BackgroundParked,
+        },
+        Case {
+            name: "a finished verdict waits while the program still says what its turn left running",
+            terminal: TerminalEvidence {
+                program_status: left_running(mins(2)),
+                last_busy_at: ago(mins(3)),
+                ..TerminalEvidence::default()
+            },
+            conversation: ConversationEvidence {
+                background_work: true,
+                turn_ever_opened: true,
+                last_classifier: seen(Source::Classifier, Claim::Idle, mins(2)),
+                prompt_idle_at: ago(mins(1)),
+                ..ConversationEvidence::default()
+            },
+            state: Some(STATE_WORKING),
+            reason: Reason::BackgroundParked,
+        },
+        Case {
+            name: "and stands once the parked window is over",
+            terminal: TerminalEvidence {
+                program_status: left_running(mins(31)),
+                last_busy_at: ago(mins(32)),
+                last_movement: ago(mins(31)),
+                ..TerminalEvidence::default()
+            },
+            conversation: ConversationEvidence {
+                background_work: true,
+                turn_ever_opened: true,
+                last_classifier: seen(Source::Classifier, Claim::Idle, mins(31)),
+                prompt_idle_at: ago(mins(30)),
+                ..ConversationEvidence::default()
+            },
+            state: Some(STATE_IDLE),
+            reason: Reason::ClassifierVerdict,
+        },
+        Case {
+            name: "a parked verdict expires while the program says what still runs, without a notice that the prompt waits",
+            terminal: TerminalEvidence {
+                program_status: left_running(mins(31)),
+                last_busy_at: ago(mins(32)),
+                last_movement: ago(mins(31)),
+                ..TerminalEvidence::default()
+            },
+            conversation: ConversationEvidence {
+                background_work: true,
+                turn_ever_opened: true,
+                last_classifier: seen(Source::Classifier, Claim::Parked, mins(31)),
+                ..ConversationEvidence::default()
+            },
+            state: Some(STATE_IDLE),
+            reason: Reason::ParkedExpired,
+        },
+        Case {
+            name: "a program that says no more than that it works has begun a turn, before its hook says so",
+            terminal: TerminalEvidence {
+                program_status: seen(Source::ProgramStatus, Claim::Busy, ms(20)),
+                last_busy_at: ago(ms(20)),
+                ..TerminalEvidence::default()
+            },
+            conversation: ConversationEvidence {
+                background_work: true,
+                turn_ever_opened: true,
+                last_classifier: seen(Source::Classifier, Claim::Parked, mins(2)),
+                ..ConversationEvidence::default()
+            },
+            state: Some(STATE_WORKING),
+            reason: Reason::ProgramWorking,
+        },
+        Case {
+            name: "and the words that it works with in a turn are the turn's own",
+            terminal: TerminalEvidence {
+                program_status: left_running(s(1)),
+                last_busy_at: ago(s(1)),
+                ..TerminalEvidence::default()
+            },
+            conversation: ConversationEvidence {
+                turn_open: true,
+                turn_ever_opened: true,
+                ..ConversationEvidence::default()
+            },
+            state: Some(STATE_WORKING),
+            reason: Reason::ProgramWorking,
+        },
+        Case {
             name: "a busy frame spends a parked verdict",
             terminal: TerminalEvidence {
                 last_busy_at: ago(s(10)),
@@ -1119,6 +1219,14 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
             reason: Reason::ProgramSettled,
         },
     ]);
+}
+
+fn left_running(age: Duration) -> Option<Observation> {
+    let status = seen(Source::ProgramStatus, Claim::Busy, age);
+    status.map(|status| Observation {
+        detail: "1 shell still running".into(),
+        ..status
+    })
 }
 
 fn busy(age: Duration) -> TerminalEvidence {
