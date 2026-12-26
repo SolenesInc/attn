@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "5362835f999da3aa84d5da439506b84d18cf37c1",
+  "head": "b9d0ff0d45573668b75e86ebeb41d119190b5806",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1308.502,
+    "ranOn": "d0a78ff53822caac91404063bb6efbe2d51fdfb8"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestABlockedTenderResumeIsAnnouncedOnceAcrossADaemonRestart",
+    "owner": "s-z6peve"
+  },
+  "recordings": []
+}
