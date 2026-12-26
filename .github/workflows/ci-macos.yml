@@ -286,7 +286,6 @@ jobs:
           workspaces: |
             native
             pty-host
-            rust
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build the native release app
