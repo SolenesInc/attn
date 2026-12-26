@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestEveryHarnessAnswersTheContractWithItsFake fails: chat adapters state Options.Yolo, the contract test kept the old values",
+  "at": "2026-12-26T21:04:43.398Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52002844258",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "585cff99f907ae0d6f430464c37375e4d5691b48"
+}
