@@ -350,8 +350,8 @@ wait_for_the_release_turn() {
 # folder of the machine, where only files whose content differs are written again. It held 11 GB with two targets on
 # 2026-12-25. A new toolchain empties it.
 move_to_the_shared_folder() {
-  local inputs=("${roots[@]}" rust-toolchain.toml .tool-versions scripts/lib/{libghostty-vt,sha256}.sh scripts/rust-zig-{linker,ar}.sh)
-  local wanted held path
+  local inputs wanted held path
+  inputs=("${roots[@]}" rust-toolchain.toml .tool-versions scripts/lib/{libghostty-vt,sha256}.sh scripts/rust-zig-{linker,ar}.sh)
   mkdir -p "$shared_attnd"
   cmp -s "$repo/rust-toolchain.toml" "$shared_attnd/rust-toolchain.toml" || rm -rf "$shared_attnd/rust/target"
   wanted="$(cd "$repo" && input_sums "${inputs[@]}" | LC_ALL=C sort)"
