@@ -12,7 +12,8 @@ use crate::disk;
 use crate::process::{Tool, combined, finish, output, start, start_combined};
 
 pub const BUILD_TIMEOUT_ENV: &str = "ATTN_UPDATE_BUILD_TIMEOUT";
-const DEFAULT_BUILD_TIMEOUT: Duration = Duration::from_hours(1);
+/// 59m51s cold with this daemon on a 3-core macOS runner (run 51936272832).
+const DEFAULT_BUILD_TIMEOUT: Duration = Duration::from_hours(3);
 pub const STEP_TIMEOUT_ENV: &str = "ATTN_UPDATE_STEP_TIMEOUT";
 /// For the steps that take seconds on a healthy install: the git fetch (0.5s measured) and make install-staged, which copies
 /// the staged files.
