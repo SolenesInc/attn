@@ -82,7 +82,8 @@ impl Chat {
         let head = self.log.head().await?;
         let mode = &req.options.permission_mode;
         if !head.desired.harness.is_empty() {
-            if !mode.is_empty() && *mode != head.desired.permission_mode {
+            let never_ran = head.journal.host.is_empty();
+            if never_ran && !mode.is_empty() && *mode != head.desired.permission_mode {
                 let desired = Desired {
                     permission_mode: mode.clone(),
                     ..head.desired

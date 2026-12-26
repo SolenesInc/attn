@@ -581,6 +581,27 @@ fn the_launcher_opens_on_the_side_its_setting_puts_first() {
 }
 
 #[test]
+fn an_open_launcher_follows_the_harness_new_chats_start_on_until_one_is_picked() {
+    let mut world = launcher_listing("chats_first");
+    let start_on = |world: &mut World, harness: &str| {
+        let settings = [
+            ("launcher_lists", "chats_first"),
+            ("new_chat_harness", harness),
+        ];
+        world.daemon.emit(SettingsUpdatedMessage {
+            settings: Some(settings.map(|(k, v)| (k.into(), v.into())).into()),
+            ..SettingsUpdatedMessage::new()
+        });
+        world.settle();
+    };
+    start_on(&mut world, "codex");
+    assert_eq!(chosen(&world), "Codex");
+    world.gesture(|app| app.press("alt+3"));
+    start_on(&mut world, "claude");
+    assert_eq!(chosen(&world), "OpenCode");
+}
+
+#[test]
 fn a_launcher_set_to_one_side_shows_no_switch_and_alt_c_does_nothing() {
     for (lists, names, kind) in [
         ("clis", &["Claude Code", "Codex"][..], "terminal"),
@@ -631,6 +652,15 @@ fn a_chat_starts_with_the_yolo_choice_the_launcher_shows() {
     world.gesture(|app| app.press("alt+q"));
     assert!(yolo(&world).is("checked"));
     assert_eq!(launch_typed(&mut world, "/srv/app")["yolo_mode"], true);
+}
+
+#[test]
+fn alt_q_leaves_the_yolo_choice_alone_while_the_launcher_writes_a_note() {
+    let mut world = busy_desktop(&[]);
+    open_dialog(&mut world);
+    world.gesture(|app| app.press("alt+n"));
+    world.gesture(|app| app.press("alt+q"));
+    assert!(saved(&world, "new_session_yolo_local").is_empty());
 }
 
 #[test]

@@ -368,7 +368,7 @@ pub(crate) fn change(state: &mut State, session: &str, tx: &mut Tx) {
         None,
         state,
     );
-    launcher.choice.pick(runs, &agent);
+    launcher.choice.change_of(runs, &agent);
     launcher.replaces = Some(session.to_owned());
     crate::picker::show_launcher(state, launcher, tx);
     let machine = machine_of(&offered(state, outposts(state)), host.as_deref());
@@ -597,7 +597,11 @@ impl Launcher {
     }
 
     pub(crate) fn agent(&self, state: &State) -> String {
-        self.choice.agent_among(&self.agents(state))
+        self.choice.agent_among(state, &self.agents(state))
+    }
+
+    pub(crate) fn starts_an_agent(&self, state: &State) -> bool {
+        self.note.is_none() && self.agent(state) != TERMINAL
     }
 
     fn installed_on(&self, state: &State, host: Option<&str>) -> Option<BTreeSet<String>> {

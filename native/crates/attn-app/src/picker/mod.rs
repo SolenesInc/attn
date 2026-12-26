@@ -63,8 +63,9 @@ pub(crate) struct Offer {
 
 pub(crate) struct Choice {
     runs: Option<Runs>,
+    changes: Option<Runs>,
     cli: String,
-    chat: String,
+    chat: Option<String>,
     terminal: bool,
     pub(crate) yolo: bool,
     pub(crate) asked: bool,
@@ -74,8 +75,9 @@ impl Choice {
     pub(crate) fn new(settings: &std::collections::BTreeMap<String, String>) -> Choice {
         Choice {
             runs: None,
+            changes: None,
             cli: settings.get(SAVED_AGENT).cloned().unwrap_or_default(),
-            chat: agents::new_chat_harness(settings),
+            chat: None,
             terminal: false,
             yolo: agents::saved_yolo(settings),
             asked: false,
@@ -91,8 +93,14 @@ impl Choice {
         self.runs = Some(runs);
         match runs {
             Runs::Cli => self.cli = agent.to_owned(),
-            Runs::Chat => self.chat = agent.to_owned(),
+            Runs::Chat => self.chat = Some(agent.to_owned()),
         }
+    }
+
+    /// Opens on what a failed launch started, which stays on offer whatever the setting shows.
+    pub(crate) fn change_of(&mut self, runs: Runs, agent: &str) {
+        self.changes = Some(runs);
+        self.pick(runs, agent);
     }
 
     fn switch_to(&mut self, runs: Runs) {
@@ -106,7 +114,7 @@ impl Choice {
     pub(crate) fn shown(&self, state: &State) -> Vec<Runs> {
         let mut shown = Lists::shown(state);
         shown.extend(
-            self.runs
+            self.changes
                 .filter(|runs| !shown.contains(runs) && runs.offered(state)),
         );
         shown
@@ -118,20 +126,19 @@ impl Choice {
     }
 
     pub(crate) fn agent(&self, state: &State) -> String {
-        self.agent_among(&Agents::from_catalog(
-            &state.facts.harnesses,
-            self.runs(state),
-        ))
+        let agents = Agents::from_catalog(&state.facts.harnesses, self.runs(state));
+        self.agent_among(state, &agents)
     }
 
-    pub(crate) fn agent_among(&self, agents: &Agents) -> String {
+    pub(crate) fn agent_among(&self, state: &State, agents: &Agents) -> String {
         if self.terminal {
             return TERMINAL.to_owned();
         }
-        agents.resolve(match agents.runs {
-            Runs::Cli => &self.cli,
-            Runs::Chat => &self.chat,
-        })
+        match (agents.runs, &self.chat) {
+            (Runs::Cli, _) => agents.resolve(&self.cli),
+            (Runs::Chat, Some(picked)) => agents.resolve(picked),
+            (Runs::Chat, None) => agents.resolve(&agents::new_chat_harness(&state.facts.settings)),
+        }
     }
 
     /// Whether `agent` runs without asking, or `None` where it leaves no choice.
@@ -317,13 +324,18 @@ pub(crate) fn agent_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut
         return false;
     };
     if pressed("alt+q") {
-        toggle_yolo(state, which);
-        say_yolo(state, which, tx);
+        let writes_a_note =
+            (state.window.launching.launcher(which)).is_some_and(|l| l.note.is_some());
+        if !writes_a_note {
+            toggle_yolo(state, which);
+            say_yolo(state, which, tx);
+        }
         return true;
     }
     if pressed("alt+c") {
-        toggle_runs(state, which);
-        say_runs(state, which, tx);
+        if toggle_runs(state, which) {
+            say_runs(state, which, tx);
+        }
         return true;
     }
     if pressed("alt+t") {
@@ -423,15 +435,16 @@ pub(crate) fn switch_to(state: &mut State, which: Which, runs: Runs) {
     }
 }
 
-fn toggle_runs(state: &mut State, which: Which) {
+fn toggle_runs(state: &mut State, which: Which) -> bool {
     let Some(picker) = state.window.launching.launcher(which) else {
-        return;
+        return false;
     };
     let now = picker.choice.runs(state);
     let other = (picker.choice.shown(state).into_iter()).find(|runs| *runs != now);
     if let Some(other) = other {
         switch_to(state, which, other);
     }
+    other.is_some()
 }
 
 pub(crate) fn toggle_yolo(state: &mut State, which: Which) {

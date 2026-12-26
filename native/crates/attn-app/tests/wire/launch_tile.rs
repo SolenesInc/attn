@@ -487,6 +487,19 @@ fn change_a_failed_chat(lists: &str, failed: [&str; 2], other: [&str; 2]) {
             .is_some_and(|n| n.is("checked"))
     };
     assert!(checked(&world, failed[1]));
+    if lists != "chats" {
+        let sides = |world: &World| {
+            ["terminal", "chat"].map(|kind| {
+                let side = Target::key(format!("new-session.runs.{kind}"));
+                world.screen().find(side).map(|n| n.is("checked"))
+            })
+        };
+        assert_eq!(sides(&world), [Some(false), Some(true)], "{lists}");
+        world.gesture(|app| app.press("alt+c"));
+        assert_eq!(sides(&world), [Some(true), Some(false)], "{lists}");
+        world.gesture(|app| app.press("alt+c"));
+        assert_eq!(sides(&world), [Some(false), Some(true)], "{lists}");
+    }
     world.gesture(|app| app.click(Target::role("radio-button").name(other[1])));
     assert!(checked(&world, other[1]));
     world.gesture(|app| app.press("enter"));

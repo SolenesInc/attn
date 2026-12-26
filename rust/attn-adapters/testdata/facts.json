@@ -372,7 +372,7 @@
   "ATTN_AGENT_CLAUDE_HOOKS=0| CLAUDE |chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
    "tiers": "map[]"
@@ -396,7 +396,7 @@
   "ATTN_AGENT_CLAUDE_HOOKS=0|Codex|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
    "tiers": "map[]"
@@ -420,7 +420,7 @@
   "ATTN_AGENT_CLAUDE_HOOKS=0|agy|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
    "tiers": "map[]"
@@ -428,7 +428,7 @@
   "ATTN_AGENT_CLAUDE_HOOKS=0|agy|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
    "tiers": "map[]"
@@ -437,7 +437,7 @@
   "ATTN_AGENT_CLAUDE_HOOKS=0|attnx|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
    "tiers": "map[]"
@@ -445,7 +445,7 @@
   "ATTN_AGENT_CLAUDE_HOOKS=0|attnx|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
    "tiers": "map[]"
@@ -454,7 +454,7 @@
   "ATTN_AGENT_CLAUDE_HOOKS=0|claude|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
    "tiers": "map[]"
@@ -478,7 +478,7 @@
   "ATTN_AGENT_CLAUDE_HOOKS=0|codex|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
    "tiers": "map[]"
@@ -505,7 +505,7 @@
   "ATTN_AGENT_CLAUDE_HOOKS=0|opencode|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|false|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|false|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "opencode|ATTN_OPENCODE_CHAT_EXECUTABLE|opencode|||||||",
    "tiers": "map[]"
@@ -549,7 +549,7 @@
   "ATTN_AGENT_CODEX_RESUME=0| CLAUDE |chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
    "tiers": "map[]"
@@ -573,7 +573,7 @@
   "ATTN_AGENT_CODEX_RESUME=0|Codex|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
    "tiers": "map[]"
@@ -597,7 +597,7 @@
   "ATTN_AGENT_CODEX_RESUME=0|agy|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
    "tiers": "map[]"
@@ -605,7 +605,7 @@
   "ATTN_AGENT_CODEX_RESUME=0|agy|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
    "tiers": "map[]"
@@ -614,7 +614,7 @@
   "ATTN_AGENT_CODEX_RESUME=0|attnx|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
    "tiers": "map[]"
@@ -622,7 +622,7 @@
   "ATTN_AGENT_CODEX_RESUME=0|attnx|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
    "tiers": "map[]"
@@ -631,7 +631,7 @@
   "ATTN_AGENT_CODEX_RESUME=0|claude|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
    "tiers": "map[]"
@@ -655,7 +655,7 @@
   "ATTN_AGENT_CODEX_RESUME=0|codex|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
    "tiers": "map[]"
@@ -682,7 +682,7 @@
   "ATTN_AGENT_CODEX_RESUME=0|opencode|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|false|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|false|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "opencode|ATTN_OPENCODE_CHAT_EXECUTABLE|opencode|||||||",
    "tiers": "map[]"
@@ -726,7 +726,7 @@
   "| CLAUDE |chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
    "tiers": "map[]"
@@ -750,7 +750,7 @@
   "|Codex|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
    "tiers": "map[]"
@@ -774,7 +774,7 @@
   "|agy|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
    "tiers": "map[]"
@@ -782,7 +782,7 @@
   "|agy|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "agy|ATTN_AGY_CHAT_EXECUTABLE|antigravity|||||||",
    "tiers": "map[]"
@@ -791,7 +791,7 @@
   "|attnx|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
    "tiers": "map[]"
@@ -799,7 +799,7 @@
   "|attnx|new": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "attnx|ATTN_ATTNX_CHAT_EXECUTABLE|attnx|||||||",
    "tiers": "map[]"
@@ -808,7 +808,7 @@
   "|claude|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "claude|ATTN_CLAUDE_CHAT_EXECUTABLE||||||||",
    "tiers": "map[]"
@@ -832,7 +832,7 @@
   "|codex|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|true|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|true|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "codex-acp|ATTN_CODEX_CHAT_EXECUTABLE|node_modules/.bin/codex-acp|||||||",
    "tiers": "map[]"
@@ -859,7 +859,7 @@
   "|opencode|chat": {
    "facts": "true|true|true|true|false|true",
    "millis": "0|0",
-   "options": "false|false|false|false|false|true|false|true|false|false|false|false|false",
+   "options": "false|true|false|false|false|true|false|true|false|false|false|false|false",
    "signals": "false|true|false|false|false|false|false|false|false|false",
    "texts": "opencode|ATTN_OPENCODE_CHAT_EXECUTABLE|opencode|||||||",
    "tiers": "map[]"

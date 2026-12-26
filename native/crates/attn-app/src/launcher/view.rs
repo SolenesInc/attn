@@ -238,10 +238,16 @@ fn tips(state: &State, launcher: &Launcher, t: &Tokens) -> El {
             .chain([combo("alt+t")])
             .collect(),
         format!(
-            "switch the harness. {} opens a plain terminal there instead.",
+            "choose the harness, or a plain terminal. {} opens a terminal there just once.",
             accel("Enter")
         ),
     ));
+    if launcher.choice.shown(state).len() > 1 {
+        moves.push((
+            vec![combo("alt+c")],
+            "switches between CLIs and chats.".to_owned(),
+        ));
+    }
     let caps_w = moves
         .iter()
         .map(|(caps, _)| keycaps_width(caps.iter().map(String::as_str)))

@@ -504,8 +504,7 @@ impl Daemon {
         {
             req.cwd.clone_from(&made.path);
         }
-        let yolo = |msg: &SpawnSessionMessage| msg.yolo_mode.unwrap_or_default();
-        if was.spawn.agent == req.msg.agent && yolo(&was.spawn) == yolo(&req.msg) {
+        if was.spawn.agent == req.msg.agent && was.spawn.yolo_mode == req.msg.yolo_mode {
             return Ok(());
         }
         let recorded = self.record_changed_launch(req, was).await;

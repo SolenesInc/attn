@@ -91,6 +91,13 @@ pub fn placed(panel: El, size: FinderSize) -> El {
         .child(door::frame(column, Space::S0, Space::S16, Space::S16))
 }
 
+/// `panel` in the page's flow, centered, clear of the page's sides and bottom however narrow
+/// the page is.
+pub fn on_page(panel: El) -> El {
+    let column = col().w_full().shrink().min_h(0.0).items_center();
+    door::frame(column.child(panel), Space::S0, Space::S16, Space::S16)
+}
+
 /// A small card in its parent's bottom right corner, keyed `key`, that says what is under way.
 pub fn corner_card(t: &Tokens, key: impl Into<String>, content: El) -> El {
     let card = crate::Frame::panel(t).draw(door::inset(content, Space::S12, Space::S8));

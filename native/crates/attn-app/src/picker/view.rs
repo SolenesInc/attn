@@ -38,7 +38,9 @@ pub(crate) fn inline(state: &State, t: &Tokens) -> Option<El> {
             .items_center()
             .child(el().h(EMPTY_DESKTOP_DROP * crate::shell::TITLE_BAR_HEIGHT))
             .child(el().h_frac(EMPTY_DESKTOP_DROP))
-            .child(frame.key("launcher").role("group").label("New agent")),
+            .child(finder::on_page(
+                frame.key("launcher").role("group").label("New agent"),
+            )),
     )
 }
 
@@ -60,7 +62,7 @@ struct AgentOption {
 
 fn agent_options(state: &State, launcher: &Launcher, offer: &Offer) -> Vec<AgentOption> {
     let agents = &offer.agents;
-    let current = launcher.choice.agent_among(agents);
+    let current = launcher.choice.agent_among(state, agents);
     let home = crate::machine::Machines::of(&state.facts).home_place();
     (agents.listed(state.facts.harnesses_loaded).into_iter())
         .enumerate()
@@ -140,7 +142,7 @@ pub(crate) fn yolo(state: &State, launcher: &Launcher) -> Yolo {
 /// Who runs what the launcher starts: CLI or chat, the harness, and whether it asks first.
 pub(crate) fn rail(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     let w = launcher.which.key();
-    let starts_an_agent = launcher.note.is_none() && launcher.agent(state) != agents::TERMINAL;
+    let starts_an_agent = launcher.starts_an_agent(state);
     finder::rail(
         t,
         format!("{w}.agents"),
@@ -190,7 +192,8 @@ fn harnesses(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     let options = agent_options(state, launcher, &launcher.offer(state));
     let needed =
         launcher.choice.asked && launcher.note.is_none() && !options.iter().any(|o| o.chosen);
-    let row = |option: AgentOption| {
+    let n = options.len();
+    let row = |(i, option): (usize, AgentOption)| {
         let key = format!("{w}.agent.{}", option.agent);
         let picked = option.agent.clone();
         let ink = if option.absent {
@@ -236,8 +239,12 @@ fn harnesses(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         if let Some(title) = option.title {
             row = row.help(title.clone()).description(title);
         }
-        let chord = option.key.map(|n| format!("alt+{n}"));
-        row.keys(chord.as_deref().map(spoken), t).build(t)
+        let keys = option.key.map(|n| spoken(&format!("alt+{n}")));
+        let row = row.keys(keys.clone(), t).build(t).position_in_set(i + 1, n);
+        match keys {
+            Some(keys) => row.shortcut_hint(keys),
+            None => row,
+        }
     };
     Stack::tight()
         .w_full()
@@ -254,7 +261,7 @@ fn harnesses(state: &State, launcher: &Launcher, t: &Tokens) -> El {
                 .w_full()
                 .role("radiogroup")
                 .label("Session agent")
-                .children(options.into_iter().map(row)),
+                .children(options.into_iter().enumerate().map(row)),
         )
 }
 
@@ -270,6 +277,7 @@ fn yolo_control(which: Which, yolo: &Yolo, t: &Tokens) -> El {
         move |state: &mut State, _: &mut Tx| super::toggle_yolo(state, which),
     ))
     .focusable(false)
+    .shortcut_hint(spoken("alt+q"))
     .description(yolo.says.clone());
     Stack::tight()
         .w_full()
@@ -289,7 +297,7 @@ fn yolo_control(which: Which, yolo: &Yolo, t: &Tokens) -> El {
 fn keys_of(spec: &str, key: String, t: &Tokens) -> El {
     words(spoken(spec), Type::Mono, t.text_muted)
         .key(key)
-        .label(spoken(spec))
+        .a11y_hidden()
 }
 
 fn spoken(spec: &str) -> String {

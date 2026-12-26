@@ -350,6 +350,7 @@ impl Daemon {
                     model: order.model.clone(),
                     effort: order.effort.clone(),
                     context_cap: 0,
+                    ..LaunchOptions::default()
                 };
                 request.keeps_failed_start = order.keeps_failed_start;
                 h.launch(ctx, request).await?;

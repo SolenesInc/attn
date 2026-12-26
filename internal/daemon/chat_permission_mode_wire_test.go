@@ -3,6 +3,8 @@ package daemon_test
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -92,6 +94,26 @@ func TestALaunchThatSaysWhetherItWantsYoloStartsItsChatInThatModeAndKeepsAPickMa
 			watchChat(t, app, session, "after-restart", nil).awaitPermission(protocol.ChatPermissionModeAuto, c.modes...)
 		})
 	}
+}
+
+func TestAFailedChatLaunchStartsInTheModeItsChangeAsksFor(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	turnChatsOn(t, app, fakeagent.Codex)
+	broken := filepath.Join(t.TempDir(), "codex-acp")
+	if err := os.WriteFile(broken, []byte("#!/no/such/interpreter\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	setSetting(t, app, "codex_chat_executable", broken)
+	id := sendSpawn(t, app, fakeagent.Codex, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.YoloMode = protocol.Ptr(false) })
+	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return strings.Contains(launchShape(s.Launch), ":failed(") })
+
+	setSetting(t, app, "codex_chat_executable", "")
+	mark := len(app.Log())
+	request := uuid.NewString()
+	app.Send(protocol.RetryLaunchMessage{Cmd: protocol.CmdRetryLaunch, RequestID: request, SessionID: protocol.SessionID(id), Choices: &protocol.LaunchChoices{Agent: string(fakeagent.Codex), YoloMode: protocol.Ptr(true)}})
+	testworld.AwaitSessionSince(app, mark, id, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	watchChat(t, app, id, "screen", nil).awaitPermission(protocol.ChatPermissionModeYolo, everyPermissionMode...)
 }
 
 func TestSwitchingAChatToYoloRunsTheCallThatWaits(t *testing.T) {
