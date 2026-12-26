@@ -37,6 +37,9 @@ func (d *Daemon) commandLayer() *command.Layer {
 			reading.Handlers(d.commandRules),
 			d.agentCommands(),
 			d.turnCommands(),
+			{"say": func(context.Context, command.Caller, json.RawMessage) (any, error) {
+				return nil, command.Usage("%q is not a command", "say")
+			}},
 			d.chatCommands(),
 			d.ventCommands(),
 			d.onboardingCommands(),

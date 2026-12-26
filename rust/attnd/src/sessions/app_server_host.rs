@@ -45,6 +45,7 @@ use tokio::net::UnixListener;
 
 use super::adapter_terminals::AdapterTerminal;
 use super::harness_events::HarnessEvents;
+use crate::agents::SHOWS_OF_LAUNCH;
 use crate::daemon::Daemon;
 use crate::daemon::facts::{NOTIFICATION_CREATED, NOTIFICATION_READ};
 use crate::monitor::HeadlessCall;
@@ -261,7 +262,7 @@ impl Host for AdapterHost {
             let mut tools = self.d().tools_of_chat(session).await?;
             if !shows.is_empty() {
                 let shows = query_escape(shows);
-                tools.url.push_str(&format!("?shows={shows}"));
+                tools.url.push_str(&format!("?{SHOWS_OF_LAUNCH}={shows}"));
             }
             Some(tools)
         })

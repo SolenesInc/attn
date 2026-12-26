@@ -2405,7 +2405,7 @@
   {
     "did": "{\"do\":\"setting\",\"key\":\"chat_agents_enabled\"}",
     "rows": [
-      "chat chat: position=2 | desired.harness=codex | desired.instructions_version=1 | desired.tools_hash=320528009f1955be33273b09f98555d6 | desired_gen=1"
+      "chat chat: position=2 | desired.harness=codex | desired.instructions_version=1 | desired.tools_hash=0c469131c01658fac110ee6bfbafa189 | desired_gen=1"
     ],
     "at": [
       2,

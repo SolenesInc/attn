@@ -17,6 +17,7 @@ pub(super) struct BotChatProps {
     shows: String,
     texts: i64,
     hidden: i64,
+    sent: i64,
 }
 
 impl BotChatProps {
@@ -60,6 +61,7 @@ async fn bot_chat_texts(chat: &Chat, run: &Run) -> Result<BotChatProps, Error> {
                 }
                 Data::Assistant(said) if counts && has_words(&said.text) => {
                     props.texts += 1;
+                    props.sent += i64::from(said.sent);
                     props.hidden += i64::from(!texts.message(entry));
                 }
                 _ => {}

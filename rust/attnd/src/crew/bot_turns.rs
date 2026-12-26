@@ -159,6 +159,7 @@ impl Daemon {
             key: format!("{BOT_ASK_CARDS}{}", asked.id),
             subject: json!({"ask": asked.id}),
             text: format!("Asked you: {}", attn_asks::ask::plain(&asked.subject)),
+            by_agent: true,
         };
         if let Err(err) = self.place_bot_card(bot, card).await {
             let (ask, id) = (&asked.id, &bot.id);

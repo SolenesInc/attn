@@ -39,7 +39,7 @@ impl Texts {
                 self.value.clone_from(&end.shows);
                 self.outcome.clone_from(&end.outcome);
             }
-            Data::Card(card) => self.card |= !card.run.is_empty(),
+            Data::Card(card) => self.card |= card.by_agent && !card.run.is_empty(),
             Data::Assistant(said) if has_words(&said.text) => {
                 keep_newer(&mut self.newest, entry);
                 if said.sent {

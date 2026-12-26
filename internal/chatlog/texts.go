@@ -15,9 +15,10 @@ type Texts struct {
 	// Value is the run's bot_chat_shows. Empty reads as all.
 	Value   string
 	outcome Outcome
-	card    bool
-	newest  Entry
-	sent    Entry
+	// card is whether the agent put a card into the run.
+	card   bool
+	newest Entry
+	sent   Entry
 }
 
 func HasWords(text string) bool { return strings.TrimSpace(statemarker.Strip(text)) != "" }
@@ -27,7 +28,7 @@ func (t *Texts) Hear(e Entry) {
 	case End:
 		t.Value, t.outcome = d.Shows, d.Outcome
 	case Card:
-		t.card = t.card || d.Run != ""
+		t.card = t.card || d.ByAgent && d.Run != ""
 	case Assistant:
 		if !HasWords(d.Text) {
 			return

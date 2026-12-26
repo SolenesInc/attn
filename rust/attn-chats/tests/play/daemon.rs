@@ -436,6 +436,7 @@ impl Daemon {
                     screen: order.screen.clone(),
                     subject: subject.map(RawJson::new).unwrap_or_default(),
                     text: order.text.clone(),
+                    by_agent: false,
                 };
                 Ok(h.place(ctx, &id, card).await?.into())
             }

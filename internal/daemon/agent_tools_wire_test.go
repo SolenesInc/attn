@@ -286,7 +286,7 @@ func TestALaunchedClaudeCallsTheToolsAsItsSessionWithACredentialOnlyItsEnvironme
 	var parsed struct {
 		Permissions struct{ Allow []string } `json:"permissions"`
 	}
-	want := []string{"mcp__attn__attn_record", "mcp__attn__skill", "mcp__attn__ask", "mcp__attn__tell"}
+	want := []string{"mcp__attn__attn_record", "mcp__attn__skill", "mcp__attn__ask", "mcp__attn__tell", "mcp__attn__say"}
 	if err := json.Unmarshal([]byte(settings), &parsed); err != nil || !slices.Equal(parsed.Permissions.Allow, want) {
 		t.Errorf("claude launched with --settings allowing %v (%v), want %v", parsed.Permissions.Allow, err, want)
 	}

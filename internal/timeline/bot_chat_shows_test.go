@@ -33,7 +33,11 @@ func done(id string, at int64) chatlog.Add {
 }
 
 func card(id string, at int64) chatlog.Place {
-	return chatlog.Place{ID: id, Card: chatlog.Card{Module: "bots", Screen: "ask", Text: "Which one?", At: at}}
+	return chatlog.Place{ID: id, Card: chatlog.Card{Module: "bots", Screen: "ask", Text: "Which one?", ByAgent: true, At: at}}
+}
+
+func record(id string, at int64) chatlog.Place {
+	return chatlog.Place{ID: id, Card: chatlog.Card{Module: "bots", Screen: "change", Text: "Made the routine Mail", At: at}}
 }
 
 func ended(id, shows string, outcome chatlog.Outcome, at int64) chatlog.Add {
@@ -64,6 +68,7 @@ func TestEachTextOfABotsRunSitsWhereTheRunsBotChatShowsPutsIt(t *testing.T) {
 	twoTexts := []chatlog.Change{user("u", "go", 1000), text("a", "On it.", 1100), text("b", "Done.", 1200)}
 	sent := []chatlog.Change{user("u", "go", 1000), text("a", "On it.", 1100), done("c1", 1200), sentText("s1", 1300), done("c2", 1400), sentText("s2", 1500), text("b", "I told them.", 1600)}
 	asked := []chatlog.Change{user("u", "go", 1000), text("a", "On it.", 1100), card("k", 1200), text("b", "I asked them.", 1300)}
+	changed := []chatlog.Change{user("u", "go", 1000), text("a", "On it.", 1100), record("k", 1200), text("b", "It runs at 8.", 1300)}
 	for _, test := range []struct {
 		name, shows string
 		run         []chatlog.Change
@@ -82,6 +87,7 @@ func TestEachTextOfABotsRunSitsWhereTheRunsBotChatShowsPutsIt(t *testing.T) {
 		{"sent shows what was sent", "sent", sent, "u [a c1] s1 c2 s2 [b]", chatlog.Answered, "u [a c1] s1 c2 s2 [b] e"},
 		{"sent shows the newest text of an answered run that sent nothing", "sent", steps, "u [a c1 c2 b c3 c]", chatlog.Answered, "u [a c1 c2 b c3] c e"},
 		{"sent shows a card and no text beside it", "sent", asked, "u [a b] k", chatlog.Answered, "u [a b] e k"},
+		{"sent shows the newest text beside the record of a change", "sent", changed, "u [a b] k", chatlog.Answered, "u [a] b e k"},
 		{"sent shows no text of a run that was stopped", "sent", twoTexts, "u [a b]", chatlog.Interrupted, "u [a b] e"},
 		{"sent shows no text of a run that failed", "sent", twoTexts, "u [a b]", chatlog.Failed, "u [a b] e"},
 		{"sent folds a text before a call that still runs", "sent", append(slices.Clone(twoTexts), call("c1", chatlog.ToolExecute, "make", chatlog.CallRunning, 1300)), "u [a b] c1", chatlog.CutShort, "u [a b c1] e"},

@@ -64,7 +64,7 @@ func TestEveryCatalogCommandThatOffersJSONPrintsItsResultAsJSON(t *testing.T) {
 	checked := 0
 	for i := range all.Commands {
 		cmd := &all.Commands[i]
-		if cmd.Result == "" || !cmd.ThroughLayer() {
+		if cmd.Result == "" || !cmd.ThroughLayer() || cmd.IsLaunchTool() {
 			continue
 		}
 		checked++

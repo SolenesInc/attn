@@ -32,9 +32,13 @@ impl AgentTools {
 
 /// Whether the raw query of a call to attn's tools says that the launch carried the map.
 pub fn launch_carries_map(query: &str) -> bool {
-    let values = query_values(query);
-    let placement = values.get(MAP_PLACEMENT).and_then(|values| values.first());
-    placement.is_some_and(|placement| placement == MAP_AT_LAUNCH)
+    launch_says(query, MAP_PLACEMENT).as_deref() == Some(MAP_AT_LAUNCH)
+}
+
+/// What the raw query of a call to attn's tools carries of the launch under the name.
+pub fn launch_says(query: &str, name: &str) -> Option<String> {
+    let values = query_values(query).remove(name)?;
+    values.into_iter().next()
 }
 
 /// Go's URL.Query, which passes over what it cannot read.

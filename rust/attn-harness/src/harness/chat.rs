@@ -112,6 +112,8 @@ pub struct Card {
     pub screen: String,
     pub subject: RawJson,
     pub text: String,
+    /// The chat's agent put it there to show the user something. Any other card is a record that attn keeps.
+    pub by_agent: bool,
 }
 
 names! {

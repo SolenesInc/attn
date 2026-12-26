@@ -1,14 +1,16 @@
 //! attn's tools, which an agent calls over HTTP with the rights of its session.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
 use attn_asks::reading;
-use attn_foundation::command::{self, CODE_USAGE, Caller, GuideArgs, Refusal, SkillArgs, Then};
+use attn_foundation::command::{
+    self, CODE_USAGE, Caller, GuideArgs, LaunchTool, Refusal, SkillArgs, Then,
+};
 use attn_foundation::{buildinfo, setting};
 use attn_harness::harness::AgentTools;
-use attn_harness::harness::launch_carries_map;
+use attn_harness::harness::{launch_carries_map, launch_says};
 use attn_modules::catalog::{
     self, Catalog, Effect, Receipt, SearchArg, SearchDoc, SearchIndex, receipt_of,
 };
@@ -35,13 +37,16 @@ use crate::daemon::{Daemon, Features};
 pub const DO_TOOL: &str = "attn_do";
 pub const RECORD_TOOL: &str = "attn_record";
 
+/// Where the tools URL of a bot's own chat carries the bot_chat_shows that its agent starts with.
+pub const SHOWS_OF_LAUNCH: &str = "shows";
+
 const LOGGED_TEXT_CHARS: usize = 1_000; // The longest of 364 refusals in the agent tools' wire tests was 357.
 const LOGGED_READ_CHARS: usize = 200; // The longest arguments of 10,906 reads agents ran on oma in a week were a seed_search query of 144 characters.
 
 pub fn register(f: &mut Features) {
     f.http("/mcp", Daemon::serve_agent_tools);
     f.catalog("skill", |d, _, caller, args: SkillArgs| async move {
-        reading::run_skill(&args, |name| d.command_rules(name), caller.through_tools)
+        reading::run_skill(&caller, &args, |name| d.command_rules(name))
     });
     f.catalog("guide", |_, _, _, args: GuideArgs| async move {
         reading::run_guide(&args)
@@ -67,6 +72,8 @@ pub struct ToolDefinition {
     setting: String,
     receipt: Vec<String>,
     pub picture: String,
+    /// What the tools URL of a launch must say for its agent to be offered it.
+    only_with: BTreeMap<String, String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -120,7 +127,8 @@ pub struct OfferedTools {
 
 #[derive(Default)]
 pub struct AgentToolServers {
-    server: OnceLock<Server>,
+    /// By the names of the launch tools that a server offers beside the tools of every agent.
+    servers: Mutex<HashMap<String, Arc<Server>>>,
     offered: Mutex<HashMap<String, Arc<OfferedTools>>>,
 }
 
@@ -128,8 +136,16 @@ pub struct AgentToolServers {
 pub struct AgentCall {
     pub caller: Caller,
     pub who: String,
+    /// The tools that not every launch is offered and the caller's is.
+    launch: Vec<AgentTool>,
     pub after: Mutex<Vec<BoxFuture<()>>>,
 }
+
+static LAUNCH_TOOLS: LazyLock<Vec<AgentTool>> = LazyLock::new(|| {
+    let tools = DEFINITIONS.tools.iter();
+    let tools = tools.filter(|def| !def.only_with.is_empty());
+    tools.cloned().map(AgentTool::new).collect()
+});
 
 fn schema(tool: &str, input: &Raw) -> Schema {
     Schema::parse(input).unwrap_or_else(|err| panic!("{tool}: input schema: {err}"))
@@ -233,6 +249,10 @@ impl ToolDefinition {
         .collect()
     }
 
+    fn full_rules(&self) -> String {
+        format!("{}\n\n{}", self.rules(), self.description)
+    }
+
     /// How the command is called, with a line for each argument.
     pub fn rules(&self) -> String {
         let mut rules = self.signature.clone();
@@ -285,16 +305,12 @@ impl OfferedTools {
         let mut names = Vec::new();
         let mut docs = Vec::new();
         let offered = DEFINITIONS.tools.iter();
+        let offered = offered.filter(|def| def.only_with.is_empty());
         for def in offered.filter(|def| def.setting.is_empty() || on(&def.setting)) {
             let def = def.with(&on);
             names.push(def.name.clone());
             docs.push(def.search_doc());
-            let tool = AgentTool {
-                effect: def.effect.clone(),
-                input: Arc::new(schema(&def.name, &def.input_schema)),
-                receipt: Arc::new(receipt_of(&def.receipt)),
-                def: Arc::new(def),
-            };
+            let tool = AgentTool::new(def);
             tools.insert(tool.def.name.clone(), tool);
         }
         OfferedTools {
@@ -306,6 +322,25 @@ impl OfferedTools {
 }
 
 impl AgentTool {
+    fn new(def: ToolDefinition) -> AgentTool {
+        AgentTool {
+            effect: def.effect.clone(),
+            input: Arc::new(schema(&def.name, &def.input_schema)),
+            receipt: Arc::new(receipt_of(&def.receipt)),
+            def: Arc::new(def),
+        }
+    }
+
+    /// The tool as the commands that teach an agent about attn name it.
+    fn taught(&self) -> LaunchTool {
+        let (first, rest) = self.def.title.split_at(1);
+        LaunchTool {
+            name: self.def.name.clone(),
+            map_line: format!("- {}{rest}: {}", first.to_uppercase(), self.def.name),
+            rules: self.def.full_rules(),
+        }
+    }
+
     pub fn changes(&self) -> bool {
         self.effect != Effect::READ
     }
@@ -466,7 +501,10 @@ impl Daemon {
                 CalledFrom::EachCall { .. } => String::new(),
             },
         );
-        let carries_map = launch_carries_map(request.uri().query().unwrap_or_default());
+        let query = request.uri().query().unwrap_or_default();
+        let carries_map = launch_carries_map(query);
+        let launch = self.launch_tools(query, &session).await;
+        let server = self.agent_tool_server(&launch);
         let started = Instant::now();
         let mut after = Vec::new();
         let instructions = || match carries_map {
@@ -476,12 +514,12 @@ impl Daemon {
         let (ctx, follows) = (&ctx, &mut after);
         let call = |tool: String, arguments, meta| async move {
             let (answer, then) = self
-                .call_agent_tool(ctx, caller, &tool, arguments, meta)
+                .call_agent_tool(ctx, caller, launch, &tool, arguments, meta)
                 .await;
             *follows = then;
             answer
         };
-        let served = self.agent_tool_server().serve(request, instructions, call);
+        let served = server.serve(request, instructions, call);
         let served = served.await;
         if ["initialize", "tools/list"].contains(&&served.method[..]) {
             let took = golang::round(started.elapsed(), std::time::Duration::from_micros(1));
@@ -526,20 +564,42 @@ impl Daemon {
         keys.iter().filter(on).cloned().collect()
     }
 
-    fn agent_tool_server(self: &Arc<Self>) -> &Server {
-        self.agents.tools.server.get_or_init(|| {
+    /// The tools that the agent of a request is offered because of what its launch put in the tools URL.
+    async fn launch_tools(&self, query: &str, session: &str) -> Vec<AgentTool> {
+        let shows = launch_says(query, SHOWS_OF_LAUNCH);
+        let of_bot = shows.is_some() && self.bot_of_session(session).await.is_some();
+        let says = |key: &str| match key {
+            SHOWS_OF_LAUNCH if !of_bot => None,
+            _ => launch_says(query, key),
+        };
+        let offered = LAUNCH_TOOLS.iter().filter(|tool| {
+            let mut wants = tool.def.only_with.iter();
+            wants.all(|(key, value)| says(key).unwrap_or_default() == *value)
+        });
+        offered.cloned().collect()
+    }
+
+    fn agent_tool_server(self: &Arc<Self>, launch: &[AgentTool]) -> Arc<Server> {
+        let added: Vec<_> = launch.iter().map(|tool| tool.def.name.clone()).collect();
+        let mut servers = self.agents.tools.servers.lock();
+        let server = servers.entry(added.join(",")).or_insert_with(|| {
             let mut tools = vec![
                 DEFINITIONS.record.offered(RECORD_TOOL),
                 DEFINITIONS.act.offered(DO_TOOL),
             ];
-            let own = DEFINITIONS.tools.iter().filter(|def| def.tool);
+            let own = DEFINITIONS.tools.iter();
+            let own = own.filter(|def| def.tool && def.only_with.is_empty());
+            let own = own.chain(launch.iter().map(|tool| &*tool.def));
             tools.extend(own.map(ToolDefinition::offered));
             let d = Arc::downgrade(self);
             let version = &buildinfo::get().version;
-            Server::new(&DEFINITIONS.name, version, tools, move |tool| {
-                d.upgrade().map(|d| d.not_served(tool)).unwrap_or_default()
-            })
-        })
+            let not_served = move |tool: &str| {
+                let d = d.upgrade();
+                d.map(|d| d.not_served(tool, &added)).unwrap_or_default()
+            };
+            Arc::new(Server::new(&DEFINITIONS.name, version, tools, not_served))
+        });
+        server.clone()
     }
 
     /// What a harness shows of attn's tools, for an agent that calls them with the credential.
@@ -561,9 +621,14 @@ impl Daemon {
         instructions.cloned().unwrap_or_default()
     }
 
-    fn not_served(&self, tool: &str) -> String {
+    fn not_served(&self, tool: &str, added: &[String]) -> String {
         let Some(command) = self.offered_tools().tools.get(tool).cloned() else {
-            return "attn serves attn_record, attn_do, ask, tell and skill. attn_record and attn_do run a script of attn's commands; skill() prints what attn can do and skill({command: \"seed\"}) a family's functions.".into();
+            let served = [RECORD_TOOL, DO_TOOL, "ask", "tell"].into_iter();
+            let served: Vec<_> = served.chain(added.iter().map(|name| &name[..])).collect();
+            return format!(
+                "attn serves {} and skill. attn_record and attn_do run a script of attn's commands; skill() prints what attn can do and skill({{command: \"seed\"}}) a family's functions.",
+                served.join(", ")
+            );
         };
         let runs_it = match command.effect == Effect::ACT {
             true => DO_TOOL,
@@ -580,11 +645,12 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         caller: ToolCaller,
+        launch: Vec<AgentTool>,
         name: &str,
         arguments: Raw,
         meta: Raw,
     ) -> (Answer, Vec<BoxFuture<()>>) {
-        let (call, refusal) = self.agent_call(caller, &meta).await;
+        let (call, refusal) = self.agent_call(caller, launch, &meta).await;
         let call = Arc::new(call);
         let answer = match refusal {
             Some(refusal) => self.refused_call(&call, name, &refusal),
@@ -604,7 +670,12 @@ impl Daemon {
         (answer, after)
     }
 
-    async fn agent_call(&self, caller: ToolCaller, meta: &Raw) -> (AgentCall, Option<Refusal>) {
+    async fn agent_call(
+        &self,
+        caller: ToolCaller,
+        launch: Vec<AgentTool>,
+        meta: &Raw,
+    ) -> (AgentCall, Option<Refusal>) {
         let mut who = caller.who;
         let mut refusal = None;
         let mut caller = match caller.from {
@@ -640,9 +711,11 @@ impl Daemon {
             });
         }
         caller.through_tools = true;
+        caller.launch_tools = launch.iter().map(AgentTool::taught).collect();
         let call = AgentCall {
             caller,
             who,
+            launch,
             after: Mutex::default(),
         };
         (call, refusal)
@@ -681,7 +754,9 @@ impl Daemon {
         name: &str,
         arguments: Raw,
     ) -> Answer {
-        let Some(tool) = self.offered_tools().tools.get(name).cloned() else {
+        let launched = call.launch.iter().find(|tool| tool.def.name == name);
+        let everyones = || self.offered_tools().tools.get(name).cloned();
+        let Some(tool) = launched.cloned().or_else(everyones) else {
             let refusal = Refusal {
                 code: command::CODE_NO_SUCH_COMMAND.into(),
                 message: format!("{name} is turned off"),
@@ -763,7 +838,7 @@ impl Daemon {
         for offered_name in &offered.names {
             let def = &offered.tools[offered_name].def;
             if def.name == name {
-                parts.push(format!("{}\n\n{}", def.rules(), def.description));
+                parts.push(def.full_rules());
             }
             if def.name.starts_with(&family) {
                 lines.push(format!("{}: {}", def.signature, def.title));

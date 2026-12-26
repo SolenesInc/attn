@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/interrupt-during-tool",
-  "scenario_sha256": "7ede5fe2d52a32f986357e3ddd04a492a4de257a9f869899431174c3fc35d035",
+  "scenario_sha256": "05c70fd47002559a9dc92a3d8e762ec7253c97e6c69c510725d93c289a2dd202",
   "sdk": "0.3.356",
   "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 4118,
+  "duration_ms": 6498,
   "identical_runs": 10
 }

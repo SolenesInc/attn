@@ -45,11 +45,24 @@ pub struct Caller {
     pub git_environment: BTreeMap<String, String>,
     pub through_tools: bool,
     pub only_reads: bool,
+    pub launch_tools: Vec<LaunchTool>,
+}
+
+/// A tool that not every launch is offered and the caller's is.
+#[derive(Clone, Debug)]
+pub struct LaunchTool {
+    pub name: String,
+    pub map_line: String,
+    pub rules: String,
 }
 
 impl Caller {
     pub fn sees(&self, profile: &str) -> bool {
         self.profile.is_empty() || self.profile == profile
+    }
+
+    pub fn launch_tool(&self, name: &str) -> Option<&LaunchTool> {
+        self.launch_tools.iter().find(|tool| tool.name == name)
     }
 }
 
@@ -74,6 +87,10 @@ impl Error for Refusal {}
 
 pub fn usage(message: impl Into<String>) -> Refusal {
     refuse(CODE_USAGE, message)
+}
+
+pub fn no_command(name: &str) -> Refusal {
+    usage(format!("{} is not a command", quote(name)))
 }
 
 pub fn refuse(code: &str, message: impl Into<String>) -> Refusal {
@@ -246,7 +263,7 @@ impl Layer {
         args: &str,
     ) -> Result<Then, Refusal> {
         let (Some(handler), Some(spec)) = (self.handlers.get(name), spec(name)) else {
-            return Err(usage(format!("{} is not a command", quote(name))));
+            return Err(no_command(name));
         };
         if !caller.terminal.is_empty()
             && !spec.anyone

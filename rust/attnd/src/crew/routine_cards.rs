@@ -43,6 +43,8 @@ pub(super) struct BotCard {
     pub key: String,
     pub subject: Value,
     pub text: String,
+    /// The bot shows it to the user, and it is no record of attn's.
+    pub by_agent: bool,
 }
 
 /// What was done to a routine, with its title, or none when it is as it was.
@@ -94,6 +96,7 @@ impl Daemon {
                     "reverted": made.reverted,
                 }),
                 text: format!("{title} the routine {}", after.name),
+                by_agent: false,
             };
             self.place_bot_card(&bot, card).await
         };
@@ -117,6 +120,7 @@ impl Daemon {
             screen: card.screen.into(),
             subject: Some(card.subject),
             text: card.text,
+            by_agent: Some(card.by_agent),
             ..ChatPlaceMessage::new()
         };
         let ctx = CancelCtx::background();
@@ -190,6 +194,7 @@ impl Daemon {
             key: format!("{cards}{id}"),
             subject,
             text: format!("{name} · {} · {line}", home.clock(due)),
+            by_agent: false,
         };
         self.place_bot_card(bot, card)
             .await

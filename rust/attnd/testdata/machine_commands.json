@@ -576,6 +576,7 @@
     "text": ""
    },
    {
+    "by_agent": true,
     "cmd": "a <b> & é\u2028",
     "key": "a <b> & é\u2028",
     "module": "a <b> & é\u2028",

@@ -724,7 +724,7 @@ func madeUpChat(seed uint64, bots bool) string {
 			made++
 			card := chatlog.Card{Module: "notes", Screen: "s", Text: "Pinned", At: now()}
 			if bots {
-				card.Run = of("", "run")
+				card.Run, card.ByAgent = of("", "run"), one(2)
 			}
 			return []changeAsked{{Place: anEntry(id, card)}}
 		}

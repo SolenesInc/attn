@@ -519,6 +519,9 @@ pub struct Card {
     #[serde(skip_serializing_if = "is_default")]
     pub run: String,
     pub at: i64,
+    /// The chat's agent put it there to show the user something. Any other card is a record that attn keeps.
+    #[serde(skip_serializing_if = "is_default")]
+    pub by_agent: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

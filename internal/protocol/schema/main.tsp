@@ -10704,6 +10704,12 @@ model RoutineReportResult {
   outcome: RoutineReportOutcome;
 }
 
+enum SayOutcome { sent }
+
+model SayResult {
+  outcome: SayOutcome;
+}
+
 model RoutineRun {
   id: string;
   at: string;                   // When the run was due, or when it was asked for
@@ -13831,6 +13837,7 @@ model ChatPlaceMessage {
   screen: string;
   subject?: unknown;
   text: string;
+  by_agent?: boolean; // The chat's agent put it there to show the user something. Without it the card is a record that attn keeps
 }
 
 // Runs a chat again from where its last run ended without an answer.

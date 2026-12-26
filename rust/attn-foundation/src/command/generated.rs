@@ -293,6 +293,7 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "routine run", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists."), ("not_found", "Name a routine that routine_ls lists."), ("off", "Turn it on first with routine_set."), ("working", "Run it again once that run has ended.")] },
     Spec { name: "routine set", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("nothing_to_set", "Pass at least one of {name}, {cron}, {at}, {prompt}, {time_zone}, {catch_up} or {enabled}."), ("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists."), ("not_found", "Name a routine that routine_ls lists."), ("exists", "Pick a {name} no other routine of the bot has."), ("bad_schedule", "Give {cron} five fields, such as 30 8 * * 1-5, or {at} one local date and time, such as 2026-12-23T09:00."), ("revision_conflict", "Read the routine again with routine_show, then make your change to it.")] },
     Spec { name: "routine show", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists."), ("not_found", "Name a routine that routine_ls lists.")] },
+    Spec { name: "say", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "seed attach", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("no_document", "Name one document with {path}, {notebook} or {url}."), ("two_documents", "Name one document per call."), ("transfer_with_note", "Leave out {note}; a managed transfer records its own receipt."), ("transfer_needs_local_path", "Pass a local {path} without {repo}, or leave out {mode}."), ("transfer_needs_mode", "Pass {mode}: move is recommended, copy keeps the source.")] },
     Spec { name: "seed authorization", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[("empty_words", "Pass the words, or {clear} to remove the authorization."), ("words_and_clear", "Pass the words or {clear}, not both.")] },
     Spec { name: "seed bed add", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, caller: "", session_target: false, fixes: &[] },
@@ -1759,6 +1760,13 @@ pub struct RoutineShowArgs {
     pub routine: String,
     #[serde(deserialize_with = "zero_if_null")]
     pub bot: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SayArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub markdown: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
