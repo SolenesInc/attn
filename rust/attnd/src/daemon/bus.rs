@@ -34,13 +34,6 @@ pub fn register(f: &mut Features) {
     f.step(Step::StartEventBus, |d, _| async move {
         d.start_event_bus().await
     });
-    f.step(Step::WatchEventBus, |d, _| async move {
-        let bus = d.bus.clone();
-        d.life.go("reportLoudProducersAtStart", async move {
-            bus.report_loud_producers().await
-        });
-        Ok(())
-    });
 }
 
 impl Daemon {
