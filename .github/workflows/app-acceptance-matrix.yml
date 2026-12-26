@@ -46,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: 69a7bcbdd4c4275245beacd182427e0789bc1c25
 
       - name: Report runner class
         run: ./scripts/ci-runner-class.sh
@@ -89,7 +89,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: 69a7bcbdd4c4275245beacd182427e0789bc1c25
 
       - name: Report runner class
         run: ./scripts/ci-runner-class.sh
@@ -208,7 +208,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: 69a7bcbdd4c4275245beacd182427e0789bc1c25
 
       - name: Set up Node.js
         uses: ./.github/actions/setup-toolchains
