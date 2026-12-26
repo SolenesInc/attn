@@ -36,6 +36,9 @@ pub struct FileChange {
     pub binary: bool,
 }
 
+/// Starts a line of a snapshot's message that names a path it left out. A restore must not remove such a path.
+pub(super) const LEFT_OUT: &str = "Left-out: ";
+
 /// The content, or None when the object is not there or is no blob.
 pub type Blob = Option<Vec<u8>>;
 
@@ -128,17 +131,37 @@ impl Client {
         limits: UntrackedLimits,
     ) -> Result<(String, Vec<LeftOut>)> {
         let (index, left_out) = self.stage_worktree(ctx, root, limits).await?;
-        let committed = self.commit_index(ctx, root, name, message, &index).await;
+        let committed = self
+            .commit_index(ctx, root, name, message, &[], &index)
+            .await;
         index.remove().await;
         Ok((committed?, left_out))
     }
 
-    async fn commit_index(
+    /// A snapshot that restore_worktree can return to: its message also names what it left out.
+    pub async fn snapshot_to_restore(
         &self,
         ctx: &CancelCtx,
         root: &str,
         name: &str,
         message: &str,
+        limits: UntrackedLimits,
+    ) -> Result<(String, Vec<LeftOut>)> {
+        let (index, left_out) = self.stage_worktree(ctx, root, limits).await?;
+        let committed = self
+            .commit_index(ctx, root, name, message, &left_out, &index)
+            .await;
+        index.remove().await;
+        Ok((committed?, left_out))
+    }
+
+    pub(super) async fn commit_index(
+        &self,
+        ctx: &CancelCtx,
+        root: &str,
+        name: &str,
+        message: &str,
+        left_out: &[LeftOut],
         index: &PrivateIndex,
     ) -> Result<String> {
         let args = args_of(&["write-tree"]);
@@ -147,6 +170,12 @@ impl Client {
             .await?;
         let tree = trimmed(&tree);
         let mut args = args_of(&["commit-tree", "--no-gpg-sign", &tree, "-m", message]);
+        if !left_out.is_empty() {
+            let lines = left_out
+                .iter()
+                .map(|left| format!("{LEFT_OUT}{}\n", left.path.escape_bytes()));
+            args.extend(args_of(&["-m", &lines.collect::<String>()]));
+        }
         if let Ok(parent) = self.resolve_commit(ctx, root, "HEAD").await {
             args.extend(args_of(&["-p", &parent]));
         }
@@ -178,7 +207,7 @@ impl Client {
         Ok(index)
     }
 
-    async fn stage_worktree(
+    pub(super) async fn stage_worktree(
         &self,
         ctx: &CancelCtx,
         root: &str,
