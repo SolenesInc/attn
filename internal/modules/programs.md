@@ -30,11 +30,15 @@ Agents and users can also read and write the same data directly with `attn modul
 
 ## Command arguments and results
 
-In `[command.<name>]`, `args` is a table of names to types, and `result` a type. A type is `"string"`, `"integer"`, `"number"`, `"boolean"`, a list such as `["string"]`, or a table; a name ending in `?` may be left out:
+`args` is a table of names to types, `result` a type: `"string"`, `"integer"`, `"number"`, `"boolean"`, a list such as `["string"]`, or a table. A name ending in `?` may be left out:
 
 ```toml
-args   = { text = "string", "limit?" = "integer" }
-result = [{ id = "string", title = "string" }]
+[command.search]
+program = "worker"
+effect = "read"
+allow = ["agent"]
+args = { text = "string", "limit?" = "integer" }
+result = [{ id = "string" }]
 ```
 
 - attn refuses arguments that do not match, naming the field, before the program sees them. Without `args`, a command takes any object.

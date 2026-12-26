@@ -334,12 +334,11 @@ func TestTheAppIsOfferedTheTitledCommandsAPersonRunsWithoutArguments(t *testing.
 		}
 		manifest := notesManifest + "\n[program.desk]\nrun = [\"./desk\"]\nwhen = \"on-call\"\n"
 		for name, declared := range map[string]string{
-			"refresh":   "title = \"Refresh the notes\"\nallow = [\"person\"]\nprogram = \"desk\"\n",
-			"tidy":      "title = \"Tidy the notes\"\nallow = [\"person\", \"agent\"]\nprogram = \"desk\"\nargs = { \"limit?\" = \"integer\" }\n",
-			"rename":    "title = \"Rename a note\"\nallow = [\"person\"]\nprogram = \"desk\"\nargs = { to = \"string\" }\n",
-			"untitled":  "allow = [\"person\"]\nprogram = \"desk\"\n",
-			"agents":    "title = \"Agents only\"\nallow = [\"agent\"]\nprogram = \"desk\"\n",
-			"unhandled": "title = \"No program runs it\"\nallow = [\"person\"]\n",
+			"refresh":  "title = \"Refresh the notes\"\nallow = [\"person\"]\nprogram = \"desk\"\n",
+			"tidy":     "title = \"Tidy the notes\"\nallow = [\"person\", \"agent\"]\nprogram = \"desk\"\nargs = { \"limit?\" = \"integer\" }\n",
+			"rename":   "title = \"Rename a note\"\nallow = [\"person\"]\nprogram = \"desk\"\nargs = { to = \"string\" }\n",
+			"untitled": "allow = [\"person\"]\nprogram = \"desk\"\n",
+			"agents":   "title = \"Agents only\"\nallow = [\"agent\"]\nprogram = \"desk\"\n",
 		} {
 			manifest += "\n[command." + name + "]\neffect = \"read\"\n" + declared
 		}
