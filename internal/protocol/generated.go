@@ -3204,6 +3204,9 @@ type ChangeModuleDataMessage struct {
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 
+	// TileRequestID corresponds to the JSON schema field "tile_request_id".
+	TileRequestID *string `json:"tile_request_id,omitempty,omitzero"`
+
 	// Value corresponds to the JSON schema field "value".
 	Value interface{} `json:"value,omitempty,omitzero"`
 }
@@ -16658,6 +16661,9 @@ type RunModuleCommandMessage struct {
 
 	// Tile corresponds to the JSON schema field "tile".
 	Tile *ModuleRunTile `json:"tile,omitempty,omitzero"`
+
+	// TileRequestID corresponds to the JSON schema field "tile_request_id".
+	TileRequestID *string `json:"tile_request_id,omitempty,omitzero"`
 
 	// Unprompted corresponds to the JSON schema field "unprompted".
 	Unprompted *bool `json:"unprompted,omitempty,omitzero"`

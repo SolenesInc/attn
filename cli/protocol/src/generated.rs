@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "43a1694bf2cf";
+pub const PROTOCOL_VERSION: &str = "78ec55b32a78";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4507,6 +4507,8 @@ pub struct ChangeModuleDataMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile_request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<serde_json::Value>,
 }
 
@@ -4518,6 +4520,7 @@ impl Default for ChangeModuleDataMessage {
             path: Default::default(),
             profile_id: Default::default(),
             request_id: Default::default(),
+            tile_request_id: Default::default(),
             value: Default::default(),
         }
     }
@@ -24542,6 +24545,8 @@ pub struct RunModuleCommandMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tile: Option<ModuleRunTile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile_request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unprompted: Option<bool>,
 }
 
@@ -24556,6 +24561,7 @@ impl Default for RunModuleCommandMessage {
             request_id: Default::default(),
             run_id: Default::default(),
             tile: Default::default(),
+            tile_request_id: Default::default(),
             unprompted: Default::default(),
         }
     }
