@@ -75,10 +75,10 @@ func lightUse(r *running, length time.Duration, watching *watch, name string) (m
 	actions := []func(int) error{
 		func(i int) error {
 			from := r.app.screenLength(terminal)
-			if err := r.app.typed(terminal, fmt.Sprintf("echo used-%d\r", i)); err != nil {
+			if err := r.app.typed(terminal, fmt.Sprintf("printf 'used-%%s\\n' %d\r", i)); err != nil {
 				return err
 			}
-			return r.app.awaitOutput(terminal, from, fmt.Sprintf("\nused-%d", i))
+			return r.app.awaitOutput(terminal, from, fmt.Sprintf("used-%d\r", i))
 		},
 		func(i int) error {
 			return r.command(r.app.profile, "seed note", map[string]any{"seed": planted.ID, "text": prose(i, 60)}, nil)
