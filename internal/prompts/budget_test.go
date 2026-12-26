@@ -9,7 +9,7 @@ import (
 
 const (
 	// Measured 2026-12-26 with Garden, Asks and every hint setting on:
-	// tools-mode launch = 11,621 chars; CLI-mode launch = 17,855 chars without its shell hints.
+	// tools-mode launch = 11,615 chars; CLI-mode launch = 17,849 chars without its shell hints.
 	// Tripwires catch unbudgeted launch growth paid on every session.
 	maxLaunchToolsChars = 11700
 	maxLaunchCLIChars   = 17900

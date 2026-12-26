@@ -395,7 +395,7 @@
     4194302,
     4194303
    ],
-   "sha256": "65ead2885b7776ef04ee85362b006bb0f44cc0220c9a7e37558e83030eebad5c"
+   "sha256": "8aa8996dd873ec1c59dd0b5e738eb88a877662003ec2a85f939a03198c47ec4b"
   },
   {
    "recipient": "session",
@@ -1524,7 +1524,7 @@
    "masks": [
     0
    ],
-   "sha256": "1956635884554c59303ec2dbcf3eb8d707be381aed5e7189eaf3f5773ff6df75"
+   "sha256": "7df90ddc4b920ee4c9ec99bc137930adaf92fcca969e037713525f9ba9843008"
   },
   {
    "recipient": "attn-skill",
@@ -3221,7 +3221,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "f826e0812c47935d1ac48bc647ab480a42dd685f5b611dcc7a7fd3745b81aff0",
+   "instructions": "8edbf44d90c236b9de320a5790c8f9b6f7ab5d3b94d0245efbb6685c6da74f3a",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3249,7 +3249,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "1c77f5347d771c1163d3c66f5572851e066901272c5e85accfac2e587b1a30d3",
+   "instructions": "764fe05dd710344513cd43e73715b9ea7e3820e184e8f1dcc2dfc954078559ad",
    "shell_hints": "ab15c31ef3872c36d8f403d6b1a1abfca4dc9d4c1431f75c0ed12470e78a4341"
   },
   {
@@ -3286,7 +3286,7 @@
     "IntentMap": "A map.",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "25b5dae5ba0f01365ef24a40965a7fdc6c4beb983ab0af84c2c16d190f061381",
+   "instructions": "a4a996be9e11fd3ac66b432f0ac5df98e5a39e9fdda10b3f90427cea181fe9a6",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3314,7 +3314,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": true
    },
-   "instructions": "f5938fed220d209ab2880026488c6baf854e38bb1833747aecbdc63918a2a288",
+   "instructions": "613d529f5e8a3e6674e0728ea5b230d32f8452ed6f6e18022325b11a3ef13af4",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3342,7 +3342,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "7a4696ca93ef70798c0c52ce86cd35c78c9bf9717b6792fa83d1ae7c4cb05f6c",
+   "instructions": "af778d465892dd9dbf4885346f1db229496e7786588808dd1d37063cca65b294",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3370,7 +3370,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "32829123dd3883f9f31eac6c2f6d40e38a15f1e0bfdd7fd6e87ede6643d30386",
+   "instructions": "6dc5fdbba1fad1173b0ea6b1d25fe3482b656584f7be17c6f86de7d480533ef9",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3398,7 +3398,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "de9055c53b5e026af3f70fdc9fe9e6933c0598c3dea486f23df21328600d5cd6",
+   "instructions": "1b0ce762dc705665a1b2d61cd9524006a0138b2ba59f3e48ed9ba355f0833bd3",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3426,7 +3426,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "bc4d56bbd104d0057218397b7cdec9956852d50959bf56f2d061652c34c28c5b",
+   "instructions": "4930afc3fa4d53d4e9c71951610e3ee36af4be80f583ef7cc19e36921315ef2d",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3454,7 +3454,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "840e7c793a1734ea184cbbac56ffba9ef9bfadcd4561015016510e1be482939c",
+   "instructions": "6ab50205b519a9e64f73e40e5067b1488068344615cdd2477195088536cf5406",
    "shell_hints": "df203d56c057ea97f5b0e9be385b7a85c633db9d7acdc52a638beeaea31d1b73"
   },
   {
@@ -3484,7 +3484,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "44fe52cfbc4b3e7ea1003d7fc9a11005c51467acf916bffbc0bc45ca675f120c",
+   "instructions": "b4f40b114c33eaa433dd4701735101c70a62ff6ddb9dbac684f0c4c9ad28bd4f",
    "shell_hints": "7f7a74b803b4007cee3e101e69394b0b281d090ed97a80654b24df798bfb5a37"
   },
   {
@@ -3514,7 +3514,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
+   "instructions": "1c72095fb0c818af72354697a51c8d18630cf165e165c66297a5646409ba6699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3544,7 +3544,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "851f1b0597fb426ba8196d88cd0a8ba817272dd4c44ab65eff8806a77c41aad5",
+   "instructions": "fe813e9a6cec43f88f887a1b4cdd198136bf6daa284cfbb23d94d056ee2c849a",
    "shell_hints": "87332d5df8cfb4f3f9649c70f7a622ae5e98d1d9209e4624a5a1ecfaa10c31d4"
   },
   {
@@ -3574,7 +3574,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
+   "instructions": "1c72095fb0c818af72354697a51c8d18630cf165e165c66297a5646409ba6699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3604,7 +3604,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "cbf9443ebc1175955e9a7d17489c272ba1a4a673d527dd754093bf1180be8303",
+   "instructions": "cc3027002aed513989e91bfaba9d8f21e18dbb5b51c5c9656e636ecb603ce86f",
    "shell_hints": "76941b87b90f96c30dd4f4564830d0319b3fdadfac549e57f1ae050e7db07f1b"
   },
   {
@@ -3634,7 +3634,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
+   "instructions": "1c72095fb0c818af72354697a51c8d18630cf165e165c66297a5646409ba6699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3664,7 +3664,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "661e7e874193b9351465becc03f687b65c491af5c262b868445445a0bf4053c9",
+   "instructions": "1cdf29748ddae9208c59e46ae08f737e9d8dd1be43d0241ddbb9495f1350aace",
    "shell_hints": "84cb23f5ee6dba268c3876a39f8fac216f39e4a96f36071437d97f21c3cc3ed1"
   },
   {
@@ -3694,7 +3694,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
+   "instructions": "1c72095fb0c818af72354697a51c8d18630cf165e165c66297a5646409ba6699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3724,7 +3724,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "a78316d35a66d701b385e10137e50c8ba2ee7da75d4b1d99c2ca09e40f854332",
+   "instructions": "2011631129a40f2e8459ded24210d06ebe41d063149e548df39c78baf34971cb",
    "shell_hints": "d21ccbea05a0f1fc13118dea430902c44c3a077a0bf7d037f09be1d50d28abed"
   },
   {
@@ -3754,7 +3754,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
+   "instructions": "1c72095fb0c818af72354697a51c8d18630cf165e165c66297a5646409ba6699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3784,7 +3784,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "cbf9443ebc1175955e9a7d17489c272ba1a4a673d527dd754093bf1180be8303",
+   "instructions": "cc3027002aed513989e91bfaba9d8f21e18dbb5b51c5c9656e636ecb603ce86f",
    "shell_hints": "76941b87b90f96c30dd4f4564830d0319b3fdadfac549e57f1ae050e7db07f1b"
   },
   {
@@ -3814,7 +3814,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
+   "instructions": "1c72095fb0c818af72354697a51c8d18630cf165e165c66297a5646409ba6699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3844,7 +3844,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "661e7e874193b9351465becc03f687b65c491af5c262b868445445a0bf4053c9",
+   "instructions": "1cdf29748ddae9208c59e46ae08f737e9d8dd1be43d0241ddbb9495f1350aace",
    "shell_hints": "84cb23f5ee6dba268c3876a39f8fac216f39e4a96f36071437d97f21c3cc3ed1"
   },
   {
@@ -3874,7 +3874,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
+   "instructions": "1c72095fb0c818af72354697a51c8d18630cf165e165c66297a5646409ba6699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
@@ -3904,7 +3904,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "44fe52cfbc4b3e7ea1003d7fc9a11005c51467acf916bffbc0bc45ca675f120c",
+   "instructions": "b4f40b114c33eaa433dd4701735101c70a62ff6ddb9dbac684f0c4c9ad28bd4f",
    "shell_hints": "7f7a74b803b4007cee3e101e69394b0b281d090ed97a80654b24df798bfb5a37"
   },
   {
@@ -3934,7 +3934,7 @@
     "IntentMap": "",
     "ClaudeCodePeerTools": false
    },
-   "instructions": "d90076bce65df7fa400e0b2ff661c2fe309a17ad0907dda899101503a165c699",
+   "instructions": "1c72095fb0c818af72354697a51c8d18630cf165e165c66297a5646409ba6699",
    "shell_hints": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   }
  ],
@@ -3943,7 +3943,7 @@
    "name": "attn",
    "leaf": false,
    "description": "",
-   "files": "b9f54b068fb281598d91570901152a31fa06fa7c1e7fb623537c192d0e277171"
+   "files": "44990606f75fe86fff6cd201fb6421ff0a6502dd359f14a60e7905bd91fb015b"
   },
   {
    "name": "attn-workflow",
