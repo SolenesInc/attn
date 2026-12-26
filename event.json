@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: test peer lost its screen after a late respawn",
+  "at": "2026-12-26T15:08:02.214Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51937615928"
+}
