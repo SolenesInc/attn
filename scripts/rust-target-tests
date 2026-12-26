@@ -2588,3 +2588,6 @@
 ./internal/daemon TestRevokingAClientEndsItsRunningScript
 ./internal/daemon TestADelegationNamesNoSessionOfAnotherProfileInItsCheckout
 ./cmd/attnd TestSessionWaitPrintsWhereEachSessionStands
+./internal/daemon TestExternalMCPAttributionAndPromptRendering
+./internal/daemon TestSessionWaitAndAskAnswer
+./internal/daemon TestAnExternalClientCannotSpeakForTheUser

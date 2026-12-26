@@ -296,7 +296,7 @@ pub fn image_chunk(
 }
 
 /// The error of a refused answer, and whether the ask is gone.
-fn refused(err: &HandlerError) -> (Option<String>, Option<bool>) {
+fn refused(err: &impl ToString) -> (Option<String>, Option<bool>) {
     let why = err.to_string();
     let gone = (why == ASK_GONE).then_some(true);
     (Some(why), gone)
@@ -368,7 +368,10 @@ impl Daemon {
             ask_id: asked.ask_id,
             ..HomeGatewayAskAnswerResult::new()
         };
-        if let Err(err) = self.answer_ask(&message, &conn.phone.profile_id).await {
+        if let Err(err) = self
+            .answer_ask(&message, &conn.phone.profile_id, None)
+            .await
+        {
             self.logf(&format!(
                 "asks: answer to {} from the phone refused: {err}",
                 result.ask_id

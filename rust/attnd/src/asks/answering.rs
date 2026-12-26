@@ -1,5 +1,6 @@
 //! What the user does with an ask: answers it, dismisses it, or follows up on it after it closed.
 
+use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -7,7 +8,7 @@ use attn_asks::ask::{self, ArtifactNames, Sent};
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::sessionref::short;
-use attn_foundation::who::Address;
+use attn_foundation::who::{Actor, Address};
 use attn_garden::garden::{NOTE_KIND_ANSWER, Note};
 use attn_garden::inbox::{ASK_ANSWER, Item};
 use attn_garden::profiles::Code;
@@ -177,7 +178,7 @@ impl Daemon {
                 ask_id: m.ask_id.clone(),
                 ..AskAnswerResultMessage::new()
             };
-            match d.answer_ask(&m, &profile).await {
+            match d.answer_ask(&m, &profile, None).await {
                 Ok(()) => result.success = true,
                 Err(err) => {
                     d.logf(&format!("asks: answer to {} refused: {err}", m.ask_id));
@@ -189,32 +190,34 @@ impl Daemon {
         self.in_order_of(&from, holder, answering).await;
     }
 
+    /// Answers an ask for the user, or for the client that answers in their place.
     pub async fn answer_ask(
         self: &Arc<Self>,
         m: &AskAnswerMessage,
         profile: &str,
-    ) -> Result<(), HandlerError> {
+        client: Option<&Actor>,
+    ) -> Result<(), AnswerError> {
         let id = m.ask_id.trim();
         let submission = m.answer_id.as_deref().unwrap_or_default().trim();
         let stored = match self.store.for_profile(profile).get_open_ask(id).await {
             Err(err) if err.is(Kind::AskNotOpen) => {
                 return match self.is_already_answered(profile, id, submission).await {
                     true => Ok(()),
-                    false => Err(ASK_GONE.into()),
+                    false => Err(AnswerError::Gone),
                 };
             }
-            Err(err) if is_another_profiles(&err) => return Err(ASK_GONE.into()),
+            Err(err) if is_another_profiles(&err) => return Err(AnswerError::Gone),
             stored => stored?,
         };
         let shown = self.read_ask(stored).await?;
         if !shown.shown_in(profile) {
-            return Err(ASK_GONE.into());
+            return Err(AnswerError::Gone);
         }
         let to_chief = m.to_chief == Some(true);
         let to = self
             .answer_address(profile, &shown.stored, to_chief)
             .await?;
-        self.commit_answer(profile, &shown, m, &to).await?;
+        self.commit_answer(profile, &shown, m, &to, client).await?;
         self.kick_inbox(&to);
         self.announce_committed().await;
         let holder = self
@@ -257,7 +260,8 @@ impl Daemon {
         shown: &ShownAsk,
         m: &AskAnswerMessage,
         to: &Address,
-    ) -> Result<(), HandlerError> {
+        client: Option<&Actor>,
+    ) -> Result<(), AnswerError> {
         let _held = self.asks.attachments.lock().await;
         let stored = &shown.stored;
         let id = &stored.id;
@@ -272,7 +276,7 @@ impl Daemon {
             files: &files,
             seen: m.artifacts_seen.as_deref().unwrap_or_default(),
         };
-        let text = ask::reply(&shown.wire, sent(), &names)?;
+        let text = ask::reply(&shown.wire, sent(), &names).map_err(AnswerError::Invalid)?;
         let submission = m.answer_id.as_deref().unwrap_or_default().trim();
         let mut item_id = Uuid::new_v4().to_string();
         if !submission.is_empty() {
@@ -302,14 +306,20 @@ impl Daemon {
             attachments: Some(files.clone()).filter(|files| !files.is_empty()),
             ..AskReply::default()
         };
+        let note = Note {
+            kind: NOTE_KIND_ANSWER.into(),
+            body: text,
+            author: client.cloned(),
+            ..Note::default()
+        };
         let saved = self
-            .save_reply(profile, stored, reply, Some(answer), NOTE_KIND_ANSWER, text)
+            .save_reply(profile, stored, reply, Some(answer), note)
             .await;
         match saved {
             Err(SaveError::Taken) => {
                 return match self.is_already_answered(profile, id, submission).await {
                     true => Ok(()),
-                    false => Err(ASK_GONE.into()),
+                    false => Err(AnswerError::Gone),
                 };
             }
             Err(SaveError::Failed(err)) => return Err(format!("save the answer: {err}").into()),
@@ -328,8 +338,7 @@ impl Daemon {
         stored: &Ask,
         reply: AskReply,
         item: Option<Item>,
-        kind: &str,
-        note: String,
+        note: Note,
     ) -> Result<(), SaveError> {
         let store = self.store.for_profile(profile);
         let closed = vec![Event::new(ASK_CLOSED, &stored.id)];
@@ -340,9 +349,7 @@ impl Daemon {
         };
         let note = Note {
             seed: seed.into(),
-            kind: kind.into(),
-            body: note,
-            ..Note::default()
+            ..note
         };
         self.write_note_with(note, |beside| {
             let (reply, item, closed) = (reply.clone(), item.clone(), closed.clone());
@@ -512,9 +519,13 @@ impl Daemon {
             dismissed: Some(true),
             ..AskReply::default()
         };
-        let note = ask::dismissed(&shown.wire);
+        let note = Note {
+            kind: NOTE_KIND_NOTE.into(),
+            body: ask::dismissed(&shown.wire),
+            ..Note::default()
+        };
         let saved = self
-            .save_reply(profile, &shown.stored, reply, None, NOTE_KIND_NOTE, note)
+            .save_reply(profile, &shown.stored, reply, None, note)
             .await;
         saved.map_err(|err| match err {
             SaveError::Taken => ASK_GONE.into(),
@@ -756,6 +767,32 @@ impl Daemon {
         }
         self.cleanup_closed_asks(ids).await;
         self.announce_committed().await;
+    }
+}
+
+/// Why an answer was not taken.
+#[derive(Debug)]
+pub enum AnswerError {
+    /// The ask is answered or withdrawn, or no ask of the profile.
+    Gone,
+    /// The answer does not fit the ask's questions.
+    Invalid(String),
+    Failed(HandlerError),
+}
+
+impl fmt::Display for AnswerError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AnswerError::Gone => f.write_str(ASK_GONE),
+            AnswerError::Invalid(why) => f.write_str(why),
+            AnswerError::Failed(err) => err.fmt(f),
+        }
+    }
+}
+
+impl<E: Into<HandlerError>> std::convert::From<E> for AnswerError {
+    fn from(err: E) -> AnswerError {
+        AnswerError::Failed(err.into())
     }
 }
 

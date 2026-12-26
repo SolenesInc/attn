@@ -23,7 +23,7 @@ pub use reading::{ShownAsk, some_text};
 
 use attn_foundation::setting;
 
-use crate::daemon::{Features, Unconverted};
+use crate::daemon::Features;
 
 pub const ASK_GONE: &str = "this ask was already answered or withdrawn";
 
@@ -70,8 +70,4 @@ pub fn register(f: &mut Features) {
     projections::register(f);
     quick_captures::register(f);
     reach::register(f);
-    f.left_out(&Unconverted {
-        catalog: &["ask answer"],
-        ..Unconverted::NOTHING
-    });
 }
