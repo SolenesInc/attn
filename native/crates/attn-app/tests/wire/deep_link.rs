@@ -128,7 +128,7 @@ fn a_spawn_link_waits_for_the_current_desktop_then_starts_the_harness_last_picke
     assert_eq!(spawns[0]["cwd"], "/repo/plan");
     assert_eq!(spawns[0]["label"], "plan");
     assert_eq!(spawns[0]["agent"], "codex");
-    assert!(spawns[0].get("yolo_mode").is_none_or(Value::is_null));
+    assert_eq!(spawns[0]["yolo_mode"], false);
     assert_eq!(spawns[0]["placement"]["desktop_id"], "d1");
     assert_eq!(spawns[0]["placement"]["direction"], "vertical");
     rest(&mut world);
@@ -146,13 +146,13 @@ fn a_spawn_link_starts_a_chat_when_the_launcher_lists_only_chat() {
         daemon,
         "d1",
         vec![],
-        &[LAST_PICK, ("launcher_lists", "chat")],
+        &[LAST_PICK, ("launcher_lists", "chats")],
     );
     open(&mut world, PLAN);
     let spawns = world.daemon.sent_of("spawn_session");
     assert_eq!(spawns.len(), 1);
     assert_eq!(spawns[0]["kind"], "chat");
-    assert_eq!(spawns[0]["agent"], LAST_PICK.1);
+    assert_eq!(spawns[0]["agent"], "claude");
 }
 
 #[test]

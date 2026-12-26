@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use attn_foundation::config;
 use attn_foundation::crashpoint;
+use attn_foundation::protocol::SESSION_KIND_CHAT;
 use attn_git::checkout::Admission;
 use attn_harness::Error;
 use attn_harness::harness::{Kind, Lifetime};
@@ -1061,7 +1062,7 @@ pub fn stored_intent_spawn(
         profile_id: session.profile_id.clone(),
         cols,
         rows,
-        yolo_mode: Some(intent.yolo_mode),
+        yolo_mode: (session.kind != SESSION_KIND_CHAT).then_some(intent.yolo_mode),
         executable: given(intent.executable),
         model: given(intent.model),
         effort: given(intent.effort),

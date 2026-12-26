@@ -9,7 +9,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-// newChat starts a chat the way the launcher's Chat entry does, naming no harness, and answers the session, the
+// newChat starts a chat the way the launcher does on the new-chat default, naming no harness, and answers the session, the
 // harness it runs and the rows of its first turn.
 func newChat(t *testing.T, w *world, app *testworld.Peer, folder string) (session, agent, rows string) {
 	t.Helper()

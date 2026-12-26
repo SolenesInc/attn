@@ -402,8 +402,9 @@ func (def Definition) ExtraEnv(settingOf func(*setting.Setting) string, attn *ha
 }
 
 func (def Definition) Facts() harness.AdapterFacts {
+	modes := def.PermissionModes()
 	return harness.AdapterFacts{
-		Options:               harness.Options{InitialPrompt: true, ModelPin: def.Models, EffortPin: def.Efforts != NoEfforts},
+		Options:               harness.Options{Yolo: len(modes) > 1 && slices.Contains(modes, protocol.ChatPermissionModeYolo), InitialPrompt: true, ModelPin: def.Models, EffortPin: def.Efforts != NoEfforts},
 		ModelDiscovery:        def.Models,
 		Executable:            def.Executable,
 		Signals:               harness.Signals{StateAuthority: harness.StateByHarness},

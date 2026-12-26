@@ -18,14 +18,14 @@ use crate::State;
 use crate::folders::FolderFor;
 use crate::machine::Machines;
 use crate::picker::{
-    Agents, Choice, Direction, Lists, Memory, Offer, Spawn, TERMINAL, Which, agent_key, agents,
+    Agents, Choice, Direction, Memory, Offer, Runs, Spawn, TERMINAL, Which, agent_key, agents,
     close, paths, remember, remembered, spawn_then, worktree_name,
 };
 pub(crate) use address::{
     Address, Machine, address_of, home, machine_for, machine_prefix, named_address, parse,
 };
 use routed::{PlaceRow, Places, Reading};
-pub(crate) use view::{age, age_column, framed, machine_tag, quiet};
+pub(crate) use view::{age, age_column, framed, machine_tag, quiet, size};
 
 /// Whether the user put the launcher's tips away: `dismissed`, or empty once `?` or the
 /// palette brought them back.
@@ -355,13 +355,7 @@ pub(crate) fn change(state: &mut State, session: &str, tx: &mut Tx) {
         .cwd
         .clone()
         .unwrap_or_else(|| failed.directory.clone());
-    let agent = if failed.kind == crate::harness::catalog::CHAT_KIND
-        && crate::picker::kind_of(state, &failed.agent) != Some(crate::harness::catalog::CHAT_KIND)
-    {
-        crate::picker::CHAT.to_owned()
-    } else {
-        failed.agent.to_string()
-    };
+    let (runs, agent) = (Runs::of_kind(&failed.kind), failed.agent.to_string());
     let worktree = launch
         .worktree
         .clone()
@@ -371,9 +365,10 @@ pub(crate) fn change(state: &mut State, session: &str, tx: &mut Tx) {
         desktop,
         anchor,
         Direction::Vertical,
-        Some(&agent),
+        None,
         state,
     );
+    launcher.choice.pick(runs, &agent);
     launcher.replaces = Some(session.to_owned());
     crate::picker::show_launcher(state, launcher, tx);
     let machine = machine_of(&offered(state, outposts(state)), host.as_deref());
@@ -423,6 +418,10 @@ impl Launcher {
         agent: Option<&str>,
         state: &State,
     ) -> Launcher {
+        let mut choice = Choice::new(&state.facts.settings);
+        if let Some(agent) = agent {
+            choice.pick(choice.runs(state), agent);
+        }
         let desktop = desktop.or_else(|| state.facts.current_desktop().map(|d| d.id.clone()));
         Launcher {
             which,
@@ -431,7 +430,7 @@ impl Launcher {
             desktop,
             anchor,
             direction,
-            choice: Choice::new(agent, &state.facts.settings),
+            choice,
             note: None,
             query: TextEdit::default(),
             fresh: false,
@@ -590,13 +589,11 @@ impl Launcher {
     }
 
     pub(crate) fn agents(&self, state: &State) -> Agents {
-        let lists = Lists::in_force(state);
+        let runs = self.choice.runs(state);
         let elsewhere = (self.catalogs.values().flatten())
-            .flat_map(|harnesses| lists.installed(harnesses))
+            .flat_map(|harnesses| runs.installed(harnesses))
             .map(|h| h.id.clone());
-        Agents::from_catalog(&state.facts.harnesses, lists)
-            .with_installed(elsewhere)
-            .only_listed()
+        Agents::from_catalog(&state.facts.harnesses, runs).with_installed(elsewhere)
     }
 
     pub(crate) fn agent(&self, state: &State) -> String {
@@ -604,17 +601,17 @@ impl Launcher {
     }
 
     fn installed_on(&self, state: &State, host: Option<&str>) -> Option<BTreeSet<String>> {
-        let lists = Lists::in_force(state);
+        let runs = self.choice.runs(state);
         match host {
             Some(host) => {
                 let harnesses = self.catalogs.get(host)?.as_ref()?;
-                Some(lists.installed(harnesses).map(|h| h.id.clone()).collect())
+                Some(runs.installed(harnesses).map(|h| h.id.clone()).collect())
             }
             None => self
                 .catalogs
                 .values()
                 .any(Option::is_some)
-                .then(|| Agents::from_catalog(&state.facts.harnesses, lists).installed()),
+                .then(|| Agents::from_catalog(&state.facts.harnesses, runs).installed()),
         }
     }
 
@@ -670,7 +667,7 @@ impl Launcher {
             .map(|installed| {
                 let lacking = agents
                     .ids()
-                    .filter(|id| !Agents::everywhere(id) && !installed.contains(*id))
+                    .filter(|id| !installed.contains(*id))
                     .cloned()
                     .collect();
                 (
@@ -700,7 +697,7 @@ impl Launcher {
             });
         }
         let installed = self.installed_on(state, host)?;
-        (!Agents::everywhere(agent) && !installed.contains(agent)).then(|| {
+        (agent != TERMINAL && !installed.contains(agent)).then(|| {
             let keys = if attn_ui::platform() == KeyPlatform::Mac {
                 "⌥1–⌥9"
             } else {
@@ -1623,6 +1620,30 @@ pub(crate) fn set_query(state: &mut State, which: Which, text: String, tx: &mut 
     query_changed(state, which, tx);
 }
 
+/// Starts what is highlighted or typed, as an agent or as a plain terminal.
+pub(crate) fn enter(state: &mut State, which: Which, terminal: bool, tx: &mut Tx) {
+    let Some(launcher) = (state.window.launching.launcher(which)).filter(|l| !l.is_busy()) else {
+        return;
+    };
+    let selected = launcher.highlighted_at(state);
+    if let Some(place) = &launcher.place {
+        if let Some(row) = selected.and_then(|i| place.rows().get(i).cloned()) {
+            launch(state, which, None, terminal, Some(row), tx);
+        }
+        return;
+    }
+    let row = selected.and_then(|i| launcher.rows(state).get(i).cloned());
+    if row.is_some() || matches!(launcher.address(state), Address::Browse { .. }) {
+        launch(state, which, row, terminal, None, tx);
+    } else if launcher.waits_for_rows() {
+        let text = launcher.query.text.clone();
+        let launcher = state.window.launching.launcher_mut(which).expect("open");
+        launcher.enter_waits = Some((text, terminal));
+    } else if launcher.unread_repositories().is_some() {
+        routed::try_again(state, which, tx);
+    }
+}
+
 pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return false;
@@ -1669,7 +1690,6 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
         .as_ref()
         .is_some_and(|p| p.branch.text.is_empty());
     let selected = launcher.highlighted_at(state);
-    let browsing = matches!(launcher.address(state), Address::Browse { .. });
     match ev.key {
         Key::Down | Key::Up if ev.mods == rune::Mods::default() => {
             let len = choosing.as_ref().map_or(rows.len(), Vec::len);
@@ -1686,25 +1706,7 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
         }
         Key::Enter => {
             let terminal = accel("mod+enter");
-            match choosing {
-                Some(where_rows) => {
-                    if let Some(row) = selected.and_then(|i| where_rows.get(i)).cloned() {
-                        launch(state, which, None, terminal, Some(row), tx);
-                    }
-                }
-                None => {
-                    let row = selected.and_then(|i| rows.get(i)).cloned();
-                    if row.is_some() || browsing {
-                        launch(state, which, row, terminal, None, tx);
-                    } else if launcher.waits_for_rows() {
-                        let text = launcher.query.text.clone();
-                        let launcher = state.window.launching.launcher_mut(which).expect("open");
-                        launcher.enter_waits = Some((text, terminal));
-                    } else if launcher.unread_repositories().is_some() {
-                        routed::try_again(state, which, tx);
-                    }
-                }
-            }
+            enter(state, which, terminal, tx);
             true
         }
         Key::Tab if ev.mods == rune::Mods::default() => {
@@ -2151,7 +2153,7 @@ struct Start {
     profile: String,
     agent: String,
     kind: Option<&'static str>,
-    yolo: bool,
+    yolo: Option<bool>,
     host: Option<String>,
     desktop: Option<String>,
     anchor: Option<String>,
@@ -2347,8 +2349,8 @@ fn prepare_start(
         which,
         opening: launcher.opening,
         profile: state.facts.profiles.selected.clone(),
-        yolo: agent != TERMINAL && launcher.choice.yolo_for(state, &agent),
-        kind: crate::picker::kind_of(state, &agent),
+        yolo: launcher.choice.yolo_for(state, &agent),
+        kind: (agent != TERMINAL).then(|| launcher.choice.runs(state).kind()),
         agent,
         host,
         desktop: launcher.desktop.clone(),
@@ -2525,7 +2527,7 @@ fn begin(
     {
         let choices = LaunchChoices {
             agent,
-            yolo_mode: Some(spawn.yolo),
+            yolo_mode: spawn.yolo,
         };
         crate::launch_tile::retry_with(state, failed, Some(choices), tx);
         if this(state, which, opening).is_some() {
@@ -2561,11 +2563,9 @@ fn begin(
 fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
     let failed = state.facts.sessions.iter().find(|s| s.id == session)?;
     let launch = failed.launch.as_ref()?;
-    let any_harness = spawn.agent == crate::picker::CHAT;
-    let chat = any_harness || spawn.kind == Some(crate::harness::catalog::CHAT_KIND);
     if failed.host != spawn.host
         || launch.repository != spawn.repository
-        || (failed.kind == crate::harness::catalog::CHAT_KIND) != chat
+        || Runs::of_kind(&failed.kind) != Runs::of_kind(spawn.kind.unwrap_or_default())
     {
         return None;
     }
@@ -2580,12 +2580,12 @@ fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
         }
         _ => false,
     };
-    let failed_is_listed_as_a_chat =
-        crate::picker::kind_of(state, &failed.agent) == Some(crate::harness::catalog::CHAT_KIND);
-    same_place.then(|| match (any_harness, failed_is_listed_as_a_chat) {
-        (true, true) => String::new(),
-        (true, false) => failed.agent.clone(),
-        (false, _) => spawn.agent.clone(),
+    same_place.then(|| {
+        if spawn.agent == failed.agent {
+            spawn.agent.clone()
+        } else {
+            agents::launched_as(state, spawn.kind, &spawn.agent)
+        }
     })
 }
 

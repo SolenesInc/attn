@@ -16,10 +16,12 @@ See [Harnesses](harnesses.md) for what each harness supports, and
 [Writing a harness plugin](writing-harness-plugins.md) to add one. You get each harness as its makers built it,
 and you can still use its bare CLI whenever you want.
 
-- While `chat_agents_enabled` is on, the launcher lists the terminal harnesses and
-  **Chat** beside Terminal and Note. **Show in launcher** in Settings → Chat
-  adds the harnesses that run only in a chat, lists **Chat** and each harness that
-  can run in a chat and starts it in one, or lists only the terminal harnesses.
+- While `chat_agents_enabled` is on, a switch over the harnesses says whether the
+  launcher starts a **CLI** or a **Chat**, and lists the harnesses that run that
+  way. Option+C (Alt+C on Linux) flips it. **Launcher starts** in Settings → Chat
+  says which one the launcher opens on, or leaves only one of them.
+- **YOLO** says whether the agent asks before it runs commands. A chat starts in
+  that mode, and its permission mode can change later in the chat.
 - Type a project or a path, and use ↑ and ↓ to move through the list. Enter
   starts on the selected row. The launcher searches your recent projects, and
   lists folders once the text starts with `~` or `/`.
@@ -62,7 +64,7 @@ covers machine paths and what happens when a machine is unreachable.
 ### Start a note
 
 The launcher also starts a note in your profile's Notebook. Option+N (Alt+N on
-Linux), or **Note** in the launcher's harness row, switches it to Note, and
+Linux), or **note** in the launcher's footer, switches it to Note, and
 picking a harness switches it back. Cmd+Option+W (Ctrl+Alt+W on Linux) and
 **New note** in the command palette open the launcher on Note, and so does
 Cmd+N (Ctrl+Shift+N on Linux) inside the Notebook.

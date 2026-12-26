@@ -4027,6 +4027,7 @@ fn launcher_lists(dark: bool) {
     for harness in &mut harnesses {
         if let Some(chat) = harness.chat.as_mut() {
             chat.offered = true;
+            chat.options.yolo = true;
         }
     }
     for (id, name) in [("agy", "Agy"), ("opencode", "OpenCode"), ("pi", "Pi")] {
@@ -4036,12 +4037,16 @@ fn launcher_lists(dark: bool) {
             chat: Some(attn_protocol::HarnessAdapter {
                 installation: "installed".into(),
                 offered: true,
+                options: attn_protocol::HarnessOptions {
+                    yolo: id != "pi",
+                    ..attn_protocol::HarnessOptions::default()
+                },
                 ..attn_protocol::HarnessAdapter::default()
             }),
             ..Harness::default()
         });
     }
-    for lists in ["clis_and_chat", "all", "chat", "clis"] {
+    for lists in ["clis_first", "chats_first", "clis", "chats"] {
         let mut state = launcher_state(dark, false);
         if let Some(settings) = state.settings.as_mut() {
             settings.insert("chat_agents_enabled".into(), "true".into());
@@ -4052,6 +4057,10 @@ fn launcher_lists(dark: bool) {
         let mut world = start(daemon);
         press(&mut world, Action::SessionNew);
         snap(&mut world, &format!("launcher-lists-{lists}"), dark);
+        if lists == "chats_first" {
+            world.gesture(|app| app.press("alt+5"));
+            snap(&mut world, "launcher-lists-chat-always-yolo", dark);
+        }
     }
 }
 

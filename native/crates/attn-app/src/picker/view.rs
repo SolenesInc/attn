@@ -1,11 +1,12 @@
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Stack};
-use attn_ui::finder::{self, FinderSize};
-use attn_ui::system::{IconSize, Segment, Segmented, Type, words};
+use attn_ui::finder;
+use attn_ui::system::{IconSize, ListRow, Segment, Segmented, Type, icon, words};
 use rune::{El, Tx, col, el};
 
-use super::{Choice, Entry, Offer, Which, agents, numbered};
+use super::{Offer, Runs, Which, agents};
 use crate::State;
+use crate::launcher::Launcher;
 
 pub(crate) fn dialog(state: &State, t: &Tokens) -> Vec<El> {
     let Some(launcher) = state.window.launching.dialog.as_ref() else {
@@ -19,7 +20,7 @@ pub(crate) fn dialog(state: &State, t: &Tokens) -> Vec<El> {
         .modal_tx(true, crate::launcher::dismiss);
     vec![
         attn_ui::Backdrop::modal(t).draw("new-session.scrim"),
-        finder::placed(frame, FinderSize::Wide).key("new-session.layer"),
+        finder::placed(frame, crate::launcher::size(launcher)).key("new-session.layer"),
     ]
 }
 
@@ -46,41 +47,27 @@ pub(crate) fn inline(state: &State, t: &Tokens) -> Option<El> {
 /// desktop's share follows.
 const EMPTY_DESKTOP_DROP: f32 = 0.12;
 
-pub(crate) struct AgentOption {
-    pub(crate) agent: String,
-    pub(crate) label: String,
-    pub(crate) selectable: bool,
-    pub(crate) chosen: bool,
-    pub(crate) key: Option<String>,
-    pub(crate) checking: bool,
-    pub(crate) absent: bool,
-    pub(crate) title: Option<String>,
-    pub(crate) entry: Entry,
+struct AgentOption {
+    agent: String,
+    label: String,
+    selectable: bool,
+    chosen: bool,
+    key: Option<String>,
+    checking: bool,
+    absent: bool,
+    title: Option<String>,
 }
 
-pub(crate) fn agent_options(state: &State, choice: &Choice, offer: &Offer) -> Vec<AgentOption> {
+fn agent_options(state: &State, launcher: &Launcher, offer: &Offer) -> Vec<AgentOption> {
     let agents = &offer.agents;
-    let current = choice.agent_among(agents);
-    let loaded = state.facts.harnesses_loaded;
-    let numbered = numbered(agents, loaded);
-    agents
-        .listed(loaded)
-        .into_iter()
-        .map(|agent| {
+    let current = launcher.choice.agent_among(agents);
+    let home = crate::machine::Machines::of(&state.facts).home_place();
+    (agents.listed(state.facts.harnesses_loaded).into_iter())
+        .enumerate()
+        .map(|(n, agent)| {
             let label = agents::named(&state.facts.harnesses, &agent);
             let availability = agents.of(&agent);
             let selectable = availability != agents::Availability::Unavailable;
-            let key = if !selectable {
-                None
-            } else if agent == agents::TERMINAL {
-                Some("T".to_owned())
-            } else {
-                numbered
-                    .iter()
-                    .position(|a| *a == agent)
-                    .filter(|n| *n < 9)
-                    .map(|n| (n + 1).to_string())
-            };
             let absent = offer
                 .missing
                 .as_ref()
@@ -89,7 +76,6 @@ pub(crate) fn agent_options(state: &State, choice: &Choice, offer: &Offer) -> Ve
             let checking = availability == agents::Availability::Checking
                 && !offer.outpost
                 && absent.is_none();
-            let home = crate::machine::Machines::of(&state.facts).home_place();
             let title = if !selectable {
                 Some(format!("{label} is not available on {home}"))
             } else if let Some(machine) = absent {
@@ -98,12 +84,11 @@ pub(crate) fn agent_options(state: &State, choice: &Choice, offer: &Offer) -> Ve
                 checking.then(|| format!("Checking for {label} on {home}"))
             };
             AgentOption {
-                chosen: current == agent,
-                entry: agents.entry(&agent),
+                chosen: launcher.note.is_none() && current == agent,
+                key: (selectable && n < 9).then(|| (n + 1).to_string()),
                 agent,
                 label,
                 selectable,
-                key,
                 checking,
                 absent: absent.is_some(),
                 title,
@@ -114,145 +99,197 @@ pub(crate) fn agent_options(state: &State, choice: &Choice, offer: &Offer) -> Ve
 
 pub(crate) struct Yolo {
     pub(crate) on: bool,
-    pub(crate) supported: bool,
-    pub(crate) title: String,
+    pub(crate) locked: bool,
+    pub(crate) says: String,
 }
 
-pub(crate) fn yolo(state: &State, choice: &Choice, offer: &Offer) -> Yolo {
-    let current = choice.agent_among(&offer.agents);
-    let supported = agents::takes_yolo(state, &current);
-    Yolo {
-        on: choice.yolo_for(state, &current),
-        supported,
-        title: if supported {
-            "Run the agent without asking for permission".to_owned()
-        } else {
-            agents::no_yolo(state, &current)
+pub(crate) fn yolo(state: &State, launcher: &Launcher) -> Yolo {
+    let agent = launcher.agent(state);
+    let choice = &launcher.choice;
+    let name = agents::named(&state.facts.harnesses, &agent);
+    let asks = "Asks before it runs commands.".to_owned();
+    match choice.yolo_for(state, &agent) {
+        Some(true) => Yolo {
+            on: true,
+            locked: false,
+            says: "Runs everything without asking.".to_owned(),
+        },
+        Some(false) => Yolo {
+            on: false,
+            locked: false,
+            says: asks,
+        },
+        None if agent.is_empty() => Yolo {
+            on: choice.yolo,
+            locked: true,
+            says: agents::choose_one(),
+        },
+        None if agent != agents::TERMINAL && choice.runs(state) == Runs::Chat => Yolo {
+            on: true,
+            locked: true,
+            says: format!("{name} always runs everything without asking."),
+        },
+        None => Yolo {
+            on: false,
+            locked: true,
+            says: format!("{name} has no YOLO mode."),
         },
     }
 }
 
-pub(crate) fn harness_toggle(
+/// Who runs what the launcher starts: CLI or chat, the harness, and whether it asks first.
+pub(crate) fn rail(state: &State, launcher: &Launcher, t: &Tokens) -> El {
+    let w = launcher.which.key();
+    let starts_an_agent = launcher.note.is_none() && launcher.agent(state) != agents::TERMINAL;
+    finder::rail(
+        t,
+        format!("{w}.agents"),
+        runs_switch(state, launcher, starts_an_agent, t),
+        harnesses(state, launcher, t),
+        starts_an_agent.then(|| yolo_control(launcher.which, &yolo(state, launcher), t)),
+    )
+}
+
+fn runs_switch(
     state: &State,
-    which: Which,
-    options: Vec<AgentOption>,
-    asked: bool,
+    launcher: &Launcher,
+    starts_an_agent: bool,
     t: &Tokens,
-) -> El {
+) -> Option<El> {
+    let which = launcher.which;
+    let shown = launcher.choice.shown(state);
+    if shown.len() < 2 {
+        return None;
+    }
+    let now = launcher.choice.runs(state);
     let w = which.key();
-    let needed = asked && !options.iter().any(|o| o.chosen);
-    let legend = rune::Chord::parse("alt+t")
-        .expect("the Alt chord parses")
-        .keycaps_on(attn_ui::platform())
-        .swap_remove(0);
-    let apart = (options.iter()).any(|o| o.entry == Entry::ChatHarness);
-    let (chats, clis): (Vec<_>, Vec<_>) =
-        (options.into_iter()).partition(|o| apart && o.entry != Entry::Cli);
-    let segment = |option: AgentOption| {
-        let picked = option.agent.clone();
+    let segment = |runs: Runs| {
+        Segment::new(format!("{w}.runs.{}", runs.kind()), runs.name())
+            .leading(match runs {
+                Runs::Cli => crate::harness::logo::shell(),
+                Runs::Chat => crate::harness::logo::chat(),
+            })
+            .chosen(starts_an_agent && runs == now)
+            .shortcut(spoken("alt+c"))
+            .on_press(move |state: &mut State, _: &mut Tx| super::switch_to(state, which, runs))
+    };
+    let switch = Segmented::new(format!("{w}.runs"), "Start a CLI or a chat")
+        .without_tab_stops()
+        .options(shown.into_iter().map(segment))
+        .build(t);
+    Some(Inline::loose().child(El::from(switch)).child(keys_of(
+        "alt+c",
+        format!("{w}.runs.keys"),
+        t,
+    )))
+}
+
+fn harnesses(state: &State, launcher: &Launcher, t: &Tokens) -> El {
+    let which = launcher.which;
+    let w = which.key();
+    let options = agent_options(state, launcher, &launcher.offer(state));
+    let needed =
+        launcher.choice.asked && launcher.note.is_none() && !options.iter().any(|o| o.chosen);
+    let row = |option: AgentOption| {
         let key = format!("{w}.agent.{}", option.agent);
-        let chord = option
-            .key
-            .as_ref()
-            .map(|k| spoken(&format!("alt+{}", k.to_lowercase())));
-        let mark = Inline::tight()
-            .children(option.key.as_ref().map(|k| {
-                words(k.clone(), Type::Mono, t.text_muted)
-                    .key(format!("{key}.keys"))
-                    .a11y_hidden()
-            }))
-            .children(option.checking.then(|| {
+        let picked = option.agent.clone();
+        let ink = if option.absent {
+            t.text_tertiary
+        } else {
+            t.text_primary
+        };
+        let mark = crate::harness::logo::of(state, &option.agent);
+        let drawn = mark.name().to_owned();
+        let name = words(option.label.clone(), Type::Body, ink)
+            .single_line()
+            .truncate()
+            .shrink();
+        let name = if option.absent {
+            name.strike(0, option.label.len(), None)
+        } else {
+            name
+        };
+        let mut row = ListRow::new(key.clone(), option.label)
+            .role("radio")
+            .checked(option.chosen)
+            .unfocusable()
+            .chosen(option.chosen)
+            .disabled(!option.selectable)
+            .lead(
+                icon(mark, IconSize::Regular, ink)
+                    .key(format!("{key}.mark"))
+                    .test_id(drawn)
+                    .a11y_hidden(),
+            )
+            .title_el(name)
+            .on_press(move |state: &mut State, _: &mut Tx| {
+                super::choose_agent(state, which, &picked)
+            });
+        if option.checking {
+            row = row.aside(
                 words("…", Type::Small, t.text_tertiary)
                     .key(format!("{key}.checking"))
                     .role("img")
-                    .label("checking")
-            }));
-        let mut segment = Segment::new(key, option.label.clone())
-            .leading(mark_of(state, &option.agent))
-            .chosen(option.chosen)
-            .disabled(!option.selectable)
-            .missing(option.absent)
-            .trailing(mark)
-            .on_press(move |state: &mut State, tx: &mut Tx| {
-                super::pick_segment(state, which, &picked, tx)
-            });
+                    .label("checking"),
+            );
+        }
         if let Some(title) = option.title {
-            segment = segment.help(title);
+            row = row.help(title.clone()).description(title);
         }
-        if let Some(chord) = chord {
-            segment = segment.shortcut(chord);
-        }
-        segment
+        let chord = option.key.map(|n| format!("alt+{n}"));
+        row.keys(chord.as_deref().map(spoken), t).build(t)
     };
-    let group = |name: &str, label: &str, options: Vec<AgentOption>| {
-        El::from(
-            Segmented::new(format!("{w}.{name}"), label)
-                .without_tab_stops()
-                .needed(needed)
-                .options(options.into_iter().map(segment))
-                .build(t),
-        )
-    };
-    let row = |mark: Option<rune::IconSource>, group: El| {
-        Inline::loose()
-            .children(mark.map(|mark| {
-                attn_ui::system::icon(mark, IconSize::Regular, t.text_secondary).a11y_hidden()
-            }))
-            .child(words(legend.clone(), Type::Mono, t.text_muted).a11y_hidden())
-            .child(group)
-    };
-    let rows = if apart {
-        Stack::tight()
-            .child(row(
-                Some(crate::harness::logo::shell()),
-                group("agents", "Session agent", clis),
-            ))
-            .child(row(
-                Some(crate::harness::logo::chat()),
-                group("chats", "Session agent in a chat", chats),
-            ))
-    } else {
-        row(None, group("agents", "Session agent", clis))
-    };
-    Inline::loose()
-        .children(catalog_note(state, which, t))
-        .child(rows)
+    Stack::tight()
+        .w_full()
         .children(needed.then(|| {
             words(agents::choose_one(), Type::Small, t.accent)
                 .key(format!("{w}.agents.needed"))
                 .role("status")
                 .label(agents::choose_one())
+                .wrap()
         }))
+        .children(catalog_note(state, which, t))
+        .child(
+            col()
+                .w_full()
+                .role("radiogroup")
+                .label("Session agent")
+                .children(options.into_iter().map(row)),
+        )
 }
 
-fn mark_of(state: &State, agent: &str) -> rune::IconSource {
-    match agent {
-        super::NOTE => (&attn_ui::icon::NOTEBOOK).into(),
-        agents::CHAT => crate::harness::logo::chat(),
-        _ => crate::harness::logo::of(state, agent),
-    }
-}
-
-pub(crate) fn yolo_control(which: Which, yolo: &Yolo, keys: String, t: &Tokens) -> El {
+fn yolo_control(which: Which, yolo: &Yolo, t: &Tokens) -> El {
+    let w = which.key();
     let switch = El::from(attn_ui::system::switch(
-        format!("{}.yolo", which.key()),
+        format!("{w}.yolo"),
         "YOLO",
         yolo.on,
         attn_ui::system::Beside::Label,
-        !yolo.supported,
+        yolo.locked,
         t,
         move |state: &mut State, _: &mut Tx| super::toggle_yolo(state, which),
     ))
     .focusable(false)
-    .description(yolo.title.clone())
-    .help(yolo.title.clone());
-    Inline::loose()
-        .child(switch)
-        .children(yolo.supported.then(|| {
-            words(keys, Type::Mono, t.text_muted)
-                .key(format!("{}.yolo.keys", which.key()))
-                .label(spoken("alt+q"))
-        }))
+    .description(yolo.says.clone());
+    Stack::tight()
+        .w_full()
+        .child(
+            Inline::loose()
+                .child(switch)
+                .children((!yolo.locked).then(|| keys_of("alt+q", format!("{w}.yolo.keys"), t))),
+        )
+        .child(
+            words(yolo.says.clone(), Type::Small, t.text_tertiary)
+                .key(format!("{w}.yolo.says"))
+                .wrap()
+                .a11y_hidden(),
+        )
+}
+
+fn keys_of(spec: &str, key: String, t: &Tokens) -> El {
+    words(spoken(spec), Type::Mono, t.text_muted)
+        .key(key)
+        .label(spoken(spec))
 }
 
 fn spoken(spec: &str) -> String {

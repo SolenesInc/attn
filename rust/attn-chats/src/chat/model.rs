@@ -80,7 +80,19 @@ impl Chat {
 
     pub(super) async fn init_desired(&self, req: &LaunchRequest) -> Result<(), Error> {
         let head = self.log.head().await?;
+        let mode = &req.options.permission_mode;
         if !head.desired.harness.is_empty() {
+            if !mode.is_empty() && *mode != head.desired.permission_mode {
+                let desired = Desired {
+                    permission_mode: mode.clone(),
+                    ..head.desired
+                };
+                let batch = Batch {
+                    desired: Some(desired),
+                    ..Batch::default()
+                };
+                self.log.commit(batch).await?;
+            }
             self.sync_desired().await?;
             return Ok(());
         }
@@ -91,8 +103,8 @@ impl Chat {
             effort: req.options.effort.clone(),
             instructions_version: self.instructions_version(&shows).await,
             tools_hash: self.tools_hash(&shows).await,
+            permission_mode: mode.clone(),
             shows,
-            ..Desired::default()
         };
         let batch = Batch {
             desired: Some(desired),

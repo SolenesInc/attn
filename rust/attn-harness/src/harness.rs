@@ -62,7 +62,9 @@ use std::time::Duration;
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
 use attn_foundation::protocol::{RefusedError, SESSION_KIND_CHAT, SESSION_KIND_TERMINAL};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
-use attn_protocol::{HarnessModel, SessionMessageWindowStatus, TranscriptActivityResult};
+use attn_protocol::{
+    ChatPermissionMode, HarnessModel, SessionMessageWindowStatus, TranscriptActivityResult,
+};
 pub use attn_protocol::{SessionID, TerminalID};
 use attn_rt::golang::{filepath, quote};
 use attn_rt::{CancelCtx, files::Fs};
@@ -334,6 +336,8 @@ pub struct LaunchOptions {
     pub model: String,
     pub effort: String,
     pub context_cap: i64,
+    /// The mode a chat starts in, empty for the harness's own.
+    pub permission_mode: ChatPermissionMode,
 }
 
 /// What the terminal runs. The folder is the one the harness asks for, or empty for the session's.

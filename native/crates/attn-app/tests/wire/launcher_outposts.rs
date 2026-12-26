@@ -773,7 +773,7 @@ fn a_launcher_set_to_chat_only_starts_on_an_outpost_what_that_machine_runs_in_a_
         harness.chat = chat_on("installed");
     }
     let mut world = world(Setup {
-        settings: vec![("launcher_lists".into(), "chat".into())],
+        settings: vec![("launcher_lists".into(), "chats".into())],
         local_harnesses: Some(local),
         ..Setup::default()
     });

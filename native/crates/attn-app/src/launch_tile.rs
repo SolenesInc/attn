@@ -329,7 +329,7 @@ fn open_terminal(state: &mut State, session: &str, tx: &mut Tx) {
             kind: None,
             path,
             agent: crate::picker::TERMINAL.to_owned(),
-            yolo: false,
+            yolo: None,
             desktop,
             anchor,
             direction: crate::picker::Direction::Vertical,

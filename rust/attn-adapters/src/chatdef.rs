@@ -512,8 +512,10 @@ impl Definition {
     }
 
     pub fn facts(&self) -> AdapterFacts {
+        let modes = self.permission_modes();
         AdapterFacts {
             options: Options {
+                yolo: modes.len() > 1 && modes.contains(&YOLO),
                 initial_prompt: true,
                 model_pin: self.models,
                 effort_pin: self.efforts != EffortSource::None,

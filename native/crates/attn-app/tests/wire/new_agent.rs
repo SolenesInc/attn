@@ -259,6 +259,11 @@ fn chosen(world: &World) -> String {
         .unwrap_or_default()
 }
 
+fn title(world: &World) -> String {
+    let title = world.screen().get(Target::key("new-session.title"));
+    title.name.unwrap_or_default()
+}
+
 fn agent_names(world: &World) -> Vec<String> {
     agents(world).into_iter().map(|(name, ..)| name).collect()
 }
@@ -392,8 +397,6 @@ fn with_no_harness_ever_picked_none_is_chosen_and_enter_starts_nothing_until_one
     assert_eq!(
         agents(&world),
         [
-            ("Terminal".into(), false, false),
-            ("Note".into(), false, false),
             ("Claude Code".into(), false, false),
             ("Codex".into(), false, false),
             ("Plug".into(), false, true),
@@ -459,10 +462,7 @@ fn launches_an_available_interactive_plugin_offered_in_the_catalog() {
     ));
     push_harnesses(&mut world, listed);
     open_dialog(&mut world);
-    assert_eq!(
-        agent_names(&world),
-        ["Terminal", "Note", "Claude Code", "Codex", "Interactive"]
-    );
+    assert_eq!(agent_names(&world), ["Claude Code", "Codex", "Interactive"]);
 
     world.gesture(|app| app.press("alt+3"));
     assert_eq!(chosen(&world), "Interactive");
@@ -491,147 +491,163 @@ fn chats_on() -> Vec<Harness> {
     listed
 }
 
-#[test]
-fn the_launcher_offers_one_chat_entry_beside_the_terminal_harnesses_only_while_a_harness_runs_in_a_chat()
- {
-    let mut world = busy_desktop_with(&[], &[]);
-    push_harnesses(&mut world, chats_on());
-    open_dialog(&mut world);
-    assert_eq!(
-        agent_names(&world),
-        ["Terminal", "Note", "Claude Code", "Codex", "Chat"]
-    );
-    press(&mut world, Key::Escape);
-
-    push_harnesses(&mut world, attn_testkit::built_in_harnesses());
-    open_dialog(&mut world);
-    assert_eq!(
-        agent_names(&world),
-        ["Terminal", "Note", "Claude Code", "Codex"]
-    );
-    rest(&mut world);
-}
-
-/// The launcher's entries in the row that opens chats, while it stands apart.
-fn chat_row(world: &World) -> Vec<String> {
-    (world.screen())
-        .descendants(Target::key("new-session.chats"))
-        .into_iter()
-        .filter(|n| n.role == "radio-button")
-        .filter_map(|n| n.name)
+/// What the switch between CLIs and chats offers, in its order, and which it is on.
+fn runs(world: &World) -> Vec<(String, bool)> {
+    (world.screen().all(Target::role("radio-button")).into_iter())
+        .filter(|n| (n.key.as_deref()).is_some_and(|k| k.starts_with("new-session.runs.")))
+        .map(|n| (n.name.clone().unwrap_or_default(), n.is("checked")))
         .collect()
 }
 
-#[test]
-fn the_launcher_lists_what_its_setting_says_and_its_number_keys_follow_the_list() {
-    let listing = |lists: &'static str| {
-        let mut world = busy_desktop_with(&[], &[("launcher_lists", lists)]);
-        push_harnesses(&mut world, chats_on());
-        open_dialog(&mut world);
-        world
-    };
-
-    let mut all = listing("all");
-    assert_eq!(
-        agent_names(&all),
-        [
-            "Terminal",
-            "Note",
-            "Claude Code",
-            "Codex",
-            "OpenCode",
-            "Chat"
-        ]
-    );
-    assert_eq!(chat_row(&all), ["OpenCode", "Chat"]);
-    all.gesture(|app| app.press("alt+3"));
-    assert_eq!(chosen(&all), "OpenCode");
-    let spawned = launch_typed(&mut all, "/srv/app");
-    assert_eq!(spawned["agent"], "opencode");
-    assert_eq!(spawned["kind"], "chat");
-
-    let mut chat = listing("chat");
-    assert_eq!(
-        agent_names(&chat),
-        [
-            "Terminal",
-            "Note",
-            "Claude Code",
-            "Codex",
-            "OpenCode",
-            "Chat"
-        ]
-    );
-    assert_eq!(
-        chat_row(&chat),
-        ["Claude Code", "Codex", "OpenCode", "Chat"]
-    );
-    chat.gesture(|app| app.press("alt+4"));
-    assert_eq!(chosen(&chat), "Chat");
-    chat.gesture(|app| app.press("alt+2"));
-    assert_eq!(chosen(&chat), "Codex");
-    let spawned = launch_typed(&mut chat, "/srv/app");
-    assert_eq!(spawned["agent"], "codex");
-    assert_eq!(spawned["kind"], "chat");
-
-    let clis = listing("clis");
-    assert_eq!(
-        agent_names(&clis),
-        ["Terminal", "Note", "Claude Code", "Codex"]
-    );
-    assert_eq!(chosen(&clis), "Claude Code");
-}
-
-#[test]
-fn a_last_pick_the_launcher_no_longer_lists_opens_it_on_chat() {
-    let mut world = busy_desktop_with(&[], &[("new_session_agent", "opencode")]);
+fn launcher_listing(lists: &str) -> World {
+    let mut world = busy_desktop_with(&[], &[("launcher_lists", lists)]);
     push_harnesses(&mut world, chats_on());
     open_dialog(&mut world);
-    assert_eq!(chosen(&world), "Chat");
+    world
+}
+
+fn on(name: &str) -> (String, bool) {
+    (name.into(), true)
+}
+
+fn off(name: &str) -> (String, bool) {
+    (name.into(), false)
 }
 
 #[test]
-fn a_launcher_set_to_chat_only_lists_the_harnesses_while_no_harness_runs_in_a_chat() {
-    let mut world = busy_desktop_with(&[], &[("launcher_lists", "chat")]);
-    open_dialog(&mut world);
+fn the_launcher_lists_the_harnesses_of_the_side_its_switch_is_on_and_number_keys_follow_the_list() {
+    let mut world = launcher_listing("clis_first");
+    assert_eq!(runs(&world), [on("CLI"), off("Chat")]);
+    assert_eq!(agent_names(&world), ["Claude Code", "Codex"]);
+
+    world.gesture(|app| app.press("alt+c"));
+    assert_eq!(runs(&world), [off("CLI"), on("Chat")]);
+    assert_eq!(agent_names(&world), ["Claude Code", "Codex", "OpenCode"]);
+    world.gesture(|app| app.press("alt+3"));
+    assert_eq!(chosen(&world), "OpenCode");
+
+    world.gesture(|app| app.click(Target::key("new-session.runs.terminal")));
+    assert_eq!(runs(&world), [on("CLI"), off("Chat")]);
     assert_eq!(
-        agent_names(&world),
-        ["Terminal", "Note", "Claude Code", "Codex"]
+        chosen(&world),
+        "Claude Code",
+        "each side keeps its own pick"
     );
+
+    world.gesture(|app| app.click(Target::key("new-session.runs.chat")));
+    assert_eq!(chosen(&world), "OpenCode");
+    let spawned = launch_typed(&mut world, "/srv/app");
+    assert_eq!(spawned["agent"], "opencode");
+    assert_eq!(spawned["kind"], "chat");
+}
+
+#[test]
+fn a_press_on_the_footers_terminal_or_note_does_what_its_keys_do() {
+    let footer = |world: &mut World, says: &str| {
+        let hint = (world
+            .screen()
+            .descendants(Target::key("new-session.hints"))
+            .into_iter())
+        .find(|n| n.name.as_deref().is_some_and(|name| name.ends_with(says)))
+        .and_then(|n| n.key)
+        .expect("the footer names it");
+        world.gesture(|app| app.click(Target::key(hint)));
+    };
+    let mut world = busy_desktop(&[]);
+    open_dialog(&mut world);
+    footer(&mut world, "note");
+    assert_eq!(title(&world), "New note");
+    world.gesture(|app| app.press("alt+1"));
+    assert_eq!(title(&world), "New agent");
+
+    type_path(&mut world, "/srv/app");
+    footer(&mut world, "terminal here");
+    let spawned = spawns(&world).pop().expect("the press started a terminal");
+    assert_eq!(spawned["agent"], "shell");
+    assert_eq!(spawned["cwd"], "/srv/app");
+}
+
+#[test]
+fn the_launcher_opens_on_the_side_its_setting_puts_first() {
+    let mut world = launcher_listing("chats_first");
+    assert_eq!(runs(&world), [on("Chat"), off("CLI")]);
+    world.gesture(|app| app.press("alt+c"));
+    let spawned = launch_typed(&mut world, "/srv/app");
+    assert_eq!(spawned["agent"], "claude");
+    assert_eq!(spawned["kind"], "terminal");
+
+    open_dialog(&mut world);
+    assert_eq!(runs(&world), [on("Chat"), off("CLI")]);
+}
+
+#[test]
+fn a_launcher_set_to_one_side_shows_no_switch_and_alt_c_does_nothing() {
+    for (lists, names, kind) in [
+        ("clis", &["Claude Code", "Codex"][..], "terminal"),
+        ("chats", &["Claude Code", "Codex", "OpenCode"][..], "chat"),
+    ] {
+        let mut world = launcher_listing(lists);
+        assert!(runs(&world).is_empty(), "{lists}");
+        world.gesture(|app| app.press("alt+c"));
+        assert_eq!(agent_names(&world), names, "{lists}");
+        world.gesture(|app| app.press("alt+2"));
+        let spawned = launch_typed(&mut world, "/srv/app");
+        assert_eq!(spawned["agent"], "codex");
+        assert_eq!(spawned["kind"], kind);
+    }
+}
+
+#[test]
+fn a_launcher_set_to_chats_lists_the_clis_while_no_harness_runs_in_a_chat() {
+    let mut world = busy_desktop_with(&[], &[("launcher_lists", "chats")]);
+    open_dialog(&mut world);
+    assert!(runs(&world).is_empty());
+    assert_eq!(agent_names(&world), ["Claude Code", "Codex"]);
     let spawned = launch_typed(&mut world, "/srv/app");
     assert_eq!(spawned["agent"], "claude");
     assert_eq!(spawned["kind"], "terminal");
 }
 
-#[test]
-fn a_launcher_set_to_chat_only_offers_the_yolo_a_harness_has_in_a_chat() {
-    let mut world = busy_desktop_with(
-        &[],
-        &[
-            ("launcher_lists", "chat"),
-            ("new_session_agent", "claude"),
-            ("new_session_yolo_local", "true"),
-        ],
-    );
+/// Chats on, where Codex and Claude Code can ask first in a chat and OpenCode never does.
+fn chats_that_ask() -> Vec<Harness> {
     let mut listed = chats_on();
     for h in &mut listed {
         if let Some(chat) = h.chat.as_mut() {
-            chat.options.yolo = h.id == "codex";
+            chat.options.yolo = h.id != "opencode";
         }
     }
-    push_harnesses(&mut world, listed);
+    listed
+}
+
+#[test]
+fn a_chat_starts_with_the_yolo_choice_the_launcher_shows() {
+    let mut world = busy_desktop_with(&[], &[("launcher_lists", "chats")]);
+    push_harnesses(&mut world, chats_that_ask());
     open_dialog(&mut world);
-    assert_eq!(chosen(&world), "Claude Code");
-    assert!(yolo(&world).is("disabled"));
+    assert!(!yolo(&world).is("checked"));
+    assert_eq!(launch_typed(&mut world, "/srv/app")["yolo_mode"], false);
+
+    open_dialog(&mut world);
+    world.gesture(|app| app.press("alt+q"));
+    assert!(yolo(&world).is("checked"));
+    assert_eq!(launch_typed(&mut world, "/srv/app")["yolo_mode"], true);
+}
+
+#[test]
+fn a_chat_that_never_asks_shows_yolo_on_and_locked_and_its_launch_says_nothing_of_it() {
+    let mut world = busy_desktop_with(&[], &[("launcher_lists", "chats")]);
+    push_harnesses(&mut world, chats_that_ask());
+    open_dialog(&mut world);
+    world.gesture(|app| app.press("alt+3"));
+    assert!(yolo(&world).is("checked") && yolo(&world).is("disabled"));
     assert_eq!(
         yolo(&world).description.as_deref(),
-        Some("Pick the permission mode in the chat")
+        Some("OpenCode always runs everything without asking.")
     );
-    world.gesture(|app| app.press("alt+2"));
-    assert!(yolo(&world).is("checked"));
+    world.gesture(|app| app.press("alt+q"));
     let spawned = launch_typed(&mut world, "/srv/app");
-    assert_eq!(spawned["kind"], "chat");
-    assert_eq!(spawned["yolo_mode"], true);
+    assert!(spawned.get("yolo_mode").is_none_or(Value::is_null));
+    assert!(saved(&world, "new_session_yolo_local").is_empty());
 }
 
 /// Each harness entry's name with the name of the mark drawn before it.
@@ -648,7 +664,7 @@ fn marks(world: &World) -> Vec<(String, String)> {
 }
 
 #[test]
-fn every_launcher_entry_leads_with_its_mark_and_chat_with_attns_own() {
+fn every_harness_the_launcher_lists_leads_with_its_mark() {
     let mut world = busy_desktop_with(&[], &[]);
     world.daemon.on("harness_logo", |r| {
         let corner = if r["hash"] == "c1a0de" { 2 } else { 6 };
@@ -672,63 +688,50 @@ fn every_launcher_entry_leads_with_its_mark_and_chat_with_attns_own() {
         listed.push(harness_item("sample", "Sample", "installed", false));
         listed
     };
-    let terminal_entries = [
-        ("Terminal", "harness-shell"),
-        ("Note", "attn-NOTEBOOK"),
+    push_harnesses(&mut world, with_logos(chats_on()));
+    open_dialog(&mut world);
+    let named: Vec<(String, String)> = [
         ("Claude Code", "harness-logo-c1a0de"),
         ("Codex", "harness-logo-c0dec5"),
         ("Sample", "harness-other"),
-    ];
-    let named = |entries: &[(&str, &str)]| -> Vec<(String, String)> {
-        (entries.iter())
-            .map(|(name, mark)| ((*name).to_owned(), (*mark).to_owned()))
-            .collect()
-    };
-
-    push_harnesses(&mut world, with_logos(chats_on()));
-    open_dialog(&mut world);
-    let mut with_chat = terminal_entries.to_vec();
-    with_chat.push(("Chat", "harness-chat"));
+    ]
+    .map(|(name, mark)| (name.to_owned(), mark.to_owned()))
+    .into();
     assert_eq!(
         marks(&world),
-        named(&with_chat),
-        "a terminal shows the shell's mark, Note the Notebook's, a harness its own logo or, without one, the generic mark, and Chat attn's Chat mark"
-    );
-    rest(&mut world);
-    press(&mut world, Key::Escape);
-
-    push_harnesses(&mut world, with_logos(attn_testkit::built_in_harnesses()));
-    open_dialog(&mut world);
-    assert_eq!(
-        marks(&world),
-        named(&terminal_entries),
-        "with chats off every entry still leads with its mark"
+        named,
+        "a harness shows its own logo or, without one, the generic mark"
     );
     rest(&mut world);
 }
 
 #[test]
-fn a_chat_started_from_the_launcher_names_no_harness_saves_no_pick_and_the_launcher_opens_on_the_last_harness_again()
- {
-    let mut world = busy_desktop_with(&[], &[]);
+fn a_chat_opens_on_the_new_chat_default_takes_its_model_and_a_pick_there_changes_no_setting() {
+    let mut world = busy_desktop_with(
+        &[],
+        &[
+            ("launcher_lists", "chats_first"),
+            ("new_chat_harness", "codex"),
+        ],
+    );
     push_harnesses(&mut world, chats_on());
     open_dialog(&mut world);
-    assert_eq!(chosen(&world), "Claude Code");
-
-    world.gesture(|app| app.press("alt+3"));
-    assert_eq!(chosen(&world), "Chat");
-    assert!(!yolo(&world).is("checked"));
+    assert_eq!(chosen(&world), "Codex");
     let spawned = launch_typed(&mut world, "/srv/app");
-    assert_eq!(spawned["agent"], "");
+    assert_eq!(
+        spawned["agent"], "",
+        "a chat on the default names no harness, so the daemon fills in its model and effort"
+    );
     assert_eq!(spawned["kind"], "chat");
-    assert!(spawned.get("model").is_none_or(Value::is_null));
-    assert_eq!(saved(&world, "new_session_agent"), Vec::<String>::new());
 
     open_dialog(&mut world);
-    assert_eq!(chosen(&world), "Claude Code");
-    world.gesture(|app| app.click(Target::key("new-session.agent.chat")));
-    assert_eq!(chosen(&world), "Chat");
+    world.gesture(|app| app.press("alt+1"));
+    assert_eq!(launch_typed(&mut world, "/srv/app")["agent"], "claude");
     assert_eq!(saved(&world, "new_session_agent"), Vec::<String>::new());
+    assert_eq!(saved(&world, "new_chat_harness"), Vec::<String>::new());
+
+    open_dialog(&mut world);
+    assert_eq!(chosen(&world), "Codex");
     rest(&mut world);
 }
 
@@ -765,7 +768,8 @@ fn alt_and_a_digit_switch_agents_but_never_to_one_that_is_not_there() {
     world.gesture(|app| app.press("alt+2"));
     assert_eq!(chosen(&world), "Codex");
     world.gesture(|app| app.press("alt+t"));
-    assert_eq!(chosen(&world), "Terminal");
+    assert_eq!(chosen(&world), "");
+    assert_eq!(title(&world), "New terminal");
     world.gesture(|app| app.press("alt+2"));
     assert_eq!(chosen(&world), "Codex");
     assert!(
@@ -784,7 +788,7 @@ fn yolo_turns_on_with_alt_q_or_a_click_is_remembered_and_launches_with_it() {
     assert!(!yolo(&world).is("checked"));
     assert_eq!(
         yolo(&world).description.as_deref(),
-        Some("Run the agent without asking for permission")
+        Some("Asks before it runs commands.")
     );
 
     world.gesture(|app| app.press("alt+q"));
@@ -820,7 +824,7 @@ fn yolo_stays_off_for_an_agent_that_does_not_support_it_whatever_was_remembered(
     assert!(!yolo(&world).is("checked"));
     assert_eq!(
         yolo(&world).description.as_deref(),
-        Some("Claude Code does not support yolo mode")
+        Some("Claude Code has no YOLO mode.")
     );
 
     world.gesture(|app| app.press("alt+q"));
@@ -1177,7 +1181,7 @@ fn a_screen_reader_hears_the_harness_and_yolo_the_option_keys_choose() {
     world.gesture(|app| app.press("alt+t"));
     assert_eq!(said(&world), "Terminal");
     world.gesture(|app| app.press("alt+q"));
-    assert_eq!(said(&world), "Shell does not support yolo mode");
+    assert_eq!(said(&world), "Terminal has no YOLO mode.");
     world.gesture(|app| app.press("alt+1"));
     world.gesture(|app| app.press("alt+q"));
     assert_eq!(said(&world), "YOLO off");

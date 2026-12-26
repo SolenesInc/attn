@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use attn_adapters::chatdef::permission_mode::{ACCEPT_EDITS, YOLO};
 use attn_documents::bot::Bot;
 use attn_foundation::command::refuse;
 use attn_foundation::launchcontract::{ApprovalRoute, UnattendedLaunchSpec};
@@ -17,8 +18,8 @@ use attn_harness::harness::{
 use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_protocol::go_values::{REFUSAL_WRONG_STATE, STATE_IDLE, STATE_LAUNCHING, STATE_WORKING};
 use attn_protocol::{
-    AgentLaunchCloseMessage, ChatStartMessage, Session, SpawnSessionMessage, TerminalShellMessage,
-    TerminalShellResult, TerminalStartMessage,
+    AgentLaunchCloseMessage, ChatPermissionMode, ChatStartMessage, Session, SpawnSessionMessage,
+    TerminalShellMessage, TerminalShellResult, TerminalStartMessage,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::text::{equal_fold, to_lower};
@@ -663,7 +664,7 @@ impl Daemon {
             rows: msg.rows as u16,
             resume_session_id: req.resume_session_id.clone(),
             resume_picker: msg.resume_picker.unwrap_or_default(),
-            yolo_mode: msg.yolo_mode.unwrap_or_default(),
+            yolo_mode: !req.chat() && msg.yolo_mode.unwrap_or_default(),
             theme: self.terminals.theme(),
             executable: given(&msg.executable),
             auto_approve: facts.options.auto_approve && self.on(&setting::AUTO_APPROVE_ENABLED),
@@ -692,7 +693,7 @@ impl Daemon {
             let asked = Request {
                 model: !options.model.is_empty(),
                 effort: !options.effort.is_empty(),
-                yolo: options.yolo_mode,
+                yolo: msg.yolo_mode.unwrap_or_default(),
                 ..Request::default()
             };
             let harness = self.harnesses().harness_of(&req.agent);
@@ -1093,10 +1094,23 @@ impl Daemon {
             fresh_cost: req.existing.is_none() && req.resume_session_id.is_empty(),
             worked_folders: self.worked_folders(&req.profile.id).await,
             keeps_failed_start: self.makes_bot(req).await,
+            permission_mode: self.asked_permission_mode(req),
             ..context
         };
         plan.options = with_lifecycle_id(std::mem::take(&mut plan.options));
         Ok(launch)
+    }
+
+    fn asked_permission_mode(&self, req: &SpawnRequest) -> ChatPermissionMode {
+        let offers_yolo =
+            || (self.adapter(&req.agent, req.kind)).is_ok_and(|a| a.facts().options.yolo);
+        match req.msg.yolo_mode {
+            Some(yolo) if req.chat() && offers_yolo() => {
+                let mode = if yolo { YOLO } else { ACCEPT_EDITS };
+                mode.into()
+            }
+            _ => ChatPermissionMode::default(),
+        }
     }
 
     async fn machine_launch_of(

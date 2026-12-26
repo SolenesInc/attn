@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -58,6 +59,37 @@ func TestAChatNoOneSetAModeForIsOnYoloAndRunsWhatItsAgentAsksAbout(t *testing.T)
 			if got := fake.heard(t, w); !got.allowed {
 				t.Fatalf("the agent heard %+v, want its call allowed with nobody asked", got)
 			}
+		})
+	}
+}
+
+func TestALaunchThatSaysWhetherItWantsYoloStartsItsChatInThatModeAndKeepsAPickMadeSince(t *testing.T) {
+	for _, c := range []struct {
+		harness fakeagent.Harness
+		yolo    bool
+		want    protocol.ChatPermissionMode
+		modes   []protocol.ChatPermissionMode
+	}{
+		{fakeagent.Codex, false, protocol.ChatPermissionModeAcceptEdits, everyPermissionMode},
+		{fakeagent.Codex, true, protocol.ChatPermissionModeYolo, everyPermissionMode},
+		{fakeagent.Pi, false, protocol.ChatPermissionModeYolo, []protocol.ChatPermissionMode{protocol.ChatPermissionModeYolo}},
+	} {
+		t.Run(fmt.Sprintf("%s yolo %t", c.harness, c.yolo), func(t *testing.T) {
+			w := newWorld(t, c.harness)
+			app := w.App()
+			turnChatsOn(t, app, c.harness)
+			session := w.Spawn(app, c.harness, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.YoloMode = protocol.Ptr(c.yolo) })
+			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			watchChat(t, app, session, "screen", nil).awaitPermission(c.want, c.modes...)
+			if c.harness == fakeagent.Pi {
+				return
+			}
+
+			setPermissionMode(t, app, session, protocol.ChatPermissionModeAuto)
+			w.restart()
+			app = w.App()
+			requireTalked(t, "a send", talkToChat(app, "after", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "after", SessionID: protocol.SessionID(session), Text: "go on"}))
+			watchChat(t, app, session, "after-restart", nil).awaitPermission(protocol.ChatPermissionModeAuto, c.modes...)
 		})
 	}
 }

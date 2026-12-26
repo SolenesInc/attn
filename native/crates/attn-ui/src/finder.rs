@@ -4,7 +4,7 @@ use rune_kit::ScrollBar;
 use crate::blocks::{Block, Inline};
 use crate::keycap::Keys;
 use crate::system::{
-    ListRow, Part, Radius, Said, Size, Space, TextInput, Type, door, focus, words,
+    ListRow, Part, Radius, Said, Size, Space, TextInput, Type, door, focus, layers, words,
 };
 use crate::{Backdrop, Frame, Tokens};
 
@@ -16,6 +16,8 @@ pub enum FinderSize {
     /// Rows with columns after the name, such as a place's branch, machine and age: the
     /// launcher.
     Wide,
+    /// A [`panes`] finder: the rail beside a list as wide as `Wide`'s columns need.
+    Panes,
     /// The palette: as wide as `Wide`, its rows an agent's slot, state, age and keys, opened
     /// lower, under the tile headers, so the window's top stays in view.
     Palette,
@@ -26,7 +28,7 @@ impl FinderSize {
     pub fn max_height(self) -> f32 {
         match self {
             FinderSize::Narrow => 520.0,
-            FinderSize::Wide | FinderSize::Palette => 620.0,
+            FinderSize::Wide | FinderSize::Panes | FinderSize::Palette => 620.0,
         }
     }
 
@@ -34,6 +36,7 @@ impl FinderSize {
         match self {
             FinderSize::Narrow => 560.0,
             FinderSize::Wide | FinderSize::Palette => 760.0,
+            FinderSize::Panes => 760.0 + RAIL,
         }
     }
 
@@ -42,7 +45,7 @@ impl FinderSize {
     fn drop(self) -> El {
         match self {
             FinderSize::Narrow => el().w_full().aspect_ratio(10.0),
-            FinderSize::Wide => el().w_full().h(80.0),
+            FinderSize::Wide | FinderSize::Panes => el().w_full().h(80.0),
             FinderSize::Palette => el().w_full().h(110.0),
         }
     }
@@ -227,6 +230,7 @@ pub fn path_option(
 pub struct Hint {
     pieces: Vec<(Said, bool)>,
     at_end: bool,
+    press: Option<Box<dyn FnOnce(El) -> El>>,
 }
 
 impl Hint {
@@ -243,6 +247,7 @@ impl Hint {
         Hint {
             pieces,
             at_end: false,
+            press: None,
         }
     }
 
@@ -250,6 +255,7 @@ impl Hint {
         Hint {
             pieces: vec![(said.into(), false)],
             at_end: false,
+            press: None,
         }
     }
 
@@ -268,7 +274,15 @@ impl Hint {
                 })
                 .collect(),
             at_end: false,
+            press: None,
         }
+    }
+
+    /// A press on the hint does what its keys do.
+    pub fn on_press<M>(mut self, press: impl rune::IntoPressHandler<M>) -> Self {
+        let press = press.into_tx_handler();
+        self.press = Some(Box::new(move |e: El| e.on_press(press)));
+        self
     }
 
     /// The hint sits at the footer's far end.
@@ -291,7 +305,7 @@ impl Hint {
 pub fn footer(t: &Tokens, finder: &str, hints: Vec<Hint>) -> El {
     let hint = |(i, h): (usize, Hint)| {
         let said = h.said();
-        Inline::joined()
+        let line = Inline::joined()
             .key(format!("{finder}.hint.{i}"))
             .role("note")
             .label(said)
@@ -303,7 +317,15 @@ pub fn footer(t: &Tokens, finder: &str, hints: Vec<Hint>) -> El {
                         .single_line()
                         .a11y_hidden()
                 }
-            }))
+            }));
+        match h.press {
+            Some(press) => press(layers::pressable(
+                door::corner(line.role("button"), Radius::Tag),
+                t.bg_panel,
+                t,
+            )),
+            None => line,
+        }
     };
     let (end, start): (Vec<_>, Vec<_>) = hints.into_iter().enumerate().partition(|(_, h)| h.at_end);
     let start = door::gaps(
@@ -348,6 +370,58 @@ pub fn bar(t: &Tokens, key: impl rune::IntoMemoKey, parts: Vec<El>) -> El {
     scrolling(key, OPTION_LINE, Space::S8, line)
         .scroll_bar_styled(crate::scroll_bar(t))
         .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
+}
+
+/// How wide a finder's rail stands beside its list.
+const RAIL: f32 = 236.0;
+
+/// The narrowest a finder's list stands beside its rail: a [`FinderSize::Narrow`] finder's rows.
+/// Any narrower, and the rail goes on top.
+const BESIDE_FLOOR: f32 = 560.0;
+
+/// The shortest a finder's query and list stand under a rail on top: the query's title and box,
+/// 79 points as the launcher lays them out, over [`GROUPED_FLOOR`].
+const STACKED_FLOOR: f32 = 79.0 + GROUPED_FLOOR;
+
+/// A finder's body in two panes, keyed `key`: `rail`, such as who runs what it starts, beside
+/// `main`, its query and list. In a finder too narrow for both, the rail goes on top.
+pub fn panes(t: &Tokens, key: impl Into<String>, rail: El, main: El) -> El {
+    let key = key.into();
+    let stacked =
+        rune::memo::layout_with(&key, |[_, _, w, _]| w < RAIL + BESIDE_FLOOR).unwrap_or(false);
+    let main = main.min_w(0.0);
+    let panes = if stacked {
+        let main = (main.w_full().min_h(STACKED_FLOOR)).shrink_by(crate::system::FIRST_TO_SHRINK);
+        let rail = rail.w_full().shrink();
+        col()
+            .child(rail.border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle))
+            .child(main)
+    } else {
+        let rail = rail.w(RAIL);
+        row()
+            .items_stretch()
+            .child(rail.border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle))
+            .child(main.grow(1.0).min_h(0.0))
+    };
+    panes.key(key).w_full().shrink().min_h(0.0)
+}
+
+/// A finder's rail for [`panes`]: `head` over `rows`, and `foot` at its bottom. In a short
+/// window the rows, keyed `key`, scroll.
+pub fn rail(
+    t: &Tokens,
+    key: impl rune::IntoMemoKey,
+    head: Option<El>,
+    rows: El,
+    foot: Option<El>,
+) -> El {
+    let rows = scrolling(key, LIST_INSET, LIST_INSET, rows).scroll_bar_styled(crate::scroll_bar(t));
+    col()
+        .min_h(0.0)
+        .children(head.map(|head| door::frame(head, Space::S12, OPTION_LINE, Space::S4)))
+        .child(rows)
+        .child(el().grow(1.0))
+        .children(foot.map(|foot| door::inset(foot, OPTION_LINE, Space::S12)))
 }
 
 /// A finder's query under its title: the title in `Label`, the query's box, and a line under

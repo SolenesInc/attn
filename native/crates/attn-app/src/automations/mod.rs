@@ -390,7 +390,7 @@ pub(crate) fn fix(state: &mut State, fix: AutomationRunFix, tx: &mut Tx) {
             kind: None,
             path: fix.directory,
             agent: fix.agent,
-            yolo: false,
+            yolo: None,
             desktop: None,
             anchor: None,
             direction: crate::picker::Direction::Vertical,

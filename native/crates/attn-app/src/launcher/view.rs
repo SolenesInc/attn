@@ -16,10 +16,7 @@ use super::{
     split_browse,
 };
 use crate::State;
-use crate::picker::{
-    AgentOption, Entry, NOTE, TERMINAL, Which, agent_options, desktop_label, harness_toggle, paths,
-    yolo, yolo_control,
-};
+use crate::picker::{TERMINAL, Which, desktop_label, paths, rail};
 
 fn keycaps(spec: &str) -> Vec<String> {
     rune::Chord::parse(spec)
@@ -46,7 +43,14 @@ fn accel(key: &str) -> String {
 }
 
 pub(crate) fn framed(state: &State, launcher: &Launcher, t: &Tokens) -> El {
-    finder::framed(t, frame(state, launcher, t), FinderSize::Wide)
+    finder::framed(t, frame(state, launcher, t), size(launcher))
+}
+
+pub(crate) fn size(launcher: &Launcher) -> FinderSize {
+    match launcher.choosing {
+        Some(_) => FinderSize::Wide,
+        None => FinderSize::Panes,
+    }
 }
 
 fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
@@ -101,67 +105,29 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     if let Some(busy) = &launcher.busy {
         notices.push(progress(state, launcher, busy, t));
     }
-    col()
-        .w_full()
-        .on_key(move |state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
-            super::on_key(state, which, ev, tx)
-        })
-        .children(
-            launcher
-                .choosing
-                .is_none()
-                .then(|| controls(state, launcher, terminal, t)),
-        )
+    let main = col()
         .children(
             (launcher.choosing.is_none() && super::tips_shown()).then(|| tips(state, launcher, t)),
         )
         .child(header(state, launcher, terminal, listed_ref, t))
         .children((!only_unread).then_some(body))
-        .children((!notices.is_empty()).then(|| finder::notices(notices)))
+        .children((!notices.is_empty()).then(|| finder::notices(notices)));
+    let body = match launcher.choosing {
+        Some(_) => main.w_full().shrink().min_h(0.0),
+        None => finder::panes(t, format!("{w}.panes"), rail(state, launcher, t), main),
+    };
+    col()
+        .w_full()
+        .on_key(move |state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
+            super::on_key(state, which, ev, tx)
+        })
+        .child(body)
         .child(footer)
 }
 
 fn unread<'a>(launcher: &'a Launcher, listed: Option<(&[Row], &Address)>) -> Option<&'a str> {
     listed.filter(|(_, address)| matches!(address, Address::Search { .. }))?;
     launcher.unread_repositories()
-}
-
-fn controls(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El {
-    let which = launcher.which;
-    let offer = launcher.offer(state);
-    let noting = launcher.note.is_some();
-    let mut options = agent_options(state, &launcher.choice, &offer);
-    for option in &mut options {
-        option.chosen &= !noting;
-    }
-    options.insert(
-        1.min(options.len()),
-        AgentOption {
-            agent: NOTE.to_owned(),
-            label: "Note".to_owned(),
-            selectable: true,
-            chosen: noting,
-            key: Some("N".to_owned()),
-            checking: false,
-            absent: false,
-            title: Some("Write a note in the Notebook".to_owned()),
-            entry: Entry::Cli,
-        },
-    );
-    let toggle = harness_toggle(state, which, options, launcher.choice.asked && !noting, t);
-    let yolo = (!terminal && !noting).then(|| {
-        yolo_control(
-            which,
-            &yolo(state, &launcher.choice, &offer),
-            combo("alt+q"),
-            t,
-        )
-    });
-    attn_ui::finder::bar(
-        t,
-        format!("{}.controls", which.key()),
-        std::iter::once(toggle).chain(yolo).collect(),
-    )
 }
 
 fn progress(state: &State, launcher: &Launcher, busy: &Busy, t: &Tokens) -> Block {
@@ -257,7 +223,8 @@ fn routed_moves(state: &State) -> Vec<(Vec<String>, String)> {
 fn tips(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     let which = launcher.which;
     let w = which.key();
-    let harnesses = crate::picker::numbered(&launcher.agents(state), state.facts.harnesses_loaded)
+    let harnesses = (launcher.agents(state))
+        .listed(state.facts.harnesses_loaded)
         .len()
         .min(9);
     let mut moves = if routed::enabled(state) {
@@ -1237,7 +1204,10 @@ fn hints(
             }
         }
         if !reads_again && (place.is_some() || !terminal) {
-            hints.push(Hint::keys("", &accel("Enter"), " terminal here"));
+            let which = launcher.which;
+            hints.push(Hint::keys("", &accel("Enter"), " terminal here").on_press(
+                move |state: &mut State, tx: &mut Tx| super::enter(state, which, true, tx),
+            ));
         }
         if place.is_none() && !outposts(state).is_empty() {
             hints.push(Hint::keys("", "name:", " machine"));
@@ -1246,6 +1216,12 @@ fn hints(
             && matches!(place.highlighted(), Some(WhereRow::Existing { .. }))
         {
             hints.push(Hint::keys("", &accel("⌫"), " delete"));
+        }
+        if place.is_none() {
+            let which = launcher.which;
+            hints.push(Hint::keys("", &combo("alt+n"), " note").on_press(
+                move |state: &mut State, tx: &mut Tx| super::note::enter(state, which, tx),
+            ));
         }
         if !super::tips_shown() {
             hints.push(Hint::keys("", "?", " tips"));

@@ -278,7 +278,7 @@ fn picking_a_harness_s_model_and_effort_sets_the_three_new_chat_settings_and_the
 }
 
 #[test]
-fn the_launcher_lists_the_clis_and_chat_until_the_person_picks_another_list() {
+fn the_launcher_starts_clis_first_until_the_person_picks_otherwise() {
     let mut world = on_rows();
     let picked = |world: &World| {
         (world.screen())
@@ -288,12 +288,12 @@ fn the_launcher_lists_the_clis_and_chat_until_the_person_picks_another_list() {
             .filter_map(|n| n.name)
             .collect::<Vec<_>>()
     };
-    assert_eq!(picked(&world), ["CLIs and Chat"]);
+    assert_eq!(picked(&world), ["CLIs first"]);
     for (name, value) in [
-        ("All", "all"),
-        ("Chat only", "chat"),
+        ("Chats first", "chats_first"),
         ("CLIs only", "clis"),
-        ("CLIs and Chat", "clis_and_chat"),
+        ("Chats only", "chats"),
+        ("CLIs first", "clis_first"),
     ] {
         world.gesture(|app| app.click(Target::role("radio-button").name(name)));
         world.settle();

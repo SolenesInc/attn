@@ -420,10 +420,10 @@ fn row(state: &State, harness: &Harness, scale: f32, t: &Tokens) -> Block {
 }
 
 const LISTS_SAID: &[(&str, &str)] = &[
-    (Lists::ClisAndChat.value(), "CLIs and Chat"),
-    (Lists::All.value(), "All"),
-    (Lists::Chat.value(), "Chat only"),
+    (Lists::ClisFirst.value(), "CLIs first"),
+    (Lists::ChatsFirst.value(), "Chats first"),
     (Lists::Clis.value(), "CLIs only"),
+    (Lists::Chats.value(), "Chats only"),
 ];
 
 fn new_chats(state: &State, t: &Tokens) -> Block {
@@ -431,11 +431,11 @@ fn new_chats(state: &State, t: &Tokens) -> Block {
         .push(
             SettingRow::new(
                 "settings.chat.launcher-lists",
-                "Show in launcher",
-                "All adds the harnesses that run only in a chat. With Chat only, each harness that can run in a chat starts in one.",
+                "Launcher starts",
+                "What the launcher opens on, CLIs or chats. The first two let you switch to the other there.",
                 segmented(
                     LAUNCHER_LISTS,
-                    "Show in launcher",
+                    "Launcher starts",
                     LISTS_SAID,
                     Lists::saved(&state.facts.settings).value(),
                     t,
@@ -448,7 +448,7 @@ fn new_chats(state: &State, t: &Tokens) -> Block {
             SettingRow::new(
                 "settings.chat.start-on",
                 "Start on",
-                "The harness, model and effort a chat opens on when it names none, as one from the launcher's Chat. A pick inside a chat changes that chat alone.",
+                "The harness, model and effort the launcher offers for a chat. A pick there or inside a chat changes that chat alone.",
                 route::field_chip(state, t, target(), "New chats start on"),
             )
             .build(t),

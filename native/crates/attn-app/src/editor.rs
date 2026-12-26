@@ -101,7 +101,7 @@ pub(crate) fn open_in_terminal(
             kind: None,
             path: cwd,
             agent: crate::picker::TERMINAL.to_owned(),
-            yolo: false,
+            yolo: None,
             desktop,
             anchor,
             direction: crate::picker::Direction::Vertical,

@@ -100,7 +100,7 @@ fn launch(state: &mut State, checkout: Checkout, branch: String, tx: &mut Tx) {
             kind: None,
             path,
             agent: checkout.agent,
-            yolo: false,
+            yolo: None,
             desktop: checkout.desktop,
             anchor: None,
             direction: Direction::Vertical,

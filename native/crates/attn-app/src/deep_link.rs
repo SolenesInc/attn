@@ -57,17 +57,18 @@ fn follow(state: &mut State, link: &Link, tx: &mut Tx) -> bool {
     if !state.facts.harnesses_loaded {
         return false;
     }
-    let picked = picker::Choice::new(None, &state.facts.settings).agent(state);
-    if picked.is_empty() || picked == picker::TERMINAL {
+    let choice = picker::Choice::new(&state.facts.settings);
+    let picked = choice.agent(state);
+    if picked.is_empty() {
         picker::new_session_at(state, &address, tx);
     } else {
         picker::spawn(
             state,
             Spawn {
                 path: link.cwd.clone(),
-                kind: picker::kind_of(state, &picked),
+                kind: Some(choice.runs(state).kind()),
+                yolo: choice.yolo_for(state, &picked).map(|_| false),
                 agent: picked,
-                yolo: false,
                 desktop: None,
                 anchor: None,
                 direction: Direction::Vertical,

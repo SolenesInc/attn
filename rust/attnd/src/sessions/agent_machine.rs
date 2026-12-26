@@ -14,7 +14,7 @@ use attn_harness::harness::{
 };
 use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_protocol::{
-    AgentCatalogMessage, AgentCatalogResult, AgentCatalogResultMessage,
+    AgentCatalogMessage, AgentCatalogResult, AgentCatalogResultMessage, ChatPermissionMode,
     ConversationReadinessMessage, ConversationReadinessResult, LaunchCommittedMessage, Session,
 };
 use attn_rt::golang::quote;
@@ -74,6 +74,8 @@ pub struct AgentLaunch {
     pub started_at: Option<SystemTime>,
     pub worked_folders: Worked,
     pub keeps_failed_start: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub permission_mode: ChatPermissionMode,
 }
 
 mod named_kind {
@@ -138,6 +140,7 @@ pub fn launch_request_of(
             model: options.model.clone(),
             effort: options.effort.clone(),
             context_cap: options.context_window_cap,
+            permission_mode: launch.permission_mode.clone(),
         },
         executable: options.executable.clone(),
         unattended: options.unattended_launch.clone(),
