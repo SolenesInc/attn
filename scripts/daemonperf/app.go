@@ -293,6 +293,9 @@ func (a *app) closeSession(session string) error {
 	return nil
 }
 
+// A terminal's last screenful of 100 columns, escapes included.
+const shownInAnError = 3000
+
 func (a *app) typed(terminal, keys string) error {
 	return a.send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(terminal), Data: keys, Source: protocol.Ptr("user")})
 }
@@ -304,10 +307,17 @@ func (a *app) screenLength(terminal string) int {
 }
 
 func (a *app) awaitOutput(terminal string, from int, text string) error {
-	return a.wait("output "+strconv.Quote(text), func() bool {
+	err := a.wait("output "+strconv.Quote(text), func() bool {
 		shown := a.screen(terminal).Bytes()
 		return len(shown) > from && bytes.Contains(shown[from:], []byte(text))
 	})
+	if err != nil {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		shown := a.screen(terminal).Bytes()
+		return fmt.Errorf("%w; the terminal shows %q", err, shown[max(0, len(shown)-shownInAnError):])
+	}
+	return nil
 }
 
 func (w *world) ask(message map[string]any) (reply []byte, first, total time.Duration, err error) {
