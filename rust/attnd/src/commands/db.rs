@@ -255,7 +255,7 @@ fn pin_conversation_archives(fs: &Fs, database: &str) -> Result<(), String> {
     block_on(async {
         let opened =
             open_upgraded_store(fs, Path::new(database)).map_err(|err| err.error.to_string())?;
-        let store = store_over(fs, database, opened)?;
+        let store = store_over(database, opened)?;
         let pinned = pin_kept_conversations(fs, &store, &archives).await;
         let closed = store.close().await.map_err(|err| err.to_string());
         match (pinned, closed) {
@@ -298,7 +298,7 @@ async fn pin_kept_conversations(fs: &Fs, store: &Store, archives: &str) -> Resul
 }
 
 /// The store over databases that are open. It wants a runtime.
-pub(super) fn store_over(fs: &Fs, database: &str, opened: OpenStore) -> Result<Store, String> {
+pub(super) fn store_over(database: &str, opened: OpenStore) -> Result<Store, String> {
     let databases = Opened {
         path: database.into(),
         home: opened.home,
@@ -312,7 +312,7 @@ pub(super) fn store_over(fs: &Fs, database: &str, opened: OpenStore) -> Result<S
         }),
         open_mirror: Box::new(|fs, path| mirror_db::open(fs, path).map_err(|err| err.to_string())),
     };
-    Store::over(fs, databases, options).map_err(|err| err.to_string())
+    Store::over(databases, options).map_err(|err| err.to_string())
 }
 
 /// Moves a database aside with what SQLite keeps beside it, all of it or nothing.

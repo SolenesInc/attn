@@ -124,10 +124,15 @@ impl Daemon {
 
 pub fn register(f: &mut Features) {
     f.step(Step::StartSessionMonitors, |d, _| async move {
-        for session in d.store.sessions("").await {
-            d.start_session_monitor(&session.id).await;
-        }
-        Ok(())
+        let database = d.store.database();
+        database
+            .near(async move {
+                for session in d.store.sessions("").await {
+                    d.start_session_monitor(&session.id).await;
+                }
+                Ok(())
+            })
+            .await
     });
     f.step(Step::ResolveDueMonitors, |d, _| async move {
         d.monitor_registry().resolve_due(d.clock.wall()).await;
