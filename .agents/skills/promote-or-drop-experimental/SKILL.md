@@ -101,7 +101,7 @@ assumes off.
 |---|---|
 | Registry | `internal/setting/settings.go` |
 | Generated | `make generate-types` |
-| Daemon | Reads in `internal/daemon` and `internal/store`, `Refusal()` errors, and the session launch environment in `cmd/attnd`, `cli/attn`, and `internal/config` |
+| Daemon | Reads in `rust/`, the errors that refuse while the feature is off, and the session launch environment in `rust/attnd` and `cli/attn` |
 | App | `setting::on` callers in `native/`, its page or nav entry in `native/crates/attn-app/src/settings/` (`sections.rs`, `route.rs`, `view.rs`), and the palette commands that `native/crates/attn-app/src/palette/commands.rs` builds from `FEATURES` |
 | CLI | `attn settings`, including `list --features`, and any command that refuses while the feature is off |
 | Agent guidance | `FlagField` in `internal/prompts/session.go`, content under `internal/prompts/content`, and scenarios in `internal/prompts/scenarios`; then `make generate-prompts` |
@@ -119,21 +119,12 @@ that only cover it, and its feature map file.
 Deleting the reads strands the helpers, types, events and styles behind them. The
 compiler catches the first layer only, so keep going until a pass finds nothing:
 
-1. Save the Go report before you start, after building the native library that
-   the report needs:
-
-   ```sh
-   scripts/build-libghostty-vt.sh
-   go run golang.org/x/tools/cmd/deadcode@latest ./cmd/attnd | sort > /tmp/deadcode-<key>-before
-   ```
-
-2. After the removal, run it again and read `comm -13` of the two reports.
-   Every new line is either code to delete or something only tests call. Delete
-   tests that only covered the removed path.
-3. For the app, `cd native && cargo clippy --workspace --all-targets -- -D warnings`
-   reports unused code inside a crate. Public items are not covered, so search
-   for each public item of the files you changed.
-4. Check what the removal orphans outside the type system: settings read only
+1. For the daemon, `make check-rust`, and for the app, `cd native && cargo
+   clippy --workspace --all-targets -- -D warnings`, report unused code inside a
+   crate. Public items are not covered, so search for each public item of the
+   files you changed.
+2. Delete tests that only covered the removed path.
+3. Check what the removal orphans outside the type system: settings read only
    by this feature, protocol fields, bus events, database tables and columns,
    and environment variables. A protocol or bus change follows `AGENTS.md`.
 

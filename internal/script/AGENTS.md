@@ -1,7 +1,7 @@
 # Script runner
 
-- `rust/attn-script` is this package in Rust, and the running daemon calls none of
-  it. Both engines run `testdata/corpus.jsonl`: `go test ./internal/script -update`
+- `rust/attn-script` is this package in Rust, and the running daemon calls that
+  one. Both engines run `testdata/corpus.jsonl`: `go test ./internal/script -update`
   writes it. A change here changes both.
 - Beside the Go engine's traps below, `rust/attn-script` has these: rquickjs's own
   functions have no frame in a stack trace, so host functions are plain C

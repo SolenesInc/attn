@@ -1,5 +1,8 @@
 # Daemon
 
+The running daemon is `rust/attnd`. The code here is the Go it was converted
+from, and the tests here judge the Rust daemon.
+
 ## Protocol tests
 
 A daemon or WebSocket test models what the app does, in the order the app does

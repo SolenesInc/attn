@@ -1,5 +1,9 @@
 # Harness contract
 
+The Go paths below name what the running code in `rust/attn-harness`,
+`rust/attn-adapters`, `rust/attn-chats` and `rust/attn-claude-sdk` was
+converted from. A change to the contract changes both.
+
 Every harness sits behind `internal/harness/` and the pushed wire catalog
 (`harness_catalog` / `harness_logo`). Adapters live under
 `internal/harness/internal/{claude,codex,opencode,chat,acp,streamjson,attnx,chatdef,plugin}`

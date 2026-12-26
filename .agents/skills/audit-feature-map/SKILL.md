@@ -92,7 +92,7 @@ last audited revision: run
 `attn seed search "feature map audit" --limit 50`, read the harvest messages of
 the audit stakes, and take the newest revision among those that don't start
 with `blocked`. Passes from before these outcomes harvested only when they
-finished, so their revisions count. Read the commits that touch `cmd/attnd`,
+finished, so their revisions count. Read the commits that touch `rust/attnd`,
 `cli/attn`, `internal/catalog`, `native/crates/attn-app/src/keymap.rs`,
 `native/crates/attn-app/src/action.rs`, `native/crates/attn-app/src/palette` or
 `internal/prompts/content`, from the last audited revision to your revision.

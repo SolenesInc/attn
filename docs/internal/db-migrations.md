@@ -1,5 +1,7 @@
 # Database migrations
 
+Until the Go daemon is deleted, add no migration, as `AGENTS.md` says.
+
 Create migrations with `go run ./cmd/db-migrations new [--go | --chatlog] <slug>`
 (run `go run ./cmd/db-migrations --help` for flags). Use `--go` only for data
 logic SQL cannot express. Verify with `make check-migrations` and

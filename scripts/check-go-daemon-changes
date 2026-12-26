@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Refuses commits since BASE that change Go which rust/converted.toml lists, but not the Rust daemon. No build carries
+# the Go daemon since 69a7bcbdd4, so such a change would reach nobody. Rust that a generator writes from Go counts for
+# the packages that generators read, which cmd/attnd, internal/daemon and internal/store are not.
+set -euo pipefail
+
+base="${1:?usage: scripts/check-go-daemon-changes BASE}"
+cd "$(git rev-parse --show-toplevel)"
+changed="$(git diff --name-only "$base...HEAD")"
+grep -qvE 'generated\.rs$|/testdata/' < <(grep -E '^rust/' <<<"$changed") && exit 0
+generated=false
+if grep -qE '^cli/|generated\.rs$' <<<"$changed"; then generated=true; fi
+
+converted="$(sed -nE 's/^[[:space:]]*"([^"]+)".*/\1/p' rust/converted.toml)"
+folders="$(sed -nE 's|/[^/]*\.go$||p' <<<"$converted" | sort -u)"
+lists() { grep -qxF -- "$2" <<<"$1"; }
+
+refused=""
+while IFS=$'\t' read -r status file; do
+  case "$file" in *_test.go) continue ;; esac
+  lists "$converted" "$file" || lists "$converted" "$(dirname "$file")" ||
+    { [ "$status" = A ] && lists "$folders" "$(dirname "$file")"; } || continue
+  case "$generated:$file" in
+    true:cmd/attnd/* | true:internal/daemon/* | true:internal/store/*) ;;
+    true:*) continue ;;
+  esac
+  head -n 5 "$file" | grep -q '^// Code generated' && continue
+  refused+="  $file"
+  counterpart="$(git ls-files "rust/**/$(basename "$file" .go).rs" | paste -sd ' ' -)"
+  [ -z "$counterpart" ] || refused+=" (see $counterpart)"
+  refused+=$'\n'
+done < <(git diff --name-status --no-renames --diff-filter=AM "$base...HEAD" -- '*.go')
+[ -z "$refused" ] && exit 0
+printf 'attn runs the Rust daemon since 69a7bcbdd4, and no build carries this Go. Make the change in rust/:\n%sGo that only a tool or a test needs belongs in the package of that tool or test.\n' "$refused" >&2
+exit 1

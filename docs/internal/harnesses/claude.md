@@ -705,8 +705,8 @@ says what the SDK at the pin does with their options. None of them passes
   strict MCP config, no session persistence and `title: "attn one-shot"`.
   The title keeps the CLI from asking the model a second time for a session
   title ([Headless](../sdk-contract/headless.md)).
-- **Vision check:** `cmd/attnd/vision_check.go` sends the question and the
-  image as one message of a stream prompt through `query.Start`, with no
+- **Vision check:** `rust/attnd/src/commands/vision_check.rs` sends the question and the
+  image as one message of a stream prompt through `query::start`, with no
   tools, no setting sources, one turn and `title: "attn vision-check"`
   ([Vision check](../sdk-contract/headless.md#vision-check)).
 
