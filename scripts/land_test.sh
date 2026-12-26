@@ -895,7 +895,7 @@ mkdir -p rust/attnd-linked
 : >"$LAND_CHECK_LOG"
 scripts/landing-tests.sh --unit 'cargo .' --unit 'cargo rust/attnd-linked' --unit 'cargo rust' >"$work/output"
 grep -qE '^capture in native: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" && grep -qE '^capture in attnd-linked: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo rust/attnd-linked did not run its whole workspace from rust/attnd-linked/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-grep -qE '^capture in rust: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo rust did not run the whole rust/ workspace from rust/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qE '^capture in rust: cargo --side-by-side --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo rust did not run the whole rust/ workspace from rust/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 : >"$LAND_CHECK_LOG"
 ATTN_LAND_STEPS="$work/steps" scripts/landing-tests.sh --unit 'cargo example --test wire' >"$work/output"
 [ "$(sed 's/^[0-9]* //' "$work/steps")" = $'cargo example --test wire build\ncargo example --test wire run' ] || { echo 'the landing tests did not record how long a cargo unit took to build and to run' >&2; cat "$work/steps" >&2; exit 1; }

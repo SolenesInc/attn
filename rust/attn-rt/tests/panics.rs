@@ -82,6 +82,7 @@ fn run_child(mode: &str, dir: &Path) -> std::process::ExitStatus {
         .args(["--exact", "child", "--nocapture", "--test-threads=1"])
         .env(MODE, mode)
         .env(DIR, dir)
+        .stdout(std::process::Stdio::null())
         .status()
         .unwrap()
 }

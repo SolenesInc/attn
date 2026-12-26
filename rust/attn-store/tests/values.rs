@@ -64,13 +64,24 @@ fn same(go: &Value, rust: &Value) -> bool {
     }
 }
 
-#[tokio::test]
-async fn the_store_answers_as_go_does() {
+#[test]
+fn the_store_answers_as_go_does() {
     // SAFETY: this is the only test of the process, and no other thread runs yet.
     unsafe { std::env::set_var("TZ", play::ZONE) };
-    let groups = play::VALUES.map(|group| serde_json::from_str::<Values>(group).unwrap());
+    let differences: Vec<String> = std::thread::scope(|threads| {
+        let groups = play::VALUES.map(|group| threads.spawn(|| differences_in(group)));
+        groups
+            .into_iter()
+            .flat_map(|group| group.join().unwrap())
+            .collect()
+    });
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn differences_in(group: &str) -> Vec<String> {
     let mut differences = Vec::new();
-    for scene in groups.iter().flat_map(|group| &group.scenes) {
+    for scene in serde_json::from_str::<Values>(group).unwrap().scenes {
         let dir = tempfile::tempdir().unwrap();
         let mirror = play::new_folder(dir.path(), scene.seeds.as_deref().unwrap_or_default());
         let mut world = World::open(dir.path(), &mirror);
@@ -98,5 +109,5 @@ async fn the_store_answers_as_go_does() {
             }
         }
     }
-    assert!(differences.is_empty(), "{}", differences.join("\n"));
+    differences
 }

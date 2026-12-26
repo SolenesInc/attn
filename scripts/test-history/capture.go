@@ -21,11 +21,13 @@ import (
 )
 
 type captureRequest struct {
-	runner     testhistory.Runner
-	units      []string
-	shard      string
-	receiptOut string
-	command    []string
+	runner         testhistory.Runner
+	units          []string
+	shard          string
+	receiptOut     string
+	command        []string
+	sideBySide     bool
+	cargoArguments []string
 }
 
 func parseCapture(args []string) (captureRequest, error) {
@@ -39,6 +41,14 @@ func parseCapture(args []string) (captureRequest, error) {
 	request := captureRequest{runner: runner}
 	args = args[1:]
 	for len(args) > 0 && args[0] != "--" {
+		if args[0] == "--side-by-side" {
+			if runner != testhistory.RunnerCargo {
+				return captureRequest{}, errors.New("--side-by-side is for cargo")
+			}
+			request.sideBySide = true
+			args = args[1:]
+			continue
+		}
 		if len(args) < 2 {
 			return captureRequest{}, fmt.Errorf("%s needs a value", args[0])
 		}
@@ -62,7 +72,11 @@ func parseCapture(args []string) (captureRequest, error) {
 	case testhistory.RunnerGo:
 		request.command = append([]string{"go", "test", "-json"}, request.command...)
 	case testhistory.RunnerCargo:
+		request.cargoArguments = request.command
 		request.command = append([]string{"cargo", "test", "--message-format=json", "--color=never"}, request.command...)
+		if request.sideBySide {
+			request.command = append(request.command, "--no-run")
+		}
 	}
 	if len(request.command) == 0 {
 		return captureRequest{}, errors.New("capture needs a command after --")
@@ -98,6 +112,13 @@ func capture(args []string) int {
 	defer discard()
 
 	ending, runErr := run(request, working)
+	if request.sideBySide && runErr == nil && exitStatus(ending) == 0 {
+		if working == nil {
+			warn("--side-by-side needs a folder for the receipt")
+			return 1
+		}
+		ending, runErr = runProgramsSideBySide(request, working)
+	}
 	if runErr != nil {
 		fmt.Fprintf(os.Stderr, "test-history: %v\n", runErr)
 	}

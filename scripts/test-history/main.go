@@ -10,13 +10,17 @@ import (
 
 const usage = `usage: go tool test-history <command>
 
-  capture <runner> [--unit <unit>]... [--shard <shard>] [--receipt-out <file>] -- <command>
+  capture <runner> [--unit <unit>]... [--shard <shard>] [--receipt-out <file>] [--side-by-side] -- <command>
       Run a test command and seal a receipt of what it observed into the spool.
       Runners: go, native, cargo. For go, the command is the
       arguments to go test. The exit status is the command's own.
       --unit names a requested unit; one that reports nothing is MISSING.
       --shard labels the receipt; it defaults to the command's --shard.
       --receipt-out also writes the sealed receipt to a file.
+      --side-by-side, for cargo, builds the tests and then runs their programs
+      beside each other, as many as free memory and cores allow. A failed
+      program does not stop the others. Each program's output is printed when
+      it ends.
   recover
       Seal the working files of invocations that ended without sealing.
   summary <receipt.json>
@@ -83,6 +87,8 @@ func main() {
 	switch os.Args[1] {
 	case "capture":
 		os.Exit(capture(os.Args[2:]))
+	case noteCargoStart:
+		os.Exit(noteStart(os.Args[2:]))
 	case "recover":
 		os.Exit(recoverWorking())
 	case "summary":

@@ -142,22 +142,23 @@ settle_all_go_units() {
 cargo_entries="$(awk '$1 == "cargo"' <<<"$entries")"
 awk '$1 == "cargo" { print NR, $0 }' <<<"$entries" >"$work/cargo-units"
 run_cargo_units() {
-  local run unit fields args unit_options status workspace
+  local run unit fields args capture_options status workspace
   while read -r run unit; do
     read -r -a fields <<<"$unit"
     workspace="$(cargo_workspace "$unit")"
     args=(--workspace)
-    unit_options=()
+    capture_options=()
+    if [ "$unit" = 'cargo rust' ]; then capture_options=(--side-by-side); fi
     if ! is_cargo_suite "$unit"; then
       args=(-p "${fields[@]:1}")
-      unit_options=(--unit "$unit")
+      capture_options=(--unit "$unit")
     fi
     echo "landing tests: cargo test ${args[*]} (in $workspace/)"
     status=0
     if [[ "$unit" != *' --doc' ]]; then
       (cd "$workspace" && timed_step "$unit build" cargo test --no-run "${args[@]}") >"$work/cargo-$run.log" 2>&1 || status=$?
     fi
-    (cd "$workspace" && timed_step "$unit run" go tool test-history capture cargo ${unit_options[@]+"${unit_options[@]}"} --receipt-out "$work/cargo-$run.json" -- --no-fail-fast "${args[@]}") >>"$work/cargo-$run.log" 2>&1 || status=$?
+    (cd "$workspace" && timed_step "$unit run" go tool test-history capture cargo ${capture_options[@]+"${capture_options[@]}"} --receipt-out "$work/cargo-$run.json" -- --no-fail-fast "${args[@]}") >>"$work/cargo-$run.log" 2>&1 || status=$?
     echo "$status" >"$work/cargo-$run.status"
   done <"$work/cargo-units"
 }

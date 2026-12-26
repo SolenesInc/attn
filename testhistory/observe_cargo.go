@@ -23,19 +23,46 @@ var CargoSuiteWorkspaces = map[string]string{
 }
 
 type cargoMessage struct {
-	Reason     string      `json:"reason"`
-	PackageID  string      `json:"package_id"`
-	Target     cargoTarget `json:"target"`
-	Executable string      `json:"executable"`
-	Success    *bool       `json:"success"`
+	Reason       string      `json:"reason"`
+	PackageID    string      `json:"package_id"`
+	ManifestPath string      `json:"manifest_path"`
+	Target       cargoTarget `json:"target"`
+	Profile      struct {
+		Test bool `json:"test"`
+	} `json:"profile"`
+	Executable string `json:"executable"`
+	Success    *bool  `json:"success"`
 	Message    struct {
 		Level string `json:"level"`
 	} `json:"message"`
 }
 
 type cargoTarget struct {
-	Name string   `json:"name"`
-	Kind []string `json:"kind"`
+	Name    string   `json:"name"`
+	Kind    []string `json:"kind"`
+	SrcPath string   `json:"src_path"`
+}
+
+type CargoTestProgram struct {
+	Unit       string
+	Executable string
+	Source     string
+}
+
+func CargoTestPrograms(raw []byte) []CargoTestProgram {
+	var programs []CargoTestProgram
+	for line := range bytes.Lines(raw) {
+		var message cargoMessage
+		if json.Unmarshal(line, &message) != nil || message.Reason != "compiler-artifact" || message.Executable == "" || !message.Profile.Test {
+			continue
+		}
+		programs = append(programs, CargoTestProgram{
+			Unit:       cargoUnit(cargoPackageName(message.PackageID), message.Target),
+			Executable: message.Executable,
+			Source:     strings.TrimPrefix(message.Target.SrcPath, path.Dir(message.ManifestPath)+"/"),
+		})
+	}
+	return programs
 }
 
 var (
