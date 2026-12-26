@@ -428,6 +428,7 @@ fn harnesses(ids: &[&str]) -> Vec<Harness> {
             name: (*id).into(),
             terminal: Some(attn_protocol::HarnessAdapter {
                 installation: "installed".into(),
+                offered: true,
                 ..attn_protocol::HarnessAdapter::default()
             }),
             ..Harness::default()
@@ -809,6 +810,40 @@ fn a_launcher_set_to_chat_only_starts_on_an_outpost_what_that_machine_runs_in_a_
         [(REPO.into(), "codex".into(), SANDBOX.into())]
     );
     assert_eq!(world.daemon.sent_of("spawn_session")[0]["kind"], "chat");
+}
+
+#[test]
+fn a_harness_an_outpost_has_installed_but_does_not_offer_as_a_cli_is_not_listed_among_the_clis() {
+    let mut world = world(Setup::default());
+    world.daemon.on("agent_catalog", move |r| {
+        let mut there = harnesses(&["claude", "codex", "opencode"]);
+        there[2].terminal.as_mut().unwrap().offered = false;
+        message(AgentCatalogResultMessage {
+            success: true,
+            host: host(r),
+            catalog: Some(AgentCatalogResult {
+                machine: host(r),
+                harnesses: there,
+                ..AgentCatalogResult::default()
+            }),
+            ..AgentCatalogResultMessage::new()
+        })
+    });
+    press_action(&mut world, &Action::SessionNew);
+    type_path(&mut world, "ai-sandbox:~/projects/");
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.agent.codex"))
+            .is_some()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.agent.opencode"))
+            .is_none()
+    );
 }
 
 #[test]

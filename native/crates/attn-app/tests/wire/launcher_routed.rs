@@ -232,6 +232,7 @@ fn world_recently(
                         name: "Claude Code".into(),
                         terminal: Some(attn_protocol::HarnessAdapter {
                             installation: "installed".into(),
+                            offered: true,
                             ..attn_protocol::HarnessAdapter::default()
                         }),
                         ..Harness::default()

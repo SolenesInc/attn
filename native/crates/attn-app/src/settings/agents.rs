@@ -86,7 +86,7 @@ fn ordered(state: &State) -> Vec<attn_protocol::Harness> {
     let preferred = catalog::picked_default(&state.facts.settings, &state.facts.harnesses);
     catalog::ordered(&state.facts.harnesses, Some(&preferred))
         .into_iter()
-        .filter(|h| h.terminal.is_some())
+        .filter(|h| h.terminal.as_ref().is_some_and(|a| a.offered))
         .cloned()
         .collect()
 }

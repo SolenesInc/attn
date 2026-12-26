@@ -48,7 +48,7 @@ impl Runs {
 
     pub(crate) fn installed(self, harnesses: &[Harness]) -> impl Iterator<Item = &Harness> {
         (harnesses.iter()).filter(move |h| {
-            catalog::adapter(h, self.kind()).is_some_and(attn_protocol::HarnessAdapter::available)
+            catalog::adapter(h, self.kind()).is_some_and(|a| a.offered && a.available())
         })
     }
 }
