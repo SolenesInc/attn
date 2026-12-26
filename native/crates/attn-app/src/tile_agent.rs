@@ -21,6 +21,8 @@ const DRAWS_WITHIN_S: f64 = 5.0;
 
 const ATTNS_PART: &str = "nothing was pressed: attn itself draws what is at these coordinates, and a press there would count as the user's own. Only the user can press it";
 
+const ANSWERS: &str = "An agent sent this press, and attn takes an answer in a surface only from the person. Ask them to press it.";
+
 /// The shots and presses that wait on a tile the person does not see, whose tile counts as shown
 /// and is drawn unseen until its request is answered, and the pictures being taken.
 #[derive(Default)]
@@ -488,9 +490,20 @@ fn press(
     };
     if let Some(names) = request.keys {
         let _tag = input_tag::scope(Some(id.as_str().into()));
-        let missed = (names.into_iter())
-            .filter(|name| !give_key(state, place, name, tx))
-            .collect();
+        let mut missed = Vec::new();
+        for name in names {
+            let taken = give_key(state, place, &name, tx);
+            if state.scripts.take_refused(place, &id) {
+                return answer(
+                    state,
+                    &id,
+                    failed(format!("attn stopped at {name}. {ANSWERS}")),
+                );
+            }
+            if !taken {
+                missed.push(name);
+            }
+        }
         return answer(
             state,
             &id,
@@ -535,7 +548,7 @@ fn press(
                 Pointer::Press(at) => tx.press_in(within, at),
                 Pointer::Drag(from, to) => tx.drag_in(within, from, to),
             }
-            answer_once_given(id, tile, tx);
+            answer_once_given(id, place, tile, tx);
         });
     });
 }
@@ -576,16 +589,17 @@ fn holds_attns(under: &[Picked]) -> bool {
     (under.iter()).any(|picked| DrawnBy::of(picked) == Some(DrawnBy::Host))
 }
 
-fn answer_once_given(id: String, tile: String, tx: &mut Tx) {
+fn answer_once_given(id: String, place: TileKey, tile: String, tx: &mut Tx) {
     tx.layout_of(tile, move |state: &mut State, _, _| {
-        answer(
-            state,
-            &id,
+        let result = if state.scripts.take_refused(&place, &id) {
+            failed(ANSWERS.into())
+        } else {
             TileResultMessage {
                 success: true,
                 ..TileResultMessage::new()
-            },
-        );
+            }
+        };
+        answer(state, &id, result);
     });
 }
 

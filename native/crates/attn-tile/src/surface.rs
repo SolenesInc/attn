@@ -257,6 +257,10 @@ enum Run {
 
 type KeyHandler = Rc<dyn Fn(&Rc<Screen>, &rune::KeyEvent) -> bool>;
 
+/// The owner of the surfaces that sessions keep, whose answers attn gives to a session as the
+/// person's words.
+pub const SESSION_SURFACES: &str = "_surface";
+
 /// A tile's surfaces: each one's tree, the actions its nodes run, the person's text in its
 /// fields as last drawn, and view-only state for choices, local checks, steps, and media pictures.
 #[derive(Default)]
@@ -270,9 +274,27 @@ pub(crate) struct Surfaces {
     steps: std::cell::RefCell<HashMap<(Path, String), Progress>>,
     pictured: std::cell::RefCell<HashMap<(Path, String), (String, f32)>>,
     key_handlers: std::cell::RefCell<HashMap<(Path, String), KeyHandler>>,
+    refused: HashSet<Rc<str>>,
 }
 
 impl Surfaces {
+    /// Whether an agent's input is what would answer `surface` for the person now, which is
+    /// refused and kept for [`Surfaces::take_refused`].
+    fn refuses_agent(&mut self, surface: &Path) -> bool {
+        if surface.first().map(String::as_str) != Some(SESSION_SURFACES) {
+            return false;
+        }
+        let By::Agent { request, .. } = By::now(true) else {
+            return false;
+        };
+        self.refused.insert(request);
+        true
+    }
+
+    pub(crate) fn take_refused(&mut self, request: &str) -> bool {
+        self.refused.remove(request)
+    }
+
     pub(crate) fn touched(&mut self, store: &Store, touched: &Touched) -> Vec<String> {
         let mut removed = Vec::new();
         for (surface, tree) in &mut self.trees {
@@ -893,6 +915,9 @@ impl<S: 'static> Walk<'_, S> {
                     .is_some_and(|(_, v)| matches!(v, Data::Bool(true)));
                 {
                     let mut surfaces = screen.surfaces_mut();
+                    if surfaces.refuses_agent(&surface) {
+                        return;
+                    }
                     surfaces
                         .checks
                         .insert((surface.clone(), id.clone()), checked);
@@ -1008,6 +1033,9 @@ impl<S: 'static> Walk<'_, S> {
             let surface = surface.clone();
             let id = id.clone();
             move |screen: &Rc<Screen>, opt: String| {
+                if screen.surfaces_mut().refuses_agent(&surface) {
+                    return;
+                }
                 let picked = screen.surfaces().picked(&surface, &id, initial.as_deref());
                 let next = choice::after(picked, opt, multiple);
                 if let Some(action) = &change_action {
@@ -1216,6 +1244,9 @@ impl<S: 'static> Walk<'_, S> {
 fn step_move(screen: &Rc<Screen>, surface: &Path, id: &str, items: &[String], to: Move) {
     {
         let mut surfaces = screen.surfaces_mut();
+        if matches!(to, Move::Decide(_)) && surfaces.refuses_agent(surface) {
+            return;
+        }
         (surfaces.steps.get_mut())
             .entry((surface.clone(), id.to_owned()))
             .or_default()
@@ -1340,7 +1371,10 @@ fn dispatch_action(
     keyed: Option<String>,
     fields: Vec<(&'static str, Data)>,
 ) {
-    if !screen.shows_surfaces() || screen.surfaces().busy(surface, id) {
+    if !screen.shows_surfaces()
+        || screen.surfaces_mut().refuses_agent(surface)
+        || screen.surfaces().busy(surface, id)
+    {
         return;
     }
     let dragged = field_text(&fields, "dragged");

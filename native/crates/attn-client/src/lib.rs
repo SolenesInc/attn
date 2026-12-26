@@ -29,9 +29,8 @@ pub use store::{
     ASKS_DESKTOP, AppMachine, CLOSES_KEPT, Closes, Connection, Desktop, Drafts,
     FILE_CHANGE_PATHS_CAP, FILE_CHANGES_KEPT, Facts, FileChangeBatch, FileChangeEvents, Garden,
     GitHub, HomeUnreachable, MigrationMarker, ModuleData, ModuleSource, Notifications, Pane,
-    Plugins, Profiles, PullRequests, Refusal, SURFACES as MODULE_SURFACES, SWEEPS_KEPT,
-    SessionRevisions, SharedCodex, Shows, Slices, Store, Subscription, TileContent, TileContents,
-    TileKey, WorktreePush, WorktreePushes,
+    Plugins, Profiles, PullRequests, Refusal, SWEEPS_KEPT, SessionRevisions, SharedCodex, Shows,
+    Slices, Store, Subscription, TileContent, TileContents, TileKey, WorktreePush, WorktreePushes,
 };
 pub use wall::WallClock;
 

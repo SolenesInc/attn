@@ -83,7 +83,7 @@ Use `steps` when the person should go through several items one by one with prog
 
 - `attn surface read <id>` — prints the plain form of the surface right now, plus any submitted answers. Also accepts `<module>/<surface>` or `--path <file>`.
 - `attn surface shot <id|module/screen> [--to file.png]` — saves a PNG screenshot of a surface's or a module screen's tile, so you can inspect your layout. An open menu is not in the picture.
-- `attn surface press <id|module/screen> <keys...>` — sends keys (`Right`, `Enter`, `s`, `1`, `Escape`, ...) or `--at x,y` / `--from x,y --to x,y` to test interactions, then take another `shot`.
+- `attn surface press <id|module/screen> <keys...>` — sends keys (`Right`, `Left`, `Escape`, ...) or `--at x,y` / `--from x,y --to x,y` to the tile, then take another `shot`. In a session's surface only the person answers: your press can look around, such as going through `steps`, and attn refuses one that would pick, check, keep, skip, run an action or send.
 - `attn surface ls` — lists open session surfaces in this profile.
 - `attn surface close <id>` — closes the surface and its tile.
 

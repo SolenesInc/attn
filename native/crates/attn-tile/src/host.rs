@@ -714,6 +714,13 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         handled
     }
 
+    /// Whether the surface drawn at `key` refused what the agent's input `request` would have
+    /// answered for the person, said once.
+    pub fn take_refused(&self, key: &K, request: &str) -> bool {
+        (self.tiles.borrow().get(key))
+            .is_some_and(|tile| tile.screen.surfaces_mut().take_refused(request))
+    }
+
     /// Calls the `action` that the script of the screen drawn at `key` exports, with `id`, as a
     /// person's act. Returns whether the script exports one.
     pub fn act(&self, key: &K, id: &str, tx: &mut Tx) -> bool {

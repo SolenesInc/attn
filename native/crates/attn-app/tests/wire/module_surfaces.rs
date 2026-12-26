@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     InitialStateMessage, ModuleCommandRunResult, ModuleDataChange, ModuleDataChangedEvent,
-    ModuleScreen, ModuleSourceEvent, RunModuleCommandResultEvent,
+    ModuleScreen, ModuleSourceEvent, RunModuleCommandResultEvent, TilePoint, TileRequestMessage,
 };
 use attn_testkit::{Answer, Daemon, Target, World, message};
 use serde_json::json;
@@ -247,6 +247,150 @@ fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_modul
         world.daemon.sent_of("run_module_command").is_empty(),
         "a session surface must never run a module command"
     );
+}
+
+const REVIEWED: &str = "tile-surface-sf-demo01/_surface.sf-demo01";
+
+/// A session's surface with a form whose choice and check wait for its Ship, and beside it each
+/// other way that a surface sends something at once: a pick, a button, a key and a set of steps.
+fn a_form_to_review() -> ModuleDataChangedEvent {
+    let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
+    ModuleDataChangedEvent {
+        module: "_surface".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: vec!["sf-demo01".into()],
+            value: Some(json!({"nodes": {
+                "f": node("form", "", "a0", json!({"submit": "Ship"})),
+                "env": node("choice", "f", "a0", json!({"options": ["staging", "prod"], "value": "staging"})),
+                "notify": node("check", "f", "a1", json!({"label": "Notify"})),
+                "entry": node("field", "f", "a2", json!({})),
+                "ink": node("choice", "", "a1", json!({"options": ["Teal", "Ochre"], "value": "Teal", "actions": {"change": "paint"}})),
+                "mark": node("button", "", "a2", json!({"label": "Mark", "actions": {"press": "mark"}, "keys": {"x": "flag"}})),
+                "s": node("steps", "", "a3", json!({"submit": "Send review"})),
+                "one": node("text", "s", "a0", json!({"text": "The first item"})),
+                "two": node("text", "s", "a1", json!({"text": "The second item"})),
+            }})),
+        }],
+        ..ModuleDataChangedEvent::new()
+    }
+}
+
+fn agent_presses(world: &mut World, id: &str, request: TileRequestMessage) -> serde_json::Value {
+    let answer = world.agent_asks(TileRequestMessage {
+        action: "press".into(),
+        request_id: id.into(),
+        desktop_id: "d1".into(),
+        tile_id: "tile-surface-sf-demo01".into(),
+        ..request
+    });
+    answer.unwrap_or_else(|| panic!("the window never answered {id}"))
+}
+
+fn agent_presses_keys(world: &mut World, keys: &[&str]) -> serde_json::Value {
+    let request = TileRequestMessage {
+        keys: Some(keys.iter().map(|&key| key.to_owned()).collect()),
+        ..TileRequestMessage::new()
+    };
+    agent_presses(world, &format!("keys {}", keys.join(" ")), request)
+}
+
+fn agent_presses_at(world: &mut World, what: &str, target: Target) -> serde_json::Value {
+    let screen = world.screen();
+    let [x, y, w, h] = screen.bounds(target).expect("the element shows");
+    let [left, top, ..] = screen
+        .bounds(Target::key("tile.tile-surface-sf-demo01.script"))
+        .expect("the tile shows");
+    let request = TileRequestMessage {
+        at: Some(TilePoint {
+            x: f64::from(x - left + w / 2.0),
+            y: f64::from(y - top + h / 2.0),
+        }),
+        ..TileRequestMessage::new()
+    };
+    agent_presses(world, what, request)
+}
+
+fn assert_only_the_person_answers(what: &str, answer: &serde_json::Value) {
+    assert_ne!(answer["success"], true, "{what}: {answer}");
+    assert!(
+        (answer["error"].as_str()).is_some_and(|why| why.contains("only from the person")),
+        "{what}: {answer}"
+    );
+}
+
+#[test]
+fn an_agents_press_moves_through_a_sessions_surface_and_never_answers_it() {
+    let mut world = with_a_session_surface_tile("sf-demo01");
+    world.daemon.emit(a_form_to_review());
+    world.daemon.on("surface_action", |_| {
+        message(attn_protocol::SurfaceActionResultEvent {
+            success: true,
+            outcome: Some("ok".into()),
+            ..attn_protocol::SurfaceActionResultEvent::default()
+        })
+    });
+    let node = |id: &str| Target::key(format!("{REVIEWED}/{id}"));
+    let button = |name: &str| Target::role("button").name(name);
+    world.settle_until("the surface draws", |world| {
+        world.screen().find(button("Ship")).is_some()
+    });
+    world.gesture(|app| app.click(node("env.opt.1")));
+    world.gesture(|app| app.click(Target::role("text-input").name(format!("{REVIEWED}/entry"))));
+    world.gesture(|app| app.type_text("v2"));
+    world.settle();
+
+    let answer = agent_presses_keys(&mut world, &["Right"]);
+    assert_eq!(answer["success"], true, "{answer}");
+    assert!(shows(&world, "The second item"), "Right goes on");
+    let answer = agent_presses_at(&mut world, "Back", button("Back"));
+    assert_eq!(answer["success"], true, "{answer}");
+    assert!(shows(&world, "The first item"), "Back goes back");
+
+    for (what, target) in [
+        ("a pick in the form", node("env.opt.0")),
+        ("a check in the form", node("notify")),
+        ("the form's Ship", button("Ship")),
+        ("a pick that sends", node("ink.opt.1")),
+        ("a button", button("Mark")),
+        ("Skip", button("Skip")),
+        ("Keep & next", button("Keep & next")),
+    ] {
+        let answer = agent_presses_at(&mut world, what, target);
+        assert_only_the_person_answers(what, &answer);
+    }
+    for key in ["1", "x", "s", "Enter"] {
+        let answer = agent_presses_keys(&mut world, &[key]);
+        assert_only_the_person_answers(key, &answer);
+    }
+    assert!(shows(&world, "The first item"), "no step was decided");
+    let answer = agent_presses_keys(&mut world, &["Right", "Right", "Enter", "Left"]);
+    assert_only_the_person_answers("the steps' summary", &answer);
+    assert!(
+        world.screen().find(button("Send review")).is_some(),
+        "the keys stop at the one that is refused"
+    );
+    let answer = agent_presses_at(&mut world, "Send review", button("Send review"));
+    assert_only_the_person_answers("Send review", &answer);
+    let sent = world.daemon.sent_of("surface_action");
+    assert!(sent.is_empty(), "no press of the agent's is sent: {sent:?}");
+
+    world.gesture(|app| app.click(button("Ship")));
+    world.settle_until("the person's Ship is sent", |world| {
+        !world.daemon.sent_of("surface_action").is_empty()
+    });
+    world.gesture(|app| app.click(button("Send review")));
+    world.settle_until("the person's review is sent", |world| {
+        world.daemon.sent_of("surface_action").len() > 1
+    });
+    let sent = world.daemon.sent_of("surface_action");
+    assert_eq!(sent.len(), 2, "each of the person's is sent once: {sent:?}");
+    assert_eq!(
+        sent[0]["args"]["values"],
+        json!({"env": "prod", "notify": false, "entry": "v2"})
+    );
+    let review = &sent[1]["args"]["items"];
+    assert_eq!(review["one"]["verdict"], "unseen", "{review}");
 }
 
 /// Sends First from a field that clears, types on while the program answers, and has the program
