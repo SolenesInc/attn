@@ -1286,6 +1286,9 @@ fn handle_steps_key(
             let Some(field) = first("field") else {
                 return false;
             };
+            if screen.surfaces_mut().refuses_agent(surface) {
+                return true;
+            }
             doors.borrow_mut().focus = Some((format!("{tile}/{from}/{field}"), false));
             screen.surface_moved();
         }

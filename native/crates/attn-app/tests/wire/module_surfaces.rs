@@ -393,6 +393,74 @@ fn an_agents_press_moves_through_a_sessions_surface_and_never_answers_it() {
     assert_eq!(review["one"]["verdict"], "unseen", "{review}");
 }
 
+#[test]
+fn an_agents_input_in_a_field_of_a_surface_leaves_the_persons_typing_in_their_terminal() {
+    let mut desktop = super::sidebar::desktop(
+        "d1",
+        "a",
+        "Work",
+        vec![super::sidebar::pane("d1", "p0", "api")],
+    );
+    desktop.profile_id = "work".into();
+    desktop.panes[0].runtime_id = "rt-api".into();
+    desktop.active_pane_id = "p0".into();
+    desktop.tree_json =
+        json!({"type": "split", "split_id": "s", "direction": "vertical", "children": [
+            {"type": "pane", "pane_id": "p0"},
+            {"type": "tile", "tile_id": "tile-surface-sf-demo01", "tile_kind": "surface",
+                "tile_params": json!({"surface": "sf-demo01"}).to_string()},
+        ]})
+        .to_string();
+    let mut initial = super::sidebar::state(
+        vec![super::sidebar::session("api", "working")],
+        vec![desktop],
+    );
+    (initial.settings.get_or_insert_with(BTreeMap::new))
+        .insert("surfaces_enabled".into(), "true".into());
+    let mut world = World::start_sized(Daemon::scripted().state(initial), (1600.0, 1000.0));
+    world.open_desktop();
+    let node = |k: &str, parent: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": "a0", "p": p});
+    world.daemon.emit(ModuleDataChangedEvent {
+        module: "_surface".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: vec!["sf-demo01".into()],
+            value: Some(json!({"nodes": {
+                "s": node("steps", "", json!({})),
+                "entry": node("field", "s", json!({})),
+            }})),
+        }],
+        ..ModuleDataChangedEvent::new()
+    });
+    let field = || Target::role("text-input").name(format!("{REVIEWED}/entry"));
+    world.settle_until("the field draws", |world| {
+        world.screen().find(field()).is_some()
+    });
+    let typed = |world: &mut World, what: &str| {
+        let before = world.daemon.sent_of("pty_input").len();
+        world.gesture(|app| app.type_text("x"));
+        world.settle();
+        let typed = world.daemon.sent_of("pty_input");
+        let entry = world.screen().get(field()).value.unwrap_or_default();
+        assert_eq!((typed.len(), entry.as_str()), (before + 1, ""), "{what}");
+        assert_eq!(typed[before]["id"], "rt-api", "{what}");
+    };
+    typed(&mut world, "before the agent");
+
+    let answer = agent_presses_at(&mut world, "the field", field());
+    assert_eq!(answer["success"], true, "{answer}");
+    typed(&mut world, "after a press on the field");
+
+    let answer = agent_presses_keys(&mut world, &["e"]);
+    assert_only_the_person_answers("e", &answer);
+    typed(&mut world, "after e");
+
+    world.gesture(|app| app.click(Target::key(format!("{REVIEWED}/entry"))));
+    world.gesture(|app| app.type_text("mine"));
+    let entry = world.screen().get(field()).value;
+    assert_eq!(entry.as_deref(), Some("mine"), "the person still fills it");
+}
+
 /// Sends First from a field that clears, types on while the program answers, and has the program
 /// refuse a pick, then gives what the form around both sends.
 fn answers_late(
