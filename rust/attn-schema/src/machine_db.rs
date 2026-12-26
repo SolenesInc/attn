@@ -7,7 +7,6 @@ use attn_foundation::setting::{self, Class};
 use attn_rt::db;
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
-use rusqlite::types::ToSqlOutput;
 use rusqlite::{Connection, params_from_iter};
 
 use crate::error::{Context, Error, Result, path_error};
@@ -460,7 +459,7 @@ pub fn copy_table_rows(
     ))?;
     while let Some(row) = rows.next()? {
         let values = (0..common.len())
-            .map(|at| row.get_ref(at).map(ToSqlOutput::Borrowed))
+            .map(|at| row.get_ref(at))
             .collect::<rusqlite::Result<Vec<_>>>()?;
         insert.execute(params_from_iter(values))?;
     }

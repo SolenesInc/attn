@@ -4,7 +4,7 @@ Where the JSON and SQLite libraries of the two daemons differ, and the one place
 
 ## SQLite
 
-Go opens SQLite through mattn/go-sqlite3 3.53.4 with `sqliteDSN` (`internal/store/sqlite.go`). Rust opens it through rusqlite's bundled 3.54.1, in `db::open_connection`. `tests/sqlite.rs` reads 35 settings back from a Rust connection and compares them with `testdata/sqlite.json`, which `TestTheRustBaseIsToldHowGoOpensSQLite` writes from a Go connection.
+Go opens SQLite through mattn/go-sqlite3 3.53.4 with `sqliteDSN` (`internal/store/sqlite.go`). Rust opens it through rusqlite's bundled 3.55.0, in `db::open_connection`. `tests/sqlite.rs` reads 35 settings back from a Rust connection and compares them with `testdata/sqlite.json`, which `TestTheRustBaseIsToldHowGoOpensSQLite` writes from a Go connection.
 
 | Setting | Go | rusqlite bundled | Set in |
 | --- | --- | --- | --- |

@@ -204,7 +204,7 @@ enum HistoryFailure {
 /// A read-only connection cannot roll back the journal that a crash left, and SQLite says so.
 fn read_only_history(fs: &Fs, path: &Path) -> std::result::Result<History, HistoryFailure> {
     let classify = |err: rusqlite::Error| match err.sqlite_error() {
-        Some(failure) if failure.extended_code == rusqlite::ffi::SQLITE_READONLY_ROLLBACK => {
+        Some(failure) if failure.extended_code.get() == rusqlite::ffi::SQLITE_READONLY_ROLLBACK => {
             HistoryFailure::HotJournal
         }
         _ => HistoryFailure::Other(err.into()),
