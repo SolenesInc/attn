@@ -8,7 +8,8 @@ use attn_foundation::filetypes;
 use attn_foundation::setting::{OPEN_SENT_FILES_ENABLED, TILE_CALLS_ENABLED};
 use attn_foundation::who::Party;
 use attn_garden::layouttree::{
-    self, Node, TILE_KIND_MARKDOWN, TILE_KIND_NOTEBOOK, TILE_KIND_SEED, TILE_KIND_VIDEO,
+    self, Node, TILE_KIND_MARKDOWN, TILE_KIND_MODULE, TILE_KIND_NOTEBOOK, TILE_KIND_SEED,
+    TILE_KIND_VIDEO,
 };
 use attn_garden::profiles::Desktop;
 use attn_protocol::{
@@ -276,6 +277,7 @@ impl Daemon {
                     let elsewhere = shown.filter(|shown| !shown.host.is_empty());
                     elsewhere.and_then(|shown| self.located_notebook_params(shown).ok())
                 }
+                TILE_KIND_MODULE => self.wire_module_params(&leaf.tile_params),
                 _ => None,
             };
             let updated = params
@@ -482,8 +484,9 @@ impl Daemon {
         let asked = caller_file("path", &args.path);
         let (path, found) = self.caller_path(&ctx, &caller, asked).await?;
         let host = self.origin_host(&ctx);
-        if host.is_empty() && self.on(&TILE_CALLS_ENABLED) {
-            let opening = self.open_in_chosen_tile(&path, &caller.session, &caller.profile);
+        if self.on(&TILE_CALLS_ENABLED) {
+            let (session, profile) = (&caller.session, &caller.profile);
+            let opening = self.open_in_chosen_tile(&ctx, &host, &path, session, profile);
             if opening.await.map_err(|err| format!("open: {err}"))? {
                 return Then::answer(&OpenResult {
                     opened: filepath::clean(&path),

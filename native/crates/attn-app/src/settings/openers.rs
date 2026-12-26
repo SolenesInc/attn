@@ -17,7 +17,7 @@ pub(super) fn section(state: &State, t: &Tokens) -> Option<Block> {
     }
     let types = file_openers::types(state);
     let mut section = Section::new("settings.block.file-openers", "File openers").description(
-        "What opens a file of each type in this profile, from attn open, a link or a module. A type is here when a module's screen opens it or you chose an opener for it. Files on an outpost open as before.",
+        "What opens a file of each type in this profile, from attn open, a link or a module. A type is here when a module's screen opens it or you chose an opener for it.",
     );
     if types.is_empty() {
         section = section.push(

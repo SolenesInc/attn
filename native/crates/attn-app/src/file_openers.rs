@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -8,6 +8,7 @@ use rune::Tx;
 use serde::Deserialize;
 
 use crate::State;
+use crate::asks::panel::ScreenFile;
 
 pub(crate) const CHOSEN: &str = "file_openers";
 const EFFECTIVE: &str = "file_openers.effective";
@@ -28,16 +29,28 @@ pub(crate) struct FileType {
 pub(crate) struct Openers {
     told: String,
     plays_video: bool,
+    at_home: bool,
+    /// The module screens that take a file on another machine than the home, as <module>/<screen>.
+    take_remote: BTreeSet<String>,
     types: Rc<BTreeMap<String, FileType>>,
 }
 
 impl Openers {
-    fn of(told: &str, plays_video: bool) -> Openers {
+    /// Away from the home's machine only the screens that take a remote file open anything.
+    fn of(told: &str, plays_video: bool, take_remote: BTreeSet<String>, at_home: bool) -> Openers {
+        let mut types = read(told);
+        types.retain(|_, of_type| at_home || take_remote.contains(&of_type.opener));
         Openers {
             told: told.to_owned(),
             plays_video,
-            types: Rc::new(read(told)),
+            at_home,
+            take_remote,
+            types: Rc::new(types),
         }
+    }
+
+    pub(crate) fn takes_remote(&self, opener: &str) -> bool {
+        self.take_remote.contains(opener)
     }
 
     pub(crate) fn tile(&self, path: &str) -> Option<&str> {
@@ -82,29 +95,33 @@ fn file_type(path: &str) -> Option<String> {
 
 pub(crate) fn follow(state: &mut State) {
     let at_home = crate::machine::Machines::of(&state.facts).on_app_machine(None);
-    let told = (state.facts.settings.get(EFFECTIVE))
-        .filter(|_| at_home)
-        .map_or("", String::as_str);
+    let told = (state.facts.settings.get(EFFECTIVE)).map_or("", String::as_str);
     let plays_video = crate::files::player::enabled(state);
+    let take_remote = crate::module::take_remote_files(&state.facts);
     let known = &state.readings.openers;
-    if known.told == told && known.plays_video == plays_video {
+    if known.told == told
+        && known.plays_video == plays_video
+        && known.at_home == at_home
+        && known.take_remote == take_remote
+    {
         return;
     }
-    state.readings.openers = Openers::of(told, plays_video);
+    state.readings.openers = Openers::of(told, plays_video, take_remote, at_home);
     state.readings.revision += 1;
 }
 
-pub(crate) fn show(
-    state: &mut State,
-    opener: &str,
-    path: &str,
-    beside: Option<&TileKey>,
-    tx: &mut Tx,
-) {
+pub(crate) fn show(state: &mut State, file: ScreenFile, beside: Option<TileKey>, tx: &mut Tx) {
+    if state.window.tile.is_some() {
+        let show = move |state: &mut State, tx: &mut Tx| show(state, file, beside, tx);
+        crate::desktop::to_main(state, Box::new(show));
+        crate::frame::raise_main();
+        return;
+    }
     crate::shell::uncover_tiles(state, tx);
-    let (module, screen) = opener.split_once('/').unwrap_or((opener, ""));
-    let subject = serde_json::json!({ "path": path }).to_string();
-    let beside = beside.map(|at| (at.desktop.clone(), at.tile.clone()));
+    let (module, screen) = file.opened_in();
+    let subject = file.subject().to_string();
+    let path = &file.path;
+    let beside = beside.map(|at| (at.desktop, at.tile));
     if let Err(why) =
         crate::module::show_tile_beside(state, module, screen, Some(&subject), beside, tx)
     {

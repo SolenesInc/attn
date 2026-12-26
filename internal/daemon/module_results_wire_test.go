@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -304,6 +305,52 @@ func TestAProgramHearsTheTileARunCameFromOnlyWhenItShowsItsModule(t *testing.T) 
 	}
 	if got, want := strings.Join(tiles, " "), fmt.Sprintf(`{"id":"%s/tile-mail","subject":{"chat":"12"}} null null {"id":"asks/a-1-screen","subject":{"path":"/far/cities.csv"}}`, desktop.ID); got != want {
 		t.Fatalf("the program heard the tiles %s, want %s", got, want)
+	}
+}
+
+func homeMachineID(t *testing.T, w *world) string {
+	t.Helper()
+	response, err := http.Get("http://" + w.WSAddr + "/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var health struct {
+		MachineID string `json:"machine_id"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&health); err != nil || health.MachineID == "" {
+		t.Fatalf("the home told no machine id (%v)", err)
+	}
+	return health.MachineID
+}
+
+func TestAModuleTileNamesTheMachineOfItsFileOnlyWhenThatIsNotTheHome(t *testing.T) {
+	m := newMailWorld(t, mailManifest)
+	_, anchor := placedPane(t, m.world, "s1")
+	home := homeMachineID(t, m.world)
+	desktop := currentDesktop(t, m.world)
+	shown := map[string]string{
+		"tile-far":  `{"machine":"box","path":"/srv/cities.csv"}`,
+		"tile-home": `{"path":"/srv/cities.csv"}`,
+	}
+	for id, machine := range map[string]string{"tile-far": "box", "tile-home": home} {
+		params := fmt.Sprintf(`{"module":"mail","screen":"inbox","subject":{"path":"/srv/cities.csv","machine":%q}}`, machine)
+		if docked := dockOnDesktop(m.app, currentDesktop(t, m.world), protocol.DesktopDockTileMessage{
+			AnchorID: protocol.Ptr(anchor), Edge: protocol.LayoutDockEdgeRight, TileID: id, TileKind: "module", TileParams: protocol.Ptr(params),
+		}); !docked.Success {
+			t.Fatalf("docking %s: %s", id, protocol.Deref(docked.Error))
+		}
+		want := fmt.Sprintf(`{"module":"mail","screen":"inbox","subject":%s}`, shown[id])
+		if got := desktopTree(t, currentDesktop(t, m.world)).tiles()[id].TileParams; got != want {
+			t.Errorf("the app is told that %s shows %s, want %s", id, got, want)
+		}
+		if ran := m.fromScreen(protocol.RunModuleCommandMessage{Command: "unread", Tile: &protocol.ModuleRunTile{DesktopID: desktop.ID, TileID: id}}); !ran.Success {
+			t.Fatalf("a run from %s: %s", id, protocol.Deref(ran.Error))
+		}
+		calls := m.heard(t)
+		if got, want := jsonOf(t, calls[len(calls)-1]["tile"]), fmt.Sprintf(`{"id":"%s/%s","subject":%s}`, desktop.ID, id, shown[id]); got != want {
+			t.Errorf("the program heard %s, want %s", got, want)
+		}
 	}
 }
 

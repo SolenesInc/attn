@@ -12949,6 +12949,9 @@ type ModuleScreen struct {
 	// Place corresponds to the JSON schema field "place".
 	Place ModulePlace `json:"place"`
 
+	// RemoteFiles corresponds to the JSON schema field "remote_files".
+	RemoteFiles *bool `json:"remote_files,omitempty,omitzero"`
+
 	// Script corresponds to the JSON schema field "script".
 	Script *string `json:"script,omitempty,omitzero"`
 
@@ -13011,6 +13014,9 @@ type ModuleScreenShown struct {
 
 	// Problems corresponds to the JSON schema field "problems".
 	Problems []ScreenProblem `json:"problems"`
+
+	// RemoteFiles corresponds to the JSON schema field "remote_files".
+	RemoteFiles *bool `json:"remote_files,omitempty,omitzero"`
 
 	// Script corresponds to the JSON schema field "script".
 	Script *string `json:"script,omitempty,omitzero"`

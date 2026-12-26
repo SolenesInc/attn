@@ -5141,6 +5141,7 @@ model ModuleScreen {
   surface?: string; // The data name of the surface it draws in place of a script; the app shows such a screen only while surfaces_enabled is on
   place: ModulePlace;
   at?: ModuleAt; // Where a title-bar screen stands in the title bar: start, middle or end
+  remote_files?: boolean; // The screen takes a file on another machine than the home, as { path, machine }; absent when attn brings such a file to the home first
 }
 
 // The line is in the screen's script, and 0 when the problem names none.

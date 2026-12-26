@@ -436,7 +436,7 @@ impl Daemon {
         if let Some(subject) = &from.subject {
             return Some(ProgramTile {
                 id: format!("{}/{}", from.desktop_id, from.tile_id),
-                subject: kept_json(&subject.to_string()),
+                subject: kept_json(&self.located_subject(&subject.to_string())),
             });
         }
         let store = self.store.for_profile(profile);
@@ -450,7 +450,7 @@ impl Daemon {
         }
         Some(ProgramTile {
             id: format!("{}/{}", from.desktop_id, leaf.tile_id),
-            subject: kept_json(shown.subject.text()),
+            subject: kept_json(&self.located_subject(shown.subject.text())),
         })
     }
 

@@ -257,6 +257,19 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
             say(state, from_copy, tx);
         }
         With::Tile => {
+            let opener = state.readings.openers.tile(&file.name);
+            if let Some(opener) =
+                opener.filter(|opener| state.readings.openers.takes_remote(opener))
+            {
+                let file = ScreenFile {
+                    opener: opener.to_owned(),
+                    host: place.host,
+                    brought: false,
+                    path: place.path,
+                };
+                place::show(state, Thing::ModuleScreen(file), from, tx);
+                return say(state, from_copy, tx);
+            }
             let host = place.host;
             let show = move |state: &mut State, path: String, tx: &mut Tx| match state
                 .readings
@@ -265,7 +278,12 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
                 .map(str::to_owned)
             {
                 Some(opener) => {
-                    let file = ScreenFile { opener, host, path };
+                    let file = ScreenFile {
+                        opener,
+                        host,
+                        brought: true,
+                        path,
+                    };
                     place::show(state, Thing::ModuleScreen(file), from, tx);
                     say(state, from_copy, tx);
                     Ok(())

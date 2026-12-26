@@ -51,7 +51,10 @@ impl TextFile {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct ScreenFile {
     pub(crate) opener: String,
+    /// The machine that the file is from.
     pub(crate) host: Option<String>,
+    /// Whether `path` is a copy at the home.
+    pub(crate) brought: bool,
     pub(crate) path: String,
 }
 
@@ -64,7 +67,21 @@ impl ScreenFile {
     }
 
     pub(crate) fn params(&self) -> String {
-        crate::module::file_params(&self.opener, &self.path)
+        let (module, screen) = self.opened_in();
+        let subject = self.subject();
+        serde_json::json!({ "module": module, "screen": screen, "subject": subject }).to_string()
+    }
+
+    pub(crate) fn opened_in(&self) -> (&str, &str) {
+        self.opener.split_once('/').unwrap_or((&self.opener, ""))
+    }
+
+    /// What the screen is opened for: `{ path, machine }`, without a machine for a file at the home.
+    pub(crate) fn subject(&self) -> serde_json::Value {
+        match self.host.as_ref().filter(|_| !self.brought) {
+            Some(machine) => serde_json::json!({ "path": self.path, "machine": machine }),
+            None => serde_json::json!({ "path": self.path }),
+        }
     }
 }
 

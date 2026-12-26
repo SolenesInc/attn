@@ -292,6 +292,26 @@ fn a_table_on_another_machine_names_it_on_its_tab_and_moves_to_a_tile_of_the_des
 }
 
 #[test]
+fn a_table_that_takes_remote_files_reads_one_beside_an_ask_on_its_own_machine() {
+    let mut world = half_answered(Some("box"));
+    let mut takes_remote = grid();
+    takes_remote.version = 2;
+    takes_remote.screens[0].remote_files = Some(true);
+    world.daemon.emit(takes_remote);
+    world.settle();
+    follow(&mut world, Shown::Ask, "cities.csv", 0);
+    assert_eq!(name(&world, "asks.panel.tab.0"), "cities.csv · box");
+    assert_eq!(row(&world), at_row(1));
+    assert!(world.daemon.sent_of("file_bring").is_empty());
+
+    click(&mut world, "asks.panel.move");
+    let params = docked(&world)[0]["tile_params"].clone();
+    let params: Value = serde_json::from_str(params.as_str().unwrap()).unwrap();
+    let subject = json!({"path": "/far/cities.csv", "machine": "box"});
+    assert_eq!(params["subject"], subject);
+}
+
+#[test]
 fn an_agent_cannot_press_in_a_table_beside_an_ask() {
     let mut world = with_a_table();
     let reports = world.daemon.sent_of("module_screen_report");

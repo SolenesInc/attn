@@ -431,6 +431,153 @@ fn a_row_drags_its_file_out_and_a_press_on_it_stays_a_press() {
     assert!(!drags_out(&mut missing));
 }
 
+/// The Tables module, whose `grid` screen says whether it takes a file on another machine.
+fn tables(takes_remote: bool) -> ModuleSourceEvent {
+    let mut tables = module("tables", &[("grid", BLANK)]);
+    tables.screens[0].remote_files = takes_remote.then_some(true);
+    tables
+}
+
+/// The app with a document on `host` that links `/far/cities.csv` there, beside `tiles`.
+fn linked_on(
+    host: Option<&str>,
+    takes_remote: bool,
+    document: Value,
+    tiles: Vec<Value>,
+    placed: impl FnOnce(Daemon) -> Daemon,
+) -> World {
+    let mut state = super::terminal::showing(vec![super::terminal::pane("t1", "r1")], "daemon-1");
+    state.settings = Some(opening("csv", "tables/grid"));
+    state.outposts = Some(vec![super::file_links::outpost()]);
+    let desktop = (state.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
+    let leaves = [pane("t1"), document].into_iter().chain(tiles);
+    desktop.tree_json = row(leaves.collect::<Vec<_>>()).to_string();
+    let desktop = desktop.id.clone();
+    let mut world = World::start_sized(placed(Daemon::scripted().state(state)), (3200.0, 1000.0));
+    world.daemon.emit(tables(takes_remote));
+    world.open_desktop();
+    world.daemon.emit(DesktopTileContentMessage {
+        desktop_id: desktop,
+        tile_id: "doc".into(),
+        tile_kind: "markdown".into(),
+        host: host.map(str::to_owned),
+        path: "/far/doc.md".into(),
+        content: "[cities](cities.csv)".into(),
+        ..DesktopTileContentMessage::new()
+    });
+    world.settle();
+    world
+}
+
+fn document() -> Value {
+    json!({"type": "tile", "tile_id": "doc", "tile_kind": "markdown",
+        "tile_params": json!({"path": "/far/doc.md"}).to_string()})
+}
+
+fn in_grid(subject: Value) -> (String, Value) {
+    let params = json!({"module": "tables", "screen": "grid", "subject": subject});
+    ("module".to_owned(), params)
+}
+
+#[test]
+fn a_link_to_a_file_on_an_outpost_opens_it_there_only_in_a_screen_that_takes_remote_files() {
+    let there = json!({"path": "/far/cities.csv", "machine": "box"});
+    for (takes_remote, subject) in [
+        (true, there.clone()),
+        (false, json!({"path": "/brought/cities.csv"})),
+    ] {
+        let mut world = linked_on(Some("box"), takes_remote, document(), vec![], |d| d);
+        world.gesture(|app| app.click(Target::role("link").name("cities")));
+        world.settle();
+        assert_eq!(docked(&world), [in_grid(subject)]);
+        let brought = world.daemon.sent_of("file_bring").len();
+        assert_eq!(brought, usize::from(!takes_remote));
+    }
+
+    let by_attn_open = json!({"type": "tile", "tile_id": "tile-module-0a1b", "tile_kind": "module",
+        "tile_params": in_grid(there).1.to_string()});
+    let mut world = linked_on(Some("box"), true, document(), vec![by_attn_open], |d| d);
+    world.gesture(|app| app.click(Target::role("link").name("cities")));
+    world.settle();
+    assert_eq!(docked(&world), [], "the tile that shows the file is enough");
+}
+
+const PASSES_ON: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		return ui.button({ key = "pass", label = "Pass on", onPress = function() attn.run("file.open", attn.subject()) end })
+	end,
+}
+"#;
+
+#[test]
+fn a_screen_that_passes_its_file_on_opens_it_on_the_machine_it_is_on() {
+    let there = json!({"path": "/far/cities.csv", "machine": "box"});
+    let params = json!({"module": "passer", "screen": "on", "subject": there.clone()});
+    let passer = json!({"type": "tile", "tile_id": "passer", "tile_kind": "module",
+        "tile_params": params.to_string()});
+    let mut world = linked_on(None, true, document(), vec![passer], |d| d);
+    world.daemon.emit(module("passer", &[("on", PASSES_ON)]));
+    world.settle();
+    world.gesture(|app| app.click(Target::role("button").name("Pass on")));
+    world.settle();
+    assert_eq!(docked(&world), [in_grid(there)]);
+}
+
+#[test]
+fn a_link_in_a_popped_out_tile_opens_the_screen_in_the_main_window() {
+    for (host, subject) in [
+        (None, json!({"path": "/far/cities.csv"})),
+        (
+            Some("box"),
+            json!({"path": "/far/cities.csv", "machine": "box"}),
+        ),
+    ] {
+        let mut apart = document();
+        apart["window"] = json!({"x": 100, "y": 80, "width": 640, "height": 480});
+        let mut world = linked_on(host, true, apart, vec![], |d| d);
+        let window = world.tile_windows()[0].key.clone();
+        world.tile_gesture(&window, |app| {
+            app.click(Target::role("link").name("cities"))
+        });
+        world.settle();
+        assert_eq!(docked(&world), [in_grid(subject)]);
+        assert!(world.daemon.sent_of("file_bring").is_empty());
+    }
+}
+
+#[test]
+fn an_app_on_another_machine_than_the_home_opens_files_in_a_screen_that_takes_remote_files() {
+    let away = |daemon: Daemon| daemon.relaying_to("mac-1", "oma");
+    let mut world = linked_on(None, true, document(), vec![], away);
+    world.gesture(|app| app.click(Target::role("link").name("cities")));
+    world.settle();
+    assert_eq!(
+        docked(&world),
+        [in_grid(json!({"path": "/far/cities.csv"}))]
+    );
+
+    let mut world = linked_on(None, false, document(), vec![], away);
+    world.gesture(|app| app.click(Target::role("link").name("cities")));
+    world.settle();
+    assert!(docked(&world).iter().all(|(kind, _)| kind != "module"));
+
+    let (_held, folder) = folder_with(&["cities.csv"]);
+    let mut world = start_on_grid_of(&folder, "cities.csv", opening("csv", "tables/grid"), away);
+    let mut takes_remote = tables(true);
+    takes_remote.version = 2;
+    world.daemon.emit(takes_remote);
+    world.settle();
+    let at = middle(&world, "module.grid.body");
+    let file = std::path::PathBuf::from(format!("{folder}/cities.csv"));
+    world.gesture(|app| app.runtime.drop_files(vec![file], Some(at)));
+    world.settle();
+    let subject = json!({"path": format!("{folder}/cities.csv"), "machine": "mac-1"});
+    assert_eq!(docked(&world), [in_grid(subject)]);
+}
+
 #[test]
 fn off_or_away_from_the_home_s_machine_a_screen_takes_no_drop_and_drags_nothing_out() {
     let (_held, folder) = folder_with(&["cities.csv"]);

@@ -106,6 +106,10 @@ func TestModulesOpenTheFileTypesTheirScreensDeclare(t *testing.T) {
 	if code, message := refusedFolder(t, cli, "tables"); code != "bad_manifest" || !strings.Contains(message, "opens is only for a tile or sidebar screen") {
 		t.Errorf("opens on a chat screen was refused with %s %q, want bad_manifest saying where opens goes", code, message)
 	}
+	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.Replace(tablesManifest, `opens  = ["csv"]`, "remote_files = true", 1)})
+	if code, message := refusedFolder(t, cli, "tables"); code != "bad_manifest" || !strings.Contains(message, "screen.grid: remote_files") {
+		t.Errorf("remote_files without opens was refused with %s %q, want bad_manifest naming the screen", code, message)
+	}
 }
 
 func TestAFileOpensInTheTileThatFileOpenersNames(t *testing.T) {

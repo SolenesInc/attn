@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -63,6 +64,8 @@ gojson::from_json! {
         path: String,
     }
 }
+
+const SUBJECT_MACHINE: &str = "machine";
 
 impl ModuleTile {
     /// The screen, and the file that it shows.
@@ -167,6 +170,7 @@ pub fn module_screen(screen: &modules::Screen) -> ModuleScreen {
         surface: filled(&screen.surface),
         title: filled(&screen.title),
         at: screen.at.map(|at| at.text().into()),
+        remote_files: screen.remote_files.then_some(true),
     }
 }
 
@@ -271,6 +275,15 @@ pub fn parse_module_screen(value: &str) -> Result<(&str, &str), String> {
     Err(format!(
         "a module screen is <module>/<screen>, such as sessions/sessions, not {}",
         quote(value)
+    ))
+}
+
+fn module_params(module: &str, screen: &str, subject: Option<&str>) -> serde_json::Result<String> {
+    let (module, screen) = (golang::json(&module)?, golang::json(&screen)?);
+    let subject = subject.map(|subject| format!(r#","subject":{subject}"#));
+    let subject = subject.unwrap_or_default();
+    Ok(format!(
+        r#"{{"module":{module},"screen":{screen}{subject}}}"#
     ))
 }
 
@@ -574,6 +587,7 @@ impl Daemon {
                 surface: declared.surface,
                 place: declared.place,
                 at: declared.at,
+                remote_files: declared.remote_files,
                 shown: state.shown,
                 problems: state.problems,
                 warnings: state.warnings,
@@ -931,6 +945,34 @@ impl Daemon {
         Err(profiles::Error::new(Code::Invalid, reason).into())
     }
 
+    /// What a module's tile was opened for. A file of this machine names no machine, also when it was stored before the
+    /// home moved to its machine.
+    pub fn located_subject<'a>(&self, subject: &'a str) -> Cow<'a, str> {
+        let fields = serde_json::from_str::<BTreeMap<String, Box<RawValue>>>(subject);
+        let Ok(mut fields) = fields else {
+            return subject.into();
+        };
+        let text = |name: &str| {
+            let value = fields.get(name)?.get();
+            serde_json::from_str::<String>(value).ok()
+        };
+        let here = text(SUBJECT_MACHINE).is_some_and(|machine| self.is_here(&machine));
+        if !here || text("path").is_none() {
+            return subject.into();
+        }
+        fields.remove(SUBJECT_MACHINE);
+        serde_json::to_string(&fields).map_or(subject.into(), Cow::Owned)
+    }
+
+    /// The params of a module's tile as the app gets them, when they differ from the stored ones.
+    pub fn wire_module_params(&self, params: &str) -> Option<String> {
+        let tile = module_tile_of(params)?;
+        match self.located_subject(tile.subject.text()) {
+            Cow::Borrowed(_) => None,
+            Cow::Owned(subject) => module_params(&tile.module, &tile.screen, Some(&subject)).ok(),
+        }
+    }
+
     /// The params that a module's tile keeps. A tile opens on a screen that no module has yet, as in Go.
     pub fn module_tile_params(&self, params: &str) -> Result<String, StoreError> {
         self.needs_on("module", &MODULES_ENABLED)?;
@@ -947,14 +989,9 @@ impl Daemon {
             subject,
         } = tile;
         parse_module_screen(&format!("{module}/{screen}")).map_err(invalid)?;
-        let (module, screen) = (golang::json(&module)?, golang::json(&screen)?);
-        let mut kept = format!(r#"{{"module":{module},"screen":{screen}"#);
-        if let Some(subject) = canonical_module_subject(subject.text()).map_err(invalid)? {
-            kept.push_str(r#","subject":"#);
-            kept.push_str(&subject);
-        }
-        kept.push('}');
-        Ok(kept)
+        let subject = self.located_subject(subject.text());
+        let subject = canonical_module_subject(&subject).map_err(invalid)?;
+        Ok(module_params(&module, &screen, subject.as_deref())?)
     }
 }
 

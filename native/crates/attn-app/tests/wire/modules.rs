@@ -58,6 +58,7 @@ pub(super) fn the_sessions_module() -> ModuleSourceEvent {
                 script: Some("bar.luau".into()),
                 surface: None,
                 at: Some("middle".into()),
+                ..ModuleScreen::default()
             },
         ],
         local_data: [

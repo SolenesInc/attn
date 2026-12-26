@@ -114,6 +114,7 @@ fn the_notes_module(version: i64, said: &str) -> ModuleSourceEvent {
                 script: Some("save.luau".into()),
                 surface: None,
                 at: Some("end".into()),
+                ..ModuleScreen::default()
             },
         ],
         ..ModuleSourceEvent::new()
@@ -1209,6 +1210,7 @@ fn the_probe_module(version: i64, script: &str) -> ModuleSourceEvent {
         script: Some(format!("{name}.luau")),
         surface: None,
         at: at.map(str::to_owned),
+        ..ModuleScreen::default()
     };
     ModuleSourceEvent {
         module: "probe".into(),
@@ -1544,6 +1546,7 @@ fn the_watch_module() -> ModuleSourceEvent {
         script: Some(format!("{name}.luau")),
         surface: None,
         at: at.map(str::to_owned),
+        ..ModuleScreen::default()
     };
     ModuleSourceEvent {
         module: "watch".into(),
@@ -1678,6 +1681,7 @@ fn the_runs_module() -> ModuleSourceEvent {
             script: Some("runs.luau".into()),
             surface: None,
             at: Some("end".into()),
+            ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()
     }

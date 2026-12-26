@@ -152,9 +152,7 @@ fn dock(state: &mut State, thing: Thing, beside: Option<TileKey>, tx: &mut Tx) {
             crate::notebook::open_file_tile(state, host, &path, line, tx);
         }
         Thing::Video { recording, start } => player::open(state, recording, start, beside, tx),
-        Thing::ModuleScreen(file) => {
-            crate::file_openers::show(state, &file.opener, &file.path, beside.as_ref(), tx)
-        }
+        Thing::ModuleScreen(file) => crate::file_openers::show(state, file, beside, tx),
         Thing::Web(url) => links::open_external(state, &url, false, tx),
         Thing::Artifact { id, at } => match beside {
             Some(tile) => {

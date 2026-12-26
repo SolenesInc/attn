@@ -107,6 +107,8 @@ pub struct Screen {
     pub place: Place,
     pub at: Option<At>,
     pub opens: Vec<String>,
+    /// It opens a file on another machine than the home, and is told which machine.
+    pub remote_files: bool,
 }
 
 impl Screen {
@@ -266,6 +268,7 @@ struct RawScreen {
     place: String,
     at: String,
     opens: Vec<String>,
+    remote_files: bool,
 }
 
 #[derive(Default)]
@@ -329,7 +332,15 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                 data,
                 &mut raw.screen,
                 "modules.rawScreen",
-                &["title", "script", "surface", "place", "at", "opens"],
+                &[
+                    "title",
+                    "script",
+                    "surface",
+                    "place",
+                    "at",
+                    "opens",
+                    "remote_files",
+                ],
                 |decoder, screen, name, data| {
                     match name {
                         "title" => screen.title = decoder.string(data)?,
@@ -337,7 +348,8 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                         "surface" => screen.surface = decoder.string(data)?,
                         "place" => screen.place = decoder.string(data)?,
                         "at" => screen.at = decoder.string(data)?,
-                        _ => screen.opens = decoder.strings(data)?,
+                        "opens" => screen.opens = decoder.strings(data)?,
+                        _ => screen.remote_files = decoder.bool(data)?,
                     }
                     Ok(())
                 },
@@ -549,6 +561,11 @@ fn parse_screens(
         }
         let (opens, bad) = parse_opens(&at, place, &screen.opens);
         problems.extend(bad);
+        if screen.remote_files && screen.opens.is_empty() {
+            problems.push(format!(
+                "{at}: remote_files is only for a screen with opens"
+            ));
+        }
         manifest.screens.push(Screen {
             name: key.clone(),
             title: screen.title.trim().to_owned(),
@@ -557,6 +574,7 @@ fn parse_screens(
             place: place.unwrap_or(Place::Tile),
             at: stands,
             opens,
+            remote_files: screen.remote_files,
         });
     }
 }

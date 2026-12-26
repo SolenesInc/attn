@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "43a1694bf2cf";
+pub const PROTOCOL_VERSION: &str = "cc20b72d6931";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -19010,6 +19010,8 @@ pub struct ModuleScreen {
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub place: ModulePlace,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_files: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<String>,
@@ -19089,6 +19091,8 @@ pub struct ModuleScreenShown {
     #[cfg_attr(not(feature = "missing_as_zero"), serde(deserialize_with = "null_as_default"))]
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "Many::read"))]
     pub problems: Vec<ScreenProblem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_files: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]

@@ -8,6 +8,7 @@ use std::path::Path;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
+use attn_garden::layouttree::tile_leaves;
 use attn_protocol::{CopyRow, Session};
 use attn_rt::bus::log::EventLog;
 use attn_rt::docstore::{Change, DocumentsMemo, Schema, Write};
@@ -16,7 +17,7 @@ use attn_store::{
     ChatHarness, DeleteProfileFacts, Kind, Succession, SuccessionFacts, trim_garden_receipts,
 };
 use play::World;
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn a_folder() -> (tempfile::TempDir, World) {
     let dir = tempfile::tempdir().unwrap();
@@ -366,6 +367,49 @@ async fn what_is_remembered_of_documents_forgets_those_of_a_deleted_profile() {
     let deleted = store.delete_profile(&profile.id, revision, 0, facts).await;
     deleted.unwrap();
     assert_eq!(seeds().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_modules_tile_keeps_its_file_when_its_outpost_is_pinned_under_a_new_id() {
+    let (dir, world) = a_folder();
+    an_outpost(dir.path());
+    let (_, desktop) = world.store.create_profile("Work", "").await.unwrap();
+    let tile = |id: &str, subject: Value| {
+        let params = json!({"module": "video", "screen": "player", "subject": subject});
+        json!({"type": "tile", "tile_id": id, "tile_kind": "module", "tile_params": params.to_string()})
+    };
+    let shown_on = |machine: &str| {
+        let subjects = [
+            json!({"machine": machine, "path": "/srv/a <b>.mp4"}),
+            json!({"machine": "other", "path": "/srv/demo.mp4"}),
+            json!({"path": "/srv/box.mp4"}),
+            json!({"machine": "box"}),
+        ];
+        let tiles = (subjects.into_iter().enumerate())
+            .map(|(at, subject)| tile(&format!("tile-{at}"), subject));
+        json!({"type": "split", "split_id": "s", "direction": "vertical", "children": tiles.collect::<Vec<_>>()})
+    };
+    let conn = rusqlite::Connection::open(dir.path().join("home.db")).unwrap();
+    let place = "UPDATE desktops SET tree_json = ?, active_pane_id = 'tile-0' WHERE id = ?";
+    conn.execute(place, [&shown_on("box").to_string(), &desktop.id])
+        .unwrap();
+    let pinned = world
+        .store
+        .pin_outpost("box", "moved", "hk", "d", Vec::new());
+    pinned.await.unwrap();
+
+    let after = world.store.get_desktop(&desktop.id).await.unwrap();
+    let params = |tree: Value| -> Vec<Value> {
+        (tree["children"].as_array().unwrap().iter())
+            .map(|tile| serde_json::from_str(tile["tile_params"].as_str().unwrap()).unwrap())
+            .collect()
+    };
+    let kept = tile_leaves(&after.tree).into_iter();
+    let kept: Vec<Value> = kept
+        .map(|leaf| serde_json::from_str(&leaf.tile_params).unwrap())
+        .collect();
+    assert_eq!(kept, params(shown_on("moved")));
+    assert_eq!(after.active_pane_id, "tile-0");
 }
 
 #[tokio::test]

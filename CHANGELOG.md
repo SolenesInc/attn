@@ -6,6 +6,12 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-26]
+
+### Added
+- **A module's screen can show a file on an outpost without copying it first.**
+  Set `remote_files = true` beside `opens` in its `module.toml`.
+
 ## [2026-12-25]
 
 ### Changed

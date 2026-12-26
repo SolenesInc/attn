@@ -173,6 +173,17 @@ pub(crate) fn screens(facts: &Facts) -> Vec<Screen> {
         .collect()
 }
 
+/// The screens that take a file on another machine than the home, as <module>/<screen>.
+pub(crate) fn take_remote_files(facts: &Facts) -> BTreeSet<String> {
+    (facts.modules.iter())
+        .flat_map(|(module, source)| {
+            (source.screens.iter())
+                .filter(|screen| screen.remote_files == Some(true))
+                .map(move |screen| format!("{module}/{}", screen.name))
+        })
+        .collect()
+}
+
 fn screen(facts: &Facts, named: &str) -> Option<Screen> {
     let (module, name) = named.split_once('/')?;
     screens(facts)
@@ -576,12 +587,6 @@ fn tile_screen(facts: &Facts, params: &str) -> Result<Screen, String> {
     };
     let named = format!("{}/{}", field("module"), field("screen"));
     screen(facts, &named).ok_or_else(|| format!("No module screen {named} in this profile"))
-}
-
-pub(crate) fn file_params(opener: &str, path: &str) -> String {
-    let (module, screen) = opener.split_once('/').unwrap_or((opener, ""));
-    serde_json::json!({ "module": module, "screen": screen, "subject": { "path": path } })
-        .to_string()
 }
 
 /// What the tile with `params` was opened for, when it was opened for something.
