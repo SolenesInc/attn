@@ -51,8 +51,7 @@ fn open_upgraded(
                 mirror_db::open(fs, path).map_err(|err| err.to_string())
             }),
         };
-        let store =
-            Store::over(fs, databases, options).map_err(|err| Error::new(err.to_string()))?;
+        let store = Store::over(databases, options).map_err(|err| Error::new(err.to_string()))?;
         Ok((store, own.name.into_string()))
     };
     match over() {

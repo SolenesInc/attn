@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_foundation::setting::{self, Class};
 use attn_protocol::SessionID;
 use attn_rt::bus::{Event, Logf};
-use attn_rt::db::{self, Connections};
+use attn_rt::db::{self, Connections, Opening};
 use attn_rt::docstore::{self, DocStore};
 use attn_rt::files::{self, Fs};
 use attn_rt::{Clock, Database};
@@ -205,7 +205,7 @@ fn in_one_moment<T>(
 
 impl Store {
     /// Go's newDBStore.
-    pub fn over(fs: &Fs, opened: Opened, options: Options) -> Result<Store> {
+    pub fn over(opened: Opened, options: Options) -> Result<Store> {
         let Opened {
             path,
             mut home,
@@ -224,23 +224,30 @@ impl Store {
             }
             None => MirrorState::default(),
         };
-        let reading = || -> rusqlite::Result<Vec<Connections>> {
+        let reading = || -> Vec<Opening> {
             if in_memory(&path) {
-                return Ok(Vec::new());
+                return Vec::new();
             }
-            let reader = |path: &Path| db::connect_reader(fs, path, home_setting);
-            let machine = path.with_file_name(MACHINE_DB_FILE_NAME);
             (0..READERS)
                 .map(|_| {
-                    Ok(keeping_statements(Connections {
-                        home: reader(&path)?,
-                        mirror: None,
-                        machine: Some(reader(&machine)?),
-                    }))
+                    let home = path.clone();
+                    let machine = path.with_file_name(MACHINE_DB_FILE_NAME);
+                    #[allow(clippy::disallowed_methods)]
+                    let open = move || {
+                        files::here(|fs| {
+                            let reader = |path: &Path| db::connect_reader(fs, path, home_setting);
+                            Ok(keeping_statements(Connections {
+                                home: reader(&home)?,
+                                mirror: None,
+                                machine: Some(reader(&machine)?),
+                            }))
+                        })
+                    };
+                    Box::new(open) as Opening
                 })
                 .collect()
         };
-        let (readers, snapshots) = (reading()?, reading()?);
+        let (readers, snapshots) = (reading(), reading());
         let writer = keeping_statements(Connections {
             home,
             mirror,
