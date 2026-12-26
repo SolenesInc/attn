@@ -370,8 +370,12 @@ impl Daemon {
         let (d, of) = (self.clone(), key.clone());
         let has_started = self.life.go("takeSavedModule", async move {
             let _turn = queued.turn().await;
-            d.modules.folders.known.lock().saved.remove(&of);
-            if d.takes_module_folders() {
+            let is_watched = {
+                let mut known = d.modules.folders.known.lock();
+                known.saved.remove(&of);
+                known.watches.contains_key(&of)
+            };
+            if is_watched && d.takes_module_folders() {
                 d.take_module_logged(&of).await;
             }
         });
