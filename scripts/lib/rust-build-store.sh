@@ -14,7 +14,12 @@ readonly idle_minutes=$((7 * 24 * 60))
 repo="$vt_repo_dir"
 store="$(dirname "$(vt_cache_root)")/rust-builds"
 readonly store
-readonly shared_attnd="$(dirname "$store")/rust-attnd-build"
+# What Cargo keeps for old versions never goes by itself. One build, 2026-12-26 and -25: debug 7.4 GB, release 11 GB
+# with two targets. After a day of versions release held 23 GB on Linux and 31 GB on a Mac.
+readonly shared_debug_limit_gb=16
+readonly shared_release_limit_gb=24
+# A debug build of attnd from nothing takes about 9.5 GB of memory (2026-12-26).
+readonly debug_build_memory_gb=10
 
 die() {
   echo "error: $*" >&2
@@ -331,29 +336,57 @@ evict_idle_entries() {
   find "$store" -mindepth 2 -maxdepth 2 -type d -mmin "+$idle_minutes" -exec rm -rf {} +
 }
 
-lock_fd_9() {
+lock_fd() {
+  local fd="$1"
+  shift
   if command -v flock >/dev/null; then
-    flock "$@" 9
+    flock "$@" "$fd"
   else
-    perl -MFcntl=:flock -e 'open(my $lock, ">&=", 9) or die $!; exit !flock($lock, @ARGV ? LOCK_EX | LOCK_NB : LOCK_EX)' -- "$@"
+    perl -MFcntl=:flock -e 'open(my $lock, ">&=", shift) or die $!; exit !flock($lock, @ARGV ? LOCK_EX | LOCK_NB : LOCK_EX)' -- "$fd" "$@"
   fi
 }
 
-wait_for_the_release_turn() {
-  exec 9>"$store/release-attnd.lock"
-  lock_fd_9 -n && return 0
-  echo "rust-build-store: another release build of attnd runs on this machine and two do not fit in its memory, so this one waits for it; ATTN_RUST_ATTND_PROFILE=debug builds without waiting" >&2
-  lock_fd_9
+available_memory_gb() {
+  if [[ -r /proc/meminfo ]]; then
+    awk '$1 == "MemAvailable:" { print int($2 / 1048576) }' /proc/meminfo
+  else
+    vm_stat | awk '/page size of/ { size = $8 } /^Pages (free|inactive|speculative|purgeable):/ { pages += $NF } END { print int(pages * size / 1073741824) }'
+  fi
 }
 
-# Cargo reuses what it built only for sources at the same path, so each worktree's release build of attnd runs in one
-# folder of the machine, where only files whose content differs are written again. It held 11 GB with two targets on
-# 2026-12-25. A new toolchain empties it.
+ci_caches_this_target_folder() { [[ -n "${CI:-}" && "$profile" == debug ]]; }
+
+builds_in_the_shared_folder() { [[ "$recipe" == rust-attnd ]] && ! ci_caches_this_target_folder; }
+
+wait_for_the_turn() {
+  exec 9>"$store/$profile-attnd.lock"
+  if ! lock_fd 9 -n; then
+    echo "rust-build-store: another $profile build of attnd runs in this machine's folder for them, so this one waits for it" >&2
+    lock_fd 9
+  fi
+  [[ "$profile" == debug ]] && (($(available_memory_gb) < debug_build_memory_gb)) || return 0
+  exec 8>"$store/release-attnd.lock"
+  lock_fd 8 -n && return 0
+  echo "rust-build-store: a release build of attnd runs on this machine and less than $debug_build_memory_gb GB of memory are left, so this debug build waits for it" >&2
+  lock_fd 8
+}
+
+is_over_the_limit() {
+  local limit="shared_${profile}_limit_gb"
+  [[ -d "$1" ]] && (($(du -sk "$1" | cut -f1) > ${!limit} * 1048576))
+}
+
+# Cargo reuses what it built only for sources at the same path, so each worktree's build of attnd runs in one folder of
+# the machine for its profile, where only files whose content differs are written again.
 move_to_the_shared_folder() {
-  local inputs wanted held path
+  local inputs wanted held path shared_attnd
+  shared_attnd="$(dirname "$store")/rust-attnd-build"
+  [[ "$profile" == release ]] || shared_attnd+="-$profile"
   inputs=("${roots[@]}" rust-toolchain.toml .tool-versions scripts/lib/{libghostty-vt,sha256}.sh scripts/rust-zig-{linker,ar}.sh)
   mkdir -p "$shared_attnd"
-  cmp -s "$repo/rust-toolchain.toml" "$shared_attnd/rust-toolchain.toml" || rm -rf "$shared_attnd/rust/target"
+  if ! cmp -s "$repo/rust-toolchain.toml" "$shared_attnd/rust-toolchain.toml" || is_over_the_limit "$shared_attnd/rust/target"; then
+    rm -rf "$shared_attnd/rust/target"
+  fi
   wanted="$(cd "$repo" && input_sums "${inputs[@]}" | LC_ALL=C sort)"
   held="$(cd "$shared_attnd" && input_sums "${inputs[@]}" | LC_ALL=C sort)"
   LC_ALL=C comm -13 <(printf '%s\n' "$wanted") <(printf '%s\n' "$held") | cut -c67- | while IFS= read -r path; do
@@ -377,8 +410,8 @@ provide() {
     return
   fi
   mkdir -p "$store"
-  if [[ "$recipe" == rust-attnd && "$profile" == release ]]; then
-    wait_for_the_release_turn
+  if builds_in_the_shared_folder; then
+    wait_for_the_turn
     move_to_the_shared_folder
     key="$(recipe_key)"
     entry="$(entry_for "$key")"
@@ -386,10 +419,10 @@ provide() {
     [[ ! -f "$provided" ]] || return 0
   fi
   set_link_vars
-  [[ "$recipe" != rust-attnd ]] || build_notebook_sync 9>&-
+  [[ "$recipe" != rust-attnd ]] || build_notebook_sync 8>&- 9>&-
   messages="$(mktemp "$store/.cargo-messages.XXXXXX")"
   trap 'rm -f "$messages"' EXIT
-  cargo_build "$messages" 9>&-
+  cargo_build "$messages" 8>&- 9>&-
   built_dir="$(output_dir)"
   check_inputs "$messages" "$built_dir"
   rm -f "$messages"

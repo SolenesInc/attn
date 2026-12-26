@@ -142,13 +142,26 @@ cp -R "$work/repo" "$work/third"
 printf 'fn main() { println!("{} third", attn_low::low()); }\n' > "$work/third/rust/attnd/src/main.rs"
 rm "$work/third/rust/attnd/src/gone.rs"
 
-attnd="$(bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
-[[ "$("$attnd")" == 'low first' ]]
-attnd="$(bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
-[[ "$("$attnd")" == 'low third' ]]
-if grep -q 'Compiling attn-low' "$work/attnd.log"; then
-  echo 'a worktree built a crate of attnd again that another worktree had built from the same sources' >&2
-  exit 1
-fi
-[[ ! -e "$work/repo/rust/target" && ! -e "$work/third/rust/target" ]] || { echo "a release build of attnd left a build folder in its worktree" >&2; exit 1; }
+provide_attnd() {
+  attnd="$(env -u CI ATTN_RUST_ATTND_PROFILE="$2" bash "$work/$1/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
+}
+for profile in release debug; do
+  provide_attnd repo "$profile"
+  [[ "$("$attnd")" == 'low first' ]]
+  provide_attnd third "$profile"
+  [[ "$("$attnd")" == 'low third' ]]
+  if grep -q 'Compiling attn-low' "$work/attnd.log"; then
+    echo "a worktree built a crate of the $profile attnd again that another worktree had built from the same sources" >&2
+    exit 1
+  fi
+  sed -i.bak "s/^readonly shared_${profile}_limit_gb=.*/readonly shared_${profile}_limit_gb=0/" "$work/repo/scripts/lib/rust-build-store.sh"
+  printf 'pub const WORD: &str = "%s again";\n' "$profile" > "$work/repo/rust/attnd/src/gone.rs"
+  provide_attnd repo "$profile"
+  [[ "$("$attnd")" == "low $profile again" ]] && grep -q 'Compiling attn-low' "$work/attnd.log" || { echo "a folder of $profile builds over its limit was not emptied before the next build" >&2; exit 1; }
+  printf 'pub const WORD: &str = "first";\n' > "$work/repo/rust/attnd/src/gone.rs"
+  [[ ! -e "$work/repo/rust/target" && ! -e "$work/third/rust/target" ]] || { echo "a $profile build of attnd left a build folder in its worktree" >&2; exit 1; }
+done
+printf 'fn main() { println!("{} in CI", attn_low::low()); }\n' > "$work/third/rust/attnd/src/main.rs"
+attnd="$(CI=true ATTN_RUST_ATTND_PROFILE=debug bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
+[[ "$("$attnd")" == 'low in CI' && -d "$work/third/rust/target/debug" ]] || { echo 'the debug build of attnd in CI did not use the target folder that the Rust cache keeps' >&2; exit 1; }
 echo 'rust build store: OK'
