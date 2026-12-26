@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Clicking another chat tile's timeline enters reading mode instead of focusing its composer",
+  "at": "2026-12-26T19:30:01.136Z",
+  "detail": "- Commit: 588b05c6a928030f54661ddcbfaf749fd4bb2028\n- Location: native/crates/attn-app/src/chat/mod.rs:883-887, native/crates/attn-app/src/desktop/actions.rs:667-678\n- Severity: P1\n- Title: a click in an inactive chat's timeline enters reading mode\n- Trigger: vim_mode_enabled on; a terminal or another chat holds the keyboard; the user clicks a message or empty timeline space of another chat (from a terminal: any row). rows.on_press_within sees nothing focused and sets reading for that pane; activate_pressed then moves the keyboard without clearing it, so write_when_held never focuses the composer.\n- Effect: typing is read as vim navigation keys instead of going into the composer.\n- Fix: enter reading from a press only when that pane already holds the keyboard (or stop reading in activate_pressed when the keyboard moves to another pane); wire tests for both starts.\n- Confirmed: reviewer and a fresh subagent, reproduced with a wire test; still on origin/main d7f9c27287.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/chat/mod.rs",
+    "line": 883
+  },
+  "culprit": "588b05c6a928030f54661ddcbfaf749fd4bb2028"
+}
