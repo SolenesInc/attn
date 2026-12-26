@@ -553,6 +553,7 @@ async fn an_archive_path_of_any_depth_is_refused_as_too_long() {
 }
 
 #[test]
+#[allow(clippy::disallowed_methods)]
 fn a_replacement_that_its_caller_left_is_rolled_back() {
     let temp = tempfile::tempdir().expect("a folder");
     let root = temp.path().to_string_lossy().into_owned();
@@ -590,6 +591,11 @@ fn a_replacement_that_its_caller_left_is_rolled_back() {
                 .expect("changed");
         }
 
+        let source_manifest = format!("{source}/attn-plugin.toml");
+        let set_aside = format!("{root}/attn-plugin.toml");
+        files::here(|fs| fs.rename(&source_manifest, &set_aside)).expect("set aside");
+        make_fifo(&source_manifest);
+
         let (held, holding) = std::sync::mpsc::channel::<()>();
         let (woken, wakes) = std::sync::mpsc::channel::<()>();
         {
@@ -601,6 +607,15 @@ fn a_replacement_that_its_caller_left_is_rolled_back() {
                 &never, &source, &installed, &options
             ));
             assert!(replacing.as_mut().poll(&mut context).is_pending());
+            files::here(|fs| {
+                let mut copy_reads = fs
+                    .open(OpenOptions::new().write(true), &source_manifest)
+                    .expect("the copy reads the manifest");
+                fs.rename(&set_aside, &source_manifest).expect("put back");
+                copy_reads
+                    .write_all(manifest.as_bytes())
+                    .expect("a manifest");
+            });
             wakes.recv().expect("the copy was staged");
             assert!(replacing.as_mut().poll(&mut context).is_pending());
         }
@@ -627,6 +642,15 @@ fn a_replacement_that_its_caller_left_is_rolled_back() {
     }
 }
 
+#[allow(clippy::disallowed_methods)]
+fn make_fifo(path: &str) {
+    let made = std::process::Command::new("mkfifo")
+        .arg(path)
+        .status()
+        .expect("mkfifo");
+    assert!(made.success());
+}
+
 struct Signal(std::sync::mpsc::Sender<()>);
 
 impl Wake for Signal {
@@ -649,11 +673,7 @@ fn a_linked_folder_that_never_answers_holds_up_no_stop() {
         fs.symlink(format!("{root}/src"), format!("{root}/installed/kit"))
             .expect("a link");
     });
-    let made = std::process::Command::new("mkfifo")
-        .arg(&manifest)
-        .status()
-        .expect("mkfifo");
-    assert!(made.success());
+    make_fifo(&manifest);
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .expect("a runtime");
