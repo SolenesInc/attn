@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: An outpost's catalog puts a disabled OpenCode terminal into the launcher's CLI list",
+  "at": "2026-12-26T21:24:00.669Z",
+  "detail": "- Commit: 585cff99f907ae0d6f430464c37375e4d5691b48 (introduced in d00f47dec)\n- Location: native/crates/attn-app/src/picker/agents.rs:49-53, native/crates/attn-app/src/launcher/mod.rs:591-613\n- Severity: P1\n- Title: unoffered harnesses from an outpost's catalog are listed in the launcher's CLI side\n- Trigger: chat_agents_enabled on, opencode_terminal_enabled off, a reachable outpost with opencode installed. Its catalog has opencode.terminal with offered false and installed; Runs::installed checks only available(), not offered.\n- Effect: OpenCode can be picked as a CLI harness although its terminals are off, and the daemon then refuses the start.\n- Fix: require offered && available() in Runs::installed, make the outpost test helper (tests/wire/launcher_outposts.rs:429-432) set offered, and add a regression test.\n- Confirmed: reviewer and a fresh subagent; still on origin/main ba05da5ddc.\n"
+}
