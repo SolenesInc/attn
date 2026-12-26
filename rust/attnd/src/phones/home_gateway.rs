@@ -72,7 +72,7 @@ const INBOX_RING_RETURNED: &str = "inbox.ring_returned";
 const SEED_BODY_EDITED: &str = "garden.seed.body.edited";
 const SEED_PLANTED: &str = "garden.seed.planted";
 
-const OF_STATE: [&str; 23] = [
+const OF_STATE: [&str; 24] = [
     SESSION_REGISTERED,
     SESSION_REREGISTERED,
     SESSION_STATE_CHANGED,
@@ -85,6 +85,7 @@ const OF_STATE: [&str; 23] = [
     SESSION_RECONCILED,
     WORKTREE_SESSIONS_REMOVED,
     OUTPOST_CHANGED,
+    PROFILE_ARRANGEMENT_CHANGED,
     PROFILE_RENAMED,
     SETTING_CHANGED,
     ASK_OPENED,

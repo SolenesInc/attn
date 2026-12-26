@@ -268,6 +268,9 @@ func TestShowingAShellAnAskHoldsGivesItATileBesideTheAskingAgent(t *testing.T) {
 		m.Placement = &protocol.SessionPlacement{AskID: protocol.Ptr(asked.ID)}
 	}))
 	awaitAskHolds(app, asked.ID, shell)
+	testworld.AwaitSession(app, string(shell), func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateIdle && protocol.Deref(s.StateReason) == "at_prompt"
+	})
 	setSetting(t, app, "phone_access_enabled", "true")
 	phone := connectPhone(t, w, "phone", app.SelectedProfile())
 	phone.hello(homegateway.APIVersion)
