@@ -20,7 +20,7 @@ printf '/cli/target/\n' > "$work/repo/.gitignore"
 (cd "$work/repo/cli" && cargo generate-lockfile --offline -q)
 
 real_cargo="$(command -v cargo)"
-printf '#!/usr/bin/env bash\necho build >> "%s"\nexec "%s" "$@"\n' "$work/cargo-runs" "$real_cargo" > "$work/bin/cargo"
+printf '#!/usr/bin/env bash\necho build >> "%s"\nPATH="${PATH#"%s:"}" exec "%s" "$@"\n' "$work/cargo-runs" "$work/bin" "$real_cargo" > "$work/bin/cargo"
 chmod +x "$work/bin/cargo"
 export PATH="$work/bin:$PATH"
 cargo_runs() { [[ -f "$work/cargo-runs" ]] && wc -l < "$work/cargo-runs" | tr -d ' ' || echo 0; }
