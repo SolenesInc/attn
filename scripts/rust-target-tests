@@ -284,6 +284,7 @@
 ./cmd/attnd TestAnOutpostThatSwitchedAndDidNotComeBackNamesTheBuildItSwitchedToAsUnconfirmed
 ./cmd/attnd TestUpdateStatusOnAnOutpostAnswersFromTheHome
 ./cmd/attnd TestVisionCheckAnswersAsTheHeadlessRecordingShows
+./cmd/attnd TestWhatTheDaemonStoresOutlivesAnotherProgramThatOpenedItsDatabase
 ./cmd/attnd TestWhatTheUserTypesAtAHiddenPromptStaysOutOfEveryLog
 ./internal/bridge TestABridgeCarriesEverythingBothWays
 ./internal/bridge TestABridgeCutAnywhereEndsBothSidesAndTheNextCarriesOn

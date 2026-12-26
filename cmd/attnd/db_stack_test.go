@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,32 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/testworld"
 )
+
+func TestWhatTheDaemonStoresOutlivesAnotherProgramThatOpenedItsDatabase(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	s.Start()
+	openAndCloseDatabase(t, filepath.Join(s.Dir, "home.db"))
+	requireStdout(t, s.Attn("settings", "set", "theme", "dark"), "dark")
+	s.Stop()
+	s.Start()
+	requireShown(t, s, "theme", "dark")
+}
+
+func openAndCloseDatabase(t *testing.T, path string) {
+	t.Helper()
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tables int
+	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master`).Scan(&tables); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func writeRestoreFile(t *testing.T, path, content string) {
 	t.Helper()

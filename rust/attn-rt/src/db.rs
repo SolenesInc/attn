@@ -249,19 +249,11 @@ pub fn connect_as_it_is(_: &Fs, path: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
-/// Go's ensurePrivateSQLiteFile: the database and the journals that SQLite gives its mode are the user's alone.
+/// Go's ensurePrivateSQLiteFile: the database and the journals that SQLite gives its mode are the user's alone. A
+/// database that is there is never opened here, because closing it drops every lock this process holds on it.
 fn make_private(fs: &Fs, path: &Path) -> Result<(), PathError> {
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-    fs.open(
-        std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600),
-        path,
-    )
-    .map_err(|err| PathError::new("open", &path.to_string_lossy(), err))?;
+    use std::os::unix::fs::PermissionsExt;
+    create_private(fs, path)?;
     for suffix in ["", "-wal", "-shm"] {
         let file = PathBuf::from(format!("{}{suffix}", path.display()));
         match fs.set_permissions(&file, std::fs::Permissions::from_mode(0o600)) {
@@ -272,6 +264,18 @@ fn make_private(fs: &Fs, path: &Path) -> Result<(), PathError> {
         }
     }
     Ok(())
+}
+
+fn create_private(fs: &Fs, path: &Path) -> Result<(), PathError> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut how = std::fs::OpenOptions::new();
+    how.write(true).create_new(true).mode(0o600);
+    match fs.open(&how, path) {
+        Err(err) if err.kind() != std::io::ErrorKind::AlreadyExists => {
+            Err(PathError::new("open", &path.to_string_lossy(), err))
+        }
+        _ => Ok(()),
+    }
 }
 
 #[allow(clippy::disallowed_methods)]
