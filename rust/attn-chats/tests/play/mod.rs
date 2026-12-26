@@ -12,6 +12,7 @@ pub mod program;
 pub mod recorded;
 pub mod stops;
 pub mod storm;
+pub mod unkept;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::os::unix::fs::PermissionsExt;
@@ -21,7 +22,9 @@ use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use attn_adapters::chatdef::definitions;
-use attn_rt::golang;
+use attn_ptyhost::harnesshost::{Config as HostConfig, Hosts};
+use attn_ptyhost::ptyhost::Artifact;
+use attn_rt::{Lifetime as Life, golang};
 use regex::Regex;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
@@ -598,6 +601,16 @@ impl Stage {
     pub fn stops_at(&mut self, point: &'static str) {
         self.dies_at(point);
         self.is_orderly = true;
+    }
+
+    /// The harness hosts of the play's daemons.
+    fn hosts(&self) -> Hosts {
+        let config = HostConfig {
+            data_root: format!("{}/data", self.root),
+            daemon_instance_id: daemon::INSTANCE.into(),
+            artifact: Artifact::default(),
+        };
+        Hosts::new(config, Life::new())
     }
 
     fn stop(&mut self) {

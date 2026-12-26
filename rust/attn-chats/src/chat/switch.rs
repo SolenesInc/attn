@@ -200,12 +200,15 @@ impl Chat {
         if exists(&dir).await.is_ok_and(|there| !there) {
             return;
         }
-        if let Err(err) = host.stop(self.host().life().ctx(), agent).await {
-            self.logf(&format!("stop agent {agent} another harness left: {err}"));
-            if !matches!(err, harnesshost::Error::Gone) && !err.is_agent_not_found() {
-                return;
-            }
+        let ended = match host.discard(self.host().life().ctx(), agent).await {
+            Err(harnesshost::Error::Gone) => remove_folder(&dir).await,
+            Err(err) if err.is_agent_not_found() => remove_folder(&dir).await,
+            answer => answer.map_err(Error::from),
+        };
+        if let Err(err) = ended {
+            self.logf(&format!(
+                "discard agent {agent} another harness left: {err}"
+            ));
         }
-        let _ = remove_folder(&dir).await;
     }
 }

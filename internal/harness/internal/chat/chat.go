@@ -185,7 +185,7 @@ func (c *Chat) startBatch(ctx context.Context, launch *harness.LaunchRequest, ex
 	batch.State = spawn.State
 	batch.Applied = spawn.Applied
 	if _, err := c.log.Commit(ctx, batch); err != nil {
-		_ = host.Stop(c.h.host.Life().Context(), id)
+		_ = host.Discard(c.h.host.Life().Context(), id)
 		return err
 	}
 	c.agent = &agent

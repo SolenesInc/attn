@@ -90,6 +90,17 @@ func TestAnAgentThatAnotherHarnessLeftRunningEndsWhenTheCallThatTakesItsChatHasR
 				t.Fatal(err)
 			}
 
+			watch, err := host.Watch(ctx, left.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(watch.Close)
+			journal, err := os.Open(harnesshost.JournalPath(host.AgentDir(left.ID)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { journal.Close() })
+
 			life, stopAttn := context.WithCancel(ctx)
 			t.Cleanup(stopAttn)
 			call, runOut := context.WithCancel(ctx)
@@ -120,21 +131,36 @@ func TestAnAgentThatAnotherHarnessLeftRunningEndsWhenTheCallThatTakesItsChatHasR
 				t.Fatal("the chat was never taken")
 			}
 
-			_, err = os.Stat(host.AgentDir(left.ID))
 			if tc.attnStopsToo {
+				_, err = os.Stat(host.AgentDir(left.ID))
 				if err != nil || !procreap.ProcessAlive(pid) {
 					t.Fatalf("the agent lives = %v and its journal's folder gives %v, want both there", procreap.ProcessAlive(pid), err)
 				}
 				return
-			}
-			if !errors.Is(err, os.ErrNotExist) {
-				t.Errorf("the folder of the agent that ends is still there: %v", err)
 			}
 			if err := open.SetReadDeadline(time.Now().Add(fakeagent.HangGuard)); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := io.Copy(&strings.Builder{}, open); err != nil {
 				t.Fatalf("the agent that the other harness left still runs: %v", err)
+			}
+			var said strings.Builder
+			hung := time.After(fakeagent.HangGuard)
+			for {
+				if _, err := io.Copy(&said, journal); err != nil {
+					t.Fatal(err)
+				}
+				_, err := os.Stat(host.AgentDir(left.ID))
+				if strings.Contains(said.String(), "\nx ") && errors.Is(err, os.ErrNotExist) {
+					break
+				}
+				select {
+				case <-watch.Wake:
+				case <-watch.Lost:
+					t.Fatal("the harness host went away before the folder of the agent that ended did")
+				case <-hung:
+					t.Fatalf("the folder of the agent that ended is still there; its journal: %q", said.String())
+				}
 			}
 		})
 	}

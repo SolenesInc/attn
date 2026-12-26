@@ -33,6 +33,8 @@ use tokio::net::UnixListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::mpsc;
 
+pub const INSTANCE: &str = "play";
+
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 struct Run {
@@ -171,7 +173,7 @@ pub async fn run(config: &str) {
     let hosts = Arc::new(Hosts::new(
         HostConfig {
             data_root: cfg.data.clone(),
-            daemon_instance_id: "play".into(),
+            daemon_instance_id: INSTANCE.into(),
             artifact: Artifact {
                 id: "play".into(),
                 path: cfg.host.clone(),

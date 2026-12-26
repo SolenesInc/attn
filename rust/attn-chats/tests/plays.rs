@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use play::storm::Storm;
 use play::{
     Stage, Step, accounts, attnx, closing, daemon, failed_start, left, program, recorded, stops,
+    unkept,
 };
 
 #[tokio::test(flavor = "multi_thread")]
@@ -453,6 +454,13 @@ async fn bot_chat_of_pi() {
 async fn a_program_left_running_ends_when_the_launch_that_takes_its_chat_has_run_out_of_time() {
     let mut stage = Stage::new("claude", None, None);
     left::play(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_whose_start_the_chat_log_did_not_keep_leaves_no_folder() {
+    let mut stage = Stage::new("claude", None, None);
+    unkept::play(&mut stage).await;
     stage.end().await;
 }
 

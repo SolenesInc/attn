@@ -150,6 +150,12 @@ impl Host {
         self.tell(ctx, "stop", &json!({"agent": agent})).await
     }
 
+    /// Stops the agent and has the host remove the agent's folder once the agent ended.
+    pub async fn discard(&self, ctx: &CancelCtx, agent: &str) -> Result<(), Error> {
+        self.tell(ctx, "stop", &json!({"agent": agent, "discard": true}))
+            .await
+    }
+
     /// Ends the agent's input, then the agent, then what it started.
     pub async fn finish(&self, ctx: &CancelCtx, agent: &str, how: Finish) -> Result<(), Error> {
         let (grace, kill) = (how.grace.as_millis(), how.kill.as_millis());

@@ -441,7 +441,10 @@ impl Chat {
             ..extra
         };
         if let Err(err) = self.log.commit(batch).await {
-            let _ = agent.host.stop(self.host().life().ctx(), &agent.id).await;
+            let _ = agent
+                .host
+                .discard(self.host().life().ctx(), &agent.id)
+                .await;
             return Err(err);
         }
         state.agent = Some(agent.clone());
