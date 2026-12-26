@@ -165,11 +165,12 @@ fn only_a_video_of_a_screen_reaches_the_systems_app_whoever_presses() {
 mod on_the_mac {
     use std::time::Duration;
 
-    use attn_protocol::{LeafMoved, Profile, ProfileArrangementChangedMessage};
+    use attn_protocol::{AskReference, LeafMoved, Profile, ProfileArrangementChangedMessage};
     use attn_testkit::tree::{pane, row};
     use serde_json::{Value, json};
 
-    use super::super::file_links::{Shown, follow, linking};
+    use super::super::asks::{api_working, ask, open_sheet, prose, start_on};
+    use super::super::file_links::{Shown, follow, outpost};
     use super::super::module_shots::{ONE_TILE, arrange};
     use super::super::queue::one_desktop;
     use super::super::sidebar::session;
@@ -383,23 +384,41 @@ mod on_the_mac {
     #[test]
     fn a_link_with_a_start_time_opens_the_modules_screen_there_and_plays() {
         let openers = json!({"mp4": {"opener": "clips/player", "default": "video", "options": ["clips/player"]}});
-        let mut world = linking(Shown::Ask, &["clip.mp4#t=12"]);
-        world.daemon.emit(SettingsUpdatedMessage {
-            settings: Some(BTreeMap::from([
-                ("modules_enabled".into(), "true".into()),
-                ("video_player_enabled".into(), "true".into()),
-                ("file_openers.effective".into(), openers.to_string()),
-            ])),
-            ..SettingsUpdatedMessage::new()
-        });
-        world.daemon.emit(clips(1));
-        world
-            .daemon
-            .on_file_open(|_| Ok(include_bytes!("../fixtures/twenty-seconds.mp4").to_vec()));
-        world.settle();
-        follow(&mut world, Shown::Ask, "clip.mp4#t=12", 0);
-        play_for(&mut world, 2);
-        assert_eq!(said(&world), "ready plays 14/20 at 1");
+        for host in [None, Some("box")] {
+            let words = prose("[clip](/far/clip.mp4#t=12)");
+            let mut asked = ask("a-1", "api", "Files", 5, vec![words]);
+            asked.base_dir = "/far".into();
+            asked.references = Some(vec![AskReference {
+                kind: "file".into(),
+                text: "/far/clip.mp4#t=12".into(),
+                host: host.map(str::to_owned),
+                path: "/far/clip.mp4".into(),
+                ..AskReference::default()
+            }]);
+            let mut state = one_desktop(vec![api_working()]);
+            state.outposts = Some(vec![outpost()]);
+            let mut world = start_on(state, vec![asked], &[]);
+            open_sheet(&mut world);
+            world.daemon.emit(SettingsUpdatedMessage {
+                settings: Some(BTreeMap::from([
+                    ("modules_enabled".into(), "true".into()),
+                    ("video_player_enabled".into(), "true".into()),
+                    ("file_openers.effective".into(), openers.to_string()),
+                ])),
+                ..SettingsUpdatedMessage::new()
+            });
+            world.daemon.emit(clips(1));
+            world
+                .daemon
+                .on_file_open(|_| Ok(include_bytes!("../fixtures/twenty-seconds.mp4").to_vec()));
+            world.settle();
+            follow(&mut world, Shown::Ask, "clip", 0);
+            play_for(&mut world, 2);
+            assert_eq!(said(&world), "ready plays 14/20 at 1", "{host:?}");
+            let read = world.daemon.sent_of("file_open");
+            let from = &read.last().unwrap()["address"]["path"];
+            assert_eq!(from.get("host").and_then(Value::as_str), host);
+        }
     }
 
     #[test]

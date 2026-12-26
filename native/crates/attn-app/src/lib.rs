@@ -578,6 +578,7 @@ pub(crate) fn follow_tile_window(state: &mut State, tx: &mut Tx) {
     garden::follow(state, tx);
     state.terminals.know_sessions(&state.facts);
     markdown::ids::follow(state);
+    file_openers::follow(state);
     markdown::keys::follow(state);
     settings::follow_route_picker(state, tx);
     sidebar::snooze::follow(state);

@@ -314,6 +314,20 @@ fn located(params: &str) -> Option<Located> {
     Some(located)
 }
 
+/// The params of a module's tile on the machine `to`, when it shows a file on `from`.
+fn module_params_on(params: &str, from: &str, to: &str) -> Option<String> {
+    let mut params = go_json::decode_first(params.as_bytes()).ok()?;
+    let subject = params.get(params.root(), "subject")?;
+    params.str_at(subject, "path")?;
+    if params.str_at(subject, "machine") != Some(from) {
+        return None;
+    }
+    params.set_string(subject, "machine", to.to_string());
+    let mut moved = String::new();
+    params.write(params.root(), Numbers::AsWritten, true, &mut moved);
+    Some(moved)
+}
+
 fn rekey_file_tiles(
     doc: &mut Json<'_>,
     node: Id,
@@ -328,11 +342,21 @@ fn rekey_file_tiles(
         changed = attn_markdown::nested::deep(|| rekey_file_tiles(doc, child, from, to, renamed))?
             || changed;
     }
-    let names_file = matches!(doc.str_at(node, "tile_kind"), Some("markdown" | "video"));
-    if doc.str_at(node, "type") != Some("tile") || !names_file {
+    if doc.str_at(node, "type") != Some("tile") {
         return Ok(changed);
     }
     let params = doc.str_at(node, "tile_params").unwrap_or_default();
+    match doc.str_at(node, "tile_kind") {
+        Some("markdown" | "video") => {}
+        Some("module") => {
+            let Some(moved) = module_params_on(params, from, to) else {
+                return Ok(changed);
+            };
+            doc.set_string(node, "tile_params", moved);
+            return Ok(true);
+        }
+        _ => return Ok(changed),
+    }
     let Some(mut located) = located(params).filter(|located| located.host == from) else {
         return Ok(changed);
     };

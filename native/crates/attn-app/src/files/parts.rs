@@ -9,6 +9,7 @@ use rune::Tx;
 use super::player::{self, LEAP};
 use super::videos::{self, Place, Recording, Shown, Stage, Video, videos};
 use crate::State;
+use crate::asks::panel::ScreenFile;
 use crate::visibility::SurfaceVisibility;
 
 fn recording_of(file: &VideoFile) -> Recording {
@@ -139,22 +140,32 @@ pub(crate) fn loading(state: &State, screen: &TileKey) -> bool {
         })
 }
 
-/// Has the video at `path`, which the person opened in the module's screen at `screen`, play there
-/// from `at`.
-pub(crate) fn open(state: &State, screen: TileKey, path: &str, at: Option<f64>, tx: &mut Tx) {
-    if player::enabled(state) && crate::markdown::links::is_one_of(path, PLAYER_FILE_TYPES) {
-        let recording = Recording {
-            host: None,
-            path: path.to_owned(),
-        };
-        videos::open_in_screen(state, screen, recording, at, tx);
+fn recording_in(file: &ScreenFile) -> Recording {
+    Recording {
+        host: file.host.clone(),
+        path: file.path.clone(),
     }
 }
 
-/// Where the video at `path` is in the module's screen at `screen`.
-pub(crate) fn position(state: &State, screen: &TileKey, path: &str) -> Option<f64> {
+/// Has the video `file`, which the person opened in the module's screen at `screen`, play there
+/// from `at`.
+pub(crate) fn open(
+    state: &State,
+    screen: TileKey,
+    file: &ScreenFile,
+    at: Option<f64>,
+    tx: &mut Tx,
+) {
+    if player::enabled(state) && crate::markdown::links::is_one_of(&file.path, PLAYER_FILE_TYPES) {
+        videos::open_in_screen(state, screen, recording_in(file), at, tx);
+    }
+}
+
+/// Where the video `file` is in the module's screen at `screen`.
+pub(crate) fn position(state: &State, screen: &TileKey, file: &ScreenFile) -> Option<f64> {
+    let opened = recording_in(file);
     let drawn = state.scripts.videos(screen)?;
-    let part = drawn.into_iter().find(|part| part.file.path == path)?;
+    let part = (drawn.into_iter()).find(|part| recording_of(&part.file) == opened)?;
     let place = Place::Part {
         screen: screen.clone(),
         key: part.key,
