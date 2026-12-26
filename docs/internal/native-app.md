@@ -5,12 +5,15 @@ The desktop app lives in `native/` (its own Cargo workspace on attn's
 
 ## Builds and worktree caches
 
-- Intermediate build output lives outside the checkout at
-  `~/.cargo/attn-native-build/<checkout path>/native`
-  (`native/.cargo/config.toml`) so parallel worktrees do not contend on Cargo's
-  lock. Never delete another checkout's build directory while builds may run;
-  the daemon deletes a build directory once its checkout is gone, after each
-  worktree removal and each worktree sweep.
+- Build output lives in the checkout's `native/target`. Do not set Cargo's
+  `build-dir`: where `cargo` runs through mbx, mbx makes `native/target` a link
+  into its own store and removes old builds within a disk budget, but only when
+  no `build-dir` is set. Never delete another checkout's build directory while
+  builds may run.
+- Checkouts from before 2026-12-26 build in
+  `~/.cargo/attn-native-build/<checkout path>/native`. The daemon deletes such a
+  directory once its checkout is gone, after each worktree removal and each
+  worktree sweep.
 - Wire tests run on Rune's windowless `Runtime` using bundled fonts only, and
   act as macOS on every host unless `RUNE_PLATFORM=linux` is set. Run
   `scripts/native-wire-as-linux origin/main` to run changed wire tests acting as

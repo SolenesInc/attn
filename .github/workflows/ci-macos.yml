@@ -277,9 +277,6 @@ jobs:
         with:
           toolchain: '1.100.0'
 
-      - name: Build each Rust workspace in its target, which the Rust cache keeps
-        run: echo 'CARGO_BUILD_BUILD_DIR={workspace-root}/target' >> "$GITHUB_ENV"
-
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:

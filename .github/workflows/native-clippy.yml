@@ -16,8 +16,6 @@ jobs:
   native:
     name: Native clippy
     runs-on: ubuntu-24.04
-    env:
-      CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/native/target
     steps:
       - uses: actions/checkout@v4
 

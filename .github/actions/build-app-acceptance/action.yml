@@ -59,10 +59,6 @@ runs:
     - name: Ensure ghostty-vt artifacts
       uses: ./.github/actions/cache-ghostty-vt
 
-    - name: Build each Rust workspace in its target, which the Rust cache keeps
-      shell: bash
-      run: echo 'CARGO_BUILD_BUILD_DIR={workspace-root}/target' >> "$GITHUB_ENV"
-
     - name: Cache Rust build
       uses: Swatinem/rust-cache@v2
       with:

@@ -15,8 +15,6 @@ jobs:
   native:
     name: ${{ inputs.os }}
     runs-on: ${{ inputs.os }}
-    env:
-      CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/native/target
     defaults:
       run:
         working-directory: native
@@ -63,8 +61,6 @@ jobs:
 
       - name: Cargo test attnd-linked
         working-directory: rust/attnd-linked
-        env:
-          CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/rust/attnd-linked/target
         run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
 
       - name: Wire suite acting as Linux

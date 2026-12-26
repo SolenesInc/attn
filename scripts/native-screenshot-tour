@@ -41,10 +41,6 @@ vt_archive() {
   echo "third_party/ghostty-vt/${os}_${arch}/lib/libghostty-vt.a"
 }
 
-build_dir() {
-  echo "${CARGO_HOME:-$HOME/.cargo}/attn-native-build$(cd "$1/native" && pwd -P)"
-}
-
 check_out_base() {
   local rev
   rev="$(git -C "$root" rev-parse --verify "$1^{commit}")"
@@ -65,7 +61,7 @@ check_out_base() {
 run_tour() {
   local checkout="$1"
   shift
-  (cd "$checkout/native" && CARGO_BUILD_BUILD_DIR="$(build_dir "$checkout")" cargo run --release --locked -q -p attn-app --example screenshot_tour -- "$@")
+  (cd "$checkout/native" && cargo run --release --locked -q -p attn-app --example screenshot_tour -- "$@")
 }
 
 shoot() {
