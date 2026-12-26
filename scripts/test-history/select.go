@@ -277,6 +277,11 @@ func explainCommand(args []string) int {
 			fmt.Println("  a landing whose baseline holds it, or that changes it, runs it whatever its history")
 		}
 	}
+	for _, lane := range history.Lanes {
+		if lane.RaceDetectorOnly() {
+			fmt.Printf("  %s: %s\n    landings run without the race detector, so this failure does not choose the test\n", lane.Lane, lane.Describe())
+		}
+	}
 	if result.CostMS != nil {
 		fmt.Printf("  cost on %s: %s, median of %d samples\n", context.key.Machine, seconds(*result.CostMS), result.CostSamples)
 	}

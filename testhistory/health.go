@@ -40,12 +40,18 @@ func (m Mainline) Before(commit string) Mainline {
 	return NewMainline(m.commits[:position])
 }
 
+const raceSuffix = "/race"
+
 func (l Lane) String() string {
 	lane := l.OS + "/" + l.Arch
 	if l.Race {
-		lane += "/race"
+		lane += raceSuffix
 	}
 	return lane
+}
+
+func (s LaneStanding) RaceDetectorOnly() bool {
+	return strings.HasSuffix(s.Lane, raceSuffix)
 }
 
 type revisionOutcome struct {
@@ -249,7 +255,7 @@ func (f Failures) Units() []string {
 func (f Failures) Standing(unit, hostOS string) (Standing, bool) {
 	var lanes []LaneStanding
 	for _, standing := range f[unit] {
-		if landingsRunItIn(unit, standing.Lane, hostOS) {
+		if !standing.RaceDetectorOnly() && landingsRunItIn(unit, standing.Lane, hostOS) {
 			lanes = append(lanes, standing)
 		}
 	}

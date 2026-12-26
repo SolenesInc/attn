@@ -13,6 +13,7 @@ import (
 var (
 	mac       = th.Lane{OS: "darwin", Arch: "arm64"}
 	linux     = th.Lane{OS: "linux", Arch: "amd64"}
+	armLinux  = th.Lane{OS: "linux", Arch: "arm64"}
 	raceLinux = th.Lane{OS: "linux", Arch: "amd64", Race: true}
 )
 
@@ -141,10 +142,10 @@ func TestStandingFollowsTheSpecification(t *testing.T) {
 			}, standing: true, anchor: "c01", lane: "linux/amd64", passes: 1},
 		{name: "the least cleared lane decides",
 			receipts: []th.Receipt{
-				receipt(on("c01", raceLinux), result(unit, th.Fail)),
+				receipt(on("c01", armLinux), result(unit, th.Fail)),
 				receipt(on("c02", linux), result(unit, th.Fail)),
-				receipt(on("c03", raceLinux), result(unit, th.Pass)),
-				receipt(on("c04", raceLinux), result(unit, th.Pass)),
+				receipt(on("c03", armLinux), result(unit, th.Pass)),
+				receipt(on("c04", armLinux), result(unit, th.Pass)),
 				receipt(on("c05", linux), result(unit, th.Pass)),
 			}, standing: true, anchor: "c02", lane: "linux/amd64", passes: 1},
 		{name: "a failure only on another platform is no candidate on this host",
@@ -164,12 +165,16 @@ func TestStandingFollowsTheSpecification(t *testing.T) {
 				receipt(on("c02", mac, true), result(unit, th.Fail)),
 				receipt(on("elsewhere", mac), result(unit, th.Fail)),
 			}},
-		{name: "passes without the race detector do not clear a race failure",
+		{name: "a failure only under the race detector is no candidate, because landings run without it",
 			receipts: []th.Receipt{
 				receipt(on("c01", raceLinux), result(unit, th.Fail)),
+			}},
+		{name: "a failure under the race detector does not add to one without it",
+			receipts: []th.Receipt{
+				receipt(on("c01", linux), result(unit, th.Fail)),
 				receipt(on("c02", linux), result(unit, th.Pass)),
-				receipt(on("c03", linux), result(unit, th.Pass)),
-			}, standing: true, anchor: "c01", lane: "linux/amd64/race"},
+				receipt(on("c03", raceLinux), result(unit, th.Fail)),
+			}, standing: true, anchor: "c01", lane: "linux/amd64", passes: 1},
 		{name: "race passes do not clear a failure without the race detector",
 			receipts: []th.Receipt{
 				receipt(on("c01", linux), result(unit, th.Fail)),

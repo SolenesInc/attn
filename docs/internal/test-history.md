@@ -12,6 +12,9 @@ fallback behavior; retention constants (`Window`, `ClearedAfter`) live in
   `scripts/landing-tests.sh`, `real-app:serial-matrix`, and CI's `Native` and
   `Rust` jobs capture receipts automatically. Go tests run on the Rust `attnd`
   record nothing, so the history holds only the Go `attnd`'s.
+- A failure under the race detector chooses no landing test, because landings run
+  without it. Most come from agents that repeat a test with `-race` on a commit
+  of `main`. `explain` still lists them.
 - `ATTN_LAND_BASELINE=1 land` skips upload and selection and runs only the
   baseline groups in `scripts/landing-tests`. Use only when test history or
   selection misbehaves, never to skip a failing test.
