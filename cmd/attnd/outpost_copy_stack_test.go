@@ -296,6 +296,7 @@ func TestARemoteShellReloadedAfterItsExitShowsAsRunningAgain(t *testing.T) {
 	mark := len(app.Log())
 	app.TypeLine(id, "exit 7")
 	testworld.AwaitSessionSince(app, mark, id, func(s protocol.Session) bool { return s.TerminalExit != nil && s.TerminalExit.Code == 7 })
+	testworld.AwaitSince(app, mark, protocol.EventSessionExited, func(m protocol.SessionExitedMessage) bool { return string(m.SessionID) == id })
 
 	terminal := app.Terminal(id)
 	reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(id), Cols: 100, Rows: 30}, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == id })
