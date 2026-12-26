@@ -118,7 +118,6 @@ title = "Answers"
 [data.inbox]
 [data.cards]
 [data.draft]
-in = "window"
 
 [screen.reply]
 place   = "chat"

@@ -1010,7 +1010,6 @@ impl State {
 }
 
 fn quit(state: &mut State, tx: &mut Tx) {
-    module::machine::save_the_rest(state);
     frame::save(state, tx);
     browser::quit();
     instance::remove_app_pid();

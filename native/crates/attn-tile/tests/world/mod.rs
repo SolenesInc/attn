@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
 
-use attn_tile::{Called, Data, Given, Pictures, Saved, Scripts, Stats};
+use attn_tile::{Called, Data, Given, Pictures, Scripts, Stats};
 use rune::{App, AppSpec, Cx, El, Env, Runtime, Tx, Waker, col, el, row};
 
 pub const CELL: (f32, f32) = (300.0, 200.0);
@@ -25,7 +25,6 @@ pub struct World {
     /// Follows the scripts twice in the next frame, as the app's window sometimes does before it draws.
     pub follows_twice: bool,
     pub called: Vec<Called>,
-    pub saved: Vec<Saved>,
     pub wakes: Arc<AtomicU32>,
     pub asks: BTreeMap<String, String>,
     pub cell: (f32, f32),
@@ -112,7 +111,6 @@ fn poll(world: &mut World, now: f64, tx: &mut Tx) -> bool {
     let (follow, ms) = cpu_ms(|| world.scripts.follow(&world.shown, now, world.update_ms, tx));
     world.poll_ms.set(world.poll_ms.get() + ms);
     world.called.extend(follow.called);
-    world.saved.extend(follow.saved);
     if std::mem::take(&mut world.follows_twice) {
         return poll(world, now, tx) || follow.changed;
     }
@@ -159,7 +157,6 @@ impl Window {
             update_ms: 0.0,
             follows_twice: false,
             called: Vec::new(),
-            saved: Vec::new(),
             wakes: Arc::default(),
             cell,
             columns: COLUMNS,

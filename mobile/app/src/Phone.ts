@@ -35,9 +35,9 @@ import {
 import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'attn-phone-core/phoneKeys'
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
-import type { CardOf } from 'attn-phone-core/moduleCards'
+import type { CardOf, CardShown } from 'attn-phone-core/moduleCards'
 import * as native from './native'
-import { tileCards, type CardAnswer, type CardView } from './tileCards'
+import { tileCards, type CardAnswer } from './tileCards'
 import {
   draftPath,
   fileKeptMs,
@@ -413,7 +413,7 @@ export class Phone extends Context.Service<
      * How a module's card draws, for as long as the stream runs, across dropped connections. The native view that
      * draws it goes by `instance`, and is gone when the stream ends.
      */
-    readonly openCard: (pairingId: string, instance: string, card: CardOf) => Stream.Stream<CardView>
+    readonly openCard: (pairingId: string, instance: string, card: CardOf) => Stream.Stream<CardShown>
     /** Gives the native view of a card, which is there now, all that its script reads. */
     readonly feedCard: (instance: string) => Effect.Effect<void>
     readonly answerCard: (instance: string, answer: CardAnswer) => Effect.Effect<void>
@@ -513,7 +513,7 @@ export class Phone extends Context.Service<
               }),
           ).pipe(Effect.andThen(Effect.never)),
         )
-      const cards = tileCards(native.tileView, keychain)
+      const cards = tileCards(native.tileView)
       const followings = new Set<Following>()
       const followOn = (link: Link, following: Following) => {
         following.close = link.openChat(following.chat)
@@ -577,18 +577,7 @@ export class Phone extends Context.Service<
             await forgetPushKeysOutside(pairings)
           },
           catch: phoneError,
-        }).pipe(
-          Effect.andThen(forgetOldFiles(pairings)),
-          Effect.andThen(
-            Effect.tryPromise({
-              try: async () => {
-                await cards.ready()
-                cards.keepOnly(pairings.map(({ id }) => id))
-              },
-              catch: phoneError,
-            }),
-          ),
-        )
+        }).pipe(Effect.andThen(forgetOldFiles(pairings)))
 
       return {
         loadPairings: Effect.gen(function* () {
@@ -858,16 +847,10 @@ export class Phone extends Context.Service<
         watchSurface: (pairingId, surface) =>
           watching<SurfaceChange>(pairingId, (link, changed) => link.watchSurface(surface, changed)),
         openCard: (pairingId, instance, card) =>
-          Stream.unwrap(
-            Effect.promise(() => cards.ready()).pipe(
-              Effect.map(() => {
-                const drawing = cards.draw(pairingId, instance, card)
-                return watching<CardView>(pairingId, drawing.on).pipe(
-                  Stream.ensuring(Effect.sync(drawing.done)),
-                )
-              }),
-            ),
-          ),
+          Stream.suspend(() => {
+            const drawing = cards.draw(instance, card)
+            return watching<CardShown>(pairingId, drawing.on).pipe(Stream.ensuring(Effect.sync(drawing.done)))
+          }),
         feedCard: (instance) => Effect.sync(() => cards.feed(instance)),
         answerCard: (instance, answer) => Effect.sync(() => cards.answer(instance, answer)),
         confirm: ({ title, lead, yes }) =>
