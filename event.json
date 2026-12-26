@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "say is refused with no_open_turn when a self-started run calls it before its first stream commit",
+  "at": "2026-12-26T19:29:52.447Z",
+  "detail": "- Commit: da3b7d7d7bfbcd932ee88b203b05a34a58670f4c\n- Location: rust/attnd/src/agents/say.rs:49, rust/attn-chats/src/chat/turn.rs:144-151\n- Severity: P1\n- Title: say fails with no_open_turn in a self-started run when the call beats the first stream commit\n- Trigger: a Claude streamjson bot under bot_chat_shows sent starts a run itself (a background command ends) and calls say before the first stream output is committed. Turn::begin_own opens the run in memory only.\n- Effect: the message is lost and the bot is told the turn has ended.\n- Fix: have the self-started run open in the chat log before say checks run_before(NEWEST). Tracked and in progress on s-3nf97g.\n- Confirmed: reviewer and a fresh subagent; still on origin/main d7f9c27287.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/src/agents/say.rs",
+    "line": 49
+  },
+  "culprit": "da3b7d7d7bfbcd932ee88b203b05a34a58670f4c"
+}
