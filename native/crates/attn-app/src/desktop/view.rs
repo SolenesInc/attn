@@ -350,6 +350,9 @@ fn review_tabs(desktop: &Desktop, view: super::layout::View, t: &Tokens) -> Opti
 #[derive(Clone, Debug, PartialEq, Hash)]
 struct AgentHeader {
     name: String,
+    doing: Option<String>,
+    working: bool,
+    room: Option<u32>,
     seed: Option<super::seed_chip::Chip>,
     /// What the second line says where no seed's title stands.
     otherwise: String,
@@ -388,6 +391,7 @@ impl AgentHeader {
     fn fit(&mut self, (width, leading): (f32, f32), settling: Option<Widths>, keep: &[Piece]) {
         use attn_ui::system::{Type, width_of};
         let room = TileHeader::agent_room(width) - leading;
+        self.room = Some(room.max(0.0) as u32);
         self.host_below = self.offline && width < HOST_BELOW;
         self.about_is_a_mark = self.host_below && room <= ABOUT_AS_A_MARK;
         let host = (self.host.as_deref())
@@ -531,6 +535,9 @@ fn agent_headers(
             let mut header = AgentHeader {
                 seed: super::seed_chip::of(s, seeds, &name),
                 name,
+                doing: s.activity.as_ref().map(|a| a.replace('`', "")),
+                working: s.state == "working",
+                room: None,
                 otherwise,
                 role: dispatchers.trigger(s),
                 host: super::host::name(s, &crate::machine::Machines::of(facts)),
@@ -1679,6 +1686,20 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
         .iter()
         .find(|(pane, _)| *pane == leaf.id)
         .map(|(_, agent)| agent);
+    if attn_ui::blocks::proto().is_some()
+        && let (Some(agent), Some(session), Some(pane)) = (agent, session, pane)
+    {
+        let mark = crate::sidebar::state_mark(
+            &key,
+            &crate::sidebar::AgentRow::of(session, cx.facts, false),
+            attn_ui::system::DotSize::Small,
+            t,
+        );
+        return look.header(
+            proto_lines(leaf, &pane.session_id, (agent, settle), mark, look, cx),
+            t,
+        );
+    }
     let header = match pane {
         Some(_) => TileHeader::agent(&key),
         None => TileHeader::tile(&key),
@@ -1802,6 +1823,224 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
         _ => header,
     };
     look.header(header.build(), t)
+}
+
+/// Prototype for s-p5q96x: who the agent is, what it does or needs, and the facts a person pins.
+fn proto_lines(
+    leaf: &Leaf,
+    session: &str,
+    (agent, settle): (&AgentHeader, Option<&Settle>),
+    mark: El,
+    look: &super::tile_look::Look,
+    cx: &TileCx,
+) -> El {
+    use attn_ui::blocks::{Proto, ProtoHeader, Says, Verdict};
+    use attn_ui::system::{Type, width_of};
+    let t = cx.t;
+    let kind = attn_ui::blocks::proto().unwrap_or(Proto::Now);
+    let id = leaf.id.as_str();
+    let width = agent.room.unwrap_or(400) as f32;
+    let wash = if t.dark { 0.15 } else { 0.13 };
+    let ask = agent.ask.as_ref();
+    let verdict: Option<(Verdict, &str, &str)> = None;
+    let marks_only = kind == Proto::Line && width < 230.0 || kind == Proto::Bare && width < 300.0;
+    let mut marks: Vec<El> = Vec::new();
+    let settling_mark = |only: bool| {
+        settle.map(|s| settling_chip(id, s, session, cx.keys.keep.as_deref(), only, t))
+    };
+    let verdict_mark = |only: bool| {
+        (agent.verdict.as_ref())
+            .filter(|_| verdict.is_some())
+            .map(|chip| super::verdict::view(id, chip, only, t))
+    };
+    let ask_mark = |level| ask.map(|chip| crate::asks::chip(id, session, chip, level, t));
+    let calm = |text: String| Says {
+        text,
+        strong: None,
+        ink: if agent.working {
+            t.text_secondary
+        } else {
+            t.text_tertiary
+        },
+        wash: None,
+        mark: None,
+        keys: None,
+    };
+    let doing = agent.doing.clone().unwrap_or_else(|| {
+        (agent.seed.as_ref())
+            .filter(|seed| !seed.repeats_title)
+            .map_or_else(|| agent.otherwise.clone(), |seed| seed.title().to_owned())
+    });
+    let says = if marks_only || kind == Proto::Bare {
+        marks.extend(settling_mark(true));
+        marks.extend(verdict_mark(marks_only));
+        marks.extend(ask_mark(if marks_only {
+            crate::asks::ChipLevel::Icon
+        } else {
+            crate::asks::ChipLevel::Full
+        }));
+        (kind == Proto::Line && ask.is_none() && settle.is_none() && verdict.is_none())
+            .then(|| calm(doing))
+    } else if let Some(ask) = ask {
+        marks.extend(settling_mark(true));
+        marks.extend(verdict_mark(true));
+        Some(Says {
+            text: ask.subject.clone(),
+            strong: None,
+            ink: t.accent,
+            wash: Some(t.accent.alpha(wash)),
+            mark: Some(&attn_ui::icon::ASKS),
+            keys: None,
+        })
+    } else if let Some(settle) = settle {
+        marks.extend(verdict_mark(true));
+        let (_, _, verb, _) = settling_said(settle);
+        let said = match settle {
+            Settle::Counting(_) => "Closing soon",
+            Settle::Held | Settle::Frozen => "Closing paused",
+            Settle::Kept => "Stays open",
+        };
+        Some(Says {
+            text: said.into(),
+            strong: None,
+            ink: t.settle_ink,
+            wash: Some(t.settle.alpha(wash)),
+            mark: None,
+            keys: (cx.keys.keep.as_ref())
+                .filter(|_| !verb.is_empty())
+                .map(|key| format!("{key} {verb}")),
+        })
+    } else if let Some((verdict, said, reason)) = verdict {
+        let mut said = said.to_owned();
+        if let Some(first) = said.get_mut(0..1) {
+            first.make_ascii_uppercase();
+        }
+        let open = verdict == Verdict::Open;
+        Some(Says {
+            text: reason.to_owned(),
+            strong: Some(said),
+            ink: if open {
+                t.text_primary
+            } else {
+                t.text_secondary
+            },
+            wash: Some(t.text_primary.alpha(0.08)),
+            mark: Some(if open {
+                &attn_ui::icon::EYE
+            } else {
+                &attn_ui::icon::CHECK
+            }),
+            keys: None,
+        })
+    } else if agent.offline {
+        Some(Says {
+            text: doing,
+            strong: Some(format!("{} offline", agent.host.as_deref().unwrap_or(""))),
+            ink: t.warning,
+            wash: None,
+            mark: Some(&attn_ui::icon::MACHINE),
+            keys: None,
+        })
+    } else {
+        Some(calm(doing))
+    };
+    static PINS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let wanted = PINS.get_or_init(|| {
+        std::env::var("ATTN_PINS")
+            .unwrap_or_else(|_| "role,plot,pr,machine".into())
+            .split(',')
+            .map(str::to_owned)
+            .collect()
+    });
+    let name_w = width_of(agent.name.clone(), Type::Name);
+    let mut left = match kind {
+        Proto::Now => width - name_w.min(width * 0.75) - 26.0 * marks.len() as f32 - 8.0,
+        Proto::Line => width - name_w.min(width * 0.42) - 26.0 * marks.len() as f32 - 200.0,
+        Proto::Bare => 0.0,
+    };
+    let mut pins: Vec<El> = Vec::new();
+    for pin in wanted {
+        let piece: Option<(Vec<(Level, f32)>, Box<dyn Fn(Level) -> El>)> = match pin.as_str() {
+            "role" => agent.role.as_ref().map(|r| {
+                let w = super::chain::widths(r);
+                let sizes = [Level::Full, Level::Icon];
+                let sizes = sizes.iter().filter_map(|l| Some((*l, w.at(*l)?))).collect();
+                (
+                    sizes,
+                    Box::new(move |l| super::chain::piece(id, session, r, l, t)) as _,
+                )
+            }),
+            "plot" => agent.seed.as_ref().and_then(|s| {
+                let w = super::seed_chip::plot_widths(s)?;
+                let sizes = [Level::Full, Level::Short];
+                let sizes = sizes.iter().filter_map(|l| Some((*l, w.at(*l)?))).collect();
+                Some((
+                    sizes,
+                    Box::new(move |l| super::seed_chip::plot(id, s, l, t)) as _,
+                ))
+            }),
+            "pr" => agent.provenance.as_ref().map(|p| {
+                let w = super::provenance::widths(p);
+                let sizes = [Level::Short, Level::Icon];
+                let sizes = sizes.iter().filter_map(|l| Some((*l, w.at(*l)?))).collect();
+                (
+                    sizes,
+                    Box::new(move |l| super::provenance::piece(id, session, p, l, t)) as _,
+                )
+            }),
+            "machine" if !agent.offline => agent.host.as_ref().map(|h| {
+                let w = super::host::widths(h, false);
+                let sizes = [Level::Full, Level::Short];
+                let sizes = sizes.iter().filter_map(|l| Some((*l, w.at(*l)?))).collect();
+                (
+                    sizes,
+                    Box::new(move |l| super::host::piece(id, h, false, l, t)) as _,
+                )
+            }),
+            "cost" => agent.usage.as_ref().map(|u| {
+                let sizes = vec![(Level::Full, super::usage::width(u).full)];
+                (
+                    sizes,
+                    Box::new(move |_| super::usage::piece(id, session, u, false, t)) as _,
+                )
+            }),
+            "id" => Some((
+                vec![(
+                    Level::Full,
+                    width_of(short(session).into_owned(), Type::Mono),
+                )],
+                Box::new(move |_| {
+                    attn_ui::system::words(short(session).into_owned(), Type::Mono, t.text_tertiary)
+                }) as _,
+            )),
+            _ => None,
+        };
+        let Some((sizes, draw)) = piece else {
+            continue;
+        };
+        if let Some((level, w)) = sizes.into_iter().find(|(_, w)| w + 14.0 <= left) {
+            left -= w + 14.0;
+            pins.push(draw(level));
+        }
+    }
+    let track = settle.and_then(|settle| settling_track(id, settle, cx.drains.get(session), t));
+    attn_ui::blocks::proto_header(
+        ProtoHeader {
+            key: format!("tile.{id}"),
+            width,
+            leading: cx.chrome_leading,
+            mark,
+            name: agent.name.clone(),
+            name_ink: look.title(t),
+            says,
+            pins,
+            marks,
+            ground: look.header_under(t),
+            track,
+            opacity: look.subline_opacity(),
+        },
+        t,
+    )
 }
 
 fn is_browser(leaf: &Leaf) -> bool {

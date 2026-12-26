@@ -393,6 +393,12 @@ pub(super) fn plot(leaf: &str, chip: &Chip, level: Level, t: &Tokens) -> El {
         .help(said)
 }
 
+impl Chip {
+    pub(super) fn title(&self) -> &str {
+        &self.label
+    }
+}
+
 pub(super) fn plot_widths(chip: &Chip) -> Option<Widths> {
     chip.fraction.as_ref()?;
     let at = |level| plot_face(chip, level, |_| Color::TRANSPARENT, Color::TRANSPARENT).width();

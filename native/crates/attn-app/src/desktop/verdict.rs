@@ -36,6 +36,10 @@ pub(super) fn of(session: &Session) -> Option<Chip> {
     })
 }
 
+pub(super) fn told(chip: &Chip) -> (Verdict, &str, &str) {
+    (chip.verdict, &chip.said, &chip.reason)
+}
+
 pub(super) fn widths(chip: &Chip) -> Widths {
     let (full, icon) = VerdictChip::widths(&chip.said);
     Widths {

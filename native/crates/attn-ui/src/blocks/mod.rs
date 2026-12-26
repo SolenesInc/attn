@@ -27,6 +27,7 @@ mod figure;
 mod floating_panel;
 mod group;
 mod header_piece;
+mod header_proto;
 mod id_labels;
 pub mod inspector;
 mod key_line;
@@ -125,6 +126,7 @@ pub use figure::Figure;
 pub use floating_panel::FloatingPanel;
 pub use group::Group;
 pub use header_piece::HeaderPiece;
+pub use header_proto::{Proto, ProtoHeader, Says, proto, proto_header, proto_height};
 pub use id_labels::{IdLabel, IdMark, IdPlace, id_list, id_scrim, lantern, name_in_place};
 pub use inspector::Inspector;
 pub use key_line::{

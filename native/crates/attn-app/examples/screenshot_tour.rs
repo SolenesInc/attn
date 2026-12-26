@@ -2087,6 +2087,7 @@ fn header_cases(dark: bool) {
         verdict: Option<(&'static str, Option<&'static str>)>,
         pr: Option<(i64, &'static str, &'static str)>,
         cost: Option<f64>,
+        doing: &'static str,
     }
     const ORCHESTRATOR: Option<(&str, &str)> = Some(("Orchestrator", "orchestrator"));
     const BUILDER: Option<(&str, &str)> = Some(("Builder", "builder"));
@@ -2094,6 +2095,7 @@ fn header_cases(dark: bool) {
     let cases = [
         Case {
             id: "a",
+            doing: "Waiting on your answer about which page the error card opens",
             label: "Bots error card · Orchestrator",
             role: ORCHESTRATOR,
             host: "sandbox",
@@ -2109,6 +2111,7 @@ fn header_cases(dark: bool) {
         },
         Case {
             id: "b",
+            doing: "The queue survives a reconnect; reading why check 812 failed",
             label: "Relay reconnect · Builder",
             role: BUILDER,
             host: "sandbox",
@@ -2128,11 +2131,12 @@ fn header_cases(dark: bool) {
         },
         Case {
             id: "c",
-            label: "Bridge transport · Orchestrator",
+            doing: "Reading the relay's frames to find where the second byte goes missing on a slow link",
+            label: "Convert the bridge to Rust · Orchestrator",
             role: ORCHESTRATOR,
             host: "sandbox",
             routing: Some("oma"),
-            seed: Some(("Move the bridge transport to Rust", "growing")),
+            seed: Some(("Convert the bridge to Rust", "growing")),
             plot: true,
             state: "working",
             cost: Some(31.07),
@@ -2140,6 +2144,7 @@ fn header_cases(dark: bool) {
         },
         Case {
             id: "d",
+            doing: "Two light tokens fail contrast on the selected row; the report is written",
             label: "Color audit · Reviewer",
             role: REVIEWER,
             host: "sandbox",
@@ -2154,13 +2159,15 @@ fn header_cases(dark: bool) {
         },
         Case {
             id: "e",
-            label: "Try the new parser",
+            doing: "Running the parser against 400 saved transcripts, 31 left",
+            label: "Try the new parser on old transcripts",
             state: "working",
             cost: Some(0.61),
             ..Case::default()
         },
         Case {
             id: "f",
+            doing: "Snooze works from the keyboard; waiting for your word on restarts",
             label: "Snooze shortcuts · Builder",
             role: BUILDER,
             host: "",
@@ -2175,6 +2182,7 @@ fn header_cases(dark: bool) {
         },
         Case {
             id: "g",
+            doing: "Building the phone app, step 3 of 5",
             label: "Phone build · Builder",
             role: BUILDER,
             host: "gpu",
@@ -2185,6 +2193,7 @@ fn header_cases(dark: bool) {
         },
         Case {
             id: "h",
+            doing: "Three Builders run; the notarized build is next",
             label: "Release train · Orchestrator",
             role: ORCHESTRATOR,
             host: "sandbox",
@@ -2195,6 +2204,7 @@ fn header_cases(dark: bool) {
         },
         Case {
             id: "i",
+            doing: "Found 212 rows with no date in the import",
             label: "Import repair · Builder",
             role: BUILDER,
             host: "sandbox",
@@ -2205,6 +2215,7 @@ fn header_cases(dark: bool) {
         },
         Case {
             id: "j",
+            doing: "Index is written on save; measuring the slowest note",
             label: "Search index · Builder",
             role: BUILDER,
             host: "sandbox",
@@ -2215,6 +2226,7 @@ fn header_cases(dark: bool) {
         },
         Case {
             id: "k",
+            doing: "Logs rotate at 10 MB; review sent",
             label: "Log rotation · Reviewer",
             role: REVIEWER,
             host: "",
@@ -2225,6 +2237,7 @@ fn header_cases(dark: bool) {
         },
         Case {
             id: "l",
+            doing: "Building the phone app, step 3 of 5",
             label: "Phone build · Builder",
             role: BUILDER,
             host: "gpu",
@@ -2234,22 +2247,28 @@ fn header_cases(dark: bool) {
         },
         Case {
             id: "m",
+            doing: "Explaining how the queue orders turns",
             label: "Scratch questions",
             state: "working",
             ..Case::default()
         },
         Case {
             id: "n",
-            label: "Harvest stale beds · Builder",
+            doing: "Rebasing on main, then the tests on both machines",
+            label: "Keep saved module data across failed writes and",
             role: BUILDER,
             host: "sandbox",
-            seed: Some(("Harvest stale beds in the garden", "growing")),
+            seed: Some((
+                "Keep saved module data across failed writes and version changes",
+                "growing",
+            )),
             state: "working",
             pr: Some((815, "success", "Harvest stale beds")),
             ..Case::default()
         },
         Case {
             id: "o",
+            doing: "Both transitions are drawn; waiting for your pick",
             label: "Theme switch · Builder",
             role: BUILDER,
             host: "sandbox",
@@ -2339,6 +2358,8 @@ fn header_cases(dark: bool) {
         }
         state.sessions.get_or_insert_default().push(Session {
             label: case.label.into(),
+            activity: (!case.doing.is_empty()).then(|| case.doing.into()),
+            activity_at: Some("2026-11-17T09:00:00Z".into()),
             directory: "/home/victor/projects/victor/attn".into(),
             host: (!case.host.is_empty()).then(|| case.host.into()),
             delegation_role: case.role.map(|(name, builtin)| {

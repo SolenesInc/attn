@@ -81,6 +81,9 @@ impl TileHeader {
     /// How tall a header stands, its rule included: an agent's or a document's.
     pub fn height(agent: bool) -> f32 {
         if agent {
+            if let Some(height) = super::proto_height() {
+                return height;
+            }
             AGENT_HEADLINE + SUBLINE - SUBLINE_PULL + RULE
         } else {
             TILE_HEADLINE + RULE
