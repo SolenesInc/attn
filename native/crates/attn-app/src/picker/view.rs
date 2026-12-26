@@ -120,8 +120,7 @@ pub(crate) struct Yolo {
 
 pub(crate) fn yolo(state: &State, choice: &Choice, offer: &Offer) -> Yolo {
     let current = choice.agent_among(&offer.agents);
-    let supported =
-        crate::harness::catalog::options(&state.facts.harnesses, &current).is_some_and(|o| o.yolo);
+    let supported = agents::takes_yolo(state, &current);
     Yolo {
         on: choice.yolo_for(state, &current),
         supported,
@@ -146,7 +145,7 @@ pub(crate) fn harness_toggle(
         .expect("the Alt chord parses")
         .keycaps_on(attn_ui::platform())
         .swap_remove(0);
-    let apart = (options.iter()).any(|o| o.entry == Entry::ChatOnlyHarness);
+    let apart = (options.iter()).any(|o| o.entry == Entry::ChatHarness);
     let (chats, clis): (Vec<_>, Vec<_>) =
         (options.into_iter()).partition(|o| apart && o.entry != Entry::Cli);
     let segment = |option: AgentOption| {

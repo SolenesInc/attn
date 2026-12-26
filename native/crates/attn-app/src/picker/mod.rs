@@ -13,7 +13,7 @@ use rune::{Chord, KeyEvent, LiveRegion, Tx};
 
 use crate::State;
 use crate::launcher::Launcher;
-pub(crate) use agents::{Agents, CHAT, Entry, LAUNCHER_LISTS, Lists, TERMINAL};
+pub(crate) use agents::{Agents, CHAT, Entry, LAUNCHER_LISTS, Lists, TERMINAL, kind_of};
 pub(crate) use memory::{Memory, remember, remembered};
 pub(crate) use paths::display as display_path;
 pub(crate) use view::{
@@ -85,8 +85,8 @@ impl Choice {
     }
 
     pub(crate) fn agent(&self, state: &State) -> String {
-        let lists = Lists::saved(&state.facts.settings);
-        self.agent_among(&Agents::from_catalog(&state.facts.harnesses).listing(lists))
+        let lists = Lists::in_force(state);
+        self.agent_among(&Agents::from_catalog(&state.facts.harnesses, lists).only_listed())
     }
 
     pub(crate) fn agent_among(&self, agents: &Agents) -> String {
@@ -94,9 +94,7 @@ impl Choice {
     }
 
     pub(crate) fn yolo_for(&self, state: &State, agent: &str) -> bool {
-        self.yolo
-            && crate::harness::catalog::options(&state.facts.harnesses, agent)
-                .is_some_and(|o| o.yolo)
+        self.yolo && agents::takes_yolo(state, agent)
     }
 }
 
@@ -331,9 +329,7 @@ fn say_yolo(state: &State, which: Which, tx: &mut Tx) {
         return;
     };
     let agent = picker.agent(state);
-    let words = if !crate::harness::catalog::options(&state.facts.harnesses, &agent)
-        .is_some_and(|o| o.yolo)
-    {
+    let words = if !agents::takes_yolo(state, &agent) {
         agents::no_yolo(&state.facts.harnesses, &agent)
     } else if picker.choice.yolo {
         "YOLO on".to_owned()
@@ -388,10 +384,11 @@ pub(crate) fn choose_agent(state: &mut State, which: Which, agent: &str) {
 }
 
 pub(crate) fn toggle_yolo(state: &mut State, which: Which) {
-    let supported = state.window.launching.launcher(which).is_some_and(|p| {
-        crate::harness::catalog::options(&state.facts.harnesses, &p.agent(state))
-            .is_some_and(|o| o.yolo)
-    });
+    let supported = state
+        .window
+        .launching
+        .launcher(which)
+        .is_some_and(|p| agents::takes_yolo(state, &p.agent(state)));
     let Some(choice) = state
         .window
         .launching
@@ -456,6 +453,7 @@ pub(crate) fn leave_for_tile(state: &mut State, which: Which, tx: &mut Tx) {
 pub(crate) struct Spawn {
     pub(crate) path: String,
     pub(crate) agent: String,
+    pub(crate) kind: Option<&'static str>,
     pub(crate) yolo: bool,
     pub(crate) desktop: Option<String>,
     pub(crate) anchor: Option<String>,
@@ -503,7 +501,8 @@ pub(crate) fn spawn_then(
             Some(crate::harness::catalog::CHAT_KIND.to_owned()),
         )
     } else {
-        let kind = crate::harness::catalog::launch_kind(&state.facts.harnesses, &spawn.agent);
+        let kind = (spawn.kind.map(str::to_owned))
+            .or_else(|| crate::harness::catalog::launch_kind(&state.facts.harnesses, &spawn.agent));
         (spawn.agent, kind)
     };
     let message = SpawnSessionMessage {

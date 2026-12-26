@@ -387,6 +387,7 @@ pub(crate) fn fix(state: &mut State, fix: AutomationRunFix, tx: &mut Tx) {
     crate::picker::spawn(
         state,
         crate::picker::Spawn {
+            kind: None,
             path: fix.directory,
             agent: fix.agent,
             yolo: false,

@@ -98,6 +98,7 @@ pub(crate) fn open_in_terminal(
     crate::picker::spawn(
         state,
         crate::picker::Spawn {
+            kind: None,
             path: cwd,
             agent: crate::picker::TERMINAL.to_owned(),
             yolo: false,

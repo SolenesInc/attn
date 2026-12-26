@@ -65,6 +65,7 @@ fn follow(state: &mut State, link: &Link, tx: &mut Tx) -> bool {
             state,
             Spawn {
                 path: link.cwd.clone(),
+                kind: picker::kind_of(state, &picked),
                 agent: picked,
                 yolo: false,
                 desktop: None,

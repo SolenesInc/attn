@@ -425,18 +425,26 @@ fn change_to_another_harness_in_the_worktree_the_failed_launch_made_goes_on_with
 
 #[test]
 fn change_on_a_failed_chat_opens_on_its_harness_and_goes_on_with_another_that_runs_in_a_chat() {
+    change_a_failed_chat("all", ["opencode", "OpenCode"], ["pi", "Pi"]);
+    change_a_failed_chat("chat", ["claude", "Claude Code"], ["codex", "Codex"]);
+}
+
+fn change_a_failed_chat(lists: &str, failed: [&str; 2], other: [&str; 2]) {
     let made = format!("{SHOP}--fix-login");
     let mut initial = state(SessionLaunch {
         made_worktree: Some(made.clone()),
         ..failed_worktree()
     });
     for session in initial.sessions.iter_mut().flatten() {
-        session.agent = "opencode".into();
+        session.agent = failed[0].into();
         session.kind = "chat".into();
     }
-    (initial.settings.get_or_insert_default()).insert("launcher_lists".into(), "all".into());
+    (initial.settings.get_or_insert_default()).insert("launcher_lists".into(), lists.into());
     let daemon = Daemon::scripted().state(initial);
     let mut harnesses = attn_testkit::built_in_harnesses();
+    for chat in harnesses.iter_mut().filter_map(|h| h.chat.as_mut()) {
+        chat.offered = true;
+    }
     for (id, name) in [("opencode", "OpenCode"), ("pi", "Pi")] {
         harnesses.push(attn_protocol::Harness {
             id: id.into(),
@@ -476,15 +484,15 @@ fn change_on_a_failed_chat_opens_on_its_harness_and_goes_on_with_another_that_ru
         (world.screen().find(Target::role("radio-button").name(name)))
             .is_some_and(|n| n.is("checked"))
     };
-    assert!(checked(&world, "OpenCode"));
-    world.gesture(|app| app.click(Target::role("radio-button").name("Pi")));
-    assert!(checked(&world, "Pi"));
+    assert!(checked(&world, failed[1]));
+    world.gesture(|app| app.click(Target::role("radio-button").name(other[1])));
+    assert!(checked(&world, other[1]));
     world.gesture(|app| app.press("enter"));
 
     assert!(world.daemon.sent_of("spawn_session").is_empty());
     let retried = world.daemon.sent_of("retry_launch");
     assert_eq!(retried.len(), 1);
-    assert_eq!(retried[0]["choices"]["agent"], "pi", "{}", retried[0]);
+    assert_eq!(retried[0]["choices"]["agent"], other[0], "{}", retried[0]);
 }
 
 #[test]

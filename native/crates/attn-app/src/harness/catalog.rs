@@ -55,10 +55,6 @@ pub(crate) fn launch_kind(harnesses: &[Harness], id: &str) -> Option<String> {
     by_id(harnesses, id).map(|h| new_session_kind(h).to_owned())
 }
 
-pub(crate) fn opens_a_chat(harnesses: &[Harness], id: &str) -> bool {
-    by_id(harnesses, id).is_some_and(|h| new_session_kind(h) == CHAT_KIND)
-}
-
 pub(crate) fn new_session_adapter(harness: &Harness) -> Option<&HarnessAdapter> {
     adapter(harness, new_session_kind(harness))
 }
@@ -70,7 +66,11 @@ pub(crate) fn offered(harnesses: &[Harness]) -> impl Iterator<Item = &Harness> {
 }
 
 pub(crate) fn availability(harness: &Harness) -> Availability {
-    match new_session_adapter(harness).map(|a| a.installation.as_str()) {
+    availability_as(harness, new_session_kind(harness))
+}
+
+pub(crate) fn availability_as(harness: &Harness, kind: &str) -> Availability {
+    match adapter(harness, kind).map(|a| a.installation.as_str()) {
         Some("installed") => Availability::Available,
         Some("checking") => Availability::Checking,
         _ => Availability::Unavailable,

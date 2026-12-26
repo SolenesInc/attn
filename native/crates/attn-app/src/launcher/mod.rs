@@ -9,8 +9,8 @@ use attn_protocol::{
     AgentCatalogMessage, AgentCatalogResultMessage, BrowseDirectoryMessage,
     BrowseDirectoryResultMessage, DeleteWorktreeMessage, DeleteWorktreeResultMessage,
     DirectoryEntry, GetRecentLocationsMessage, GetRepoInfoMessage, GetRepoInfoResultMessage,
-    InspectPathMessage, InspectPathResultMessage, LaunchChoices, LaunchWorktree, OutpostInfo,
-    PathInspection, RecentLocation, RecentLocationsResultMessage, RepoInfo,
+    Harness, InspectPathMessage, InspectPathResultMessage, LaunchChoices, LaunchWorktree,
+    OutpostInfo, PathInspection, RecentLocation, RecentLocationsResultMessage, RepoInfo,
 };
 use rune::{Chord, Key, KeyEvent, KeyPlatform, TextEdit, Tx};
 
@@ -56,7 +56,7 @@ pub(crate) struct Launcher {
     inspections: BTreeMap<String, Inspection>,
     arrivals: u64,
     homes: BTreeMap<String, String>,
-    catalogs: BTreeMap<String, Option<BTreeSet<String>>>,
+    catalogs: BTreeMap<String, Option<Vec<Harness>>>,
     pub(crate) place: Option<Where>,
     repositories: Reading,
     repositories_asked: u64,
@@ -356,7 +356,7 @@ pub(crate) fn change(state: &mut State, session: &str, tx: &mut Tx) {
         .clone()
         .unwrap_or_else(|| failed.directory.clone());
     let agent = if failed.kind == crate::harness::catalog::CHAT_KIND
-        && !crate::harness::catalog::opens_a_chat(&state.facts.harnesses, &failed.agent)
+        && crate::picker::kind_of(state, &failed.agent) != Some(crate::harness::catalog::CHAT_KIND)
     {
         crate::picker::CHAT.to_owned()
     } else {
@@ -590,9 +590,13 @@ impl Launcher {
     }
 
     pub(crate) fn agents(&self, state: &State) -> Agents {
-        Agents::from_catalog(&state.facts.harnesses)
-            .with_installed(self.catalogs.values().flatten().flatten().cloned())
-            .listing(Lists::saved(&state.facts.settings))
+        let lists = Lists::in_force(state);
+        let elsewhere = (self.catalogs.values().flatten())
+            .flat_map(|harnesses| lists.installed(harnesses))
+            .map(|h| h.id.clone());
+        Agents::from_catalog(&state.facts.harnesses, lists)
+            .with_installed(elsewhere)
+            .only_listed()
     }
 
     pub(crate) fn agent(&self, state: &State) -> String {
@@ -600,13 +604,17 @@ impl Launcher {
     }
 
     fn installed_on(&self, state: &State, host: Option<&str>) -> Option<BTreeSet<String>> {
+        let lists = Lists::in_force(state);
         match host {
-            Some(host) => self.catalogs.get(host).cloned().flatten(),
+            Some(host) => {
+                let harnesses = self.catalogs.get(host)?.as_ref()?;
+                Some(lists.installed(harnesses).map(|h| h.id.clone()).collect())
+            }
             None => self
                 .catalogs
                 .values()
                 .any(Option::is_some)
-                .then(|| Agents::from_catalog(&state.facts.harnesses).installed()),
+                .then(|| Agents::from_catalog(&state.facts.harnesses, lists).installed()),
         }
     }
 
@@ -1161,13 +1169,7 @@ fn request_catalog(state: &mut State, which: Which, opening: u64, host: String, 
                 return;
             };
             if let Some(launcher) = this(state, which, opening) {
-                let installed = catalog
-                    .harnesses
-                    .into_iter()
-                    .filter(crate::harness::catalog::available)
-                    .map(|h| h.id)
-                    .collect();
-                launcher.catalogs.insert(host, Some(installed));
+                launcher.catalogs.insert(host, Some(catalog.harnesses));
             }
         },
         tx,
@@ -2148,6 +2150,7 @@ struct Start {
     opening: u64,
     profile: String,
     agent: String,
+    kind: Option<&'static str>,
     yolo: bool,
     host: Option<String>,
     desktop: Option<String>,
@@ -2161,6 +2164,7 @@ impl Start {
         Spawn {
             path,
             agent: self.agent.clone(),
+            kind: self.kind,
             yolo: self.yolo,
             desktop: self.desktop.clone(),
             anchor: self.anchor.clone(),
@@ -2344,6 +2348,7 @@ fn prepare_start(
         opening: launcher.opening,
         profile: state.facts.profiles.selected.clone(),
         yolo: agent != TERMINAL && launcher.choice.yolo_for(state, &agent),
+        kind: crate::picker::kind_of(state, &agent),
         agent,
         host,
         desktop: launcher.desktop.clone(),
@@ -2557,8 +2562,7 @@ fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
     let failed = state.facts.sessions.iter().find(|s| s.id == session)?;
     let launch = failed.launch.as_ref()?;
     let any_harness = spawn.agent == crate::picker::CHAT;
-    let chat =
-        any_harness || crate::harness::catalog::opens_a_chat(&state.facts.harnesses, &spawn.agent);
+    let chat = any_harness || spawn.kind == Some(crate::harness::catalog::CHAT_KIND);
     if failed.host != spawn.host
         || launch.repository != spawn.repository
         || (failed.kind == crate::harness::catalog::CHAT_KIND) != chat

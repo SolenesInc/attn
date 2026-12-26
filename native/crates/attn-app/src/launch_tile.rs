@@ -326,6 +326,7 @@ fn open_terminal(state: &mut State, session: &str, tx: &mut Tx) {
     crate::picker::spawn(
         state,
         crate::picker::Spawn {
+            kind: None,
             path,
             agent: crate::picker::TERMINAL.to_owned(),
             yolo: false,

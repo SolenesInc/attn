@@ -152,7 +152,7 @@ fn a_spawn_link_starts_a_chat_when_the_launcher_lists_only_chat() {
     let spawns = world.daemon.sent_of("spawn_session");
     assert_eq!(spawns.len(), 1);
     assert_eq!(spawns[0]["kind"], "chat");
-    assert_eq!(spawns[0]["agent"], "");
+    assert_eq!(spawns[0]["agent"], LAST_PICK.1);
 }
 
 #[test]

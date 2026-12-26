@@ -760,6 +760,58 @@ fn a_start_on_an_unreachable_machine_is_refused_without_a_request_and_says_why()
 }
 
 #[test]
+fn a_launcher_set_to_chat_only_starts_on_an_outpost_what_that_machine_runs_in_a_chat() {
+    let chat_on = |installation: &str| {
+        Some(attn_protocol::HarnessAdapter {
+            installation: installation.into(),
+            offered: true,
+            ..attn_protocol::HarnessAdapter::default()
+        })
+    };
+    let mut local = local_with(&[]);
+    for harness in &mut local {
+        harness.chat = chat_on("installed");
+    }
+    let mut world = world(Setup {
+        settings: vec![("launcher_lists".into(), "chat".into())],
+        local_harnesses: Some(local),
+        ..Setup::default()
+    });
+    world.daemon.on("agent_catalog", move |r| {
+        let mut there = harnesses(&["claude", "codex"]);
+        there[0].chat = chat_on("missing");
+        there[1].terminal.as_mut().unwrap().installation = "missing".into();
+        there[1].chat = chat_on("installed");
+        message(AgentCatalogResultMessage {
+            success: true,
+            host: host(r),
+            catalog: Some(AgentCatalogResult {
+                machine: host(r),
+                harnesses: there,
+                ..AgentCatalogResult::default()
+            }),
+            ..AgentCatalogResultMessage::new()
+        })
+    });
+    press_action(&mut world, &Action::SessionNew);
+    type_path(&mut world, "ai-sandbox:~/projects/");
+    press(&mut world, Key::Down);
+    assert_eq!(
+        harness(&world, "claude").description.as_deref(),
+        Some("Claude Code is not installed on ai-sandbox")
+    );
+
+    world.gesture(|app| app.press("alt+2"));
+    press(&mut world, Key::Enter);
+
+    assert_eq!(
+        spawns(&world),
+        [(REPO.into(), "codex".into(), SANDBOX.into())]
+    );
+    assert_eq!(world.daemon.sent_of("spawn_session")[0]["kind"], "chat");
+}
+
+#[test]
 fn a_harness_the_target_machine_lacks_reads_as_missing_and_is_refused() {
     let mut world = open(Setup {
         local_harnesses: Some(local_with(&[("codex", "missing")])),

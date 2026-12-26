@@ -551,14 +551,27 @@ fn the_launcher_lists_what_its_setting_says_and_its_number_keys_follow_the_list(
     assert_eq!(spawned["kind"], "chat");
 
     let mut chat = listing("chat");
-    assert_eq!(agent_names(&chat), ["Terminal", "Note", "Chat"]);
-    assert_eq!(chosen(&chat), "Chat", "the one entry left is chosen");
-    chat.gesture(|app| app.press("alt+t"));
-    assert_eq!(chosen(&chat), "Terminal");
-    chat.gesture(|app| app.press("alt+1"));
+    assert_eq!(
+        agent_names(&chat),
+        [
+            "Terminal",
+            "Note",
+            "Claude Code",
+            "Codex",
+            "OpenCode",
+            "Chat"
+        ]
+    );
+    assert_eq!(
+        chat_row(&chat),
+        ["Claude Code", "Codex", "OpenCode", "Chat"]
+    );
+    chat.gesture(|app| app.press("alt+4"));
     assert_eq!(chosen(&chat), "Chat");
+    chat.gesture(|app| app.press("alt+2"));
+    assert_eq!(chosen(&chat), "Codex");
     let spawned = launch_typed(&mut chat, "/srv/app");
-    assert_eq!(spawned["agent"], "");
+    assert_eq!(spawned["agent"], "codex");
     assert_eq!(spawned["kind"], "chat");
 
     let clis = listing("clis");
@@ -585,6 +598,36 @@ fn a_launcher_set_to_chat_only_lists_the_harnesses_while_no_harness_runs_in_a_ch
         agent_names(&world),
         ["Terminal", "Note", "Claude Code", "Codex"]
     );
+    let spawned = launch_typed(&mut world, "/srv/app");
+    assert_eq!(spawned["agent"], "claude");
+    assert_eq!(spawned["kind"], "terminal");
+}
+
+#[test]
+fn a_launcher_set_to_chat_only_offers_the_yolo_a_harness_has_in_a_chat() {
+    let mut world = busy_desktop_with(
+        &[],
+        &[
+            ("launcher_lists", "chat"),
+            ("new_session_agent", "claude"),
+            ("new_session_yolo_local", "true"),
+        ],
+    );
+    let mut listed = chats_on();
+    for h in &mut listed {
+        if let Some(chat) = h.chat.as_mut() {
+            chat.options.yolo = h.id == "codex";
+        }
+    }
+    push_harnesses(&mut world, listed);
+    open_dialog(&mut world);
+    assert_eq!(chosen(&world), "Claude Code");
+    assert!(yolo(&world).is("disabled"));
+    world.gesture(|app| app.press("alt+2"));
+    assert!(yolo(&world).is("checked"));
+    let spawned = launch_typed(&mut world, "/srv/app");
+    assert_eq!(spawned["kind"], "chat");
+    assert_eq!(spawned["yolo_mode"], true);
 }
 
 /// Each harness entry's name with the name of the mark drawn before it.

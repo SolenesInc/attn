@@ -97,6 +97,7 @@ fn launch(state: &mut State, checkout: Checkout, branch: String, tx: &mut Tx) {
     spawn(
         state,
         Spawn {
+            kind: None,
             path,
             agent: checkout.agent,
             yolo: false,
