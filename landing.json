@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "d7f9c27287d97c7d342dd152d1cd849a376b2ea0",
+  "head": "f4b6f56d2e202ffedc3da708b9977f29b5714fb3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1987.514,
+    "ranOn": "d5277ae56b38a079271331cf7f29afcc98270e76"
+  },
+  "acknowledgedFlake": {
+    "test": "rust-attnd",
+    "owner": "s-jqef2r"
+  },
+  "noMediaReason": "The note shows the changed refusal in a code block",
+  "recordings": []
+}
