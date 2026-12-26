@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "With OpenCode terminals off and chats on, OpenCode stays in terminal settings and can become a CLI default that does not launch",
+  "at": "2026-12-26T21:24:04.988Z",
+  "detail": "- Commit: b2af1036b77c7b9b2eab33bc1ab1578dd9c91d4b\n- Location: native/crates/attn-app/src/harness/catalog.rs:45-52, native/crates/attn-app/src/settings/agents.rs:85-92\n- Severity: P1\n- Title: OpenCode stays on Settings -> Agents with its terminals off\n- Trigger: chat_agents_enabled on, opencode_terminal_enabled off. catalog::offered now includes opencode through its chat adapter; settings/agents.rs ordered() filters only on h.terminal.is_some().\n- Effect: the person can pick OpenCode as the default agent; the launcher's CLI side then opens with no harness chosen and refuses Enter. Its disclosure binds terminal-only settings while showing chat capabilities.\n- Fix: list in terminal settings only harnesses whose terminal adapter is offered, with a wire test.\n- Confirmed: reviewer and a fresh subagent; still on origin/main ba05da5ddc.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/settings/agents.rs",
+    "line": 85
+  },
+  "culprit": "b2af1036b77c7b9b2eab33bc1ab1578dd9c91d4b"
+}
