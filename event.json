@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A focused ui.choice takes Cmd/Ctrl/Alt+digit shortcuts and changes the pick",
+  "at": "2026-12-26T01:20:55.873Z",
+  "detail": "- Commit: 82d0cade6f5c18f64a5babdb7492e1f57ffefdd9\n- Location: native/crates/attn-tile/src/choice.rs:42-45\n- Severity: P1\n- Title: A focused ui.choice takes Cmd/Ctrl/Alt+digit shortcuts and changes the pick\n- Trigger: focus a Luau ui.choice (attn.focus or Tab), press Cmd+1..9 (DesktopSelect), Cmd+Alt+1..9 (DesktopSend) or Ctrl+1..9. choice::by_digit reads nodes::key_name(k) without rejecting k.mods.cmd/ctrl/alt, and the element's on_key runs before the app's.\n- Effect: desktop switching by shortcut stops working while a choice has focus, and the person's pick silently changes and fires onChange (which can write store data or run a module command).\n- Fix: return None in by_digit when cmd, ctrl or alt is held (as TileKeys::bound_name and Screen::key do), with a regression test.\n- Confirmed: reviewer and a fresh subagent, targeted attn-tile test at 918eb7b44 (Cmd+2, Ctrl+1, Cmd+Alt+2 each fired onChange and the window handler was not called).\n"
+}
