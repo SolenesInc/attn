@@ -37,7 +37,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    runs-on: ${{ inputs.os }}
+    runs-on: ubuntu-24.04
     # 2026-12-26: 1529s for the app tree with a cold Rust cache on Linux, 846s of it attnd and 519s the app; the tests
     # after it took 78s and more than 194s (run 51928090058).
     timeout-minutes: 120
