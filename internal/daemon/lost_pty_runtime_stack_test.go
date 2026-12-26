@@ -15,7 +15,10 @@ func TestEveryTerminalComesBackWhenItsSharedHostDies(t *testing.T) {
 	app := s.App()
 	shop := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
 	api := s.Spawn(app, fakeagent.Codex, s.Path("api"))
-	agents := map[string]*fakeagent.Run{shop: lostRuntimeAgentAtRest(s, app, shop), api: lostRuntimeAgentAtRest(s, app, api)}
+	shopRun, shopAtRest := lostRuntimeAgentAtRest(s, app, shop, protocol.SessionStateWaitingInput)
+	apiRun, apiAtRest := lostRuntimeAgentAtRest(s, app, api, protocol.SessionStateIdle)
+	agents := map[string]*fakeagent.Run{shop: shopRun, api: apiRun}
+	atRest := map[string]protocol.Session{shop: shopAtRest, api: apiAtRest}
 	shell := s.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), s.Path("shell"))
 	shopTerminal := protocol.TerminalID(app.Terminal(shop))
 	shellTerminal := protocol.TerminalID(app.Terminal(shell))
@@ -30,6 +33,9 @@ func TestEveryTerminalComesBackWhenItsSharedHostDies(t *testing.T) {
 		if !revived.Resumed || revived.ConversationID != first.ConversationID {
 			t.Errorf("session %s came back as %q, want it resuming conversation %s", session, revived.Argv, first.ConversationID)
 		}
+		testworld.AwaitSessionSince(app, mark, session, func(x protocol.Session) bool {
+			return x.State == atRest[session].State && x.StateUpdatedAt != atRest[session].StateUpdatedAt
+		})
 		app.TypeLine(session, "still there?")
 		if prompt := revived.Prompted(); prompt != "still there?" {
 			t.Errorf("session %s was prompted %q, want what was typed", session, prompt)
@@ -96,12 +102,11 @@ func TestAnAgentWhoseTerminalHostDiesBeforeItsFirstTurnComesBackWithItsOpeningPr
 	}
 }
 
-func lostRuntimeAgentAtRest(s *testworld.Stack, app *testworld.Peer, session string) *fakeagent.Run {
+func lostRuntimeAgentAtRest(s *testworld.Stack, app *testworld.Peer, session string, state protocol.SessionState) (*fakeagent.Run, protocol.Session) {
 	s.T.Helper()
 	run := s.Launched(session)
 	app.Type(session, "add a discount field\r", userKeystroke)
 	run.Prompted()
-	run.Reply("Done. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
-	return run
+	run.Reply("Done. <!-- attn:state=" + string(state) + " -->")
+	return run, testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == state })
 }

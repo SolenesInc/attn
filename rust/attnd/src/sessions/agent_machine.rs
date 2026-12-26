@@ -308,6 +308,9 @@ impl Daemon {
             monitor.remember_initial_prompt(&launch.initial_prompt);
             return;
         }
+        if !options.resume_session_id.is_empty() {
+            fresh.conversation.last_classifier = monitor.standing_verdict();
+        }
         monitor.restart(seed, fresh).await;
         monitor.launched(launch.started_at.unwrap_or_else(|| self.clock.wall()));
         monitor.harness_starting(&options.agent).await;

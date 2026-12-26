@@ -14,7 +14,7 @@ use attn_protocol::{ApplyMonitorViewMessage, ApplyMonitorViewResult};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, golang, pausepoint};
 use attn_session_monitor::{
-    Cause, Change, ConversationOutcome, ConversationOutcomeKind, Monitor, StateView, View,
+    Cause, ConversationOutcome, ConversationOutcomeKind, Monitor, StateView, View,
 };
 
 use super::bridge_session::BridgeSession;
@@ -206,9 +206,7 @@ impl Daemon {
     /// another machine, whose monitor is gone.
     pub async fn recover_session_state(self: &Arc<Self>, id: &str) {
         if self.session_host(id).await.is_empty() {
-            let recoverable = Change::new(STATE_RECOVERABLE, Cause::StartupRecovery);
-            self.apply_state(id, recoverable).await;
-            return self.mark_session_recoverable(id).await;
+            return self.lose_runtime(id, Cause::StartupRecovery).await;
         }
         let mut view = self.runtime_view(id).await;
         let now = Some(self.clock.wall());

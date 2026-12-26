@@ -241,6 +241,90 @@ func TestARestartBringsBackEveryAgentItLostAndLeavesShellsToBeOpened(t *testing.
 	}
 }
 
+func TestARestartKeepsWhetherAnAgentWaitsForTheUser(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		reboots bool
+	}{
+		{name: "the terminals live on"},
+		{name: "the terminals end with the daemon", reboots: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.reboots {
+				terminalsEndWithDaemon(t)
+			}
+			w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+			app := w.App()
+			before := map[string]protocol.Session{}
+			runs := map[string]*fakeagent.Run{}
+			for _, harness := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
+				for _, left := range []struct {
+					state     protocol.SessionState
+					dismissed bool
+				}{
+					{state: protocol.SessionStateWaitingInput},
+					{state: protocol.SessionStateWaitingInput, dismissed: true},
+					{state: protocol.SessionStateIdle},
+				} {
+					session := w.Spawn(app, harness, w.Path("shop"))
+					run := w.Launched(session)
+					app.TypeLine(session, "add a discount field to checkout")
+					run.Prompted()
+					run.Reply("The field is in. <!-- attn:state=" + string(left.state) + " -->")
+					settled := testworld.AwaitSession(app, session, func(s protocol.Session) bool {
+						return s.State == left.state && protocol.Deref(s.StateReason) == "classifier_verdict"
+					})
+					if left.dismissed {
+						settled = settleFromApp(app, settled)
+					}
+					before[session], runs[session] = settled, run
+				}
+			}
+			w.advance(2 * time.Second)
+			for session, run := range runs {
+				if run.Harness == fakeagent.Claude {
+					run.ProgramStatus("state=done:app=claude-code")
+					const suggestion = "run the tests"
+					run.ClaudeSuggestion(suggestion)
+					app.AwaitScreen(session, suggestion[1:])
+				}
+			}
+			w.advance(2 * time.Second)
+
+			w.restart()
+			app = w.App()
+			if tc.reboots {
+				for session := range runs {
+					if runs[session] = w.Launched(session); !runs[session].Resumed {
+						t.Fatalf("%s came back as %q, want it resuming its conversation", session, runs[session].Argv)
+					}
+				}
+			}
+			w.advance(2 * time.Second)
+			for session, run := range runs {
+				got, want := queriedSession(t, w.Client(), session), before[session]
+				if got.State != want.State || protocol.Deref(got.TurnOwed) != protocol.Deref(want.TurnOwed) {
+					t.Errorf("after the restart the %s agent that was %s, turn owed %v, is %s (%s), turn owed %v",
+						run.Harness, want.State, protocol.Deref(want.TurnOwed), got.State, protocol.Deref(got.StateReason), protocol.Deref(got.TurnOwed))
+				}
+				if got.State == protocol.SessionStateWaitingInput && got.StateSince != want.StateSince {
+					t.Errorf("after the restart the %s agent waits since %s, want %s, when it asked", run.Harness, got.StateSince, want.StateSince)
+				}
+			}
+
+			for session, run := range runs {
+				app.TypeLine(session, "go on")
+				run.Prompted()
+				testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+				run.Reply("Finished. <!-- attn:state=idle -->")
+				testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool {
+					return s.State == protocol.SessionStateIdle && protocol.Deref(s.StateReason) == "classifier_verdict"
+				})
+			}
+		})
+	}
+}
+
 func sessionRecoveryExpect(t *testing.T, initial protocol.InitialStateMessage, recoverable, reaped []string) {
 	t.Helper()
 	sessions := map[string]protocol.Session{}

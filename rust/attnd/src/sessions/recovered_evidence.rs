@@ -11,7 +11,7 @@ use attn_protocol::go_values::{
 };
 use attn_rt::golang;
 use attn_session_monitor::{Cause, Change, Evidence, RESOLVER_OWNED_STATES};
-use attn_session_monitor::{program_status_claim, pty_evidence};
+use attn_session_monitor::{classifier_verdict, program_status_claim, pty_evidence};
 use attn_terminals::pty;
 use attn_terminals::ptybackend::SessionInfo;
 
@@ -45,6 +45,14 @@ pub fn recovered_state(info: &SessionInfo, signals: &Signals) -> Option<&'static
         .find(|state| *state == info.state)
 }
 
+fn at_rest(signal: &pty::Observation) -> bool {
+    match &*signal.source {
+        pty::SOURCE_HEARTBEAT => signal.claim == HEARTBEAT_SETTLED,
+        pty::SOURCE_PROGRAM_STATUS => program_status_claim(&signal.claim) == Some(Claim::Settled),
+        _ => false,
+    }
+}
+
 fn record_claims(signal: &pty::Observation, wait: Claim) -> bool {
     if signal.source != pty::SOURCE_PROGRAM_STATUS {
         return false;
@@ -59,7 +67,8 @@ fn record_claims(signal: &pty::Observation, wait: Claim) -> bool {
         )
 }
 
-/// The question that the session was left with, unless its terminal says something newer.
+/// The question that the session was left with, unless its terminal says something newer. A question in the agent's last
+/// reply is still open once the terminal is at rest, so it stands as the verdict on that reply too.
 fn recovered_harness_edge(session: &Session, info: &SessionInfo) -> Option<(Seed, SystemTime)> {
     let claim = match &*session.state {
         STATE_PENDING_APPROVAL => Claim::ApprovalPending,
@@ -67,12 +76,13 @@ fn recovered_harness_edge(session: &Session, info: &SessionInfo) -> Option<(Seed
         _ => return None,
     };
     let concluded_at = state_since(session)?;
-    if let Some(signal) = &info.last_signal {
-        let settled = signal.source == pty::SOURCE_HEARTBEAT && signal.claim == HEARTBEAT_SETTLED;
-        if record_claims(signal, claim) || (!settled && signal.at > concluded_at) {
-            return None;
-        }
+    if let Some(signal) = &info.last_signal
+        && (record_claims(signal, claim) || (!at_rest(signal) && signal.at > concluded_at))
+    {
+        return None;
     }
+    let replied = session.conversation_started.unwrap_or_default();
+    let verdict = classifier_verdict(&session.state, concluded_at).filter(|_| replied);
     let edge = move |e: &mut Evidence| {
         e.conversation.last_harness_event = Some(Observation {
             source: Source::HarnessEvent,
@@ -80,6 +90,7 @@ fn recovered_harness_edge(session: &Session, info: &SessionInfo) -> Option<(Seed
             detail: "recovered from persisted state".into(),
             observed_at: concluded_at,
         });
+        e.conversation.last_classifier = verdict;
         e.conversation.turn_ever_opened = true;
     };
     Some((Box::new(edge), concluded_at))

@@ -189,6 +189,13 @@ impl Monitor {
 }
 
 impl Locked<'_> {
+    /// When an agent that resumed its conversation began to rest there: when the verdict was reached, before its start.
+    fn resumed_since(&self, cause: &Cause) -> Option<SystemTime> {
+        let judged = *cause == Cause::ResolverObservation(Reason::ClassifierVerdict);
+        let verdict = self.evidence.last_classifier.as_ref().filter(|_| judged)?;
+        Some(verdict.observed_at).filter(|at| Some(*at) < self.started_at)
+    }
+
     fn takes_routine_start(&self, state: &str) -> bool {
         let rests = [
             (STATE_IDLE, STATE_WAITING_INPUT),
@@ -214,6 +221,8 @@ impl Locked<'_> {
             let owed = std::mem::take(&mut self.evidence.initial_prompt_owed);
             self.initial_prompt_taken(owed);
         }
+        let resumed_since = self.resumed_since(&change.cause);
+        self.state.since = resumed_since.or(self.state.since);
         self.state.origin = change.origin.clone();
         self.state.cause = change.cause.name();
         if change.cause.effects().touch {
@@ -224,7 +233,8 @@ impl Locked<'_> {
             self.state.silent || self.policy.quiet_notifications && self.notification_stop();
         let quiet_stop = self.evidence.idle_compaction || quiet;
         let now = self.wall();
-        let opened_turn = !self.bot_rests_without_run(&previous) && self.open_turn(now, quiet_stop);
+        let rests_as_before = resumed_since.is_some() || self.bot_rests_without_run(&previous);
+        let opened_turn = !rests_as_before && self.open_turn(now, quiet_stop);
         if deadline.is_some() && self.turn.snoozed_until.is_none() {
             ended.snooze = deadline;
         }

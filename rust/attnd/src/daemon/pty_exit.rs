@@ -3,7 +3,6 @@ use std::time::{Duration, SystemTime};
 
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_harness::harness::{Exited, Kind, RunEnd, RunEndReason, TerminalEvent, TurnStarts};
-use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_protocol::go_values::STATE_LAUNCHING;
 use attn_rt::{BoxFuture, CancelCtx, golang, pausepoint};
 use attn_session_monitor::{Cause, Change, Exit, Origin};
@@ -447,9 +446,7 @@ impl Daemon {
         .await;
         self.remove_exited_pty_session(info).await;
         if !self.server_owns(session_id).await {
-            let lost = Change::new(STATE_RECOVERABLE, Cause::RuntimeLost);
-            self.apply_state(session_id, lost).await;
-            self.mark_session_recoverable(session_id).await;
+            self.lose_runtime(session_id, Cause::RuntimeLost).await;
         }
         self.logf(&format!(
             "terminal {} lost its runtime; bringing session {session_id} back",

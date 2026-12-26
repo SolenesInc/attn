@@ -395,6 +395,24 @@ impl Monitor {
         .await;
     }
 
+    /// Keeps the question that the session waits on for the agent that resumes its conversation.
+    pub async fn keep_open_question(self: &Arc<Self>) {
+        self.change_evidence(
+            |_, locked| locked.state.state != STATE_WAITING_INPUT,
+            |e, locked| {
+                let since = locked.state.since;
+                e.conversation.last_classifier =
+                    since.and_then(|since| classifier_verdict(STATE_WAITING_INPUT, since));
+            },
+        )
+        .await;
+    }
+
+    /// The verdict on the last reply of the conversation, which an agent that resumes it comes back to.
+    pub fn standing_verdict(self: &Arc<Self>) -> Option<Observation> {
+        self.lock().evidence.last_classifier.clone()
+    }
+
     pub async fn record_exit_published(self: &Arc<Self>, exit: &Exit) {
         let at = self.registry.host.clock().wall();
         self.change_evidence(
@@ -725,7 +743,7 @@ fn stopped_at_its_prompt(e: &Evidence) -> bool {
 }
 
 /// None for a state that no verdict names.
-pub(crate) fn classifier_verdict(state: &str, at: SystemTime) -> Option<Observation> {
+pub fn classifier_verdict(state: &str, at: SystemTime) -> Option<Observation> {
     let claim = match state {
         STATE_WAITING_INPUT => Claim::NeedsInput,
         STATE_IDLE => Claim::Idle,
