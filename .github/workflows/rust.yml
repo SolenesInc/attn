@@ -25,8 +25,8 @@ jobs:
   crates:
     name: Crates / ${{ inputs.os }}
     runs-on: ${{ inputs.os }}
-    # 2026-12-25: 24 and 31 min on Linux, 30 and 53 min on macos-15 (runs 51757066621, 51761237941, 51757062914, 51761233901).
-    timeout-minutes: 120
+    # 2026-12-26: 95 and 115 min on macos-15 (runs 51880766422, 51900998720); 24 and 31 min on Linux the day before.
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
@@ -64,8 +64,9 @@ jobs:
   daemons:
     name: Daemons / ${{ inputs.os }}
     runs-on: ${{ inputs.os }}
-    # 2026-12-25: 31 to 37 min on Linux, 37 min on macos-15 (runs 51757066621, 51761237941, 51773553925, 51761233901).
-    timeout-minutes: 120
+    # 2026-12-26 on macos-15: the Go tests alone took 88 to 100 min (runs 51900998720, 51880766422, 51895933261), and
+    # setup and the two checks after them more than 31 (run 51900998720). 31 to 37 min on Linux the day before.
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
