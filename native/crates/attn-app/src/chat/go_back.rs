@@ -352,6 +352,7 @@ fn choose(state: &mut State, (pane, session): (&str, &str), row: &str, tx: &mut 
         TURN_ROOM,
         tx,
     );
+    super::set_at_bottom(state, session, true);
     tx.focus(composer_key(pane), false);
     state.tick(tx);
     true

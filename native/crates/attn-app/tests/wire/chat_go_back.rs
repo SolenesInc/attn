@@ -443,6 +443,7 @@ fn choosing_moving_and_canceling_a_point_in_a_tall_chat_keep_the_turns_that_stay
             app.click(Target::key(button.clone()));
         });
         assert!(has(&world, DECK), "{from}: the deck shows");
+        assert!(!has(&world, "tile.c.chat.scroll_to_end"), "{from}");
         moves(&mut world, "[ after", stay - 1, &|app| app.type_text("["));
         moves(&mut world, "] after", stay - 1, &|app| app.type_text("]"));
         moves(&mut world, "cancel after", stay, &|app| app.press("escape"));
