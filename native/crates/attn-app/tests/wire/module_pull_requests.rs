@@ -746,7 +746,7 @@ fn asks_to_approve(world: &World) -> bool {
 }
 
 #[test]
-fn an_agent_never_approves_with_the_pull_requests_screens_own_button_or_key() {
+fn an_agents_button_or_key_approves_as_the_persons_and_an_edited_copy_asks_the_person_first() {
     let mut world = open_prs(vec![pr("pr-1", "acme/web", 42, "Ship it", "me", "author")]);
     world.daemon.on("approve_pr", |r| {
         json!({ "event": "pr_action_result", "action": "approve", "id": r["id"], "success": true })
@@ -756,14 +756,12 @@ fn an_agent_never_approves_with_the_pull_requests_screens_own_button_or_key() {
     edited.version = 1;
     edited.title = "My pull requests".into();
 
-    for (n, (copy, module, person_confirms)) in [
+    let mut approved = 0;
+    for (copy, module, asks) in [
         ("shipped", shipped.clone(), false),
         ("edited", edited, true),
         ("restored", shipped, false),
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    ] {
         world.daemon.emit(module);
         world.settle();
         press_key(&mut world, "j");
@@ -786,27 +784,16 @@ fn an_agent_never_approves_with_the_pull_requests_screens_own_button_or_key() {
         };
         for (way, request) in [("point", point), ("key", key)] {
             agent_presses(&mut world, &format!("{copy} {way}"), request);
-            assert_eq!(
-                world.daemon.sent_of("approve_pr").len(),
-                n,
-                "{copy}: an agent's {way} approved"
-            );
-            assert!(
-                !asks_to_approve(&world),
-                "{copy}: an agent's {way} opened the person's confirmation"
-            );
-        }
-
-        press_key(&mut world, "a");
-        assert_eq!(asks_to_approve(&world), person_confirms, "{copy}");
-        if person_confirms {
-            world.gesture(|app| app.click(Target::key("module.confirm.confirm")));
             world.settle();
+            assert_eq!(asks_to_approve(&world), asks, "{copy} {way}");
+            if asks {
+                assert_eq!(world.daemon.sent_of("approve_pr").len(), approved);
+                world.gesture(|app| app.click(Target::key("module.confirm.confirm")));
+                world.settle();
+            }
+            approved += 1;
+            let sent = world.daemon.sent_of("approve_pr").len();
+            assert_eq!(sent, approved, "{copy} {way}");
         }
-        assert_eq!(
-            world.daemon.sent_of("approve_pr").len(),
-            n + 1,
-            "{copy}: the person still approves"
-        );
     }
 }

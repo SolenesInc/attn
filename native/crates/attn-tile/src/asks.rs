@@ -12,7 +12,6 @@ use rune::{El, el};
 use rune_luau::{Data, HostNode};
 
 use crate::doors::SharedDoors;
-use crate::drawn_by::HostDrawn;
 use crate::nodes::attn_part;
 use crate::screen::Screen;
 
@@ -29,7 +28,7 @@ pub struct AskPart<'a, K = String> {
 /// How a host draws an [`AskPart`], none when the screen may not show that ask, and `reads`,
 /// which moves when what the host draws an ask from does.
 pub struct AsksOf<S, K = String> {
-    pub draw: fn(&S, &AskPart<K>) -> Option<HostDrawn>,
+    pub draw: fn(&S, &AskPart<K>) -> Option<El>,
     pub reads: fn(&S) -> u64,
 }
 
@@ -41,7 +40,7 @@ impl<S, K> Clone for AsksOf<S, K> {
 
 impl<S, K> Copy for AsksOf<S, K> {}
 
-type Draw<S> = Rc<dyn Fn(&S, &Named, &Data, bool) -> Option<HostDrawn>>;
+type Draw<S> = Rc<dyn Fn(&S, &Named, &Data, bool) -> Option<El>>;
 
 /// A screen's [`AsksOf`], bound to where the screen is drawn now.
 pub(crate) struct AsksAt<S> {
@@ -160,7 +159,7 @@ fn drawn<S>(
         return HashMap::new();
     };
     (named.iter())
-        .filter_map(|ask| Some((ask.clone(), (of.draw)(state, ask, subject, dark)?.into_el())))
+        .filter_map(|ask| Some((ask.clone(), (of.draw)(state, ask, subject, dark)?)))
         .collect()
 }
 

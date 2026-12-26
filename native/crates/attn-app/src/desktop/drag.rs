@@ -2,7 +2,7 @@ use crate::reads::Reads as _;
 use attn_protocol::DesktopMoveLeafMessage;
 use attn_ui::Tokens;
 use attn_ui::blocks::DesktopMark;
-use rune::{Drag, El, Phase, Pick, Tx};
+use rune::{Drag, El, Phase, Tx};
 
 use super::layout::{self, Edge, Node, ShelfDrop, TILE_MIN_WIDTH};
 use super::shelf::{PendingDrop, Shelf};
@@ -224,7 +224,6 @@ pub(crate) fn gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, owner: Owner
             tx.all_under(
                 owner.element(),
                 at,
-                Pick::default(),
                 move |state: &mut State, stack: Vec<rune::Picked>, _: &mut Tx| {
                     let source = stack.iter().find_map(|p| owner.source_at(state, p.path()));
                     state.window.desk.drag = source.map(|source| LeafDrag {
