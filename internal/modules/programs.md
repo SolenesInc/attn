@@ -24,9 +24,9 @@ Write one JSON object per line to stdout (a line over 16 MiB terminates the prog
 - `{"event": "<name>", "value"?: ..., "tile"?: "<id>"}` — says that an event happened (see Events).
 - `{"run": "<run id>", "outcome": "ok" | "refused" | "unknown", "result"?: ..., "reason"?: "..."}` — answers a command run (`result` on `ok`, of the type the command declares; `reason` on `refused` or `unknown`).
 
-For each command run, attn writes `{"run": "<run id>", "command": "<name>", "args": {...}, "tile"?: {"id": "...", "subject"?: ...}}` to stdin; `tile` is the module's tile whose screen ran it or that `attn tile call` named; a run from `attn module run` has none. Its `id` is opaque: `attn tile` commands take it, and it changes when the tile moves to another desktop. Answer each run once (in any order); unanswered runs end `unknown` if the program exits. attn saves each `record` or `act` run with its result and never hands its `run id` out twice, so you can pass it as an idempotency key to external services. A `read` run is not saved, and the same id reads again.
+For each command run, attn writes `{"run": "<run id>", "command": "<name>", "args": {...}, "tile"?: {"id": "...", "subject"?: ...}}` to stdin; `tile` is the module's tile whose screen ran it or that `attn tile call` named; a run from `attn module run` has none. Its `id` is opaque: `attn tile` commands take it, and it changes when the tile moves to another desktop. Answer each run once, in any order; unanswered runs end `unknown` if the program exits. attn saves each `record` or `act` run with its result and hands its `run id` out once, so use it as an idempotency key to external services. No other command can take it, even mid-run. A `read` is not saved: once it ends, its id reads again.
 
-Agents and users can also read and write the same data directly with `attn module data get`, `attn module data put`, and `attn module data remove` (taking a JSON array of path parts, where `allow` permits the caller) and run commands with `attn module run`.
+Agents and users can read and write the same data with `attn module data get`, `attn module data put`, and `attn module data remove` (taking a JSON array of path parts, where `allow` permits the caller) and run commands with `attn module run`.
 
 ## Command arguments and results
 
