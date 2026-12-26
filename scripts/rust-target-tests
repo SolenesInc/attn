@@ -92,6 +92,7 @@
 ./cmd/attnd TestARollbackLosingARaceAsksToRetryTheRollback
 ./cmd/attnd TestARolledBackHomeMoveKeepsOneHomeAtATimeAndGivesBackThePathsInTheNotebook
 ./cmd/attnd TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt
+./cmd/attnd TestARunningDaemonHoldsSQLitesLockOnItsDatabases
 ./cmd/attnd TestAScriptEndsWithItsContext
 ./cmd/attnd TestAScriptRunsCommandsAndEndsAsTheAgentIsTold
 ./cmd/attnd TestAScriptWaitingForAnAnswerSpendsNoneOfItsCompute
@@ -284,7 +285,6 @@
 ./cmd/attnd TestAnOutpostThatSwitchedAndDidNotComeBackNamesTheBuildItSwitchedToAsUnconfirmed
 ./cmd/attnd TestUpdateStatusOnAnOutpostAnswersFromTheHome
 ./cmd/attnd TestVisionCheckAnswersAsTheHeadlessRecordingShows
-./cmd/attnd TestWhatTheDaemonStoresOutlivesAnotherProgramThatOpenedItsDatabase
 ./cmd/attnd TestWhatTheUserTypesAtAHiddenPromptStaysOutOfEveryLog
 ./internal/bridge TestABridgeCarriesEverythingBothWays
 ./internal/bridge TestABridgeCutAnywhereEndsBothSidesAndTheNextCarriesOn

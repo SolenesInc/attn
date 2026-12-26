@@ -1,11 +1,11 @@
 package main_test
 
 import (
-	"database/sql"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -14,30 +14,37 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestWhatTheDaemonStoresOutlivesAnotherProgramThatOpenedItsDatabase(t *testing.T) {
+func TestARunningDaemonHoldsSQLitesLockOnItsDatabases(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t)
 	s.Start()
-	openAndCloseDatabase(t, filepath.Join(s.Dir, "home.db"))
-	requireStdout(t, s.Attn("settings", "set", "theme", "dark"), "dark")
-	s.Stop()
-	s.Start()
-	requireShown(t, s, "theme", "dark")
+	requireStdout(t, s.Attn("settings", "set", "theme", "light"), "light")
+
+	for _, database := range []string{"home.db", "machine.db"} {
+		if holder := programHolding(t, filepath.Join(s.Dir, database)); holder != s.DaemonPID() {
+			t.Errorf("another program that closes %s takes itself for its last user and deletes the journal the daemon writes to", database)
+		}
+	}
 }
 
-func openAndCloseDatabase(t *testing.T, path string) {
+// sqliteSharedBytes are the bytes of a database that every program with it open locks for reading.
+var sqliteSharedBytes = syscall.Flock_t{Type: syscall.F_WRLCK, Start: 0x40000002, Len: 510}
+
+func programHolding(t *testing.T, path string) int {
 	t.Helper()
-	db, err := sql.Open("sqlite3", path)
+	database, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var tables int
-	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master`).Scan(&tables); err != nil {
+	defer database.Close()
+	lock := sqliteSharedBytes
+	if err := syscall.FcntlFlock(database.Fd(), syscall.F_GETLK, &lock); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
+	if lock.Type == syscall.F_UNLCK {
+		return 0
 	}
+	return int(lock.Pid)
 }
 
 func writeRestoreFile(t *testing.T, path, content string) {
