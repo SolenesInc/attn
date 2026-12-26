@@ -15,6 +15,17 @@ pub const DESKTOPS: u32 = 50;
 pub const SHELF: u32 = 60;
 pub const PILL_WORD: u32 = 70;
 
+/// attn's own steps by the names a screen reads in `attn.barSteps`.
+pub(crate) const BAR_STEPS: [(&str, u32); 7] = [
+    ("names", NAMES),
+    ("critical", CRITICAL),
+    ("runs", RUNS),
+    ("profileName", PROFILE_NAME),
+    ("desktops", DESKTOPS),
+    ("shelf", SHELF),
+    ("pillWord", PILL_WORD),
+];
+
 /// What a step takes from a drawing. Each part is named by its element's key.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Frees {

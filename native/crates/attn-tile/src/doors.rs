@@ -10,7 +10,7 @@ use crate::by::By;
 use crate::canvas::{Canvas, List, Shared};
 use crate::controls::{Controls, Entry, Overlay};
 use crate::fences;
-use crate::give_way::{Asked, Frees, GivesWay};
+use crate::give_way::{Asked, BAR_STEPS, Frees, GivesWay};
 use crate::inks::Inks;
 use crate::screen::Screen;
 use crate::store::{Change, Path};
@@ -415,6 +415,9 @@ pub(crate) fn bind(
             Ok(t)
         })?,
     )?;
+    let bar_steps = host.lua().create_table_from(BAR_STEPS)?;
+    bar_steps.set_readonly(true);
+    m.raw_set("barSteps", bar_steps)?;
     let d = doors.clone();
     m.raw_set(
         "giveWay",

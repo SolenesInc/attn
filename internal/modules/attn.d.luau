@@ -324,6 +324,17 @@ declare store: {
 	desc: (value: string | number | boolean) -> Desc,
 }
 
+-- What attn's own parts give up in a crowded title bar, each a number for attn.giveWay.
+export type BarSteps = {
+	names: number, -- 10: the waiting pill's names go
+	critical: number, -- 20: the critical notice goes
+	runs: number, -- 30: the runs chip goes and attn's desktops gather into one chip
+	profileName: number, -- 40: the profile's name is cut short
+	desktops: number, -- 50: the desktop chips go
+	shelf: number, -- 60: the shelf goes
+	pillWord: number, -- 70: the waiting pill keeps only its number
+}
+
 -- local attn = require("@attn/attn")
 declare attn: {
 	-- Runs a command and returns how it ended. `attn module guide luau` says when a screen may run one.
@@ -420,15 +431,13 @@ declare attn: {
 	-- returns the highest step the bar has taken, or 0 while everything fits. Draw less from each of
 	-- your steps on. at lists your steps, each a whole number above 0. The bar has one order for attn's
 	-- parts and every screen in it: it takes the lowest number first and gives the highest back first,
-	-- and it takes steps with one number together. attn's own numbers:
-	--   10 the waiting pill's names go       50 the desktop chips go
-	--   20 the critical notice goes          60 the shelf goes
-	--   30 the runs chip goes and attn's     70 the waiting pill keeps only its number
-	--      desktops gather into one chip
-	--   40 the profile's name is cut short
-	-- In a title-bar screen ui.waitingPill takes 10 and 70 by itself, ui.criticalNotice 20, ui.runsChip
-	-- 30, a ui.desktopChip with bar 50 and ui.screen 60, so don't list those. To gather your own desktop chips, list
-	-- 30 and from then on draw one ui.desktopChip with more and crowded in their place.
+	-- and it takes steps with one number together. To give way with attn's parts, list a step of
+	-- attn.barSteps, and to give way between two of them, a number between theirs.
+	-- In a title-bar screen these parts take their steps by themselves, so don't list those:
+	-- ui.waitingPill "names" and "pillWord", ui.criticalNotice "critical", ui.runsChip "runs", a
+	-- ui.desktopChip with bar = true "desktops", and ui.screen "shelf". To gather your own desktop
+	-- chips, list attn.barSteps.runs and from then on draw one ui.desktopChip with more and crowded
+	-- in their place.
 	-- hides names the parts by key that a step leaves out, when it does nothing else. attn then knows
 	-- the room it frees and takes the next step in the same frame. It draws and measures a step without
 	-- hides first, so more than two of those can show one crowded frame.
@@ -436,6 +445,7 @@ declare attn: {
 	-- When it changes, the steps start over from 0. Leave out what your steps change themselves.
 	-- In any other screen it returns 0, and attn module show lists a warning.
 	giveWay: (asks: { holds: any, at: { number | { at: number, hides: { string }? } } }) -> number,
+	barSteps: BarSteps,
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing; for a ui.virtualList's row, key is what its rowKey returns
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list, ui.choice, ui.steps or ui.keys keyed key
 	-- What the screen's tile or chat card was opened for, kept for its life; nil without one. A file whose
