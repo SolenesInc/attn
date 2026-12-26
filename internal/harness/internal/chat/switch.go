@@ -198,12 +198,11 @@ func (c *Chat) endJournal(mark string) {
 	if _, err := os.Stat(host.AgentDir(id)); errors.Is(err, os.ErrNotExist) {
 		return
 	}
-	err = host.Stop(c.h.host.Life().Context(), id)
+	err = host.Discard(c.h.host.Life().Context(), id)
+	if errors.Is(err, harnesshost.ErrGone) || errors.Is(err, harnesshost.ErrAgentNotFound) {
+		err = os.RemoveAll(host.AgentDir(id))
+	}
 	if err != nil {
-		c.h.host.Logf("%s: chat %s: stop agent %s another harness left: %v", c.h.def.ID(), c.id, id, err)
+		c.h.host.Logf("%s: chat %s: discard agent %s another harness left: %v", c.h.def.ID(), c.id, id, err)
 	}
-	if err != nil && !errors.Is(err, harnesshost.ErrGone) && !errors.Is(err, harnesshost.ErrAgentNotFound) {
-		return
-	}
-	_ = os.RemoveAll(host.AgentDir(id))
 }

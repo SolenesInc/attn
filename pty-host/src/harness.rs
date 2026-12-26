@@ -90,6 +90,7 @@ struct Agent {
     ended_changed: Condvar,
     stopped: Mutex<Vec<i32>>,
     stopping: AtomicBool,
+    discarded: AtomicBool,
 }
 
 struct Output {
@@ -122,6 +123,13 @@ struct WriteParams {
 #[derive(Deserialize)]
 struct AgentParams {
     agent: String,
+}
+
+#[derive(Deserialize)]
+struct StopParams {
+    agent: String,
+    #[serde(default)]
+    discard: bool,
 }
 
 #[derive(Deserialize)]
@@ -451,7 +459,6 @@ impl Host {
         lock(&agent.input).stdin = None;
         *lock(&agent.ended) = true;
         agent.ended_changed.notify_all();
-        self.forget(agent);
         let path = agent.dir.join("exit");
         if let Err(error) = write_json_atomic(&path.to_string_lossy(), &exit) {
             eprintln!(
@@ -459,7 +466,16 @@ impl Host {
                 agent.id
             );
         }
+        self.forget(agent);
         self.append(agent, format!("x {} {code}\n", now_ms()).as_bytes());
+        if agent.discarded.load(Ordering::SeqCst)
+            && let Err(error) = fs::remove_dir_all(&agent.dir)
+        {
+            eprintln!(
+                "harness host cannot remove the folder of {}: {error}",
+                agent.id
+            );
+        }
         self.broadcast(&json!({"type": "evt", "event": "exit", "agent": agent.id, "code": code}));
     }
 
@@ -517,10 +533,18 @@ impl Host {
         Ok(json!({"passed": true}))
     }
 
-    fn stop(&self, id: &str) -> Result<Value, (&'static str, String)> {
-        let agent = self
-            .agent(id)
-            .ok_or((ERR_AGENT_NOT_FOUND, format!("no agent {id}")))?;
+    fn stop(&self, params: &StopParams) -> Result<Value, (&'static str, String)> {
+        let agent = {
+            let state = lock(&self.state);
+            let agent = state
+                .agents
+                .get(&params.agent)
+                .ok_or((ERR_AGENT_NOT_FOUND, format!("no agent {}", params.agent)))?;
+            if params.discard {
+                agent.discarded.store(true, Ordering::SeqCst);
+            }
+            Arc::clone(agent)
+        };
         stop_agent(&agent).map_err(|error| (ERR_IO, error))?;
         Ok(json!({"pid": agent.pid}))
     }
@@ -678,6 +702,7 @@ fn spawn_agent(params: &StartParams) -> Result<(Agent, Pipes), String> {
             ended_changed: Condvar::new(),
             stopped: Mutex::new(Vec::new()),
             stopping: AtomicBool::new(false),
+            discarded: AtomicBool::new(false),
         },
         Pipes { child, stderr },
     ))
@@ -877,7 +902,7 @@ fn serve_connection(host: &Arc<Host>, stream: UnixStream, id: u64) {
             "host_info" => Ok(Host::info()),
             "start" => params(&request).and_then(|params: StartParams| host.start(&params)),
             "write" => params(&request).and_then(|params: WriteParams| host.write(&params)),
-            "stop" => params(&request).and_then(|params: AgentParams| host.stop(&params.agent)),
+            "stop" => params(&request).and_then(|params: StopParams| host.stop(&params)),
             "read_output" => {
                 params(&request).and_then(|params: AgentParams| host.read_output(&params.agent))
             }

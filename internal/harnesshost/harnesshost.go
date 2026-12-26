@@ -327,6 +327,11 @@ func (h *Host) Stop(ctx context.Context, agent string) error {
 	return h.call(ctx, "stop", map[string]any{"agent": agent}, nil)
 }
 
+// Discard stops the agent and has the host remove the agent's folder once the agent ended.
+func (h *Host) Discard(ctx context.Context, agent string) error {
+	return h.call(ctx, "stop", map[string]any{"agent": agent, "discard": true}, nil)
+}
+
 type Finish struct{ Grace, Kill time.Duration }
 
 func (h *Host) Finish(ctx context.Context, agent string, f Finish) error {
