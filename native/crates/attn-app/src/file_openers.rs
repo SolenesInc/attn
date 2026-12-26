@@ -106,7 +106,7 @@ pub(crate) fn show(
     let (module, screen) = opener.split_once('/').unwrap_or((opener, ""));
     let subject = serde_json::json!({ "path": path }).to_string();
     let beside = beside.map(|at| (at.desktop.clone(), at.tile.clone()));
-    match crate::module::show_tile_beside(state, module, screen, Some(&subject), beside, tx) {
+    match crate::module::show_tile_beside(state, module, screen, Some(&subject), beside, None, tx) {
         Ok(tile) => crate::files::parts::open(state, tile, path, start, tx),
         Err(why) => {
             state

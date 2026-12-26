@@ -2043,15 +2043,31 @@ pub(crate) fn show_tile(
     subject: Option<&str>,
     tx: &mut Tx,
 ) -> Result<(), String> {
-    show_tile_beside(state, module, name, subject, None, tx).map(|_| ())
+    show_tile_beside(state, module, name, subject, None, None, tx).map(|_| ())
 }
 
+/// What a tile's screen is to hear as its `action` once it runs in this window.
+pub(crate) struct AwaitedAction {
+    place: TileKey,
+    id: String,
+}
+
+/// Hands the action this window awaits to its screen, once that runs here.
+pub(crate) fn hand_awaited_action(state: &mut State, tx: &mut Tx) {
+    if let Some(awaited) = (state.awaited_action).take_if(|a| state.scripts.runs(&a.place)) {
+        state.scripts.act(&awaited.place, &awaited.id, tx);
+    }
+}
+
+/// Shows the screen as [`show_tile`] does, docked `beside` a leaf of a desktop when it is not open
+/// there yet, and hands it `action`.
 pub(crate) fn show_tile_beside(
     state: &mut State,
     module: &str,
     name: &str,
     subject: Option<&str>,
     beside: Option<(String, String)>,
+    action: Option<&str>,
     tx: &mut Tx,
 ) -> Result<TileKey, String> {
     let named = format!("{module}/{name}");
@@ -2108,6 +2124,10 @@ pub(crate) fn show_tile_beside(
         desktop: docked.desktop.clone(),
         tile: shown.clone().unwrap_or_else(|| docked.tile.clone()),
     };
+    state.awaited_action = action.map(|id| AwaitedAction {
+        place: at.clone(),
+        id: id.to_owned(),
+    });
     crate::desktop::show_or_dock(state, shown, docked, tx);
     Ok(at)
 }

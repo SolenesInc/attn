@@ -197,6 +197,7 @@ pub struct State {
     pub(crate) audio: audio::Audio,
     modules: module::Feed,
     module_pastes: module::Pastes,
+    awaited_action: Option<module::AwaitedAction>,
     module_starts: module::Refusals,
     module_confirm: Option<module::commands::Confirming>,
 }
