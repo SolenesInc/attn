@@ -127,7 +127,7 @@ pub(crate) fn yolo(state: &State, choice: &Choice, offer: &Offer) -> Yolo {
         title: if supported {
             "Run the agent without asking for permission".to_owned()
         } else {
-            agents::no_yolo(&state.facts.harnesses, &current)
+            agents::no_yolo(state, &current)
         },
     }
 }

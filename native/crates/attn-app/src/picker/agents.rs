@@ -242,10 +242,13 @@ pub(crate) fn takes_yolo(state: &crate::State, agent: &str) -> bool {
         .is_some_and(|a| a.options.yolo)
 }
 
-pub(crate) fn no_yolo(harnesses: &[Harness], agent: &str) -> String {
+pub(crate) fn no_yolo(state: &crate::State, agent: &str) -> String {
+    if agent == CHAT || kind_of(state, agent) == Some(catalog::CHAT_KIND) {
+        return "Pick the permission mode in the chat".to_owned();
+    }
     format!(
         "{} does not support yolo mode",
-        crate::harness::catalog::name(harnesses, agent)
+        catalog::name(&state.facts.harnesses, agent)
     )
 }
 

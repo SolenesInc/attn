@@ -330,7 +330,7 @@ fn say_yolo(state: &State, which: Which, tx: &mut Tx) {
     };
     let agent = picker.agent(state);
     let words = if !agents::takes_yolo(state, &agent) {
-        agents::no_yolo(&state.facts.harnesses, &agent)
+        agents::no_yolo(state, &agent)
     } else if picker.choice.yolo {
         "YOLO on".to_owned()
     } else {

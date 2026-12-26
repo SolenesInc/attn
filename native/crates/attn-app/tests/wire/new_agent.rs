@@ -623,6 +623,10 @@ fn a_launcher_set_to_chat_only_offers_the_yolo_a_harness_has_in_a_chat() {
     open_dialog(&mut world);
     assert_eq!(chosen(&world), "Claude Code");
     assert!(yolo(&world).is("disabled"));
+    assert_eq!(
+        yolo(&world).description.as_deref(),
+        Some("Pick the permission mode in the chat")
+    );
     world.gesture(|app| app.press("alt+2"));
     assert!(yolo(&world).is("checked"));
     let spawned = launch_typed(&mut world, "/srv/app");
