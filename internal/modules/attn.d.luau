@@ -470,7 +470,8 @@ declare attn: {
 	-- What the screen's tile or chat card was opened for, kept for its life; nil without one. A file whose
 	-- type the screen's opens in module.toml names, as a lower-case extension, opens the screen for
 	-- { path }, the file's absolute path, unless the user chose another opener in Settings; needs
-	-- tile_calls_enabled.
+	-- tile_calls_enabled. Pass the subject as-is to attn parts or file.open, because attn knows where
+	-- the file is.
 	subject: () -> any?,
 	drawing: () -> string, -- stable name for this drawing across versions, such as "sidebar"
 	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes

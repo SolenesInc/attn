@@ -400,8 +400,14 @@ fn copy(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
     }
 }
 
-pub(crate) fn open_path(state: &mut State, path: &str, from: From, tx: &mut Tx) {
-    let link = files::Link::to(files::on_machine(None, normalized(path)));
+pub(crate) fn open_path(
+    state: &mut State,
+    host: Option<String>,
+    path: &str,
+    from: From,
+    tx: &mut Tx,
+) {
+    let link = files::Link::to(files::on_machine(host, normalized(path)));
     files::open(state, link.from(from), tx);
 }
 

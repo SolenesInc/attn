@@ -111,7 +111,7 @@ fn in_panel(state: &mut State, ask: &str, thing: Thing, tx: &mut Tx) {
             return panel::open_script(state, ask, Reference::Surface { id }, tx);
         }
         Thing::ModuleScreen { file, start } => {
-            super::parts::open(state, file.place(ask), &file.path, start, tx);
+            super::parts::open(state, file.place(ask), &file, start, tx);
             return panel::open_script(state, ask, Reference::Screen(file), tx);
         }
         Thing::Web(url) if hosts_pages => Reference::Web(url),
@@ -157,8 +157,7 @@ fn dock(state: &mut State, thing: Thing, beside: Option<TileKey>, tx: &mut Tx) {
         }
         Thing::Video { recording, start } => player::open(state, recording, start, beside, tx),
         Thing::ModuleScreen { file, start } => {
-            let beside = beside.as_ref();
-            crate::file_openers::show(state, &file.opener, &file.path, start, beside, tx)
+            crate::file_openers::show(state, file, start, beside, tx)
         }
         Thing::Web(url) => links::open_external(state, &url, false, tx),
         Thing::Artifact { id, at } => match beside {

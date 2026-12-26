@@ -1,3 +1,5 @@
+use attn_garden::layouttree::TILE_KIND_MODULE;
+
 /// The file that a tile shows, on the machine that has it. No host is this machine.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct TileDocument {
