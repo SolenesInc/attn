@@ -66,6 +66,7 @@ program = "adapter"
 
 type inksWorld struct {
 	*world
+	t              *testing.T
 	app            *testworld.Peer
 	profile, calls string
 }
@@ -73,7 +74,7 @@ type inksWorld struct {
 func newInksWorld(t *testing.T) *inksWorld {
 	t.Helper()
 	w := newWorld(t)
-	m := &inksWorld{world: w, app: w.TrustedApp(), calls: w.Path("inks-calls")}
+	m := &inksWorld{world: w, t: t, app: w.TrustedApp(), calls: w.Path("inks-calls")}
 	cli := w.Client()
 	placeSessions(t, w, m.app, cli, "s1", "s2")
 	setSetting(t, m.app, "modules_enabled", "true")
@@ -102,7 +103,7 @@ func newInksWorld(t *testing.T) *inksWorld {
 
 // press sends an agent's press as name does, has the app take it or refuse it, and returns the id of its request.
 func (m *inksWorld) press(name string, session protocol.SessionID, taken bool) string {
-	m.T.Helper()
+	m.t.Helper()
 	args := any(command.SurfacePressArgs{Surface: "inks/board", Keys: []string{"Enter"}})
 	if name == "tile press" {
 		args = command.TilePressArgs{Tile: "tile-inks", Keys: []string{"Enter"}}
@@ -116,29 +117,29 @@ func (m *inksWorld) press(name string, session protocol.SessionID, taken bool) s
 	}
 	m.app.Send(reply)
 	if err := <-done; (err == nil) != taken {
-		m.T.Fatalf("%s by %q = %v, want it taken: %t", name, session, err, taken)
+		m.t.Fatalf("%s by %q = %v, want it taken: %t", name, session, err, taken)
 	}
 	return request.RequestID
 }
 
 // run has app run the command for the press, or for the person when press is empty, and says why it was refused.
 func (m *inksWorld) run(app *testworld.Peer, press, name string, unprompted bool) string {
-	m.T.Helper()
+	m.t.Helper()
 	id := uuid.NewString()
 	message := protocol.RunModuleCommandMessage{Cmd: protocol.CmdRunModuleCommand, ProfileID: app.SelectedProfile(), Module: "inks", Command: name, RunID: id, RequestID: &id, Unprompted: &unprompted}
 	if press != "" {
 		message.TileRequestID = &press
 	}
 	ran := testworld.Request(app, message, protocol.EventRunModuleCommandResult, func(e protocol.RunModuleCommandResultEvent) bool { return protocol.Deref(e.RequestID) == id })
-	received := callsOf(m.T, m.calls, id)
+	received := callsOf(m.t, m.calls, id)
 	if (received == 1) != ran.Success {
-		m.T.Fatalf("%s for the press %q: success %t, and the program received it %d times", name, press, ran.Success, received)
+		m.t.Fatalf("%s for the press %q: success %t, and the program received it %d times", name, press, ran.Success, received)
 	}
 	return protocol.Deref(ran.Error)
 }
 
 func (m *inksWorld) write(app *testworld.Peer, press, name string, value any) string {
-	m.T.Helper()
+	m.t.Helper()
 	id := uuid.NewString()
 	message := protocol.ChangeModuleDataMessage{Cmd: protocol.CmdChangeModuleData, ProfileID: app.SelectedProfile(), Module: "inks", Path: []string{name, "k"}, Value: value, RequestID: &id}
 	if press != "" {
@@ -148,8 +149,8 @@ func (m *inksWorld) write(app *testworld.Peer, press, name string, value any) st
 }
 
 func (m *inksWorld) kept(name string) any {
-	m.T.Helper()
-	return asPerson[protocol.ModuleDataResult](m.T, m.Client(), "module data get", command.ModuleDataGetArgs{Module: "inks", Path: json.RawMessage(fmt.Sprintf(`[%q,"k"]`, name))}).Value
+	m.t.Helper()
+	return asPerson[protocol.ModuleDataResult](m.t, m.Client(), "module data get", command.ModuleDataGetArgs{Module: "inks", Path: json.RawMessage(fmt.Sprintf(`[%q,"k"]`, name))}).Value
 }
 
 func TestAnAgentsPressInAModulesScreenHasTheAgentsRightsAsItsDirectCommandsDo(t *testing.T) {

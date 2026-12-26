@@ -520,7 +520,7 @@ return {
 			local put = store.put("ink", "k", 1)
 			local removed = store.remove("ink", "k")
 			said = `{marked.outcome} {put.outcome} {removed.outcome}`
-		end }, { ui.text(said, { key = "asks.said" }) })
+		end }, { ui.col({ grow = 1 }, { ui.text(said, { key = "asks.said" }) }) })
 	end,
 }
 "#;
@@ -574,7 +574,7 @@ fn all_that_an_agents_press_asks_of_the_home_names_it_and_what_the_persons_asks_
     world.settle_until("the agent's press is answered", |world| {
         says(world, "asks.said").as_deref() == Some("ok ok ok")
     });
-    world.advance(std::time::Duration::from_secs(5));
+    world.advance(std::time::Duration::from_secs(6));
     world.settle();
     assert_eq!(asked_of_the_home(&world), of(Some("from an agent")));
     let later = world.daemon.sent_of("run_module_command").pop().unwrap();
@@ -582,15 +582,13 @@ fn all_that_an_agents_press_asks_of_the_home_names_it_and_what_the_persons_asks_
 
     world.gesture(|app| app.press("m"));
     world.settle();
-    world.advance(std::time::Duration::from_secs(5));
+    world.advance(std::time::Duration::from_secs(6));
     world.settle();
     assert_eq!(asked_of_the_home(&world)[4..], of(None));
 }
 
-#[test]
-fn an_agents_press_on_a_surface_that_a_module_owns_names_it_to_the_home() {
-    let mut world = drawing_both(drawing_state(None));
-    answering_as_the_home(&world);
+/// The module's program writes a new version of the screen, a surface with `nodes`.
+fn draw_a_surface(world: &mut World, nodes: Value) {
     world.daemon.emit(ModuleSourceEvent {
         module: "helper".into(),
         title: "Choice".into(),
@@ -609,13 +607,21 @@ fn an_agents_press_on_a_surface_that_a_module_owns_names_it_to_the_home() {
         profile_id: "work".into(),
         changes: vec![ModuleDataChange {
             path: vec!["board".into()],
-            value: Some(
-                json!({"nodes": {"add": {"k": "button", "parent": "", "at": "a0",
-                "p": {"label": "Add", "actions": {"press": "mark"}}}}}),
-            ),
+            value: Some(json!({ "nodes": nodes })),
         }],
         ..ModuleDataChangedEvent::new()
     });
+}
+
+#[test]
+fn an_agents_press_on_a_surface_that_a_module_owns_names_it_to_the_home() {
+    let mut world = drawing_both(drawing_state(None));
+    answering_as_the_home(&world);
+    draw_a_surface(
+        &mut world,
+        json!({"add": {"k": "button", "parent": "", "at": "a0",
+        "p": {"label": "Add", "actions": {"press": "mark"}}}}),
+    );
     world.settle_until("the surface draws", |world| {
         world.screen().find(add()).is_some() && !has(world, "both.said")
     });
@@ -646,23 +652,26 @@ return {
 }
 "#;
 
-const STEPS: &str = r#"
-local ui = require("@rune/ui")
-return {
-	render = function()
-		return ui.steps({ key = "takes.steps", onSubmit = function() end }, {
-			ui.col({ key = "one", label = "One" }, { ui.field({ key = "takes.note" }) }),
-		})
-	end,
-}
-"#;
-
 #[test]
 fn an_agents_key_that_asks_for_the_keyboard_leaves_it_in_the_persons_terminal() {
-    for (script, key) in [(TAKES_THE_KEYBOARD, "f"), (STEPS, "e")] {
+    for key in ["f", "e"] {
         let mut state = drawing_state(None);
-        state.desktops.as_mut().unwrap()[0].active_pane_id = "p0".into();
-        let mut world = drawn_by(script, state);
+        let desktop = &mut state.desktops.as_mut().unwrap()[0];
+        desktop.active_pane_id = "p0".into();
+        desktop.panes[0].runtime_id = "rt-api".into();
+        let mut world = drawn_by(TAKES_THE_KEYBOARD, state);
+        if key == "e" {
+            draw_a_surface(
+                &mut world,
+                json!({
+                    "steps": {"k": "steps", "parent": "", "at": "a0", "p": {}},
+                    "note": {"k": "field", "parent": "steps", "at": "a0", "p": {}},
+                }),
+            );
+            world.settle_until("the steps draw", |world| {
+                has(world, "choice-tile/helper.board/note")
+            });
+        }
         let typed = |world: &mut World, what: &str| {
             let before = world.daemon.sent_of("pty_input").len();
             world.gesture(|app| app.type_text("x"));
