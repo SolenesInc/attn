@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Refuses commits since BASE that add a migration, in Go, Rust or SQL: the way back to the Go daemon reads the same
+# databases, and it refuses one with a migration that it does not know.
 # Refuses commits since BASE that change Go which rust/converted.toml lists, but not the Rust daemon. No build carries
 # the Go daemon since 69a7bcbdd4, so such a change would reach nobody. Rust that a generator writes from Go counts for
 # the packages that generators read, which cmd/attnd, internal/daemon and internal/store are not.
@@ -6,6 +8,21 @@ set -euo pipefail
 
 base="${1:?usage: scripts/check-go-daemon-changes BASE}"
 cd "$(git rev-parse --show-toplevel)"
+
+migrations() {
+  {
+    git ls-tree -r --name-only "$1" -- internal/store/migrations internal/chatlog/migrations | sed -n '/\.sql$/p'
+    git grep -oE 'version: *[0-9A-Z][0-9A-Z_]*|^ +[0-9]{14,16} +"[^"]+"' "$1" -- internal/store rust/attn-schema/src \
+      rust/attn-harness/src/chatlog ':!*_test.go' | cut -d: -f2- || true
+  } | sort -u
+}
+fork="$(git merge-base "$base" HEAD)"
+added="$(comm -13 <(migrations "$fork") <(migrations HEAD))"
+if [ -n "$added" ]; then
+  printf 'No migration lands until the Go daemon is deleted, because the way back to it reads the same databases:\n%s\nKeep it on its branch until then. This check goes away with the Go daemon.\n' "$(sed 's/^/  /' <<<"$added")" >&2
+  exit 1
+fi
+
 changed="$(git diff --name-only "$base...HEAD")"
 grep -qvE 'generated\.rs$|/testdata/' < <(grep -E '^rust/' <<<"$changed") && exit 0
 generated=false

@@ -1,7 +1,7 @@
 # The Go that rust/ is converted from. Every listed file is converted as it stands at this one commit.
 # `go run ./scripts/rust-catchup` shows what main has changed in it since. The catch-up moves the commit
 # forward after porting that. Whoever converts a package adds it here in the landing that converts it.
-commit = "3dc19011cd0158e150a7f27d7e49986054fa211f"
+commit = "f2e24bf17c897a6858d7a2253996f62afa7e2734"
 
 # Converted whole.
 packages = [
