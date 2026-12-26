@@ -40,27 +40,28 @@ const updatesItself = runtime.GOOS == "linux"
 
 type practiceHome struct {
 	*testworld.Stack
-	tree     string
-	applied  *testworld.Pause
-	replaced bool
-	build    string
-	app      *testworld.Peer
-	home     string
-	work     string
-	shells   map[string]string
-	agent    *fakeagent.Run
-	agentID  string
-	member   string
-	chat     string
-	said     []string
-	closed   string
-	ask      string
-	seeds    map[string]string
-	check    int
-	typed    *livedoc.Document
-	asks     int
-	ssh      *testworld.SSH
-	outposts []*practiceOutpost
+	tree      string
+	applied   *testworld.Pause
+	replaced  bool
+	build     string
+	app       *testworld.Peer
+	home      string
+	work      string
+	shells    map[string]string
+	agent     *fakeagent.Run
+	agentID   string
+	member    string
+	chat      string
+	said      []string
+	closed    string
+	ask       string
+	seeds     map[string]string
+	check     int
+	typed     *livedoc.Document
+	asks      int
+	ssh       *testworld.SSH
+	outposts  []*practiceOutpost
+	worktrees practiceWorktrees
 	// copied numbers the settings that show an outpost's copy to be up to date.
 	copied int
 }
@@ -153,6 +154,7 @@ func (h *practiceHome) fill(t *testing.T) {
 	for _, o := range h.outposts {
 		o.fill(t, h)
 	}
+	h.fillWorktrees(t)
 }
 
 // talk says something new in the chat, which answers and still holds all that was said before.
@@ -416,6 +418,7 @@ func (h *practiceHome) requireAsItWas(t *testing.T) {
 	h.agent.Prompted()
 	h.agent.Reply("Still cold.")
 	h.talk(t)
+	h.requireWorktreeAsItWas(t)
 	for _, o := range h.outposts {
 		if !o.gone {
 			o.requireAsItWas(t, h)
@@ -464,6 +467,7 @@ func walk(t *testing.T, builds []build, kill string) []map[string][]string {
 		h.requireProgram(t, next.attn)
 		h.requireAsItWas(t)
 		h.plant(t, fmt.Sprintf("Planted after change %d", n+1))
+		h.useWorktrees(t, n+1)
 		h.typeUnsaved(t, fmt.Sprintf("used-%d", n))
 		h.killRunning(t)
 		h.requireProgram(t, next.attn)
