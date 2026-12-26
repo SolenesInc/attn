@@ -15,14 +15,15 @@ use attn_rt::files::Fs;
 use attn_rt::golang::filepath::{base, dir, join, mkdir_all};
 use attn_rt::golang::text::PathError;
 use attn_rt::golang::{duration_string, quote};
-use attn_rt::{CancelCtx, CtxError, Lifetime, files, process, random};
+use attn_rt::{BoxFuture, CancelCtx, CtxError, Lifetime, files, process, random};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
 use crate::conn::ConnError;
 use crate::process::alive;
 use crate::ptyhost::{
-    Artifact, HostRegistry, read_host_registry, socket_path_in, validate_socket_path_in,
+    Artifact, HostRegistry, KeptArtifact, read_host_registry, socket_path_in,
+    validate_socket_path_in,
 };
 use crate::ptyworker::RpcError;
 use crate::records::{self, ReadError, files_in, is_json};
@@ -121,8 +122,11 @@ fn socket_dir(root: &str) -> String {
 pub struct Config {
     pub data_root: String,
     pub daemon_instance_id: String,
-    pub artifact: Artifact,
 }
+
+/// Gives the build that a host starts on now. Hosts asks again for each start, because an update replaces the build and
+/// then removes the old one.
+pub type Builds = Arc<dyn Fn() -> BoxFuture<Result<KeptArtifact, String>> + Send + Sync>;
 
 impl Config {
     fn root(&self) -> String {
@@ -153,15 +157,17 @@ pub fn read_exit(fs: &Fs, agent_dir: &str) -> Result<Exit, ReadError> {
 /// The hosts of one daemon. New agents go to a host of the daemon's own build; the others keep the agents they have.
 pub struct Hosts {
     cfg: Arc<Config>,
+    builds: Builds,
     life: Lifetime,
     /// Held while a host starts, so that two agents never start two hosts.
     open: Mutex<HashMap<String, Arc<Host>>>,
 }
 
 impl Hosts {
-    pub fn new(cfg: Config, life: Lifetime) -> Hosts {
+    pub fn new(cfg: Config, builds: Builds, life: Lifetime) -> Hosts {
         Hosts {
             cfg: Arc::new(cfg),
+            builds,
             life,
             open: Mutex::default(),
         }
@@ -223,12 +229,13 @@ impl Hosts {
 
     /// A host of the daemon's own build that answers.
     async fn ensure(&self, ctx: &CancelCtx) -> Result<Arc<Host>, Error> {
+        let build = (self.builds)().await?;
         let mut open = self.open.lock().await;
         let hosts = hosts_dir(&self.cfg.root());
         for path in files::run(move |fs| files_in(fs, &hosts, is_json)).await {
             let read = path.clone();
             let entry = match files::run(move |fs| read_host_registry(fs, &read)).await {
-                Ok(entry) if entry.artifact_id == self.cfg.artifact.id => entry,
+                Ok(entry) if entry.artifact_id == build.artifact.id => entry,
                 _ => continue,
             };
             let incarnation = incarnation_of(&path);
@@ -249,7 +256,7 @@ impl Hosts {
                 return Ok(host);
             }
         }
-        self.start_host(ctx, &mut open).await
+        self.start_host(ctx, &build.artifact, &mut open).await
     }
 
     fn host(&self, incarnation: &str, entry: HostRegistry) -> Arc<Host> {
@@ -278,6 +285,7 @@ impl Hosts {
     async fn start_host(
         &self,
         ctx: &CancelCtx,
+        artifact: &Artifact,
         open: &mut HashMap<String, Arc<Host>>,
     ) -> Result<Arc<Host>, Error> {
         let root = self.cfg.root();
@@ -289,12 +297,12 @@ impl Hosts {
         let opened = log_path.clone();
         let (out, err) = files::run(move |fs| open_log(fs, &opened)).await?;
 
-        let program = &self.cfg.artifact.path;
+        let program = &artifact.path;
         let mut command = process::command(program);
         command
             .arg(FLAG)
             .args(["--daemon-instance-id", &self.cfg.daemon_instance_id])
-            .args(["--generation", &self.cfg.artifact.id])
+            .args(["--generation", &artifact.id])
             .args(["--socket-path", &socket_path])
             .args(["--host-registry-path", &registry_path])
             .args(["--control-token", &token])

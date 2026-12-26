@@ -1,6 +1,6 @@
 //! What the chats of this daemon share: the log, the hosts of their agents, the couriers, and what a switch holds.
 
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 
 use attn_chats::chat::Deps;
 use attn_foundation::config;
@@ -31,7 +31,7 @@ const PLUGIN_CONFIG_FACTS: [&str; 6] = [
 
 pub struct ChatAgents {
     log: OnceCell<Arc<Log>>,
-    hosts: OnceCell<Arc<Hosts>>,
+    hosts: OnceLock<Arc<Hosts>>,
     pub couriers: Couriers,
     /// Held by session while a chat moves to another harness, or to another model.
     pub switching: KeyedLocks<String>,
@@ -41,7 +41,7 @@ impl ChatAgents {
     pub fn new(life: Lifetime, clock: Clock) -> ChatAgents {
         ChatAgents {
             log: OnceCell::new(),
-            hosts: OnceCell::new(),
+            hosts: OnceLock::new(),
             couriers: Couriers::new(life, clock),
             switching: KeyedLocks::default(),
         }
@@ -55,7 +55,7 @@ pub fn chats(d: &Weak<Daemon>) -> Deps {
     Deps {
         hosts: Arc::new(move || {
             let d = running(&hosts);
-            Box::pin(async move { d.chat_hosts().await })
+            Box::pin(async move { Ok(d.chat_hosts()) })
         }),
         log: Arc::new(move || {
             let d = running(&log);
@@ -116,16 +116,23 @@ impl Daemon {
         self.chats.log.get().cloned()
     }
 
-    async fn chat_hosts(&self) -> Result<Arc<Hosts>, Error> {
-        let open = || async {
+    fn chat_hosts(&self) -> Arc<Hosts> {
+        let open = || {
             let config = Config {
                 data_root: self.data_root.to_string_lossy().into_owned(),
                 daemon_instance_id: self.daemon_instance_id.clone(),
-                artifact: self.backend.launch_artifact(self.life.ctx()).await?,
             };
-            Ok::<_, Error>(Arc::new(Hosts::new(config, self.life.clone())))
+            let (backend, life) = (self.backend.clone(), self.life.clone());
+            let builds = move || {
+                let (backend, life) = (backend.clone(), life.clone());
+                Box::pin(async move {
+                    let build = backend.launch_artifact(life.ctx()).await;
+                    build.map_err(|err| err.to_string())
+                }) as _
+            };
+            Arc::new(Hosts::new(config, Arc::new(builds), self.life.clone()))
         };
-        self.chats.hosts.get_or_try_init(open).await.cloned()
+        self.chats.hosts.get_or_init(open).clone()
     }
 
     /// The open chats whose log holds the conversation.

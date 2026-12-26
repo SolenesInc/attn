@@ -26,6 +26,7 @@ const (
 	PtyStreamRead             = "pty-stream-read"
 	PtyHostWatchAll           = "pty-host-watch-all"
 	PtyHostPromoted           = "pty-host-promoted"
+	PtyHostArtifactsCollected = "pty-host-artifacts-collected"
 	PtyWaitBlock              = "pty-wait-block"
 	BusAnnounce               = "bus-announce"
 	SettingCommitted          = "setting-committed"

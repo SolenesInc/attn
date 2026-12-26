@@ -6,9 +6,9 @@ mod reap;
 mod registry;
 
 pub use artifacts::{
-    Artifact, ArtifactEnvironment, ArtifactReceipt, ImportError, artifact_path, artifacts_dir,
-    hash_artifact, import_artifact, read_artifact_receipt, remove_artifact, stored_artifact,
-    stored_artifact_ids, write_artifact_receipt,
+    Artifact, ArtifactEnvironment, ArtifactReceipt, ImportError, KeptArtifact, artifact_path,
+    artifacts_dir, hash_artifact, import_artifact, read_artifact_receipt, remove_artifact,
+    stored_artifact, stored_artifact_ids, write_artifact_receipt,
 };
 pub use protocol::*;
 pub use reap::{host_registry_paths, reap_data_dir, running_host_pids};

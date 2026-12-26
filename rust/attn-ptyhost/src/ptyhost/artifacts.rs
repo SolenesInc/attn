@@ -20,6 +20,12 @@ pub struct Artifact {
     pub path: String,
 }
 
+/// A build whose file stays until this is dropped.
+pub struct KeptArtifact {
+    pub artifact: Artifact,
+    pub kept: Box<dyn Send + Sync>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ArtifactEnvironment {

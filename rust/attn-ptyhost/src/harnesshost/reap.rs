@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use attn_machine::procreap::{ReapOutcome, ReapResult};
@@ -53,13 +54,13 @@ async fn shut_down(
     let cfg = Config {
         data_root: data_dir.into(),
         daemon_instance_id: entry.daemon_instance_id.clone(),
-        ..Config::default()
     };
     if dir(path) != hosts_dir(&cfg.root()) {
         let why = "harness host registry is outside its daemon's folder";
         return (ReapOutcome::Unidentified, Some(why.to_string().into()));
     }
-    let hosts = Hosts::new(cfg, Lifetime::new());
+    let starts_none = || Box::pin(async { Err("the reaping starts no host".to_string()) }) as _;
+    let hosts = Hosts::new(cfg, Arc::new(starts_none), Lifetime::new());
     let background = CancelCtx::background();
     let (ctx, _limit) = background.with_timeout(CALL_TIMEOUT);
     let asked = async {

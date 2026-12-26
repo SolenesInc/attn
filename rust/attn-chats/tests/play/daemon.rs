@@ -20,7 +20,7 @@ use attn_protocol::{
     Session, SessionPlacePicture, TranscriptActivityResult,
 };
 use attn_ptyhost::harnesshost::{Config as HostConfig, Hosts, reap_data_dir};
-use attn_ptyhost::ptyhost::Artifact;
+use attn_ptyhost::ptyhost::{Artifact, KeptArtifact};
 use attn_rt::files::here;
 use attn_rt::{CancelCtx, Clock, Lifetime as Life, clock, golang};
 use attn_transcript::sessioncost::{Observation, Usage};
@@ -170,15 +170,21 @@ pub async fn run(config: &str) {
     let conn = UnixStream::connect(&cfg.socket).unwrap();
     let orders = conn.try_clone().unwrap();
     let life = Life::new();
+    let host = cfg.host.clone();
+    let builds = move || {
+        let artifact = Artifact {
+            id: "play".into(),
+            path: host.clone(),
+        };
+        let kept = Box::new(());
+        Box::pin(async { Ok(KeptArtifact { artifact, kept }) }) as _
+    };
     let hosts = Arc::new(Hosts::new(
         HostConfig {
             data_root: cfg.data.clone(),
             daemon_instance_id: INSTANCE.into(),
-            artifact: Artifact {
-                id: "play".into(),
-                path: cfg.host.clone(),
-            },
         },
+        Arc::new(builds),
         life.clone(),
     ));
     let log = Arc::new(here(|fs| chatlog::Log::open(fs, &cfg.log)).unwrap());

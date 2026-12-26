@@ -23,7 +23,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use attn_adapters::chatdef::definitions;
 use attn_ptyhost::harnesshost::{Config as HostConfig, Hosts};
-use attn_ptyhost::ptyhost::Artifact;
 use attn_rt::{Lifetime as Life, golang};
 use regex::Regex;
 use rusqlite::types::ValueRef;
@@ -608,9 +607,9 @@ impl Stage {
         let config = HostConfig {
             data_root: format!("{}/data", self.root),
             daemon_instance_id: daemon::INSTANCE.into(),
-            artifact: Artifact::default(),
         };
-        Hosts::new(config, Life::new())
+        let starts_none = || Box::pin(async { Err("the play starts no host".into()) }) as _;
+        Hosts::new(config, std::sync::Arc::new(starts_none), Life::new())
     }
 
     fn stop(&mut self) {

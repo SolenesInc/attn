@@ -12,10 +12,10 @@ use std::time::Duration;
 
 use attn_machine::procreap::ReapOutcome;
 use attn_ptyhost::harnesshost::{
-    Agent, Config, Error, Exit, Finish, Host, Hosts, journal_path, read_exit, reap_data_dir,
-    running_host_pids,
+    Agent, Builds, Config, Error, Exit, Finish, Host, Hosts, journal_path, read_exit,
+    reap_data_dir, running_host_pids,
 };
-use attn_ptyhost::ptyhost::Artifact;
+use attn_ptyhost::ptyhost::{Artifact, KeptArtifact};
 use attn_rt::files::here;
 use attn_rt::{CancelCtx, Lifetime};
 use tempfile::TempDir;
@@ -48,6 +48,21 @@ impl Drop for Watcher {
     }
 }
 
+fn shipped() -> Builds {
+    build(pty_host())
+}
+
+fn build(program: &str) -> Builds {
+    let artifact = Artifact {
+        id: "test".into(),
+        path: program.into(),
+    };
+    Arc::new(move || {
+        let (artifact, kept) = (artifact.clone(), Box::new(()));
+        Box::pin(async { Ok(KeptArtifact { artifact, kept }) })
+    })
+}
+
 struct World {
     _watcher: Watcher,
     dir: TempDir,
@@ -65,15 +80,11 @@ impl World {
         let cfg = Config {
             data_root: dir.path().join("data").to_str().unwrap().into(),
             daemon_instance_id: "test".into(),
-            artifact: Artifact {
-                id: "test".into(),
-                path: pty_host().into(),
-            },
         };
         fs::create_dir_all(&cfg.data_root).unwrap();
         World {
             _watcher: Watcher::new(&cfg.data_root),
-            hosts: Hosts::new(cfg.clone(), Lifetime::new()),
+            hosts: Hosts::new(cfg.clone(), shipped(), Lifetime::new()),
             dir,
             cfg,
             ctx: CancelCtx::background(),
@@ -236,7 +247,7 @@ async fn an_agent_outlives_the_daemon_that_started_it() {
     w.hosts.close().await;
     soon("the watch to end", watch.lost()).await;
 
-    let restarted = Hosts::new(w.cfg.clone(), Lifetime::new());
+    let restarted = Hosts::new(w.cfg.clone(), shipped(), Lifetime::new());
     let found = restarted.find(host.incarnation()).await.unwrap();
     assert!(!w.write(&found, "echo", 1, "before").await);
     assert!(w.write(&found, "echo", 2, "after").await);
@@ -249,7 +260,7 @@ async fn an_agent_outlives_the_daemon_that_started_it() {
 async fn a_stop_of_the_daemon_waits_for_no_host() {
     let mut w = World::new();
     let life = Lifetime::new();
-    w.hosts = Hosts::new(w.cfg.clone(), life.clone());
+    w.hosts = Hosts::new(w.cfg.clone(), shipped(), life.clone());
     let host = w.start("echo", &["cat"]).await;
     let watch = host.watch(&w.ctx, "echo").await.unwrap();
     life.end();
@@ -339,7 +350,7 @@ async fn a_reaped_host_is_gone_with_its_agents_and_their_journals_stay() {
     let late = host.write(&w.ctx, "busy", 1, "late").await;
     assert_eq!(late, Err(Error::Gone));
 
-    let restarted = Hosts::new(w.cfg.clone(), Lifetime::new());
+    let restarted = Hosts::new(w.cfg.clone(), shipped(), Lifetime::new());
     let found = restarted.find(host.incarnation()).await.unwrap();
     let watched = found.watch(&w.ctx, "busy").await;
     assert_eq!(watched.err(), Some(Error::Gone));
@@ -360,8 +371,8 @@ async fn a_host_that_ends_before_it_is_ready_says_how_and_where_its_log_is() {
         .arg(&program)
         .status()
         .unwrap();
-    w.cfg.artifact.path = program.to_str().unwrap().into();
-    w.hosts = Hosts::new(w.cfg.clone(), Lifetime::new());
+    let broken = build(program.to_str().unwrap());
+    w.hosts = Hosts::new(w.cfg.clone(), broken, Lifetime::new());
     let agent = w.agent("a", &["cat"]);
     let failed = w.hosts.start(&w.ctx, &agent).await.err().unwrap();
     let log = format!("{}/harness-hosts/test/log/host.log", w.cfg.data_root);

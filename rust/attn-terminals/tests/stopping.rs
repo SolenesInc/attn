@@ -3,8 +3,14 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::SystemTime;
 
+use attn_foundation::buildinfo;
+use attn_machine::{GO_ARCH, GO_OS};
+use attn_ptyhost::ptyhost::{self, Artifact, ArtifactEnvironment, ArtifactReceipt};
+use attn_ptyhost::ptyworker;
 use attn_rt::CancelCtx;
+use attn_rt::files::here;
 use attn_terminals::ptybackend::{Error, Kind, WorkerBackend, WorkerBackendConfig};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -28,10 +34,15 @@ struct Checking {
 
 /// A backend whose host build runs the script, and so never becomes ready.
 async fn checking(script: &str) -> Checking {
-    let dir = tempfile::Builder::new()
-        .prefix("at-")
-        .tempdir_in("/tmp")
-        .unwrap();
+    checking_in(data_root(), script).await
+}
+
+fn data_root() -> tempfile::TempDir {
+    let mut named = tempfile::Builder::new();
+    named.prefix("at-").tempdir_in("/tmp").unwrap()
+}
+
+async fn checking_in(dir: tempfile::TempDir, script: &str) -> Checking {
     let host = dir.path().join("attn-pty-host");
     std::fs::write(&host, script).unwrap();
     std::fs::set_permissions(&host, PermissionsExt::from_mode(0o755)).unwrap();
@@ -77,6 +88,65 @@ async fn a_host_build_whose_check_a_stop_cut_is_not_taken_for_broken() {
     assert!(!failed.is(Kind::ArtifactRejected), "{failed}");
     let found = receipts(checking.dir.path().into());
     assert_eq!(found, Vec::<PathBuf>::new());
+}
+
+/// Stores the build as one that passed its check.
+fn known_good(dir: &str, source: &std::path::Path) -> Artifact {
+    let source = source.to_str().unwrap();
+    here(|fs| {
+        let id = ptyhost::hash_artifact(fs, source).unwrap();
+        let artifact = ptyhost::import_artifact(fs, dir, source, &id).unwrap();
+        let receipt = ArtifactReceipt {
+            environment: ArtifactEnvironment {
+                os: GO_OS.into(),
+                arch: GO_ARCH.into(),
+                core_protocol: ptyworker::RPC_MAJOR,
+                snapshot_format: buildinfo::get().snapshot_format.clone(),
+                probe_contract: 1,
+            },
+            passed: true,
+            reason: String::new(),
+            checked_at: SystemTime::now(),
+        };
+        ptyhost::write_artifact_receipt(fs, dir, &id, &receipt).unwrap();
+        artifact
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replaced_host_build_stays_until_the_host_that_starts_on_it_has() {
+    let root = data_root();
+    let dir = ptyhost::artifacts_dir(root.path().to_str().unwrap(), "d-stopping");
+    let source = root.path().join("old-host");
+    std::fs::write(&source, "#!/bin/sh\nexit 1\n").unwrap();
+    let old = known_good(&dir, &source);
+    let mut checking = checking_in(root, "#!/bin/sh\nexit 2\n").await;
+    let backend = checking.backend.clone();
+    let ctx = CancelCtx::background();
+    let starting = backend.launch_artifact(&ctx).await.unwrap();
+    assert_eq!(starting.artifact, old);
+
+    let new = known_good(&dir, &checking.dir.path().join("attn-pty-host"));
+    let updated = backend.clone();
+    let check = tokio::spawn(async move {
+        let ctx = CancelCtx::background();
+        updated.validate_shared_candidate(&ctx, false).await
+    });
+    while !checking
+        .said
+        .recv()
+        .await
+        .unwrap()
+        .contains("artifact promoted")
+    {}
+    assert!(std::fs::metadata(&old.path).is_ok());
+    assert!(!check.is_finished());
+
+    drop(starting);
+    check.await.unwrap().unwrap();
+    assert!(std::fs::metadata(&old.path).is_err());
+    let next = backend.launch_artifact(&ctx).await.unwrap();
+    assert_eq!(next.artifact, new);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -98,6 +98,56 @@ func TestAChatWhoseHarnessHostDiedShowsItsTurnCutShortAndTakesTheNextInputInTheS
 	}
 }
 
+func TestAChatTakesInputAfterAnUpdateReplacedTheHostBuildThatItsDaemonStartedWith(t *testing.T) {
+	t.Parallel()
+	s, _, session := acpChatStack(t, fakeagent.Codex)
+	s.Stop()
+	s.KillTerminalHosts()
+	shipped, updated, checked := testworld.SharedHostBinary(t), s.Path("updated-host"), s.Path("checked")
+	if err := syscall.Mkfifo(checked, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := fmt.Sprintf("#!/bin/sh\n[ -e '%[1]s.open' ] || read -r _ <'%[1]s'\nexec '%[2]s' \"$@\"\n", checked, shipped)
+	if err := fakeagent.WriteExecutable(updated, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.UseSharedHostBinary(updated)
+	s.Vars = append(s.Vars, "ATTN_PTY_SKIP_STARTUP_PROBE=")
+	collected := s.PassesOf(pausepoint.PtyHostArtifactsCollected)
+	s.Start()
+	app := s.App()
+	held, _ := acpChatFake(fakeagent.Codex).held(t)
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: held}))
+	s.AwaitACPRead(acpPrompt)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
+	s.FireTimers(harness.ChatRetryTimer)
+	killing := len(app.Log())
+	s.KillHarnessHosts()
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" })
+	testworld.AwaitSessionSince(app, killing, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+
+	gate, err := os.OpenFile(checked, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(checked+".open", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := gate.Close(); err != nil {
+		t.Fatal(err)
+	}
+	<-collected
+	if builds, _ := filepath.Glob(filepath.Join(s.Dir, "pty-hosts", "*", "artifacts", "*")); len(builds) != 1 {
+		t.Fatalf("after the update attn holds the host builds %v, want only the new one", builds)
+	}
+
+	requireTalked(t, "a send after the update", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "are you back?"}))
+	if got := s.AwaitACPRead(acpPrompt).Text; got != "are you back?" {
+		t.Fatalf("the new agent took %q, want the input sent after the update", got)
+	}
+}
+
 func TestAChatClosedWhileChatAgentsAreOffStillStopsItsAgent(t *testing.T) {
 	t.Parallel()
 	s, app, session := acpChatStack(t, fakeagent.Codex)

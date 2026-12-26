@@ -370,7 +370,7 @@ impl Driver {
             }
             "artifact_ready" => return Ok(json!(backend.shared_artifact_ready())),
             "launch_artifact" => {
-                let artifact = backend.launch_artifact(ctx).await?;
+                let artifact = backend.launch_artifact(ctx).await?.artifact;
                 return Ok(json!({"ID": artifact.id, "Path": artifact.path}));
             }
             "shutdown" => backend.shutdown().await,

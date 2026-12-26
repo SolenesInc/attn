@@ -7,14 +7,15 @@ use attn_foundation::launchcontract::PreparedLaunchAttempt;
 use attn_machine::{GO_ARCH, GO_OS};
 use attn_ptyhost::conn::{Conn, Incoming};
 use attn_ptyhost::ptyhost::{
-    self, Artifact, ArtifactEnvironment, ArtifactReceipt, HostInfoResult, HostRegistry, SpawnParams,
+    self, Artifact, ArtifactEnvironment, ArtifactReceipt, HostInfoResult, HostRegistry,
+    KeptArtifact, SpawnParams,
 };
 use attn_ptyhost::ptyworker::{self, ResizeParams};
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::{duration_string, quote};
 use attn_rt::{CancelCtx, pausepoint, random};
 use parking_lot::Mutex;
-use tokio::sync::mpsc;
+use tokio::sync::{RwLock, mpsc};
 use tokio::time::Instant;
 
 use super::error::is_retiring_shared_host;
@@ -55,6 +56,8 @@ pub(super) struct Artifacts {
     candidate: Candidate,
     verdict: Mutex<Verdict>,
     checking: tokio::sync::Mutex<()>,
+    /// Read while a harness host starts on a build, written while builds are removed.
+    launching: Arc<RwLock<()>>,
 }
 
 impl Artifacts {
@@ -74,6 +77,7 @@ impl Artifacts {
                 rejected: None,
             }),
             checking: tokio::sync::Mutex::default(),
+            launching: Arc::default(),
         }
     }
 
@@ -165,9 +169,12 @@ impl WorkerBackend {
         })
     }
 
-    pub async fn launch_artifact(self: &Arc<Self>, ctx: &CancelCtx) -> Result<Artifact, Error> {
+    /// The build that a harness host starts on now.
+    pub async fn launch_artifact(self: &Arc<Self>, ctx: &CancelCtx) -> Result<KeptArtifact, Error> {
         self.require_launchable_host(ctx).await?;
-        self.launch_artifact_now().await
+        let kept = Box::new(self.artifacts.launching.clone().read_owned().await);
+        let artifact = self.launch_artifact_now().await?;
+        Ok(KeptArtifact { artifact, kept })
     }
 
     /// Checks the build that this daemon came with, unless it was checked before. An explicit check gives a rejected build
@@ -181,6 +188,7 @@ impl WorkerBackend {
         let id = self.artifacts.candidate.id.clone().map_err(Error::new)?;
         let checked = self.check_candidate(ctx, &id, explicit).await;
         self.collect_artifacts(id).await;
+        pausepoint::at("pty-host-artifacts-collected").await;
         checked
     }
 
@@ -311,6 +319,7 @@ impl WorkerBackend {
         if self.is_handing_over() {
             return;
         }
+        let _launching = self.artifacts.launching.write().await;
         let _host = self.host.lock().await;
         let backend = self.clone();
         files::run(move |fs| {
