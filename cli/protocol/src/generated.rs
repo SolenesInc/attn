@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "78ec55b32a78";
+pub const PROTOCOL_VERSION: &str = "f763cbf20985";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -29942,6 +29942,8 @@ pub struct SurfaceActionMessage {
     pub run_id: String,
     #[cfg_attr(feature = "missing_as_zero", serde(deserialize_with = "null_as_default"))]
     pub surface: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile_request_id: Option<String>,
 }
 
 impl Default for SurfaceActionMessage {
@@ -29955,6 +29957,7 @@ impl Default for SurfaceActionMessage {
             request_id: Default::default(),
             run_id: Default::default(),
             surface: Default::default(),
+            tile_request_id: Default::default(),
         }
     }
 }

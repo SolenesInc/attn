@@ -7,7 +7,7 @@ use std::sync::Arc;
 use attn_asks::ask::link_targets;
 use attn_foundation::command::{CODE_NOT_FOUND, Caller, HandlerError, refuse};
 use attn_foundation::setting::SURFACES_ENABLED;
-use attn_garden::inbox::{Item, SURFACE_ANSWERS};
+use attn_garden::inbox::{Item, NOTICE, SURFACE_ANSWERS};
 use attn_garden::layouttree::{self, Node, TILE_KIND_SURFACE, TileLeaf};
 use attn_garden::profiles::{self, Code, Desktop, Profile};
 use attn_markdown::json::Value;
@@ -243,6 +243,8 @@ pub struct SurfaceAction {
     pub action: String,
     pub run_id: String,
     pub args: Map<String, Json>,
+    /// The agent whose press led to it, or none when the person did it.
+    pub agent: Option<String>,
 }
 
 impl Daemon {
@@ -536,6 +538,13 @@ impl Daemon {
     }
 
     async fn handle_surface_action(self: Arc<Self>, from: From<Daemon>, msg: SurfaceActionMessage) {
+        let agent = match msg.tile_request_id.as_deref() {
+            Some(press) => Some(
+                self.presser_name(&from.client, &msg.profile_id, press)
+                    .await,
+            ),
+            None => None,
+        };
         let args = msg.args.unwrap_or_default().into_iter();
         let ran = self.run_surface_action(SurfaceAction {
             profile: msg.profile_id,
@@ -544,6 +553,7 @@ impl Daemon {
             action: msg.action,
             run_id: msg.run_id,
             args: args.collect(),
+            agent,
         });
         let mut event = action_result(msg.request_id);
         match ran.await {
@@ -555,6 +565,16 @@ impl Daemon {
             Err(err) => event.error = Some(err.to_string()),
         }
         self.send_to_client(&from.client, &event);
+    }
+
+    async fn presser_name(&self, app: &WsClient, profile: &str, press: &str) -> String {
+        const UNNAMED: &str = "An agent";
+        let presser = self.caller_in_app(app, profile, Some(press)).await;
+        let session = presser.map(|presser| presser.session).unwrap_or_default();
+        match &self.launch_requester(&session, "").await[..] {
+            "" => UNNAMED.into(),
+            name => format!("Agent {name}"),
+        }
     }
 
     pub async fn run_surface_action(
@@ -575,7 +595,13 @@ impl Daemon {
             args.insert("surface".into(), name.into());
             args.entry("id").or_insert(a.node.into());
             return Ok(stream
-                .call(&self.life, &a.run_id, &a.action, &Json::Object(args))
+                .call(
+                    &self.life,
+                    &a.run_id,
+                    &a.action,
+                    &Json::Object(args),
+                    a.agent.as_deref(),
+                )
                 .await);
         }
         Ok(match self.deliver_surface_answers(&key, a).await {
@@ -612,16 +638,26 @@ impl Daemon {
             format!("session {session} is not reachable to receive answers from surface {id}")
         })?;
         let summary = format_surface_answers(&recorded);
-        let values = [
-            ("title", &*quote(&title)),
-            ("surface", id),
+        let by_agent = a.agent.is_some();
+        let (kind, event) = match by_agent {
+            true => (NOTICE, "answers-sent-by-agent"),
+            false => (SURFACE_ANSWERS, "answers-sent"),
+        };
+        let agent = a.agent.unwrap_or_default();
+        let title_quoted = quote(&title);
+        let mut values = vec![
+            ("title", &*title_quoted),
+            ("surface", &id[..]),
             ("summary", &summary),
         ];
+        if by_agent {
+            values.push(("agent", &agent));
+        }
         let sent = self.send_to_inbox(Item {
             to: to.clone(),
-            kind: SURFACE_ANSWERS.into(),
+            kind: kind.into(),
             source: title,
-            text: render_text("surface", "answers-sent", &values),
+            text: render_text("surface", event, &values),
             id: String::new(),
             hint: String::new(),
             key: String::new(),
@@ -631,6 +667,9 @@ impl Daemon {
             self.logf(&format!("surface {id}: sending answers to inbox: {err}"));
             format!("could not deliver answers to session {session}: {err}")
         })?;
+        if by_agent {
+            return Ok(());
+        }
         let _ = self.with_surface(key, |s| s.answers = Some(recorded));
         if let Some(holder) = self.inbox_holder(&to).await
             && holder.state != STATE_PENDING_APPROVAL

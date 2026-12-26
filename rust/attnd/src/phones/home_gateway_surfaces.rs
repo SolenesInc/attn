@@ -116,6 +116,7 @@ impl Daemon {
                 action: asked.action,
                 run_id: asked.run_id,
                 args: asked.args.into_iter().collect(),
+                agent: None,
             })
             .await;
         let mut result = SurfaceResult {

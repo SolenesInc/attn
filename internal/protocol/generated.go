@@ -20928,6 +20928,9 @@ type SurfaceActionMessage struct {
 
 	// Surface corresponds to the JSON schema field "surface".
 	Surface string `json:"surface"`
+
+	// TileRequestID corresponds to the JSON schema field "tile_request_id".
+	TileRequestID *string `json:"tile_request_id,omitempty,omitzero"`
 }
 
 type SurfaceActionResultEvent struct {

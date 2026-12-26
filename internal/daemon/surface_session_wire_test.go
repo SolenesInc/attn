@@ -19,6 +19,7 @@ import (
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -260,6 +261,124 @@ func TestSessionSurfaceStreamHelloOpsCallDoneAndClosedOnTileRemoval(t *testing.T
 	}
 	if _, err := reader.ReadByte(); err != io.EOF {
 		t.Fatalf("expected EOF after closed line, got %v", err)
+	}
+}
+
+// submitAfterPress has the agent of session press Enter in the surface, then has the app send what the press submits. With
+// no session, the person submits.
+func submitAfterPress(t *testing.T, w *world, app *testworld.Peer, surface string, session protocol.SessionID, values map[string]any) protocol.SurfaceActionResultEvent {
+	t.Helper()
+	id := uuid.NewString()
+	submitted := protocol.SurfaceActionMessage{
+		Cmd: protocol.CmdSurfaceAction, ProfileID: app.SelectedProfile(), Surface: surface, Action: "submit", NodeID: "f",
+		RunID: id, RequestID: &id, Args: protocol.RecordUnknown{"surface": surface, "id": "f", "values": values},
+	}
+	if session != "" {
+		mark, done := len(app.Log()), make(chan error, 1)
+		go func() {
+			done <- w.Client().RunCommand("surface press", session, command.SurfacePressArgs{Surface: surface, Keys: []string{"Enter"}}, &map[string]any{})
+		}()
+		request := testworld.AwaitSince[protocol.TileRequestMessage](app, mark, protocol.EventTileRequest, nil)
+		app.Send(protocol.TileResultMessage{Cmd: protocol.CmdTileResult, RequestID: request.RequestID, Success: true})
+		if err := <-done; err != nil {
+			t.Fatalf("surface press by %s: %v", session, err)
+		}
+		submitted.TileRequestID = &request.RequestID
+	}
+	return testworld.Request(app, submitted, protocol.EventSurfaceActionResult, func(e protocol.SurfaceActionResultEvent) bool {
+		return protocol.Deref(e.RequestID) == id
+	})
+}
+
+func TestAFormThatAnAgentSubmitsNamesTheAgentAndIsNotTheUsersAnswer(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.TrustedApp(), w.Client()
+	placeSessions(t, w, app, cli, "s1", "s2")
+	setSetting(t, app, "surfaces_enabled", "true")
+	file := filepath.Join(t.TempDir(), "color.json")
+	doc := `{"title": "Pick a color", "nodes": [{"id": "f", "k": "form", "p": {"submit": "Send"}, "c": [
+		{"id": "ink", "k": "choice", "p": {"options": ["Teal", "Ochre"]}}]}]}`
+	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	surface := runSurface[protocol.SurfaceOpenResult](t, cli, "s1", "surface open", command.SurfaceOpenArgs{Path: file}).Surface
+
+	for _, sent := range []struct {
+		by      protocol.SessionID
+		ink     string
+		says    string
+		asUsers bool
+	}{
+		{"", "Ochre", "The user submitted", true},
+		{"s2", "Teal", "Agent s2 submitted", false},
+		{"s1", "Teal", "Agent s1 submitted", false},
+	} {
+		if res := submitAfterPress(t, w, app, surface, sent.by, map[string]any{"ink": sent.ink}); !res.Success || protocol.Deref(res.Outcome) != protocol.ModuleCommandOutcomeOk {
+			t.Fatalf("submitting by %q = %+v, want ok", sent.by, res)
+		}
+		items := readInbox(t, cli, "s1", 10).Items
+		if len(items) != 1 {
+			t.Fatalf("submitting by %q left %d items in the inbox, want 1: %+v", sent.by, len(items), items)
+		}
+		want := sent.says + ` "Pick a color" (` + surface + "):\n"
+		if !strings.HasPrefix(items[0].Content, want) || !strings.Contains(items[0].Content, sent.ink) {
+			t.Errorf("submitting by %q reads %q, want %q and %s", sent.by, items[0].Content, want, sent.ink)
+		}
+		if asUsers := inbox.UsersVoice(inbox.Kind(items[0].Kind), nil); asUsers != sent.asUsers {
+			t.Errorf("submitting by %q arrives as %s, in the user's voice: %t, want %t", sent.by, items[0].Kind, asUsers, sent.asUsers)
+		}
+		read := runSurface[protocol.SurfaceReadResult](t, cli, "s1", "surface read", command.SurfaceReadArgs{Surface: surface})
+		if got := string(mustJSON(t, read.Answers)); !strings.Contains(got, "Ochre") || strings.Contains(got, "Teal") {
+			t.Errorf("after submitting by %q the surface keeps the answers %s, want the user's", sent.by, got)
+		}
+	}
+}
+
+func TestAScriptReadsWhichAgentPressedInItsSurface(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.TrustedApp(), w.Client()
+	placeSessions(t, w, app, cli, "s1", "s2")
+	setSetting(t, app, "surfaces_enabled", "true")
+	conn, err := w.DialUnix()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	start := mustJSON(t, protocol.SurfaceStreamMessage{
+		Cmd: protocol.CmdSurfaceStream, ProfileID: protocol.Ptr(app.SelectedProfile()), SessionID: protocol.Ptr(protocol.SessionID("s1")),
+		Surface: protocol.Ptr("demo"), Title: protocol.Ptr("Demo"),
+	})
+	if _, err := conn.Write(append(start, '\n')); err != nil {
+		t.Fatal(err)
+	}
+	lines := json.NewDecoder(conn)
+	var opened struct {
+		Surface string `json:"surface"`
+	}
+	if err := lines.Decode(&opened); err != nil || opened.Surface == "" {
+		t.Fatalf("opening the stream = %+v (%v)", opened, err)
+	}
+
+	for _, by := range []struct {
+		session protocol.SessionID
+		agent   any
+	}{{"s2", "Agent s2"}, {"", nil}} {
+		done := make(chan protocol.SurfaceActionResultEvent, 1)
+		go func() { done <- submitAfterPress(t, w, app, opened.Surface, by.session, map[string]any{}) }()
+		var call map[string]any
+		if err := lines.Decode(&call); err != nil {
+			t.Fatal(err)
+		}
+		if call["command"] != "submit" || call["agent"] != by.agent {
+			t.Errorf("the script reads %v, want submit by %v", call, by.agent)
+		}
+		answer := mustJSON(t, map[string]any{"done": call["call"], "outcome": "ok"})
+		if _, err := conn.Write(append(answer, '\n')); err != nil {
+			t.Fatal(err)
+		}
+		if res := <-done; !res.Success {
+			t.Errorf("the press by %q = %+v, want ok", by.session, res)
+		}
 	}
 }
 

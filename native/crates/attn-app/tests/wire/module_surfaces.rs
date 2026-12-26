@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     InitialStateMessage, ModuleCommandRunResult, ModuleDataChange, ModuleDataChangedEvent,
-    ModuleScreen, ModuleSourceEvent, RunModuleCommandResultEvent,
+    ModuleScreen, ModuleSourceEvent, RunModuleCommandResultEvent, TilePoint, TileRequestMessage,
 };
 use attn_testkit::{Answer, Daemon, Target, World, message};
 use serde_json::json;
@@ -247,6 +247,66 @@ fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_modul
         world.daemon.sent_of("run_module_command").is_empty(),
         "a session surface must never run a module command"
     );
+}
+
+#[test]
+fn an_agents_clicks_work_in_a_sessions_surface_and_what_they_send_names_the_agents_press() {
+    let mut world = with_a_session_surface_tile("sf-demo01");
+    let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
+    world.daemon.emit(ModuleDataChangedEvent {
+        module: "_surface".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: vec!["sf-demo01".into()],
+            value: Some(json!({"nodes": {
+                "f": node("form", "", "a0", json!({"submit": "Send"})),
+                "ink": node("choice", "f", "a0", json!({"options": ["Teal", "Ochre"], "value": "Teal"})),
+            }})),
+        }],
+        ..ModuleDataChangedEvent::new()
+    });
+    world.daemon.on("surface_action", |_| {
+        message(attn_protocol::SurfaceActionResultEvent {
+            success: true,
+            outcome: Some("ok".into()),
+            ..attn_protocol::SurfaceActionResultEvent::default()
+        })
+    });
+    let send = || Target::role("button").name("Send");
+    world.settle_until("the form draws", |world| {
+        world.screen().find(send()).is_some()
+    });
+
+    let ochre = Target::key("tile-surface-sf-demo01/_surface.sf-demo01/ink.opt.1");
+    for (id, target) in [("pick", ochre), ("send", send())] {
+        let screen = world.screen();
+        let [x, y, w, h] = screen.bounds(target).expect("the element shows");
+        let [left, top, ..] = screen
+            .bounds(Target::key("tile.tile-surface-sf-demo01.script"))
+            .expect("the tile shows");
+        let answer = world.agent_asks(TileRequestMessage {
+            action: "press".into(),
+            request_id: id.into(),
+            desktop_id: "d1".into(),
+            tile_id: "tile-surface-sf-demo01".into(),
+            at: Some(TilePoint {
+                x: f64::from(x - left + w / 2.0),
+                y: f64::from(y - top + h / 2.0),
+            }),
+            ..TileRequestMessage::new()
+        });
+        assert_eq!(answer.expect("an answer")["success"], true, "{id}");
+        world.settle();
+    }
+    world.gesture(|app| app.click(send()));
+    world.settle_until("both are sent", |world| {
+        world.daemon.sent_of("surface_action").len() == 2
+    });
+
+    let sent = world.daemon.sent_of("surface_action");
+    assert_eq!(sent[0]["args"]["values"], json!({"ink": "Ochre"}));
+    assert_eq!(sent[0]["tile_request_id"], "send", "the agent's");
+    assert!(sent[1].get("tile_request_id").is_none(), "the person's");
 }
 
 /// Sends First from a field that clears, types on while the program answers, and has the program

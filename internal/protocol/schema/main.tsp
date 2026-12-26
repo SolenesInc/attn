@@ -5538,7 +5538,8 @@ model TileCloseResult {
   closed: boolean;
 }
 
-// An app runs an action on a session surface (outside any module) for the person.
+// An app runs an action on a session surface (outside any module) for the person, or for the agent whose press
+// tile_request_id names.
 @extension("x-on", #{ home: true })
 model SurfaceActionMessage {
   cmd: "surface_action";
@@ -5548,6 +5549,7 @@ model SurfaceActionMessage {
   node_id: string;
   args?: Record<unknown>;
   run_id: string;
+  tile_request_id?: string; // The tile_request of the agent's press that led to it
   request_id?: string;
 }
 

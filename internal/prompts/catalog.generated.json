@@ -11480,6 +11480,62 @@
               }
             ]
           }
+        },
+        {
+          "id": "answers-sent-by-agent",
+          "delivery": "inbox_content",
+          "description": "An agent's press submitted a form or steps surface owned by a session. It waits in the session's inbox and does not count as the user's words.",
+          "body": {
+            "kind": "text",
+            "id": "surface.answers-sent-by-agent",
+            "source": "content/surface/answers-sent-by-agent.md",
+            "bindings": [
+              {
+                "name": "agent",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "agent",
+                    "kind": "text",
+                    "description": "The agent whose press submitted it, such as Agent Fix the build, or An agent when attn does not know which."
+                  }
+                }
+              },
+              {
+                "name": "title",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "title",
+                    "kind": "text",
+                    "description": "Quoted surface title, or its surface id."
+                  }
+                }
+              },
+              {
+                "name": "surface",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "surface",
+                    "kind": "text",
+                    "description": "The surface id, such as sf-7k3f9m."
+                  }
+                }
+              },
+              {
+                "name": "summary",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "summary",
+                    "kind": "text",
+                    "description": "The values and item verdicts the agent submitted, formatted for the agent that opened the surface."
+                  }
+                }
+              }
+            ]
+          }
         }
       ]
     },
@@ -13207,5 +13263,5 @@
       ]
     }
   ],
-  "definitions_hash": "1185eec55b7f9ae80c879f09ea9d07c04b25742cc6003cad0b6335bb60d03ee0"
+  "definitions_hash": "1a61ee6bd6ec44ad8d94faa5f6847bf34cea0dfbea0a7010c4798e640725d0fc"
 }

@@ -2920,6 +2920,15 @@
    "sha256": "36bc8a2ba79582171302762cdbc3ec3c68fbca3f2e11575aa7533d99b6a5ad0c"
   },
   {
+   "recipient": "surface",
+   "event": "answers-sent-by-agent",
+   "variables": [],
+   "masks": [
+    0
+   ],
+   "sha256": "f4555a24b9a084938bfc6daee4ab3bc2736cbb31abeaa93d1f1b101fc4b910f6"
+  },
+  {
    "recipient": "code-navigation",
    "event": "setup",
    "variables": [

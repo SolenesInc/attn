@@ -224,6 +224,7 @@ pub(crate) fn act(
     place: &TileKey,
     command: String,
     args: &Data,
+    by: &attn_tile::By,
     mut outcome: attn_tile::Outcome,
     tx: &mut Tx,
 ) {
@@ -247,6 +248,7 @@ pub(crate) fn act(
     outcome.run(&run_id);
     let map: std::collections::BTreeMap<String, serde_json::Value> = obj.into_iter().collect();
     let place = place.clone();
+    let tile_request_id = by.agents_request().map(str::to_owned);
     state.ask(
         |request_id| SurfaceActionMessage {
             action: command,
@@ -256,6 +258,7 @@ pub(crate) fn act(
             request_id: Some(request_id),
             run_id,
             surface,
+            tile_request_id,
             ..SurfaceActionMessage::new()
         },
         move |state, answer, tx| {
