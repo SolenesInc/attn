@@ -150,7 +150,7 @@ commands:
     external: true
     clients_only: true
     doc: |
-      Answers an open ask in your profile. The answer goes to the ask's tender or session, and names you as the client that gave it. `answers` defaults to an empty list for note-only replies.
+      Answers an open ask in your profile. The answer reaches the ask's tender or session as the user's own, approvals included. `answers` defaults to an empty list for note-only replies.
     args:
       - {name: ask, type: text, required: true, cli: pos, placeholder: "<id>", doc: "the ask's id"}
       - {name: answers, type: ask_answers, cli: "--answers", doc: "answers to the ask's questions, as JSON (defaults to [])"}

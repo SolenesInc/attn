@@ -18,31 +18,22 @@ const MaxAnswerBytes = 16 << 10
 type entryWords func(index int, question protocol.AskQuestion, answer protocol.AskAnswer, files []protocol.Attachment) string
 
 // Reply words the user's answer for the ask's addressee.
-func Reply(ask protocol.Ask, client string, answers []protocol.AskAnswer, note string, files []protocol.Attachment, seen []protocol.AskAnswerArtifact, artifactNames map[string]string) (string, error) {
+func Reply(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []protocol.Attachment, seen []protocol.AskAnswerArtifact, artifactNames map[string]string) (string, error) {
 	entry := func(index int, question protocol.AskQuestion, answer protocol.AskAnswer, files []protocol.Attachment) string {
 		return prompts.RenderText("ask", "entry", entryValues(index, question, answer, inbox.FileLines(files), artifactNames))
 	}
 	return reply(ask, answers, note, files, seen, artifactNames, entry, func(entries []string, values prompts.Values) string {
 		values["subject"], values["ask_id"], values["entries"] = strconv.Quote(ask.Subject), ask.ID, strings.Join(entries, "\n\n")
-		values["client"] = quotedName(client)
 		return prompts.RenderText("ask", "answer", values)
 	})
 }
 
 // ReplyToBot words the user's answer for the bot that asked from its own chat: one line for each question.
-func ReplyToBot(ask protocol.Ask, client string, answers []protocol.AskAnswer, note string, files []protocol.Attachment, seen []protocol.AskAnswerArtifact, artifactNames map[string]string) (string, error) {
+func ReplyToBot(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []protocol.Attachment, seen []protocol.AskAnswerArtifact, artifactNames map[string]string) (string, error) {
 	return reply(ask, answers, note, files, seen, artifactNames, botLine, func(lines []string, values prompts.Values) string {
 		values["lines"] = strings.Join(lines, "\n")
-		values["client"] = quotedName(client)
 		return prompts.RenderText("ask", "answer-bot", values)
 	})
-}
-
-func quotedName(client string) string {
-	if client == "" {
-		return ""
-	}
-	return strconv.Quote(client)
 }
 
 func botLine(_ int, question protocol.AskQuestion, answer protocol.AskAnswer, files []protocol.Attachment) string {

@@ -26,7 +26,6 @@ type sent struct {
 	Ask     protocol.Ask                 `json:"ask"`
 	Answers []protocol.AskAnswer         `json:"answers"`
 	Note    string                       `json:"note"`
-	Client  string                       `json:"client"`
 	Files   []protocol.Attachment        `json:"files"`
 	Seen    []protocol.AskAnswerArtifact `json:"seen"`
 }
@@ -111,8 +110,6 @@ func askReplies() []string {
 		{},
 		{Note: " \n"},
 		{Note: "Ship it.\n\nToday. "},
-		{Note: "Ship it.", Client: "Claude \"Duet\""},
-		{Answers: []protocol.AskAnswer{picked("mode", "Simple")}, Client: "Dots"},
 		{Files: []protocol.Attachment{shot, log}},
 		{Answers: []protocol.AskAnswer{text("notes", strings.Repeat("å", 9000))}},
 		{Seen: []protocol.AskAnswerArtifact{{ArtifactID: "art-1", Version: 3}, {ArtifactID: "art-2", Version: 1}, {ArtifactID: "art-9", Version: 2}}, Note: "n"},
@@ -256,10 +253,10 @@ func askAsks(askGo func(string, func(string) string, ...string)) {
 		return kind
 	}, "a.png", "a.PNG", "a.png/", "a.png//", "a/b.jpeg", ".gif", "a.svg", "png", "", "/", "a.TİFF", "a.webp ")
 
-	replied := func(reply func(protocol.Ask, string, []protocol.AskAnswer, string, []protocol.Attachment, []protocol.AskAnswerArtifact, map[string]string) (string, error)) func(string) string {
+	replied := func(reply func(protocol.Ask, []protocol.AskAnswer, string, []protocol.Attachment, []protocol.AskAnswerArtifact, map[string]string) (string, error)) func(string) string {
 		return func(question string) string {
 			s := read[sent](question)
-			return or(reply(s.Ask, s.Client, s.Answers, s.Note, s.Files, s.Seen, artifactNames))
+			return or(reply(s.Ask, s.Answers, s.Note, s.Files, s.Seen, artifactNames))
 		}
 	}
 	askGo("ask reply", replied(ask.Reply), askReplies()...)

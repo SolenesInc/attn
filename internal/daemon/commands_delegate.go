@@ -19,9 +19,6 @@ func (d *Daemon) delegateCommands() map[string]command.Handler {
 }
 
 func (d *Daemon) runDelegate(ctx context.Context, c command.Caller, a command.DelegateArgs) (any, error) {
-	if c.Principal == command.PrincipalClient && strings.TrimSpace(a.Authorization) != "" {
-		return nil, command.Refuse("not_allowed", "external clients cannot give an agent the user's authorization; put what the agent should do in {brief}")
-	}
 	request, err := delegateRequest(a)
 	if err != nil {
 		return nil, err

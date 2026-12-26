@@ -278,9 +278,6 @@ func (d *Daemon) authorizationSetterName(a garden.Authorization) string {
 	if _, isParty := a.SetBy.Party(); isParty {
 		return d.actorView(a.SetBy).Name
 	}
-	if _, isClient := a.SetBy.Client(); isClient {
-		return d.actorView(a.SetBy).Name
-	}
 	return ""
 }
 

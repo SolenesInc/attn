@@ -269,7 +269,6 @@ impl Daemon {
         let sent = || Sent {
             answers: &m.answers,
             note: m.note.as_deref().unwrap_or_default(),
-            client: "",
             files: &files,
             seen: m.artifacts_seen.as_deref().unwrap_or_default(),
         };

@@ -352,11 +352,8 @@ func (d *Daemon) peerRingText(message inbox.Message, tools bool) string {
 	if message.Turn == protocol.PeerTurnInterrupt {
 		event = "peer-message-interrupt"
 	}
-	replyTo := ""
-	if party, ok := message.Sender.Party(); ok {
-		replyTo = d.replyTo(party)
-	}
-	values := peerMessageValues(d.actorView(message.Sender), replyTo, message.Body)
+	sender, _ := message.Sender.Party()
+	values := peerMessageValues(d.actorView(message.Sender), d.replyTo(sender), message.Body)
 	values["agent_tools"] = strconv.FormatBool(tools)
 	return prompts.RenderText("session", event, values)
 }
@@ -368,11 +365,7 @@ func peerMessageText(event string, sender protocol.ActorView, replyTo, content s
 func peerMessageValues(sender protocol.ActorView, replyTo, content string) prompts.Values {
 	origin := replyTo
 	if name := strings.TrimSpace(sender.Name); name != "" && name != origin {
-		if origin == "" {
-			origin = name
-		} else {
-			origin = fmt.Sprintf("%s (%s)", origin, name)
-		}
+		origin = fmt.Sprintf("%s (%s)", origin, name)
 	}
 	return prompts.Values{"origin": origin, "message": content, "reply_to": replyTo}
 }

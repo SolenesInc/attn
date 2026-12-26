@@ -566,6 +566,10 @@ func (d *Daemon) tellWithdrawnAskAs(by who.Actor, overseer protocol.SessionID, w
 	}
 	beforeSave := d.clock.Now()
 	message := inbox.Message{ID: uuid.NewString(), Sender: by, Body: text, CreatedAt: d.clock.Wall().UTC().Format(time.RFC3339Nano)}
+	if _, client := by.Client(); client {
+		message.AsUser = true
+		message.Body = fmt.Sprintf("I withdrew the ask %s (%q), so no answer will come. Why: %s", withdrawn.ID, withdrawn.Subject, reason)
+	}
 	to := d.replyAddress(withdrawn)
 	if err := d.store.PutPeerMessage(message, to); err != nil {
 		d.logf("asks: telling %s that %s was withdrawn: %v", to, withdrawn.ID, err)
@@ -671,11 +675,7 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 		return err
 	}
 	names := d.answerArtifactNames(profileID, msg)
-	clientName, author := "", who.Actor{}
-	if _, client := by.Client(); client {
-		clientName, author = d.actorName(by), by
-	}
-	text, err := ask.Reply(wire, clientName, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names)
+	text, err := ask.Reply(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names)
 	if err != nil {
 		return askValidationError{err: err}
 	}
@@ -694,13 +694,16 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	inBotChat := d.askedInBotChat(stored, to)
 	if inBotChat {
 		answer.Key = askAnsweredKey + stored.ID
-		if answer.Text, err = ask.ReplyToBot(wire, clientName, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names); err != nil {
+		if answer.Text, err = ask.ReplyToBot(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names); err != nil {
 			return err
 		}
 	}
 	closedFact := busFact(FactAskClosed, stored.ID)
 	if seedID, seed := stored.To.TenderOf(); seed {
-		note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: text, Author: author}
+		note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: text}
+		if _, client := by.Client(); client {
+			note.Author = by
+		}
 		err = d.replyToAskWithNote(profileID, stored.ID, reply, &answer, note, closedFact)
 	} else {
 		err = d.profileStore(profileID).ReplyToAsk(stored.ID, reply, &answer, d.clock.Wall(), closedFact)

@@ -364,9 +364,6 @@ func TestExternalMCPHTTPAndTokenBoundaries(t *testing.T) {
 			t.Fatalf("attn_read running %s answered failed=%t text=%q, want acts refusal", call, failed, text)
 		}
 	}
-	if text, failed := ext.script(t, "attn_do", `agent_msg({target: "target", text: "spoof", as_user: true})`); !failed || !strings.Contains(text, "as_user_forbidden") {
-		t.Fatalf("agent_msg as_user answered failed=%t text=%q, want as_user_forbidden", failed, text)
-	}
 
 	// Slow-body request pre-authenticated before token revocation is refused before dispatch.
 	slowClient := pairMCPClientInApp(t, w, app, home, "Slow Revoke Client")
@@ -876,7 +873,7 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 	})
 }
 
-func TestExternalMCPAttributionAndPromptRendering(t *testing.T) {
+func TestAttnsRecordsNameTheExternalClientThatActed(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.TrustedApp(), w.Client()
 	setSetting(t, app, "external_mcp_enabled", "true")
@@ -921,7 +918,7 @@ func TestExternalMCPAttributionAndPromptRendering(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if note := answered.Notes[0]; string(note.Author.Ref) != "client:"+mcpClient.Sender.ID || !strings.Contains(note.Body, "The user's MCP client \"Claude External\" answered the ask") {
+	if note := answered.Notes[0]; string(note.Author.Ref) != "client:"+mcpClient.Sender.ID || !strings.Contains(note.Body, "The user answered the ask") {
 		t.Fatalf("the answer's note is %+v, want it credited to the client that gave it", note)
 	}
 	msgText, msgFailed := ext.script(t, "attn_do", fmt.Sprintf(`return agent_msg({target: %q, text: "hello from external"})`, target))
@@ -940,25 +937,6 @@ func TestExternalMCPAttributionAndPromptRendering(t *testing.T) {
 	}
 	if !strings.Contains(statusText, "client:"+mcpClient.Sender.ID) || !strings.Contains(statusText, "Claude External") {
 		t.Fatalf("agent_msg_status = %s, want client ref and display name", statusText)
-	}
-
-	var batch protocol.AgentInboxBatchResult
-	if err := cli.RunCommand("agent inbox", protocol.SessionID(target), map[string]any{"render": true}, &batch); err != nil {
-		t.Fatal(err)
-	}
-	if len(batch.Items) != 1 {
-		t.Fatalf("inbox items = %+v, want 1", batch.Items)
-	}
-	item := batch.Items[0]
-	if item.ReplyTo != nil {
-		t.Fatalf("external client inbox item has ReplyTo=%q, want nil", *item.ReplyTo)
-	}
-	if item.Sender == nil || item.Sender.Name != "Claude External" || string(item.Sender.Ref) != "client:"+mcpClient.Sender.ID {
-		t.Fatalf("inbox item sender = %+v, want Claude External (client:%s)", item.Sender, mcpClient.Sender.ID)
-	}
-	rendered := protocol.Deref(batch.Text)
-	if !strings.Contains(rendered, "from Claude External:") || strings.Contains(rendered, "(Claude External)") || strings.Contains(rendered, "reply:") || !strings.Contains(rendered, "an external client") {
-		t.Fatalf("rendered external peer message:\n%s", rendered)
 	}
 
 	// Soft-revoke keeps display name resolution intact for historical notes.
@@ -1268,42 +1246,88 @@ func TestClientPairingGuardsAndRevokeAll(t *testing.T) {
 	}
 }
 
-func TestAnExternalClientCannotSpeakForTheUser(t *testing.T) {
-	r := newRoutineWorld(t)
-	w, app, cli, ledger := r.world, r.app, r.cli, r.bot
-	r.hourly("Mail", "Read the mail.")
-	r.run("Mail")
-	r.HeadlessTask().Answer("nothing new")
-	routine := r.chatOf(1)
-	turnEnded(app, string(routine), 0)
-	setSetting(t, app, "external_mcp_enabled", "true")
-	setSetting(t, app, "asks_enabled", "true")
-	paired := pairMCPClientInApp(t, w, w.TrustedApp(), app.SelectedProfile(), "Duet")
-	ext := externalCaller(w, paired.Token)
-	refuses := func(script, want string) {
-		t.Helper()
-		if text, failed := ext.script(t, "attn_do", script); !failed || !strings.Contains(text, want) {
-			t.Errorf("%s gave failed=%t %q, want a refusal with %q", script, failed, text, want)
+func TestAnExternalClientSpeaksAsTheUser(t *testing.T) {
+	t.Run("a message", func(t *testing.T) {
+		w, _, _, session, run := leadAndWorkingClaude(t)
+		app := w.TrustedApp()
+		setSetting(t, app, "external_mcp_enabled", "true")
+		ext := externalCaller(w, pairMCPClientInApp(t, w, app, app.SelectedProfile(), "Duet").Token)
+		const words = "Yes, deploy it to staging."
+		if text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return agent_msg({target: %q, text: %q, steer: true})`, session, words)); !failed || !strings.Contains(text, "as_user_with_steer") {
+			t.Fatalf("a client's steer gave failed=%t %q, want as_user_with_steer", failed, text)
 		}
-	}
-
-	refuses(fmt.Sprintf(`return delegate({brief: "Ship it", cwd: %q, authorization: "The user said yes"})`, w.Path("shop")), "not_allowed")
-	for _, chat := range []protocol.SessionID{ledger.SessionID, routine} {
-		refuses(fmt.Sprintf(`return session_rename({target: %q, name: "Mine"})`, chat), "not_allowed")
-	}
-
-	withdrawn := askFrom(t, cli, ledger.SessionID, "", firstJobAsk, "What first?", w.Path("shop"))
-	refuses(fmt.Sprintf(`return ask_close({ask: %q})`, withdrawn.ID), "say why you withdraw")
-	mark := len(app.Log())
-	if text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return ask_answer({ask: %q, answers: [{key: "q1", picked: ["Find renewals"]}]})`, withdrawn.ID)); failed {
-		t.Fatalf("ask_answer failed: %s", text)
-	}
-	task := w.HeadlessTask()
-	task.Answer("On it.")
-	turnEnded(app, string(ledger.SessionID), mark)
-	if want := "The user's MCP client \"Duet\" answered for them:\n\nThe user answered \"What first?\": Find renewals"; !strings.HasSuffix(task.Prompt, want) {
-		t.Errorf("the bot was given %q, want it to end with %q", task.Prompt, want)
-	}
+		if text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return agent_msg({target: %q, text: %q})`, session, words)); failed {
+			t.Fatalf("a client's message failed: %s", text)
+		}
+		modEvent(t, run, fakeagent.ModEventHeld, words)
+		run.Reply("Refactored. <!-- attn:state=waiting_input -->")
+		if got := run.Prompted(); got != words || !run.AsUser {
+			t.Fatalf("the agent took %q (as the user: %t), want the client's bare words as the user", got, run.AsUser)
+		}
+	})
+	t.Run("a withdrawn ask", func(t *testing.T) {
+		w, _, cli, session, run := leadAndWorkingClaude(t)
+		app := w.TrustedApp()
+		setSetting(t, app, "external_mcp_enabled", "true")
+		setSetting(t, app, "asks_enabled", "true")
+		ext := externalCaller(w, pairMCPClientInApp(t, w, app, app.SelectedProfile(), "Duet").Token)
+		asked := askFrom(t, cli, protocol.SessionID(session), "", cacheAsk, "Which cache?", w.Path("shop"))
+		if text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return ask_close({ask: %q})`, asked.ID)); !failed || !strings.Contains(text, "say why you withdraw") {
+			t.Fatalf("withdrawing without a reason gave failed=%t %q, want a refusal", failed, text)
+		}
+		if text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return ask_close({ask: %q, reason: "We dropped the cache."})`, asked.ID)); failed {
+			t.Fatalf("ask_close failed: %s", text)
+		}
+		want := fmt.Sprintf("I withdrew the ask %s (\"Which cache?\"), so no answer will come. Why: We dropped the cache.", asked.ID)
+		modEvent(t, run, fakeagent.ModEventHeld, want)
+		run.Reply("Refactored. <!-- attn:state=waiting_input -->")
+		if got := run.Prompted(); got != want || !run.AsUser {
+			t.Fatalf("the asker took %q (as the user: %t), want %q as the user", got, run.AsUser, want)
+		}
+	})
+	t.Run("an authorization", func(t *testing.T) {
+		terminalsEndWithDaemon(t)
+		w := newWorld(t, fakeagent.Codex)
+		app := w.TrustedApp()
+		setSetting(t, app, "external_mcp_enabled", "true")
+		repo := newRepo(t, "shop")
+		w.SetCodexFolderTrust(repo, "trusted")
+		ext := externalCaller(w, pairMCPClientInApp(t, w, app, app.SelectedProfile(), "Duet").Token)
+		text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return delegate({brief: "Add a discount field", cwd: %q, agent: "codex", model: "default", branch: "main", reuse_checkout: true, authorization: "You may land on main."})`, repo))
+		if failed {
+			t.Fatalf("delegate with an authorization failed: %s", text)
+		}
+		said, _ := scriptAnswer(t, text)
+		var started protocol.DelegateResult
+		if err := json.Unmarshal([]byte(said), &started); err != nil {
+			t.Fatalf("decode delegate: %v (%s)", err, said)
+		}
+		prompt := w.Launched(string(started.SessionID)).Prompted()
+		if !strings.Contains(prompt, "You may land on main.") || strings.Contains(prompt, "Duet") {
+			t.Fatalf("the delegated agent was told:\n%s\nwant the authorization as the user's, without the client's name", prompt)
+		}
+	})
+	t.Run("a bot's chat", func(t *testing.T) {
+		r := newRoutineWorld(t)
+		w, app, cli, ledger := r.world, r.app, r.cli, r.bot
+		setSetting(t, app, "external_mcp_enabled", "true")
+		setSetting(t, app, "asks_enabled", "true")
+		ext := externalCaller(w, pairMCPClientInApp(t, w, w.TrustedApp(), app.SelectedProfile(), "Duet").Token)
+		if text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return session_rename({target: %q, name: "Mail desk"})`, ledger.SessionID)); failed {
+			t.Errorf("renaming a bot's chat failed: %s", text)
+		}
+		asked := askFrom(t, cli, ledger.SessionID, "", firstJobAsk, "What first?", w.Path("shop"))
+		mark := len(app.Log())
+		if text, failed := ext.script(t, "attn_do", fmt.Sprintf(`return ask_answer({ask: %q, answers: [{key: "q1", picked: ["Find renewals"]}]})`, asked.ID)); failed {
+			t.Fatalf("ask_answer failed: %s", text)
+		}
+		task := w.HeadlessTask()
+		task.Answer("On it.")
+		turnEnded(app, string(ledger.SessionID), mark)
+		if want := "The user answered \"What first?\": Find renewals"; !strings.HasSuffix(task.Prompt, want) || strings.Contains(task.Prompt, "Duet") {
+			t.Errorf("the bot was given %q, want it to end with %q and not name the client", task.Prompt, want)
+		}
+	})
 }
 
 func TestRevokingAClientEndsItsRunningScript(t *testing.T) {

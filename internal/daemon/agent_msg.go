@@ -54,9 +54,7 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 		if c.Profile == "" {
 			return nil, command.Refuse("not_allowed", "external client caller has no bound profile")
 		}
-		if a.AsUser {
-			return nil, command.Refuse("as_user_forbidden", "external clients cannot send messages as the user")
-		}
+		a.AsUser = true
 		profileID = c.Profile
 		senderActor = who.Client(c.ClientID)
 	} else {

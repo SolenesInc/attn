@@ -256,13 +256,6 @@ func (d *Daemon) runSessionRename(ctx context.Context, c command.Caller, a comma
 	if id, err = d.liveSessionInScope(c, id); err != nil {
 		return nil, err
 	}
-	if c.Principal == command.PrincipalClient {
-		_, isBot := d.botOfSession(id)
-		_, isRoutine := d.routineChatOfSession(id)
-		if isBot || isRoutine {
-			return nil, command.Refuse("not_allowed", "%s is the chat of a bot or a routine, and external clients cannot rename those", shortSessionID(id))
-		}
-	}
 	name := strings.TrimSpace(a.Name)
 	if err := d.renameSession(&protocol.RenameSessionMessage{SessionID: id, Label: name}, c.Session); err != nil {
 		return nil, err

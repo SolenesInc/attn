@@ -85,7 +85,6 @@ struct Question {
     ask: Ask,
     answers: Option<Vec<AskAnswer>>,
     note: String,
-    client: String,
     files: Option<Vec<Attachment>>,
     seen: Option<Vec<AskAnswerArtifact>>,
 }
@@ -95,7 +94,6 @@ impl Question {
         Sent {
             answers: self.answers.as_deref().unwrap_or_default(),
             note: &self.note,
-            client: &self.client,
             files: self.files.as_deref().unwrap_or_default(),
             seen: self.seen.as_deref().unwrap_or_default(),
         }

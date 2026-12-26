@@ -677,44 +677,35 @@
   {
    "recipient": "session",
    "event": "peer-message",
-   "variables": [
-    "reply_to"
-   ],
+   "variables": [],
    "masks": [
-    0,
-    1
+    0
    ],
-   "sha256": "a198da81e3f577d9ac829b16f5febff81ded3a9e4f65392110adbc036205d5b7"
+   "sha256": "157c50aaca902be9433f43a5f2e2f80f01bc10a527ea65e888e55e1569fe056b"
   },
   {
    "recipient": "session",
    "event": "peer-message-steer",
    "variables": [
-    "agent_tools",
-    "reply_to"
+    "agent_tools"
    ],
    "masks": [
     0,
-    1,
-    2,
-    3
+    1
    ],
-   "sha256": "7bfa9853189b2fa1ba87c1a8f90c0e80f74888fa75944c2e6316f236442ec706"
+   "sha256": "bb531893290fcbec1b8fb803feee6491fac63c6296e515177041b735b4936e81"
   },
   {
    "recipient": "session",
    "event": "peer-message-interrupt",
    "variables": [
-    "agent_tools",
-    "reply_to"
+    "agent_tools"
    ],
    "masks": [
     0,
-    1,
-    2,
-    3
+    1
    ],
-   "sha256": "3e4df4d89cd018e91616031a7558a1414cf050de8320ac911e70f23e33ee64cf"
+   "sha256": "ac85e8ca1485d2f96086cbc7fd4f9ad800261ca87d169cebe863a33db078c904"
   },
   {
    "recipient": "session",
@@ -2592,7 +2583,6 @@
    "event": "answer",
    "variables": [
     "artifacts_seen",
-    "client",
     "entries",
     "files",
     "note",
@@ -2606,37 +2596,39 @@
     4,
     5,
     6,
+    7,
     8,
     9,
     10,
+    11,
     12,
+    13,
+    14,
+    15,
     16,
     17,
     18,
+    19,
     20,
+    21,
+    22,
+    23,
     24,
-    31,
-    32,
-    33,
-    34,
-    36,
-    40,
-    47,
-    48,
-    55,
-    59,
-    61,
-    62,
-    63
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
    ],
-   "sha256": "c433018aee818473167fef866c36284320998bcbfa50b395e03d01b99ec8fad9"
+   "sha256": "231ac9e6ceaf197e8af412799b6ceb7d8b2ea653ec9b4cecf48bdbd236cb0810"
   },
   {
    "recipient": "ask",
    "event": "answer-bot",
    "variables": [
     "artifacts_seen",
-    "client",
     "files",
     "lines",
     "note",
@@ -2650,30 +2642,33 @@
     4,
     5,
     6,
+    7,
     8,
     9,
     10,
+    11,
     12,
+    13,
+    14,
+    15,
     16,
     17,
     18,
+    19,
     20,
+    21,
+    22,
+    23,
     24,
-    31,
-    32,
-    33,
-    34,
-    36,
-    40,
-    47,
-    48,
-    55,
-    59,
-    61,
-    62,
-    63
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
    ],
-   "sha256": "4d8ae7c9e329f5ef1b2a52f0a78de53a7ce1901d1f7f7053ff26ec644a50d866"
+   "sha256": "e0daed6380c99ffae552f51f92a9fb9b37c6507e29ff807282cae6132f50c272"
   },
   {
    "recipient": "ask",

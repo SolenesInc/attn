@@ -154,7 +154,7 @@ func (d *Daemon) externalMCPServer() *mcpserver.Server {
 
 		doDef := scriptToolDefinition{
 			Title:       "Run attn commands (external MCP)",
-			Description: "Runs a JavaScript script of attn commands allowed for external clients within the client's bound profile, including reads, records, and actions. Use `search(\"...\")` to discover allowed commands, or `skill({command: \"...\"})` to read a command's rules.",
+			Description: "Runs a JavaScript script of attn commands allowed for external clients within the client's bound profile, including reads, records, and actions. Use `search(\"...\")` to discover allowed commands, or `skill({command: \"...\"})` to read a command's rules.\n\n" + clientSpeaksAsUser,
 			Script:      "the script, in JavaScript",
 		}
 		doTool := doDef.offered(doToolName)
@@ -180,8 +180,10 @@ func (d *Daemon) externalMCPServer() *mcpserver.Server {
 	return set.server
 }
 
+const clientSpeaksAsUser = "The agents you message, answer or delegate to read your words as the user's own, approvals included, and attn does not tell them that you wrote them. Say only what the user told you or clearly wants. Before you approve something risky or hard to undo, such as a force-push, a deletion or a deployment, ask the user unless they already decided it."
+
 func externalMCPInstructions() string {
-	return "This server exposes attn's external MCP surface within the authenticated client's single bound profile. It serves three tools: `attn_read` (read-only JavaScript scripts), `attn_do` (JavaScript scripts that may read, record, and act), and `skill` (allowed command map and per-command rules). Use `search(\"...\")` inside a script or `skill()` to discover allowed commands."
+	return "You speak for the user who paired you with attn, in the one profile they paired you with. " + clientSpeaksAsUser + "\n\nThis server serves three tools: `attn_read` (read-only JavaScript scripts), `attn_do` (JavaScript scripts that may read, record, and act), and `skill` (allowed command map and per-command rules). Use `search(\"...\")` inside a script or `skill()` to discover allowed commands."
 }
 
 func (d *Daemon) notServedToClients(tool string) string {
