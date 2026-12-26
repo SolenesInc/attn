@@ -130,9 +130,8 @@ impl Answering<'_> {
         match first[0] {
             TLS_HANDSHAKE_RECORD => {}
             SSH_BANNER_FIRST_BYTE => {
-                return Err(handshake(Error::new(
-                    "the home speaks SSH, as builds before 2026-12-21 do; update attn there",
-                )));
+                let detail = "the home runs an older build; update attn there";
+                return Err(Refusal::new("build", detail).into());
             }
             other => {
                 return Err(handshake(Error::new(format!(

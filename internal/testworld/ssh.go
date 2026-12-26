@@ -646,6 +646,17 @@ func (s *SSH) ExitMaster(home *Stack, host string) {
 	}
 }
 
+// Platform is what uname -sm prints on the machine from now on, Linux x86_64 until then.
+func (s *SSH) Platform(remote *Stack, platform string) {
+	s.t.Helper()
+	uname := filepath.Join(remote.Dir, "machine-bin", "uname")
+	if err := os.Remove(uname); err != nil {
+		s.t.Fatal(err)
+	}
+	if err := fakeagent.WriteExecutable(uname, []byte("#!/bin/sh\necho "+platform+"\n"), 0700); err != nil {
+		s.t.Fatal(err)
+	}
+}
 func (s *SSH) InstallPath(remote *Stack) string {
 	return filepath.Join(remote.Dir, "install", ".local", "bin", "attn")
 }

@@ -550,11 +550,14 @@ impl Daemon {
                         state = REFUSED;
                         delay = delay.max(REFUSED_RETRY_INTERVAL);
                     }
-                    if let Some(home) = refusal.as_ref().and_then(|refusal| refusal.peer.as_ref())
+                    if let Some(refusal) = &refusal
                         && reason == "build"
                     {
-                        let refused = self.home_refused_by_build(&dial.destination, home);
-                        if let Some(said) = refused.await {
+                        let said = match &refusal.peer {
+                            Some(home) => self.home_refused_by_build(&dial.destination, home).await,
+                            None => self.refused_by_older_home(dial, refusal).await,
+                        };
+                        if let Some(said) = said {
                             err = said.into();
                         }
                     }
@@ -583,6 +586,41 @@ impl Daemon {
                 Redial::Due => {}
             }
         }
+    }
+
+    /// The home does not say who it is, because its build speaks an older bridge. Gives what to say instead of the
+    /// refusal, when there is more to say.
+    async fn refused_by_older_home(
+        self: &Arc<Self>,
+        dial: &HomeDial,
+        refusal: &Refusal,
+    ) -> Option<Refusal> {
+        match self.probe_home(dial).await {
+            Ok(home) => self.home_refused_by_build(&dial.destination, &home).await,
+            Err(why) => Some(Refusal::new(
+                "build",
+                format!("{}; its build could not be read: {why}", refusal.detail),
+            )),
+        }
+    }
+
+    async fn probe_home(&self, dial: &HomeDial) -> Result<Identity, String> {
+        let probe = self.home_ssh(&dial.destination).probe(&dial.ctx).await;
+        let probe = probe.map_err(|err| err.to_string())?;
+        let build = probe.build.ok_or("attn is not installed there")?;
+        let (own, there) = (self.enrollment_status(), probe.enrollment);
+        let name = match own.home_id == there.home_id && !own.home_name.is_empty() {
+            true => own.home_name,
+            false => dial.destination.clone(),
+        };
+        Ok(Identity {
+            daemon_id: there.daemon_id,
+            name,
+            build,
+            home_id: there.home_id,
+            machine_id: there.machine_id,
+            ..Identity::default()
+        })
     }
 
     /// Returns once the bridge has ended.

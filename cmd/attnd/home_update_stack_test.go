@@ -328,6 +328,56 @@ func TestAnAppMachineWhoseBuildDidNotChangeStartsNoUpdateOfAHomeAhead(t *testing
 	}
 }
 
+// answersOverSSH has the home's installed attn answer a machine that dials the home as builds up to v0.18.0 do, in SSH,
+// until an update replaces that attn. The home's daemon hears nothing of those machines.
+func (w *appMachineWorld) answersOverSSH(build string) {
+	w.t.Helper()
+	script := "#!/bin/sh\nif [ \"$1\" = _reverse-bridge ]; then printf 'SSH-2.0-Go\\r\\n'; exec cat >/dev/null; fi\nexec '" + build + "' \"$@\"\n"
+	installed := w.ssh.InstallPath(w.home)
+	if err := os.Remove(installed); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := fakeagent.WriteExecutable(installed, []byte(script), 0o700); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func TestAnAppMachineUpdatesAHomeThatStillSpeaksSSHOnTheBridge(t *testing.T) {
+	t.Parallel()
+	base := testworld.AttnBinary(t)
+	w := newAppMachineWorld(t, base)
+	next := testworld.AttnUpdateBinary(t, "2.0.0-after-ssh", "source", "")
+	w.laptop.Stop()
+	w.answersOverSSH(base)
+	w.laptop.RunFrom(next)
+	w.laptop.InstallsOnOutposts(next, "")
+	w.laptop.Start()
+	w.home.AwaitDaemonReplaced()
+	if fleet := relayedRun(t, w.laptop, finishedRun("fleet")); fleet.Phase != protocol.UpdatePhaseDone {
+		t.Fatalf("the home's run after its update: %+v", fleet)
+	}
+	requireSameFile(t, "the home's attn", w.ssh.InstallPath(w.home), next)
+}
+
+func TestAnAppMachineShowsWhyItCannotReadTheBuildOfAHomeThatSpeaksSSH(t *testing.T) {
+	t.Parallel()
+	base := testworld.AttnBinary(t)
+	w := newAppMachineWorld(t, base)
+	w.laptop.Stop()
+	w.answersOverSSH(base)
+	w.ssh.Platform(w.home, "Darwin arm64")
+	w.laptop.RunFrom(testworld.AttnUpdateBinary(t, "2.0.0-unread-home", "source", ""))
+	w.laptop.Start()
+	told := lastHomeUnreachable(t, awaitHomeDial(t, w.laptop, "refused"))
+	reason := protocol.Deref(told.Reason)
+	if protocol.Deref(told.Refusal) != "build" || !strings.Contains(reason, "Darwin arm64") {
+		t.Fatalf("home_unreachable while the home's build cannot be read: %+v (%s)", told, reason)
+	}
+	if run := updateStatusOf(t, w.laptop).Run; run != nil {
+		t.Fatalf("a home whose build cannot be read got the update run %+v", run)
+	}
+}
+
 func TestAnAppMachineInstallingABuildWhileItsHomeRunsAnUnsharedBuildStartsNoUpdate(t *testing.T) {
 	t.Parallel()
 	w := newAppMachineWorld(t, testworld.AttnBinary(t))

@@ -10,7 +10,7 @@ Each thing that Go has and this crate has not, with what happens in its place.
 
 ## bridge
 
-- The transport over SSH (`transport_ssh.go`, `DialConfig.SSH`), which leaves attn on 2027-01-21. A peer that speaks SSH is reported as an older build, and an answering side refuses it.
+- The transport over SSH (`transport_ssh.go`, `DialConfig.SSH`), which leaves attn with the Go daemon. A peer that speaks SSH, dialing or answering, is reported as an older build.
 - `Answer` without a context. Only Go's tests call it. `answer` takes one.
 - Options in front of a pinned key, and keys of other types than Ed25519 and ML-DSA-65. The line counts as no key. attn writes neither.
 - A JSON value of a call or a courier that does not end its line. attn writes one value to a line.
