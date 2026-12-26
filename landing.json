@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "f27dd2dd46154011e8f7aa9b194ba71b6bd4ac13",
+  "head": "d6cf79f389556bea08a093747baf6f44c50a5719",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1819.637,
+    "ranOn": "5176e905b9dbcc4008a9d72c8ace3481d7419add"
+  },
+  "acknowledgedFlake": {
+    "test": "cargo rust",
+    "owner": "s-z6peve"
+  },
+  "noMediaReason": "test-only change, nothing a person sees",
+  "recordings": []
+}
