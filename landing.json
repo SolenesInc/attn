@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "1409ba6bb3151b919c689e26dee7f58a01c9f32d",
+  "head": "369c7e67a6f0083ed9383c416d2dcd104068d94b",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 893.905,
+    "ranOn": "eea57cc362ce7f8cd43efeaf687dffe2fb9a9902"
+  },
+  "acknowledgedFlake": {
+    "test": "scripts/lib/rust-build-store.sh recipe rust-attnd, built through mbx, which is switched off since",
+    "owner": "s-jqef2r"
+  },
+  "noMediaReason": "No screen or key changes: what a program reads is in the note as a table, and who answers as a diagram",
+  "recordings": []
+}
