@@ -1509,13 +1509,23 @@ impl Stage {
 /// A play that fails leaves no host behind. The host of a program that still runs is alive.
 impl Drop for Stage {
     fn drop(&mut self) {
+        let programs = self.programs.iter().enumerate();
+        let alive = programs.filter(|(_, program)| program.alive);
+        let mut hosts: HashMap<usize, i32> =
+            alive.map(|(id, program)| (id, program.host)).collect();
         while let Ok(event) = self.events.try_recv() {
-            if let Event::ProgramGone(id) = event {
-                self.programs[id].alive = false;
+            match event {
+                Event::Started(id, hello, _) => {
+                    hosts.insert(id, hello["host"].as_i64().unwrap() as i32);
+                }
+                Event::ProgramGone(id) => {
+                    hosts.remove(&id);
+                }
+                _ => {}
             }
         }
-        for program in self.programs.iter().filter(|program| program.alive) {
-            unsafe { libc::kill(program.host, libc::SIGTERM) };
+        for host in hosts.into_values() {
+            unsafe { libc::kill(host, libc::SIGTERM) };
         }
     }
 }
