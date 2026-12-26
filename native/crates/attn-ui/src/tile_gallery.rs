@@ -691,8 +691,14 @@ fn header_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
             ],
             t.bg_tile,
         )
-        .push(chip)
-        .push(
+        .beside_title(piece("Builder"))
+        .facts(if s.smallest {
+            Vec::new()
+        } else {
+            vec![piece("ai-sandbox")]
+        })
+        .signals(vec![
+            chip,
             VerdictChip::new(
                 "story.agent.verdict",
                 Verdict::Open,
@@ -701,15 +707,11 @@ fn header_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
             )
             .mark_only(s.smallest)
             .build(&t),
-        )
+        ])
         .subline(
             "story.agent.subline",
-            vec![
-                piece("s-bbdh9w"),
-                piece("Builder"),
-                piece("ai-sandbox"),
-                piece("d8d9038a"),
-            ],
+            vec![piece("Seed chips on blocks").truncate().shrink().min_w(0.0)],
+            vec![piece("#812"), piece("$4.20")],
             1.0,
         )
         .track(el().w_full().h_full().fill(t.settle.alpha(0.4)))

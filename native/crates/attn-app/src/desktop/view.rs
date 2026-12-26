@@ -77,7 +77,9 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
         .and_then(|d| d.dragging())
         .map(str::to_owned);
     let keep = header_keys(state).keep;
-    let sublines = desktop.map_or_else(Vec::new, |d| sublines(d, facts, desk, keep.as_deref()));
+    let headers = desktop.map_or_else(Vec::new, |d| {
+        agent_headers(d, facts, desk, keep.as_deref(), 0.0)
+    });
     let focus_style = super::FocusStyle::chosen();
     let tile_look = super::TileLook::chosen();
     let arranging = super::arrange::open(state);
@@ -100,7 +102,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
         (
             ratio_bits(&desk.ratios),
             desk.peeks.unsent(),
-            sublines.clone(),
+            headers.clone(),
         ),
         (
             *t,
@@ -245,7 +247,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             col().w_full().h_full().min_w(0.0).min_h(0.0).child(screen(
                 state,
                 desktop,
-                (&settles, &keys, &sublines),
+                (&settles, &keys, &headers),
                 holder.as_ref(),
                 (
                     &state.terminals,
@@ -344,22 +346,28 @@ fn review_tabs(desktop: &Desktop, view: super::layout::View, t: &Tokens) -> Opti
     Some(tabs.build(t))
 }
 
+/// What an agent's header says, and how much of each piece fits its tile.
 #[derive(Clone, Debug, PartialEq, Hash)]
-struct Subline {
+struct AgentHeader {
+    name: String,
     seed: Option<super::seed_chip::Chip>,
+    /// What the second line says where no seed's title stands.
+    otherwise: String,
     role: Option<super::chain::Trigger>,
     host: Option<String>,
+    offline: bool,
     delegates: Option<super::delegates::Delegates>,
     usage: Option<super::usage::Badge>,
     usage_open: bool,
     provenance: Option<super::provenance::Line>,
-    levels: Vec<(Piece, Level)>,
     ask: Option<crate::asks::Chip>,
     verdict: Option<super::verdict::Chip>,
-    headline: Vec<(Piece, Level)>,
+    levels: Vec<(Piece, Level)>,
+    host_below: bool,
+    about_is_a_mark: bool,
 }
 
-impl Subline {
+impl AgentHeader {
     fn level(&self, piece: Piece) -> Level {
         self.levels
             .iter()
@@ -371,16 +379,84 @@ impl Subline {
         Some(self.level(piece)).filter(|level| *level != Level::Hidden)
     }
 
-    fn headline_level(&self, piece: Piece) -> Level {
-        self.headline
-            .iter()
-            .find(|(p, _)| *p == piece)
-            .map_or(Level::Full, |(_, level)| *level)
+    fn untold_seed(&self) -> Option<&super::seed_chip::Chip> {
+        self.seed.as_ref().filter(|seed| !seed.repeats_title)
+    }
+
+    /// Fits both lines in a tile `width` wide, less the `leading` room the window takes.
+    fn fit(&mut self, (width, leading): (f32, f32), settling: Option<Widths>, keep: &[Piece]) {
+        use attn_ui::system::{Type, width_of};
+        let room = TileHeader::agent_room(width) - leading;
+        self.host_below = self.offline && width < HOST_BELOW;
+        self.about_is_a_mark = self.host_below && room <= ABOUT_AS_A_MARK;
+        let host = (self.host.as_deref())
+            .map(|name| (Piece::Host, super::host::widths(name, self.offline)));
+        let above = [
+            (self.role.as_ref()).map(|r| (Piece::Role, super::chain::widths(r))),
+            (self.delegates.as_ref()).map(|d| (Piece::Routing, super::delegates::widths(d))),
+            settling.map(|widths| (Piece::Settling, widths)),
+            (self.verdict.as_ref()).map(|v| (Piece::Verdict, super::verdict::widths(v))),
+            (self.ask.as_ref()).map(|a| (Piece::Ask, crate::asks::chip_widths(a))),
+            host.filter(|_| !self.host_below),
+        ];
+        let below = [
+            (self.seed.as_ref())
+                .and_then(|s| Some((Piece::Plot, super::seed_chip::plot_widths(s)?))),
+            (self.provenance.as_ref()).map(|l| (Piece::Provenance, super::provenance::widths(l))),
+            (self.usage.as_ref()).map(|u| (Piece::Usage, super::usage::width(u))),
+            host.filter(|_| self.host_below),
+        ];
+        let name_wanted = if room < NARROW_ROOM {
+            NAME_WANTED_NARROW
+        } else {
+            NAME_WANTED
+        };
+        let name = width_of(self.name.clone(), Type::Name).min(name_wanted);
+        let about = (self.untold_seed()).map_or(OTHERWISE_WANTED, super::seed_chip::wanted_width);
+        let line = |pieces: &[Option<(Piece, Widths)>], first: f32, rank| {
+            let pieces: Vec<(Piece, Widths)> = pieces.iter().copied().flatten().collect();
+            fit(&Row {
+                available: room,
+                gap: TileHeader::fact_gap(),
+                fixed: &[first],
+                pieces: &pieces,
+                rank,
+                keep,
+            })
+        };
+        self.levels = line(&above, name, super::fit::HEADLINE_RANK);
+        self.levels
+            .extend(line(&below, about, super::fit::SUBLINE_RANK));
     }
 }
 
-/// The state dot at the headline's start.
-const HEADLINE_DOT: f32 = attn_ui::system::DotSize::Small.side();
+/// Design A on s-1kgw4h, drawn at 1420, 710, 355 and 180 points: an offline machine goes under
+/// the name in a tile narrower than `HOST_BELOW`, and leaves the seed its mark alone in a line
+/// of `ABOUT_AS_A_MARK` or less. A name, and the words that stand in for a seed, want this much
+/// of their line before the pieces beside them give up room.
+const HOST_BELOW: f32 = 300.0;
+const ABOUT_AS_A_MARK: f32 = 200.0;
+const NARROW_ROOM: f32 = 260.0;
+const NAME_WANTED_NARROW: f32 = 100.0;
+const NAME_WANTED: f32 = 200.0;
+const OTHERWISE_WANTED: f32 = 110.0;
+
+/// `title` without the role its last part repeats, which the header draws beside the name.
+fn without_role(title: String, session: &Session) -> String {
+    let role = session.delegation_role.as_ref().map(|r| r.name.as_str());
+    match (title.rsplit_once(" · "), role) {
+        (Some((name, last)), Some(role)) if last.eq_ignore_ascii_case(role) => name.to_owned(),
+        _ => title,
+    }
+}
+
+fn harness_and_folder(session: &Session, facts: &attn_client::Facts) -> String {
+    let harness = crate::sidebar::model::harness_label(&facts.harnesses, &session.agent);
+    match session.directory.rsplit('/').find(|part| !part.is_empty()) {
+        Some(folder) => format!("{harness} in {folder}"),
+        None => harness.to_string(),
+    }
+}
 
 /// How much a document or browser tile's header shows, by the tile's width: under 720 pt its
 /// overall-note button goes and its Focus pill becomes an icon, and under 480 pt its notes
@@ -407,12 +483,13 @@ impl Room {
     }
 }
 
-fn sublines(
+fn agent_headers(
     desktop: &Desktop,
     facts: &attn_client::Facts,
     desk: &super::Desk,
     keep_key: Option<&str>,
-) -> Vec<(String, Subline)> {
+    leading: f32,
+) -> Vec<(String, AgentHeader)> {
     let settles = settles(desktop, facts);
     let seeds = facts.garden.of(&facts.profiles.selected);
     let dispatchers = super::chain::Dispatchers::of(facts);
@@ -421,132 +498,52 @@ fn sublines(
         .iter()
         .filter_map(|p| {
             let s = facts.sessions.iter().find(|s| s.id == p.session_id)?;
-            let mut sub = Subline {
-                seed: super::seed_chip::of(
-                    s,
-                    seeds,
-                    &crate::sidebar::display_name(s, &facts.harnesses),
-                ),
+            let host = super::header_pop::Host::Tile(p.pane_id.clone());
+            let open = (desk.header_pop.open.as_ref())
+                .filter(|pop| pop.host == host)
+                .map(|pop| pop.what);
+            let name = without_role(crate::sidebar::display_name(s, &facts.harnesses), s);
+            let provenance = super::provenance::line(s);
+            let otherwise = (provenance.as_ref())
+                .and_then(super::provenance::title)
+                .filter(|title| !super::seed_chip::titles_repeat(title, &name))
+                .map_or_else(|| harness_and_folder(s, facts), str::to_owned);
+            let mut header = AgentHeader {
+                seed: super::seed_chip::of(s, seeds, &name),
+                name,
+                otherwise,
                 role: dispatchers.trigger(s),
                 host: super::host::name(s, &crate::machine::Machines::of(facts)),
+                offline: crate::outpost::offline(s, facts),
                 delegates: super::delegates::of(s, facts),
                 usage: super::usage::badge(s),
-                usage_open: desk.header_pop.open.as_ref().is_some_and(|pop| {
-                    pop.on(
-                        &super::header_pop::Host::Tile(p.pane_id.clone()),
-                        super::header_pop::What::Usage,
-                    )
-                }),
-                provenance: super::provenance::line(s),
-                levels: Vec::new(),
+                usage_open: open == Some(What::Usage),
+                provenance,
                 ask: crate::asks::chip_of(facts, s),
                 verdict: super::verdict::of(s),
-                headline: Vec::new(),
+                levels: Vec::new(),
+                host_below: false,
+                about_is_a_mark: false,
             };
-            let tile_w = desk
-                .rects
-                .get(&format!("tile.{}", p.pane_id))
-                .map(|[_, _, w, _]| *w);
-            let settle = settles
-                .iter()
-                .find(|(l, _)| *l == p.pane_id)
-                .map(|(_, s)| s);
-            if let Some(tile_w) = tile_w {
-                let pieces: Vec<(Piece, Widths)> = [
-                    settle.map(|settle| (Piece::Settling, settling_widths(settle, keep_key))),
-                    sub.verdict
-                        .as_ref()
-                        .map(|chip| (Piece::Verdict, super::verdict::widths(chip))),
-                    sub.ask
-                        .as_ref()
-                        .map(|chip| (Piece::Ask, crate::asks::chip_widths(chip))),
-                ]
-                .into_iter()
-                .flatten()
-                .collect();
-                sub.headline = fit(&Row {
-                    available: TileHeader::headline_room(tile_w),
-                    gap: TileHeader::headline_gap(),
-                    fixed: &[HEADLINE_DOT, super::fit::TITLE_MINIMUM],
-                    pieces: &pieces,
-                    rank: super::fit::HEADLINE_RANK,
-                    keep: &[],
-                    gives_back: false,
+            if let Some([_, _, width, _]) = desk.rects.get(&format!("tile.{}", p.pane_id)) {
+                let settling = settles
+                    .iter()
+                    .find(|(l, _)| *l == p.pane_id)
+                    .map(|(_, settle)| settling_widths(settle, keep_key));
+                let popped = open.and_then(|what| match what {
+                    What::Usage => Some(Piece::Usage),
+                    What::Details => Some(Piece::Provenance),
+                    What::Chain => Some(Piece::Role),
+                    What::Ask | What::Seed | What::SeedCard => None,
                 });
-            }
-            let available = tile_w.map(TileHeader::subline_room);
-            if let Some(available) = available {
-                let pieces: Vec<(Piece, Widths)> = [
-                    sub.seed
-                        .as_ref()
-                        .map(|c| (Piece::Seed, super::seed_chip::widths(c))),
-                    sub.role
-                        .as_ref()
-                        .map(|r| (Piece::Role, super::chain::widths(r))),
-                    sub.host
-                        .as_deref()
-                        .map(|h| (Piece::Host, super::host::widths(h))),
-                    sub.delegates
-                        .as_ref()
-                        .map(|d| (Piece::Routing, super::delegates::widths(d))),
-                    sub.usage
-                        .as_ref()
-                        .map(|u| (Piece::Usage, super::usage::width(u))),
-                    sub.provenance
-                        .as_ref()
-                        .map(|l| (Piece::Provenance, super::provenance::widths(l))),
-                    Some((Piece::Id, id_width(&s.id))),
-                ]
-                .into_iter()
-                .flatten()
-                .collect();
-                let keep: Vec<Piece> = desk
-                    .header_pop
-                    .open
-                    .as_ref()
-                    .filter(|pop| {
-                        pop.host == crate::desktop::header_pop::Host::Tile(p.pane_id.clone())
-                    })
-                    .and_then(|pop| match pop.what {
-                        What::Usage => Some(Piece::Usage),
-                        What::Details => Some(Piece::Provenance),
-                        What::Chain => Some(Piece::Role),
-                        What::Ask => Some(Piece::Ask),
-                        What::Seed => Some(Piece::Seed),
-                        What::SeedCard => None,
-                    })
-                    .into_iter()
-                    .chain(crate::outpost::offline(s, facts).then_some(Piece::Host))
+                let keep: Vec<Piece> = (popped.into_iter())
+                    .chain(header.offline.then_some(Piece::Host))
                     .collect();
-                sub.levels = fit(&Row {
-                    available,
-                    gap: TileHeader::subline_gap(),
-                    fixed: &[],
-                    pieces: &pieces,
-                    rank: super::fit::SUBLINE_RANK,
-                    keep: &keep,
-                    gives_back: true,
-                });
+                header.fit((*width, leading), settling, &keep);
             }
-            Some((p.pane_id.clone(), sub))
+            Some((p.pane_id.clone(), header))
         })
         .collect()
-}
-
-fn id_face(short: String, ink: rune::Color) -> HeaderPiece {
-    let width = attn_ui::system::width_of(short.clone(), attn_ui::system::Type::Mono);
-    HeaderPiece::new().drawn(
-        attn_ui::system::words(short, attn_ui::system::Type::Mono, ink).single_line(),
-        width,
-    )
-}
-
-fn id_width(session: &str) -> Widths {
-    Widths {
-        full: id_face(short(session).into_owned(), rune::Color::TRANSPARENT).button_width(),
-        short: None,
-        icon: None,
-    }
 }
 
 fn settles(desktop: &Desktop, facts: &attn_client::Facts) -> Vec<(String, Settle)> {
@@ -614,11 +611,12 @@ pub(super) fn lone(
     let settles = settles(desktop, &state.facts);
     let keys = header_keys(state);
     let unsent = state.window.desk.peeks.unsent();
-    let sublines = sublines(
+    let headers = agent_headers(
         desktop,
         &state.facts,
         &state.window.desk,
         keys.keep.as_deref(),
+        chrome_leading,
     );
     let seeds = crate::garden::TileReads::of(state);
     let terminal_colors = crate::color_scheme(&state.facts.settings)
@@ -629,7 +627,7 @@ pub(super) fn lone(
         desktop,
         seeds: &seeds,
         sessions: &state.facts.sessions,
-        sublines: &sublines,
+        headers: &headers,
         unsent: &unsent,
         settles: &settles,
         keys: &keys,
@@ -689,7 +687,7 @@ pub(super) fn lone(
 type HeaderReads<'a> = (
     &'a [(String, Settle)],
     &'a HeaderKeys,
-    &'a [(String, Subline)],
+    &'a [(String, AgentHeader)],
 );
 
 type Drawing<'a> = (
@@ -716,7 +714,7 @@ type Stores<'a> = (
 fn screen(
     state: &State,
     desktop: Option<&Desktop>,
-    (settles, keys, sublines): HeaderReads,
+    (settles, keys, headers): HeaderReads,
     holder: Option<&Holder>,
     (terminals, pictures, notebook, seeds, marks, (hints, machines, chips)): Stores,
     (t, scale, now_ms, (focus_style, arranging, nudged), still): Drawing,
@@ -748,7 +746,7 @@ fn screen(
                     desktop,
                     seeds,
                     sessions: &facts.sessions,
-                    sublines,
+                    headers,
                     unsent: &unsent,
                     settles,
                     keys,
@@ -866,7 +864,7 @@ struct TileCx<'a> {
     desktop: &'a Desktop,
     seeds: &'a crate::garden::TileReads<'a>,
     sessions: &'a [Session],
-    sublines: &'a [(String, Subline)],
+    headers: &'a [(String, AgentHeader)],
     unsent: &'a [(String, String)],
     settles: &'a [(String, Settle)],
     keys: &'a HeaderKeys,
@@ -1655,11 +1653,11 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
     }
     let focused = cx.focused == Some(leaf.id.as_str());
     let popped = leaf.window.is_some();
-    let sub = cx
-        .sublines
+    let agent = cx
+        .headers
         .iter()
         .find(|(pane, _)| *pane == leaf.id)
-        .map(|(_, sub)| sub);
+        .map(|(_, agent)| agent);
     let header = match pane {
         Some(_) => TileHeader::agent(&key),
         None => TileHeader::tile(&key),
@@ -1689,12 +1687,16 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
                 t,
             )
         }
-        _ => header.title(title.to_owned(), look.title(t)),
+        _ => header.title(
+            agent.map_or(title, |agent| agent.name.as_str()),
+            look.title(t),
+        ),
     };
     let header = match pane {
-        Some(_) => header.hover(
+        Some(pane) => header.hover(
             [
                 session.map(|s| rename_button(&key, s, title, t)),
+                Some(copy_id_button(&key, &pane.session_id, t)),
                 (!focused && !popped)
                     .then(|| focus_button(&key, &cx.desktop.id, &leaf.id, title, cx)),
                 Some(pop_out_button(
@@ -1712,37 +1714,13 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
         ),
         None => header,
     };
-    let header = match (settle, pane) {
-        (Some(settle), Some(pane)) => header.push(settling_chip(
-            &leaf.id,
-            settle,
-            &pane.session_id,
-            cx.keys.keep.as_deref(),
-            sub.is_some_and(|sub| sub.headline_level(Piece::Settling) == Level::Icon),
-            t,
-        )),
+    let header = match (agent, pane) {
+        (Some(agent), Some(pane)) => {
+            let place = (leaf.id.as_str(), pane.session_id.as_str());
+            agent_lines(header, place, (agent, settle), look.subline_opacity(), cx)
+        }
         _ => header,
     };
-    let header = header.push_all(sub.and_then(|sub| {
-        let chip = sub.verdict.as_ref()?;
-        let icon = sub.headline_level(Piece::Verdict) == Level::Icon;
-        Some(super::verdict::view(&leaf.id, chip, icon, t))
-    }));
-    let header = header.push_all(sub.zip(pane).and_then(|(sub, pane)| {
-        let chip = sub.ask.as_ref()?;
-        let level = match sub.headline_level(Piece::Ask) {
-            Level::Icon | Level::Hidden => crate::asks::ChipLevel::Icon,
-            Level::Short => crate::asks::ChipLevel::Short,
-            Level::Full => crate::asks::ChipLevel::Full,
-        };
-        Some(crate::asks::chip(
-            &leaf.id,
-            &pane.session_id,
-            chip,
-            level,
-            t,
-        ))
-    }));
     let is_tile = matches!(leaf.kind, LeafKind::Tile { .. });
     let is_document =
         matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == "markdown" || kind == "seed");
@@ -1793,14 +1771,6 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
     } else {
         header
     };
-    let header = match pane {
-        Some(pane) => header.subline(
-            format!("{key}.subline"),
-            subline(&key, &leaf.id, &pane.session_id, sub, t),
-            look.subline_opacity(),
-        ),
-        None => header,
-    };
     let header = match (settle, pane) {
         (Some(settle), Some(pane)) => {
             match settling_track(&leaf.id, settle, cx.drains.get(&pane.session_id), cx.t) {
@@ -1817,10 +1787,13 @@ fn is_browser(leaf: &Leaf) -> bool {
     matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND)
 }
 
+/// The width a browser's header keeps for its address before its controls go.
+const ADDRESS_MINIMUM: f32 = 120.0;
+
 /// How many controls a browser tile's header has room for beside Back, Forward and its address. A
 /// tile not laid out yet has room for all.
 fn browser_controls_room(desk: &super::Desk, leaf: &str, leading: f32) -> usize {
-    let address = super::fit::TITLE_MINIMUM + Size::Small.height();
+    let address = ADDRESS_MINIMUM + Size::Small.height();
     (desk.rects.get(&format!("tile.{leaf}"))).map_or(BROWSER_CONTROLS, |[_, _, width, _]| {
         TileHeader::actions_that_fit(width - leading, 2, address).min(BROWSER_CONTROLS)
     })
@@ -2010,69 +1983,112 @@ fn glowing(mark: El, ink: rune::Color, t: &Tokens) -> El {
 /// and how far it blurs, in points.
 const FOLDED_GLOW: (f32, f32) = (3.0, 6.0);
 
-fn subline(key: &str, leaf: &str, session: &str, sub: Option<&Subline>, t: &Tokens) -> Vec<El> {
-    let short = short(session).into_owned();
+/// The two lines of an agent's header: what it is at their start, and facts about it at their
+/// end.
+fn agent_lines(
+    header: TileHeader,
+    (leaf, session): (&str, &str),
+    (agent, settle): (&AgentHeader, Option<&Settle>),
+    opacity: f32,
+    cx: &TileCx,
+) -> TileHeader {
+    let t = cx.t;
+    let role = (agent.role.as_ref())
+        .zip(agent.shows(Piece::Role))
+        .map(|(role, level)| super::chain::piece(leaf, session, role, level, t));
+    let routing = (agent.delegates.as_ref())
+        .filter(|_| agent.shows(Piece::Routing).is_some())
+        .map(|delegates| super::delegates::piece(leaf, delegates, t));
+    let host = (agent.host.as_ref())
+        .zip(agent.shows(Piece::Host))
+        .map(|(name, level)| super::host::piece(leaf, name, agent.offline, level, t));
+    let (host_below, host_above) = if agent.host_below {
+        (host, None)
+    } else {
+        (None, host)
+    };
+    let settling = settle.map(|settle| {
+        let icon = agent.level(Piece::Settling) == Level::Icon;
+        settling_chip(leaf, settle, session, cx.keys.keep.as_deref(), icon, t)
+    });
+    let verdict = agent.verdict.as_ref().map(|chip| {
+        let icon = agent.level(Piece::Verdict) == Level::Icon;
+        super::verdict::view(leaf, chip, icon, t)
+    });
+    let ask = agent.ask.as_ref().map(|chip| {
+        let level = match agent.level(Piece::Ask) {
+            Level::Icon | Level::Hidden => crate::asks::ChipLevel::Icon,
+            Level::Short => crate::asks::ChipLevel::Short,
+            Level::Full => crate::asks::ChipLevel::Full,
+        };
+        crate::asks::chip(leaf, session, chip, level, t)
+    });
+
+    let plot = (agent.seed.as_ref())
+        .filter(|seed| super::seed_chip::plot_widths(seed).is_some())
+        .zip(agent.shows(Piece::Plot))
+        .map(|(seed, level)| super::seed_chip::plot(leaf, seed, level, t));
+    let usage = (agent.usage.as_ref())
+        .filter(|_| agent.shows(Piece::Usage).is_some())
+        .map(|usage| super::usage::piece(leaf, session, usage, agent.usage_open, t));
+    let provenance = (agent.provenance.as_ref())
+        .zip(agent.shows(Piece::Provenance))
+        .map(|(line, level)| {
+            let piece = super::provenance::piece(leaf, session, line, level, t);
+            let last = usage.is_none() && host_below.is_none();
+            if last && super::provenance::ends_in_a_press(line, level) {
+                HeaderPiece::ends_line(piece)
+            } else {
+                piece
+            }
+        });
+    let usage = match host_below {
+        None => usage.map(HeaderPiece::ends_line),
+        Some(_) => usage,
+    };
+
+    let titled = agent.untold_seed().is_some() && !agent.about_is_a_mark;
+    let seed =
+        (agent.seed.as_ref()).map(|seed| super::seed_chip::piece(leaf, session, seed, titled, t));
+    let otherwise = (!titled && !agent.about_is_a_mark).then(|| {
+        attn_ui::system::words(
+            agent.otherwise.clone(),
+            attn_ui::system::Type::Small,
+            t.text_tertiary,
+        )
+        .single_line()
+        .truncate()
+        .shrink()
+        .min_w(0.0)
+    });
+    let header = match role {
+        Some(role) => header.beside_title(role),
+        None => header,
+    };
+    header
+        .facts(routing.into_iter().chain(host_above).collect())
+        .signals(settling.into_iter().chain(verdict).chain(ask).collect())
+        .subline(
+            format!("tile.{leaf}.subline"),
+            seed.into_iter().chain(otherwise).collect(),
+            [plot, provenance, usage, host_below]
+                .into_iter()
+                .flatten()
+                .collect(),
+            opacity,
+        )
+}
+
+fn copy_id_button(key: &str, session: &str, t: &Tokens) -> El {
     let id = session.to_owned();
-    let at = |piece| sub.and_then(|sub| sub.shows(piece));
-    let seed = sub.and_then(|sub| {
-        let level = at(Piece::Seed)?;
-        Some(super::seed_chip::piece(
-            leaf,
-            session,
-            sub.seed.as_ref()?,
-            level,
-            t,
-        ))
-    });
-    let role = sub.and_then(|sub| {
-        let level = at(Piece::Role)?;
-        Some(super::chain::piece(
-            leaf,
-            session,
-            sub.role.as_ref()?,
-            level,
-            t,
-        ))
-    });
-    let host = sub.and_then(|sub| {
-        at(Piece::Host)?;
-        let cut = seed.is_none();
-        Some(super::host::piece(leaf, sub.host.as_ref()?, cut, t))
-    });
-    let delegates = sub.and_then(|sub| {
-        at(Piece::Routing)?;
-        Some(super::delegates::piece(leaf, sub.delegates.as_ref()?, t))
-    });
-    let usage = sub.and_then(|sub| {
-        at(Piece::Usage)?;
-        Some(super::usage::piece(
-            leaf,
-            session,
-            sub.usage.as_ref()?,
-            sub.usage_open,
-            t,
-        ))
-    });
-    let provenance = sub.and_then(|sub| {
-        let level = at(Piece::Provenance)?;
-        Some(super::provenance::piece(
-            leaf,
-            session,
-            sub.provenance.as_ref()?,
-            level,
-            t,
-        ))
-    });
-    let shows_id = sub.is_none_or(|sub| sub.shows(Piece::Id).is_some());
-    [seed, role, host, delegates, usage, provenance]
-        .into_iter()
-        .flatten()
-        .chain(shows_id.then(|| {
-            id_face(short.clone(), t.text_tertiary)
-                .button(format!("{key}.id"), format!("Copy session id {short}"), t)
-                .on_press(move |_: &mut State, tx: &mut Tx| tx.copy(id.clone()))
-        }))
-        .collect()
+    header_button(
+        format!("{key}.id"),
+        format!("Copy session id {}", short(session)),
+        &attn_ui::icon::COPY,
+        Place::Agent,
+        t,
+        move |_, tx| tx.copy(id.clone()),
+    )
 }
 
 fn rename_button(key: &str, session: &Session, title: &str, t: &Tokens) -> El {

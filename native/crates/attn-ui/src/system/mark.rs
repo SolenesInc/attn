@@ -8,6 +8,8 @@ use crate::Tokens;
 /// A meter's length and height, kept from the garden's plot bar.
 const METER: f32 = 160.0;
 const METER_HIGH: f32 = 3.0;
+/// The plot bar's height in design A of the agent header on s-1kgw4h.
+const METER_IN_LINE_HIGH: f32 = 4.0;
 /// A meter tick's width and height, standing past the bar on both sides as pictures 6–8 on
 /// s-0yca5z draw it.
 const METER_TICK_WIDE: f32 = 1.0;
@@ -90,7 +92,16 @@ pub fn meter(parts: impl IntoIterator<Item = (f32, Color)>) -> El {
 
 /// A [`meter`] `length` long, as a row's column holds one beside its value.
 pub fn meter_of(length: f32, parts: impl IntoIterator<Item = (f32, Color)>) -> El {
-    let bar = row().w(length).h(METER_HIGH).a11y_hidden().children(
+    meter_sized(length, METER_HIGH, parts)
+}
+
+/// A [`meter`] `length` long in a line of `Small` words, thicker to stand up to them.
+pub fn meter_in_line(length: f32, parts: impl IntoIterator<Item = (f32, Color)>) -> El {
+    meter_sized(length, METER_IN_LINE_HIGH, parts)
+}
+
+fn meter_sized(length: f32, high: f32, parts: impl IntoIterator<Item = (f32, Color)>) -> El {
+    let bar = row().w(length).h(high).a11y_hidden().children(
         parts
             .into_iter()
             .filter(|(count, _)| *count > 0.0)

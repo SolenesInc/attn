@@ -5,7 +5,7 @@ use attn_ui::Tokens;
 use attn_ui::blocks::HeaderPiece;
 use rune::{Color, El};
 
-use super::fit::Widths;
+use super::fit::{Level, Widths};
 
 pub(crate) fn name(session: &Session, machines: &Machines) -> Option<String> {
     machines.away(session.host.as_deref())
@@ -24,26 +24,36 @@ pub(crate) fn outpost_name(host: &str, outposts: &[OutpostInfo]) -> String {
         .to_owned()
 }
 
-pub(super) fn piece(leaf: &str, name: &str, cut: bool, t: &Tokens) -> El {
-    let ink = t.text_secondary;
-    let face = if cut {
-        HeaderPiece::new().state_cut(name.to_owned(), ink)
+fn face(leaf: &str, name: &str, offline: bool, level: Level, ink: Color) -> HeaderPiece {
+    let full = level == Level::Full;
+    let face = HeaderPiece::new();
+    let face = if full {
+        face.mark(&attn_ui::icon::MACHINE, ink)
     } else {
-        HeaderPiece::new().state(name.to_owned(), ink)
+        face
     };
-    let piece = face
-        .build(t)
-        .key(format!("tile.{leaf}.host"))
-        .label(name.to_owned());
-    if cut { piece.shrink() } else { piece }
+    let face = face.words_keyed(format!("tile.{leaf}.host.name"), name.to_owned(), ink, None);
+    if full && offline {
+        face.words("offline", ink)
+    } else {
+        face
+    }
 }
 
-pub(super) fn widths(name: &str) -> Widths {
+pub(super) fn piece(leaf: &str, name: &str, offline: bool, level: Level, t: &Tokens) -> El {
+    let ink = if offline { t.warning } else { t.text_tertiary };
+    face(leaf, name, offline, level, ink)
+        .build(t)
+        .key(format!("tile.{leaf}.host"))
+        .label(name.to_owned())
+        .shrink()
+}
+
+pub(super) fn widths(name: &str, offline: bool) -> Widths {
+    let at = |level| face("", name, offline, level, Color::TRANSPARENT).width();
     Widths {
-        full: HeaderPiece::new()
-            .state(name.to_owned(), Color::TRANSPARENT)
-            .width(),
-        short: None,
+        full: at(Level::Full),
+        short: Some(at(Level::Short)),
         icon: None,
     }
 }

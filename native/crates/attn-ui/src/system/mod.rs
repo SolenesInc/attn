@@ -89,8 +89,9 @@ pub use link::Link;
 pub use list_row::{ListRow, Reveal, TreeLines};
 pub use long_text::LongText;
 pub use mark::{
-    bar_stack, code_span, dot_on_line, grounded, marked, meter, meter_of, meter_ticked, sparkline,
-    strong_span, whole_code, whole_code_layout, with_command, written_footnote_span,
+    bar_stack, code_span, dot_on_line, grounded, marked, meter, meter_in_line, meter_of,
+    meter_ticked, sparkline, strong_span, whole_code, whole_code_layout, with_command,
+    written_footnote_span,
 };
 pub use menu::{Menu, Spot};
 pub use pager::pager;

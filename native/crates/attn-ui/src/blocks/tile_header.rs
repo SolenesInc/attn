@@ -6,18 +6,20 @@ use crate::system::{
     keys_hint, words,
 };
 
-/// An agent's header: its headline, and the subline drawn up into the headline's foot.
-const AGENT_HEADLINE: f32 = 30.0;
+/// An agent's header: its headline, and the subline drawn up into the headline's foot, as design
+/// A on s-1kgw4h sets them.
+const AGENT_HEADLINE: f32 = 26.0;
 const SUBLINE: f32 = 16.0;
-const SUBLINE_PULL: f32 = 6.0;
+const SUBLINE_PULL: f32 = 2.0;
+/// The one line of a header folded in an accordion stack.
+const FOLDED_LINE: f32 = 30.0;
 /// A document's or a browser's header: a compact control and the room above and below it.
 const TILE_HEADLINE: f32 = 36.0;
 /// The line that closes a header off from the tile's body.
 const RULE: f32 = 1.0;
 
-/// The header across the top of a tile: an agent's, with its state's mark, its name and a
-/// second line of what it is working from, or a document's or a browser's, with its title and
-/// its actions.
+/// The header across the top of a tile: an agent's, two lines that each start with what it is
+/// and end with facts about it, or a document's or a browser's, with its title and its actions.
 pub struct TileHeader {
     key: String,
     agent: bool,
@@ -25,12 +27,22 @@ pub struct TileHeader {
     mark: Option<El>,
     before: Vec<El>,
     title: Option<El>,
+    beside_title: Option<El>,
     hover: Vec<El>,
     hover_ground: Color,
+    facts: Vec<El>,
+    signals: Vec<El>,
     items: Vec<El>,
-    subline: Option<(String, Vec<El>, f32)>,
+    subline: Option<Subline>,
     track: Option<El>,
     folded: bool,
+}
+
+struct Subline {
+    key: String,
+    about: Vec<El>,
+    facts: Vec<El>,
+    opacity: f32,
 }
 
 impl TileHeader {
@@ -52,8 +64,11 @@ impl TileHeader {
             mark: None,
             before: Vec::new(),
             title: None,
+            beside_title: None,
             hover: Vec::new(),
             hover_ground: Color::TRANSPARENT,
+            facts: Vec::new(),
+            signals: Vec::new(),
             items: Vec::new(),
             subline: None,
             track: None,
@@ -72,7 +87,7 @@ impl TileHeader {
 
     /// How tall a folded header's one line stands.
     pub fn folded_height() -> f32 {
-        AGENT_HEADLINE
+        FOLDED_LINE
     }
 
     /// A header folded to its one line, as a tile folded in an accordion stack shows it: the
@@ -82,10 +97,10 @@ impl TileHeader {
         self
     }
 
-    /// The room a headline leaves its title and chips in a tile `width` wide, past its insets
-    /// and the one control it always shows.
-    pub fn headline_room(width: f32) -> f32 {
-        width - 2.0 * AGENT_INSET.pt() - Size::Small.height() - Space::S8.pt()
+    /// The room each line of an agent's header leaves its parts in a tile `width` wide, past the
+    /// insets and the state's dot.
+    pub fn agent_room(width: f32) -> f32 {
+        width - subline_start() - AGENT_INSET
     }
 
     /// How many actions fit a document's or a browser's header `width` wide, with `before`
@@ -97,19 +112,9 @@ impl TileHeader {
         ((width - taken) / step).max(0.0) as usize
     }
 
-    /// The room a subline leaves its pieces in a tile `width` wide.
-    pub fn subline_room(width: f32) -> f32 {
-        width - subline_start() - AGENT_INSET.pt()
-    }
-
-    /// The room between two parts of a headline.
-    pub fn headline_gap() -> f32 {
-        Space::S8.pt()
-    }
-
-    /// The room between two pieces of a subline.
-    pub fn subline_gap() -> f32 {
-        SUBLINE_GAP.pt()
+    /// The room between two facts at the end of an agent's line, the widest gap a line has.
+    pub fn fact_gap() -> f32 {
+        FACT_GAP
     }
 
     /// Room at the header's start for what the window draws there, such as its own buttons in
@@ -133,12 +138,30 @@ impl TileHeader {
 
     /// The tile's name in `ink`, cut short with an ellipsis where the header runs out of room.
     pub fn title(mut self, said: impl Into<String>, ink: Color) -> Self {
-        self.title = Some(
-            words(said.into(), Type::Name, ink)
-                .single_line()
-                .truncate()
-                .grow(1.0),
-        );
+        let title = words(said.into(), Type::Name, ink).single_line().truncate();
+        self.title = Some(if self.agent {
+            title.shrink().min_w(0.0)
+        } else {
+            title.grow(1.0)
+        });
+        self
+    }
+
+    /// What stands right after an agent's name, such as its role.
+    pub fn beside_title(mut self, piece: El) -> Self {
+        self.beside_title = Some(piece);
+        self
+    }
+
+    /// Quiet facts at the end of an agent's headline, such as its machine.
+    pub fn facts(mut self, facts: Vec<El>) -> Self {
+        self.facts = facts;
+        self
+    }
+
+    /// The chips that ask for the person, at the very end of an agent's headline.
+    pub fn signals(mut self, signals: Vec<El>) -> Self {
+        self.signals = signals;
         self
     }
 
@@ -207,9 +230,21 @@ impl TileHeader {
         self
     }
 
-    /// The agent's second line keyed `key`: its pieces from the title's start, at `opacity`.
-    pub fn subline(mut self, key: impl Into<String>, pieces: Vec<El>, opacity: f32) -> Self {
-        self.subline = Some((key.into(), pieces, opacity));
+    /// The agent's second line keyed `key`, at `opacity`: what it is about from the title's
+    /// start, cut short where the line runs out of room, and its `facts` at the line's end.
+    pub fn subline(
+        mut self,
+        key: impl Into<String>,
+        about: Vec<El>,
+        facts: Vec<El>,
+        opacity: f32,
+    ) -> Self {
+        self.subline = Some(Subline {
+            key: key.into(),
+            about,
+            facts,
+            opacity,
+        });
         self
     }
 
@@ -223,9 +258,9 @@ impl TileHeader {
         let height = TileHeader::height(self.agent);
         let headline = row().w_full().items_center();
         let headline = if self.folded {
-            door::inset(headline.h_full(), AGENT_INSET, Space::S0)
+            door::sides_at(headline.h_full(), AGENT_INSET, AGENT_INSET)
         } else if self.agent {
-            door::inset(headline.h(AGENT_HEADLINE), AGENT_INSET, Space::S0)
+            door::sides_at(headline.h(AGENT_HEADLINE), AGENT_INSET, AGENT_INSET)
         } else {
             door::sides(headline.h(TILE_HEADLINE), TILE_START, TILE_END)
         };
@@ -241,12 +276,12 @@ impl TileHeader {
             .group_opacity(0.0, 1.0)
             .children(self.hover)
         });
-        let title = row()
+        let title = door::gap(row().h_full().items_center(), Space::S6)
             .grow(1.0)
+            .flex_basis(0.0)
             .min_w(0.0)
-            .h_full()
-            .items_center()
             .children(self.title)
+            .children(self.beside_title)
             .children(hover);
         let before = (!self.before.is_empty())
             .then(|| door::gap(row().items_center(), Space::S2).children(self.before));
@@ -254,16 +289,26 @@ impl TileHeader {
             .children(self.mark)
             .children(before)
             .child(title)
+            .children(facts_at_the_end(&self.key, self.facts))
+            .children((!self.signals.is_empty()).then(|| {
+                door::gap(row().items_center(), Space::S6)
+                    .key(format!("{}.signals", self.key))
+                    .children(self.signals)
+            }))
             .children(self.items);
-        let subline = self.subline.map(|(key, pieces, opacity)| {
-            let line = door::gap(
-                row().key(key).w_full().h(SUBLINE).items_center(),
-                SUBLINE_GAP,
-            )
-            .children(pieces)
-            .opacity(opacity);
-            let line = door::sides(line, Space::S0, AGENT_INSET);
-            door::clip(door::inset_start(line, subline_start()))
+        let subline = self.subline.map(|subline| {
+            let about = door::gap(row().items_center(), Space::S4)
+                .grow(1.0)
+                .flex_basis(0.0)
+                .min_w(0.0)
+                .children(subline.about);
+            let facts = facts_at_the_end(&subline.key, subline.facts);
+            let line = row().key(subline.key).h(SUBLINE).items_center();
+            let line = door::sides_at(line, subline_start(), AGENT_INSET);
+            door::gap_at(line, FACT_GAP)
+                .child(about)
+                .children(facts)
+                .opacity(subline.opacity)
                 .absolute(0.0, AGENT_HEADLINE - SUBLINE_PULL)
                 .w_full()
         });
@@ -292,18 +337,29 @@ impl TileHeader {
     }
 }
 
-/// How far an agent's headline keeps its parts from the header's sides.
-const AGENT_INSET: Space = Space::S8;
+fn facts_at_the_end(key: &str, facts: Vec<El>) -> Option<El> {
+    (!facts.is_empty()).then(|| {
+        door::gap_at(row().items_center(), FACT_GAP)
+            .key(format!("{key}.facts"))
+            .shrink()
+            .min_w(0.0)
+            .children(facts)
+    })
+}
+
+/// How far an agent's lines keep their parts from the header's sides, and their facts from each
+/// other, in design A on s-1kgw4h.
+const AGENT_INSET: f32 = 10.0;
+const FACT_GAP: f32 = 14.0;
 /// How far a document's headline starts its title from the header's start, and ends its last
 /// action from its end.
 const TILE_START: Space = Space::S12;
 const TILE_END: Space = Space::S8;
-const SUBLINE_GAP: Space = Space::S8;
 const TRACK: f32 = 2.0;
 
 /// Where a subline's first piece starts: under the title, past the state's dot.
 fn subline_start() -> f32 {
-    AGENT_INSET.pt() + DotSize::Small.side() + Space::S8.pt()
+    AGENT_INSET + DotSize::Small.side() + Space::S8.pt()
 }
 
 fn track_height() -> f32 {

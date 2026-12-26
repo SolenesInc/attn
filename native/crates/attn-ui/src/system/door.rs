@@ -146,6 +146,16 @@ pub(crate) fn ring_room_beside_bar(e: El) -> El {
         .scroll_margin(reach)
 }
 
+/// `e` inset at its start and its end by measures that have receipts of their own.
+pub(crate) fn sides_at(e: El, left: f32, right: f32) -> El {
+    e.pl(left).pr(right)
+}
+
+/// `e`'s children apart by a measure that has a receipt of its own.
+pub(crate) fn gap_at(e: El, points: f32) -> El {
+    e.gap(points)
+}
+
 pub(crate) fn hang_left(e: El, by: Space) -> El {
     e.ml(-by.pt())
 }

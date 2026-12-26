@@ -6,6 +6,16 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-26]
+
+### Changed
+- **An agent's tile header has two sides.** The left says who the agent is and
+  what it works on: its name and role, and its seed's title. The right holds
+  the facts about it: the machine, anything that needs you, the plot's
+  progress, the pull request with its checks, and the cost. On a narrow tile
+  the facts give way first, and anything that needs you always shows. To copy
+  the session id, point at the header and press the copy button.
+
 ## [2026-12-25]
 
 ### Changed

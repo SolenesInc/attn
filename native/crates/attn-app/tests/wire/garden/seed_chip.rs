@@ -227,9 +227,10 @@ fn an_agent_that_reports_to_a_seed_the_garden_does_not_hold_names_it_by_id_opens
 
 #[test]
 fn a_plot_chip_counts_its_seeds_and_a_press_pins_their_list_until_a_second_press() {
+    const ARC: &str = "The arc, titled at a length that stands wider than the list of its seeds";
     let mut world = start(
         vec![
-            with(seed("s-plot11", "the arc"), |s| {
+            with(seed("s-plot11", ARC), |s| {
                 s.plot_progress = Some(SeedPlotProgress {
                     done: 2,
                     total: 5,
@@ -246,16 +247,16 @@ fn a_plot_chip_counts_its_seeds_and_a_press_pins_their_list_until_a_second_press
     );
     assert_eq!(
         chip(&world).as_deref(),
-        Some("the arc, 2/5 harvested. Show seeds")
+        Some(format!("{ARC}, 2/5 harvested. Show seeds").as_str())
     );
 
     world.gesture(|app| app.click(Target::key("tile.a.seed")));
     assert_eq!(
         listed(&world).expect("a press pins the list"),
         [
-            "the arc · 2/5",
-            "first step · Growing",
-            "second step · Growing"
+            format!("{ARC} · 2/5"),
+            "first step · Growing".into(),
+            "second step · Growing".into(),
         ]
     );
     let [cx, _, cw, _] = world.rect("tile.a.seed");

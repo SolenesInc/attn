@@ -1,12 +1,11 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Piece {
-    Seed,
+    Plot,
     Role,
     Host,
     Routing,
     Usage,
     Provenance,
-    Id,
     Settling,
     Verdict,
     Ask,
@@ -38,31 +37,30 @@ impl Widths {
     }
 }
 
-/// The order a headline gives up room in: the settling chip turns to its mark, then the
-/// supervisor's chip, then the ask chip cuts its subject and turns to its mark. None hides.
+/// The order an agent's headline gives up room in: each step shrinks or hides one piece, until
+/// the line fits. No step hides a signal: settling, the supervisor's verdict and the ask end as
+/// their marks.
 pub(super) const HEADLINE_RANK: &[(Piece, Level)] = &[
+    (Piece::Routing, Level::Hidden),
     (Piece::Settling, Level::Icon),
-    (Piece::Verdict, Level::Icon),
+    (Piece::Host, Level::Short),
+    (Piece::Role, Level::Icon),
+    (Piece::Host, Level::Hidden),
     (Piece::Ask, Level::Short),
+    (Piece::Verdict, Level::Icon),
     (Piece::Ask, Level::Icon),
+    (Piece::Role, Level::Hidden),
 ];
 
-/// The width a headline keeps for its title before its chips give up room.
-pub(super) const TITLE_MINIMUM: f32 = 120.0;
-
-/// The order a subline gives up room in: each step shrinks or hides one piece, until the row
-/// fits.
+/// The order the line under it gives up room in.
 pub(super) const SUBLINE_RANK: &[(Piece, Level)] = &[
     (Piece::Usage, Level::Hidden),
-    (Piece::Id, Level::Hidden),
+    (Piece::Provenance, Level::Short),
+    (Piece::Plot, Level::Short),
+    (Piece::Host, Level::Short),
     (Piece::Provenance, Level::Icon),
-    (Piece::Role, Level::Icon),
-    (Piece::Routing, Level::Hidden),
-    (Piece::Host, Level::Hidden),
-    (Piece::Seed, Level::Icon),
+    (Piece::Plot, Level::Hidden),
     (Piece::Provenance, Level::Hidden),
-    (Piece::Role, Level::Hidden),
-    (Piece::Seed, Level::Hidden),
 ];
 
 pub(super) struct Row<'a> {
@@ -72,9 +70,10 @@ pub(super) struct Row<'a> {
     pub pieces: &'a [(Piece, Widths)],
     pub rank: &'a [(Piece, Level)],
     pub keep: &'a [Piece],
-    pub gives_back: bool,
 }
 
+/// The level of each piece that fits the line. Once it fits, pieces that gave up room take back
+/// what is left, the last to give up first.
 pub(super) fn fit(row: &Row) -> Vec<(Piece, Level)> {
     let mut levels: Vec<(Piece, Level)> =
         row.pieces.iter().map(|(p, _)| (*p, Level::Full)).collect();
@@ -107,8 +106,7 @@ pub(super) fn fit(row: &Row) -> Vec<(Piece, Level)> {
             levels[i].1 = level;
         }
     }
-    let title_takes_the_spare = levels.contains(&(Piece::Seed, Level::Full));
-    if row.gives_back && !title_takes_the_spare && used(&levels) <= row.available {
+    if used(&levels) <= row.available {
         for (i, before) in given_up.into_iter().rev() {
             let after = levels[i].1;
             levels[i].1 = before;
@@ -123,211 +121,98 @@ pub(super) fn fit(row: &Row) -> Vec<(Piece, Level)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use Level::*;
 
-    const SUBLINE_GAP: f32 = 10.0;
-    const SUBLINE: [(Piece, Widths); 6] = [
-        (
-            Piece::Seed,
-            Widths {
-                full: 220.0,
-                short: None,
-                icon: Some(16.0),
-            },
-        ),
-        (
-            Piece::Role,
-            Widths {
-                full: 80.0,
-                short: None,
-                icon: Some(22.0),
-            },
-        ),
-        (
-            Piece::Host,
-            Widths {
-                full: 70.0,
-                short: None,
-                icon: None,
-            },
-        ),
-        (
-            Piece::Usage,
-            Widths {
-                full: 40.0,
-                short: None,
-                icon: None,
-            },
-        ),
-        (
-            Piece::Id,
-            Widths {
-                full: 60.0,
-                short: None,
-                icon: None,
-            },
-        ),
-        (
-            Piece::Provenance,
-            Widths {
-                full: 160.0,
-                short: None,
-                icon: Some(14.0),
-            },
-        ),
+    const GAP: f32 = 10.0;
+    const NAME: f32 = 100.0;
+
+    const fn wide(full: f32, short: Option<f32>, icon: Option<f32>) -> Widths {
+        Widths { full, short, icon }
+    }
+
+    const HEADLINE: [(Piece, Widths); 6] = [
+        (Piece::Role, wide(80.0, None, Some(20.0))),
+        (Piece::Routing, wide(90.0, None, None)),
+        (Piece::Host, wide(70.0, Some(50.0), None)),
+        (Piece::Settling, wide(150.0, None, Some(20.0))),
+        (Piece::Verdict, wide(120.0, None, Some(20.0))),
+        (Piece::Ask, wide(200.0, Some(140.0), Some(20.0))),
     ];
 
-    fn subline(available: f32, keep: &[Piece]) -> Vec<Level> {
-        fit(&Row {
-            available,
-            gap: SUBLINE_GAP,
-            fixed: &[],
-            pieces: &SUBLINE,
-            rank: SUBLINE_RANK,
-            keep,
-            gives_back: true,
-        })
-        .into_iter()
-        .map(|(_, level)| level)
-        .collect()
-    }
+    const SUBLINE: [(Piece, Widths); 3] = [
+        (Piece::Plot, wide(80.0, Some(20.0), None)),
+        (Piece::Provenance, wide(150.0, Some(60.0), Some(20.0))),
+        (Piece::Usage, wide(40.0, None, None)),
+    ];
 
-    fn width(levels: &[Level]) -> f32 {
-        let shown: Vec<f32> = SUBLINE
-            .iter()
-            .zip(levels)
-            .filter_map(|((_, w), level)| w.at(*level))
-            .collect();
-        shown.iter().sum::<f32>() + SUBLINE_GAP * shown.len().saturating_sub(1) as f32
+    fn levels(
+        available: f32,
+        pieces: &[(Piece, Widths)],
+        rank: &[(Piece, Level)],
+        keep: &[Piece],
+    ) -> Vec<Level> {
+        let levels = fit(&Row {
+            available,
+            gap: GAP,
+            fixed: &[NAME],
+            pieces,
+            rank,
+            keep,
+        });
+        levels.into_iter().map(|(_, level)| level).collect()
     }
 
     #[test]
-    fn a_subline_gives_up_pieces_in_order_and_gives_some_back_once_the_seed_has_lost_its_title() {
-        use Level::*;
-        let cases: [(f32, [Level; 6]); 9] = [
-            (680.0, [Full, Full, Full, Full, Full, Full]),
-            (679.0, [Full, Full, Full, Hidden, Full, Full]),
-            (629.0, [Full, Full, Full, Hidden, Hidden, Full]),
-            (559.0, [Full, Full, Full, Hidden, Hidden, Icon]),
-            (413.0, [Full, Icon, Full, Hidden, Hidden, Icon]),
-            (345.0, [Full, Icon, Hidden, Hidden, Hidden, Icon]),
-            (265.0, [Icon, Full, Full, Full, Hidden, Icon]),
-            (80.0, [Icon, Icon, Hidden, Hidden, Hidden, Icon]),
-            (20.0, [Icon, Hidden, Hidden, Hidden, Hidden, Hidden]),
+    fn a_headline_gives_up_routing_first_and_ends_with_every_signal_as_its_mark() {
+        let cases = [
+            (870.0, [Full, Full, Full, Full, Full, Full]),
+            (869.0, [Full, Hidden, Full, Full, Full, Full]),
+            (769.0, [Full, Full, Full, Icon, Full, Full]),
+            (639.0, [Full, Hidden, Short, Icon, Full, Full]),
+            (599.0, [Icon, Hidden, Full, Icon, Full, Full]),
+            (200.0, [Hidden, Hidden, Hidden, Icon, Icon, Icon]),
+            (0.0, [Hidden, Hidden, Hidden, Icon, Icon, Icon]),
         ];
         for (available, expected) in cases {
-            let levels = subline(available, &[]);
-            assert_eq!(levels, expected.to_vec(), "{available} points");
-            assert!(width(&levels) <= available, "{available} points");
-        }
-        assert_eq!(subline(0.0, &[]), vec![Hidden; 6]);
-
-        let without_a_seed = fit(&Row {
-            available: 100.0,
-            gap: SUBLINE_GAP,
-            fixed: &[],
-            pieces: &SUBLINE[2..4],
-            rank: SUBLINE_RANK,
-            keep: &[],
-            gives_back: true,
-        });
-        assert_eq!(
-            without_a_seed,
-            vec![(Piece::Host, Full), (Piece::Usage, Hidden)]
-        );
-        let narrower = fit(&Row {
-            available: 60.0,
-            gap: SUBLINE_GAP,
-            fixed: &[],
-            pieces: &SUBLINE[2..4],
-            rank: SUBLINE_RANK,
-            keep: &[],
-            gives_back: true,
-        });
-        assert_eq!(
-            narrower,
-            vec![(Piece::Host, Hidden), (Piece::Usage, Full)],
-            "usage takes the room the machine left"
-        );
-    }
-
-    #[test]
-    fn an_offline_sessions_host_stays() {
-        use Level::*;
-        assert_eq!(
-            subline(0.0, &[Piece::Host]),
-            vec![Hidden, Hidden, Full, Hidden, Hidden, Hidden]
-        );
-    }
-
-    const HEADLINE_GAP: f32 = 8.0;
-    const HEADLINE_DOT: f32 = 6.0;
-    const SETTLING: Widths = Widths {
-        full: 150.0,
-        short: None,
-        icon: Some(24.0),
-    };
-    const ASK: Widths = Widths {
-        full: 200.0,
-        short: Some(140.0),
-        icon: Some(24.0),
-    };
-    const TITLE_ROOM: f32 = HEADLINE_DOT + HEADLINE_GAP + TITLE_MINIMUM;
-
-    fn headline(available: f32, pieces: &[(Piece, Widths)]) -> Vec<(Piece, Level)> {
-        fit(&Row {
-            available,
-            gap: HEADLINE_GAP,
-            fixed: &[HEADLINE_DOT, TITLE_MINIMUM],
-            pieces,
-            rank: HEADLINE_RANK,
-            keep: &[],
-            gives_back: false,
-        })
-    }
-
-    #[test]
-    fn a_headline_turns_settling_to_its_mark_then_cuts_the_ask_then_turns_it_to_its_mark() {
-        use Level::*;
-        let both = [(Piece::Settling, SETTLING), (Piece::Ask, ASK)];
-        let g = HEADLINE_GAP;
-        let cases = [
-            (
-                "everything fits",
-                TITLE_ROOM + g + 150.0 + g + 200.0,
-                [Full, Full],
-            ),
-            (
-                "settling turns to an icon first",
-                TITLE_ROOM + g + 150.0 + g + 199.0,
-                [Icon, Full],
-            ),
-            (
-                "then the ask subject is cut",
-                TITLE_ROOM + g + 24.0 + g + 199.0,
-                [Icon, Short],
-            ),
-            (
-                "then the ask turns to an icon",
-                TITLE_ROOM + g + 24.0 + g + 139.0,
-                [Icon, Icon],
-            ),
-            (
-                "the title minimum yields to signal icons, which stay",
-                TITLE_ROOM,
-                [Icon, Icon],
-            ),
-            (
-                "no width at all still shows every signal",
-                0.0,
-                [Icon, Icon],
-            ),
-        ];
-        for (name, available, [settling, ask]) in cases {
             assert_eq!(
-                headline(available, &both),
-                vec![(Piece::Settling, settling), (Piece::Ask, ask)],
-                "{name}"
+                levels(available, &HEADLINE, HEADLINE_RANK, &[]),
+                expected,
+                "{available} points"
             );
         }
+    }
+
+    #[test]
+    fn a_subline_gives_up_usage_first_and_then_words_before_marks() {
+        let cases = [
+            (400.0, [Full, Full, Full]),
+            (399.0, [Full, Full, Hidden]),
+            (349.0, [Full, Short, Full]),
+            (269.0, [Full, Short, Hidden]),
+            (259.0, [Short, Short, Full]),
+            (209.0, [Short, Short, Hidden]),
+            (169.0, [Short, Icon, Hidden]),
+            (159.0, [Hidden, Icon, Hidden]),
+            (129.0, [Hidden, Hidden, Hidden]),
+        ];
+        for (available, expected) in cases {
+            assert_eq!(
+                levels(available, &SUBLINE, SUBLINE_RANK, &[]),
+                expected,
+                "{available} points"
+            );
+        }
+    }
+
+    #[test]
+    fn a_kept_piece_shrinks_but_never_goes() {
+        assert_eq!(
+            levels(0.0, &HEADLINE, HEADLINE_RANK, &[Piece::Host, Piece::Role]),
+            [Icon, Hidden, Short, Icon, Icon, Icon]
+        );
+        assert_eq!(
+            levels(0.0, &SUBLINE, SUBLINE_RANK, &[Piece::Usage]),
+            [Hidden, Hidden, Full]
+        );
     }
 }

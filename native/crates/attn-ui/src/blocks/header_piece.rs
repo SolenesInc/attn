@@ -5,9 +5,8 @@ use crate::system::{
 };
 use crate::{Glyph, Tokens};
 
-/// One piece of a tile header's second line, such as the seed an agent tends, its role in a
-/// delegation or where it came from: marks and words in `Small`, one after another on that
-/// line and as tall as it. A piece that does something is a quiet button, which takes hover,
+/// One piece of an agent's tile header, such as the seed it tends, its role in a delegation or
+/// its pull request: marks and words in `Small`, one after another on a line and as tall as it. A piece that does something is a quiet button, which takes hover,
 /// pressed and the ring around its marks and words. Its width is what it draws, so the header
 /// fits its pieces by what they measure.
 pub struct HeaderPiece {
@@ -22,17 +21,6 @@ enum Part {
         key: Option<String>,
         within: Option<f32>,
     },
-    Count {
-        mark: Glyph,
-        ink: Color,
-        count: String,
-        label: String,
-    },
-    State {
-        said: Said,
-        ink: Color,
-        gives: bool,
-    },
     Link {
         key: String,
         label: String,
@@ -44,9 +32,6 @@ enum Part {
 }
 
 type Then = Box<dyn FnOnce(El) -> El>;
-
-/// How strongly a state's words tint the ground under them.
-const STATE_WASH: f32 = 0.12;
 
 impl Default for HeaderPiece {
     fn default() -> Self {
@@ -97,43 +82,6 @@ impl HeaderPiece {
         self
     }
 
-    /// How many of something there are: its mark close beside the number, read as `label`.
-    pub fn count(
-        mut self,
-        mark: impl Into<Glyph>,
-        ink: Color,
-        count: impl Into<String>,
-        label: impl Into<String>,
-    ) -> Self {
-        self.parts.push(Part::Count {
-            mark: mark.into(),
-            ink,
-            count: count.into(),
-            label: label.into(),
-        });
-        self
-    }
-
-    /// A state in words on a wash of its ink, such as a seed's.
-    pub fn state(mut self, said: impl Into<Said>, ink: Color) -> Self {
-        self.parts.push(Part::State {
-            said: said.into(),
-            ink,
-            gives: false,
-        });
-        self
-    }
-
-    /// A state that ends in an ellipsis where its line has less room than its words.
-    pub fn state_cut(mut self, said: impl Into<Said>, ink: Color) -> Self {
-        self.parts.push(Part::State {
-            said: said.into(),
-            ink,
-            gives: true,
-        });
-        self
-    }
-
     /// Words that act on their own, keyed `key` and read as `label`; `then` gives the link its
     /// press, and whatever else its feature hangs on it.
     pub fn link(
@@ -154,7 +102,7 @@ impl HeaderPiece {
         self
     }
 
-    /// A part its feature draws, such as a role's own mark, `width` points wide.
+    /// A part its feature draws, such as a plot's bar, `width` points wide.
     pub fn drawn(mut self, part: El, width: f32) -> Self {
         self.parts.push(Part::Drawn(part, width));
         self
@@ -190,6 +138,18 @@ impl HeaderPiece {
         let piece = door::corner(piece, Radius::Tag);
         focus::ring(layers::pressable(piece, t.bg_panel, t), t)
     }
+
+    /// `button` with its inset reaching out either side, so its marks and words stand where they
+    /// would as a line of words, and take no more room.
+    pub fn flush(button: El) -> El {
+        door::hang(button, INSET)
+    }
+
+    /// `piece`, which ends in a button or a link, as the last thing on its line, its words up to
+    /// the line's end.
+    pub fn ends_line(piece: El) -> El {
+        door::hang_right(piece, INSET)
+    }
 }
 
 const GAP: Space = Space::S4;
@@ -210,10 +170,6 @@ impl Part {
                 let w = width_of(said.clone(), Type::Small);
                 within.map_or(w, |max| w.min(max))
             }
-            Part::Count { count, .. } => {
-                IconSize::Small.pt() + Space::S2.pt() + width_of(count.clone(), Type::Small)
-            }
-            Part::State { said, .. } => width_of(said.clone(), Type::Small) + 2.0 * Space::S4.pt(),
             Part::Link { said, .. } => width_of(said.clone(), Type::Small) + 2.0 * LINK_ROOM.pt(),
             Part::Drawn(_, width) => *width,
         }
@@ -228,26 +184,6 @@ impl Part {
                     Some(key) => words.truncate().key(key).shrink().min_w(0.0),
                     None => words,
                 }
-            }
-            Part::Count {
-                mark,
-                ink,
-                count,
-                label,
-            } => door::gap(row().items_center(), Space::S2)
-                .label(label)
-                .child(glyph(mark, IconSize::Small, ink))
-                .child(words(count, Type::Small, t.text_tertiary).a11y_hidden()),
-            Part::State { said, ink, gives } => {
-                let state = words(said, Type::Small, ink)
-                    .single_line()
-                    .fill(ink.alpha(STATE_WASH));
-                let state = if gives {
-                    state.truncate().shrink().min_w(0.0)
-                } else {
-                    state
-                };
-                door::corner(door::inset(state, Space::S4, Space::S0), Radius::Tag)
             }
             Part::Link {
                 key,

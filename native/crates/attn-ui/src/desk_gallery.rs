@@ -1,6 +1,6 @@
-//! The gallery's stories for the blocks the desktop's chrome is built from: the pieces of a tile
-//! header's second line, the shelf's entries, the overview's row drawn small, and a terminal's screen read as
-//! text. One story per block, a variant per state.
+//! The gallery's stories for the blocks the desktop's chrome is built from: the pieces of an
+//! agent's tile header, the shelf's entries, the overview's row drawn small, and a terminal's
+//! screen read as text. One story per block, a variant per state.
 
 use rune::{Cx, El, Playground, Story, Tx, col, el};
 
@@ -13,7 +13,7 @@ use crate::chrome_gallery::ChromeSheet;
 use crate::colors::scheme_for;
 use crate::icon;
 use crate::system::{Space, door};
-use crate::system::{Type, words};
+use crate::system::{Type, meter_in_line, words};
 
 /// What a desk story shows: the state its variant sets.
 #[derive(Default)]
@@ -375,8 +375,10 @@ fn press(s: &mut Desk, _: &mut Tx) {
     s.presses += 1;
 }
 
-/// The pieces a tile header's second line holds: a seed the agent tends with its state, a plot
-/// with its counts, a seed as its mark alone, a role, and a line of words with a link.
+const PLOT_BAR: f32 = 56.0;
+
+/// The pieces an agent's tile header holds: a seed the agent tends with its state, a plot's bar
+/// with its count, a seed as its mark alone, a role, and a line of words with a link.
 pub fn header_pieces_of(long: bool, t: &Tokens) -> Vec<(&'static str, HeaderPiece)> {
     let seed = if long {
         LONG_SEED
@@ -390,16 +392,16 @@ pub fn header_pieces_of(long: bool, t: &Tokens) -> Vec<(&'static str, HeaderPiec
             HeaderPiece::new()
                 .mark(icon::seed("growing"), t.success)
                 .words_keyed("piece.seed.label", seed, t.text_secondary, None)
-                .state("Growing", t.success),
+                .words("Growing", t.success),
         ),
         (
             "piece.plot",
             HeaderPiece::new()
-                .mark(icon::seed("growing"), t.text_secondary)
-                .words_keyed("piece.plot.label", seed, t.text_secondary, None)
-                .count(icon::seed("harvested"), t.warning, "12", "12 harvested")
-                .count(icon::seed("growing"), t.success, "3", "3 growing")
-                .words("12/15", t.text_tertiary),
+                .drawn(
+                    meter_in_line(PLOT_BAR, [(12.0, t.warning), (3.0, t.success)]),
+                    PLOT_BAR,
+                )
+                .words("12/15", t.text_secondary),
         ),
         (
             "piece.icon",

@@ -237,125 +237,96 @@ fn status(pr: &SessionPullRequest) -> Said {
     }
 }
 
-struct Part<'a> {
-    text: String,
-    icon: Option<&'static str>,
-    does: Does<'a>,
-}
-
-enum Does<'a> {
-    Say,
-    Title,
-    Status(Tone),
-    OpenTarget(&'a str),
-    ShowDetails,
-}
-
 pub(crate) fn automation_words(provenance: &AutomationProvenance) -> String {
-    let line = Line {
-        automation: Some(automation(provenance)),
-        pull_request: None,
-    };
-    parts(&line)
-        .into_iter()
-        .filter(|p| !matches!(p.does, Does::Title))
-        .map(|p| p.text.trim_end_matches(" ↗").to_owned())
-        .collect::<Vec<_>>()
-        .join(" · ")
+    let automation = automation(provenance);
+    let mut said = vec!["⚡ Automation".to_owned(), automation.definition];
+    if automation.superseded {
+        said.push("Superseded session".into());
+    }
+    said.extend(automation.target.map(|target| target.name));
+    said.join(" · ")
 }
 
-fn parts(line: &Line) -> Vec<Part<'_>> {
-    let part = |text: String, icon, does| Part { text, icon, does };
-    let mut parts = Vec::new();
-    if let Some(automation) = &line.automation {
-        let kind_icon = automation.target.is_none().then_some("⚡");
-        parts.push(part("⚡ Automation".into(), kind_icon, Does::Say));
-        parts.push(part(automation.definition.clone(), None, Does::Say));
-        if automation.superseded {
-            parts.push(part("Superseded session".into(), None, Does::Say));
-        }
-        if let Some(target) = &automation.target {
-            parts.push(part(
-                format!("{} ↗", target.name),
-                Some("⚡"),
-                Does::OpenTarget(&target.url),
-            ));
-            parts.extend(target.title.clone().map(|t| part(t, None, Does::Title)));
-        }
-    }
-    if let Some(pr) = &line.pull_request {
-        parts.push(part("⎇ PR".into(), None, Does::Say));
-        parts.push(part(format!("{} ↗", pr.name), Some("⎇"), Does::ShowDetails));
-        parts.push(part(pr.status.0.into(), None, Does::Status(pr.status.1)));
-        parts.extend(pr.title.clone().map(|t| part(t, None, Does::Title)));
-    }
-    parts
+fn number_of(name: &str) -> &str {
+    name.rfind('#').map_or(name, |at| &name[at..])
 }
 
-/// The provenance line in the header of `leaf`, in full or as its icons alone, inked by `t`
-/// when it is drawn and by nothing when it is only measured.
+/// What the header of `leaf` says about where an agent came from: the automation that started it
+/// and its pull request with the first thing in that one's way. Inked by `t` when it is drawn
+/// and by nothing when it is only measured.
 fn face(leaf: &str, session: &str, line: &Line, level: Level, t: Option<&Tokens>) -> HeaderPiece {
-    let icons = level == Level::Icon;
     let ink = |pick: fn(&Tokens) -> Color| t.map_or(Color::TRANSPARENT, pick);
-    let pr_name = line.pull_request.as_ref().map(|pr| pr.name.as_str());
-    let target_name = line
-        .automation
-        .as_ref()
-        .and_then(|a| a.target.as_ref())
-        .map(|t| t.name.as_str());
-    let accent = if icons {
-        ink(|t| t.accent)
-    } else {
-        ink(|t| t.text_secondary)
+    let mut face = HeaderPiece::new();
+    if let Some(automation) = &line.automation {
+        face = automation_face(face, leaf, automation, level, ink);
+    }
+    let Some(pr) = &line.pull_request else {
+        return face;
     };
-    parts(line)
-        .into_iter()
-        .fold(HeaderPiece::new(), |face, part| {
-            let Some(shown) = (if icons {
-                part.icon.map(str::to_owned)
-            } else {
-                Some(part.text)
-            }) else {
-                return face;
-            };
-            match part.does {
-                Does::Say => face.words(shown, ink(|t| t.text_tertiary)),
-                Does::Title => face.words(shown, ink(|t| t.text_secondary)),
-                Does::Status(tone) => {
-                    face.words(shown, t.map_or(Color::TRANSPARENT, |t| tone.color(t)))
-                }
-                Does::OpenTarget(url) => {
-                    let url = url.to_owned();
-                    face.link(
-                        format!("tile.{leaf}.automation.target"),
-                        format!("Open pull request {}", target_name.unwrap_or_default()),
-                        shown,
-                        accent,
-                        move |link| {
-                            link.on_press(move |state: &mut State, tx: &mut Tx| {
-                                open(state, &url, tx)
-                            })
-                        },
-                    )
-                }
-                Does::ShowDetails => {
-                    let (leaf, session) = (leaf.to_owned(), session.to_owned());
-                    face.link(
-                        header_pop::anchor(&leaf, What::Details),
-                        format!("Pull request {} details", pr_name.unwrap_or_default()),
-                        shown,
-                        accent,
-                        move |link| {
-                            let pressed = (leaf.clone(), session.clone());
-                            let link = link.on_press(move |state: &mut State, tx: &mut Tx| {
-                                header_pop::press(state, &pressed.0, &pressed.1, What::Details, tx)
-                            });
-                            header_pop::hovers(link, &leaf, &session, What::Details)
-                        },
-                    )
-                }
-            }
-        })
+    let tone = t.map_or(Color::TRANSPARENT, |t| pr.status.1.color(t));
+    let label = format!("Pull request {} details", pr.name);
+    let anchor = header_pop::anchor(leaf, What::Details);
+    let (leaf, session) = (leaf.to_owned(), session.to_owned());
+    let opens = move |details: El| {
+        let pressed = (leaf.clone(), session.clone());
+        let details = details.on_press(move |state: &mut State, tx: &mut Tx| {
+            header_pop::press(state, &pressed.0, &pressed.1, What::Details, tx)
+        });
+        header_pop::hovers(details, &leaf, &session, What::Details)
+    };
+    if level == Level::Icon {
+        let mark = HeaderPiece::new().mark(&attn_ui::icon::BRANCH, tone);
+        let width = mark.width();
+        let button = t.map_or_else(rune::el, |t| {
+            HeaderPiece::flush(opens(mark.button(anchor, label, t)))
+        });
+        return face.drawn(button, width);
+    }
+    let secondary = ink(|t| t.text_secondary);
+    let number = number_of(&pr.name).to_owned();
+    face = face
+        .mark(&attn_ui::icon::BRANCH, tone)
+        .link(anchor, label, number, secondary, opens);
+    if level == Level::Full {
+        face = face.words(pr.status.0, tone);
+    }
+    face
+}
+
+fn automation_face(
+    face: HeaderPiece,
+    leaf: &str,
+    automation: &Automation,
+    level: Level,
+    ink: impl Fn(fn(&Tokens) -> Color) -> Color,
+) -> HeaderPiece {
+    let quiet = ink(|t| t.text_tertiary);
+    let mut face = face;
+    if level != Level::Icon || automation.target.is_none() {
+        face = face.words(attn_ui::glyph::BOLT, quiet);
+    }
+    if level == Level::Full {
+        face = face.words(automation.definition.clone(), quiet);
+        if automation.superseded {
+            face = face.words("Superseded session", quiet);
+        }
+    }
+    let Some(target) = &automation.target else {
+        return face;
+    };
+    let said = if level == Level::Icon {
+        attn_ui::glyph::BOLT.to_owned()
+    } else {
+        format!("{} ↗", number_of(&target.name))
+    };
+    let url = target.url.clone();
+    face.link(
+        format!("tile.{leaf}.automation.target"),
+        format!("Open pull request {}", target.name),
+        said,
+        ink(|t| t.text_secondary),
+        move |link| link.on_press(move |state: &mut State, tx: &mut Tx| open(state, &url, tx)),
+    )
 }
 
 pub(super) fn piece(leaf: &str, session: &str, line: &Line, level: Level, t: &Tokens) -> El {
@@ -364,14 +335,32 @@ pub(super) fn piece(leaf: &str, session: &str, line: &Line, level: Level, t: &To
         .key(format!("tile.{leaf}.provenance"))
 }
 
+/// Whether the piece ends in what a person presses, so it reaches out past the end of its line.
+pub(super) fn ends_in_a_press(line: &Line, level: Level) -> bool {
+    match (&line.pull_request, &line.automation) {
+        (Some(_), _) => level == Level::Short,
+        (None, Some(automation)) => automation.target.is_some(),
+        (None, None) => false,
+    }
+}
+
 pub(super) fn widths(line: &Line) -> Widths {
     let at = |level| face("", "", line, level, None).width();
-    let has_icons = parts(line).iter().any(|p| p.icon.is_some());
     Widths {
         full: at(Level::Full),
-        short: None,
-        icon: has_icons.then(|| at(Level::Icon)),
+        short: Some(at(Level::Short)),
+        icon: Some(at(Level::Icon)),
     }
+}
+
+/// The title of the pull request an agent works on, its own first.
+pub(super) fn title(line: &Line) -> Option<&str> {
+    let target = line.automation.as_ref().and_then(|a| a.target.as_ref());
+    (line
+        .pull_request
+        .as_ref()
+        .and_then(|pr| pr.title.as_deref()))
+    .or_else(|| target?.title.as_deref())
 }
 
 fn checks(pr: &SessionPullRequest) -> Said {

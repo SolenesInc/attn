@@ -8,7 +8,7 @@ on the Mac where you use the app, until you move the home to an outpost, as
 outposts.
 
 Agents and shells on an outpost appear in terminal tiles beside your
-local terminals. The tile header shows the outpost's name under the title, and
+local terminals. The tile header shows the outpost's name at its right end, and
 hides it on a narrow tile unless the outpost is unreachable.
 Input, screen updates and terminal commands pass through your home. Agents
 run on the outpost. The agents' state, turns, cost and PR links reach the Mac.

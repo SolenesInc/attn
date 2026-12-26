@@ -2060,92 +2060,245 @@ fn tended_agent(dark: bool) -> InitialStateMessage {
     state
 }
 
-/// Agent tiles at three widths: an orchestrator on the machine it delegates to, one that delegates
-/// to another machine, one whose machine is offline, and one with a pull request.
-fn agent_sublines(dark: bool) {
-    const TITLE: &str =
-        "Bots without a model say so on the error card and offer the settings page that fixes it";
-    let agents = [
-        (
-            "w",
-            "Bots error card · Orchestrator",
-            "sandbox",
-            "ai-sandbox",
-            TITLE,
-        ),
-        (
-            "m",
-            "Bots error card · Orchestrator",
-            "sandbox",
-            "ai-sandbox",
-            TITLE,
-        ),
-        (
-            "e",
-            "Bridge transport · Orchestrator",
-            "sandbox",
-            "oma",
-            TITLE,
-        ),
-        (
-            "n",
-            "Bots error card · Orchestrator",
-            "sandbox",
-            "ai-sandbox",
-            TITLE,
-        ),
-        (
-            "o",
-            "Bridge transport · Orchestrator",
-            "sandbox",
-            "oma",
-            TITLE,
-        ),
-        ("x", "Phone build · Orchestrator", "gpu", "here", TITLE),
-        (
-            "s",
-            "Release train · Orchestrator",
-            "sandbox",
-            "ai-sandbox",
-            "Release notes",
-        ),
-    ];
-    let tended = |(leaf, _, _, _, title): &(&str, &str, &str, &str, &str)| Seed {
-        claimed: true,
-        tender: Some(PartyView {
-            name: "Orchestrator".into(),
-            r#ref: format!("session:x-{leaf}"),
-            session_id: Some(format!("x-{leaf}")),
-        }),
-        ..seed(&format!("s-{leaf}"), title, "growing", None)
-    };
-    let mut state = initial(
-        dark,
-        document_tile("d", "/repo/plan.md"),
-        agents.iter().map(tended).collect(),
-    );
-    for seed in state.seeds.iter_mut().flatten().filter(|s| s.id == "s-n") {
-        seed.plot_progress = Some(SeedPlotProgress {
-            total: 7,
-            done: 3,
-            growing: 1,
-            ..SeedPlotProgress::default()
-        });
+fn even(direction: &str, id: &str, mut parts: Vec<Value>) -> Value {
+    if parts.len() == 1 {
+        return parts.remove(0);
     }
-    state.seeds.get_or_insert_default().push(Seed {
-        claimed: true,
-        tender: Some(PartyView {
-            name: "Orchestrator".into(),
-            r#ref: "session:x-n".into(),
-            session_id: Some("x-n".into()),
-        }),
-        ..seed(
-            "s-n-child",
-            "Offer the settings page",
-            "growing",
-            Some("s-n"),
-        )
-    });
+    let first = parts.remove(0);
+    let ratio = 1.0 / (parts.len() + 1) as f64;
+    json!({"type": "split", "split_id": format!("{id}-{}", parts.len()), "direction": direction,
+           "ratio": ratio, "children": [first, even(direction, id, parts)]})
+}
+
+/// Every case an agent's header meets, from a full-width tile down to 180 points.
+fn header_cases(dark: bool) {
+    #[derive(Default)]
+    struct Case {
+        id: &'static str,
+        label: &'static str,
+        role: Option<(&'static str, &'static str)>,
+        host: &'static str,
+        routing: Option<&'static str>,
+        seed: Option<(&'static str, &'static str)>,
+        plot: bool,
+        state: &'static str,
+        ask: Option<&'static str>,
+        settling: bool,
+        verdict: Option<(&'static str, Option<&'static str>)>,
+        pr: Option<(i64, &'static str, &'static str)>,
+        cost: Option<f64>,
+    }
+    const ORCHESTRATOR: Option<(&str, &str)> = Some(("Orchestrator", "orchestrator"));
+    const BUILDER: Option<(&str, &str)> = Some(("Builder", "builder"));
+    const REVIEWER: Option<(&str, &str)> = Some(("Reviewer", "reviewer"));
+    let cases = [
+        Case {
+            id: "a",
+            label: "Bots error card · Orchestrator",
+            role: ORCHESTRATOR,
+            host: "sandbox",
+            seed: Some((
+                "Bots without a model say so on the error card and offer the settings page that fixes it",
+                "growing",
+            )),
+            plot: true,
+            state: "waiting_input",
+            ask: Some("Which page does the card open?"),
+            cost: Some(18.42),
+            ..Case::default()
+        },
+        Case {
+            id: "b",
+            label: "Relay reconnect · Builder",
+            role: BUILDER,
+            host: "sandbox",
+            seed: Some((
+                "Reconnect a phone to the relay without losing the messages sent while it slept",
+                "growing",
+            )),
+            state: "idle",
+            settling: true,
+            cost: Some(4.2),
+            pr: Some((
+                812,
+                "failure",
+                "Keep the relay's queue across a reconnect so that a phone that slept gets every message once and in order",
+            )),
+            ..Case::default()
+        },
+        Case {
+            id: "c",
+            label: "Bridge transport · Orchestrator",
+            role: ORCHESTRATOR,
+            host: "sandbox",
+            routing: Some("oma"),
+            seed: Some(("Move the bridge transport to Rust", "growing")),
+            plot: true,
+            state: "working",
+            cost: Some(31.07),
+            ..Case::default()
+        },
+        Case {
+            id: "d",
+            label: "Color audit · Reviewer",
+            role: REVIEWER,
+            host: "sandbox",
+            seed: Some((
+                "Review the color tokens that the light theme shares with the dark one",
+                "growing",
+            )),
+            state: "idle",
+            verdict: Some(("open", Some("unread report"))),
+            pr: Some((97, "success", "Share color tokens")),
+            ..Case::default()
+        },
+        Case {
+            id: "e",
+            label: "Try the new parser",
+            state: "working",
+            cost: Some(0.61),
+            ..Case::default()
+        },
+        Case {
+            id: "f",
+            label: "Snooze shortcuts · Builder",
+            role: BUILDER,
+            host: "",
+            seed: Some((
+                "Snooze an agent from the keyboard and wake it when its pull request changes",
+                "growing",
+            )),
+            state: "waiting_input",
+            ask: Some("Should snooze survive a restart?"),
+            settling: true,
+            ..Case::default()
+        },
+        Case {
+            id: "g",
+            label: "Phone build · Builder",
+            role: BUILDER,
+            host: "gpu",
+            seed: Some(("Build the phone app on the workstation", "growing")),
+            state: "working",
+            pr: Some((640, "pending", "Phone builds on the workstation")),
+            ..Case::default()
+        },
+        Case {
+            id: "h",
+            label: "Release train · Orchestrator",
+            role: ORCHESTRATOR,
+            host: "sandbox",
+            seed: Some(("Ship the December release", "growing")),
+            plot: true,
+            state: "working",
+            ..Case::default()
+        },
+        Case {
+            id: "i",
+            label: "Import repair · Builder",
+            role: BUILDER,
+            host: "sandbox",
+            seed: Some(("Repair imports that lost their dates", "growing")),
+            state: "waiting_input",
+            ask: Some("Drop the rows with no date?"),
+            ..Case::default()
+        },
+        Case {
+            id: "j",
+            label: "Search index · Builder",
+            role: BUILDER,
+            host: "sandbox",
+            seed: Some(("Index notes as they are written", "growing")),
+            state: "idle",
+            settling: true,
+            ..Case::default()
+        },
+        Case {
+            id: "k",
+            label: "Log rotation · Reviewer",
+            role: REVIEWER,
+            host: "",
+            seed: Some(("Rotate the daemon's logs", "harvested")),
+            state: "idle",
+            verdict: Some(("finished", None)),
+            ..Case::default()
+        },
+        Case {
+            id: "l",
+            label: "Phone build · Builder",
+            role: BUILDER,
+            host: "gpu",
+            seed: Some(("Build the phone app on the workstation", "growing")),
+            state: "working",
+            ..Case::default()
+        },
+        Case {
+            id: "m",
+            label: "Scratch questions",
+            state: "working",
+            ..Case::default()
+        },
+        Case {
+            id: "n",
+            label: "Harvest stale beds · Builder",
+            role: BUILDER,
+            host: "sandbox",
+            seed: Some(("Harvest stale beds in the garden", "growing")),
+            state: "working",
+            pr: Some((815, "success", "Harvest stale beds")),
+            ..Case::default()
+        },
+        Case {
+            id: "o",
+            label: "Theme switch · Builder",
+            role: BUILDER,
+            host: "sandbox",
+            seed: Some(("Switch themes without a flash", "growing")),
+            state: "waiting_input",
+            ask: Some("Fade or cut?"),
+            settling: true,
+            verdict: Some(("open", None)),
+            ..Case::default()
+        },
+    ];
+    let mut seeds = Vec::new();
+    for case in &cases {
+        let Some((title, status)) = case.seed else {
+            continue;
+        };
+        let id = format!("s-{}", case.id);
+        let tender = || {
+            Some(PartyView {
+                name: case.label.into(),
+                r#ref: format!("session:x-{}", case.id),
+                session_id: Some(format!("x-{}", case.id)),
+            })
+        };
+        seeds.push(Seed {
+            claimed: true,
+            tender: tender(),
+            plot_progress: case.plot.then(|| SeedPlotProgress {
+                total: 7,
+                done: 3,
+                growing: 2,
+                ..SeedPlotProgress::default()
+            }),
+            ..seed(&id, title, status, None)
+        });
+        if case.plot {
+            seeds.push(Seed {
+                claimed: true,
+                tender: tender(),
+                ..seed(
+                    &format!("{id}-child"),
+                    "One step of it",
+                    "growing",
+                    Some(&id),
+                )
+            });
+        }
+    }
+    let mut state = initial(dark, document_tile("z", "/repo/plan.md"), seeds);
     let outpost = |id: &str, name: &str, reach: &str| attn_protocol::OutpostInfo {
         id: id.into(),
         name: name.into(),
@@ -2162,60 +2315,128 @@ fn agent_sublines(dark: bool) {
     ]);
     state.home_name = Some("home".into());
     if let Some(settings) = state.settings.as_mut() {
-        for key in ["delegation_routing_enabled", "repository_resolver_enabled"] {
+        for key in [
+            "delegation_routing_enabled",
+            "repository_resolver_enabled",
+            "asks_enabled",
+            "attention_supervisor",
+        ] {
             settings.insert(key.into(), "true".into());
         }
     }
-    for (leaf, label, host, routing, _) in agents {
-        let id = format!("x-{leaf}");
+    let mut asks = Vec::new();
+    for case in &cases {
+        let id = format!("x-{}", case.id);
+        if let Some(subject) = case.ask {
+            asks.push(Ask {
+                id: format!("a-{}", case.id),
+                session_id: id.clone(),
+                subject: subject.into(),
+                base_dir: "/repo".into(),
+                created_at: "2026-11-17T09:00:00Z".into(),
+                ..Ask::default()
+            });
+        }
         state.sessions.get_or_insert_default().push(Session {
-            label: label.into(),
-            host: Some(host.into()),
-            delegation_role: Some(attn_protocol::SessionDelegationRole {
-                name: "Orchestrator".into(),
-                builtin: Some("orchestrator".into()),
-                icon: Some("spark".into()),
+            label: case.label.into(),
+            directory: "/home/victor/projects/victor/attn".into(),
+            host: (!case.host.is_empty()).then(|| case.host.into()),
+            delegation_role: case.role.map(|(name, builtin)| {
+                attn_protocol::SessionDelegationRole {
+                    name: name.into(),
+                    builtin: Some(builtin.into()),
+                    ..Default::default()
+                }
             }),
-            delegates_to: Some(attn_protocol::SessionDelegatesTo {
-                routing: routing.into(),
-                set_on: id.clone(),
-            }),
-            usage: (leaf == "e").then(|| SessionUsage {
-                cost_usd: Some(4.2),
+            dispatcher_session_id: (case.role.is_some() && case.role != ORCHESTRATOR)
+                .then(|| "x-a".into()),
+            delegates_to: case
+                .routing
+                .map(|routing| attn_protocol::SessionDelegatesTo {
+                    routing: routing.into(),
+                    set_on: id.clone(),
+                }),
+            usage: case.cost.map(|cost| SessionUsage {
+                cost_usd: Some(cost),
                 total_tokens: 1_248_000,
+                models: vec![SessionUsageModel {
+                    model: "opus".into(),
+                    total_tokens: 1_248_000,
+                    cost_usd: Some(cost),
+                    ..SessionUsageModel::default()
+                }],
                 ..SessionUsage::default()
             }),
-            pull_requests: (leaf == "e").then(|| {
+            auto_settle_fires_at: (case.settling && case.id != "j")
+                .then(|| "2026-01-01T00:00:00Z".into()),
+            auto_settle_held: (case.id == "j").then_some(true),
+            attention: case
+                .verdict
+                .map(|(verdict, label)| attn_protocol::SessionAttention {
+                    verdict: verdict.into(),
+                    decider: "rule:unread_report".into(),
+                    reason: "Its 02:10 report hasn't reached you".into(),
+                    label: label.map(str::to_owned),
+                    at: "2026-11-27T21:00:00Z".into(),
+                    ..Default::default()
+                }),
+            pull_requests: case.pr.map(|(number, ci, title)| {
                 vec![SessionPullRequest {
                     repository: "github.com/victorarias/attn".into(),
-                    number: 812,
-                    title: Some("Bridge transport moves to Rust".into()),
-                    url: "https://github.com/victorarias/attn/pull/812".into(),
+                    number,
+                    title: Some(title.into()),
+                    url: format!("https://github.com/victorarias/attn/pull/{number}"),
                     state: "open".into(),
+                    ci_status: Some(ci.into()),
                     created_at: "2026-11-17T09:00:00Z".into(),
                     ..SessionPullRequest::default()
                 }]
             }),
-            ..session(&id, "working")
+            ..session(&id, case.state)
         });
     }
+    state.asks = Some(asks);
     if let Some(desktop) = state.desktops.iter_mut().flatten().next() {
-        desktop.panes = agents
+        desktop.panes = cases
             .iter()
-            .map(|(leaf, ..)| agent_pane(DESKTOP, leaf, &format!("x-{leaf}")))
+            .map(|case| agent_pane(DESKTOP, case.id, &format!("x-{}", case.id)))
             .collect();
-        desktop.active_pane_id = "w".into();
-        desktop.tree_json = below(
-            pane("w"),
-            below(
-                row(vec![pane("m"), pane("e")]),
-                row(vec![pane("n"), pane("o"), pane("x"), pane("s")]),
-            ),
+        desktop.active_pane_id = "a".into();
+        let tiles = |ids: &[&str]| {
+            even(
+                "vertical",
+                &format!("row-{}", ids[0]),
+                ids.iter().map(|id| pane(id)).collect(),
+            )
+        };
+        desktop.tree_json = even(
+            "horizontal",
+            "rows",
+            vec![
+                tiles(&["a"]),
+                tiles(&["b", "c"]),
+                tiles(&["d", "e", "f", "g"]),
+                tiles(&["h", "i", "j", "k", "l", "m", "n", "o"]),
+            ],
         )
         .to_string();
     }
     let mut world = start(scripted().state(state));
-    snap(&mut world, "agent-sublines", dark);
+    press(&mut world, Action::SessionToggleSidebar);
+    world.settle();
+    for case in &cases {
+        write_to(
+            &mut world,
+            &format!("r-{}", case.id),
+            "● Reading the plan\r\n",
+        );
+    }
+    snap(&mut world, "header-cases", dark);
+    let hovered = world.runtime().find("tile.b.header");
+    if let Some(at) = hovered {
+        world.gesture(|app| app.move_to(at));
+        snap(&mut world, "header-cases-hovered", dark);
+    }
 }
 
 fn shelf(dark: bool, hovered: bool) {
@@ -12646,7 +12867,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("sidebar_bot_marks", || sidebar_bot_marks(dark, true));
         scene("sidebar_automations", || sidebar_automations(dark));
         scene("tile_headers", || tile_headers(dark, false));
-        scene("agent_sublines", || agent_sublines(dark));
+        scene("header_cases", || header_cases(dark));
         scene("browser_tile", || browser_tile(dark));
         for (name, machines, alone) in [
             ("machines-typical", machines_typical(), None),

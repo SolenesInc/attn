@@ -396,12 +396,13 @@ fn a_header_names_its_best_pull_request_by_title_with_the_first_thing_in_its_way
         let shown = texts(&world, "tile.a.provenance");
         let details = format!("Pull request attn#{named} details");
         assert!(shown.contains(&details), "{case}: {details:?} in {shown:?}");
-        let title = format!("Change {named}");
-        assert!(shown.contains(&title), "{case}: {title:?} in {shown:?}");
         assert!(
             shown.iter().any(|s| s == status),
             "{case}: {status:?} in {shown:?}"
         );
+        let line = texts(&world, "tile.a.subline");
+        let title = format!("Change {named}");
+        assert!(line.contains(&title), "{case}: {title:?} in {line:?}");
     }
 
     changes(
@@ -417,6 +418,136 @@ fn a_header_names_its_best_pull_request_by_title_with_the_first_thing_in_its_way
             .find(Target::key("tile.a.provenance"))
             .is_none()
     );
+    rest(&mut world);
+}
+
+/// The agent `a` with something in every place of its header, on the machine `studio`, which
+/// answers or not.
+fn full_header(reach: &str) -> InitialStateMessage {
+    let mut seed = super::garden::seed("s-sweep", "Sweep every ledger row that lost its session");
+    seed.claimed = true;
+    seed.tender = Some(attn_protocol::PartyView {
+        name: "ledger sweep".into(),
+        r#ref: "session:s-a".into(),
+        session_id: Some("s-a".into()),
+    });
+    let mut pr = pull_request(71, "open", "2026-08-30T12:00:00Z");
+    pr.ci_status = Some("failure".into());
+    let usage = SessionUsage {
+        cost_usd: Some(4.2),
+        total_tokens: 1_248_000,
+        models: vec![attn_protocol::SessionUsageModel {
+            model: "opus".into(),
+            total_tokens: 1_248_000,
+            cost_usd: Some(4.2),
+            ..attn_protocol::SessionUsageModel::default()
+        }],
+        ..SessionUsage::default()
+    };
+    InitialStateMessage {
+        desktops: Some(vec![desktop("a")]),
+        sessions: Some(vec![
+            Session {
+                host: Some("studio-id".into()),
+                pull_requests: Some(vec![pr]),
+                auto_settle_held: Some(true),
+                attention: Some(attn_protocol::SessionAttention {
+                    verdict: "open".into(),
+                    reason: "Its report has not reached you".into(),
+                    label: Some("unread report".into()),
+                    ..attn_protocol::SessionAttention::default()
+                }),
+                ..with_role(
+                    "Builder",
+                    "builder",
+                    session("a", "ledger sweep · Builder", Some(usage)),
+                )
+            },
+            session("b", "docs", None),
+        ]),
+        seeds: Some(vec![seed]),
+        asks: Some(vec![super::asks::ask(
+            "a-cache",
+            "s-a",
+            "Which cache store should the sweep read first?",
+            5,
+            vec![],
+        )]),
+        outposts: Some(vec![OutpostInfo {
+            reach: reach.into(),
+            ..studio("studio")
+        }]),
+        ..InitialStateMessage::new()
+    }
+}
+
+fn draws(world: &World, key: &str) -> bool {
+    world.screen().find(Target::key(key)).is_some()
+}
+
+#[test]
+fn a_header_of_any_width_shows_every_signal_inside_its_tile_and_an_offline_machine_always() {
+    for reach in ["reachable", "unreachable"] {
+        let mut world = start_sized_from(full_header(reach), (2400.0, 900.0));
+        let mut machine_shown = Vec::new();
+        for width in [2400.0, 1400.0, 1100.0, 700.0, 500.0, 420.0] {
+            world.resize((width, 900.0));
+            let [left, _, tile, _] = world.rect("tile.a");
+            for signal in ["settling", "verdict", "ask"] {
+                let [x, _, w, _] = world.rect(&format!("tile.a.{signal}"));
+                assert!(
+                    w > 0.0 && x >= left && x + w <= left + tile,
+                    "{reach}: {signal} at {x} and {w} wide in a tile at {left} and {tile} wide"
+                );
+            }
+            machine_shown.push(draws(&world, "tile.a.host"));
+        }
+        assert!(machine_shown[0], "{reach}: a wide tile names its machine");
+        assert_eq!(
+            machine_shown.contains(&false),
+            reach == "reachable",
+            "only a machine that answers gives up its place: {machine_shown:?}"
+        );
+        rest(&mut world);
+    }
+}
+
+#[test]
+fn a_piece_that_a_narrow_header_drops_stays_while_its_popover_is_open() {
+    let mut world = start_sized_from(full_header("reachable"), (2400.0, 900.0));
+    let narrow = (420.0, 900.0);
+    world.resize(narrow);
+    assert!(!draws(&world, "tile.a.usage"), "a narrow header drops it");
+
+    world.resize((2400.0, 900.0));
+    world.gesture(|app| app.click(Target::key("tile.a.usage")));
+    world.resize(narrow);
+    assert!(draws(&world, "tile.a.usage.popover"));
+    let [left, _, tile, _] = world.rect("tile.a");
+    let [x, _, w, _] = world.rect("tile.a.usage");
+    assert!(w > 0.0 && x >= left && x + w <= left + tile);
+
+    key(&mut world, Key::Escape);
+    assert!(!draws(&world, "tile.a.usage.popover"));
+    assert!(!draws(&world, "tile.a.usage"));
+    rest(&mut world);
+}
+
+#[test]
+fn a_header_copies_its_agents_whole_session_id_by_pointer_and_by_keyboard() {
+    let mut world = start(
+        session("a", "ledger sweep", None),
+        session("b", "docs", None),
+    );
+    world.gesture(|app| app.click(Target::key("tile.b.id")));
+    let copied = |world: &World| world.clipboard.text().map(|t| t.to_string());
+    assert_eq!(copied(&world).as_deref(), Some("s-b"));
+
+    world.gesture(|app| app.update(|_, tx| tx.focus("tile.a.rename", true)));
+    key(&mut world, Key::Tab);
+    assert_eq!(focused(&world).as_deref(), Some("tile.a.id"));
+    world.gesture(|app| app.press("space"));
+    assert_eq!(copied(&world).as_deref(), Some("s-a"));
     rest(&mut world);
 }
 
@@ -1020,9 +1151,10 @@ fn outposts(world: &mut World, outposts: Vec<OutpostInfo>) {
 }
 
 fn host_mark(world: &World, leaf: &str) -> Option<String> {
-    let key = format!("tile.{leaf}.host");
-    world.screen().find(Target::key(&key))?;
-    Some(texts(world, &key).join(""))
+    world
+        .screen()
+        .find(Target::key(format!("tile.{leaf}.host")))?
+        .name
 }
 
 #[test]

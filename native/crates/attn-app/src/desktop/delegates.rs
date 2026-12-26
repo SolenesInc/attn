@@ -24,7 +24,7 @@ pub(crate) fn of(session: &Session, facts: &Facts) -> Option<Delegates> {
 }
 
 pub(super) fn piece(leaf: &str, delegates: &Delegates, t: &Tokens) -> El {
-    face(delegates, t.text_secondary)
+    face(delegates, t.text_tertiary)
         .build(t)
         .key(format!("tile.{leaf}.routing"))
         .label(format!(
@@ -42,5 +42,5 @@ pub(super) fn widths(delegates: &Delegates) -> Widths {
 }
 
 fn face(delegates: &Delegates, ink: Color) -> HeaderPiece {
-    HeaderPiece::new().state(format!("delegates → {}", delegates.routing), ink)
+    HeaderPiece::new().words(format!("delegates → {}", delegates.routing), ink)
 }

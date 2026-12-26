@@ -6,7 +6,9 @@ use attn_protocol::{Seed, SeedDocument, SeedNote, Session};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Card, HeaderPiece, Inline, Menu, Popover, Prose, Stack};
 use attn_ui::colors::seed_state;
-use attn_ui::system::{Button, IconSize, Link, ListRow, Look, Size, Type, glyph, keys_hint, words};
+use attn_ui::system::{
+    Button, IconSize, Link, ListRow, Look, Size, Type, glyph, keys_hint, meter_in_line, words,
+};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use rune::{Color, El, Key, KeyEvent, Tx, row};
 use rune_kit::Placement;
@@ -63,12 +65,21 @@ pub(crate) struct Chip {
     opens: Option<String>,
     fraction: Option<String>,
     counts: Vec<(&'static str, i64)>,
-    repeats_title: bool,
+    pub(super) repeats_title: bool,
     entries: Vec<Entry>,
     crown: Option<String>,
 }
 
-const LABEL_MINIMUM: f32 = 84.0;
+/// The title's width past which a seed gives its line's room to the facts beside it, from design A
+/// on s-1kgw4h.
+const LABEL_WANTED: f32 = 150.0;
+/// The plot bar beside a seed, from design A on s-1kgw4h, and how many children keep a part of
+/// their own in it: 14 parts stand 2 points wide with 2 between them.
+const PLOT_BAR: f32 = 56.0;
+const PLOT_ROOM: f32 = 58.0;
+const PLOT_PARTS: i64 = 14;
+const PLOT_ORDER: [&str; 5] = ["harvested", "growing", "parked", "withered", "planted"];
+const PLANTED_REST: f32 = 0.35;
 const MAX_ANCESTRY: usize = 32;
 
 fn ancestry(seed: &Arc<Seed>, seeds: &[Arc<Seed>]) -> Vec<String> {
@@ -293,81 +304,97 @@ pub(crate) fn told(state: &State) -> Option<String> {
     chip.single().then(|| chip.entries[0].id.clone())
 }
 
-enum Ink<'a> {
-    State(&'a str),
-    Label,
-    Count,
-}
-
-fn ink(t: &Tokens) -> impl Fn(Ink) -> Color + '_ {
-    move |ink| match ink {
-        Ink::State(status) => seed_state(status, t),
-        Ink::Label => t.text_secondary,
-        Ink::Count => t.text_tertiary,
-    }
-}
-
-fn face(
-    chip: &Chip,
-    anchor: &str,
-    level: Level,
-    within: Option<f32>,
-    ink: impl Fn(Ink) -> Color,
-) -> HeaderPiece {
-    let full = level != Level::Icon;
-    let mut face = HeaderPiece::new().mark(
-        attn_ui::icon::seed(&chip.status),
-        ink(Ink::State(&chip.status)),
-    );
-    if full && !chip.repeats_title {
+/// The seed's button at the start of its line: its mark, its title where the header has not said
+/// it, and its state when that is anything but growing. As its mark alone unless `titled`.
+pub(super) fn piece(leaf: &str, session: &str, chip: &Chip, titled: bool, t: &Tokens) -> El {
+    let anchor = header_pop::anchor(leaf, What::Seed);
+    let pressed = (leaf.to_owned(), session.to_owned(), chip.opens.clone());
+    let state = seed_state(&chip.status, t);
+    let mut face = HeaderPiece::new().mark(attn_ui::icon::seed(&chip.status), state);
+    if titled {
         face = face.words_keyed(
             format!("{anchor}.label"),
             chip.label.clone(),
-            ink(Ink::Label),
-            within,
+            t.text_secondary,
+            None,
         );
+        if !chip.aggregate() && chip.status != "growing" {
+            face = face.words(state_label(&chip.status), state);
+        }
     }
-    if !full {
-        return face;
-    }
-    for (state, n) in &chip.counts {
-        face = face.count(
-            attn_ui::icon::seed(state),
-            ink(Ink::State(state)),
-            n.to_string(),
-            format!("{n} {state}"),
-        );
-    }
-    if let Some(fraction) = &chip.fraction {
-        face = face.words(fraction.clone(), ink(Ink::Count));
-    }
-    if !chip.aggregate() {
-        face = face.state(state_label(&chip.status), ink(Ink::State(&chip.status)));
-    }
-    face
-}
-
-pub(super) fn piece(leaf: &str, session: &str, chip: &Chip, level: Level, t: &Tokens) -> El {
-    let anchor = header_pop::anchor(leaf, What::Seed);
-    let pressed = (leaf.to_owned(), session.to_owned(), chip.opens.clone());
-    let button = face(chip, &anchor, level, None, ink(t))
-        .button(anchor.clone(), chip.name(), t)
+    let button = face
+        .button(anchor, chip.name(), t)
         .shrink()
         .min_w(0.0)
         .on_press(move |state: &mut State, tx: &mut Tx| {
             press(state, &pressed.0, &pressed.1, pressed.2.as_deref(), tx)
         });
-    header_pop::hovers(button, leaf, session, What::Seed)
+    HeaderPiece::flush(header_pop::hovers(button, leaf, session, What::Seed))
 }
 
-pub(super) fn widths(chip: &Chip) -> Widths {
-    let at =
-        |level| face(chip, "", level, Some(LABEL_MINIMUM), |_| Color::TRANSPARENT).button_width();
-    Widths {
+/// How wide a seed's mark and title want to stand, up to where the title may be cut.
+pub(super) fn wanted_width(chip: &Chip) -> f32 {
+    HeaderPiece::new()
+        .mark(attn_ui::icon::seed(&chip.status), Color::TRANSPARENT)
+        .words_keyed(
+            "",
+            chip.label.clone(),
+            Color::TRANSPARENT,
+            Some(LABEL_WANTED),
+        )
+        .width()
+}
+
+/// A plot's bar, one part for each child up to `PLOT_PARTS` of them and one for each state past
+/// that, and how many of its children are harvested. The count alone at `Level::Short`.
+fn plot_face(chip: &Chip, level: Level, ink: impl Fn(&str) -> Color, count: Color) -> HeaderPiece {
+    let face = HeaderPiece::new();
+    let face = if level == Level::Full {
+        let children: i64 = chip.counts.iter().map(|(_, n)| n).sum();
+        let parts = PLOT_ORDER.iter().flat_map(|state| {
+            let n = (chip.counts.iter())
+                .find(|(s, _)| s == state)
+                .map_or(0, |(_, n)| *n);
+            let (parts, each) = if children > PLOT_PARTS {
+                (1, n)
+            } else {
+                (n, 1)
+            };
+            std::iter::repeat_n((each as f32, ink(state)), parts as usize)
+        });
+        let bar = row().w(PLOT_ROOM).child(meter_in_line(PLOT_BAR, parts));
+        face.drawn(bar, PLOT_ROOM)
+    } else {
+        face
+    };
+    face.words(chip.fraction.clone().unwrap_or_default(), count)
+}
+
+pub(super) fn plot(leaf: &str, chip: &Chip, level: Level, t: &Tokens) -> El {
+    let ink = |state: &str| match state {
+        "planted" => t.text_tertiary.alpha(PLANTED_REST),
+        state => seed_state(state, t),
+    };
+    let said: Vec<String> = (chip.counts.iter())
+        .map(|(state, n)| format!("{n} {state}"))
+        .collect();
+    let said = said.join(", ");
+    plot_face(chip, level, ink, t.text_secondary)
+        .build(t)
+        .key(format!("tile.{leaf}.plot"))
+        .role("img")
+        .label(said.clone())
+        .help(said)
+}
+
+pub(super) fn plot_widths(chip: &Chip) -> Option<Widths> {
+    chip.fraction.as_ref()?;
+    let at = |level| plot_face(chip, level, |_| Color::TRANSPARENT, Color::TRANSPARENT).width();
+    Some(Widths {
         full: at(Level::Full),
-        short: None,
-        icon: Some(at(Level::Icon)),
-    }
+        short: Some(at(Level::Short)),
+        icon: None,
+    })
 }
 
 fn press(state: &mut State, leaf: &str, session: &str, opens: Option<&str>, tx: &mut Tx) {
