@@ -52,21 +52,15 @@ object TileNative {
   @JvmStatic external fun shown(handle: Long, shown: Boolean)
   @JvmStatic external fun setDark(handle: Long, dark: Boolean)
   @JvmStatic external fun setModule(handle: Long, name: String, entry: String, files: String, subject: String)
-  @JvmStatic external fun setKept(handle: Long, kept: String)
   @JvmStatic external fun feed(handle: Long, fed: String)
   @JvmStatic external fun answer(handle: Long, answer: String)
   @JvmStatic external fun takeAsks(handle: Long): String?
-  @JvmStatic external fun takeSaves(handle: Long): String?
   @JvmStatic external fun free(handle: Long)
 }
 
 class AttnTileViewModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("AttnTileView")
-    Events("onSave")
-
-    OnCreate { TileHost.onSave = { instance, saves -> sendEvent("onSave", mapOf("instance" to instance, "saves" to saves)) } }
-
     Function("forget") { instance: String ->
       Handler(Looper.getMainLooper()).post { TileHost.all.remove(instance)?.close() }
     }
@@ -87,7 +81,6 @@ class AttnTileViewModule : Module() {
       Prop("moduleEntry") { view: AttnTileView, entry: String -> view.moduleEntry = entry }
       Prop("moduleFiles") { view: AttnTileView, files: String -> view.moduleFiles = files }
       Prop("moduleSubject") { view: AttnTileView, subject: String -> view.moduleSubject = subject }
-      Prop("moduleKept") { view: AttnTileView, kept: String -> view.moduleKept = kept }
     }
   }
 }
@@ -128,10 +121,9 @@ private object CardTurns {
   }
 }
 
-class TileHost(private val instance: String) : Choreographer.FrameCallback {
+class TileHost : Choreographer.FrameCallback {
   companion object {
     val all = HashMap<String, TileHost>()
-    var onSave: ((String, String) -> Unit)? = null
   }
 
   var handle = 0L
@@ -141,7 +133,6 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
   private var wanted = true
   private var surface = false
   private var module: Shown? = null
-  private var kept: String? = null
   private val fed = mutableListOf<String>()
   var onAsk: ((String) -> Unit)? = null
   var onEditor: ((String?) -> Unit)? = null
@@ -157,10 +148,7 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
     set(value) {
       if (field != value) {
         field = value
-        if (handle != 0L) {
-          TileNative.shown(handle, value)
-          giveSaves()
-        }
+        if (handle != 0L) TileNative.shown(handle, value)
         if (value) want() else schedule()
       }
     }
@@ -172,7 +160,6 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
       if (handle != 0L) {
         TileNative.setFits(handle, fits)
         TileNative.shown(handle, shown)
-        kept?.let { TileNative.setKept(handle, it) }
         fed.forEach { TileNative.feed(handle, it) }
         fed.clear()
         giveModule()
@@ -215,15 +202,6 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
     want()
   }
 
-  fun setKept(value: String) {
-    kept = value
-    if (handle != 0L) {
-      TileNative.setKept(handle, value)
-      giveSaves()
-    }
-    want()
-  }
-
   fun feed(value: String) {
     heard = true
     if (handle != 0L) TileNative.feed(handle, value) else fed.add(value)
@@ -233,10 +211,6 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
   fun answer(value: String) {
     if (handle != 0L) TileNative.answer(handle, value)
     want()
-  }
-
-  private fun giveSaves() {
-    TileNative.takeSaves(handle)?.let { saves -> onSave?.invoke(instance, saves) }
   }
 
   @Suppress("unused")
@@ -276,10 +250,7 @@ class TileHost(private val instance: String) : Choreographer.FrameCallback {
     wanted = false
     val out = TileNative.frame(handle)
     if (out and 2L != 0L) wanted = true
-    if (out and 4L != 0L) {
-      TileNative.takeAsks(handle)?.let { asks -> onAsk?.invoke(asks) }
-      giveSaves()
-    }
+    if (out and 4L != 0L) TileNative.takeAsks(handle)?.let { asks -> onAsk?.invoke(asks) }
     if (out and 8L != 0L) onEditor?.invoke(TileNative.editor(handle))
     val now = TileNative.height(handle)
     if (now != height) {
@@ -403,8 +374,6 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     set(value) { if (field != value) { field = value; giveModule() } }
   var moduleSubject = ""
     set(value) { if (field != value) { field = value; giveModule() } }
-  var moduleKept = ""
-    set(value) { if (field != value) { field = value; giveKept() } }
 
   private val surfaceView = SurfaceView(context)
   private val typing = TileField(context)
@@ -484,7 +453,7 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
 
   private fun attach() {
     val key = instance ?: return
-    val next = TileHost.all.getOrPut(key) { TileHost(key) }
+    val next = TileHost.all.getOrPut(key) { TileHost() }
     if (next === host) return
     host?.let { it.shown = false; it.onAsk = null; it.surfaceGone() }
     host = next
@@ -497,7 +466,6 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
       if (next.heard && next.height == 0f) CardTurns.done(this)
     }
     next.setFits(fits)
-    giveKept()
     giveModule()
     if (holderReady) giveSurface()
     look()
@@ -507,10 +475,6 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
   private fun giveModule() {
     if (moduleName.isEmpty() || moduleEntry.isEmpty() || moduleFiles.isEmpty()) return
     host?.setModule(moduleName, moduleEntry, moduleFiles, moduleSubject)
-  }
-
-  private fun giveKept() {
-    if (moduleKept.isNotEmpty()) host?.setKept(moduleKept)
   }
 
   fun top(): Int {

@@ -17,7 +17,7 @@ A module program is a home-machine process declared under `[program.<name>]` tha
 
 Write one JSON object per line to stdout (a line over 16 MiB terminates the program):
 
-- `{"put": ["inbox", "chats", "111"], "value": {...}}` — sets a path under a `[data.<name>]` declared without `in`. After an initial map put, put changed items individually so screens redraw only changed rows.
+- `{"put": ["inbox", "chats", "111"], "value": {...}}` — sets a path under a `[data.<name>]`. After an initial map put, put changed items individually so screens redraw only changed rows.
 - `{"remove": ["inbox", "chats", "111"]}` — removes the value at that path.
 - `{"changes": [{"put": [...], "value": ...}, {"remove": [...]}]}` — applies a batch atomically as one save and one screen update (on error, none applies and stderr logs why).
 - `{"get": ["inbox", "chats"]}` — reads a path (including `saved = true` data across restarts). attn replies on stdin in order, seeing earlier lines: `{"got": [...], "value": ...}`, `{"got": [...]}` when absent, or `{"got": [...], "reason": "..."}` on refusal. A command run can arrive before the reply: keep it until then.

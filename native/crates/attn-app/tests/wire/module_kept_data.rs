@@ -1,13 +1,12 @@
-//! Modules as the home sends them all at once, and the data their screens keep in the window or on
-//! this machine.
+//! Modules as the home sends them all at once, and what their screens keep.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
-    LeafMoved, ModuleDataChange, ModuleDataChangedEvent, ModuleLoaded, ModuleLocalData,
-    ModuleScreen, ModuleSourceEvent, ModuleSourcesEvent, Profile, ProfileArrangementChangedMessage,
+    LeafMoved, ModuleDataChange, ModuleDataChangedEvent, ModuleLoaded, ModuleScreen,
+    ModuleSourceEvent, ModuleSourcesEvent, Profile, ProfileArrangementChangedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, push};
@@ -98,11 +97,9 @@ return {
 	render = function()
 		local read = store.read
 		return ui.col({ grow = 1 }, {
-			ui.text(`pressed {pressed} home {read.value("home") or "-"} window {read.value("window") or "-"} machine {read.value("machine") or "-"}`, { key = "NAME.said" }),
+			ui.text(`pressed {pressed} home {read.value("home") or "-"}`, { key = "NAME.said" }),
 			ui.button({ key = "NAME.press", label = "Press NAME", onPress = function()
 				pressed += 1
-				store.put("window", "seen")
-				store.put("machine", "kept")
 			end }),
 		})
 	end,
@@ -125,12 +122,6 @@ fn pressed_module(name: &str, version: i64) -> ModuleSourceEvent {
             script: Some("panel.luau".into()),
             ..ModuleScreen::default()
         }],
-        local_data: [("machine", "machine"), ("window", "window")]
-            .map(|(name, place)| ModuleLocalData {
-                name: name.into(),
-                r#in: place.into(),
-            })
-            .into(),
         ..ModuleSourceEvent::new()
     }
 }
@@ -189,7 +180,7 @@ fn a_reconnect_keeps_an_unchanged_module_s_screen_restarts_a_changed_one_and_dro
         press_in(&mut world, module);
         assert_eq!(
             said(&world, module).as_deref(),
-            Some("pressed 1 home a window seen machine kept"),
+            Some("pressed 1 home a"),
             "{module}"
         );
     }
@@ -197,7 +188,7 @@ fn a_reconnect_keeps_an_unchanged_module_s_screen_restarts_a_changed_one_and_dro
     world.reconnect();
     assert_eq!(
         said(&world, "same").as_deref(),
-        Some("pressed 1 home a window seen machine kept"),
+        Some("pressed 1 home a"),
         "the screen stays while the home has yet to send its modules"
     );
     world.daemon.emit(every_module_of(
@@ -210,12 +201,12 @@ fn a_reconnect_keeps_an_unchanged_module_s_screen_restarts_a_changed_one_and_dro
     world.settle();
     assert_eq!(
         said(&world, "same").as_deref(),
-        Some("pressed 1 home b window seen machine kept"),
+        Some("pressed 1 home b"),
         "an unchanged module's screen runs on over the home's new data"
     );
     assert_eq!(
         said(&world, "moved").as_deref(),
-        Some("pressed 0 home a window seen machine kept"),
+        Some("pressed 0 home a"),
         "a changed module's screen starts again, over what the app keeps"
     );
     assert_eq!(said(&world, "gone"), None);
@@ -295,7 +286,7 @@ fn what_screens_keep_on_the_machine_is_there_when_the_app_opens_again_and_in_no_
     world.settle();
     assert_eq!(
         said(&world, "same").as_deref(),
-        Some("pressed 0 home - window - machine -"),
+        Some("pressed 0 home -"),
         "in another profile"
     );
 }
@@ -341,22 +332,19 @@ fn a_tile_closed_after_a_reconnect_lets_its_screen_go() {
     world.daemon.emit(modules());
     world.settle();
     press_in(&mut world, "same");
-    assert_eq!(
-        said(&world, "same").as_deref(),
-        Some("pressed 1 home - window seen machine kept")
-    );
+    assert_eq!(said(&world, "same").as_deref(), Some("pressed 1 home -"));
 
     arrange(&mut world, Vec::new());
     arrange(&mut world, vec![tile("tile-same", false)]);
     assert_eq!(
         said(&world, "same").as_deref(),
-        Some("pressed 0 home - window seen machine kept"),
+        Some("pressed 0 home -"),
         "a tile that opens again starts its screen again"
     );
 }
 
 #[test]
-fn a_popped_out_tile_moved_to_another_desktop_keeps_its_screen_and_window_data() {
+fn a_popped_out_tile_moved_to_another_desktop_keeps_its_screen() {
     let dir = tempfile::tempdir().unwrap();
     let mut world = tiled(&["same"], &dir.path().join("prefs.json"));
     world
@@ -413,7 +401,7 @@ fn a_popped_out_tile_moved_to_another_desktop_keeps_its_screen_and_window_data()
             .and_then(|n| n.name.clone());
         assert_eq!(
             said.as_deref(),
-            Some("pressed 1 home - window seen machine kept"),
+            Some("pressed 1 home -"),
             "after moving to {destination}"
         );
     }
@@ -422,84 +410,39 @@ fn a_popped_out_tile_moved_to_another_desktop_keeps_its_screen_and_window_data()
 }
 
 #[test]
-fn a_popped_out_tile_and_the_main_window_keep_one_value_on_the_machine_and_window_data_of_their_own()
- {
+fn a_popped_out_tile_and_the_main_window_show_what_either_writes() {
     let dir = tempfile::tempdir().unwrap();
     let mut counted = pressed_module("same", 1);
     for script in counted.files.values_mut() {
         *script = script.replace(
-            r#"store.put("machine", "kept")"#,
-            r#"store.put("machine", (store.read.value("machine") or 0) + 1)"#,
+            "pressed += 1",
+            r#"store.put("home", (store.read.value("home") or 0) + 1)"#,
         );
     }
-    let prefs = dir.path().join("prefs.json");
-    let mut world = tiled(&["same"], &prefs);
-    world.daemon.emit(every_module(vec![counted.clone()]));
+    let mut world = tiled(&["same"], &dir.path().join("prefs.json"));
+    let kept = keep_data(&world, "same");
+    world.daemon.emit(every_module(vec![counted]));
     world.settle();
-    let said_in = |world: &World, window: &str| {
-        (world.tile_screen(window).find(Target::key("same.said"))).and_then(|n| n.name.clone())
-    };
-
     arrange(
         &mut world,
         vec![tile("tile-same", false), tile("tile-popped", true)],
     );
     let window = world.tile_windows()[0].key.clone();
-    world.tile_gesture(&window, |d| d.click(Target::key("same.press")));
-    world.settle();
-    assert_eq!(
-        said(&world, "same").as_deref(),
-        Some("pressed 0 home - window - machine 1"),
-        "the main window, after a press in the popped-out tile"
-    );
-    world.advance(std::time::Duration::from_secs(1));
-    press_in(&mut world, "same");
-    assert_eq!(
-        said_in(&world, &window).as_deref(),
-        Some("pressed 1 home - window seen machine 2"),
-        "the popped-out tile, after a press in the main window"
-    );
-
-    arrange(&mut world, vec![tile("tile-same", false)]);
-    world.advance(std::time::Duration::from_secs(1));
-    press_in(&mut world, "same");
-    arrange(
-        &mut world,
-        vec![tile("tile-same", false), tile("tile-again", true)],
-    );
-    let window = world.tile_windows()[0].key.clone();
-    assert_eq!(
-        said_in(&world, &window).as_deref(),
-        Some("pressed 0 home - window - machine 3"),
-        "a tile popped out later, in a window that showed another"
-    );
+    let both = |world: &World| {
+        let popped = world.tile_screen(&window).find(Target::key("same.said"));
+        [said(world, "same"), popped.and_then(|n| n.name.clone())]
+    };
 
     world.tile_gesture(&window, |d| d.click(Target::key("same.press")));
     world.settle();
-    for popped in [false, true] {
-        arrange(
-            &mut world,
-            vec![tile("tile-same", false), tile("tile-again", popped)],
-        );
-    }
-    let window = world.tile_windows()[0].key.clone();
     assert_eq!(
-        said_in(&world, &window).as_deref(),
-        Some("pressed 0 home - window - machine 4"),
-        "a tile brought back and popped out again starts its screen again over no window data"
+        both(&world),
+        [1, 1].map(|n| Some(format!("pressed 0 home {n}")))
     );
-
-    for _ in 0..2 {
-        world.tile_gesture(&window, |d| d.click(Target::key("same.press")));
-    }
-    world.quit_tile_windows();
-    drop(world);
-    let mut world = tiled(&["same"], &prefs);
-    world.daemon.emit(every_module(vec![counted]));
-    world.settle();
+    press_in(&mut world, "same");
     assert_eq!(
-        said(&world, "same").as_deref(),
-        Some("pressed 0 home - window - machine 6"),
-        "after the app quit right behind two presses"
+        both(&world),
+        [2, 2].map(|n| Some(format!("pressed 0 home {n}")))
     );
+    assert_eq!(*kept.lock().unwrap(), json!({ "home": 2 }));
 }

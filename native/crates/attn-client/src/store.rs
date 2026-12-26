@@ -7,10 +7,10 @@ use attn_protocol::{
     Ask, AuthorState, AutomationState, AutomationVersion, Bot, BotVersion, CrewMember,
     DaemonWarning, DesktopTileContentMessage, Draft, GardenBed, GardenClosedCounts, GitOperation,
     Harness, HomePathsResult, InitialStateMessage, ModuleDataChangedEvent, ModuleFolderEvent,
-    ModuleLocalData, ModulePersonCommand, ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram,
-    ModuleSourceEvent, ModuleSourcesEvent, OutpostInfo, PR, PairedSender, PhonesUpdatedMessage,
-    PluginInfo, PluginIssue, Profile, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage,
-    Session, SessionLedgerEntry, SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree,
+    ModulePersonCommand, ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram, ModuleSourceEvent,
+    ModuleSourcesEvent, OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo,
+    PluginIssue, Profile, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session,
+    SessionLedgerEntry, SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree,
     WorktreeSweepEntry,
 };
 
@@ -311,7 +311,7 @@ pub struct FolderProblem {
 }
 
 /// One module's files as they run for the selected profile, the screens its manifest declares
-/// and the data names the app keeps itself.
+/// and the commands the person may run.
 #[derive(Clone, Debug)]
 pub struct ModuleSource {
     pub title: String,
@@ -319,7 +319,6 @@ pub struct ModuleSource {
     pub built_in: bool,
     pub files: Arc<BTreeMap<String, String>>,
     pub screens: Vec<ModuleScreen>,
-    pub local_data: Vec<ModuleLocalData>,
     pub commands: Vec<ModulePersonCommand>,
 }
 
@@ -1497,7 +1496,6 @@ impl Store {
                 built_in: event.built_in == Some(true) && event.version == 0,
                 files: Arc::new(event.files),
                 screens: event.screens,
-                local_data: event.local_data,
                 commands: event.commands,
             };
             if (facts.modules.get(&event.module)).is_some_and(|had| had.runs_as(&source)) {
@@ -1529,7 +1527,6 @@ impl Store {
                     built_in: loaded.built_in == Some(true) && loaded.version == 0,
                     files: Arc::new(loaded.files),
                     screens: loaded.screens,
-                    local_data: loaded.local_data,
                     commands: loaded.commands,
                 };
                 let source = (facts.modules.get(&loaded.module))

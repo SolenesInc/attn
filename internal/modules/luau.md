@@ -128,7 +128,7 @@ The data lives at the home, where programs, agents and every client of the perso
 
 When a field's text is kept there, show what another client typed with `attn.setText`, but not while a write of your own waits for its answer: older text would replace newer letters.
 
-Screens write their own module's data with `store.put(...parts, value)` and `store.remove(...parts)` (home data must `allow` `"person"`). `attn.now()` has 1-second resolution: add a counter when a key made from it is taken.
+Screens write their own module's data with `store.put(...parts, value)` and `store.remove(...parts)` (the data must `allow` `"person"`). `attn.now()` has 1-second resolution: add a counter when a key made from it is taken.
 
 ## When it goes wrong
 

@@ -148,7 +148,6 @@ pub(crate) fn follow(
     }
     let filled = crate::module::fill::follow(state, tx);
     crate::module::hand_awaited_action(state, tx);
-    crate::module::machine::save(state, follow.saved);
     crate::markdown::images::follow_modules(state, &shown, tx);
     if crate::module::asks_drawn_moved(state) {
         crate::chat::follow(state, tx);

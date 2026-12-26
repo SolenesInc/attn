@@ -52,9 +52,15 @@ fn dump(manifest: &Manifest) -> Value {
             })
         })
         .collect();
-    let data: Vec<_> = manifest.data.iter().map(|d| json!({
-        "name": d.name, "in": d.held_in.map_or("", |held| held.text()), "saved": d.saved, "allow": callers(&d.allow),
-    })).collect();
+    let data: Vec<_> = manifest
+        .data
+        .iter()
+        .map(|d| {
+            json!({
+                "name": d.name, "saved": d.saved, "allow": callers(&d.allow),
+            })
+        })
+        .collect();
     let programs: Vec<_> = manifest
         .programs
         .iter()
@@ -155,6 +161,17 @@ fn manifests_are_read_or_refused_as_go_does() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+#[test]
+fn data_that_names_a_place_is_refused() {
+    let manifest =
+        b"name = \"board\"\ntitle = \"Board\"\n[data.filter]\nin = \"window\"\nsaved = true\n";
+    let Err(Error::Refused(refused)) = modules::parse_manifest("board", &files_of(manifest)) else {
+        panic!("a module that names where its data is kept is read");
+    };
+    let told: Vec<_> = refused.problems.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(told, ["data.filter.in is not a key module.toml takes"]);
 }
 
 #[test]
