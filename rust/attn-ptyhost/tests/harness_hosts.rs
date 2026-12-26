@@ -178,6 +178,33 @@ async fn a_numbered_line_reaches_the_agent_once() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn what_an_agent_wrote_before_a_read_of_its_output_is_in_the_journal_after_it() {
+    let w = World::new();
+    let script = r#"while read -r _; do cat "$2"; echo told >"$1"; done"#;
+    let (fifo, lines) = (w.fifo("told"), w.dir.path().join("lines"));
+    let half_of_what_a_pipe_holds = 32_000;
+    fs::write(&lines, "\n".repeat(half_of_what_a_pipe_holds)).unwrap();
+    let paths = [&fifo, &lines].map(|path| path.to_str().unwrap());
+    let host = w
+        .start("talks", &["sh", "-c", script, "sh", paths[0], paths[1]])
+        .await;
+    for said in 1..=10 {
+        assert!(w.write(&host, "talks", said, "go").await);
+        let from = fifo.clone();
+        let told = tokio::task::spawn_blocking(move || fs::read_to_string(from).unwrap());
+        assert_eq!(soon("the agent to tell", told).await.unwrap(), "told\n");
+        let read = host.read_output(&w.ctx, "talks");
+        soon("the read", read).await.unwrap();
+        let journaled = journal(&host, "talks", "<").len();
+        assert_eq!(journaled, said as usize * half_of_what_a_pipe_holds);
+    }
+    host.stop(&w.ctx, "talks").await.unwrap();
+    journaled(&host, "talks", "x", "").await;
+    assert_eq!(host.read_output(&w.ctx, "talks").await, Ok(()));
+    w.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn agents_that_start_together_share_one_host() {
     let w = World::new();
     let (a, b) = tokio::join!(w.start("a", &["cat"]), w.start("b", &["cat"]));

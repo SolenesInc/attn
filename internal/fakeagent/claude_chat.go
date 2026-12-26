@@ -262,8 +262,7 @@ func (c *chatClaude) turn(messages ...queuedUser) {
 	c.open = turn
 	model, effort := c.model, c.effort
 	c.mu.Unlock()
-	init := map[string]any{"type": "system", "subtype": "init", "session_id": c.session, "model": cmp.Or(model, ClaudeDefaultModel), "tools": []string{}, "mcp_servers": []string{}}
-	c.write(map[string]any{"type": "system", "subtype": "session_state_changed", "state": "running", "sdk_host_only": true}, init)
+	c.write(c.running(model)...)
 	c.lifecycle("started", messages...)
 	go func() {
 		dir, _ := os.Getwd()
@@ -309,11 +308,48 @@ func (c *chatClaude) turn(messages ...queuedUser) {
 			idleAnswer, err := c.headless(asked)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "fake claude:", err)
+			} else if idleAnswer.OwnRun != nil {
+				c.ownRun(asked, *idleAnswer.OwnRun)
 			} else if idleAnswer.BackgroundTasks != nil {
 				c.write(c.backgroundTasks(*idleAnswer.BackgroundTasks))
 			}
 		}
 	}()
+}
+
+// running is the frames a turn starts with.
+func (c *chatClaude) running(model string) []any {
+	return []any{
+		map[string]any{"type": "system", "subtype": "session_state_changed", "state": "running", "sdk_host_only": true},
+		map[string]any{"type": "system", "subtype": "init", "session_id": c.session, "model": cmp.Or(model, ClaudeDefaultModel), "tools": []string{}, "mcp_servers": []string{}},
+	}
+}
+
+// ownRun is a turn that no user message started, whose first output is call.
+func (c *chatClaude) ownRun(asked headlessTask, call ToolAsk) {
+	c.mu.Lock()
+	c.n++
+	turn := &chatTurn{n: c.n}
+	c.open = turn
+	c.mu.Unlock()
+	n := strconv.Itoa(turn.n)
+	message := func(kind string, message map[string]any) map[string]any {
+		return map[string]any{"type": kind, "session_id": c.session, "parent_tool_use_id": nil, "message": message}
+	}
+	use := map[string]any{"type": "tool_use", "id": "toolu_fake_own_" + n, "name": call.Name, "input": call.Input}
+	c.write(append(c.running(asked.Model), message("assistant", map[string]any{"id": "msg_fake_own_" + n, "role": "assistant", "type": "message", "content": []any{use}}))...)
+	asked.Prompt = OwnRunPrompt
+	answer, err := c.headless(asked)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake claude:", err)
+		return
+	}
+	if _, interrupted := c.ended(turn); interrupted {
+		return
+	}
+	result := map[string]any{"type": "tool_result", "tool_use_id": use["id"], "content": "done"}
+	c.write(message("user", map[string]any{"role": "user", "content": []any{result}}))
+	c.write(append(c.said(turn, asked.Model, answer), claudeIdle())...)
 }
 
 // headless runs asked and the headless tasks its answers lead to, writing the frames each asks for, and returns the

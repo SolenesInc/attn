@@ -82,6 +82,7 @@ struct Agent {
     id: String,
     dir: PathBuf,
     pid: i32,
+    output: Mutex<Output>,
     journal: Mutex<File>,
     input: Mutex<Input>,
     status: Mutex<Option<ExitStatus>>,
@@ -89,6 +90,11 @@ struct Agent {
     ended_changed: Condvar,
     stopped: Mutex<Vec<i32>>,
     stopping: AtomicBool,
+}
+
+struct Output {
+    stdout: ChildStdout,
+    lines: LineSplitter,
 }
 
 struct Input {
@@ -297,11 +303,7 @@ impl Host {
     fn run_agent(self: &Arc<Self>, agent: &Arc<Agent>, pipes: Pipes) -> Result<(), String> {
         let (wake, woken) =
             UnixStream::pair().map_err(|error| format!("make exit wake: {error}"))?;
-        let Pipes {
-            child,
-            stdout,
-            stderr,
-        } = pipes;
+        let Pipes { child, stderr } = pipes;
         let waited = Arc::clone(agent);
         thread::Builder::new()
             .name(format!("harness-wait-{}", agent.pid))
@@ -323,26 +325,20 @@ impl Host {
         thread::Builder::new()
             .name(format!("harness-io-{}", agent.pid))
             .stack_size(AGENT_THREAD_STACK_BYTES)
-            .spawn(move || host.copy_agent_output(&read, stdout, stderr, &woken))
+            .spawn(move || host.copy_agent_output(&read, stderr, &woken))
             .map_err(|error| format!("start agent reader: {error}"))?;
         Ok(())
     }
 
-    fn copy_agent_output(
-        &self,
-        agent: &Arc<Agent>,
-        mut stdout: ChildStdout,
-        mut stderr: ChildStderr,
-        woken: &UnixStream,
-    ) {
-        let mut lines = LineSplitter::default();
+    fn copy_agent_output(&self, agent: &Arc<Agent>, mut stderr: ChildStderr, woken: &UnixStream) {
+        let stdout = lock(&agent.output).stdout.as_raw_fd();
         let mut tail = Tail::default();
         let mut buf = vec![0_u8; READ_CHUNK_BYTES];
         let mut out_open = true;
         let mut err_open = true;
         loop {
             let mut fds = [
-                poll_fd(out_open.then(|| stdout.as_raw_fd())),
+                poll_fd(out_open.then_some(stdout)),
                 poll_fd(err_open.then(|| stderr.as_raw_fd())),
                 poll_fd(Some(woken.as_raw_fd())),
             ];
@@ -354,9 +350,11 @@ impl Host {
                 break;
             }
             if fds[0].revents != 0 {
-                match stdout.read(&mut buf) {
+                let mut output = lock(&agent.output);
+                match self.journal_output(agent, &mut output, &mut buf) {
+                    Err(error) if error.kind() == ErrorKind::WouldBlock => {}
                     Ok(0) | Err(_) => out_open = false,
-                    Ok(n) => self.journal_output(agent, &mut lines, &buf[..n]),
+                    Ok(_) => {}
                 }
             }
             if fds[1].revents != 0 {
@@ -369,21 +367,46 @@ impl Host {
                 break;
             }
         }
-        drain(&mut stdout, &mut buf, |data| {
-            self.journal_output(agent, &mut lines, data);
-        });
+        let mut output = lock(&agent.output);
+        while matches!(self.journal_output(agent, &mut output, &mut buf), Ok(1..)) {}
         drain(&mut stderr, &mut buf, |data| tail.push(data));
-        if let Some(last) = lines.rest() {
+        if let Some(last) = output.lines.rest() {
             self.journal_lines(agent, UNTERMINATED, &[last]);
         }
+        drop(output);
         self.record_exit(agent, &tail);
     }
 
-    fn journal_output(&self, agent: &Agent, lines: &mut LineSplitter, data: &[u8]) {
-        let complete = lines.push(data);
+    fn journal_output(
+        &self,
+        agent: &Agent,
+        output: &mut Output,
+        buf: &mut [u8],
+    ) -> io::Result<usize> {
+        let read = output.stdout.read(buf)?;
+        let complete = output.lines.push(&buf[..read]);
         if !complete.is_empty() {
             self.journal_lines(agent, FROM_AGENT, &complete);
         }
+        Ok(read)
+    }
+
+    /// Journals what the agent wrote before the call, and leaves what it writes meanwhile to its reader.
+    fn read_output(&self, id: &str) -> Result<Value, (&'static str, String)> {
+        let agent = self
+            .agent(id)
+            .ok_or((ERR_AGENT_NOT_FOUND, format!("no agent {id}")))?;
+        let failed = |error: io::Error| (ERR_IO, format!("read the output of agent {id}: {error}"));
+        let mut output = lock(&agent.output);
+        let mut written = unread(&output.stdout).map_err(failed)?;
+        let mut buf = vec![0_u8; written.min(READ_CHUNK_BYTES)];
+        while written > 0 {
+            let read = self
+                .journal_output(&agent, &mut output, &mut buf)
+                .map_err(failed)?;
+            written = written.saturating_sub(read);
+        }
+        Ok(json!({}))
     }
 
     fn journal_lines(&self, agent: &Agent, kind: char, lines: &[Vec<u8>]) {
@@ -605,7 +628,6 @@ impl Agent {
 
 struct Pipes {
     child: std::process::Child,
-    stdout: ChildStdout,
     stderr: ChildStderr,
 }
 
@@ -642,6 +664,10 @@ fn spawn_agent(params: &StartParams) -> Result<(Agent, Pipes), String> {
             id: params.agent.clone(),
             dir,
             pid,
+            output: Mutex::new(Output {
+                stdout,
+                lines: LineSplitter::default(),
+            }),
             journal: Mutex::new(journal),
             input: Mutex::new(Input {
                 stdin: Some(stdin),
@@ -653,11 +679,7 @@ fn spawn_agent(params: &StartParams) -> Result<(Agent, Pipes), String> {
             stopped: Mutex::new(Vec::new()),
             stopping: AtomicBool::new(false),
         },
-        Pipes {
-            child,
-            stdout,
-            stderr,
-        },
+        Pipes { child, stderr },
     ))
 }
 
@@ -701,6 +723,8 @@ fn launch(params: &StartParams, program: &str, journal: &mut File) -> Result<Lau
         else {
             return Err("agent pipes missing".to_owned());
         };
+        set_nonblocking(&stdout)
+            .map_err(|error| format!("prepare the output of {}: {error}", params.agent))?;
         journal
             .write_all(format!("s {} {pid}\n", now_ms()).as_bytes())
             .map_err(|error| format!("write journal of {}: {error}", params.agent))?;
@@ -724,10 +748,26 @@ fn poll_fd(fd: Option<i32>) -> libc::pollfd {
     }
 }
 
-fn drain(pipe: &mut (impl Read + AsRawFd), buf: &mut [u8], mut take: impl FnMut(&[u8])) {
+fn set_nonblocking(pipe: &impl AsRawFd) -> io::Result<()> {
     let fd = pipe.as_raw_fd();
     let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
     if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// How many bytes the pipe holds.
+fn unread(pipe: &impl AsRawFd) -> io::Result<usize> {
+    let mut held: libc::c_int = 0;
+    if unsafe { libc::ioctl(pipe.as_raw_fd(), libc::FIONREAD, &mut held) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(usize::try_from(held).unwrap_or_default())
+}
+
+fn drain(pipe: &mut (impl Read + AsRawFd), buf: &mut [u8], mut take: impl FnMut(&[u8])) {
+    if set_nonblocking(pipe).is_err() {
         return;
     }
     loop {
@@ -838,6 +878,9 @@ fn serve_connection(host: &Arc<Host>, stream: UnixStream, id: u64) {
             "start" => params(&request).and_then(|params: StartParams| host.start(&params)),
             "write" => params(&request).and_then(|params: WriteParams| host.write(&params)),
             "stop" => params(&request).and_then(|params: AgentParams| host.stop(&params.agent)),
+            "read_output" => {
+                params(&request).and_then(|params: AgentParams| host.read_output(&params.agent))
+            }
             "finish" => params(&request).and_then(|params: FinishParams| host.finish(&params)),
             "watch" => {
                 lock(&host.watchers).insert(id, sender.clone());

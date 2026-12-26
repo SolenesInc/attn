@@ -52,6 +52,7 @@ type headlessAnswer struct {
 	Compaction      *claudeCompaction `json:"compaction,omitempty"`
 	BackgroundTasks *[]string         `json:"background_tasks,omitempty"`
 	Idle            bool              `json:"idle,omitempty"`
+	OwnRun          *ToolAsk          `json:"own_run,omitempty"`
 	// LimitResets is when the usage limit that fails the turn resets, in Unix seconds.
 	LimitResets int64 `json:"limit_resets,omitempty"`
 	Dies        bool  `json:"dies,omitempty"`
@@ -74,6 +75,10 @@ const CompactingPrompt = "compacting"
 // IdlePrompt is the prompt of the headless task a stand-in claude chat runs after a turn AnswerThenIdle ended, with
 // no turn open.
 const IdlePrompt = "idle"
+
+// OwnRunPrompt is the prompt of the headless task a stand-in claude chat runs once it wrote the first output of a run
+// that it started by itself: the task's answer ends that run.
+const OwnRunPrompt = "own run"
 
 // ToolAsk is a call a stand-in claude chat asks to make, through can_use_tool, before it answers its turn.
 type ToolAsk struct {
@@ -151,6 +156,13 @@ func (task *HeadlessTask) AnswerWithCacheThenIdle(text string, used int64, ttl t
 func (task *HeadlessTask) SetBackgroundTasks(ids ...string) {
 	list := append([]string{}, ids...)
 	task.answer <- headlessAnswer{BackgroundTasks: &list}
+}
+
+// StartsRun ends an IdlePrompt task with a run that Claude Code starts by itself, as it does when a command it left in
+// the background ends (attn-chat/background-command). The run's first output is call, which the CLI makes
+// without asking. The next headless task, OwnRunPrompt, comes once that output is written.
+func (task *HeadlessTask) StartsRun(call ToolAsk) {
+	task.answer <- headlessAnswer{OwnRun: &call}
 }
 
 // AnswerThenIdle answers, and once the turn has ended runs one more headless task, IdlePrompt, with no turn open.

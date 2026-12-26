@@ -231,6 +231,7 @@ const (
 	ChatPictureCopying             = "chat-picture-copying"
 	ChatBatchCommitting            = "chat-batch-committing"
 	ChatBatchCommitted             = "chat-batch-committed"
+	ChatHearing                    = "chat-hearing"
 	ChatLineWritten                = "chat-line-written"
 	StreamJSONBatchCommitting      = "stream-json-batch-committing"
 	StreamJSONBatchCommitted       = "stream-json-batch-committed"

@@ -146,6 +146,17 @@ impl Host {
         Ok(written.passed)
     }
 
+    /// Has the journal hold all that the agent wrote before the call. A host that is gone, or has forgotten the agent, has
+    /// journaled it already. A host of an older build does not know the call, and journals it on its own time.
+    pub async fn read_output(&self, ctx: &CancelCtx, agent: &str) -> Result<(), Error> {
+        let params = json!({"agent": agent});
+        match self.tell(ctx, "read_output", &params).await {
+            Err(Error::Gone) => Ok(()),
+            Err(err) if err.is_agent_not_found() || err.is_unknown_call() => Ok(()),
+            read => read,
+        }
+    }
+
     pub async fn stop(&self, ctx: &CancelCtx, agent: &str) -> Result<(), Error> {
         self.tell(ctx, "stop", &json!({"agent": agent})).await
     }

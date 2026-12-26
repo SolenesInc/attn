@@ -96,6 +96,11 @@ pub trait ChatPart: Send + Sync {
     fn sync<'a>(&'a self, ctx: &'a CancelCtx, session: &'a str)
     -> BoxFuture<'a, Result<(), Error>>;
 
+    /// Returns once the chat's log has all that its agent wrote before the call, such as the first output of a run that the
+    /// agent started by itself.
+    fn hear<'a>(&'a self, ctx: &'a CancelCtx, session: &'a str)
+    -> BoxFuture<'a, Result<(), Error>>;
+
     /// Gives the card's id.
     fn place<'a>(
         &'a self,

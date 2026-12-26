@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -181,6 +182,63 @@ func TestWhatABotSendsWithSayIsItsMessagesAndEveryOtherTextOfTheTurnIsWork(t *te
 				t.Errorf("say after the turn ended is answered %q, want a refusal", got)
 			}
 			b.requireTexts("after a say with no turn open", sent, []string{"before the gate", "after the gate"})
+		})
+	}
+}
+
+func TestWhatABotDoesFirstInARunItStartsByItselfIsOfThatRunBeforeTheLogHasItsOutput(t *testing.T) {
+	const report, closing = "The build is done.", "I told them."
+	for name, first := range map[string]struct {
+		call             fakeagent.ToolAsk
+		does             func(*testing.T, *changedBot, agentToolsCaller)
+		messages, folded []string
+	}{
+		"say": {
+			call:     fakeagent.ToolAsk{Name: "mcp__attn__say", Input: map[string]any{"markdown": report}},
+			does:     func(t *testing.T, _ *changedBot, bot agentToolsCaller) { bot.says(t, report) },
+			messages: []string{report},
+			folded:   []string{closing},
+		},
+		"ask": {
+			call: fakeagent.ToolAsk{Name: "mcp__attn__ask", Input: map[string]any{"markdown": firstJobAsk}},
+			does: func(t *testing.T, b *changedBot, _ agentToolsCaller) {
+				askFrom(t, b.cli, b.bot.SessionID, "", firstJobAsk, "First job", b.Dir)
+			},
+			folded: []string{closing},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newSayingBot(t, claudeChatFake())
+			session := string(b.bot.SessionID)
+			mark := sendToChat(t, b.app, session, "words-1", "build it")
+			b.HeadlessTask().AnswerThenIdle("I will report.")
+			idle := b.HeadlessTask()
+			turnEnded(b.app, session, mark)
+			bot := launchedWith(t, b.world, b.bot.SessionID, "?shows=sent")
+
+			committing, hearing := b.PauseAt(pausepoint.StreamJSONBatchCommitting), b.PauseAt(pausepoint.ChatHearing)
+			mark = len(b.app.Log())
+			idle.StartsRun(first.call)
+			own := b.HeadlessTask()
+			committing.Await()
+			did, released := make(chan struct{}), make(chan struct{})
+			go func() {
+				defer close(released)
+				if hearing.AwaitBefore(did) {
+					hearing.Release()
+				}
+				committing.Release()
+			}()
+			first.does(t, b, bot)
+			close(did)
+			<-released
+			own.Answer(closing)
+			turnEnded(b.app, session, mark)
+			b.requireTexts("after the bot's own run", append([]string{"I will report."}, first.messages...), first.folded)
+
+			if got := bot.answers(t, "say", map[string]any{"markdown": "One more thing."}); !strings.HasPrefix(got, "refused: no_open_turn") {
+				t.Errorf("say after the run ended is answered %q, want a refusal", got)
+			}
 		})
 	}
 }

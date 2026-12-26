@@ -285,14 +285,14 @@ impl Daemon {
 
     async fn run_turn_hide(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         caller: Caller,
         _: TurnHideArgs,
     ) -> Result<Then, HandlerError> {
         let hidden = match self.bot_of_session(&caller.session).await {
             Some(_) => {
                 let event = NoticeEvent::HIDDEN;
-                self.note_on_run(&caller.session, event, "").await
+                self.note_on_run(&ctx, &caller.session, event, "").await
             }
             None => Err(NotRunning.into()),
         };

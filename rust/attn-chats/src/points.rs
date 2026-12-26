@@ -2,6 +2,7 @@
 
 pub const CHAT_BATCH_COMMITTING: &str = "chat-batch-committing";
 pub const CHAT_BATCH_COMMITTED: &str = "chat-batch-committed";
+pub const CHAT_HEARING: &str = "chat-hearing";
 pub const CHAT_LINE_WRITTEN: &str = "chat-line-written";
 pub const STREAM_JSON_BATCH_COMMITTING: &str = "stream-json-batch-committing";
 pub const STREAM_JSON_BATCH_COMMITTED: &str = "stream-json-batch-committed";

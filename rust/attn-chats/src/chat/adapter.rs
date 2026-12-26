@@ -245,15 +245,23 @@ impl<P: Protocol> ChatPart for Chats<P> {
             .to_the_end(|chats| async move { chats.sync(&session).await })
     }
 
+    fn hear<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(self.0.chats().hear(ctx, session))
+    }
+
     fn place<'a>(
         &'a self,
-        _: &'a CancelCtx,
+        ctx: &'a CancelCtx,
         session: &'a str,
         card: Card,
     ) -> BoxFuture<'a, Result<String, Error>> {
-        let session = session.to_string();
+        let (ctx, session) = (ctx.clone(), session.to_string());
         self.0
             .chats()
-            .to_the_end(|chats| async move { chats.place(&session, card).await })
+            .to_the_end(|chats| async move { chats.place(&ctx, &session, card).await })
     }
 }

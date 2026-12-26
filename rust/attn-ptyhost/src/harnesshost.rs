@@ -59,6 +59,10 @@ impl Error {
         self.refused_with("agent_stopping")
     }
 
+    fn is_unknown_call(&self) -> bool {
+        self.refused_with("bad_request")
+    }
+
     fn is_shutting_down(&self) -> bool {
         self.refused_with("shutting_down")
     }

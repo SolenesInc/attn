@@ -22,7 +22,7 @@ pub fn register(f: &mut Features) {
 impl Daemon {
     async fn run_say(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         caller: Caller,
         args: SayArgs,
     ) -> Result<Then, HandlerError> {
@@ -32,7 +32,7 @@ impl Daemon {
         if !has_words(&args.markdown) {
             return Err(usage("{markdown} is empty").into());
         }
-        let sent = self.send_on_run(&caller.session, args.markdown).await;
+        let sent = self.send_on_run(&ctx, &caller.session, args.markdown).await;
         sent.map_err(|err| match cause::<NotRunning>(&*err) {
             Some(_) => {
                 let ended = "The turn this belongs to has ended, so nothing was sent.";
@@ -44,7 +44,13 @@ impl Daemon {
         Then::answer(&SayResult { outcome })
     }
 
-    async fn send_on_run(&self, session: &str, text: String) -> Result<(), HandlerError> {
+    async fn send_on_run(
+        &self,
+        ctx: &CancelCtx,
+        session: &str,
+        text: String,
+    ) -> Result<(), HandlerError> {
+        self.chat_of(session).await?.hear(ctx, session).await?;
         let chat = self.open_chat_log().await?.chat(session);
         let run = chat.run_before(NEWEST).await?.ok_or(NotRunning)?;
         let now = self.clock.now().duration_since(UNIX_EPOCH);

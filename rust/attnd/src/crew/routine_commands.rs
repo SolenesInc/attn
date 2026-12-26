@@ -297,7 +297,7 @@ impl Daemon {
 
     async fn run_routine_report(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         caller: Caller,
         args: RoutineReportArgs,
     ) -> Result<Then, HandlerError> {
@@ -316,7 +316,7 @@ impl Daemon {
         {
             return Err(not_in_a_run());
         }
-        let noted = self.note_on_run(&caller.session, NoticeEvent::REPORTED, report);
+        let noted = self.note_on_run(&ctx, &caller.session, NoticeEvent::REPORTED, report);
         noted
             .await
             .map_err(|err| match cause::<NotRunning>(&*err) {
@@ -330,10 +330,12 @@ impl Daemon {
     /// Puts a notice on the run that the chat is in.
     pub async fn note_on_run(
         &self,
+        ctx: &CancelCtx,
         session: &str,
         event: NoticeEvent,
         text: &str,
     ) -> Result<(), HandlerError> {
+        self.chat_of(session).await?.hear(ctx, session).await?;
         let log = self.open_chat_log().await?;
         let now = self.clock.now().duration_since(UNIX_EPOCH);
         let notice = Notice {

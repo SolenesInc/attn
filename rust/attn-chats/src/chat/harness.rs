@@ -381,8 +381,12 @@ impl Harness {
         chat.approve(ctx, call, approval).await
     }
 
-    pub async fn place(&self, session: &str, card: Card) -> Result<String, Error> {
-        self.held_chat(session).await?.place(card).await
+    pub async fn hear(&self, ctx: &CancelCtx, session: &str) -> Result<(), Error> {
+        self.chat(session).await?.hear(ctx).await
+    }
+
+    pub async fn place(&self, ctx: &CancelCtx, session: &str, card: Card) -> Result<String, Error> {
+        self.held_chat(session).await?.place(ctx, card).await
     }
 
     pub async fn continue_run(&self, ctx: &CancelCtx, session: &str) -> Result<(), Error> {

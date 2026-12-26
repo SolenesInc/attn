@@ -1075,13 +1075,43 @@ impl Chat {
         self.host().events().compaction(&self.id, failed).await;
     }
 
-    async fn place(&self, card: api::Card) -> Result<String, Error> {
+    /// Returns once the log has all that the chat's agent wrote before the call. An agent's output and its calls of attn's
+    /// tools come by two ways, so what it calls about can be on its way still.
+    async fn hear(&self, ctx: &CancelCtx) -> Result<(), Error> {
+        let Some(agent) = self.state.lock().await.agent.clone() else {
+            return Ok(());
+        };
+        agent.host.read_output(ctx, &agent.id).await?;
+        let path = harnesshost::journal_path(&agent.dir());
+        let written = match files::run(move |fs| fs.metadata(&path)).await {
+            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+            journal => journal?.len() as i64,
+        };
+        pausepoint::at(points::CHAT_HEARING).await;
+        let journal = agent.journal();
+        loop {
+            let head = self.log.head().await?;
+            let has_all = head.journal.host == journal && head.journal.offset >= written;
+            let ended = head.journal_ended == journal;
+            if has_all || ended || !self.state.lock().await.runs(&agent) {
+                return Ok(());
+            }
+            self.log.wait(ctx, head.position).await?;
+        }
+    }
+
+    async fn place(&self, ctx: &CancelCtx, card: api::Card) -> Result<String, Error> {
         let id = match card.key.is_empty() {
             true => [CARD_ENTRY, &random_text()].concat(),
             false => [CARD_ENTRY, &card.key].concat(),
         };
         if !card.key.is_empty() && self.log.entry(&id).await?.is_some() {
             return Ok(id);
+        }
+        if card.by_agent
+            && let Err(err) = self.hear(ctx).await
+        {
+            self.logf(&format!("read its agent's output before a card: {err}"));
         }
         let placed = chatlog::Card {
             module: card.module,
