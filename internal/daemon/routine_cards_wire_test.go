@@ -255,6 +255,47 @@ func TestARoutineRunThatCouldNotFinishIsShownOnceAndStaysTheBotsLastLine(t *test
 	phone.expect("run_failed", "")
 }
 
+func TestAFailedRoutineRunsCardRingsThePhoneForNoLaterTurnOfTheBot(t *testing.T) {
+	w, app, cli, phone := phonePushWorldRunning(t, true, true, pairHybrid, fakeagent.Claude)
+	r := &routineWorld{world: w, t: t, app: app, cli: cli}
+	turnBotsOn(t, app)
+	r.bot = runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+	testworld.AwaitSession(app, string(r.bot.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	rent := r.hourly("Rent check", "Check the rent.")
+	fails := func(reason string) (line string) {
+		r.run("Rent check")
+		r.HeadlessTask().Fail(reason)
+		failed := r.awaitRun(rent.ID, reason, func(run protocol.RoutineRun) bool { return strings.Contains(protocol.Deref(run.Line), reason) })
+		return "Rent check · " + r.dueClock(failed) + " · " + protocol.Deref(failed.Line)
+	}
+	settle := func() {
+		settleFromApp(r.app, queriedSession(t, r.cli, string(r.bot.SessionID)))
+	}
+
+	phone.expect("waiting", fails("the network is down"))
+	settle()
+	r.talk("thanks, nothing to do", noWords)
+	r.talk("is the rent paid?", "It is paid.")
+	phone.expectLoud("waiting", "It is paid.")
+
+	settle()
+	mark := len(r.app.Log())
+	r.say(r.bot.SessionID, "keep an eye on it")
+	turn := r.HeadlessTask()
+	line := fails("the bank is closed")
+	r.requireNewestRunCard(line)
+	turn.Answer(noWords)
+	turnEnded(r.app, string(r.bot.SessionID), mark)
+	phone.expectLoud("waiting", line)
+}
+
+func (r *routineWorld) requireNewestRunCard(line string) {
+	r.t.Helper()
+	if texts, _ := routineCards(r.t, r.app, r.bot, "run"); len(texts) == 0 || texts[len(texts)-1] != line {
+		r.t.Fatalf("the bot chat's cards of runs are %q, want %q last", texts, line)
+	}
+}
+
 func TestAFailedRoutineRunIsShownOnceThroughARestart(t *testing.T) {
 	for _, point := range []string{pausepoint.RoutineRunFailing, pausepoint.RoutineRunAnnounced} {
 		t.Run(point, func(t *testing.T) {
