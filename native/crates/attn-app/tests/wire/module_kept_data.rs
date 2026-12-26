@@ -3,13 +3,14 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
-    LeafMoved, ModuleLoaded, ModuleLocalData, ModuleScreen, ModuleSourceEvent, ModuleSourcesEvent,
-    Profile, ProfileArrangementChangedMessage,
+    LeafMoved, ModuleDataChange, ModuleDataChangedEvent, ModuleLoaded, ModuleLocalData,
+    ModuleScreen, ModuleSourceEvent, ModuleSourcesEvent, Profile, ProfileArrangementChangedMessage,
 };
 use attn_testkit::tree::{pane, row};
-use attn_testkit::{Daemon, Target, World};
+use attn_testkit::{Daemon, Target, World, push};
 use rune::prefs::Prefs;
 use serde_json::{Value, json};
 
@@ -43,6 +44,49 @@ pub(super) fn every_module_of(
             })
             .collect(),
         ..ModuleSourcesEvent::new()
+    }
+}
+
+/// Keeps what screens write to the data of `module` as the home does: each change goes to the client
+/// before its answer. Returns all it keeps, by the data's name.
+pub(super) fn keep_data(world: &World, module: &'static str) -> Arc<Mutex<Value>> {
+    let kept = Arc::new(Mutex::new(json!({})));
+    let tree = kept.clone();
+    world.daemon.on("change_module_data", move |request| {
+        assert_eq!(request["module"], json!(module));
+        let path: Vec<String> = serde_json::from_value(request["path"].clone()).unwrap();
+        let value = request.get("value").filter(|v| !v.is_null()).cloned();
+        let (last, parents) = path.split_last().expect("a path");
+        let mut tree = tree.lock().unwrap();
+        let mut at = &mut *tree;
+        for parent in parents {
+            if !at[parent].is_object() {
+                at[parent] = json!({});
+            }
+            at = &mut at[parent];
+        }
+        match value.clone() {
+            Some(value) => at[last] = value,
+            None => drop(at.as_object_mut().and_then(|held| held.remove(last))),
+        }
+        vec![
+            push(data_changed(module, path, value)),
+            json!({"event": "change_module_data_result", "request_id": request["request_id"], "success": true}),
+        ]
+    });
+    kept
+}
+
+pub(super) fn data_changed(
+    module: &str,
+    path: Vec<String>,
+    value: Option<Value>,
+) -> ModuleDataChangedEvent {
+    ModuleDataChangedEvent {
+        module: module.into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange { path, value }],
+        ..ModuleDataChangedEvent::new()
     }
 }
 

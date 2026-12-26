@@ -69,30 +69,17 @@ local function on(command: string, s, done: string?)
 	heard(attn.run(command, { id = s.id }), if done then done .. " " .. rules.name_of(s, from_attn.read) else nil)
 end
 
-local function set(name: string, key: string, value: any?)
-	if value == nil then
-		store.remove(name, HERE, key)
-	else
-		store.put(name, HERE, key, value)
-	end
-end
-
-local function keep_view(key: string, value: any?)
-	said = nil
-	if value == nil then
-		store.remove("view", key)
-	else
-		store.put("view", key, value)
-	end
-end
-
 local function keep(name: string, key: string, value: any?)
 	said = nil
-	set(name, key, value)
+	if value == nil then
+		store.remove(name, key)
+	else
+		store.put(name, key, value)
+	end
 end
 
 local function is_open(list: string): boolean
-	return view("lists", HERE, list) == true
+	return view("lists", list) == true
 end
 
 local function toggle(list: string)
@@ -115,7 +102,7 @@ end
 
 local function section_for(s, read, group: string): string?
 	if groups.holds_agents(group) then
-		local typed = store.read.value("filter", HERE, "text")
+		local typed = store.read.value("filter", "text")
 		if typed ~= nil and not matches(s, read, string.lower(typed)) then
 			return nil
 		end
@@ -354,7 +341,7 @@ function head(section: string)
 	return groups.head(base, agents:count(section), not folded[groups.key(base)], function()
 		local now = table.clone(folded)
 		now[groups.key(base)] = if now[groups.key(base)] then nil else true
-		keep_view("folded", if next(now) then now else nil)
+		keep("view", "folded", if next(now) then now else nil)
 	end)
 end
 
@@ -525,7 +512,7 @@ local function role_chips(by_role, present, total: number, roles: any?): any
 	end
 	local chips = {
 		chip("queue.chip.all", "All " .. total, roles == nil, { text = "All" }, function()
-			keep_view("roles", nil)
+			keep("view", "roles", nil)
 		end),
 	}
 	for _, role in present do
@@ -539,20 +526,46 @@ local function role_chips(by_role, present, total: number, roles: any?): any
 					all = false
 				end
 			end
-			keep_view("roles", if all or next(chosen) == nil then nil else chosen)
+			keep("view", "roles", if all or next(chosen) == nil then nil else chosen)
 		end))
 	end
 	return ui.pillStrip({ key = "queue.chips", label = "Filter by role" }, chips)
 end
 
+local searches_on_the_way = 0
+
+local function keep_search(text: string?)
+	searches_on_the_way += 1
+	keep("filter", "text", if text == "" then nil else text)
+	searches_on_the_way -= 1
+end
+
+local function kept_search(): string
+	return view("filter", "text") or ""
+end
+
+local function field_differs(): boolean
+	return searches_on_the_way == 0 and attn.text("queue.filter.field") ~= kept_search()
+end
+
+local function show_kept_search()
+	if field_differs() then
+		task.defer(function()
+			if field_differs() then
+				attn.setText("queue.filter.field", kept_search())
+			end
+		end)
+	end
+end
+
 local function toggle_agent_list()
-	local was_open = is_open("agents")
-	toggle("agents")
-	if was_open then
+	if is_open("agents") then
 		attn.setText("queue.filter.field", "")
-		keep("filter", "text", nil)
+		toggle("agents")
+		keep_search(nil)
 	else
 		attn.focus("queue.filter.field")
+		toggle("agents")
 	end
 end
 
@@ -570,12 +583,12 @@ local function agents_toggle(working: number, snoozed: number, more_open: boolea
 end
 
 local function step_back()
-	if (view("filter", HERE, "text") or "") == "" then
+	if kept_search() == "" then
 		return keep("lists", "agents", nil)
 	end
 	attn.setText("queue.filter.field", "")
 	attn.focus("queue.filter.field")
-	keep("filter", "text", nil)
+	keep_search(nil)
 end
 
 local function queue_key(turn_section: string)
@@ -588,11 +601,12 @@ local function queue_key(turn_section: string)
 end
 
 local function filter_field(turn_section: string)
+	show_kept_search()
 	return ui.row({ key = "queue.filter", h = 32, mt = 4, align = "center" }, {
 		ui.field({
 			key = "queue.filter.field", look = "search", label = "Filter agents", placeholder = "filter agents", keys = { "Down", "Escape" },
 			onChange = function(event)
-				keep("filter", "text", event.text)
+				keep_search(event.text)
 			end,
 			onKey = queue_key(turn_section),
 		}),
@@ -617,7 +631,7 @@ local function queue_part(queue, turn_section: string, more_open: boolean)
 			end
 			attn.appendText("queue.filter.field", event.text)
 			attn.focus("queue.filter.field")
-			keep("filter", "text", attn.text("queue.filter.field"))
+			keep_search(attn.text("queue.filter.field"))
 		end,
 	}, { ui.col({ role = "list", label = "Queue" }, queue) })
 end
@@ -849,15 +863,6 @@ end
 
 local function list(key: string, sections: { string }, folded: { string }?)
 	return ui.list({ key = key, from = agents, sections = sections, folded = folded, scrollY = false, rowHeight = 32, onOpen = open_key })
-end
-
-local kept_filter = view("filter", HERE, "text")
-if kept_filter then
-	task.defer(function()
-		if attn.text("queue.filter.field") == "" then
-			attn.setText("queue.filter.field", kept_filter)
-		end
-	end)
 end
 
 return {
