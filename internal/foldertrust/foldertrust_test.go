@@ -39,7 +39,7 @@ func TestAFolderIsTrustedUnderATrustedRootOrWhereAnAgentOfTheProfileWorked(t *te
 		runGit(dir, "commit", "--allow-empty", "-m", "start")
 	}
 	runGit(filepath.Join(root, "shop"), "worktree", "add", "-b", "nightly", filepath.Join(root, "shop--nightly"))
-	for _, dir := range []string{"shop/pkg1", "shop/pkg2", "notes/drafts", "projects/scratch", "projects-old/scratch", "notebook/crew/keel"} {
+	for _, dir := range []string{"shop/pkg1", "shop/pkg2", "notes/drafts", "projects/scratch", "projects-old/scratch", "notebook/crew/keel", "downloads/.git", "downloads/invoices", "downloads/photos"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}

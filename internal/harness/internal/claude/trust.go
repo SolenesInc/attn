@@ -65,8 +65,19 @@ func (h claudeHarness) settleFolderTrust(req harness.LaunchRequest) error {
 	return nil
 }
 
+func claudeRepositoryTop(cwd string) string {
+	for dir := filepath.Clean(cwd); ; dir = filepath.Dir(dir) {
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return dir
+		}
+		if filepath.Dir(dir) == dir {
+			return ""
+		}
+	}
+}
+
 func readClaudeCheckout(cwd string) claudeCheckout {
-	top := git.RepositoryTop(cwd)
+	top := claudeRepositoryTop(cwd)
 	if top == "" {
 		return claudeCheckout{}
 	}

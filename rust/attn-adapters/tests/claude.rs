@@ -191,6 +191,38 @@ async fn a_launch_runs_the_command_that_go_runs() {
     adapter.stop().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn an_automation_under_an_empty_git_folder_stops_where_claude_would_ask() {
+    let world = world(Clock::default()).await;
+    let adapter = ClaudeHarness::new(world.clone());
+    let above = world.path("work");
+    fs::create_dir_all(above.join("outer/.git")).unwrap();
+    fs::create_dir_all(above.join("outer/inner")).unwrap();
+    let above = fs::canonicalize(above).unwrap();
+    let outer = above.join("outer");
+    let config = world.path("home/.claude.json");
+    for (trusted, asks_about) in [(&above, Some(&outer)), (&outer, None)] {
+        let projects =
+            json!({"projects": {trusted.to_str().unwrap(): {"hasTrustDialogAccepted": true}}});
+        write(&config, &projects.to_string(), 0o600);
+        let mut request = launch_request(&world, 1 << 11);
+        request.dir = outer.join("inner").to_str().unwrap().into();
+        let launched = adapter.launch(&CancelCtx::background(), request).await;
+        let fix = launched
+            .as_ref()
+            .err()
+            .and_then(|err| cause::<FixableError>(&**err))
+            .map(|fixable| Path::new(&fixable.fix.dir));
+        assert_eq!(fix, asks_about.map(|dir| &**dir), "{trusted:?} trusted");
+        assert_eq!(
+            launched.is_err(),
+            asks_about.is_some(),
+            "{trusted:?} trusted"
+        );
+    }
+    adapter.stop().await;
+}
+
 #[derive(Deserialize)]
 struct Trusted {
     config: String,

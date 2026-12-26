@@ -265,6 +265,7 @@ func folders(t *testing.T) string {
 	for path, content := range map[string]string{
 		"shop/.git/worktrees/nightly/gitdir": root + "/shop--nightly/.git\n",
 		"shop--nightly/.git":                 "gitdir: " + root + "/shop/.git/worktrees/nightly\n",
+		"shop/.git/HEAD":                     "ref: refs/heads/main\n",
 	} {
 		if err := os.WriteFile(filepath.Join(root, path), []byte(content), 0o644); err != nil {
 			t.Fatal(err)

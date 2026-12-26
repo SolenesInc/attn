@@ -58,7 +58,7 @@ func corpusScenarios() []*scenario {
 	add("paths that are derived",
 		s("expand", "~/x"), s("expand", "~"), s("expand", "~x"), s("expand", "/a/../b"), s("expand", "~/a/../b"), s("expand", ""),
 		s("cacheKey", " GitHub.com/Owner/Repo "), s("cacheKey", ""), s("generatePath", "/a/shop", "fix/one two"), s("generatePath", "shop", "x"),
-		s("top", "{ROOT}"), s("$", "mkdir -p r/.git r/a/b"), s("top", "{ROOT}/r/a/b"), s("top", "{ROOT}/r/a/gone/x"))
+		s("top", "{ROOT}"), s("$", "mkdir -p r/.git r/a/b"), s("top", "{ROOT}/r/a/b"), s("root", "{ROOT}/r/a/b"), s("$", "touch r/.git/HEAD"), s("top", "{ROOT}/r/a/b"), s("root", "{ROOT}/r/a/b"), s("top", "{ROOT}/r/a/gone/x"))
 
 	add("declared output that is made again",
 		s("parseRebuildable", "# comment\n\n dist/ \n/web/out\nlogs/*.txt\n*.o\n", "dist", "dist/", "dist/a/b", "web/out/x", "web/outer", "logs/a.txt", "logs/a/b.txt", "a.o", "a/b.o", "a.o/b", "/", ".", ""),

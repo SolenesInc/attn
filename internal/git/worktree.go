@@ -279,12 +279,9 @@ func (c *Client) RepositoryRoot(ctx context.Context, dir string) (string, error)
 		if cause := context.Cause(ctx); cause != nil {
 			return "", cause
 		}
-		info, err := os.Lstat(filepath.Join(current, ".git"))
-		if err == nil {
-			if !info.IsDir() {
-				if main := GetMainRepoFromWorktree(current); main != "" {
-					return CanonicalizePath(main), nil
-				}
+		if marksRepository(filepath.Join(current, ".git")) {
+			if main := GetMainRepoFromWorktree(current); main != "" {
+				return CanonicalizePath(main), nil
 			}
 			return current, nil
 		}
@@ -298,11 +295,20 @@ func (c *Client) RepositoryRoot(ctx context.Context, dir string) (string, error)
 
 func RepositoryTop(path string) string {
 	for dir := filepath.Clean(path); ; dir = filepath.Dir(dir) {
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+		if marksRepository(filepath.Join(dir, ".git")) {
 			return dir
 		}
 		if filepath.Dir(dir) == dir {
 			return ""
 		}
 	}
+}
+
+func marksRepository(gitPath string) bool {
+	info, err := os.Stat(gitPath)
+	if err != nil || !info.IsDir() {
+		return err == nil
+	}
+	_, err = os.Lstat(filepath.Join(gitPath, "HEAD"))
+	return err == nil
 }

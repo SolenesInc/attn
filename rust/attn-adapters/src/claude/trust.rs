@@ -4,7 +4,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
 use attn_foundation::{launchenv, toolhome};
-use attn_git::git::{canonicalize_path, main_repo_from_worktree, repository_top};
+use attn_git::git::{canonicalize_path, main_repo_from_worktree};
 use attn_harness::Error;
 use attn_harness::harness::{Fix, FixableError, LaunchRequest, user_env};
 use attn_rt::files::{self, Fs};
@@ -118,8 +118,23 @@ fn look(fs: &Fs, dir: &str, env: &[String]) -> Looked {
     }
 }
 
+/// Unlike git, Claude Code 2.1.358 also stops at an empty .git folder and asks to trust the folder that holds it.
+fn claude_repository_top(fs: &Fs, cwd: &str) -> String {
+    let mut current = filepath::clean(cwd);
+    loop {
+        if fs.metadata(filepath::join(&[&current, ".git"])).is_ok() {
+            return current;
+        }
+        let parent = filepath::dir(&current);
+        if parent == current {
+            return String::new();
+        }
+        current = parent;
+    }
+}
+
 fn read_claude_checkout(fs: &Fs, cwd: &str) -> ClaudeCheckout {
-    let top = repository_top(fs, cwd);
+    let top = claude_repository_top(fs, cwd);
     if top.is_empty() {
         return ClaudeCheckout::default();
     }

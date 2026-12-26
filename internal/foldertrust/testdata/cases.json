@@ -14,5 +14,6 @@
   {"name":"a repository nobody worked in","folder":"shop","worked":["warehouse","notes"],"trusted":false},
   {"name":"a folder outside any repository an agent worked in","folder":"notes","worked":["notes"],"trusted":true},
   {"name":"a subfolder of a folder outside any repository an agent worked in","folder":"notes/drafts","worked":["notes"],"trusted":false},
-  {"name":"a folder outside any repository nobody worked in","folder":"notes","worked":["shop"],"trusted":false}
+  {"name":"a folder outside any repository nobody worked in","folder":"notes","worked":["shop"],"trusted":false},
+  {"name":"a folder beside the one an agent worked in, under an empty .git folder","folder":"downloads/invoices","worked":["downloads/photos"],"trusted":false}
 ]

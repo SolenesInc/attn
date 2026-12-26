@@ -322,6 +322,7 @@ fn folders() -> (tempfile::TempDir, String) {
     fs::write(root.join("shop/.git/worktrees/nightly/gitdir"), gitdir).unwrap();
     let git = format!("gitdir: {at}/shop/.git/worktrees/nightly\n");
     fs::write(root.join("shop--nightly/.git"), git).unwrap();
+    fs::write(root.join("shop/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
     symlink(root.join("shop"), root.join("link")).unwrap();
     let at = at.to_string();
     (dir, at)
