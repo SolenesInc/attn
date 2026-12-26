@@ -1140,7 +1140,7 @@ impl Daemon {
 }
 
 pub fn is_person(caller: &command::Caller) -> bool {
-    caller.session.is_empty()
+    caller.session.is_empty() && !caller.pressed
 }
 
 pub fn caller_kind(caller: &command::Caller) -> Caller {

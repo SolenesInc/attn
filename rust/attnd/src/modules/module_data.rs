@@ -429,26 +429,25 @@ impl Daemon {
         })
     }
 
-    /// Changes a module's data for the person pressing in an app, under the same check as the CLI's put and remove.
+    /// Changes a module's data for whoever pressed in an app, under the same check as the CLI's put and remove.
     async fn handle_change_module_data(
         self: Arc<Self>,
         from: From<Daemon>,
         msg: ChangeModuleDataMessage,
     ) {
-        let person = Caller {
-            profile: msg.profile_id,
-            ..Caller::default()
-        };
+        let press = msg.tile_request_id.as_deref();
+        let caller = self.caller_in_app(&from.client, &msg.profile_id, press);
+        let caller = caller.await;
         let value = msg.value.as_ref().map(|value| {
             let written = attn_rt::golang::json(&Decoded(value)).map_err(HandlerError::from)?;
             decode_value(written.as_bytes()).map_err(HandlerError::from)
         });
-        let written = match value.transpose() {
-            Ok(value) => {
-                self.write_module_data(&person, &msg.module, msg.path, value)
+        let written = match (caller, value.transpose()) {
+            (Ok(caller), Ok(value)) => {
+                self.write_module_data(&caller, &msg.module, msg.path, value)
                     .await
             }
-            Err(err) => Err(err),
+            (Err(err), _) | (_, Err(err)) => Err(err),
         };
         let event = attn_protocol::ChangeModuleDataResultEvent {
             request_id: msg.request_id,

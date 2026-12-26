@@ -1255,7 +1255,7 @@ fn handle_steps_key(
             let Some(field) = first("field") else {
                 return false;
             };
-            doors.borrow_mut().focus = Some((format!("{tile}/{from}/{field}"), false));
+            (doors.borrow_mut()).ask_keyboard(format!("{tile}/{from}/{field}"), false);
             screen.surface_moved();
         }
         Act::Pick => {
@@ -1401,7 +1401,10 @@ fn dispatch_action(
         surface.clone(),
         id.to_owned(),
     );
+    let by = By::now(true);
+    let theirs = by.clone();
     let done = Done::Surface(Box::new(move |outcome: &str, reason: Option<String>| {
+        let _theirs = theirs.scope();
         let Some(screen) = screen.upgrade() else {
             return;
         };
@@ -1413,7 +1416,7 @@ fn dispatch_action(
             let mut doors = doors_done.borrow_mut();
             doors.settled.extend(submitted);
             if let Some(keyed) = keyed {
-                doors.focus = Some((keyed, true));
+                doors.ask_keyboard(keyed, true);
             }
         }
         screen.surface_moved();
@@ -1423,7 +1426,7 @@ fn dispatch_action(
         command: action.to_owned(),
         args: Data::Map(args),
         write: None,
-        by: By::now(true),
+        by,
         done,
     });
 }

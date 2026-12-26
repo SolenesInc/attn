@@ -5316,7 +5316,7 @@ model ModuleRunTile {
   subject?: unknown; // What a tab beside an ask shows. The home reads a desktop tile's from the tile
 }
 
-// An app runs a module's command for the person. A run id names one run: the home runs a record or act command once,
+// An app runs a module's command for the person, or for the agent whose press tile_request_id names. A run id names one run: the home runs a record or act command once,
 // and a repeated id answers with the outcome and result recorded for it. A read command is not recorded, so a repeated
 // id reads again.
 @extension("x-on", #{ home: true })
@@ -5328,12 +5328,13 @@ model RunModuleCommandMessage {
   args?: Record<unknown>;
   run_id: string;
   tile?: ModuleRunTile; // Absent when the screen is not in a tile
-  unprompted?: boolean; // The screen ran it with no press or key of the person, so the home runs it only if it reads
+  unprompted?: boolean; // The screen ran it with no press or key, so the home runs it only if it reads
+  tile_request_id?: string; // The tile_request of the agent's press that led to it
   request_id?: string;
 }
 
-// An app changes a module's data for the person, as attn module data put and remove do: with value, the value is
-// put at path; without, the path is removed. path starts with a name the module declares under [data].
+// An app changes a module's data for the person, or for the agent whose press tile_request_id names, as attn module
+// data put and remove do: with value, the value is put at path; without, the path is removed. path starts with a name the module declares under [data].
 @extension("x-on", #{ home: true })
 model ChangeModuleDataMessage {
   cmd: "change_module_data";
@@ -5341,6 +5342,7 @@ model ChangeModuleDataMessage {
   module: string;
   path: string[];
   value?: unknown;
+  tile_request_id?: string; // The tile_request of the agent's press that led to it
   request_id?: string;
 }
 

@@ -874,7 +874,7 @@ fn stepping<S: 'static>(
                         return false;
                     };
                     let field = doors.borrow().part(field);
-                    doors.borrow_mut().focus = Some((field, false));
+                    doors.borrow_mut().ask_keyboard(field, false);
                     crate::host::flush_doors_focus(&doors, &screen, tx);
                 }
                 Some(Act::Pick) => {

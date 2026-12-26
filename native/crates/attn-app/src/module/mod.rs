@@ -10,7 +10,7 @@ use attn_protocol::{
 };
 use attn_tile::give_way;
 use attn_tile::store::Change;
-use attn_tile::{Called, Data, Keep, Kept, Opens, PartAt, PartCall, PlacePart};
+use attn_tile::{By, Called, Data, Keep, Kept, Opens, PartAt, PartCall, PlacePart};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Reader, cut_past_badge};
 use rune::{El, Tx, col};
@@ -1771,7 +1771,7 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
     } = called;
     let _theirs = by.scope();
     if let Some(change) = write {
-        return change_data(state, &tile, change, outcome, tx);
+        return change_data(state, &tile, change, &by, outcome, tx);
     }
     if owner.as_deref() == Some(crate::surface::OWNER) {
         return crate::surface::act(state, &tile, command, &args, outcome, tx);
@@ -1796,6 +1796,7 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         module,
         tile: run_tile(state, &tile),
         unprompted: (!by.pressed()).then_some(true),
+        tile_request_id: by.agents_request().map(str::to_owned),
         ..RunModuleCommandMessage::new()
     };
     run_command(state, run, outcome, tx);
@@ -1875,6 +1876,7 @@ fn change_data(
     state: &mut State,
     key: &TileKey,
     change: Change,
+    by: &By,
     outcome: attn_tile::Outcome,
     tx: &mut Tx,
 ) {
@@ -1889,12 +1891,14 @@ fn change_data(
     let value = change.value.as_ref().map(crate::scripts::value_of);
     let profile_id = state.facts.profiles.selected.clone();
     let key = key.clone();
+    let tile_request_id = by.agents_request().map(str::to_owned);
     state.ask(
         |request_id| ChangeModuleDataMessage {
             module,
             path: change.path,
             profile_id,
             value,
+            tile_request_id,
             request_id: Some(request_id),
             ..ChangeModuleDataMessage::new()
         },

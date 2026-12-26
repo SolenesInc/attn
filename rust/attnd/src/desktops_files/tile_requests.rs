@@ -1,12 +1,14 @@
 //! What an app is asked about a tile that it draws: a picture of it, or a press in it.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::command::{
     CODE_APP_UNAVAILABLE, CODE_BAD_CAPTURE, CODE_NOT_SHOWN, CODE_REFUSED, CODE_UNKNOWN_KEY,
-    CODE_WRITE_FAILED, HandlerError, Refusal, TilePressArgs, refuse, usage,
+    CODE_WRITE_FAILED, Caller, HandlerError, Refusal, TilePressArgs, refuse, usage,
 };
+use attn_modules::modules::codes;
 use attn_protocol::{
     TileDrag, TilePoint, TileRequestMessage, TileResultMessage, TileShotWriteMessage,
 };
@@ -14,6 +16,7 @@ use attn_rt::CancelCtx;
 use attn_rt::files;
 use attn_rt::golang::{decode_base64, duration_string, png, quote};
 use attn_rt::receive::{From, Holds, PartError, Recovery, Rules, everyone};
+use parking_lot::Mutex;
 use serde_json::Value;
 
 use super::ANSWERS_A_REQUEST;
@@ -49,6 +52,54 @@ const OTHER_DESKTOP: &str = "other_desktop";
 const WINDOW_HIDDEN: &str = "window_hidden";
 const COVERED: &str = "covered";
 const TERMINAL: &str = "terminal";
+
+/// Who sent each press that an app was given, by the id of its request. What a press leads to in the app, at once or
+/// later, names that id, so each is kept until the app leaves.
+#[derive(Default)]
+pub struct TilePresses(Mutex<HashMap<String, TilePress>>);
+
+struct TilePress {
+    app: u64,
+    presser: Caller,
+}
+
+impl TilePresses {
+    fn given(&self, app: &WsClient, request_id: &str, presser: &Caller) {
+        let presser = presser.clone();
+        let press = TilePress {
+            app: app.id,
+            presser,
+        };
+        self.0.lock().insert(request_id.into(), press);
+    }
+
+    fn not_taken(&self, request_id: &str) {
+        self.0.lock().remove(request_id);
+    }
+
+    fn presser(&self, app: &WsClient, request_id: &str) -> Option<Caller> {
+        let presses = self.0.lock();
+        let press = presses
+            .get(request_id)
+            .filter(|press| press.app == app.id)?;
+        Some(press.presser.clone())
+    }
+
+    pub fn forget(&self, app: &WsClient) {
+        self.0.lock().retain(|_, press| press.app != app.id);
+    }
+}
+
+/// The caller as the one whose press leads to something in a screen of the profile.
+pub fn presser_in(profile: &str, caller: &Caller) -> Caller {
+    Caller {
+        session: caller.session.clone(),
+        profile: profile.into(),
+        only_reads: caller.only_reads,
+        pressed: true,
+        ..Caller::default()
+    }
+}
 
 pub fn register(f: &mut Features) {
     f.commands.app(
@@ -165,13 +216,24 @@ impl Daemon {
         app: &Arc<WsClient>,
         tile: &PlacedTile,
         mut request: TileRequestMessage,
+        presser: Option<&Caller>,
     ) -> Result<TileResultMessage, Refusal> {
         request.desktop_id.clone_from(&tile.desktop_id);
         request.tile_id.clone_from(&tile.tile_id);
         let tiles = &self.desktops_files.tile_requests;
+        let presses = &self.desktops_files.tile_presses;
+        let mut asked = String::new();
         let send = |id: &str| {
+            asked = id.into();
             request.request_id = id.into();
-            self.send_to_client(app, &request)
+            if let Some(presser) = presser {
+                presses.given(app, id, presser);
+            }
+            let sent = self.send_to_client(app, &request);
+            if !sent {
+                presses.not_taken(id);
+            }
+            sent
         };
         let unavailable = Err("the attn app is unavailable".into());
         let within = duration_string(TILE_TIMEOUT);
@@ -180,16 +242,47 @@ impl Daemon {
         ));
         let asking = tiles.ask(app, TILE_TIMEOUT, send, unavailable, timed_out);
         let answered = asking.await;
+        if answered.as_ref().is_ok_and(|result| !result.success) {
+            presses.not_taken(&asked);
+        }
         answered.map_err(|reason| refuse(CODE_APP_UNAVAILABLE, reason))
     }
 
-    /// Asks each window of the profile about each of the tiles until one draws it. The tiles are those that show the target.
+    /// Who asks for what an app sends for a screen: the person in the profile, or with `press` the agent whose press led
+    /// to it.
+    pub async fn caller_in_app(
+        &self,
+        app: &WsClient,
+        profile: &str,
+        press: Option<&str>,
+    ) -> Result<Caller, HandlerError> {
+        let person = Caller {
+            profile: profile.into(),
+            ..Caller::default()
+        };
+        let Some(press) = press else {
+            return Ok(person);
+        };
+        let Some(presser) = self.desktops_files.tile_presses.presser(app, press) else {
+            let reason = "attn no longer knows which agent sent the press that led to this, so it did nothing. Press again";
+            return Err(refuse(codes::NOT_ALLOWED, reason).into());
+        };
+        if self.modules_profile(&person).await? != presser.profile {
+            let reason = "the agent that sent this press belongs to another profile";
+            return Err(refuse(codes::NOT_ALLOWED, reason).into());
+        }
+        Ok(presser)
+    }
+
+    /// Asks each window of the profile about each of the tiles until one draws it. The tiles are those that show the
+    /// target. A press names its `presser`.
     pub async fn ask_placed_tiles(
         &self,
         profile: &str,
         target: &str,
         tiles: &[PlacedTile],
         request: TileRequestMessage,
+        presser: Option<&Caller>,
     ) -> Result<TileResultMessage, Refusal> {
         let apps = self.profile_apps(profile);
         if apps.is_empty() {
@@ -208,7 +301,7 @@ impl Daemon {
                 desktops.push(&tile.desktop);
             }
             for app in &apps {
-                match self.ask_tile(app, tile, request.clone()).await {
+                match self.ask_tile(app, tile, request.clone(), presser).await {
                     Err(err) => failed = Some(err),
                     Ok(TileResultMessage {
                         refused: Some(refused),

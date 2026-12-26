@@ -8,3 +8,4 @@ place  = "tile"
 
 [data.columns]
 saved = true
+allow = ["person", "agent"]

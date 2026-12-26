@@ -30,7 +30,7 @@ use super::surface_session::{
 };
 use crate::daemon::{Daemon, Features};
 use crate::desktops_files::caller_paths::{caller_destination, caller_file};
-use crate::desktops_files::{PlacedTile, tile_press_request};
+use crate::desktops_files::{PlacedTile, presser_in, tile_press_request};
 
 pub fn register(f: &mut Features) {
     f.catalog("surface guide", Daemon::run_surface_guide);
@@ -347,7 +347,9 @@ impl Daemon {
             action: "shot".into(),
             ..TileRequestMessage::default()
         };
-        let shown = self.ask_surface_tile(&profile, &a.surface, request).await?;
+        let shown = self
+            .ask_surface_tile(&profile, &a.surface, request, None)
+            .await?;
         let picture = shown.png.unwrap_or_default();
         let (width, height) = self.save_shot(&ctx, &file, picture).await?;
         Then::answer(&SurfaceShotResult {
@@ -372,7 +374,10 @@ impl Daemon {
             to: a.to,
             ..TilePressArgs::default()
         })?;
-        let pressed = self.ask_surface_tile(&profile, &a.surface, request).await?;
+        let presser = presser_in(&profile, &caller);
+        let pressed = self
+            .ask_surface_tile(&profile, &a.surface, request, Some(&presser))
+            .await?;
         Then::answer(&SurfacePressResult {
             missed: pressed.missed.filter(|missed| !missed.is_empty()),
         })
@@ -422,6 +427,7 @@ impl Daemon {
         profile: &str,
         target: &str,
         request: TileRequestMessage,
+        presser: Option<&Caller>,
     ) -> Result<TileResultMessage, HandlerError> {
         if target.contains('/') {
             self.module_screen_named(profile, target).await?;
@@ -436,7 +442,7 @@ impl Daemon {
         if tiles.is_empty() {
             return Err(self.no_surface_tile(profile, target).await);
         }
-        let asked = self.ask_placed_tiles(profile, target, &tiles, request);
+        let asked = self.ask_placed_tiles(profile, target, &tiles, request, presser);
         Ok(asked.await?)
     }
 }

@@ -26,7 +26,7 @@ use super::caller_paths::caller_destination;
 use super::tile_kinds::{
     MethodFamily, TILE_KIND_CHAT, TILE_KIND_TERMINAL, TileKindRules, rules_of_placed_kind,
 };
-use super::tile_requests::tile_press_request;
+use super::tile_requests::{presser_in, tile_press_request};
 use crate::agents::{AgentTool, check_arguments, refuse_unless_it_reads, tool_catalog};
 use crate::daemon::{Daemon, Features};
 use crate::modules::{ModuleCall, module_tile_of};
@@ -523,7 +523,7 @@ impl Daemon {
                 ..TileRequestMessage::default()
             };
             let tiles = std::slice::from_ref(tile);
-            let asking = self.ask_placed_tiles(&tile.profile_id, &tile.name, tiles, request);
+            let asking = self.ask_placed_tiles(&tile.profile_id, &tile.name, tiles, request, None);
             return Ok(asking.await?.png.unwrap_or_default());
         }
         if self.browser_host_for(&tile.profile_id).is_none() {
@@ -553,7 +553,9 @@ impl Daemon {
             return Err(refuse(CODE_REFUSED, why).into());
         }
         let tiles = std::slice::from_ref(&tile);
-        let asking = self.ask_placed_tiles(&tile.profile_id, &tile.name, tiles, request);
+        let presser = presser_in(&tile.profile_id, &caller);
+        let asking =
+            self.ask_placed_tiles(&tile.profile_id, &tile.name, tiles, request, Some(&presser));
         let missed = asking.await?.missed.filter(|missed| !missed.is_empty());
         Then::answer(&TilePressResult { missed })
     }

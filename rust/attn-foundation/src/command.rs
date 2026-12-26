@@ -45,6 +45,8 @@ pub struct Caller {
     pub git_environment: BTreeMap<String, String>,
     pub through_tools: bool,
     pub only_reads: bool,
+    /// Whether an agent's press in a screen led to this, which is never the person's, also when no session is known.
+    pub pressed: bool,
 }
 
 impl Caller {

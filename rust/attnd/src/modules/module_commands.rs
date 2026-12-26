@@ -132,7 +132,7 @@ pub struct ModuleCall {
     pub args: Value,
     /// The tile that it was called from.
     pub tile: Option<ModuleRunTile>,
-    /// Whether a screen made it without a press or a key of the person.
+    /// Whether a screen made it without a press or a key.
     pub unprompted: bool,
 }
 
@@ -201,22 +201,23 @@ impl Daemon {
         from: From<Daemon>,
         msg: RunModuleCommandMessage,
     ) {
-        let person = Caller {
-            profile: msg.profile_id.clone(),
-            ..Caller::default()
-        };
         let request_id = msg.request_id.clone();
-        let ran = self.run_command_of_app(&person, msg).await;
+        let press = msg.tile_request_id.as_deref();
+        let caller = self.caller_in_app(&from.client, &msg.profile_id, press);
+        let ran = match caller.await {
+            Ok(caller) => self.run_command_of_app(&caller, msg).await,
+            Err(err) => Err(err),
+        };
         let ran = ran.map_err(|err| err.to_string());
         self.send_to_client(&from.client, &RunAnswer::new(request_id, ran));
     }
 
     async fn run_command_of_app(
         self: &Arc<Self>,
-        person: &Caller,
+        caller: &Caller,
         msg: RunModuleCommandMessage,
     ) -> Result<RunResult, HandlerError> {
-        let profile = self.modules_profile(person).await?;
+        let profile = self.modules_profile(caller).await?;
         let args = match msg.args {
             Some(args) => {
                 let args = serde_json::Value::Object(args.into_iter().collect());
@@ -233,7 +234,7 @@ impl Daemon {
             unprompted: msg.unprompted.unwrap_or_default(),
         };
         let ctx = self.life.ctx();
-        self.run_module_command(ctx, person, &profile, call).await
+        self.run_module_command(ctx, caller, &profile, call).await
     }
 
     /// Hands a call to the program that runs the command and waits for the program's answer. It records the run of a
@@ -272,7 +273,7 @@ impl Daemon {
         )?;
         if call.unprompted && declared.effect != Effect::Read {
             let message = format!(
-                "command {name} of {module} has effect {effect}, and a screen runs it only from the person's press or key"
+                "command {name} of {module} has effect {effect}, and a screen runs it only from a press or key"
             );
             return Err(refuse(codes::NOT_ALLOWED, message).into());
         }

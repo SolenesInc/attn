@@ -37,6 +37,14 @@ impl By {
         })
     }
 
+    /// The home's id for the input of an agent's that led to it.
+    pub fn agents_request(&self) -> Option<&str> {
+        match self {
+            By::Agent { request, .. } => Some(request),
+            By::Person | By::Screen => None,
+        }
+    }
+
     /// Whether a press, key or drop is behind it, the person's or an agent's.
     pub fn pressed(&self) -> bool {
         match self {

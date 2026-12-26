@@ -4,8 +4,9 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    InitialStateMessage, ModuleProgramSetResultEvent, ModuleProgramsEvent, ModuleScreen,
-    ModuleScreenProgram, ModuleSourceEvent, TileDrag, TilePoint, TileRequestMessage,
+    InitialStateMessage, ModuleDataChange, ModuleDataChangedEvent, ModuleProgramSetResultEvent,
+    ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, TileDrag, TilePoint,
+    TileRequestMessage,
 };
 use attn_testkit::{Target, World, message};
 use serde_json::{Value, json};
@@ -490,7 +491,7 @@ fn an_agents_key_in_a_lists_row_stays_the_agents_and_the_persons_next_one_is_the
     let mut world = drawn_by(KEYS_IN_A_ROW, drawing_state(None));
     let raised = |world: &World| world.daemon.sent_of("set_session_priority").len();
 
-    assert_eq!(agent_presses_keys(&mut world, &["f"]), json!([]));
+    world.gesture(|app| app.press("f"));
     world.settle();
     assert_eq!(agent_presses_keys(&mut world, &["x"]), json!([]));
     world.settle();
@@ -504,4 +505,174 @@ fn an_agents_key_in_a_lists_row_stays_the_agents_and_the_persons_next_one_is_the
     world.gesture(|app| app.press("x"));
     world.settle();
     assert_eq!(raised(&world), 1, "{:?}", says(&world, "row.said"));
+}
+
+const ASKS_THE_HOME: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local store = require("@attn/store")
+local said = "nothing yet"
+return {
+	render = function()
+		return ui.keys({ key = "asks.keys", keys = { { "m", "Mark" } }, onKey = function()
+			task.delay(5, function() attn.run("later", {}) end)
+			local marked = attn.run("mark", {})
+			local put = store.put("ink", "k", 1)
+			local removed = store.remove("ink", "k")
+			said = `{marked.outcome} {put.outcome} {removed.outcome}`
+		end }, { ui.text(said, { key = "asks.said" }) })
+	end,
+}
+"#;
+
+fn answering_as_the_home(world: &World) {
+    world.daemon.on("run_module_command", |request| {
+        vec![
+            json!({"event": "run_module_command_result", "request_id": request["request_id"], "success": true,
+            "result": {"command": request["command"], "module": request["module"], "outcome": "ok", "run_id": request["run_id"]}}),
+        ]
+    });
+    world.daemon.on("change_module_data", |request| {
+        vec![
+            json!({"event": "change_module_data_result", "request_id": request["request_id"], "success": true,
+            "result": {"module": request["module"], "path": request["path"], "changed": true}}),
+        ]
+    });
+}
+
+/// What the window asked the home for, each with the agent's press that it names.
+fn asked_of_the_home(world: &World) -> Vec<(String, Option<String>)> {
+    (world.daemon.sent().iter())
+        .filter_map(|message| {
+            let asked = match message["cmd"].as_str()? {
+                "run_module_command" => message["command"].as_str()?,
+                "change_module_data" => match message.get("value") {
+                    Some(_) => "put",
+                    None => "remove",
+                },
+                _ => return None,
+            };
+            let press = message.get("tile_request_id").and_then(Value::as_str);
+            Some((asked.to_owned(), press.map(str::to_owned)))
+        })
+        .collect()
+}
+
+#[test]
+fn all_that_an_agents_press_asks_of_the_home_names_it_and_what_the_persons_asks_names_none() {
+    let mut world = drawn_by(ASKS_THE_HOME, drawing_state(None));
+    answering_as_the_home(&world);
+    let of = |press: Option<&str>| {
+        ["mark", "put", "remove", "later"].map(|asked| (asked.to_owned(), press.map(str::to_owned)))
+    };
+
+    let mark = || TileRequestMessage {
+        keys: Some(vec!["m".into()]),
+        ..TileRequestMessage::new()
+    };
+    agent_presses(&mut world, "from an agent", mark());
+    world.settle_until("the agent's press is answered", |world| {
+        says(world, "asks.said").as_deref() == Some("ok ok ok")
+    });
+    world.advance(std::time::Duration::from_secs(5));
+    world.settle();
+    assert_eq!(asked_of_the_home(&world), of(Some("from an agent")));
+    let later = world.daemon.sent_of("run_module_command").pop().unwrap();
+    assert_eq!(later["unprompted"], true, "{later}");
+
+    world.gesture(|app| app.press("m"));
+    world.settle();
+    world.advance(std::time::Duration::from_secs(5));
+    world.settle();
+    assert_eq!(asked_of_the_home(&world)[4..], of(None));
+}
+
+#[test]
+fn an_agents_press_on_a_surface_that_a_module_owns_names_it_to_the_home() {
+    let mut world = drawing_both(drawing_state(None));
+    answering_as_the_home(&world);
+    world.daemon.emit(ModuleSourceEvent {
+        module: "helper".into(),
+        title: "Choice".into(),
+        profile_id: "work".into(),
+        version: 2,
+        screens: vec![ModuleScreen {
+            name: "choice".into(),
+            place: "tile".into(),
+            surface: Some("board".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    world.daemon.emit(ModuleDataChangedEvent {
+        module: "helper".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: vec!["board".into()],
+            value: Some(
+                json!({"nodes": {"add": {"k": "button", "parent": "", "at": "a0",
+                "p": {"label": "Add", "actions": {"press": "mark"}}}}}),
+            ),
+        }],
+        ..ModuleDataChangedEvent::new()
+    });
+    world.settle_until("the surface draws", |world| {
+        world.screen().find(add()).is_some() && !has(world, "both.said")
+    });
+    let button = middle(&world.screen(), add());
+    let answer = agent_presses(&mut world, "from an agent", at(&button));
+    assert_eq!(answer["success"], true, "{answer}");
+    world.settle();
+    world.gesture(|app| app.click(add()));
+    world.settle();
+    assert_eq!(
+        asked_of_the_home(&world),
+        [
+            ("mark".to_owned(), Some("from an agent".to_owned())),
+            ("mark".to_owned(), None)
+        ]
+    );
+}
+
+const TAKES_THE_KEYBOARD: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		return ui.keys({ key = "takes.keys", keys = { { "f", "Write" } }, onKey = function() attn.focus("takes.note") end }, {
+			ui.field({ key = "takes.note" }),
+		})
+	end,
+}
+"#;
+
+const STEPS: &str = r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.steps({ key = "takes.steps", onSubmit = function() end }, {
+			ui.col({ key = "one", label = "One" }, { ui.field({ key = "takes.note" }) }),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn an_agents_key_that_asks_for_the_keyboard_leaves_it_in_the_persons_terminal() {
+    for (script, key) in [(TAKES_THE_KEYBOARD, "f"), (STEPS, "e")] {
+        let mut state = drawing_state(None);
+        state.desktops.as_mut().unwrap()[0].active_pane_id = "p0".into();
+        let mut world = drawn_by(script, state);
+        let typed = |world: &mut World, what: &str| {
+            let before = world.daemon.sent_of("pty_input").len();
+            world.gesture(|app| app.type_text("x"));
+            world.settle();
+            let typed = world.daemon.sent_of("pty_input").len();
+            assert_eq!(typed, before + 1, "{key}: {what}");
+        };
+        typed(&mut world, "before the agent");
+        assert_eq!(agent_presses_keys(&mut world, &[key]), json!([]), "{key}");
+        world.settle();
+        typed(&mut world, "after the agent");
+    }
 }

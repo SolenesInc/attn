@@ -311,8 +311,8 @@ declare store: {
 	read: Read,
 	-- Puts a value into this module's own data at (...parts): store.put("todo", key, value).
 	-- Data with in = "window" or "machine" is written at once, from any handler, a timer or frame.
-	-- Data at the home is written only from the person's own press or key, where its [data] allow
-	-- names "person".
+	-- Data at the home is written only from a press or key, where its [data] allow names who pressed:
+	-- "person", or "agent" for a press that an agent sends.
 	put: (...any) -> Outcome,
 	-- Removes the value at (...parts) in this module's own data, on put's terms:
 	-- store.remove("todo", key).
@@ -409,7 +409,8 @@ declare attn: {
 	-- pr.merge: session.snooze without until opens attn's menu, and with until it is refused.
 	-- session.follow, pr.newSession and bot.cancel are refused too. In a screen the person does not
 	-- see, such a press runs none of attn's commands. The outcome says why.
-	-- Any other name runs the module's own [command.<name>] with args as given.
+	-- Any other name runs the module's own [command.<name>] with args as given, where its allow names
+	-- who pressed: "person", or "agent" for a press that an agent sends.
 	-- A handler's first call is one command or write to home data. After its answer, the handler
 	-- may call only store.put, store.remove and reads, any number of times, each after the one
 	-- before it answered. Writes to window and machine data do not count.
@@ -437,7 +438,7 @@ declare attn: {
 	-- In any other screen it returns 0, and attn module show lists a warning.
 	giveWay: (asks: { holds: any, at: { number | { at: number, hides: { string }? } } }) -> number,
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing; for a ui.virtualList's row, key is what its rowKey returns
-	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list, ui.choice, ui.steps or ui.keys keyed key
+	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list, ui.choice, ui.steps or ui.keys keyed key; a press that an agent sends leaves it where the person types
 	-- What the screen's tile or chat card was opened for, kept for its life; nil without one. A file whose
 	-- type the screen's opens in module.toml names, as a lower-case extension, opens the screen for
 	-- { path }, the file's absolute path, unless the user chose another opener in Settings; needs

@@ -329,6 +329,14 @@ impl Doors {
         }
     }
 
+    /// Asks for the keyboard for the part `key`, except in what an agent's input leads to: that leaves it
+    /// where the person types.
+    pub(crate) fn ask_keyboard(&mut self, key: String, ring: bool) {
+        if By::now(true).agents_request().is_none() {
+            self.focus = Some((key, ring));
+        }
+    }
+
     /// Has attn open the link `url` that was pressed in the screen's own text.
     pub(crate) fn open_link(&mut self, url: &str) {
         self.calls.push(Call {
@@ -442,7 +450,8 @@ pub(crate) fn bind(
         "focus",
         host.lua().create_function(move |_, key: String| {
             let mut doors = d.borrow_mut();
-            doors.focus = Some((doors.part(&key), false));
+            let part = doors.part(&key);
+            doors.ask_keyboard(part, false);
             Ok(())
         })?,
     )?;

@@ -121,7 +121,7 @@ A module declares `[data.<name>]` in `module.toml`; its own screens read it with
 
 Without `in`, a name lives at the home, where programs, agents, and other machines reach it. Use `in = "window"` for a typed filter, open peek, or picked row, and `in = "machine"` for filter choices and folded sections. Both survive a reload and a home restart. A window's drawings of a screen share them: `attn.drawing()` names each one.
 
-Screens write their own module's data with `store.put(...parts, value)` and `store.remove(...parts)` (home data must `allow` `"person"`). `attn.now()` has 1-second resolution: add a counter when a key made from it is taken.
+Screens write their own module's data with `store.put(...parts, value)` and `store.remove(...parts)` (home data must `allow` whoever presses: `"person"`, or `"agent"` for a press that an agent sends). `attn.now()` has 1-second resolution: add a counter when a key made from it is taken.
 
 ## When it goes wrong
 

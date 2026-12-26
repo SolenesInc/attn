@@ -65,7 +65,7 @@ pub use file_copies::LinkedFile;
 pub use home_gateway_files::PhoneFiles;
 pub use notebooks_of_others::FolderOnDisk;
 pub use tile_commands::PlacedTile;
-pub use tile_requests::tile_press_request;
+pub use tile_requests::{presser_in, tile_press_request};
 pub use tile_subjects::session_display_name;
 
 pub struct DesktopsFiles {
@@ -74,6 +74,7 @@ pub struct DesktopsFiles {
     browser_pages: AppRequests<Result<String, String>>,
     callouts: AppRequests<Result<CalloutResultMessage, String>>,
     tile_requests: AppRequests<Result<TileResultMessage, String>>,
+    tile_presses: tile_requests::TilePresses,
     pub tile_waits: tile_waits::TileWaits,
     code_nav_setups: code_nav_setup::CodeNavSetups,
     empty_desktops: empty_desktops::EmptyDesktopRemoval,
@@ -100,6 +101,7 @@ impl DesktopsFiles {
             browser_pages: Default::default(),
             callouts: Default::default(),
             tile_requests: Default::default(),
+            tile_presses: Default::default(),
             tile_waits: Default::default(),
             code_nav_setups: Default::default(),
             empty_desktops: Default::default(),
@@ -184,5 +186,6 @@ pub fn register(f: &mut Features) {
         asked
             .tile_requests
             .fail_for(&client, || Err(app_gone.into()));
+        asked.tile_presses.forget(&client);
     });
 }
