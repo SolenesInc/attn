@@ -106,6 +106,9 @@ func TestAModuleRunningACommandWithoutAProgramStaysAcrossAnUpgrade(t *testing.T)
 	if offered := loadedModule(t, awaitEveryModule(app, 0), "desk", 2).Commands; len(offered) != 0 {
 		t.Fatalf("the version an earlier attn took offers the app %+v, want no command", offered)
 	}
+	if code, message := refusedModule(t, cli, "module run", command.ModuleRunArgs{Module: "desk", Command: "preview"}); code != "not_declared" {
+		t.Fatalf("a run of that command = %s %q, want not_declared", code, message)
+	}
 	shown := shownModule(t, cli, "desk")
 	if shown.Running != 2 || len(shown.Problems) != 1 || !namesPreviewsMissingProgram(shown.Problems[0].Text) {
 		t.Fatalf("after the upgrade module show says %+v, want version 2 running and its folder's problem", shown)
