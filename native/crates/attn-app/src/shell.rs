@@ -62,6 +62,8 @@ pub struct Window {
     pub(crate) whats_new: crate::whats_new::Tour,
     pub(crate) diagnostic_report: Option<crate::diagnostic_report::Draft>,
     pub keyboard: Option<Holder>,
+    /// The module screen that fills the window.
+    pub(crate) filled: Option<attn_client::TileKey>,
     /// A control of this window has focus, so no tile reads as holding it.
     pub(crate) control_focused: bool,
     pub(crate) desk: crate::desktop::Desk,
@@ -1009,6 +1011,12 @@ fn over_tiles(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     let scale = cx.env().scale;
     let window = &state.window;
     let mut layers: Vec<El> = crate::garden::frame_layer(state, t).into_iter().collect();
+    let filling = crate::module::fill::layer(state, cx, t);
+    let (over_tiles, over_asks) = match window.layer() {
+        Some(Layer::Asks) => (None, filling),
+        _ => (filling, None),
+    };
+    layers.extend(over_tiles);
     match window.layer() {
         Some(Layer::Palette(Palette::Search)) => layers.push(crate::palette::view(state, t)),
         Some(Layer::Palette(Palette::Files)) => layers.push(crate::opener::view(state, t)),
@@ -1031,7 +1039,10 @@ fn over_tiles(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
         Some(Layer::Notebook) => layers.push(crate::notebook::fullscreen(state, t)),
         Some(Layer::Crew) => crate::crew::overlays(state, t, scale, &mut layers),
         Some(Layer::SharedCodex) => crate::harness::codex::confirm(state, t, &mut layers),
-        Some(Layer::Asks) => layers.push(crate::asks::sheet(state, t, scale)),
+        Some(Layer::Asks) => {
+            layers.push(crate::asks::sheet(state, t, scale));
+            layers.extend(over_asks);
+        }
         Some(Layer::BannerDetails(band, shown)) => {
             banner_details(state, band, shown, t, &mut layers)
         }

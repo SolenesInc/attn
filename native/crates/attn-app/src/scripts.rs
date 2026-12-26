@@ -145,13 +145,14 @@ pub(crate) fn follow(
     for called in follow.called {
         crate::module::carry_out(state, called, tx);
     }
+    let filled = crate::module::fill::follow(state, tx);
     crate::module::machine::save(state, follow.saved);
     crate::markdown::images::follow_modules(state, &shown, tx);
     if crate::module::asks_drawn_moved(state) {
         crate::chat::follow(state, tx);
     }
     report(state);
-    let changed = fed || follow.changed || pressed;
+    let changed = fed || follow.changed || pressed || filled;
     if changed && state.window.desk.header_pop.open.is_some() {
         tx.wake_after(std::time::Duration::ZERO);
     }

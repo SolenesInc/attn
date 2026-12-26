@@ -254,6 +254,22 @@ fn what_an_agent_opens_in_a_tile_out_of_view_never_meets_the_person_until_they_g
 }
 
 #[test]
+fn a_screen_out_of_view_that_an_agent_tells_to_fill_the_window_fills_nothing_then_or_later() {
+    let fills = FAR
+        .replace("presses += 1", "attn.fillWindow(true)")
+        .replace(
+            "PART",
+            r#"ui.text(if attn.fillsWindow() then "fills" else "in place", { key = "far.place" })"#,
+        )
+        .replacen('\n', "\nlocal attn = require(\"@attn/attn\")\n", 1);
+    let mut world = beside_the_view_of(fills);
+    unnoticed_in_any_frame(&mut world, "fills", a_press());
+    click_near(&mut world, 2);
+    go_to(&mut world, "module-tile");
+    assert_eq!(says(&world, "far.place").as_deref(), Some("in place"));
+}
+
+#[test]
 fn a_menu_goes_with_its_tile_out_of_view_and_is_back_with_the_keyboard_when_the_person_is() {
     for (part, first) in OVER_THE_WINDOW {
         let mut world = beside_the_view(part);

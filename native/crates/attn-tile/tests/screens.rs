@@ -4963,3 +4963,109 @@ fn a_handler_that_waits_keeps_whose_press_it_answers_while_another_presses() {
         );
     }
 }
+
+const CONTROLS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local renders = 0
+return {
+	render = function()
+		renders += 1
+		local shows = if attn.screenIdle(3) then "hidden" else "shown"
+		return ui.keys({ key = "keys", autofocus = true, keys = { { "j", "next" } }, onKey = function() end }, {
+			ui.col({ grow = 1 }, {
+				ui.slider({ key = "volume", label = "Volume", value = 0.5 }),
+				ui.text(`controls {shows} renders {renders}`, {}),
+			}),
+		})
+	end,
+}
+"#;
+
+const REST_FRAMES: usize = (3.0 / world::FRAME) as usize + 2;
+
+#[test]
+fn a_screen_draws_as_the_person_rests_and_again_as_they_stir_and_never_for_the_pointer_between() {
+    let mut window = Window::screen("controls", CONTROLS);
+    window.frames(3);
+    let drawn = renders(&window);
+    for step in 0..2 * REST_FRAMES {
+        window.rt.pointer_move(20.0 + (step % 200) as f32, 100.0);
+        window.frames(1);
+    }
+    assert!(said(&window).contains("controls shown"));
+    assert_eq!(renders(&window), drawn, "the pointer alone ran the script");
+
+    window.frames(REST_FRAMES);
+    assert!(said(&window).contains("controls hidden"));
+    assert_eq!(renders(&window), drawn + 1);
+    window.frames(REST_FRAMES);
+    assert_eq!(renders(&window), drawn + 1);
+    assert_eq!(
+        window.rt.wake_deadline(),
+        None,
+        "a hidden row asks for no frame"
+    );
+
+    window.rt.pointer_move(30.0, 90.0);
+    window.frames(2);
+    assert!(said(&window).contains("controls shown"));
+    assert_eq!(renders(&window), drawn + 2);
+}
+
+#[test]
+fn a_key_in_the_screen_and_a_slider_held_still_count_as_the_person_there() {
+    let mut window = Window::screen("controls", CONTROLS);
+    window.frames(3);
+    focus_screen(&mut window, "controls");
+    window.frames(REST_FRAMES);
+    assert!(said(&window).contains("controls hidden"));
+    window.rt.key(rune::KeyEvent {
+        key: rune::Key::Text("j".into()),
+        mods: rune::Mods::default(),
+    });
+    window.frames(2);
+    assert!(said(&window).contains("controls shown"));
+
+    let (x, y) = (window.rt.find(&part_key("controls", "volume"))).expect("the slider is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_move(x + 20.0, y);
+    window.frames(REST_FRAMES);
+    assert!(said(&window).contains("controls shown"));
+    window.rt.pointer_up(x + 20.0, y);
+    window.frames(REST_FRAMES);
+    assert!(said(&window).contains("controls hidden"));
+}
+
+const FILLER: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		return ui.col({}, {
+			ui.button({ key = "fill", label = "Fill", onPress = function() attn.fillWindow(true) end }),
+			ui.text(if attn.fillsWindow() then "fills" else "in place", {}),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn a_screen_where_nothing_can_fill_the_window_goes_on_and_its_author_is_warned() {
+    let mut window = Window::screen("filler", FILLER);
+    window.frames(3);
+    let (x, y) = (window.rt.find(&part_key("filler", "fill"))).expect("the button is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(2);
+    assert!(said(&window).contains("in place"), "{}", said(&window));
+    let warnings: Vec<String> = (window.world_mut().scripts.reports().into_iter())
+        .flat_map(|report| report.warnings)
+        .collect();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("attn.fillWindow: ignored here")),
+        "{warnings:?}"
+    );
+}

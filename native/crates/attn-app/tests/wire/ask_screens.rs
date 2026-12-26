@@ -232,9 +232,10 @@ fn escape_beside_an_ask_closes_the_screens_menu_then_leaves_its_field_then_gives
     assert_eq!(field_text(&world, ANSWER), "half a thought");
 }
 
-fn with_a_table_that_reads() -> World {
+/// The screen of `script` in a tab beside a half answered ask.
+pub(super) fn beside_an_ask(script: &str) -> World {
     let mut world = half_answered(None);
-    let files = BTreeMap::from([("grid.luau".to_owned(), SLOW_GRID.to_owned())]);
+    let files = BTreeMap::from([("grid.luau".to_owned(), script.to_owned())]);
     let version = 2;
     world.daemon.emit(ModuleSourceEvent {
         files,
@@ -243,6 +244,11 @@ fn with_a_table_that_reads() -> World {
     });
     world.settle();
     follow(&mut world, Shown::Ask, "cities.csv", 0);
+    world
+}
+
+fn with_a_table_that_reads() -> World {
+    let world = beside_an_ask(SLOW_GRID);
     assert!(has(&world, "grid.reading"), "{}", world.screen());
     world
 }

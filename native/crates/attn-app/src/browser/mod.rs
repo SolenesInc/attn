@@ -1958,7 +1958,7 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
     state.browser.placed_at = Some(rune::commit_generation());
     for key in keys {
         read_element(tx, view::page_key(&key), move |state, area, tx| {
-            let covered = crate::visibility::covered(state, tx).tiles;
+            let covered = crate::visibility::pages_covered(state, tx).tiles;
             let at =
                 placement(state, Some(&key), area, covered).filter(|_| !on_empty_tab(state, &key));
             let moved = show(state, &key, at);
@@ -1970,7 +1970,7 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
             tx,
             crate::asks::panel::PAGE.to_owned(),
             |state, area, tx| {
-                let covered = crate::visibility::covered(state, tx).asks;
+                let covered = crate::visibility::pages_covered(state, tx).asks;
                 let at = placement(state, None, area, covered);
                 let moved = show_asks(state, at);
                 shown(state, moved, tx);
@@ -2167,7 +2167,7 @@ fn report_out(state: &mut State, page: TileKey, tx: &mut Tx) {
     state.browser.placed_at = Some(rune::commit_generation());
     read_element(tx, view::page_key(&page), move |state, area, tx| {
         still(state, area.as_ref());
-        let covered = crate::visibility::covered(state, tx).tiles;
+        let covered = crate::visibility::pages_covered(state, tx).tiles;
         let zoom = crate::settings::text_scale(&state.facts.settings);
         let at = area
             .filter(|e| !covered && !e.inert && e.opacity > 0.0)
@@ -2685,7 +2685,7 @@ pub(crate) fn asks_page_keys_beside(state: &mut State, key: &str) {
 }
 
 fn keyboard_page(state: &State, tx: &Tx) -> Option<PageId> {
-    let covered = crate::visibility::covered(state, tx);
+    let covered = crate::visibility::pages_covered(state, tx);
     let asks_keeps = !covered.asks
         && state.browser.asks.as_ref().is_some_and(|page| {
             page.shown.is_some()

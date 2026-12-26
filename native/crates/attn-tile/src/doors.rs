@@ -21,6 +21,11 @@ pub(crate) struct Doors {
     pub(crate) size: [f32; 2],
     /// The step the title bar draws at, for a screen in it.
     pub(crate) bar_step: Option<u32>,
+    /// Whether the screen fills its window, none where the host lets no screen fill it.
+    pub(crate) fills_window: Option<bool>,
+    /// Whether the script asked to fill the window, or to stop, until the host takes it.
+    pub(crate) asks_to_fill: Option<bool>,
+    pub(crate) idle: crate::idle::Idle,
     /// How the last render gives way, for a screen in the title bar.
     pub(crate) gives_way: GivesWay,
     pub(crate) rows: rune_luau::Rows,
@@ -343,7 +348,7 @@ impl Doors {
 
     /// Whether the screen asked for something that the host takes in its next poll.
     pub(crate) fn asks(&self) -> bool {
-        !self.calls.is_empty() || !self.names_submitted.is_empty()
+        !self.calls.is_empty() || !self.names_submitted.is_empty() || self.asks_to_fill.is_some()
     }
 
     /// Forgets why each name card submitted since the last call was refused before, so that a
@@ -368,6 +373,7 @@ impl Doors {
         *self = Doors {
             size: self.size,
             dark: self.dark,
+            fills_window: self.fills_window,
             inks: self.inks.clone(),
             unseen: self.unseen,
             name: std::mem::take(&mut self.name),
@@ -390,7 +396,11 @@ impl Doors {
 /// `text` in the screen's `ui.field` keyed `key`, all of it selected, so typing replaces it, and
 /// after the handler waited on `attn.run` or a store write only if the person has not typed in that
 /// field since the press; `attn.text(key)` is the text of that field; `attn.subject()` is what the
-/// screen was opened for, or nil; `attn.drawing()` names the drawing, the same across versions.
+/// screen was opened for, or nil; `attn.drawing()` names the drawing, the same across versions;
+/// `attn.fillWindow(on)` asks the host to let the screen fill its window, which it does for a screen
+/// that the person sees, `attn.fillsWindow()` is whether it does, and `attn.screenIdle(seconds)` is whether
+/// the person has left the screen alone for that long: a render that reads either draws again when it
+/// changes.
 pub(crate) fn bind(
     host: &Host<'_>,
     doors: SharedDoors,
@@ -536,6 +546,44 @@ pub(crate) fn bind(
         "keyHeld",
         host.lua().create_function(move |_, name: String| {
             Ok(d.borrow().held.contains(&name.to_lowercase()))
+        })?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "fillWindow",
+        host.lua().create_function(move |_, on: bool| {
+            let mut d = d.borrow_mut();
+            if d.drawing {
+                return Err(mlua::Error::runtime(
+                    "attn.fillWindow: cannot call while drawing",
+                ));
+            }
+            if d.fills_window.is_none() {
+                d.warn("attn.fillWindow: ignored here. Works only in a tile or beside an ask");
+                return Ok(());
+            }
+            d.asks_to_fill = Some(on);
+            Ok(())
+        })?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "fillsWindow",
+        host.lua()
+            .create_function(move |_, ()| Ok(d.borrow().fills_window == Some(true)))?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "screenIdle",
+        host.lua().create_function(move |_, seconds: f64| {
+            if seconds.is_nan() || seconds <= 0.0 {
+                return Err(mlua::Error::runtime("attn.screenIdle: seconds must be > 0"));
+            }
+            let mut d = d.borrow_mut();
+            Ok(match d.drawing {
+                true => d.idle.ask(seconds),
+                false => d.idle.has_rested(seconds),
+            })
         })?,
     )?;
     let waited = at_press.clone();

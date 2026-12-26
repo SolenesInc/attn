@@ -475,6 +475,16 @@ pub(crate) fn open_script(state: &mut State, ask: &str, tab: Reference, tx: &mut
     }
 }
 
+/// The script at `place` has the panel's keys, wherever attn draws it.
+pub(crate) fn hold_script_keys(state: &mut State, place: TileKey) {
+    let focus = &mut state.window.ephemeral.focus;
+    focus.push_asks_panel(
+        crate::focus::FocusScope::AsksScripted(place.clone()),
+        crate::focus::FocusReturn::None,
+    );
+    focus.set_scripted_inside(place);
+}
+
 pub(crate) fn give_script_keys(state: &mut State, tx: &mut Tx) -> bool {
     let Some(place) = shown_script(state) else {
         return false;

@@ -23,6 +23,7 @@ use crate::shell::Holder;
 mod app_data;
 mod escape;
 mod file_drop;
+pub(crate) mod fill;
 pub(crate) mod machine;
 pub(crate) mod offered;
 mod problems;
@@ -125,6 +126,7 @@ impl Screen {
                     subject,
                     reaches_out: in_title_bar,
                     bar_step: in_title_bar.then(|| crate::sidebar::crowding::step(state)),
+                    fills_window: fill::may_fill(key).then(|| fill::fills(state, key)),
                 };
                 scripts.draw_screen(
                     state,
@@ -657,11 +659,18 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
         desktop: desktop.to_owned(),
         tile: leaf.to_owned(),
     };
-    body(state, key, params, escape::Last::LeaveTile, t)
+    in_its_place(state, key, params, escape::Last::LeaveTile, t)
 }
 
 pub(crate) fn panel_body(state: &State, place: &TileKey, params: &str, t: &Tokens) -> El {
-    body(state, place.clone(), params, escape::Last::Ask, t)
+    in_its_place(state, place.clone(), params, escape::Last::Ask, t)
+}
+
+fn in_its_place(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Tokens) -> El {
+    match fill::fills(state, &key) {
+        true => fill::stand_in(t),
+        false => body(state, key, params, last, t),
+    }
 }
 
 fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Tokens) -> El {
@@ -786,13 +795,19 @@ fn ask_screens(state: &State) -> impl Iterator<Item = (TileKey, String)> {
         .filter(|(_, params)| tile_screen(&state.facts, params).is_ok())
 }
 
-fn opened_at(state: &State, key: &TileKey) -> Option<Screen> {
+fn params_at(state: &State, key: &TileKey) -> Option<String> {
     if key.desktop == attn_client::ASKS_DESKTOP {
-        let (_, params) = ask_screens(state).find(|(at, _)| at == key)?;
-        return tile_screen(&state.facts, &params).ok();
+        return ask_screens(state)
+            .find(|(at, _)| at == key)
+            .map(|(_, params)| params);
     }
-    let (_, params) = module_tiles(&state.facts).find(|(at, _)| at == key)?;
-    tile_screen(&state.facts, params).ok()
+    module_tiles(&state.facts)
+        .find(|(at, _)| at == key)
+        .map(|(_, params)| params.to_owned())
+}
+
+fn opened_at(state: &State, key: &TileKey) -> Option<Screen> {
+    tile_screen(&state.facts, &params_at(state, key)?).ok()
 }
 
 /// The key of the card `card` in the chat of `session`, which never holds attn's keyboard.

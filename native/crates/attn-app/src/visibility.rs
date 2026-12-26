@@ -242,6 +242,16 @@ pub(crate) fn covered(state: &State, tx: &Tx) -> Covered {
     covered_with(state, tx.window_visible())
 }
 
+/// What a page that the system draws over the window has something of attn's over it.
+pub(crate) fn pages_covered(state: &State, tx: &Tx) -> Covered {
+    let covered = covered(state, tx);
+    let is_filled = state.window.filled.is_some();
+    Covered {
+        tiles: covered.tiles || is_filled,
+        asks: covered.asks || is_filled,
+    }
+}
+
 pub(crate) fn covered_layout(state: &State) -> Covered {
     covered_with(state, true)
 }

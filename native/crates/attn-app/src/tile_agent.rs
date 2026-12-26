@@ -297,7 +297,7 @@ fn sight(state: &State, place: &TileKey, tx: &Tx) -> Result<Target, &'static str
             None if !is_chat(desktop, &place.tile) => return Err("terminal"),
             _ => {}
         }
-    } else if target == TargetKind::Drawn && crate::visibility::covered(state, tx).tiles {
+    } else if target == TargetKind::Drawn && crate::visibility::pages_covered(state, tx).tiles {
         return Err("covered");
     }
     Ok(Target {

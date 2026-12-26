@@ -39,6 +39,9 @@ pub struct Given {
     pub reaches_out: bool,
     /// The step the title bar draws at, for a screen in it.
     pub bar_step: Option<u32>,
+    /// Whether the host draws the screen over the whole window now, none where it lets no screen
+    /// fill the window.
+    pub fills_window: Option<bool>,
 }
 
 /// A change in a tile's script: it started, failed, was stopped, logged a warning or runs again, or
@@ -327,7 +330,9 @@ struct Tile<K> {
     last_frame: Cell<Option<f64>>,
     told_size: Cell<[f32; 2]>,
     start_ms: Cell<f64>,
-    starts: Cell<u64>,
+    /// Which of the window's script starts is its last: what a VM draws is kept under it, so a VM
+    /// never shows what another drew.
+    start: Cell<u64>,
     looked_at: Cell<LookAt>,
     quiet: Cell<u64>,
 }
@@ -496,7 +501,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 Life::Failed(why) | Life::Stopped(why) => Some(why.clone()),
             };
             let dark = tile.doors.borrow().dark;
-            (tile.drawn.get(), tile.starts.get(), ended, dark).hash(&mut h);
+            (tile.drawn.get(), tile.start.get(), ended, dark).hash(&mut h);
         }
         h.finish()
     }
@@ -583,7 +588,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         };
         let opened = std::mem::take(&mut tile.doors.borrow_mut().popovers);
         let standing: Vec<Controls> = tile.doors.borrow().standing.values().cloned().collect();
-        let mut placed = Vec::new();
+        let mut placed: Vec<El> = Vec::new();
         let in_entries = standing.iter().flat_map(|controls| &*controls.overlays);
         for overlay in opened.iter().chain(in_entries) {
             let layers = place(overlay.popover.replace(Popover::Placed(Vec::new())));
@@ -591,7 +596,9 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             overlay.popover.replace(Popover::Placed(layers));
         }
         tile.doors.borrow_mut().popovers = opened;
-        placed
+        (placed.into_iter())
+            .map(|layer| stirs::<S>(layer, &tile.doors))
+            .collect()
     }
 
     /// The screens that hold open a menu, or a popover that holds the keyboard, in view or not.
@@ -751,10 +758,14 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         given: Given,
     ) -> El {
         let clips = !given.reaches_out;
-        let bar_step = given.bar_step;
+        let (bar_step, fills_window) = (given.bar_step, given.fills_window);
         let tile = self.tile(key, name, source, given);
-        let step_moved =
-            std::mem::replace(&mut tile.doors.borrow_mut().bar_step, bar_step) != bar_step;
+        let given_moved = {
+            let mut doors = tile.doors.borrow_mut();
+            let step_was = std::mem::replace(&mut doors.bar_step, bar_step);
+            let filled = std::mem::replace(&mut doors.fills_window, fills_window);
+            (step_was, filled) != (bar_step, fills_window)
+        };
         tile.screen.give_pictures(pictures);
         let dark = tile.doors.borrow().dark;
         let look_at = tile.screen.look_at();
@@ -764,6 +775,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let was_animating = tile.doors.borrow().animate;
         let wake_before = tile.screen.render_wake_at();
         let was_clocked = tile.screen.clocked();
+        let idle_before = tile.doors.borrow().idle.asked().to_vec();
         let body = match tile.life.borrow().clone() {
             Life::Stopped(why) => {
                 card::<S, K>(&tile, "attn stopped this tile", &why, "Restart", dark)
@@ -775,13 +787,14 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 let typed = self.fields.of(&tile.name.borrow());
                 let asks = self.asks_at(&tile.key);
                 let asks = asks.as_ref().zip(asked_of);
-                surface::<S, K>(&tile, typed, dark, (asks, places), step_moved)
+                surface::<S, K>(&tile, typed, dark, (asks, places), given_moved)
             }
         };
         let started_animating = !was_animating && tile.doors.borrow().animate;
         let wake_after = tile.screen.render_wake_at();
         let new_deadline = (wake_after.is_some() && wake_after != wake_before)
-            || (tile.screen.clocked() && !was_clocked);
+            || (tile.screen.clocked() && !was_clocked)
+            || tile.doors.borrow().idle.asked() != idle_before;
         let asks = tile.doors.borrow().asks();
         if (*tile.reported.borrow() != Some(tile.told())
             || started_animating
@@ -801,7 +814,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .grow(1.0)
             .min_h(0.0);
         let frame = if clips { frame.clip_soft(0.0) } else { frame };
-        frame
+        stirs::<S>(frame, &tile.doors)
             .on_mount(move |_: &mut S, tx: &mut Tx| {
                 let _ = flush_doors_focus(&mount_doors, &mount_screen, tx);
             })
@@ -876,7 +889,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             last_frame: Cell::new(None),
             told_size: Cell::new([0.0, 0.0]),
             start_ms: Cell::new(0.0),
-            starts: Cell::new(0),
+            start: Cell::new(self.started.get()),
             looked_at: Cell::default(),
             quiet: Cell::new(0),
         });
@@ -921,7 +934,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     }
 
     fn start(&self, tile: &Tile<K>) {
-        tile.starts.set(tile.starts.get() + 1);
         {
             let mut doors = tile.doors.borrow_mut();
             doors.restart();
@@ -938,6 +950,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         tile.screen.attach(&script);
         tile.screen.asks().forget();
         tile.screen.places().forget();
+        tile.start.set(self.started.get());
         *tile.script.borrow_mut() = script;
         *tile.account.borrow_mut() = Account::default();
         *tile.life.borrow_mut() = Life::Running;
@@ -1053,6 +1066,20 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         for tile in &tiles {
             follow.changed |= tile.screen.due();
             follow.changed |= tile.screen.poll_armed(tx);
+        }
+        for tile in &cheapest_first {
+            let (changed, next_s) = {
+                let mut doors = tile.doors.borrow_mut();
+                let is_dragging = doors.sliders.is_dragged();
+                doors.idle.follow(now, is_dragging)
+            };
+            if changed {
+                tile.screen.moved();
+                follow.changed = true;
+            }
+            if let Some(wait) = next_s.and_then(|s| Duration::try_from_secs_f64(s).ok()) {
+                tx.wake_after(wait);
+            }
         }
         let mut waiting = false;
         let mut planned_ms = 0.0;
@@ -1230,6 +1257,16 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             }));
         }
         called
+    }
+
+    /// Takes what each screen last asked of its window since the last call: to fill it, or to stop.
+    pub fn take_fills(&self) -> Vec<(K, bool)> {
+        (self.tiles.borrow().values())
+            .filter_map(|tile| {
+                let on = tile.doors.borrow_mut().asks_to_fill.take()?;
+                Some((tile.key.borrow().clone(), on))
+            })
+            .collect()
     }
 
     /// Takes changes to the module data every screen reads: the items they affect wait to be placed
@@ -1438,16 +1475,18 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
 
     /// Where Escape goes in the module screen at `key` while it holds the keyboard; a screen
     /// that does not run is left.
-    pub fn escape(&self, key: &K, tx: &Tx) -> nodes::Escape {
+    pub fn escape(&self, key: &K, tx: &mut Tx) -> nodes::Escape {
         let tiles = self.tiles.borrow();
         let Some(tile) = tiles.get(key).filter(|tile| tile.running()) else {
             return nodes::Escape::Leave;
         };
+        stir(&tile.doors, tx);
         if tile.screen.disarm() {
             return nodes::Escape::Disarmed;
         }
         let name = tile.name.borrow();
-        nodes::escape(&tile.fields(), &tile.keys(tx), tx, |field| {
+        let fills = tile.doors.borrow().fills_window == Some(true);
+        nodes::escape(&tile.fields(), &tile.keys(tx), fills, tx, |field| {
             self.fields.is_empty(&name, field)
         })
     }
@@ -1517,7 +1556,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                     .borrow()
                     .version()
                     .wrapping_sub(tile.quiet.get()),
-                tile.starts.get(),
+                tile.start.get(),
                 tile.doors.borrow().dark,
                 tile.problem(),
                 tile.closed(),
@@ -1820,7 +1859,7 @@ fn surface<S: 'static, K>(
     typed: BTreeMap<String, crate::fields::Field>,
     dark: bool,
     (asks, places): (crate::asks::Given<S>, places::Given<S, K>),
-    step_moved: bool,
+    given_moved: bool,
 ) -> El {
     let script = tile.script.borrow().clone();
     let asks_read = tile.screen.asks().reads(RENDER, asks);
@@ -1830,7 +1869,7 @@ fn surface<S: 'static, K>(
     let mut h = DefaultHasher::new();
     (
         script.version().wrapping_sub(tile.quiet.get()),
-        tile.starts.get(),
+        tile.start.get(),
         dark,
         tile.account.borrow().strikes.len(),
         tile.screen.revision(),
@@ -1840,7 +1879,10 @@ fn surface<S: 'static, K>(
         &typed,
         asks_read,
         place,
-        tile.doors.borrow().bar_step,
+        (
+            tile.doors.borrow().bar_step,
+            tile.doors.borrow().fills_window,
+        ),
     )
         .hash(&mut h);
     let mut hash = h.finish();
@@ -1848,7 +1890,7 @@ fn surface<S: 'static, K>(
         .find(|(_, field)| field.edit.focused)
         .map(|(key, _)| key.clone());
     let focus_moved = tile.focused_in_drawing.replace(focused.clone()) != focused;
-    let host_moved = asks_moved || place_moved || step_moved;
+    let host_moved = asks_moved || place_moved || given_moved;
     let waits = !tile.account.borrow().turn && !focus_moved && !host_moved;
     if tile.drawn.get() != 0 && tile.drawn.get() != hash && waits {
         hash = tile.drawn.get();
@@ -1902,6 +1944,33 @@ fn surface<S: 'static, K>(
     })
 }
 
+/// The person did something in the screen; an agent's input counts for nothing.
+fn stir(doors: &SharedDoors, tx: &mut Tx) {
+    if rune::input_tag::current().is_none() && doors.borrow_mut().idle.stir(tx.clock()) {
+        tx.request_poll();
+    }
+}
+
+/// `drawn`, a part of a screen, telling what the person does over it to the screen's
+/// `attn.screenIdle`, when its last render asked for that.
+fn stirs<S: 'static>(drawn: El, doors: &SharedDoors) -> El {
+    if doors.borrow().idle.asked().is_empty() {
+        return drawn;
+    }
+    let (moved, pressed) = (doors.clone(), doors.clone());
+    drawn
+        .chain_on_pointer_move_local_handler(rune::PointerHandler::new(
+            move |_: &mut S, _, tx: &mut Tx| {
+                stir(&moved, tx);
+                tx.live_only();
+            },
+        ))
+        .chain_on_key_preview(move |_: &mut S, _: &rune::KeyEvent, tx: &mut Tx| {
+            stir(&pressed, tx);
+            false
+        })
+}
+
 /// Runs a screen's `render` and keeps what it read, and the drawing thread's time it took.
 pub(crate) fn render<S: 'static>(
     script: &Script,
@@ -1919,6 +1988,7 @@ pub(crate) fn render<S: 'static>(
         doors.name_cards_were = std::mem::take(&mut doors.name_cards);
         doors.drawing = true;
         doors.returned_nil = false;
+        doors.idle.rendering();
         doors.gives_way = GivesWay::default();
         *doors.rows.borrow_mut() = doors.bar_step.map(|_| Vec::new());
     }

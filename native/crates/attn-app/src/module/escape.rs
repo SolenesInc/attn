@@ -20,7 +20,7 @@ pub(super) enum Last {
 /// `drawn`, the screen at `place`, taking Escape in the module screen's order before attn's
 /// own keys hear it. The shelf inside a title-bar screen takes it in its own order.
 pub(super) fn order(drawn: El, place: TileKey, last: Last) -> El {
-    drawn.on_key_preview(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+    drawn.chain_on_key_preview(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
         let in_the_shelf =
             place.desktop == super::TITLE_BAR && tx.focus_within(crate::desktop::SHELF_SLOT);
         ev.key == Key::Escape && !in_the_shelf && step(state, &place, last.clone(), ev, tx)
@@ -41,7 +41,13 @@ pub(crate) fn unfocused(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     step(state, &TileKey { desktop, tile }, Last::LeaveTile, ev, tx)
 }
 
-fn step(state: &mut State, place: &TileKey, last: Last, ev: &KeyEvent, tx: &mut Tx) -> bool {
+pub(super) fn step(
+    state: &mut State,
+    place: &TileKey,
+    last: Last,
+    ev: &KeyEvent,
+    tx: &mut Tx,
+) -> bool {
     if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;
     }
@@ -54,12 +60,14 @@ fn step(state: &mut State, place: &TileKey, last: Last, ev: &KeyEvent, tx: &mut 
         Escape::Field => return false,
         Escape::Keys(keys) => _ = keys.press(state, ev, tx),
         Escape::LetGo(Some(keys)) => tx.focus(keys, false),
+        Escape::LetGo(None) if super::fill::fills(state, place) => super::fill::keep_unfocused(tx),
         Escape::LetGo(None) => match last {
             Last::LeaveTile => crate::scripts::keep_unfocused(state, tx),
             Last::GiveBack => tx.blur(),
             Last::Ask => _ = crate::asks::panel::step_out(state, tx),
             Last::Composer(pane) => tx.focus(crate::chat::composer_key(&pane), false),
         },
+        Escape::Leave if super::fill::leave(state, place, tx) => {}
         Escape::Leave => match last {
             Last::GiveBack if state.scripts.on_a_control(place, tx) => return false,
             Last::LeaveTile => crate::scripts::leave_tile(state, tx),

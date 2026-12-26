@@ -1173,20 +1173,22 @@ impl FieldEscape {
 }
 
 /// Where Escape goes in a screen whose `fields` and `keys` were drawn in that order, innermost
-/// first, with the keyboard where `tx` says.
+/// first, with the keyboard where `tx` says. While the screen `fills` its window the script hears no
+/// Escape, so it cannot keep the person there.
 pub(crate) fn escape(
     fields: &[FieldEscape],
     keys: &[TileKeys],
+    fills: bool,
     tx: &Tx,
     is_empty: impl Fn(&str) -> bool,
 ) -> Escape {
     let field = fields.iter().find(|field| tx.focus_within(&field.at));
-    if field.is_some_and(|field| field.takes_escape(is_empty(&field.key))) {
+    if !fills && field.is_some_and(|field| field.takes_escape(is_empty(&field.key))) {
         return Escape::Field;
     }
     let focused = tx.focused().is_some();
     let mut around = keys.iter().filter(|k| !focused || tx.focus_within(&k.at));
-    if let Some(keys) = around.clone().find(|k| k.binds("escape")) {
+    if !fills && let Some(keys) = around.clone().find(|k| k.binds("escape")) {
         return Escape::Keys(keys.clone());
     }
     match field.is_some() || tx.text_focused() {

@@ -1194,7 +1194,7 @@ impl Screen {
             .map_or(key, |(_, drawn)| drawn.clone())
     }
 
-    fn moved(&self) {
+    pub(crate) fn moved(&self) {
         self.revision.set(self.revision.get().wrapping_add(1));
     }
 

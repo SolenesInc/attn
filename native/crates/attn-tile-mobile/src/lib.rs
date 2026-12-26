@@ -392,6 +392,7 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
                 subject: module.subject.clone(),
                 reaches_out: phone.fits,
                 bar_step: None,
+                fills_window: None,
             },
         )
     });
