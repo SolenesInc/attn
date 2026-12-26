@@ -2,6 +2,11 @@ module github.com/victorarias/attn
 
 go 1.27.1
 
+ignore (
+	./native/target
+	./rust/target
+)
+
 require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/SolenesInc/go-keyring v0.0.0-20261129194855-8b20b48b74e9
