@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: the harness host recreates a discarded agent folder",
+  "at": "2026-12-26T21:39:47.717Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51965058987",
+  "repairs": "8d90781206"
+}
