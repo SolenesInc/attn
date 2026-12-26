@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A module's row function is called with a nil item after the item left its list",
+  "at": "2026-12-26T19:03:26.617Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "native/crates/attn-tile/src/screen.rs",
+    "line": 1204
+  },
+  "culprit": "ee85c84901cd90fef4354badd0ba9ec21767f52c"
+}
