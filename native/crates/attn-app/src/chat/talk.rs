@@ -1043,7 +1043,15 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
     );
 }
 
-fn taken_back(chat: &Chat, talk: &Talk) -> Vec<(String, Vec<Message>)> {
+/// What the chat says of a request of this app that stopped it, went back or brought turns back.
+struct TakenBack {
+    request: String,
+    messages: Vec<Message>,
+    /// Why the chat stayed as it was, when it was to go back.
+    stayed: Option<String>,
+}
+
+fn taken_back(chat: &Chat, talk: &Talk) -> Vec<TakenBack> {
     let author = |value: &Value| value.get("author")?.get("id")?.as_str().map(str::to_owned);
     chat.rows()
         .filter(|row| match row.kind() {
@@ -1053,6 +1061,7 @@ fn taken_back(chat: &Chat, talk: &Talk) -> Vec<(String, Vec<Message>)> {
             kind => kind == Some(RowKind::WentBack),
         })
         .filter_map(|row| {
+            let notice = row.kind() == Some(RowKind::Notice);
             let row = row.value();
             let request = row.get("requestId")?.as_str()?;
             if !(talk.stops.iter().chain(&talk.went_back)).any(|asked| asked == request) {
@@ -1068,12 +1077,19 @@ fn taken_back(chat: &Chat, talk: &Talk) -> Vec<(String, Vec<Message>)> {
                 .filter(|input| input.get("text").is_some_and(Value::is_string))
                 .map(Message::said_in)
                 .collect();
-            Some((request.to_owned(), messages))
+            let stayed = (notice && talk.went_back.iter().any(|sent| sent == request))
+                .then(|| row.get("text")?.as_str().map(str::to_owned))
+                .flatten();
+            Some(TakenBack {
+                request: request.to_owned(),
+                messages,
+                stayed,
+            })
         })
         .collect()
 }
 
-fn give_back_stopped(state: &mut State, session: &str) {
+fn give_back_stopped(state: &mut State, session: &str, tx: &mut Tx) {
     let taken = match (
         state.facts.chats.get(session),
         state.window.desk.chats.talks.get(session),
@@ -1085,14 +1101,24 @@ fn give_back_stopped(state: &mut State, session: &str) {
         return;
     }
     let talk = talk_of(state, session);
-    for (request, messages) in taken {
-        talk.stops.retain(|stop| *stop != request);
-        talk.went_back.retain(|sent| *sent != request);
-        if !messages.is_empty() {
-            give_back(talk, messages);
+    let mut stayed = None;
+    for mut taken in taken {
+        talk.stops.retain(|stop| *stop != taken.request);
+        talk.went_back.retain(|sent| *sent != taken.request);
+        if taken.stayed.is_some() {
+            if let Some(message) = taken.messages.first_mut() {
+                message.back_to = talk.sent_back.take();
+            }
+            stayed = taken.stayed;
+        }
+        if !taken.messages.is_empty() {
+            give_back(talk, taken.messages);
         }
     }
     changed(state);
+    if let Some(why) = stayed {
+        state.window.notify(why, tx);
+    }
 }
 
 pub(super) fn give_back_words(state: &mut State, session: &str, words: String) {
@@ -1235,7 +1261,7 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     let connected = state.facts.connection == attn_client::Connection::Connected;
     let sessions: Vec<String> = state.window.desk.chats.talks.keys().cloned().collect();
     for session in sessions {
-        give_back_stopped(state, &session);
+        give_back_stopped(state, &session, tx);
         let is_working = state
             .facts
             .chats

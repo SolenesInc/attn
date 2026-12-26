@@ -217,6 +217,36 @@ fn a_refused_go_back_keeps_the_words_the_pictures_and_the_draft_that_was_there()
 }
 
 #[test]
+fn a_go_back_that_fails_after_it_was_taken_keeps_the_words_and_says_why() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let mut world = opened(daemon);
+    let all = shown(&world);
+    types(&mut world, "Half a thought");
+    go_back_to(&mut world, "u3");
+    types(&mut world, " and a benchmark");
+    press(&mut world, Key::Enter);
+    let sent = world.daemon.sent_of("chat_send").remove(0);
+
+    let why = "The chat did not go back: the session is gone";
+    let mut rows = three_turns();
+    rows.push(json!({
+        "_tag": "notice", "id": "n7", "entry": 7, "event": "interrupted", "text": why,
+        "author": {"id": "ada", "name": "ada"}, "requestId": sent["request_id"],
+        "withdrawn": [{"author": {"id": "ada", "name": "ada"}, "text": sent["text"],
+                       "pictures": three_turns()[2]["pictures"]}],
+    }));
+    holds(&mut world, 2, "c1", rows);
+    assert!(says_anywhere(&world, why));
+    assert_eq!(composed(&world), "Add a test for Picture 1 and a benchmark");
+    assert_eq!(attached(&world), ["p1"]);
+
+    press(&mut world, Key::Escape);
+    assert_eq!(composed(&world), "Half a thought");
+    assert_eq!(shown(&world)[..all.len()], all[..]);
+}
+
+#[test]
 fn words_that_waited_when_the_chat_went_back_come_back_to_the_composer_once() {
     let daemon = Daemon::scripted();
     daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
