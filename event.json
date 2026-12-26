@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An agent's press in a popped-out module tile reaches the sidebar's action as the person's",
+  "at": "2026-12-26T05:20:17.734Z",
+  "detail": "- Commit: efdc479f7096622db83b35cd58710b5fdee763c2\n- Location: native/crates/attn-app/src/desktop/windows.rs:470-480, native/crates/attn-app/src/module/mod.rs:1772\n- Severity: P1\n- Title: a popped-out tile forwarding sidebar.agentList drops the agent's input tag\n- Trigger: an agent presses (attn tile press / attn surface press) on a module screen popped out into its own window, and it calls attn.run(\"sidebar.agentList\"). dispatch_tile_window forwards through desktop::windows::forward without carrying rune::input_tag::current(); in the main window By::now(true) is By::Person.\n- Effect: the sidebar's action runs as the person: person-only commands with Confirm::None run at once (session.settle, session.close, session.priority, crew.start) and Confirm::UnlessBuiltIn ones open the person's dialog. The shipped sessions.luau action only toggles the list, so it needs a custom sidebar screen.\n- Fix: capture the input tag in forward/to_main and restore it around run_from in the main window; add a popped-out case to tests/wire/module_sidebar_actions.rs.\n- Confirmed: reviewer and a fresh subagent, reproduced with a popped-out wire test at 5777539c8 (the docked tile refuses, the popped-out one sends settle_turn). Still on origin/main 6eaf4bee20.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/desktop/windows.rs",
+    "line": 470
+  },
+  "culprit": "efdc479f7096622db83b35cd58710b5fdee763c2"
+}
