@@ -1,5 +1,5 @@
 use attn_rt::golang::quote;
-use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
+use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -231,10 +231,10 @@ macro_rules! stored {
         }
 
         impl ToSql for $who {
-            fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+            fn to_sql(&self, to: Assign) -> rusqlite::Result<()> {
                 let text = encode(&self.0);
                 let text = text.map_err(|err| rusqlite::Error::ToSqlConversionFailure(err.into()))?;
-                Ok(text.into())
+                text.to_sql(to)
             }
         }
 

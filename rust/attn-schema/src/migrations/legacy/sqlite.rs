@@ -8,7 +8,7 @@ use attn_foundation::{automode, rankkey};
 use attn_garden::garden;
 use attn_rt::docstore::{FIRST_REV, Schema, create_collection_table};
 use attn_rt::{clock, golang};
-use rusqlite::types::{ToSql, ToSqlOutput, ValueRef};
+use rusqlite::types::{Assign, ToSql, ValueRef};
 use rusqlite::{Connection, params};
 
 use super::{legacy_migration_policy, profile_conversion};
@@ -923,14 +923,15 @@ impl From<ValueRef<'_>> for Held {
 }
 
 impl ToSql for Held {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::Borrowed(match self {
+    fn to_sql(&self, to: Assign) -> rusqlite::Result<()> {
+        let value = match self {
             Held::Null => ValueRef::Null,
             Held::Integer(number) => ValueRef::Integer(*number),
             Held::Real(number) => ValueRef::Real(*number),
             Held::Text(bytes) => ValueRef::Text(bytes),
             Held::Blob(bytes) => ValueRef::Blob(bytes),
-        }))
+        };
+        value.to_sql(to)
     }
 }
 
