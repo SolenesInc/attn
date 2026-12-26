@@ -97,7 +97,7 @@ func TestABotsWordsInATurnThatANoteStartedShowOnceTheTurnIsDoneUnlessItHidesThem
 	turnEnded(r.app, session, mark)
 	screen.awaitRow(func(row chatRow) bool { return row.Tag == "assistant" && row.Text == "The build is red." })
 
-	if talk := r.givenTalk(r.hourly("Build check", "Check the build.")); !strings.Contains(talk, "The build is red.") || strings.Contains(talk, "Nothing for you.") {
+	if talk := r.givenTalk(r.rentOnce()); !strings.Contains(talk, "The build is red.") || strings.Contains(talk, "Nothing for you.") {
 		t.Errorf("a run reads this of the chat with the user: %q, want what the bot told and not what it hid", talk)
 	}
 }
