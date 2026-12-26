@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A release attnd build fails with the bash that macOS has",
+  "at": "2026-12-26T01:25:37.280Z",
+  "detail": "- Commit: 2c4e59e89eabd3e0f1485fd31af450e0f5f95e83\n- Location: scripts/lib/rust-build-store.sh:353\n- Severity: P1\n- Title: move_to_the_shared_folder fails under macOS /bin/bash 3.2\n- Trigger: bash scripts/lib/rust-build-store.sh provide rust-attnd (release) under bash 3.2: brace expansion inside local inputs=(...) makes \"not a valid identifier\".\n- Effect: release attnd cannot be built on macOS without a newer bash first on PATH.\n- Fix: already on origin/rust-daemon-train in 9e7ee82e3; it needs to reach main.\n- Confirmed: reviewer and a fresh subagent; CI run 51864263726, Upgrade / macos-15.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "scripts/lib/rust-build-store.sh",
+    "line": 353
+  },
+  "culprit": "2c4e59e89eabd3e0f1485fd31af450e0f5f95e83"
+}
