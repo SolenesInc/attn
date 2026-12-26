@@ -77,6 +77,7 @@ type codexAppServer struct {
 	toolEnv         []string
 	mu              sync.Mutex
 	statusMu        sync.Mutex
+	loading         sync.Mutex
 	threads         map[string]*codexServerThread
 	conns           map[*codexServerConn]bool
 	nextID          int
@@ -717,6 +718,8 @@ func (s *codexAppServer) forkSide(conn *codexServerConn, p codexServerParams) (a
 }
 
 func (s *codexAppServer) resume(conn *codexServerConn, p codexServerParams) (any, func(), error) {
+	s.loading.Lock()
+	defer s.loading.Unlock()
 	s.mu.Lock()
 	t := s.threads[p.ThreadID]
 	if t != nil && !t.written {
