@@ -92,6 +92,7 @@
 ./cmd/attnd TestARollbackLosingARaceAsksToRetryTheRollback
 ./cmd/attnd TestARolledBackHomeMoveKeepsOneHomeAtATimeAndGivesBackThePathsInTheNotebook
 ./cmd/attnd TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt
+./cmd/attnd TestARunningDaemonHoldsSQLitesLockOnItsDatabases
 ./cmd/attnd TestAScriptEndsWithItsContext
 ./cmd/attnd TestAScriptRunsCommandsAndEndsAsTheAgentIsTold
 ./cmd/attnd TestAScriptWaitingForAnAnswerSpendsNoneOfItsCompute

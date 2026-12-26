@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -12,6 +13,39 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/testworld"
 )
+
+func TestARunningDaemonHoldsSQLitesLockOnItsDatabases(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	s.Start()
+	requireStdout(t, s.Attn("settings", "set", "theme", "light"), "light")
+
+	for _, database := range []string{"home.db", "machine.db"} {
+		if holder := programHolding(t, filepath.Join(s.Dir, database)); holder != s.DaemonPID() {
+			t.Errorf("another program that closes %s takes itself for its last user and deletes the journal the daemon writes to", database)
+		}
+	}
+}
+
+// sqliteSharedBytes are the bytes of a database that every program with it open locks for reading.
+var sqliteSharedBytes = syscall.Flock_t{Type: syscall.F_WRLCK, Start: 0x40000002, Len: 510}
+
+func programHolding(t *testing.T, path string) int {
+	t.Helper()
+	database, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	lock := sqliteSharedBytes
+	if err := syscall.FcntlFlock(database.Fd(), syscall.F_GETLK, &lock); err != nil {
+		t.Fatal(err)
+	}
+	if lock.Type == syscall.F_UNLCK {
+		return 0
+	}
+	return int(lock.Pid)
+}
 
 func writeRestoreFile(t *testing.T, path, content string) {
 	t.Helper()
