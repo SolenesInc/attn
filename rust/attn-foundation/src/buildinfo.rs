@@ -1,7 +1,7 @@
 //! What this build is, written into the finished executable by `scripts/stamp-attnd`: a commit compiled in would build
 //! every crate again.
 
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BuildInfo {
@@ -33,6 +33,17 @@ static OVERRIDE_SLOT: [u8; SLOT_BYTES] = {
     slot
 };
 
+static SNAPSHOT_FORMAT: OnceLock<&str> = OnceLock::new();
+
+/// For the program itself, as the first thing it does. Were it compiled in here, a build with the format and one without
+/// it would each build every crate again. A format that comes after somebody read it would have the daemon take its
+/// running terminals for those of another format.
+pub fn set_snapshot_format(format: &'static str) {
+    if let Err(late) = SNAPSHOT_FORMAT.set(format) {
+        panic!("the snapshot format {late} was set after it was read or set before");
+    }
+}
+
 pub fn get() -> &'static BuildInfo {
     static BUILD: LazyLock<BuildInfo> = LazyLock::new(|| {
         // The compiler knows the bytes it wrote, not the ones that a patch put in their place.
@@ -43,7 +54,7 @@ pub fn get() -> &'static BuildInfo {
             "unknown",
             "unknown",
             "unknown",
-            option_env!("ATTN_PTY_HOST_SNAPSHOT_FORMAT").unwrap_or("unknown"),
+            SNAPSHOT_FORMAT.get_or_init(|| "unknown"),
             "https://github.com/SolenesInc/attn/releases/download",
             "",
         ];

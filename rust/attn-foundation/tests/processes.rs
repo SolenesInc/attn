@@ -95,6 +95,32 @@ fn a_build_says_what_gos_patch_wrote_into_it() {
 }
 
 #[test]
+fn a_snapshot_format_that_comes_after_somebody_read_it_stops_the_program() {
+    if is_child() {
+        if std::env::var_os("READS_FIRST").is_some() {
+            buildinfo::get();
+        }
+        buildinfo::set_snapshot_format("7");
+        println!("goes on with {}", buildinfo::get().snapshot_format);
+        return;
+    }
+    let name = "a_snapshot_format_that_comes_after_somebody_read_it_stops_the_program";
+    let in_time = child(&this(), name).output().unwrap();
+    let said = String::from_utf8(in_time.stdout).unwrap();
+    assert!(said.contains("goes on with 7"), "{said}");
+    let late = child(&this(), name)
+        .env("READS_FIRST", "1")
+        .output()
+        .unwrap();
+    assert!(!late.status.success(), "{late:?}");
+    let said = String::from_utf8(late.stderr).unwrap();
+    assert!(
+        said.contains("the snapshot format 7 was set after it was read"),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_process_dies_at_the_point_that_its_environment_names() {
     if is_child() {
         crashpoint::at_blocking("elsewhere");

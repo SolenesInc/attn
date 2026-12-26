@@ -122,6 +122,9 @@ fn tune_c_allocator() {
 }
 
 fn main() {
+    if let Some(format) = option_env!("ATTN_PTY_HOST_SNAPSHOT_FORMAT") {
+        attn_foundation::buildinfo::set_snapshot_format(format);
+    }
     attn_rt::process::launch_if_asked();
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     tune_c_allocator();
