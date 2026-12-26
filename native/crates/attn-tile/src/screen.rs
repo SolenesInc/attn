@@ -364,7 +364,10 @@ struct List {
     rows: Readers,
     row_reads: HashMap<String, Vec<Path>>,
     pictured: HashMap<String, Drawn>,
+    /// The redraw each row was last asked for in, counted over the whole list, so an item that comes
+    /// back under a key never stands at a version its row was drawn at before.
     versions: HashMap<String, u64>,
+    redraws: u64,
     /// The key each item's row gave itself, and the key its list drew it under.
     drawn_as: HashMap<String, (String, String)>,
     clocked: HashSet<String>,
@@ -407,6 +410,7 @@ impl List {
             row_reads: HashMap::new(),
             pictured: HashMap::new(),
             versions: HashMap::new(),
+            redraws: 0,
             drawn_as: HashMap::new(),
             clocked: HashSet::new(),
             fields: HashMap::new(),
@@ -444,7 +448,24 @@ impl List {
     }
 
     fn redraw(&mut self, key: &str) {
-        *self.versions.entry(key.to_owned()).or_default() += 1;
+        self.redraws += 1;
+        self.versions.insert(key.to_owned(), self.redraws);
+    }
+
+    /// Puts the cursor on the row `key` and draws the row it leaves and the one it comes to again.
+    fn move_cursor(&mut self, key: &str) {
+        if let Some(left) = self.cursor.replace(key.to_owned()) {
+            self.redraw(&left);
+        }
+        self.redraw(key);
+    }
+
+    /// Forgets what was worked out from the order, which changed.
+    fn order_moved(&mut self) {
+        self.keys = None;
+        self.sectioned.clear();
+        self.rows_by_sections.clear();
+        self.moved += 1;
     }
 
     fn keys(&mut self) -> Rc<[String]> {
@@ -1198,9 +1219,10 @@ impl Screen {
         self.revision.set(self.revision.get().wrapping_add(1));
     }
 
-    /// Takes the paths a change of module data touched: the items they affect wait to be placed
-    /// again, the rows that read them are built again, and the screen draws again when its
-    /// last render read one of them, a path under it or a path above it.
+    /// Takes the paths a change of module data touched: the items that left the data leave their
+    /// lists at once, the others they affect wait to be placed again, the rows that read them are
+    /// built again, and the screen draws again when its last render read one of them, a path under
+    /// it or a path above it.
     pub(crate) fn touched(&self, touched: &Touched) -> Vec<String> {
         if touched.paths.is_empty() {
             return Vec::new();
@@ -1210,7 +1232,8 @@ impl Screen {
             (self.render_reads.borrow().iter())
                 .any(|read| read.starts_with(path) || path.starts_with(read))
         });
-        for list in self.lists.borrow_mut().iter_mut() {
+        let before = self.orders();
+        for (id, list) in self.lists.borrow_mut().iter_mut().enumerate() {
             let affected = list.ordered.affected(&store, touched);
             let mut redraw = BTreeSet::new();
             list.rows.of(touched, &mut redraw);
@@ -1226,7 +1249,14 @@ impl Screen {
             }
             moved |= !affected.is_empty() || !redraw.is_empty();
             list.waiting.extend(affected);
+            let gone: Vec<String> = (list.waiting)
+                .extract_if(.., |key| store.get_child(&list.path, key).is_none())
+                .collect();
+            for key in &gone {
+                self.take_away(id, list, key);
+            }
         }
+        self.redraw_readers_of_moved_orders(&before);
         let removed = self.surfaces.borrow_mut().touched(&store, touched);
         if moved {
             self.moved();
@@ -1317,10 +1347,7 @@ impl Screen {
             {
                 return true;
             }
-            for row in list.cursor.iter().chain([first]) {
-                *list.versions.entry(row.clone()).or_default() += 1;
-            }
-            list.cursor = Some(first.clone());
+            list.move_cursor(first);
             drop(lists);
             self.moved();
             return true;
@@ -1424,7 +1451,7 @@ impl Screen {
         let Some(script) = self.script.borrow().upgrade() else {
             return Placed::default();
         };
-        let before: Vec<u64> = self.lists.borrow().iter().map(|l| l.moved).collect();
+        let before = self.orders();
         *self.placing.borrow_mut() = Some(Placing {
             mark: rune::thread_cpu_mark(),
             started: rune::time::now(),
@@ -1436,7 +1463,7 @@ impl Screen {
             self.doors.borrow_mut().error = Some(Failure::new(error.summary()));
             let failed = (self.placing.borrow_mut().as_mut()).and_then(|p| p.current.take());
             let Some((id, key)) = failed else { break };
-            self.finish(id, &key, true, Run::default());
+            self.finish(id, &key, Run::default());
         }
         let items = self.placing.borrow_mut().take().map_or(0, |p| p.items);
         if items > 0 {
@@ -1447,6 +1474,11 @@ impl Screen {
             items,
             waiting: self.waiting(),
         }
+    }
+
+    /// How often each list's order has moved.
+    fn orders(&self) -> Vec<u64> {
+        self.lists.borrow().iter().map(|list| list.moved).collect()
     }
 
     /// Draws again each head and row that asked a list for its order, once that list moved from
@@ -1468,36 +1500,18 @@ impl Screen {
         }
     }
 
-    /// The next waiting item whose order function runs, after placing at once each item that
-    /// was taken away; none once the turn has spent its budget or nothing waits.
+    /// The next waiting item whose order function runs; none once the turn has spent its budget or
+    /// nothing waits.
     fn next_item(&self) -> Option<(usize, String)> {
-        loop {
-            if (self.placing.borrow().as_ref()).is_none_or(Placing::spent) {
-                return None;
-            }
-            let next = (self.lists.borrow_mut().iter_mut().enumerate())
-                .find_map(|(id, list)| list.waiting.pop_first().map(|key| (id, key)));
-            let (id, key) = next?;
-            self.pressed.borrow_mut().remove(&(id, key.clone()));
-            let exists = {
-                let lists = self.lists.borrow();
-                self.shared
-                    .store
-                    .borrow()
-                    .get_child(&lists[id].path, &key)
-                    .is_some()
-            };
-            if !exists {
-                self.finish(id, &key, false, Run::default());
-                continue;
-            }
-            self.reads.borrow_mut().clear();
-            *self.wake_at.borrow_mut() = None;
-            if let Some(placing) = self.placing.borrow_mut().as_mut() {
-                placing.current = Some((id, key.clone()));
-            }
-            return Some((id, key));
-        }
+        let mut placing = self.placing.borrow_mut();
+        let placing = placing.as_mut().filter(|placing| !placing.spent())?;
+        let next = (self.lists.borrow_mut().iter_mut().enumerate())
+            .find_map(|(id, list)| list.waiting.pop_first().map(|key| (id, key)))?;
+        self.pressed.borrow_mut().remove(&next);
+        self.reads.borrow_mut().clear();
+        *self.wake_at.borrow_mut() = None;
+        placing.current = Some(next.clone());
+        Some(next)
     }
 
     fn placed(&self, position: &Data) {
@@ -1508,37 +1522,39 @@ impl Screen {
             reads: std::mem::take(&mut *self.reads.borrow_mut()),
             wake_at: self.wake_at.borrow_mut().take(),
         };
-        self.finish(id, &key, true, run);
+        self.finish(id, &key, run);
     }
 
-    fn finish(&self, id: usize, key: &str, exists: bool, run: Run) {
+    fn finish(&self, id: usize, key: &str, run: Run) {
         let mut lists = self.lists.borrow_mut();
         let list = &mut lists[id];
-        list.ordered.place(key, exists.then_some(run));
-        if !exists {
-            if let Some(reads) = list.row_reads.remove(key) {
-                list.rows.remove(key, &reads);
-            }
-            if list.pictured.remove(key).is_some() {
-                self.shared.drew_others();
-            }
-            list.versions.remove(key);
-            list.drawn_as.remove(key);
-            list.clocked.remove(key);
-            list.fields.remove(key);
-            (self.drawn_parts.borrow_mut()).remove(&BuiltBy::Row(id, key.to_owned()));
-            if list.cursor.as_deref() == Some(key) {
-                list.cursor = None;
-            }
-        }
-        list.keys = None;
-        list.sectioned.clear();
-        list.rows_by_sections.clear();
-        list.moved += 1;
+        list.ordered.place(key, Some(run));
+        list.order_moved();
         drop(lists);
         if let Some(placing) = self.placing.borrow_mut().as_mut() {
             placing.items += 1;
         }
+    }
+
+    /// Takes the item `key`, which left the data, out of `list` and forgets its row.
+    fn take_away(&self, id: usize, list: &mut List, key: &str) {
+        list.ordered.place(key, None);
+        if let Some(reads) = list.row_reads.remove(key) {
+            list.rows.remove(key, &reads);
+        }
+        if list.pictured.remove(key).is_some() {
+            self.shared.drew_others();
+        }
+        list.versions.remove(key);
+        list.drawn_as.remove(key);
+        list.clocked.remove(key);
+        list.fields.remove(key);
+        self.pressed.borrow_mut().remove(&(id, key.to_owned()));
+        (self.drawn_parts.borrow_mut()).remove(&BuiltBy::Row(id, key.to_owned()));
+        if list.cursor.as_deref() == Some(key) {
+            list.cursor = None;
+        }
+        list.order_moved();
     }
 
     /// The time as RFC 3339 in UTC, to the second.
@@ -1753,7 +1769,8 @@ impl Screen {
     /// The element of `ui.list` over list `id`: rows layout asks for as they come into view, in a
     /// scrolling viewport of their own or, without `scroll`, in the scrolling part around them,
     /// each built again only when its item, its reads or its cursor moved, or, for a row that
-    /// shows a time relative to now, when the minute did.
+    /// shows a time relative to now, when the minute did. A screen without a turn keeps this
+    /// element, which then draws nothing for an item that has left the data or a section left empty.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn list_el<S: 'static>(
         self: &Rc<Self>,
@@ -1793,6 +1810,9 @@ impl Screen {
         let build = move |state: &S, key: &str| {
             let asks = row_asks.as_ref();
             let memo = format!("{prefix}{list_key}/{key}");
+            if !screen.holds(id, key) {
+                return rune::el().key(memo);
+            }
             let (selected, version) = {
                 let lists = screen.lists.borrow();
                 let list = &lists[id];
@@ -1825,6 +1845,10 @@ impl Screen {
         let head = move |state: &S, section: &str| {
             let asks = asks.as_ref();
             let key = format!("{HEAD_ROW}{section}");
+            let memo = format!("{head_prefix}{key}");
+            if screen.count(id, section) == 0 {
+                return rune::el().key(memo);
+            }
             let mut h = DefaultHasher::new();
             {
                 let lists = screen.lists.borrow();
@@ -1832,7 +1856,6 @@ impl Screen {
                 (moved, list.versions.get(&key), screen.look_at()).hash(&mut h);
                 screen.hash_fields(list, &key, &mut h);
             }
-            let memo = format!("{head_prefix}{key}");
             (screen.asks)
                 .reads(&memo, asks.map(|of| (of, state)))
                 .hash(&mut h);
@@ -1937,10 +1960,7 @@ impl Screen {
                     return false;
                 };
                 let row = row_key(&drawing.key, &to);
-                for key in list.cursor.iter().chain([&to]) {
-                    *list.versions.entry(key.clone()).or_default() += 1;
-                }
-                list.cursor = Some(to.clone());
+                list.move_cursor(&to);
                 drop(lists);
                 self.moved();
                 if drawing.key != own_key {
@@ -1977,6 +1997,13 @@ impl Screen {
         frozen(lua, self.shared.store.borrow().get_child(&list.path, key))
     }
 
+    /// Whether the item `key` of list `id` is in the data.
+    fn holds(&self, id: usize, key: &str) -> bool {
+        let lists = self.lists.borrow();
+        let store = self.shared.store.borrow();
+        (lists.get(id)).is_some_and(|list| store.get_child(&list.path, key).is_some())
+    }
+
     /// The first `n` items of list `id` in its order, of `section` when given, read-only.
     fn items(
         &self,
@@ -1988,8 +2015,10 @@ impl Screen {
         let keys = self.keys_of(id, section);
         let lists = self.lists.borrow();
         let store = self.shared.store.borrow();
-        (keys.iter().take(n))
-            .map(|key| frozen(lua, store.get_child(&lists[id].path, key)))
+        (keys.iter())
+            .filter_map(|key| store.get_child(&lists[id].path, key))
+            .take(n)
+            .map(|item| frozen(lua, Some(item)))
             .collect()
     }
 

@@ -71,6 +71,11 @@ fn order(window: &Window) -> Vec<String> {
     at.into_iter().map(|(_, name)| name).collect()
 }
 
+/// What the `items` screen's script raised.
+fn raised(window: &Window) -> Option<String> {
+    (window.world().scripts.raised(&"items".to_owned())).map(|raised| raised.text)
+}
+
 fn loaded() -> Window {
     let mut window = Window::screen("items", ITEMS);
     window.update(|world| {
@@ -901,6 +906,96 @@ fn an_item_taken_away_while_its_list_is_placed_again_leaves_it_across_a_new_vers
         "{}",
         said(&window)
     );
+}
+
+#[test]
+fn an_item_taken_away_leaves_its_list_at_once_while_the_others_wait_for_their_place() {
+    let one_item_a_turn = ITEMS.replace(
+        "if it.hidden then",
+        "local t0 = os.clock()\n\t\twhile os.clock() - t0 < 0.006 do end\n\t\tif it.hidden then",
+    );
+    let mut window = Window::screen("items", &one_item_a_turn);
+    window.update(|world| {
+        world.scripts.apply(vec![
+            item("ash", 3),
+            item("birch", 1),
+            item("cedar", 2),
+            Change::put(path(&["t", "by"]), Data::from("rank")),
+        ])
+    });
+    window.frames(1);
+    window.frames_until_placed();
+    window.frames(1);
+    assert_eq!(order(&window), ["birch", "cedar", "ash"]);
+
+    window.update(|world| {
+        world.scripts.apply(vec![
+            Change::put(path(&["t", "by"]), Data::from("name")),
+            Change::remove(path(&["t", "items", "id-cedar"])),
+        ])
+    });
+    window.frames(1);
+    assert!(window.world().scripts.placing(), "the others still wait");
+    assert_eq!(raised(&window), None);
+    assert_eq!(order(&window), ["birch", "ash"]);
+    assert!(said(&window).contains("2 shown"), "{}", said(&window));
+
+    window.frames_until_placed();
+    window.frames(1);
+    assert_eq!(raised(&window), None);
+    assert_eq!(order(&window), ["ash", "birch"]);
+}
+
+#[test]
+fn a_screen_that_owes_drawing_time_draws_no_row_or_head_for_an_item_taken_away() {
+    let named = HEADED.replace("items:count(section)", "items:items(section, 1)[1].name");
+    let mut window = Window::screen("items", &named);
+    window.update(|world| world.scripts.apply(vec![item("ash", 1), item("cedar", 2)]));
+    window.frames(1);
+    window.frames_until_placed();
+    let owe = |window: &mut Window, change: Change| {
+        window.update(|world| {
+            world.update_ms = 16.0;
+            world.scripts.apply(vec![change]);
+        });
+        window.frames(1);
+    };
+    for rank in 2..12 {
+        owe(&mut window, item("cedar", 2 * rank));
+    }
+    assert_eq!(
+        lines(&window),
+        ["head even cedar", "item cedar", "head odd ash", "item ash"]
+    );
+    let turns = window.stats("items").turns;
+    owe(
+        &mut window,
+        Change::remove(path(&["t", "items", "id-cedar"])),
+    );
+    assert_eq!(window.stats("items").turns, turns, "the screen owes time");
+    assert_eq!(raised(&window), None);
+    assert_eq!(lines(&window), ["head odd ash", "item ash"]);
+}
+
+#[test]
+fn an_item_taken_away_and_put_back_as_another_draws_what_it_is_now() {
+    let mut window = loaded();
+    window.update(|world| world.scripts.apply(vec![item("birch", 0)]));
+    window.frames(3);
+    assert_eq!(order(&window), ["birch", "cedar", "ash"]);
+
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![Change::remove(path(&["t", "items", "id-birch"]))]);
+        let Change { path, .. } = item("birch", 1);
+        world.scripts.apply(vec![Change {
+            path,
+            ..item("dogwood", 1)
+        }]);
+    });
+    window.frames(3);
+    assert_eq!(order(&window), ["dogwood", "cedar", "ash"]);
 }
 
 #[test]
@@ -3081,6 +3176,50 @@ fn a_handler_that_writes_what_the_app_keeps_still_runs_its_command() {
     let call = the_one_call(&mut window);
     assert_eq!((call.command.as_str(), call.write), ("reply", None));
     assert!(said(&window).contains("hover pressed"), "{}", said(&window));
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+}
+
+const DROPS: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local said = "nothing"
+local kept = store.list("kept", { order = function(it) return { "all", it.id } end })
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.text("left " .. said, {}),
+			ui.button({ key = "fill", label = "Fill", onPress = function()
+				for _, id in { "a", "b", "c" } do
+					store.put("kept", id, { id = id })
+				end
+			end }),
+			ui.button({ key = "drop", label = "Drop", onPress = function()
+				store.remove("kept", "b")
+				local left = {}
+				for i, it in ipairs(kept:items()) do
+					left[i] = it.id
+				end
+				said = table.concat(left, ",")
+			end }),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn the_items_a_handler_reads_right_after_it_removes_one_have_no_hole() {
+    let mut window = Window::screen("keeps", DROPS);
+    window.update(|world| {
+        let names = [("kept".to_owned(), Keep::Window)];
+        let names = Kept::from([("keeps".to_owned(), names.into())]);
+        let _ = world.scripts.keep("work", names, |_, _| None);
+    });
+    window.frames(2);
+    press(&mut window, "keeps", "fill");
+    window.frames(1);
+    window.frames_until_placed();
+    press(&mut window, "keeps", "drop");
+    assert!(said(&window).contains("left a,c"), "{}", said(&window));
     assert_eq!(problems(&mut window), Vec::<String>::new());
 }
 
