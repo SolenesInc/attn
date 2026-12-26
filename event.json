@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: The new CI caches of rust/target never hold the release attnd build",
+  "at": "2026-12-26T15:20:59.566Z",
+  "detail": "- Commit: 69a7bcbdd4c4275245beacd182427e0789bc1c25\n- Location: .github/actions/build-app-acceptance/action.yml:66-74, .github/workflows/ci-macos.yml:282-290, .github/workflows/pty-upgrade.yml:44-48, scripts/lib/rust-build-store.sh:349-387\n- Severity: P1\n- Title: rust-cache entries for rust/target cache nothing of the release attnd\n- Trigger: these jobs build the release attnd, which the build store runs under ~/.cache/attn/rust-attnd-build (Library/Caches on macOS), not $GITHUB_WORKSPACE/rust/target. CI job 160576389577 cleaned an empty rust/target.\n- Effect: app acceptance, native release preflight, soak and PTY upgrade compile attnd cold every run (about 14 min on Linux, 40-45 min on macos-15).\n- Fix: let CI build in $repo/rust/target, or cache the shared folder's target.\n- Confirmed: reviewer and a fresh subagent; still on origin/main f27dd2dd46.\n"
+}
