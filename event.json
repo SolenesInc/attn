@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A late file_open reply for the previous ui.video file replaces the new video for good",
+  "at": "2026-12-26T23:21:13.615Z",
+  "detail": "- Commit: 6c865282fed6be38b781d5714a347b06306a03b0\n- Location: native/crates/attn-app/src/files/videos.rs:58-62,560-572,601-623,642-663; native/crates/attn-tile/src/video.rs:93-97\n- Severity: P1\n- Title: out-of-order file_open replies clobber the new video\n- Trigger: a screen switches the same ui.video key from file A to file B before A's file_open returns (slow outpost or disk). attnd answers file_open concurrently. take_up reuses the slot and sends a second request; ask()'s callback writes by_place.get_mut(&place) with no check of which file or request it answers.\n- Effect: A's player plays under B's recording, and nothing repairs it; a late error shows a healthy video as refused.\n- Fix: tag each request and drop stale replies.\n- Confirmed: reviewer and a fresh subagent by reading the code; not run live. Still on origin/main cdba1fc185.\n"
+}
