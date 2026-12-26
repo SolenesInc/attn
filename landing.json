@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "c1a4f8e792c0ef53a86ee84a4d3213877fa91cc4",
+  "head": "9b686eec7e2d4911e47872c2cb57abb244fcb5ab",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 995.018,
+    "ranOn": "51c93afc0a2f499f114f9f6bcd7389a3c4ab441d"
+  },
+  "acknowledgedFlake": {
+    "test": "rust-attnd-build-read-another-worktree-through-mbx",
+    "owner": "s-jqef2r"
+  },
+  "recordings": []
+}
