@@ -195,6 +195,7 @@ const (
 	HomeUpdateStaged               = "home-update-staged"
 	HomeBridged                    = "home-bridged"
 	OutpostUpdateSwitched          = "outpost-update-switched"
+	OutpostUpdateShown             = "outpost-update-shown"
 	UpdateRunFinished              = "update-run-finished"
 	OutpostRecoveryReported        = "outpost-recovery-reported"
 	OutpostRecoveryStarted         = "outpost-recovery-started"

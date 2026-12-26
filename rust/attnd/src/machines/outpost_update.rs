@@ -15,7 +15,7 @@ use attn_protocol::{
 };
 use attn_rt::golang::{duration_string, filepath};
 use attn_rt::receive::{Beside, From, Holds, Recovery, Rules, everyone};
-use attn_rt::{CancelCtx, files};
+use attn_rt::{CancelCtx, files, pausepoint};
 use attn_store::Machine;
 use tokio::sync::mpsc;
 
@@ -23,6 +23,7 @@ use super::outposts::{PHASE_CONNECTING, PHASE_DONE, PHASE_FAILED, PHASE_RESTARTI
 use super::reverse_bridge::refuse_reverse;
 use crate::daemon::facts::OUTPOST_CHANGED;
 use crate::daemon::{Daemon, Features};
+use crate::pausepoints::OUTPOST_UPDATE_SHOWN;
 
 // Go's own receipt: 2.41 s from the restart of an outpost until it was connected.
 const REJOIN_ON_NEW_BUILD: Duration = Duration::from_mins(1);
@@ -256,6 +257,7 @@ impl Daemon {
             None => PHASE_DONE,
         };
         self.set_outpost_update(push, phase, failure).await;
+        pausepoint::at(OUTPOST_UPDATE_SHOWN).await;
         push.mark_ended();
     }
 

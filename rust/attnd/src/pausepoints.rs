@@ -174,6 +174,7 @@ pub const HOME_UPDATE_STAGING: &str = "home-update-staging";
 pub const HOME_UPDATE_STAGED: &str = "home-update-staged";
 pub const HOME_BRIDGED: &str = "home-bridged";
 pub const OUTPOST_UPDATE_SWITCHED: &str = "outpost-update-switched";
+pub const OUTPOST_UPDATE_SHOWN: &str = "outpost-update-shown";
 pub const UPDATE_RUN_FINISHED: &str = "update-run-finished";
 pub const OUTPOST_RECOVERY_REPORTED: &str = "outpost-recovery-reported";
 pub const OUTPOST_RECOVERY_STARTED: &str = "outpost-recovery-started";
