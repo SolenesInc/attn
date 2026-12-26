@@ -60,7 +60,7 @@ async fn a_cancelled_guard_says_why_and_ends_what_it_started() {
         held.read_to_string(&mut heard).unwrap();
         heard
     });
-    let command = "exec 3>held; (echo started >&3; sleep 1000; echo late >&3) & wait";
+    let command = "exec 3>held; (echo started >&3; (sleep 2; echo late >&3); :) & wait";
     let ended = run_guard(&ctx, dir.path().to_str().unwrap(), None, command).await;
     assert_eq!(ended.failure, "guard cancelled: context deadline exceeded");
     assert_eq!(heard.await.unwrap(), "started\n");

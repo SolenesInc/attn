@@ -492,23 +492,43 @@ pub async fn spawn(limit: Duration, mut command: Command) -> std::io::Result<Chi
 /// Kills the group that a process leads, unless the process was waited for: from then on its number may be another's. A
 /// process that is being forked at that instant can escape on macOS, and [reap_group] ends it.
 pub fn kill_group(leader: &Child) {
-    kill_group_of(leader.id());
+    if let Some(group) = group_of(leader) {
+        kill_members(group);
+    }
 }
 
-/// Waits for a process that leads a group, and kills what is left of the group. On macOS 26.5.2 a process that was being
-/// forked escaped a kill of its group in 239 of 620 trials, and in none once the group was killed again after its leader was
-/// waited for.
+/// Waits for a process that leads a group, and kills what is left of the group until it has no member.
+#[allow(clippy::disallowed_methods)]
 pub async fn reap_group(leader: &mut Child) -> std::io::Result<ExitStatus> {
-    let group = leader.id();
+    let group = group_of(leader);
     let ended = leader.wait().await;
-    kill_group_of(group);
+    if let Some(group) = group.filter(|group| kill_members(*group)) {
+        Handle::current().spawn(async move {
+            let emptied = async {
+                while kill_members(group) {
+                    tokio::time::sleep(GROUP_RETRY).await;
+                }
+            };
+            let _ = tokio::time::timeout(GROUP_LIMIT, emptied).await;
+        });
+    }
     ended
 }
 
-fn kill_group_of(leader: Option<u32>) {
-    if let Some(leader) = leader.and_then(|leader| i32::try_from(leader).ok()) {
-        unsafe { libc::kill(-leader, libc::SIGKILL) };
-    }
+// 2026-12-26, macOS 26.5.2, 24 trials at once: a process that a child of the leader was forking outlived the kill of its
+// group and a second one after the leader was waited for in 47 of 4,800 trials, and in none of 4,800 when the kill was
+// repeated each millisecond until the group was empty, which took 6.1 ms at most.
+const GROUP_RETRY: Duration = Duration::from_millis(1);
+const GROUP_LIMIT: Duration = Duration::from_secs(1);
+
+fn group_of(leader: &Child) -> Option<i32> {
+    leader.id().and_then(|leader| i32::try_from(leader).ok())
+}
+
+/// Whether the group had a member. macOS answers EPERM for a group that holds only zombies.
+fn kill_members(group: i32) -> bool {
+    let killed = unsafe { libc::kill(-group, libc::SIGKILL) } == 0;
+    killed || Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
 }
 
 /// Waits for a process to end, and until `limit` after that for what reads its pipes: a process that it started can hold them
