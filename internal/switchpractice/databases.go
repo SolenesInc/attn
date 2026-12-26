@@ -43,6 +43,13 @@ func (t Tables[V]) add(path string, show func(any) (V, error)) error {
 		return err
 	}
 	defer db.Close()
+	found, err := columnOf(db, "PRAGMA integrity_check")
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(found, []string{"ok"}) {
+		return fmt.Errorf("the integrity check found %d faults, the first: %s", len(found), found[0])
+	}
 	names, err := columnOf(db, "SELECT name FROM sqlite_master WHERE type = 'table'")
 	if err != nil {
 		return err
