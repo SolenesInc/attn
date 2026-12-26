@@ -2,7 +2,7 @@ use attn_harness::Error;
 use attn_harness::chatlog::{
     self, Add, Batch, Change, Data, Desired, Head, Model, NEWEST, Notice, NoticeEvent, SlashCommand,
 };
-use attn_harness::harness::LaunchRequest;
+use attn_harness::harness::{Choice, LaunchRequest};
 use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, random};
 
@@ -81,8 +81,13 @@ impl Chat {
     pub(super) async fn init_desired(&self, req: &LaunchRequest) -> Result<(), Error> {
         let head = self.log.head().await?;
         let mode = &req.options.permission_mode;
-        if !head.desired.harness.is_empty() {
-            let never_ran = head.journal.host.is_empty();
+        let id = self.h.id();
+        let never_ran = head.journal.host.is_empty();
+        let changes_harness = never_ran
+            && head.leaving_for.is_none()
+            && !head.desired.harness.is_empty()
+            && head.desired.harness != *id;
+        if !head.desired.harness.is_empty() && !changes_harness {
             if never_ran && !mode.is_empty() && *mode != head.desired.permission_mode {
                 let desired = Desired {
                     permission_mode: mode.clone(),
@@ -99,7 +104,7 @@ impl Chat {
         }
         let shows = self.shows().await;
         let desired = Desired {
-            harness: self.h.id().clone(),
+            harness: id.clone(),
             model: req.options.model.clone(),
             effort: req.options.effort.clone(),
             instructions_version: self.instructions_version(&shows).await,
@@ -108,6 +113,11 @@ impl Chat {
             shows,
         };
         let batch = Batch {
+            leaving: changes_harness.then(|| Choice {
+                harness: id.clone(),
+                model: desired.model.clone(),
+                effort: desired.effort.clone(),
+            }),
             desired: Some(desired),
             ..Batch::default()
         };

@@ -20,8 +20,10 @@ and you can still use its bare CLI whenever you want.
   launcher starts a **CLI** or a **Chat**, and lists the harnesses that run that
   way. Option+C (Alt+C on Linux) flips it. **Launcher starts** in Settings → Chat
   says which one the launcher opens on, or leaves only one of them.
-- **YOLO** says whether the agent asks before it runs commands. A chat starts in
-  that mode, and its permission mode can change later in the chat.
+- **YOLO** says whether the agent runs commands without asking. A chat starts on
+  YOLO when it is on and on Accept edits when it is off, and you can change its
+  permission mode in the chat. The switch is locked where the harness gives you
+  no choice.
 - Type a project or a path, and use ↑ and ↓ to move through the list. Enter
   starts on the selected row. The launcher searches your recent projects, and
   lists folders once the text starts with `~` or `/`.

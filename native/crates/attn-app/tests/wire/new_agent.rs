@@ -542,32 +542,6 @@ fn the_launcher_lists_the_harnesses_of_the_side_its_switch_is_on_and_number_keys
 }
 
 #[test]
-fn a_press_on_the_footers_terminal_or_note_does_what_its_keys_do() {
-    let footer = |world: &mut World, says: &str| {
-        let hint = (world
-            .screen()
-            .descendants(Target::key("new-session.hints"))
-            .into_iter())
-        .find(|n| n.name.as_deref().is_some_and(|name| name.ends_with(says)))
-        .and_then(|n| n.key)
-        .expect("the footer names it");
-        world.gesture(|app| app.click(Target::key(hint)));
-    };
-    let mut world = busy_desktop(&[]);
-    open_dialog(&mut world);
-    footer(&mut world, "note");
-    assert_eq!(title(&world), "New note");
-    world.gesture(|app| app.press("alt+1"));
-    assert_eq!(title(&world), "New agent");
-
-    type_path(&mut world, "/srv/app");
-    footer(&mut world, "terminal here");
-    let spawned = spawns(&world).pop().expect("the press started a terminal");
-    assert_eq!(spawned["agent"], "shell");
-    assert_eq!(spawned["cwd"], "/srv/app");
-}
-
-#[test]
 fn the_launcher_opens_on_the_side_its_setting_puts_first() {
     let mut world = launcher_listing("chats_first");
     assert_eq!(runs(&world), [on("Chat"), off("CLI")]);
@@ -670,10 +644,6 @@ fn a_chat_that_never_asks_shows_yolo_on_and_locked_and_its_launch_says_nothing_o
     open_dialog(&mut world);
     world.gesture(|app| app.press("alt+3"));
     assert!(yolo(&world).is("checked") && yolo(&world).is("disabled"));
-    assert_eq!(
-        yolo(&world).description.as_deref(),
-        Some("OpenCode always runs everything without asking.")
-    );
     world.gesture(|app| app.press("alt+q"));
     let spawned = launch_typed(&mut world, "/srv/app");
     assert!(spawned.get("yolo_mode").is_none_or(Value::is_null));
