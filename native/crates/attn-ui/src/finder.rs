@@ -363,22 +363,6 @@ pub fn heading(head: El) -> El {
 /// What a group heading's own inset falls short of a row's.
 const HEADING_HANG: Space = Space::S4;
 
-/// A bar across a finder's top, keyed `key`, over a rule, such as the choices that shape what
-/// it starts: its parts across, onto further lines when the line runs out. Where the window is
-/// too short for it and the finder's [`grouped`] list, the list gives way first; once the list
-/// is on its floor, the bar gives way and scrolls.
-pub fn bar(t: &Tokens, key: impl rune::IntoMemoKey, parts: Vec<El>) -> El {
-    let line = door::gaps(
-        row().w_full().items_center().justify_between().flex_wrap(),
-        Space::S8,
-        Space::S16,
-    )
-    .children(parts);
-    scrolling(key, OPTION_LINE, Space::S8, line)
-        .scroll_bar_styled(crate::scroll_bar(t))
-        .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
-}
-
 /// How wide a finder's rail stands beside its list.
 const RAIL: f32 = 236.0;
 
