@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use attn_foundation::setting::MACHINES_ENABLED;
+use attn_machine::diag::cpu_time;
 use attn_machine::machinevitals::{Processes, Sampler, Vitals};
 use attn_protocol::{
     MachineLoad, MachineLoadMessage, MachineLoadResultMessage, MachineOwnerLoad,
@@ -16,7 +17,7 @@ use attn_rt::{CancelCtx, Clock};
 use parking_lot::Mutex;
 
 use super::machine_processes::{arrange, attn_owner, is_attn};
-use crate::daemon::{Daemon, Features};
+use crate::daemon::{Daemon, Features, FreedMemory};
 
 const LOAD_TIMER: &str = "machine-load";
 
@@ -91,9 +92,13 @@ pub fn register(f: &mut Features) {
 
 impl Daemon {
     pub async fn run_machine_load_loop(&self) {
+        let freed = &Mutex::new(FreedMemory::default());
         self.record_machine_load().await;
-        self.every(LOAD_TIMER, LOAD_EVERY, || self.record_machine_load())
-            .await;
+        self.every(LOAD_TIMER, LOAD_EVERY, || async move {
+            self.record_machine_load().await;
+            freed.lock().hand_back_after_work(cpu_time());
+        })
+        .await;
     }
 
     async fn record_machine_load(&self) {
