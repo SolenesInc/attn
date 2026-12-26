@@ -231,6 +231,6 @@ impl Store {
 /// Reads module.toml as a folder that is to run must have it.
 pub(super) fn parse_runnable(name: &str, files: &Files) -> Result<Manifest, Error> {
     let manifest = parse_manifest(name, files)?;
-    manifest.refuse_calls_to_timed_programs()?;
+    manifest.refuse_commands_that_no_program_runs()?;
     Ok(manifest)
 }

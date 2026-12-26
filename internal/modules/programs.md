@@ -30,15 +30,19 @@ Agents and users can also read and write the same data directly with `attn modul
 
 ## Command arguments and results
 
-In `[command.<name>]`, `args` is a table of names to types, and `result` a type. A type is `"string"`, `"integer"`, `"number"`, `"boolean"`, a list such as `["string"]`, or a table; a name ending in `?` may be left out:
+Every `[command.<name>]` requires a `program`. `args` maps names to types, and `result` is a type: `"string"`, `"integer"`, `"number"`, `"boolean"`, a list such as `["string"]`, or a table. A `?` suffix marks an optional field:
 
 ```toml
-args   = { text = "string", "limit?" = "integer" }
-result = [{ id = "string", title = "string" }]
+[command.search]
+program = "worker"
+effect = "read"
+allow = ["agent"]
+args = { text = "string", "limit?" = "integer" }
+result = [{ id = "string" }]
 ```
 
-- attn refuses arguments that do not match, naming the field, before the program sees them. Without `args`, a command takes any object.
-- An `ok` answer whose `result` does not match ends the run `unknown`, and the caller gets the field's name but no result. A `result` the command does not declare is dropped.
+- attn refuses mismatched `args` with the field name before calling the program. Without `args`, a command takes any object.
+- A mismatched `result` on `ok` ends the run `unknown` with the field name and no result. attn drops any undeclared `result`.
 - A `read` may change only what the module's own screens show, such as the selected row: screens run it without a press, as on a scroll, and agents run it without asking the user. Any other change, such as to the user's file, makes it a `record` or an `act`.
 
 ## Events

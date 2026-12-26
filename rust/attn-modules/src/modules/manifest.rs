@@ -195,11 +195,17 @@ impl Manifest {
         self.events.iter().find(|event| event.name == name)
     }
 
-    pub(crate) fn refuse_calls_to_timed_programs(&self) -> Result<(), Refusal> {
+    pub(crate) fn refuse_commands_that_no_program_runs(&self) -> Result<(), Refusal> {
         let problems: Vec<String> = self
             .commands
             .iter()
             .filter_map(|command| {
+                if command.program.is_empty() {
+                    return Some(format!(
+                        "command.{0}: program is required. Set program to a [program.<name>] with when = \"on-call\" or \"always\", or remove [command.{0}]",
+                        command.name
+                    ));
+                }
                 let program = self.program_named(&command.program)?;
                 (!program.every.is_zero()).then(|| {
                     format!(
