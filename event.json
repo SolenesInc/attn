@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: review tile document test raced the Rust daemon poll (culprit inferred)",
+  "at": "2026-12-26T11:03:59.902Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51880766422",
+  "repairs": "17209a3ce"
+}
