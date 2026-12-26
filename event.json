@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A discarded agent's folder comes back after a chat changes harness",
+  "at": "2026-12-26T21:39:55.827Z",
+  "fixesBug": "827b82aef28590bbcd8133d9d7d1334ae360085a"
+}
