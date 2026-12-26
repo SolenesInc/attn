@@ -17,18 +17,18 @@ use attn_protocol::{
     TileDocumentReadResultMessage, TileDocumentVersion, TileDocumentVersions,
     TileDocumentWriteMessage, TileDocumentWriteResultMessage, TileDocumentsWatchMessage,
 };
-use attn_rt::CancelCtx;
+use attn_rt::clock::FuncTimer;
 use attn_rt::files::{Fs, outside};
 use attn_rt::golang::{self, filepath};
 use attn_rt::receive::{Beside, From, PartError, Recovery, Rules};
+use attn_rt::{BoxFuture, CancelCtx};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tokio::sync::Notify;
 
 use super::files::{path_under, resolves_under};
 use super::fs::of_shown_profile;
-use crate::daemon::{Daemon, Features, Step, canonicalize_for_comparison, normalize_external_root};
+use crate::daemon::{Daemon, Features, canonicalize_for_comparison, normalize_external_root};
 
 const TILE_DOCUMENT_POLL_TIMER: &str = "tile-document-poll";
 // Go's own numbers.
@@ -60,13 +60,6 @@ pub fn register(f: &mut Features) {
     f.commands.machine(false, Daemon::watch_tile_documents);
     f.commands.machine(true, Daemon::read_tile_document);
     f.commands.machine(false, Daemon::write_tile_document);
-    f.step(Step::RunTileDocumentWatcher, |d, _| async move {
-        let watching = d.clone();
-        d.life.go("runTileDocumentWatcher", async move {
-            watching.run_tile_document_watcher().await;
-        });
-        Ok(())
-    });
 }
 
 /// What tells one state of a file from another. The times are the clock's own, not of day.
@@ -170,6 +163,8 @@ impl WatchedDocument {
 struct WatchedDocuments {
     versions: i64,
     by_path: HashMap<String, WatchedDocument>,
+    /// None while no tile shows a document from here.
+    poll: Option<FuncTimer>,
 }
 
 impl WatchedDocuments {
@@ -274,7 +269,6 @@ enum BumpedWritten {
 #[derive(Default)]
 pub struct TileDocumentWatch {
     documents: Arc<tokio::sync::Mutex<WatchedDocuments>>,
-    wake: Notify,
 }
 
 impl TileDocumentWatch {
@@ -303,10 +297,6 @@ impl TileDocumentWatch {
         let mut documents = self.documents.lock().await;
         let paths: Vec<String> = documents.by_path.keys().cloned().collect();
         documents.bump(&paths)
-    }
-
-    async fn is_idle(&self) -> bool {
-        self.documents.lock().await.by_path.is_empty()
     }
 
     async fn bump_written(
@@ -393,8 +383,29 @@ impl Daemon {
             let version = watch.version(&path).await;
             answer.documents.push(TileDocumentVersion { path, version });
         }
-        watch.wake.notify_one();
+        let mut documents = watch.documents.lock().await;
+        if documents.poll.is_none() && !documents.by_path.is_empty() {
+            documents.poll = Some(self.poll_tile_documents_later());
+        }
+        drop(documents);
         Ok(answer)
+    }
+
+    fn poll_tile_documents_later(self: &Arc<Self>) -> FuncTimer {
+        let d = self.clone();
+        let poll = move || -> BoxFuture<()> {
+            Box::pin(async move {
+                let watch = &d.desktops_files.tile_documents;
+                let now = d.clock.monotonic();
+                let changed = watch.with_files(move |fs, documents| documents.observe(fs, now));
+                d.report_tile_documents(changed.await).await;
+                let mut documents = watch.documents.lock().await;
+                let shows_any = !documents.by_path.is_empty();
+                documents.poll = shows_any.then(|| d.poll_tile_documents_later());
+            })
+        };
+        self.life
+            .after_func(&self.clock, TILE_DOCUMENT_POLL_TIMER, POLL_INTERVAL, poll)
     }
 
     pub(super) async fn report_tile_documents(self: &Arc<Self>, changed: Vec<TileDocumentVersion>) {
@@ -408,39 +419,6 @@ impl Daemon {
             if let Err(err) = told {
                 self.logf(&format!("tile document {path} changed: {err}"));
             }
-        }
-    }
-
-    /// Looks at the documents while there are any.
-    async fn run_tile_document_watcher(self: Arc<Self>) {
-        let watch = &self.desktops_files.tile_documents;
-        let mut poll: Option<attn_rt::clock::Timer> = None;
-        loop {
-            if watch.is_idle().await {
-                tokio::select! {
-                    biased;
-                    () = self.life.done().cancelled() => return,
-                    () = watch.wake.notified() => continue,
-                }
-            }
-            match &mut poll {
-                Some(timer) => drop(timer.reset(POLL_INTERVAL)),
-                None => {
-                    let timer = self
-                        .clock
-                        .new_timer(TILE_DOCUMENT_POLL_TIMER, POLL_INTERVAL);
-                    poll = Some(timer);
-                }
-            }
-            let Some(timer) = &mut poll else { return };
-            tokio::select! {
-                biased;
-                () = self.life.done().cancelled() => return,
-                _ = timer.fired() => {}
-            }
-            let now = self.clock.monotonic();
-            let changed = watch.with_files(move |fs, documents| documents.observe(fs, now));
-            self.report_tile_documents(changed.await).await;
         }
     }
 
