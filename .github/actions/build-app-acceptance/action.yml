@@ -80,6 +80,7 @@ runs:
       shell: bash
       env:
         CI: 'true'
+        ATTN_RUST_ATTND_PROFILE: debug
         MACOS_CODESIGN_IDENTITY: ${{ runner.os == 'macOS' && '-' || '' }}
       run: make build-app INSTANCE="${{ inputs.instance }}"
 
