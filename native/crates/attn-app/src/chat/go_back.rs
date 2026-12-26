@@ -1,0 +1,531 @@
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use attn_client::{Chat, Row, RowKind};
+use attn_ui::Tokens;
+use attn_ui::blocks::{
+    DECK_CARDS, DeckCard, chat_deck_row, chat_mini_deck, chat_notice, chat_turn_deck,
+    chat_went_back,
+};
+use attn_ui::system::{IconSize, icon_button};
+use attn_ui::{glyph, icon};
+use rune::{El, TextEdit, Tx, col};
+use serde_json::Value;
+
+use super::talk::{self, Message, Talk, composer_key, give_back, talk_of};
+use super::{Item, Tile, Tiles};
+use crate::State;
+
+/// How far apart two presses of Esc go back, from the mock on s-t0xqm1.
+const ESC_TWICE_MS: i64 = 900;
+
+/// The message that a chat goes back to: it and every turn after it leave with the next send.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Point {
+    row: String,
+    entry: i64,
+    conversation: String,
+    pictures: Vec<String>,
+}
+
+impl Point {
+    fn of(chat: &Chat, row: &Row) -> Option<Point> {
+        brings_back(row)?;
+        Some(Point {
+            row: row.id().to_owned(),
+            entry: row.value().get("entry")?.as_i64()?,
+            conversation: chat.conversation()?.to_owned(),
+            pictures: (super::pictures::of(row.value()).into_iter())
+                .map(|picture| picture.id)
+                .collect(),
+        })
+    }
+
+    pub(super) fn entry(&self) -> i64 {
+        self.entry
+    }
+
+    pub(super) fn holds_picture(&self, id: &str) -> bool {
+        self.pictures.iter().any(|held| held == id)
+    }
+
+    /// Whether the chat still has the message, as far as the app holds it.
+    fn stands(&self, chat: &Chat) -> bool {
+        chat.conversation() == Some(self.conversation.as_str())
+            && (!chat.whole() || chat.rows().any(|row| row.id() == self.row))
+    }
+}
+
+/// A point that is chosen and not sent: the composer holds its message.
+pub(super) struct Staged {
+    point: Point,
+    /// The composer's words as the message filled it, unless they were edited before.
+    untouched: Option<String>,
+    /// The draft that was there, which comes back.
+    before: TextEdit,
+}
+
+/// The turns from a point on, out of the chat until the point is sent or canceled.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Fold {
+    point: Point,
+    sent: bool,
+}
+
+/// What a row of the chat has to do with going back.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub(super) enum Turn {
+    #[default]
+    None,
+    /// A message, which flies to the card of the same name.
+    Message(String),
+    /// The turns that leave.
+    Deck(Rc<Folded>),
+    /// The turns a go-back set aside, by the names of their cards.
+    Aside(Vec<String>),
+}
+
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub(super) struct Folded {
+    cards: Vec<(String, String)>,
+    turns: usize,
+    sent: bool,
+}
+
+/// Whether the turns from this message on can come back, when the chat can go back to it.
+pub(super) fn brings_back(row: &Row) -> Option<bool> {
+    (row.kind() == Some(RowKind::User))
+        .then(|| row.value().get("back")?.get("brings_back")?.as_bool())
+        .flatten()
+}
+
+impl Talk {
+    pub(super) fn fold(&self) -> Option<Fold> {
+        let staged = self.staged.as_ref().map(|staged| (&staged.point, false));
+        let (point, sent) = staged.or(self.sent_back.as_ref().map(|point| (point, true)))?;
+        Some(Fold {
+            point: point.clone(),
+            sent,
+        })
+    }
+
+    pub(super) fn staged_point(&self) -> Option<&Point> {
+        self.staged.as_ref().map(|staged| &staged.point)
+    }
+
+    /// Whether the composer holds the chosen message as the chat has it.
+    fn untouched(&self) -> bool {
+        (self.staged.as_ref())
+            .is_some_and(|staged| staged.untouched.as_deref() == Some(self.draft.text.as_str()))
+    }
+
+    fn choose(&mut self, point: Point, message: Message) {
+        self.unstage();
+        self.stage(point, message);
+        if let Some(staged) = &mut self.staged {
+            staged.untouched = Some(self.draft.text.clone());
+        }
+    }
+
+    /// Fills the composer with `message`, to replace the one at `point`.
+    pub(super) fn stage(&mut self, point: Point, message: Message) {
+        let before = self.draft.clone();
+        self.draft.clear();
+        self.compose([message]);
+        self.forget_typing();
+        self.sent_back = None;
+        self.staged = Some(Staged {
+            point,
+            untouched: None,
+            before,
+        });
+    }
+
+    fn unstage(&mut self) -> bool {
+        let Some(point) = self.take_point() else {
+            return false;
+        };
+        (self.pictures).retain(|at| !point.holds_picture(&at.held.picture.id));
+        true
+    }
+
+    /// Takes the chosen point and puts the draft that was there before it back.
+    pub(super) fn take_point(&mut self) -> Option<Point> {
+        let staged = self.staged.take()?;
+        let focused = self.draft.focused;
+        self.draft = staged.before;
+        self.draft.focused = focused;
+        self.forget_typing();
+        Some(staged.point)
+    }
+
+    /// Lets go of a point that cannot be sent any more. Words written for it stay in the composer.
+    pub(super) fn lose_point(&mut self) {
+        let written = (!self.untouched()).then(|| self.composed());
+        if self.unstage() {
+            give_back(self, written);
+        }
+    }
+
+    pub(super) fn follow_point(&mut self, chat: &Chat) {
+        self.sent_back.take_if(|point| !point.stands(chat));
+        if (self.staged_point()).is_some_and(|point| !point.stands(chat)) {
+            self.lose_point();
+        }
+    }
+
+    /// The composer to keep as a draft while a point is chosen: what comes back when it is
+    /// canceled, after the words written for it.
+    pub(super) fn composer_to_keep(&self) -> Option<Talk> {
+        let staged = self.staged.as_ref()?;
+        let mut kept = self.with_draft(staged.before.clone());
+        if !self.untouched() {
+            give_back(&mut kept, [self.composed()]);
+        }
+        Some(kept)
+    }
+
+    /// Runs `change` on the draft that comes back rather than on the words for the point.
+    pub(super) fn with_own_draft(&mut self, change: impl FnOnce(&mut Talk)) {
+        let mut staged = self.staged.take();
+        if let Some(staged) = &mut staged {
+            std::mem::swap(&mut self.draft, &mut staged.before);
+        }
+        change(self);
+        if let Some(staged) = &mut staged {
+            std::mem::swap(&mut self.draft, &mut staged.before);
+        }
+        self.staged = staged;
+    }
+}
+
+impl Fold {
+    pub(super) fn starts_at(&self, row: &Row) -> bool {
+        self.point.row == row.id()
+    }
+}
+
+impl Tile {
+    pub(super) fn flight(&self, session: &str, row: &str) -> String {
+        (self.flights.get(row).cloned()).unwrap_or_else(|| format!("chat.{session}.{row}.turn"))
+    }
+
+    pub(super) fn deck_of<'a>(
+        &self,
+        session: &str,
+        rows: impl Iterator<Item = &'a Row>,
+        fold: &Fold,
+    ) -> Folded {
+        let mut turns = 0;
+        let mut cards = Vec::new();
+        for row in rows.filter(|row| row.kind() == Some(RowKind::User)) {
+            turns += 1;
+            if cards.len() < DECK_CARDS {
+                let said = super::minimap::said_in_short(row.value());
+                cards.push((self.flight(session, row.id()), said));
+            }
+        }
+        Folded {
+            cards,
+            turns,
+            sent: fold.sent,
+        }
+    }
+
+    /// Follows which messages left the chat for a deck and which came out of it, so that each flies
+    /// from where it was. A deck whose turns were swapped closes.
+    pub(super) fn follow_turns(&mut self, session: &str, chat: &Chat) {
+        let said = || (chat.rows()).filter(|row| row.kind() == Some(RowKind::User));
+        let decks: Vec<&Row> = (chat.rows())
+            .filter(|row| row.kind() == Some(RowKind::WentBack))
+            .map(|row| &**row)
+            .collect();
+        let same = said()
+            .map(|row| row.id())
+            .eq(self.said.iter().map(String::as_str))
+            && decks.len() == self.decks.len()
+            && decks.iter().all(|deck| self.decks.contains_key(deck.id()));
+        if same {
+            return;
+        }
+        let now: HashSet<&str> = said().map(|row| row.id()).collect();
+        let left: Vec<String> = (self.said.iter())
+            .filter(|id| !now.contains(id.as_str()))
+            .map(|id| self.flight(session, id))
+            .collect();
+        let known: HashSet<&str> = self.said.iter().map(String::as_str).collect();
+        let mut came = Vec::new();
+        let mut came_after = None;
+        let mut above = None;
+        for row in chat.rows() {
+            match row.kind() {
+                Some(RowKind::WentBack) => above = Some(row.id()),
+                Some(RowKind::User) if !known.contains(row.id()) => {
+                    if came.is_empty() {
+                        came_after = above;
+                    }
+                    came.push(row.id().to_owned());
+                }
+                _ => {}
+            }
+        }
+        let made =
+            (decks.iter().rev().map(|deck| deck.id())).find(|deck| !self.decks.contains_key(*deck));
+        let changed = made.or(came_after).filter(|_| !left.is_empty());
+        self.turns_moved |= changed.is_some();
+        for deck in &decks {
+            let id = deck.id();
+            let swapped = changed == Some(id);
+            if !swapped && self.decks.contains_key(id) {
+                continue;
+            }
+            if let Some(out) = self.decks.remove(id) {
+                self.flights.extend(came.iter().cloned().zip(out));
+                self.open.remove(&format!("chat.{session}.{id}"));
+            }
+            let turns = (deck.value().get("turns").and_then(Value::as_u64)).unwrap_or(1);
+            let cards = (turns as usize).clamp(1, DECK_CARDS);
+            let own = (0..cards).map(|i| {
+                let conversation = chat.conversation().unwrap_or_default();
+                format!("chat.{session}.{id}.{conversation}.{i}")
+            });
+            let flown = left.iter().filter(|_| swapped).cloned();
+            let named: Vec<String> = flown.take(cards).collect();
+            let rest = own.skip(named.len());
+            self.decks
+                .insert(id.to_owned(), named.iter().cloned().chain(rest).collect());
+        }
+        self.flights.retain(|row, _| now.contains(row.as_str()));
+        self.decks
+            .retain(|id, _| decks.iter().any(|deck| deck.id() == id));
+        self.said = said().map(|row| row.id().to_owned()).collect();
+    }
+}
+
+impl Item {
+    /// Whether the row is a message of the chat as it stands, not one set aside or leaving.
+    pub(super) fn starts_turn(&self) -> bool {
+        matches!(self.turn, Turn::Message(_))
+    }
+}
+
+/// Takes the turns that leave out of the rows of each chat, and puts back those that stay.
+pub(super) fn refold(chats: &mut Tiles) {
+    for (session, tile) in &mut chats.tiles {
+        let fold = chats.talks.get(session).and_then(Talk::fold);
+        if tile.fold == fold {
+            continue;
+        }
+        tile.fold = fold;
+        tile.read(session);
+        if tile.row().is_some_and(|on| tile.at(on).is_none()) {
+            tile.on = None;
+        }
+    }
+}
+
+fn choose(state: &mut State, (pane, session): (&str, &str), row: &str, tx: &mut Tx) -> bool {
+    let Some(chat) = state.facts.chats.get(session) else {
+        return false;
+    };
+    let Some(row) = chat.rows().find(|held| held.id() == row).cloned() else {
+        return false;
+    };
+    let Some(point) = Point::of(chat, &row) else {
+        return false;
+    };
+    let talk = talk_of(state, session);
+    if talk.sent_back.is_some() {
+        return false;
+    }
+    talk.choose(point, Message::said_in(row.value()));
+    talk::changed(state);
+    super::scroll_to_end(pane, tx);
+    tx.focus(composer_key(pane), false);
+    state.tick(tx);
+    true
+}
+
+impl Tile {
+    /// The newest message that the chat can go back to, unless it goes back already.
+    pub(super) fn last_point(&self) -> Option<&(String, bool)> {
+        self.points.last().filter(|_| self.fold.is_none())
+    }
+}
+
+pub(super) fn choose_last(state: &mut State, at: (&str, &str), tx: &mut Tx) -> bool {
+    let tile = state.window.desk.chats.tiles.get(at.1);
+    let last = tile.and_then(Tile::last_point).map(|(row, _)| row.clone());
+    last.is_some_and(|row| choose(state, at, &row, tx))
+}
+
+/// Moves the chosen point `by` messages while its message is as the chat has it. Answers whether
+/// the key was for that.
+pub(super) fn step(state: &mut State, at: (&str, &str), by: isize, tx: &mut Tx) -> bool {
+    let chats = &state.window.desk.chats;
+    let (Some(talk), Some(tile)) = (chats.talks.get(at.1), chats.tiles.get(at.1)) else {
+        return false;
+    };
+    let Some(point) = talk.staged_point().filter(|_| talk.untouched()) else {
+        return false;
+    };
+    let points = &tile.points;
+    let next = (points.iter().position(|(row, _)| *row == point.row))
+        .and_then(|now| points.get(now.checked_add_signed(by)?))
+        .map(|(row, _)| row.clone());
+    if let Some(row) = next {
+        choose(state, at, &row, tx);
+    }
+    true
+}
+
+/// Puts the turns and the draft back. Answers whether a point was chosen.
+pub(super) fn cancel(state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) -> bool {
+    let talk = talk_of(state, session);
+    let Some(row) = talk.staged_point().map(|point| point.row.clone()) else {
+        return false;
+    };
+    talk.unstage();
+    talk::changed(state);
+    crate::scroll::row_into_view(super::view_key(pane), format!("chat.{session}.{row}"), tx);
+    state.tick(tx);
+    true
+}
+
+/// A press of Esc that has nothing else to do. The second in a row goes back to the last message.
+pub(super) fn escaped(state: &mut State, at: (&str, &str), again: bool, tx: &mut Tx) -> bool {
+    if again && choose_last(state, at, tx) {
+        return true;
+    }
+    let now = state.wall_ms();
+    talk_of(state, at.1).escaped_at = Some(now);
+    false
+}
+
+/// Whether the key before this one was an Esc that had nothing to do, just now.
+pub(super) fn escaped_before(state: &mut State, session: &str) -> bool {
+    let now = state.wall_ms();
+    let before = talk_of(state, session).escaped_at.take();
+    before.is_some_and(|at| now - at < ESC_TWICE_MS)
+}
+
+/// Keeps an opened deck where it is while its turns arrive under it, also at the chat's end.
+pub(super) fn read_in_place(state: &State, (pane, session): (&str, &str), key: &str, tx: &mut Tx) {
+    let tile = state.window.desk.chats.tiles.get(session);
+    let row = tile.and_then(|tile| Some(&tile.items.get(tile.at(key)?)?.row));
+    if row.is_some_and(|row| row.kind() == Some(RowKind::WentBack)) {
+        tx.release_stick_bottom(super::view_key(pane));
+    }
+}
+
+pub(super) fn control(
+    (pane, session): (&str, &str),
+    row: &str,
+    brings_back: bool,
+    t: &Tokens,
+) -> El {
+    let help = match brings_back {
+        true => "Go back to here",
+        false => "Go back to here. This is final",
+    };
+    let (at, chosen) = ((pane.to_owned(), session.to_owned()), row.to_owned());
+    let button = icon_button(
+        format!("tile.{pane}.chat.back.{row}"),
+        help,
+        &icon::GO_BACK,
+        IconSize::Regular,
+    )
+    .help(help)
+    .on_press(move |state: &mut State, tx: &mut Tx| {
+        choose(state, (&at.0, &at.1), &chosen, tx);
+    })
+    .build(t);
+    El::from(button).group_opacity(0.0, 1.0)
+}
+
+pub(super) fn deck((pane, session): (&str, &str), folded: &Folded, t: &Tokens) -> El {
+    let cards = (folded.cards.iter().cloned())
+        .map(|(flight, said)| DeckCard { flight, said })
+        .collect();
+    let deck = chat_turn_deck(&format!("tile.{pane}.chat.deck"), cards, folded.turns, t);
+    if folded.sent {
+        return chat_deck_row(deck.label("Going back"), None);
+    }
+    let unfold = {
+        let at = (pane.to_owned(), session.to_owned());
+        move |state: &mut State, tx: &mut Tx| {
+            cancel(state, (&at.0, &at.1), tx);
+        }
+    };
+    let close = icon_button(
+        format!("tile.{pane}.chat.deck.cancel"),
+        "Cancel",
+        glyph::TIMES,
+        IconSize::Regular,
+    )
+    .help("Cancel (Esc)")
+    .on_press(unfold.clone())
+    .build(t);
+    let deck = deck
+        .role("button")
+        .label("Unfold and cancel")
+        .help("Unfold (Esc)")
+        .focusable(true)
+        .on_press(unfold);
+    chat_deck_row(deck, Some(close.into()))
+}
+
+/// The line of a go-back: its deck, and the control that brings the turns back.
+pub(super) fn line(
+    (pane, session, key): (&str, &str, &str),
+    row: &Row,
+    flights: &[String],
+    (open, unread): (bool, bool),
+    t: &Tokens,
+) -> El {
+    let value = row.value();
+    let id = row.id();
+    let turns = value.get("turns").and_then(Value::as_u64).unwrap_or(1) as usize;
+    let help = match open {
+        true => "Hide what was set aside",
+        false => "Show what was set aside",
+    };
+    let (shown_on, shown_in, shown) = (pane.to_owned(), session.to_owned(), key.to_owned());
+    let deck = chat_mini_deck(
+        &format!("tile.{pane}.chat.aside.{id}"),
+        flights.to_vec(),
+        turns,
+        open,
+        t,
+    )
+    .label(help)
+    .help(help)
+    .on_press(move |state: &mut State, tx: &mut Tx| {
+        read_in_place(state, (&shown_on, &shown_in), &shown, tx);
+        super::fold_or_unfold(state, &shown_in, &shown);
+    });
+    let returns = value.get("brings_back").and_then(Value::as_bool) == Some(true);
+    let swap = row.went_back().filter(|_| returns).map(|go_back| {
+        let session = session.to_owned();
+        icon_button(
+            format!("tile.{pane}.chat.bring_back.{id}"),
+            "Bring back",
+            &icon::SWAP,
+            IconSize::Regular,
+        )
+        .help("Bring back")
+        .on_press(move |state: &mut State, tx: &mut Tx| {
+            talk::bring_back(state, &session, go_back, tx)
+        })
+        .build(t)
+        .into()
+    });
+    let line = chat_went_back(deck, swap, t);
+    match open && unread {
+        true => col()
+            .w_full()
+            .child(line)
+            .child(chat_notice("Couldn't read what was set aside", t.warning)),
+        false => line,
+    }
+}

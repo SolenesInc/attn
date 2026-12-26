@@ -6,12 +6,13 @@
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, Chipped, DiffSign, Kept, LiveCalls,
-    LiveMark, RowGap, Setup, UserRun, Waiting, WaitingAs, approval_answers, approval_card,
-    call_diff_card, chat_background_line, chat_compaction, chat_composer_card, chat_dock,
-    chat_failed_start, chat_field, chat_from_line, chat_icon_action, chat_live_card,
-    chat_live_line, chat_measure, chat_meter, chat_notice, chat_queue_tray, chat_row, chat_rows,
-    chat_stash_drawer, chat_stash_row, chat_stash_shoulder, folded_body, minimap_preview,
+    ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, Chipped, DeckCard, DiffSign, Kept,
+    LiveCalls, LiveMark, RowGap, Setup, UserRun, Waiting, WaitingAs, approval_answers,
+    approval_card, call_diff_card, chat_background_line, chat_compaction, chat_composer_card,
+    chat_deck_row, chat_dock, chat_failed_start, chat_field, chat_from_line, chat_icon_action,
+    chat_live_card, chat_live_line, chat_measure, chat_meter, chat_mini_deck, chat_notice,
+    chat_queue_tray, chat_row, chat_rows, chat_set_aside, chat_stash_drawer, chat_stash_row,
+    chat_stash_shoulder, chat_turn_deck, chat_went_back, folded_body, minimap_preview,
     minimap_tick, person_said, spaced_row, thought_row, thought_said, within_work, work_line,
     work_rail,
 };
@@ -223,6 +224,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                     below: true,
                 },
                 None,
+                (None, None),
                 &t,
             )
             .key("chat.person"),
@@ -237,6 +239,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                     below: false,
                 },
                 None,
+                (None, None),
                 &t,
             )
             .key("chat.person.joined"),
@@ -579,12 +582,79 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                         &t,
                     ),
                 ],
+                false,
                 &t,
             )
             .key("chat.composer.card"),
         ],
         &t,
     );
+    let turn = |flight: &str, said: &str| DeckCard {
+        flight: flight.to_owned(),
+        said: said.to_owned(),
+    };
+    let first = match s.long {
+        true => LONG_SUBJECT,
+        false => "Add a test for the last token",
+    };
+    let deck = chat_turn_deck(
+        "chat.deck",
+        vec![
+            turn("chat.deck.1", first),
+            turn("chat.deck.2", "Rename the helper"),
+            turn("chat.deck.3", "Run the benchmarks"),
+        ],
+        if s.long { 128 } else { 3 },
+        &t,
+    );
+    let control = |key: &str, label: &'static str, icon: crate::Glyph| {
+        El::from(
+            icon_button(key.to_owned(), label, icon, IconSize::Regular)
+                .help(label)
+                .on_press(|_: &mut Chats| {})
+                .build(&t),
+        )
+    };
+    let mini = |key: &str, open: bool, turns: usize| {
+        let flights = (0..3).map(|i| format!("{key}.{i}")).collect();
+        chat_mini_deck(key, flights, turns, open, &t)
+    };
+    let going_back = col()
+        .key("chat.going_back")
+        .child(spaced_row(
+            chat_deck_row(
+                deck,
+                Some(control(
+                    "chat.deck.cancel",
+                    "Cancel",
+                    crate::glyph::TIMES.into(),
+                )),
+            ),
+            RowGap::Large,
+        ))
+        .child(spaced_row(
+            chat_went_back(
+                mini("chat.aside", false, if s.long { 128 } else { 3 }),
+                Some(control(
+                    "chat.bring_back",
+                    "Bring back",
+                    (&crate::icon::SWAP).into(),
+                )),
+                &t,
+            )
+            .key("chat.went_back"),
+            RowGap::Large,
+        ))
+        .child(spaced_row(
+            chat_went_back(mini("chat.aside.open", true, 3), None, &t).key("chat.went_back.final"),
+            RowGap::Large,
+        ))
+        .child(chat_set_aside(
+            words("The test is there.", Type::Body, t.text_primary),
+            RowGap::Medium,
+            true,
+            &t,
+        ));
     let minimap_sample = col()
         .key("chat.minimap.sample")
         .child(minimap_tick(24.0, true, true, &t))
@@ -599,6 +669,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         .key("chat.stage")
         .fill(t.bg_tile)
         .child(chat_measure(rows).w(width))
+        .child(chat_measure(going_back).w(width))
         .child(status)
         .child(writing.w(width))
         .child(minimap_sample)

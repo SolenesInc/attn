@@ -32,6 +32,9 @@ const MINIMAP_PREVIEW_REPLY_MAX_H: f32 = 54.0;
 const MINIMAP_TICK_H: f32 = 8.0;
 const MINIMAP_TICK_HIT_W: f32 = 32.0;
 const CIRCLE_ACTION: f32 = 28.0;
+const STOP_MARK: f32 = 13.0;
+const STOP_MARK_EDGE: f32 = 3.0;
+const GLOW: f32 = 3.0;
 /// The context meter's length beside its numbers, as pictures 6–8 on s-0yca5z draw it.
 const CONTEXT_METER: f32 = 44.0;
 
@@ -98,11 +101,14 @@ pub fn chat_pictures(tiles: Vec<El>) -> El {
         .children(tiles)
 }
 
+/// A person's message, with `back`, the control that goes back to it, before it. It folds into the
+/// deck card of the same `flight`.
 pub fn person_said(
     pictures: Option<El>,
     body: Option<El>,
     run: UserRun,
     fold: Option<El>,
+    (back, flight): (Option<El>, Option<String>),
     t: &Tokens,
 ) -> El {
     let outer = Radius::Panel.pt();
@@ -124,10 +130,17 @@ pub fn person_said(
     .children(pictures)
     .children(body)
     .children(fold);
-    row()
-        .w_full()
-        .justify_end()
-        .child(door::round_corners(bubble, corners))
+    let bubble = door::round_corners(bubble, corners);
+    let bubble = match flight {
+        Some(flight) => super::turn_deck::folds(bubble, flight),
+        None => bubble,
+    };
+    door::gap(
+        row().w_full().justify_end().items_center().hover_group(),
+        Space::S8,
+    )
+    .children(back)
+    .child(bubble)
 }
 
 pub fn folded_body(body: El, folded: bool) -> El {
@@ -1491,6 +1504,7 @@ pub enum ActionTone {
     Primary,
     Muted,
     Danger,
+    Back,
 }
 
 /// Circular icon-only action button placed at the bottom-right inside the unified composer card.
@@ -1505,6 +1519,7 @@ pub fn chat_icon_action(
         ActionTone::Primary => (t.primary, t.on_primary),
         ActionTone::Muted => (t.bg_elevated, t.text_dimmed),
         ActionTone::Danger => (t.error.alpha(0.18), t.error),
+        ActionTone::Back => (t.focus, crate::ink_on(t.focus, t)),
     };
     let circle = row()
         .size(CIRCLE_ACTION, CIRCLE_ACTION)
@@ -1518,15 +1533,26 @@ pub fn chat_icon_action(
         .focusable(true)
 }
 
+/// The mark on an action that also stops the work that runs now.
+pub fn chat_stops_work(action: El, t: &Tokens) -> El {
+    let mark = rune::el()
+        .size(STOP_MARK, STOP_MARK)
+        .fill(t.warning)
+        .border(STOP_MARK_EDGE, t.bg_input)
+        .pin(None, Some(-STOP_MARK_EDGE), Some(-STOP_MARK_EDGE), None);
+    action.child(door::corner(mark, Radius::Tag))
+}
+
 /// Unified T3-Code-style composer card: rich multiline input on top, model trigger + context
 /// meter + circular icon action buttons on the bottom toolbar inside the same rounded frame.
-/// The pictures that go with the message sit above the input.
+/// The pictures that go with the message sit above the input. While `goes_back`, its edge glows.
 pub fn chat_composer_card(
     pictures: Option<El>,
     field: El,
     chips: Vec<El>,
     meter: Option<El>,
     acts: Vec<El>,
+    goes_back: bool,
     t: &Tokens,
 ) -> El {
     let toolbar = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
@@ -1534,9 +1560,10 @@ pub fn chat_composer_card(
         .child(el_fill())
         .children(meter)
         .children(acts);
+    let edge = if goes_back { t.focus } else { t.border };
     let card = door::gap(
         door::inset(
-            col().w_full().fill(t.bg_input).border(1.0, t.border),
+            col().w_full().fill(t.bg_input).border(1.0, edge),
             Space::S12,
             Space::S12,
         ),
@@ -1545,6 +1572,14 @@ pub fn chat_composer_card(
     .children(pictures)
     .child(field)
     .child(toolbar);
+    let card = match goes_back {
+        true => card.box_shadow(rune::Shadow {
+            spread: GLOW,
+            color: t.focus.alpha(0.13),
+            ..rune::Shadow::default()
+        }),
+        false => card,
+    };
     door::corner(card, Radius::Panel)
 }
 

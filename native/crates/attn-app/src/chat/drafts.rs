@@ -264,6 +264,9 @@ impl Kept for Talk {
     /// The words, and the pictures and files that have arrived. The label of one still on its way
     /// goes as plain words.
     fn form(&self) -> Value {
+        if let Some(kept) = self.composer_to_keep() {
+            return kept.form();
+        }
         let mut pictures = self.attached();
         pictures.retain(|at| !self.uploading.contains(&at.held.picture.id));
         let mut files = self.attached_files();
@@ -276,11 +279,13 @@ impl Kept for Talk {
 
     fn copy(&self, _: &Value) -> LocalCopy {
         let waiting = self.waiting();
+        let kept = self.composer_to_keep();
+        let composer = kept.as_ref().unwrap_or(self);
         LocalCopy {
             draft: form_of(&written(
-                &self.draft,
-                &self.attached(),
-                &self.attached_files(),
+                &composer.draft,
+                &composer.attached(),
+                &composer.attached_files(),
             )),
             waiting: form_of(&written(&waiting.draft, &waiting.pictures, &waiting.files)),
             uploading: self.uploading.iter().cloned().collect(),
@@ -302,7 +307,7 @@ impl Kept for Talk {
     }
 
     fn follows(&self) -> bool {
-        !self.in_transit()
+        !self.in_transit() && self.staged.is_none()
     }
 
     fn pasted(&self) -> Vec<(&str, &[u8])> {
@@ -321,7 +326,7 @@ impl Kept for Talk {
     fn join(&mut self, form: &Value) {
         let mut theirs = Talk::default();
         theirs.adopt(form);
-        super::talk::give_back(self, [theirs.composed()]);
+        self.with_own_draft(|talk| super::talk::give_back(talk, [theirs.composed()]));
     }
 }
 

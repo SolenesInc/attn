@@ -28,6 +28,7 @@ pub enum RowKind {
     Notice,
     End,
     Card,
+    WentBack,
 }
 
 impl RowKind {
@@ -42,6 +43,7 @@ impl RowKind {
             "notice" => RowKind::Notice,
             "end" => RowKind::End,
             "card" => RowKind::Card,
+            "went_back" => RowKind::WentBack,
             _ => return None,
         })
     }
@@ -97,11 +99,18 @@ impl Row {
         self.value.get("waiting").and_then(Value::as_i64) > Some(0)
     }
 
-    /// Whether the row stands for rows that unfolding it reads: a work row, or the call that
-    /// started a subagent, which holds the subagent's calls.
+    /// The go-back that a deck of turns stands for, by its entry.
+    pub fn went_back(&self) -> Option<i64> {
+        (self.kind == Some(RowKind::WentBack))
+            .then(|| self.first_entry())
+            .flatten()
+    }
+
+    /// Whether the row stands for rows that unfolding it reads: a work row, the call that
+    /// started a subagent, which holds the subagent's calls, or the turns a go-back set aside.
     pub fn holds_rows(&self) -> bool {
         match self.kind {
-            Some(RowKind::Work) => true,
+            Some(RowKind::Work | RowKind::WentBack) => true,
             Some(RowKind::Call) => self.value.get("calls").is_some(),
             _ => false,
         }
@@ -120,7 +129,8 @@ impl Row {
     /// The newest entry the row stands for: a work row's or a subagent's call's `to`, any other
     /// row's `entry`.
     fn last_entry(&self) -> Option<i64> {
-        let field = if self.holds_rows() { "to" } else { "entry" };
+        let spans = self.holds_rows() && self.kind != Some(RowKind::WentBack);
+        let field = if spans { "to" } else { "entry" };
         self.value.get(field).and_then(Value::as_i64)
     }
 }
@@ -153,7 +163,8 @@ pub struct Chat {
     unfolded: BTreeMap<String, Unfolded>,
 }
 
-/// The calls and thoughts a work row stands for, as the screen read them to unfold it.
+/// The rows a row stands for, as the screen read them to unfold it: a work row's calls and
+/// thoughts, or the turns a go-back set aside.
 #[derive(Clone, Debug)]
 pub struct Unfolded {
     /// The read still in flight, by its request id.
@@ -163,6 +174,8 @@ pub struct Unfolded {
     rows: Vec<Arc<Row>>,
     /// The row as it was when the last read was asked: a subagent's call grows as it runs.
     of: Arc<Row>,
+    /// The go-back that set the rows aside, by its entry.
+    aside: Option<i64>,
 }
 
 impl Unfolded {
@@ -314,19 +327,38 @@ impl Chat {
         })
     }
 
-    /// Reads the calls of work row `work`: none when they are being read, or were read while the
+    /// The row `id` that holds rows, in the chat or in an unfolded deck, and the go-back that set
+    /// the rows it holds aside.
+    fn folded(&self, id: &str) -> Option<(Arc<Row>, Option<i64>)> {
+        let holds = |row: &&Arc<Row>| row.holds_rows() && row.id() == id;
+        if let Some(row) = self.rows().find(holds) {
+            return Some((row.clone(), row.went_back()));
+        }
+        (self.unfolded.values())
+            .filter(|unfolded| unfolded.aside.is_some())
+            .find_map(|unfolded| {
+                let row = unfolded.rows().find(holds)?;
+                Some((row.clone(), row.went_back().or(unfolded.aside)))
+            })
+    }
+
+    /// Reads the rows that row `work` holds: none when they are being read, or were read while the
     /// row was as it is now, or the chat holds no such row. Until the answer, the screen keeps
     /// what it read before.
     pub(crate) fn unfold(&mut self, work: &str) -> Option<Command> {
-        let row = self
-            .rows()
-            .find(|row| row.holds_rows() && row.id() == work)?
-            .clone();
+        let (row, aside) = self.folded(work)?;
         let held = self.unfolded.get(work);
         if held.is_some_and(|unfolded| !unfolded.failed) && !self.outdated(&row) {
             return None;
         }
-        let (from, to) = (row.first_entry()?, row.last_entry()?);
+        let (from, to, within) = match row.went_back() {
+            Some(_) => (1, None, None),
+            None => (
+                row.first_entry()?,
+                Some(row.last_entry()?),
+                Some(work.to_owned()),
+            ),
+        };
         self.reads += 1;
         let request = format!("{READ_PREFIX}{}:{}", self.session, self.reads);
         let unfolded = Unfolded {
@@ -336,14 +368,16 @@ impl Chat {
                 .map(|unfolded| unfolded.rows)
                 .unwrap_or_default(),
             of: row,
+            aside,
         };
         self.unfolded.insert(work.to_owned(), unfolded);
         Some(Command::Read(ChatRowsMessage {
             session_id: self.session.clone(),
             request_id: Some(request),
             from: Some(from),
-            to: Some(to),
-            work: Some(work.to_owned()),
+            to,
+            work: within,
+            aside,
             ..ChatRowsMessage::new()
         }))
     }
@@ -586,10 +620,13 @@ impl Chat {
                     };
                     let held = window.as_mut().ok_or(Unapplied)?;
                     let rows = ops.iter().any(moves_the_start).then(|| held.rows.clone());
+                    let conversation = held.conversation.clone();
                     for op in ops {
                         state_changed |= held.apply(op)?;
                     }
-                    if let (Some(rows), Some(before)) = (rows, held.before) {
+                    if held.conversation != conversation {
+                        restarted |= behind.restart(held.before);
+                    } else if let (Some(rows), Some(before)) = (rows, held.before) {
                         restarted |= behind.let_go(&rows, before);
                     }
                 }
@@ -602,6 +639,9 @@ impl Chat {
                 history: History::Whole,
                 ..Behind::default()
             };
+        }
+        if self.conversation() != Some(window.conversation.as_str()) {
+            self.unfolded.clear();
         }
         self.window = Some(window);
         if state_changed {
