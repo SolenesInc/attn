@@ -15,7 +15,7 @@ type Change = {
 	before: string,
 	after: string,
 	revert: { command: string, args: { [string]: any } }?,
-	open: { label: string, tab: { tab: string, routine: number? } }?,
+	open: { label: string, tab: string }?,
 }
 
 local SIGN = { added = "+ ", removed = "− ", kept = "  ", skipped = "" }
@@ -54,7 +54,7 @@ local function text_change(): Change?
 		open = if state ~= "reverted"
 			then {
 				label = if instructions then "Open instructions" else "Open profile",
-				tab = { tab = if instructions then "instructions" else "profile" },
+				tab = if instructions then "instructions" else "profile",
 			}
 			else nil,
 	}
@@ -89,7 +89,7 @@ local function routine_change(): Change?
 			then { command = "routine.revert", args = { routine = subject.routine, revision = subject.version } }
 			else nil,
 		open = if not routine.removed and subject.change ~= "removed"
-			then { label = "Open routine", tab = { tab = "routines", routine = subject.routine } }
+			then { label = "Open routine", tab = "routines/" .. subject.routine }
 			else nil,
 	}
 end
@@ -148,9 +148,8 @@ local function revert(how: { command: string, args: { [string]: any } })
 	end
 end
 
-local function open_page(tab: { tab: string, routine: number? })
-	store.put("open-tab", subject.bot, tab)
-	local answer = attn.run("bot.page", { bot = subject.bot })
+local function open_page(tab: string)
+	local answer = attn.run("bot.page", { bot = subject.bot, tab = tab })
 	refused = if answer.outcome == "ok" then nil else answer.reason
 end
 
