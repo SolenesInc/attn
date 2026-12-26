@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: a connected phone is not told a shell left its ask",
+  "at": "2026-12-26T19:20:22.580Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51965058987",
+  "repairs": "0b39b32006"
+}
