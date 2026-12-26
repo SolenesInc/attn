@@ -6,7 +6,7 @@ use rune::{Drag, Phase, Tx};
 use rune_luau::{Data, HostNode, Press};
 
 use crate::doors::SharedDoors;
-use crate::nodes::attn_part;
+use crate::nodes::{Dragged, attn_part};
 
 const STEP: f32 = 0.05;
 
@@ -103,6 +103,7 @@ pub(crate) fn node<S: 'static>(doors: SharedDoors) -> HostNode {
         let (dragged, on_drag) = (slid.clone(), press.clone());
         let (stepped, on_step) = (slid.clone(), press.clone());
         Ok(drawn
+            .data(Dragged)
             .on_drag(move |s: &mut S, drag: &mut Drag, tx: &mut Tx| {
                 let chosen = dragged.borrow_mut().follow(drag);
                 choose(on_drag.as_ref(), s, chosen, tx);

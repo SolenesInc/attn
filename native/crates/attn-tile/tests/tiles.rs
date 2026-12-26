@@ -358,6 +358,8 @@ return {
         return ui.col({ grow = 1, w = "full" }, {
             ui.drag({ h = 100, w = "full", onDrag = function() end }, { ui.box({ h = 100, w = "full", fill = "accent" }) }),
             ui.box({ h = 100, w = "full", fill = "panel" }),
+            ui.slider({ key = "volume", label = "Volume", value = 0.5 }),
+            ui.slider({ key = "off", label = "Off", value = 0.5, disabled = true }),
         })
     end,
 }
@@ -365,7 +367,7 @@ return {
 
 #[test]
 fn a_host_can_ask_whether_a_point_is_on_something_the_tile_drags() {
-    let mut window = Window::new(&[("pad", PAD)]);
+    let mut window = Window::sized(&[("pad", PAD)], (300.0, 260.0));
     window.frames(2);
     let on = |x, y| {
         window
@@ -375,6 +377,10 @@ fn a_host_can_ask_whether_a_point_is_on_something_the_tile_drags() {
     };
     assert!(on(150.0, 50.0));
     assert!(!on(150.0, 150.0));
+    let middle = |key| window.rt.find(&attn_tile::part_key("pad", key)).unwrap();
+    let ((x, volume), (_, off)) = (middle("volume"), middle("off"));
+    assert!(on(x, volume));
+    assert!(!on(x, off));
 }
 
 /// The names each `declare <library>: { ... }` of a Luau type file gives, as `<library>.<name>`,
