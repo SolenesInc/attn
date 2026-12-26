@@ -407,6 +407,11 @@ func TestFsWatchSingleFileReportsOnlyNamedFileRejectsNestedAndAvoidsDuplicates(t
 	fsMustWatch(t, both, root)
 	watchFile(both, "target.md")
 	fsAwaitLaterChange(t, both, root)
+	sentToAllMark := len(both.Log())
+	fsWriteFile(t, filepath.Join(root, "latest.txt"), []byte("latest"))
+	testworld.AwaitSince(both, sentToAllMark, protocol.EventFsChanged, func(m protocol.FsChangedMessage) bool {
+		return m.Root == root && slices.Contains(m.Paths, "latest.txt")
+	})
 
 	staging := fsDir(t, "staging")
 	atomicReplace := func(name, body string) {
