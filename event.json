@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: On the phone a scroll view takes over a ui.slider drag and the change is dropped",
+  "at": "2026-12-26T03:26:25.441Z",
+  "detail": "- Commit: 535b24cb61bd4a0c18f4b3acb3e66cd2d7128e0c\n- Location: native/crates/attn-tile/src/slider.rs:94-116\n- Severity: P1\n- Title: ui.slider does not carry Dragged, so phone scroll views cancel its drags\n- Trigger: a person drags a ui.slider in a module chat card (a scrolling list) on iOS or Android with slight vertical drift. attn_tile::drags (host.rs:2022) looks for data::<Dragged>(); ui.drag sets it (nodes.rs:1459), ui.slider does not.\n- Effect: the list takes the touch, TouchPhase::Cancelled snaps the thumb back and onChange is dropped.\n- Fix: add .data(crate::nodes::Dragged) on the enabled slider beside on_drag, and assert it in attn-tile/tests/tiles.rs.\n- Confirmed: reviewer and a fresh subagent from source; no device run. Still on origin/main 037638661c.\n"
+}
