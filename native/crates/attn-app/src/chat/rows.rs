@@ -196,10 +196,14 @@ pub(super) fn build(
             Some(work_key) => {
                 let drawn = if expandable {
                     let (session_press, key_press) = (session_owned.clone(), key.clone());
+                    let press_pane = pane_owned.clone();
                     drawn
                         .role("button")
                         .expanded(open)
                         .on_press(move |s: &mut State| super::toggle(s, &session_press, &key_press))
+                        .on_pressing_change(move |s: &mut State, pressing, tx| {
+                            super::set_pressing(s, &press_pane, pressing, tx)
+                        })
                 } else {
                     drawn
                 };
@@ -227,10 +231,14 @@ pub(super) fn build(
                 let spaced = spaced_row(framed, item.gap);
                 if expandable {
                     let (session_press, key_press) = (session_owned.clone(), key.clone());
+                    let press_pane = pane_owned.clone();
                     spaced
                         .role("button")
                         .expanded(open)
                         .on_press(move |s: &mut State| super::toggle(s, &session_press, &key_press))
+                        .on_pressing_change(move |s: &mut State, pressing, tx| {
+                            super::set_pressing(s, &press_pane, pressing, tx)
+                        })
                 } else {
                     spaced
                 }

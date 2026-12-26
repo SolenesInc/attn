@@ -1,7 +1,8 @@
 //! Where the keyboard is as a chat is shown, covered and shown again: in its composer, unless the
 //! person reads its rows or has a call to answer.
 
-use attn_protocol::InitialStateMessage;
+use attn_protocol::{DesktopPane, Session};
+use attn_testkit::tree::{below, pane, row as split};
 use attn_testkit::{Daemon, Target, World};
 use rune::Key;
 use serde_json::json;
@@ -16,8 +17,7 @@ use super::chat_tile::{
 const OTHER_COMPOSER: &str = "tile.d.chat.composer";
 
 fn click(world: &mut World, key: &str) {
-    world.gesture(|app| app.click(Target::key(key)));
-    world.settle();
+    world.input_at_rest(|app| app.click(Target::key(key)));
 }
 
 fn composed(world: &World, composer: &str) -> String {
@@ -25,20 +25,46 @@ fn composed(world: &World, composer: &str) -> String {
     field.value.unwrap_or_default()
 }
 
-/// Two chats side by side with their rows held, vim keys on and an open ask.
+/// Two chats and a terminal side by side with their rows held, vim keys on and an open ask.
 fn vim_chats() -> World {
-    two_chats_with(Daemon::scripted(), |state| InitialStateMessage {
-        settings: Some([("vim_mode_enabled".to_owned(), "true".to_owned())].into()),
-        asks: Some(vec![cache_store()]),
-        ..state
+    two_chats_with(Daemon::scripted(), |mut state| {
+        state.settings = Some([("vim_mode_enabled".to_owned(), "true".to_owned())].into());
+        state.asks = Some(vec![cache_store()]);
+        state.sessions.as_mut().unwrap().push(Session {
+            id: "sess-term".into(),
+            label: "Terminal".into(),
+            kind: String::new(),
+            ..chat_session(None)
+        });
+        let desktop = &mut state.desktops.as_mut().unwrap()[0];
+        desktop.tree_json = split(vec![pane("c"), below(pane("d"), pane("e"))]).to_string();
+        desktop.panes.push(DesktopPane {
+            desktop_id: desktop.id.clone(),
+            pane_id: "e".into(),
+            session_id: "sess-term".into(),
+            kind: "agent".into(),
+            runtime_id: "rt-term".into(),
+            ..DesktopPane::default()
+        });
+        state
     })
+}
+
+fn drag_assistant_message(world: &mut World) {
+    let [x, y, w, _] = (world.screen())
+        .bounds(Target::key("chat.sess-chat.a1"))
+        .unwrap();
+    let (from, to) = ((x + 9.0, y + 14.0), (x + w - 4.0, y + 14.0));
+    world.gesture(|app| {
+        app.drag_from(from, to);
+        app.release(to);
+    });
 }
 
 fn types_into(world: &mut World, composer: &str, after: &str) {
     assert_eq!(focused(world).as_deref(), Some(composer), "{after}");
     let before = composed(world, composer);
-    world.gesture(|app| app.type_text("jk"));
-    world.settle();
+    world.input_at_rest(|app| app.type_text("jk"));
     assert_eq!(composed(world, composer), format!("{before}jk"), "{after}");
 }
 
@@ -52,6 +78,41 @@ fn a_chat_takes_typing_as_it_is_shown_and_once_what_covered_it_closes_with_vim_k
 
     click(&mut world, "chat.sess-chat.w1");
     types_into(&mut world, COMPOSER, "a row pressed in its tile");
+
+    let [x, y, w, h] = world.screen().bounds(Target::key("tile.c.chat")).unwrap();
+    let empty_timeline = (x + w - 8.0, y + h - 8.0);
+
+    click(&mut world, "sidebar.session.sess-chat-2");
+    click(&mut world, "chat.sess-chat.a1");
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(COMPOSER),
+        "a message pressed in an inactive chat from another chat"
+    );
+
+    click(&mut world, "sidebar.session.sess-chat-2");
+    world.input_at_rest(|app| app.click_at(empty_timeline));
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(COMPOSER),
+        "empty timeline pressed in an inactive chat from another chat"
+    );
+
+    click(&mut world, "tile.e");
+    click(&mut world, "chat.sess-chat.w1");
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(COMPOSER),
+        "a work row pressed in an inactive chat from a terminal"
+    );
+
+    click(&mut world, "tile.e");
+    click(&mut world, "chat.sess-chat.a1");
+    types_into(
+        &mut world,
+        COMPOSER,
+        "a message pressed in an inactive chat from a terminal",
+    );
 
     open_sheet(&mut world);
     world.settle();
@@ -114,18 +175,45 @@ fn a_chat_being_read_keeps_the_keyboard_out_of_its_composer_until_it_or_its_comp
         "its composer pressed, then a sheet over it closed",
     );
 
-    let [x, y, w, _] = (world.screen())
-        .bounds(Target::key("chat.sess-chat.a1"))
-        .unwrap();
-    let (from, to) = ((x + 9.0, y + 14.0), (x + w - 4.0, y + 14.0));
-    world.gesture(|app| {
-        app.drag_from(from, to);
-        app.release(to);
-    });
-    world.settle();
+    click(&mut world, "chat.sess-chat.a1");
+    assert_ne!(
+        focused(&world).as_deref(),
+        Some(COMPOSER),
+        "pressing a message in the held chat leaves its composer for reading"
+    );
+    click(&mut world, COMPOSER);
+    types_into(&mut world, COMPOSER, "its composer pressed after reading");
+
+    drag_assistant_message(&mut world);
     assert!(
         copied(&mut world).is_some_and(|words| words.contains("Fixed")),
-        "words selected in the chat are the ones copied"
+        "words selected in the held chat are the ones copied"
+    );
+
+    click(&mut world, "sidebar.session.sess-chat-2");
+    assert_eq!(focused(&world).as_deref(), Some(OTHER_COMPOSER));
+    drag_assistant_message(&mut world);
+    assert_ne!(
+        focused(&world).as_deref(),
+        Some(COMPOSER),
+        "dragging across an inactive chat keeps its composer out of the way"
+    );
+    assert!(
+        copied(&mut world).is_some_and(|words| words.contains("Fixed")),
+        "words dragged in an inactive chat from another chat are the ones copied"
+    );
+
+    click(&mut world, "tile.e");
+    assert_ne!(focused(&world).as_deref(), Some(COMPOSER));
+    drag_assistant_message(&mut world);
+    assert_ne!(
+        focused(&world).as_deref(),
+        Some(COMPOSER),
+        "dragging across an inactive chat from a terminal keeps its composer out of the way"
+    );
+    assert!(
+        copied(&mut world).is_some_and(|words| words.contains("Fixed")),
+        "words dragged in an inactive chat from a terminal are the ones copied"
     );
 }
 

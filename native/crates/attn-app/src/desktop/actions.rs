@@ -665,8 +665,16 @@ fn activate_as(state: &mut State, desktop: &str, leaf: &str, announced: bool, tx
 }
 
 pub(crate) fn activate_pressed(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) {
+    let switched = state
+        .window
+        .keyboard
+        .as_ref()
+        .is_none_or(|holder| holder.desktop != desktop || holder.pane != leaf);
     if !tx.focus_within(&format!("tile.{leaf}")) {
         tx.blur();
+    }
+    if switched {
+        crate::chat::stop_reading(state);
     }
     hold_keyboard(state, desktop, leaf);
     crate::focus::enter_tile_pressed(state, leaf, tx);

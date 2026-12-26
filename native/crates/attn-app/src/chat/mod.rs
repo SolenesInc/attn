@@ -63,6 +63,7 @@ pub(crate) struct Tiles {
     rules: rules::Rules,
     covered: bool,
     reading: Option<String>,
+    pressing: Option<String>,
     revision: u64,
 }
 
@@ -692,6 +693,19 @@ pub(crate) fn stop_reading(state: &mut State) {
     state.window.desk.chats.reading = None;
 }
 
+pub(super) fn set_pressing(state: &mut State, pane: &str, pressing: bool, tx: &mut Tx) {
+    if pressing {
+        state.window.desk.chats.pressing = Some(pane.to_owned());
+    } else {
+        if state.window.desk.chats.pressing.as_deref() == Some(pane) {
+            state.window.desk.chats.pressing = None;
+        }
+        if tx.text_selection().is_some() || tx.virtual_document_selection().is_some() {
+            read(state, pane);
+        }
+    }
+}
+
 /// Puts a keyboard that nothing on screen has into the composer of the chat tile holding it, unless
 /// the person reads the chat or has a call to answer.
 pub(crate) fn write_when_held(state: &mut State, tx: &mut Tx) -> bool {
@@ -717,6 +731,7 @@ pub(crate) fn write_when_held(state: &mut State, tx: &mut Tx) -> bool {
     };
     let chats = &state.window.desk.chats;
     if chats.reading.is_some()
+        || chats.pressing.as_deref() == Some(pane.as_str())
         || chats.tiles.get(&session).is_none_or(approval::waits)
         || !chip_mounted(state, &session)
     {
@@ -869,7 +884,8 @@ pub(crate) fn body(
         false => (failed_start, empty_bot),
     };
     let bottom_session = session.to_owned();
-    let read_pane = pane.to_owned();
+    let read_holder = holder.clone();
+    let press_pane = holder.pane.clone();
     let rows =
         attn_ui::system::holds_keys(col().key(view_key(pane)).role("log").label("Chat"), held)
             .w_full()
@@ -881,9 +897,12 @@ pub(crate) fn body(
                 set_at_bottom(state, &bottom_session, at)
             })
             .on_press_within(move |state: &mut State, tx: &mut Tx| {
-                if tx.focused().is_none() {
-                    read(state, &read_pane);
+                if tx.focused().is_none() && state.window.keyboard.as_ref() == Some(&read_holder) {
+                    read(state, &read_holder.pane);
                 }
+            })
+            .on_pressing_change(move |state: &mut State, pressing: bool, tx: &mut Tx| {
+                set_pressing(state, &press_pane, pressing, tx);
             })
             .child(list)
             .children(below_rows);
