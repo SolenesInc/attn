@@ -229,10 +229,13 @@ fn format_surface_answers(recorded: &Map<String, Json>) -> String {
             lines.push(format!("- {key} = {}", go_json(&value)));
         }
     }
-    match lines.is_empty() {
-        true => go_json(&Json::Object(recorded.clone())),
-        false => lines.join("\n"),
+    if lines.is_empty() {
+        return go_json(&Json::Object(recorded.clone()));
     }
+    let [action, node] =
+        ["action", "node_id"].map(|name| recorded.get(name).map(go_json).unwrap_or_default());
+    lines.insert(0, format!("Action: {action} (node {node})"));
+    lines.join("\n")
 }
 
 /// What the person did in a surface.
@@ -592,10 +595,8 @@ impl Daemon {
         let id = &key.id;
         let mut recorded = a.args;
         recorded.retain(|name, _| name != "surface" && name != "id");
-        if recorded.is_empty() {
-            recorded.insert("action".into(), a.action.into());
-            recorded.insert("node_id".into(), a.node.into());
-        }
+        recorded.insert("action".into(), a.action.into());
+        recorded.insert("node_id".into(), a.node.into());
         let recorded = golang::json(&Decoded(&Json::Object(recorded)));
         let recorded: Map<String, Json> = recorded
             .and_then(|text| serde_json::from_str(&text))
