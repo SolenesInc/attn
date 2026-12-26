@@ -23,7 +23,7 @@ attn-transcript = { path = "../attn-transcript" }
 bstr = "1.14.0"
 jiff = "=1.1.1"
 regex = "1.13.2"
-rusqlite = "=0.42.0"
+rusqlite = "=0.44.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
 sha2 = "0.11.1"

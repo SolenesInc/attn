@@ -22,7 +22,7 @@ attn-transcript = { path = "../attn-transcript" }
 base64 = "0.23.1"
 parking_lot = "=0.12.5"
 regex = "1.13.2"
-rusqlite = { version = "=0.42.0", features = ["bundled", "hooks"] }
+rusqlite = { version = "=0.44.0", features = ["bundled", "hooks"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
 tokio = { version = "=1.55.0", features = ["rt", "sync"] }
