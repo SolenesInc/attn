@@ -504,14 +504,17 @@ func (p *Peer) AwaitTerminalScreen(terminal, text string) {
 // AwaitTerminalScreenWhere waits for the output this peer received for terminal to satisfy shows, described by what.
 func (p *Peer) AwaitTerminalScreenWhere(terminal, what string, shows func(screen []byte) bool) {
 	p.T.Helper()
-	p.attach(terminal)
-	shown := p.within(func() string {
-		return "the screen of terminal " + terminal + " to show " + what
-	}, func() (bool, error) {
-		return shows(p.screens[terminal]), nil
-	})
-	if !shown {
-		p.T.Fatalf("still awaiting the screen of terminal %s to show %s after fakeagent.HangGuard=%s; it shows:\n%s", terminal, what, fakeagent.HangGuard, p.terminalText(terminal))
+	for shown := false; !shown; {
+		p.attach(terminal)
+		settled := p.within(func() string {
+			return "the screen of terminal " + terminal + " to show " + what
+		}, func() (bool, error) {
+			shown = shows(p.screens[terminal])
+			return shown || !p.attached[terminal], nil
+		})
+		if !settled {
+			p.T.Fatalf("still awaiting the screen of terminal %s to show %s after fakeagent.HangGuard=%s; it shows:\n%s", terminal, what, fakeagent.HangGuard, p.terminalText(terminal))
+		}
 	}
 }
 
