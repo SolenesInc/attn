@@ -841,7 +841,11 @@ pub(crate) fn return_tile_keyboard(state: &mut State, tx: &mut Tx) -> bool {
         _ => return false,
     };
     state.window.ephemeral.focus.set_scripted_mode(next);
-    matches!(next, ScriptedMode::LostAt(_))
+    let lost = matches!(next, ScriptedMode::LostAt(_));
+    if lost {
+        tx.wake_after(std::time::Duration::ZERO);
+    }
+    lost
 }
 
 fn tile_keys_free(state: &State, place: &TileKey, tx: &Tx) -> bool {
