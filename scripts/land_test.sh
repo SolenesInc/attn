@@ -168,7 +168,10 @@ case "$args" in
     fi
     status=0
     for scenario in ${scenarios//,/ }; do
-      [ "$scenario" != "${LAND_RUNNER_CRASH_AT:-}" ] || exit 1
+      if [ "$scenario" = "${LAND_RUNNER_CRASH_AT:-}" ]; then
+        echo "  process didn't exit successfully: rustc (signal: 9, SIGKILL: kill)" >&2
+        exit 1
+      fi
       if [ "$scenario" = "${LAND_RUNNER_FAIL:-}" ]; then echo "Scenario $scenario failed in 3s"; status=1
       else echo "Scenario $scenario passed in 2s"; fi
     done
@@ -816,7 +819,7 @@ printf '// runner dies\n' >>internal/example/example.go
 printf 'runner dies\n' >>.agents/skills/drive-attn/features/example.md
 gate 'Change the product while the landing runner dies before its last scenario' LAND_RUNNER_CRASH_AT=native-row-overview
 grep -qF -- '-f scenarios=native-row-overview -f repeat=1' "$LAND_CHECK_LOG" || { echo 'a scenario the landing runner did not finish should run on CI' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-expect_output 'scenario native-row-overview did not finish on runner.invalid, so it runs again on CI'
+expect_output 'scenario native-row-overview did not finish on runner.invalid, because a compiler was killed there, most likely for lack of memory, so it runs again on CI'
 record="$(grep -rlE '^native-row-overview github ' "$records" | xargs ls -t | head -1)"
 grep -qE '^native-tile-windows ssh:runner.invalid ' "$record" || { echo 'the scenario the landing runner finished left no pass record' >&2; cat "$record" >&2; exit 1; }
 if grep -qE '^native-row-overview ssh:' "$record"; then echo 'a scenario the landing runner did not finish was recorded as passed there' >&2; exit 1; fi

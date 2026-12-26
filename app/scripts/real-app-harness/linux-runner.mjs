@@ -188,8 +188,10 @@ Examples:
   if (options.action === 'artifacts') return collect(provider, root, destination);
 }
 
+// A release attnd took up to 15.7 GB in one rustc, and the kernel stopped it on the 16 GB landing runner (2026-12-26).
 function buildApp(execute, instance) {
-  execute(['make', 'build-app', `INSTANCE=${instance}`]);
+  const profile = process.env.ATTN_RUST_ATTND_PROFILE || 'debug';
+  execute(['env', `ATTN_RUST_ATTND_PROFILE=${profile}`, 'make', 'build-app', `INSTANCE=${instance}`]);
 }
 
 function installApp(execute, instance) {

@@ -91,6 +91,10 @@ run_without_runner() {
   run_on_github "$scenarios"
 }
 
+compiler_killed() {
+  if grep -qF 'signal: 9, SIGKILL' "$runner_log"; then echo ", because a compiler was killed there, most likely for lack of memory"; fi
+}
+
 gave_up_on_runner() {
   sed -n 's/^Gave up after \([0-9]*\)s waiting for the guest checkout .*/\1/p' "$runner_log" | grep .
 }
@@ -141,7 +145,7 @@ run_on_ssh() {
       echo "land: scenario $scenario passed on $runner_target in ${seconds}s"
     else
       seconds="$(scenario_seconds "$scenario" failed)"
-      if [ -n "$seconds" ]; then outcome="failed on $runner_target in ${seconds}s"; else outcome="did not finish on $runner_target"; fi
+      if [ -n "$seconds" ]; then outcome="failed on $runner_target in ${seconds}s"; else outcome="did not finish on $runner_target$(compiler_killed)"; fi
       echo "land: scenario $scenario $outcome, so it runs again on CI's Linux, and that run decides. Log: $runner_log" >&2
       failed="${failed:+$failed,}$scenario"
     fi

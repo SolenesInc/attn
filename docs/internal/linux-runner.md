@@ -24,6 +24,9 @@ pnpm --dir app real-app:linux soak --provider ssh --target attn-linux --scenario
 - **Reprovision after toolchain changes:** rerun `provision` after edits to
   `.github/actions/setup-linux-app-deps/packages.txt`, `go.mod`,
   `.tool-versions`, or `rust-toolchain.toml`.
+- **`build`, `test` and `soak` use the debug `attnd`:** set
+  `ATTN_RUST_ATTND_PROFILE=release` to measure speed, on a machine with more
+  than 16 GB of memory.
 - **Shell operators in `run`:** pass an explicit shell, e.g.
   `run -- bash -c 'cmd1 && cmd2'`.
 
