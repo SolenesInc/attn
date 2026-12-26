@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "d9a145209059223d476bb031c0b8a1d8cb4f0268",
+  "head": "1409ba6bb3151b919c689e26dee7f58a01c9f32d",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 2265.491,
+    "ranOn": "25f9179f487b5c353b47e6b4f498cd1dc08e1216"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/harness/internal/chat TestAnAgentThatAnotherHarnessLeftRunningEndsWhenTheCallThatTakesItsChatHasRunOutOfTime",
+    "owner": "s-q2cjzj"
+  },
+  "recordings": []
+}
