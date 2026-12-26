@@ -544,7 +544,7 @@ pub(crate) fn bind(
             Ok(d.borrow().held.contains(&name.to_lowercase()))
         })?,
     )?;
-    crate::video::bind(host.lua(), &m, doors.clone(), at_press.clone())?;
+    crate::video::bind(host.lua(), &m, doors.clone())?;
     let waited = at_press.clone();
     let run = host.async_function("attn.run", move |lua, args, done| {
         let mut args = args.into_iter();
@@ -586,17 +586,6 @@ pub(crate) fn bind(
     m.set_readonly(true);
     host.register_module("@attn/attn", m)?;
     Ok(at_press)
-}
-
-/// Whether the person's own press or key runs the script now, also after its handler waited. Unlike
-/// [`claim_press`], it leaves the press for the handler's one command.
-pub(crate) fn person_acts(
-    lua: &mlua::Lua,
-    at_press: &mlua::Table,
-    d: &Doors,
-) -> mlua::Result<bool> {
-    let pressed = d.press == Some(By::now(true)) || at_press.contains_key(lua.current_thread())?;
-    Ok(By::now(pressed) == By::Person)
 }
 
 fn claim_press(

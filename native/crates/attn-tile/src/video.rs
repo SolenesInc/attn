@@ -12,7 +12,6 @@ use rune_luau::mlua::{self, UserData, UserDataMethods};
 use rune_luau::{Data, HostNode};
 
 use crate::doors::SharedDoors;
-use crate::drawn_by::HostDrawn;
 use crate::fences;
 use crate::nodes::attn_part;
 use crate::screen::Screen;
@@ -280,7 +279,6 @@ impl Videos {
 struct Handle {
     key: String,
     doors: SharedDoors,
-    at_press: mlua::Table,
 }
 
 impl Handle {
@@ -339,12 +337,7 @@ impl UserData for Handle {
             Ok(status)
         });
         m.add_method("at", |_, this, ()| Ok(this.now(|reads| reads.at = true).at));
-        m.add_method("play", |lua, this, ()| {
-            if !crate::doors::person_acts(lua, &this.at_press, &this.doors.borrow())? {
-                return Err(this.refusal("play", "allowed only from the person's own press or key"));
-            }
-            this.ask("play", VideoAct::Play)
-        });
+        m.add_method("play", |_, this, ()| this.ask("play", VideoAct::Play));
         m.add_method("pause", |_, this, ()| this.ask("pause", VideoAct::Pause));
         m.add_method("seek", |_, this, seconds: f64| {
             this.ask("seek", VideoAct::Seek(this.number("seek", seconds)?))
@@ -361,19 +354,13 @@ impl UserData for Handle {
     }
 }
 
-pub(crate) fn bind(
-    lua: &mlua::Lua,
-    attn: &mlua::Table,
-    doors: SharedDoors,
-    at_press: mlua::Table,
-) -> mlua::Result<()> {
+pub(crate) fn bind(lua: &mlua::Lua, attn: &mlua::Table, doors: SharedDoors) -> mlua::Result<()> {
     attn.raw_set(
         "video",
         lua.create_function(move |_, key: String| {
             Ok(Handle {
                 key,
                 doors: doors.clone(),
-                at_press: at_press.clone(),
             })
         })?,
     )
@@ -444,9 +431,7 @@ pub(crate) fn node<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNo
         {
             let open = opens_elsewhere
                 .then(|| button("elsewhere", "Open in your player", VideoAct::OpenElsewhere));
-            return Ok(hosted(
-                picture.child(PlayerFrame::elsewhere(said, open, &t)),
-            ));
+            return Ok(picture.child(PlayerFrame::elsewhere(said, open, &t)));
         }
         let shown = |picture: El| match &now.player {
             Some(player) => picture.video(player, SurfaceFit::Fit),
@@ -457,13 +442,9 @@ pub(crate) fn node<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNo
             VideoStage::Loading => shown(picture).child(PlayerFrame::loading(part("spinner"), &t)),
             VideoStage::Failed(why) => {
                 let again = button("retry", "Try again", VideoAct::TryAgain);
-                hosted(picture.child(PlayerFrame::failed(part("failed"), why, again, &t)))
+                picture.child(PlayerFrame::failed(part("failed"), why, again, &t))
             }
         })
     })
     .props(|name| name == "file")
-}
-
-fn hosted(part: El) -> El {
-    HostDrawn::from(part).into_el()
 }

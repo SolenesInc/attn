@@ -194,10 +194,10 @@ mod on_the_mac {
     }
 
     #[test]
-    fn an_agents_press_seeks_a_video_but_does_not_start_it() {
+    fn an_agents_press_seeks_a_video_and_starts_it() {
         let mut world = started(WIDE);
         play_for(&mut world, 1);
-        for button in ["play", "seek"] {
+        for button in ["seek", "play"] {
             let at = middle_in(
                 &world.screen(),
                 "module.module-tile.body",
@@ -214,10 +214,7 @@ mod on_the_mac {
             assert_eq!(answer.expect("the window answers")["success"], true);
             play_for(&mut world, 2);
         }
-        assert_eq!(said(&world), "ready rests 12/20 at 1");
-        click(&mut world, "play");
-        play_for(&mut world, 3);
-        assert_eq!(said(&world), "ready plays 15/20 at 1");
+        assert_eq!(said(&world), "ready plays 14/20 at 1");
     }
 
     #[test]
@@ -384,5 +381,26 @@ mod on_the_mac {
         play_for(&mut world, 3);
         arrange(&mut world, &row([pane("p0"), module_tile()]), "module-tile");
         assert_eq!(said(&world), "ready rests 0/20 at 1");
+    }
+
+    #[test]
+    fn a_video_that_its_script_starts_out_of_view_waits_until_the_person_sees_it() {
+        let mut world = started(ONE_TILE);
+        world.gesture(|app| app.press("tab"));
+        let mut starts = clips(2);
+        let source = starts.files.get_mut("player.luau").unwrap();
+        *source = source.replace(
+            "local renders = 0",
+            "local renders = 0\ntask.delay(0, function() clip:play() end)",
+        );
+        world.daemon.emit(starts);
+        world.settle();
+        picture_its_video(&mut world, "d1", "module-tile");
+        play_for(&mut world, 3);
+
+        arrange(&mut world, &row([pane("p0"), module_tile()]), "module-tile");
+        assert_eq!(said(&world), "ready plays 0/20 at 1");
+        play_for(&mut world, 2);
+        assert_eq!(said(&world), "ready plays 2/20 at 1");
     }
 }

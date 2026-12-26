@@ -286,7 +286,7 @@ export type Outcome = {
 export type Video = {
 	status: (self: Video) -> VideoStatus, -- renders that read status() run again when any field changes
 	at: (self: Video) -> number, -- position in seconds, or where the person drags to. Renders that read at() run again each new second, so call it only to show the time
-	play: (self: Video) -> (), -- works only from the person's own press or key. Anything else, such as a timer or an agent's press, raises an error
+	play: (self: Video) -> (),
 	pause: (self: Video) -> (),
 	seek: (self: Video, seconds: number) -> (), -- clamped between 0 and length
 	step: (self: Video, frames: number) -> (), -- pauses and moves by frames. Negative values step back

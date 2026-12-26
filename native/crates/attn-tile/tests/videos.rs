@@ -202,49 +202,33 @@ fn a_slider_of_a_video_moves_the_video_as_the_person_drags_and_the_script_draws_
     assert_eq!(asked(&mut window), keys);
 }
 
-#[test]
-fn a_script_cannot_start_a_video_from_a_timer_from_data_or_as_it_draws() {
-    for (when, starts) in [
-        ("a timer", "task.delay(0, function() clip:play() end)"),
-        (
-            "data",
-            "if store.of(\"t\").read.value(\"by\") then clip:play() end",
-        ),
-        ("a render", "clip:play()"),
-    ] {
-        let source = format!(
-            r#"
+fn plays_by_itself(at_start: &str, in_render: &str) -> Window {
+    let source = format!(
+        r#"
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
-local store = require("@attn/store")
 local clip = attn.video("clip")
+{at_start}
 return {{ render = function()
-	{starts}
+	{in_render}
 	return ui.col({{ grow = 1 }}, {{ ui.video({{ key = "clip", file = {{ path = "/tmp/demo.mp4" }} }}) }})
 end }}"#
-        );
-        let mut window = Window::screen("player", &source);
-        window.frames(3);
-        window.update(|world| {
-            let by = Change::put(path(&["t", "by"]), Data::from("the clock"));
-            world.scripts.apply(vec![by]);
-        });
-        window.frames(3);
-        assert_eq!(asked(&mut window), [], "{when}");
-        let problems = problems(&mut window);
-        assert!(
-            problems
-                .iter()
-                .any(|p| p.contains("allowed only from the person's own press or key")),
-            "{when}: {problems:?}"
-        );
-    }
+    );
+    let mut window = Window::screen("player", &source);
+    window.frames(3);
+    window
 }
 
-fn assert_refused_to_play(window: &mut Window) {
-    assert_eq!(asked(window), []);
-    let problems = problems(window);
-    let refused = "allowed only from the person's own press or key";
+#[test]
+fn a_script_starts_a_video_from_a_timer_but_not_as_it_draws() {
+    let mut window = plays_by_itself("task.delay(0, function() clip:play() end)", "");
+    assert_eq!(asked(&mut window), [VideoAct::Play]);
+    assert_eq!(problems(&mut window), [""; 0]);
+
+    let mut window = plays_by_itself("", "clip:play()");
+    assert_eq!(asked(&mut window), []);
+    let problems = problems(&mut window);
+    let refused = "call from a handler, timer, or frame, not while drawing";
     assert!(problems.iter().any(|p| p.contains(refused)), "{problems:?}");
 }
 
@@ -260,18 +244,13 @@ fn agent_presses(window: &mut Window, key: &str) {
 }
 
 #[test]
-fn an_agents_press_moves_a_video_but_does_not_start_it() {
+fn an_agents_press_starts_a_video_as_the_persons_does() {
     let mut window = player();
-    agent_presses(&mut window, "start");
-    assert_refused_to_play(&mut window);
-    agent_presses(&mut window, "play");
-    answer_the_store(&mut window);
-    assert_refused_to_play(&mut window);
-
-    agent_presses(&mut window, "move");
-    assert!(asked(&mut window).contains(&VideoAct::Seek(12.5)));
-    press(&mut window, "start");
-    assert_eq!(asked(&mut window), [VideoAct::Play]);
+    for button in ["play", "start"] {
+        agent_presses(&mut window, button);
+        answer_the_store(&mut window);
+        assert_eq!(asked(&mut window), [VideoAct::Play], "{button}");
+    }
 }
 
 #[test]
