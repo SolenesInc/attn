@@ -7,9 +7,10 @@ import (
 
 const (
 	// Measured 2026-12-26, with controls in a list's rows, the steps around pull, push and open, what a push does to a
-	// started program (here and in programs) and what a chat card does on a phone in the overview, and a screen's action, ui.ask, ui.form, ui.choice, ui.steps, ui.media, key hints, a spinner and
-	// the crew, bot and desktop parts in luau: Guide = 6,677 chars, LuauGuide = 17,418 chars, ProgramsGuide = 6,490 chars.
-	maxOverviewGuideChars = 6750
+	// started program (here and in programs) and what a chat card does on a phone in the overview, and a screen's action,
+	// ui.ask, ui.form, ui.choice, ui.steps, ui.media, key hints, a spinner and the crew, bot and desktop parts in luau:
+	// Guide = 6,585 chars, LuauGuide = 17,418 chars, ProgramsGuide = 6,490 chars.
+	maxOverviewGuideChars = 6650
 	maxLuauGuideChars     = 17800
 	maxProgramsGuideChars = 6600
 )
