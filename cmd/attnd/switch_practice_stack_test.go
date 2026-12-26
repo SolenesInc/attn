@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -51,6 +52,7 @@ type practiceHome struct {
 	agent     *fakeagent.Run
 	agentID   string
 	member    string
+	hangs     *fakeagent.Run
 	chat      string
 	said      []string
 	closed    string
@@ -61,7 +63,7 @@ type practiceHome struct {
 	asks      int
 	ssh       *testworld.SSH
 	outposts  []*practiceOutpost
-	worktrees practiceWorktrees
+	worktrees *practiceWorktrees
 	// copied numbers the settings that show an outpost's copy to be up to date.
 	copied int
 }
@@ -106,6 +108,8 @@ func (h *practiceHome) fill(t *testing.T) {
 	h.agent.Input("Look at the cache.")
 	h.agent.Prompted()
 	h.agent.Reply("The cache is cold.")
+	h.hangs = h.Launched(h.Spawn(h.app, fakeagent.Claude, h.Path("hangs")))
+	h.answer(t, h.hangs)
 	requireStdout(t, h.Attn("settings", "set", "chat_agents_enabled", "true"), "true")
 	awaitAgentAvailable(h.app, fakeagent.Codex)
 	h.chat = h.Spawn(h.app, fakeagent.Codex, h.Path("chat"), inChat)
@@ -154,7 +158,9 @@ func (h *practiceHome) fill(t *testing.T) {
 	for _, o := range h.outposts {
 		o.fill(t, h)
 	}
-	h.fillWorktrees(t)
+	h.worktrees = newPracticeWorktrees(t, h, h.Stack, "", func(args ...string) testworld.Result {
+		return h.Run(testworld.Invocation{Args: args, Session: h.agentID})
+	})
 }
 
 // talk says something new in the chat, which answers and still holds all that was said before.
@@ -418,7 +424,7 @@ func (h *practiceHome) requireAsItWas(t *testing.T) {
 	h.agent.Prompted()
 	h.agent.Reply("Still cold.")
 	h.talk(t)
-	h.requireWorktreeAsItWas(t)
+	h.worktrees.requireAsItWas(t)
 	for _, o := range h.outposts {
 		if !o.gone {
 			o.requireAsItWas(t, h)
@@ -463,11 +469,13 @@ func walk(t *testing.T, builds []build, kill string) []map[string][]string {
 	var steps []map[string][]string
 	for n, next := range builds[1:] {
 		h.typeUnsaved(t, fmt.Sprintf("typed-%d", n))
+		h.close(t)
 		steps = append(steps, h.changeWithOutposts(t, next, kill)...)
 		h.requireProgram(t, next.attn)
+		h.reopen(t)
 		h.requireAsItWas(t)
 		h.plant(t, fmt.Sprintf("Planted after change %d", n+1))
-		h.useWorktrees(t, n+1)
+		h.worktrees.use(t, n+1)
 		h.typeUnsaved(t, fmt.Sprintf("used-%d", n))
 		h.killRunning(t)
 		h.requireProgram(t, next.attn)
@@ -477,6 +485,7 @@ func walk(t *testing.T, builds []build, kill string) []map[string][]string {
 			o.killed(t, h)
 			o.requireAsItWas(t, h)
 			o.requireProgram(t, next.attn)
+			o.worktrees.use(t, n+1)
 		}
 	}
 	for _, o := range h.outposts {
@@ -484,6 +493,55 @@ func walk(t *testing.T, builds []build, kill string) []map[string][]string {
 	}
 	h.requireFinished(t)
 	return steps
+}
+
+func (h *practiceHome) answer(t *testing.T, agent *fakeagent.Run) {
+	t.Helper()
+	agent.Input("Are you there?")
+	agent.Prompted()
+	agent.Reply("Here.")
+}
+
+// close closes an agent that hangs. Its terminal ends only when attn has given up waiting, so a change can come in between.
+func (h *practiceHome) close(t *testing.T) {
+	t.Helper()
+	if err := syscall.Kill(h.hangs.PID, syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	closed := testworld.Request(h.app, protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(h.hangs.SessionID)}, protocol.EventSessionCloseResult,
+		func(r protocol.SessionCloseResultMessage) bool { return string(r.SessionID) == h.hangs.SessionID })
+	if !closed.Accepted {
+		t.Fatalf("close the agent %s: %+v", h.hangs.SessionID, closed)
+	}
+	if !h.closes(t) {
+		t.Fatalf("the close of %s ended before the change", h.hangs.SessionID)
+	}
+}
+
+// reopen brings the agent back, for which a daemon waits until its close has ended.
+func (h *practiceHome) reopen(t *testing.T) {
+	t.Helper()
+	if _, err := h.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(h.hangs.SessionID)}); err != nil {
+		t.Fatalf("reopen %s, which closed before the change: %v", h.hangs.SessionID, err)
+	}
+	h.hangs = h.Launched(h.hangs.SessionID)
+	if !h.hangs.Resumed {
+		t.Errorf("the reopened session %s has a new conversation", h.hangs.SessionID)
+	}
+	h.answer(t, h.hangs)
+	if h.closes(t) {
+		t.Errorf("the reopened session %s still counts as closing", h.hangs.SessionID)
+	}
+}
+
+func (h *practiceHome) closes(t *testing.T) bool {
+	t.Helper()
+	for id := range h.databases(t)["home.db session_teardown_tombstones"].Rows {
+		if strings.Contains(id, h.hangs.SessionID) {
+			return true
+		}
+	}
+	return false
 }
 
 // requireFinished waits until no job runs and requires that none is left as running, and that every row which waited for an
@@ -522,9 +580,10 @@ func requireNoneRuns(t *testing.T, machine string, stored switchpractice.Tables[
 	}
 }
 
-// inProgress changes with the work that a comparison catches: a job that runs, or rows on their way to an outpost. A
-// control does not always show it, and requireFinished sees that the work ends.
-var inProgress = []string{"home.db jobs.attempts", "home.db jobs.result", "home.db jobs.state", "home.db jobs.last_error", "home.db outpost_outbox +", "home.db outpost_outbox -"}
+// inProgress changes with the work that a comparison catches: a job that runs, rows on their way to an outpost, or a close
+// that the next daemon takes up again. A control does not always show it, and requireFinished and reopen see that the
+// work ends.
+var inProgress = []string{"home.db session_teardown_tombstones.requested_at", "home.db jobs.attempts", "home.db jobs.result", "home.db jobs.state", "home.db jobs.last_error", "home.db outpost_outbox +", "home.db outpost_outbox -"}
 
 // outpostShellTurn is set at some starts for an idle shell on an outpost. Go did it in 1 of 10 walks between Go daemons.
 const outpostShellTurn = "outpost's mirror.db session_runtime.turn_opened_at"

@@ -32,14 +32,15 @@ type practiceOutpost struct {
 	*testworld.Stack
 	name string
 	// away is true for the machine that no change reaches. It comes back on the build before and is updated then.
-	away    bool
-	gone    bool
-	host    string
-	shell   string
-	agentID string
-	agent   *fakeagent.Run
-	asks    int
-	seed    string
+	away      bool
+	gone      bool
+	host      string
+	shell     string
+	agentID   string
+	agent     *fakeagent.Run
+	asks      int
+	seed      string
+	worktrees *practiceWorktrees
 }
 
 func (h *practiceHome) prepareOutposts(t *testing.T, first string) {
@@ -98,6 +99,9 @@ func (o *practiceOutpost) fill(t *testing.T, h *practiceHome) {
 	h.app.AwaitScreen(o.shell, "ready-"+o.name)
 	o.requireCopied(t, h)
 	o.plant(t, h)
+	o.worktrees = newPracticeWorktrees(t, h, o.Stack, o.host, func(args ...string) testworld.Result {
+		return o.Run(testworld.Invocation{Args: args, Terminal: h.app.Terminal(o.agentID), Dir: o.Path("shop")})
+	})
 }
 
 // requireConversationKnown waits until the home holds the transcript path of the agent on the outpost.
@@ -296,6 +300,7 @@ func (o *practiceOutpost) requireAsItWas(t *testing.T, h *practiceHome) {
 	o.agent.Input("And here?")
 	o.agent.Prompted()
 	o.agent.Reply("All is well.")
+	o.worktrees.requireAsItWas(t)
 	testworld.AwaitStateAfter(app, before, idle)
 	o.requireCopied(t, h)
 	o.requireNotebook(t, h, app)
