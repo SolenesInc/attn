@@ -406,6 +406,7 @@ func TestFsWatchSingleFileReportsOnlyNamedFileRejectsNestedAndAvoidsDuplicates(t
 	watchFile(fileOnly, "target.md")
 	fsMustWatch(t, both, root)
 	watchFile(both, "target.md")
+	fsAwaitLaterChange(t, both, root)
 
 	staging := fsDir(t, "staging")
 	atomicReplace := func(name, body string) {
@@ -430,9 +431,10 @@ func TestFsWatchSingleFileReportsOnlyNamedFileRejectsNestedAndAvoidsDuplicates(t
 		return m.Root == root && m.Origin == "ui" && slices.Equal(m.Paths, []string{"target.md"})
 	})
 
+	editMark := len(both.Log())
 	fsWriteFile(t, filepath.Join(root, "sibling.md"), []byte("sibling edited\n"))
 	fsWriteFile(t, filepath.Join(root, "nested", "deep.md"), []byte("deep edited\n"))
-	fsAwaitChanged(both, func(m protocol.FsChangedMessage) bool {
+	testworld.AwaitSince(both, editMark, protocol.EventFsChanged, func(m protocol.FsChangedMessage) bool {
 		return m.Root == root && m.Origin == "external" && slices.Contains(m.Paths, "sibling.md")
 	})
 
