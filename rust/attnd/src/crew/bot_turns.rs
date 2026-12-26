@@ -44,6 +44,8 @@ pub struct BotSaid {
     pub asks: bool,
     /// The card's entry in the chat. Empty for words of the bot.
     pub card: String,
+    /// A run was open when it was said, which then rings as it ends.
+    in_run: bool,
     seq: i64,
     pub at: Option<SystemTime>,
 }
@@ -60,12 +62,14 @@ fn said_by(last: Option<&Entry>) -> BotSaid {
             },
             asks: is_card(last, BOT_ASK_CARDS),
             card: last.id.clone(),
+            in_run: !card.run.is_empty(),
             seq: last.seq,
             at: Some(said_time(card.at)),
             ..BotSaid::default()
         },
         Data::Assistant(said) => BotSaid {
             line: bot::first_line(&statemarker::strip(&said.text)),
+            in_run: true,
             seq: last.seq,
             at: Some(said_time(said.at)),
             ..BotSaid::default()
@@ -74,12 +78,15 @@ fn said_by(last: Option<&Entry>) -> BotSaid {
     }
 }
 
-/// Skips the end of the run that the entry is in. A compaction ends too, and is no run.
-async fn run_ended_after(chat: &Chat, seq: i64) -> Result<bool, attn_harness::Error> {
-    let Some(own) = chat.first(seq, Kind::End).await? else {
-        return Ok(false);
-    };
-    let mut seq = own.seq;
+/// Skips the end of the run that it was said in. A compaction ends too, and is no run.
+async fn run_ended_after(chat: &Chat, said: &BotSaid) -> Result<bool, attn_harness::Error> {
+    let mut seq = said.seq;
+    if said.in_run {
+        let Some(own) = chat.first(seq, Kind::End).await? else {
+            return Ok(false);
+        };
+        seq = own.seq;
+    }
     while let Some(end) = chat.first(seq, Kind::End).await? {
         seq = end.seq;
         let quiet = matches!(&*end.data, Data::End(end) if end.outcome == Outcome::NO_REPLY);
@@ -283,18 +290,18 @@ impl Daemon {
         !ended
     }
 
-    /// Whether a run that shows has ended after the one that wrote the text said.
+    /// Whether a run that shows has ended after the run that said it, or after a card that no run was open for.
     pub async fn said_earlier(&self, session: &str, said: &BotSaid) -> bool {
-        if !said.card.is_empty() || said.seq == 0 {
+        if said.seq == 0 {
             return false;
         }
         let Ok(log) = self.open_chat_log().await else {
             return false;
         };
-        let ended = run_ended_after(&log.chat(session), said.seq).await;
+        let ended = run_ended_after(&log.chat(session), said).await;
         ended.unwrap_or_else(|err| {
             self.logf(&format!(
-                "bots: read whether a run of the chat {session} ended after its newest text: {err}"
+                "bots: read whether a run of the chat {session} ended after what it said last: {err}"
             ));
             false
         })
