@@ -7,6 +7,7 @@ env:
 on:
   push:
     branches: [main]
+    paths: [.github/release-candidate.yml]
   pull_request:
   schedule:
     - cron: '17 3 * * *'
