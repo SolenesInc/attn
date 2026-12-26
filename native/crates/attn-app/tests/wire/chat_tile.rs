@@ -685,6 +685,7 @@ fn keys_walk_the_rows_and_enter_unfolds_a_work_row_into_its_calls_or_says_they_c
     );
     let mut world = opened(daemon);
 
+    press(&mut world, Key::Escape);
     press(&mut world, Key::Down);
     assert_eq!(
         selected(&world).as_deref(),
@@ -793,6 +794,7 @@ fn a_subagent_s_row_says_what_its_calls_did_and_unfolds_them_beside_the_notices_
         world.screen()
     );
 
+    press(&mut world, Key::Escape);
     press(&mut world, Key::Down);
     press(&mut world, Key::Up);
     press(&mut world, Key::Up);
@@ -1020,6 +1022,7 @@ fn an_open_subagent_s_row_reads_its_calls_again_as_the_subagent_makes_and_ends_t
          "subject": "Read the readme", "calls": {"read": 1}, "to": 3},
     ]);
     emit(&mut world, 1, true, timeline(rows, idle()));
+    press(&mut world, Key::Escape);
     press(&mut world, Key::Down);
     assert_eq!(selected(&world).as_deref(), Some(row("c2").as_str()));
     press(&mut world, Key::Enter);
@@ -1080,6 +1083,7 @@ fn older_rows_arriving_above_leave_the_row_being_read_where_it_stands() {
     let rows: Vec<Value> = (100..140).map(said).collect();
     let load = json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": rows, "state": idle(), "before": 100}}]);
     emit(&mut world, 1, true, load);
+    press(&mut world, Key::Escape);
     for _ in 0..20 {
         press(&mut world, Key::Up);
     }
@@ -2100,6 +2104,7 @@ fn desktop_switch_preserves_open_work_selection_and_user_fold() {
     world.settle();
     assert!(says(&world, "Show less"), "{}", world.screen());
 
+    press(&mut world, Key::Escape);
     world.gesture(|app| app.click(Target::key(row("w1"))));
     world.settle();
     assert_eq!(shown(&world), ["u1", "w1", "w1/c1", "a1"]);
@@ -2177,7 +2182,14 @@ fn two_panes(active: &str, revision: i64) -> Desktop {
 
 /// A desktop with two idle chats: `SESSION` in pane `c` and `OTHER_SESSION` in pane `d`.
 pub(super) fn two_chats(daemon: Daemon) -> World {
-    let daemon = daemon.state(InitialStateMessage {
+    two_chats_with(daemon, |state| state)
+}
+
+pub(super) fn two_chats_with(
+    daemon: Daemon,
+    with: impl FnOnce(InitialStateMessage) -> InitialStateMessage,
+) -> World {
+    let daemon = daemon.state(with(InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
             id: "work".into(),
@@ -2195,7 +2207,7 @@ pub(super) fn two_chats(daemon: Daemon) -> World {
         ]),
         desktops: Some(vec![two_panes("c", 1)]),
         ..InitialStateMessage::new()
-    });
+    }));
     let mut world = World::start_sized(daemon, (1800.0, 900.0));
     world.open_desktop();
     emit(&mut world, 1, true, timeline(rows(), idle()));
@@ -3343,30 +3355,6 @@ fn a_message_sent_after_a_long_answer_leaves_the_answer_s_end_on_screen_as_its_t
     change(&mut world, 5, json!([["s", ["state", "status"], "idle"]]));
     world.advance(Duration::from_secs(2));
     assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn a_chat_with_nothing_said_yet_takes_typing_in_its_composer_with_vim_keys_on_too() {
-    for vim in [false, true] {
-        let mut world = start_with(Daemon::scripted(), chat_session(None), |state| {
-            InitialStateMessage {
-                settings: Some([("vim_mode_enabled".to_owned(), vim.to_string())].into()),
-                ..state
-            }
-        });
-        world.open_desktop();
-        emit(&mut world, 1, true, timeline(json!([]), idle()));
-
-        assert_eq!(focused(&world).as_deref(), Some(COMPOSER), "vim {vim}");
-        world.gesture(|app| app.type_text("just go"));
-        world.settle();
-        assert_eq!(composed(&world), "just go", "vim {vim}");
-
-        press(&mut world, Key::Escape);
-        assert_eq!(focused(&world).as_deref(), Some(VIEW), "Escape leaves it");
-        change(&mut world, 2, json!([["s", ["state", "tokens"], 1300]]));
-        assert_eq!(focused(&world).as_deref(), Some(VIEW), "and it stays left");
-    }
 }
 
 #[test]

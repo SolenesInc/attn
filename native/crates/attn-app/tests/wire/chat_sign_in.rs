@@ -608,7 +608,7 @@ fn a_run_the_provider_signed_out_reads_the_account_again_and_continue_opens_the_
     );
 }
 
-fn settings_chord(world: &mut World) {
+pub(super) fn settings_chord(world: &mut World) {
     let chord = match Keymap::from_setting(None, attn_testkit::platform())
         .binding(&Action::UiOpenSettings)
     {

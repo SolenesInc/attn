@@ -1488,6 +1488,7 @@ fn trigger(
             )
             .key(format!("{key}.recommended"))
         });
+    let opener = target.chip_key();
     let trigger = Trigger::new(key, label, content)
         .look(if field {
             TriggerLook::Field
@@ -1497,27 +1498,33 @@ fn trigger(
         .value(said.said.summary())
         .open(said.said.open)
         .unset(unset)
-        .build(t, pressed(target));
+        .build(t, pressed(target, opener));
     Some((trigger, recommended))
 }
 
-pub(crate) fn chat_chip(said: &ChipWords, target: Target, label: &str, t: &Tokens) -> Control {
+/// The chip of a chat's model, whose picker gives the keyboard to `opener` when it closes.
+pub(crate) fn chat_chip(
+    said: &ChipWords,
+    target: Target,
+    opener: String,
+    label: &str,
+    t: &Tokens,
+) -> Control {
     Trigger::new(target.chip_key(), label, chip_content(said, true, t))
         .look(TriggerLook::Quiet)
         .size(system::Size::Compact)
         .value(said.said.summary())
         .open(said.said.open)
         .unset(said.said.model.is_none())
-        .build(t, pressed(target))
+        .build(t, pressed(target, opener))
 }
 
-fn pressed(target: Target) -> impl Fn(&mut State, &mut Tx) + 'static {
+fn pressed(target: Target, opener: String) -> impl Fn(&mut State, &mut Tx) + 'static {
     move |state: &mut State, tx: &mut Tx| {
         if picker(state).is_some_and(|p| p.target.id == target.id) {
             close(state, tx);
         } else {
-            let chip = target.chip_key();
-            open(state, target.clone(), (None, Some(chip)), tx);
+            open(state, target.clone(), (None, Some(opener.clone())), tx);
         }
     }
 }

@@ -105,7 +105,6 @@ pub(crate) struct Talk {
     stops: Vec<String>,
     pub(super) writing: bool,
     set_up_on_open: bool,
-    focused_on_open: bool,
     stop_pending: bool,
     stop_guard_until_ms: Option<i64>,
     history: Vec<String>,
@@ -127,7 +126,6 @@ impl Default for Talk {
             stops: Vec::new(),
             writing: false,
             set_up_on_open: false,
-            focused_on_open: false,
             stop_pending: false,
             stop_guard_until_ms: None,
             history: Vec::new(),
@@ -193,7 +191,6 @@ impl Talk {
         self.stops.extend(mine.stops);
         self.draft.focused = mine.draft.focused;
         self.writing = mine.writing;
-        self.focused_on_open = mine.focused_on_open;
         self.set_up_on_open = mine.set_up_on_open;
         if !typed.says_nothing() {
             let held = self.composed();
@@ -1074,23 +1071,6 @@ pub(super) fn set_up_new_chat(state: &mut State, session: &str, tx: &mut Tx) {
     set_up(state, session, tx);
 }
 
-pub(super) fn write_in_new_chat(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
-    let shown = (state.facts.chats.get(session)).is_some_and(|chat| chat.held());
-    let composer = composer_key(pane);
-    let elsewhere = tx.focused().is_some_and(|focused| focused != composer);
-    if !shown
-        || elsewhere
-        || talk_of(state, session).focused_on_open
-        || !says_nothing_yet(state, session)
-    {
-        return;
-    }
-    talk_of(state, session).focused_on_open = true;
-    if state.window.settings.route_picker.is_none() {
-        tx.focus(composer, false);
-    }
-}
-
 pub(super) fn compact(state: &mut State, session: &str, tx: &mut Tx) {
     if set_up(state, session, tx) {
         return;
@@ -1315,6 +1295,7 @@ pub(super) fn dock(
         El::from(crate::settings::route::chat_chip(
             said,
             model_target(session),
+            composer_key(pane),
             "Model and effort",
             t,
         ))
@@ -1830,6 +1811,7 @@ fn field(
                     state.window.leave_overlay(crate::focus::Overlay::ChatStash);
                 }
                 talk_of(state, &focused_s).writing = false;
+                super::stop_reading(state);
                 if closed_stash {
                     changed(state);
                 } else {
@@ -2243,6 +2225,13 @@ fn composer_keys(
     {
         return true;
     }
+    if chord("mod+c").matches_on(ev, attn_ui::platform())
+        && !talk_of(state, session).draft.has_any_selection()
+        && let Some(words) = tx.text_selection().map(|s| s.text().to_owned())
+    {
+        tx.copy(words);
+        return true;
+    }
     if chord("ctrl+r").matches_on(ev, attn_ui::platform()) {
         return open_history_popover(state, pane, session, tx);
     }
@@ -2354,6 +2343,7 @@ fn composer_keys(
             if is_working {
                 stop(state, session, tx);
             } else {
+                super::read(state, pane);
                 tx.blur();
             }
             state.tick(tx);
