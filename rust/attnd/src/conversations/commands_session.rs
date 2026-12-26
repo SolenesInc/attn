@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use attn_asks::automation::zone::{self, Zone};
 use attn_foundation::command::{
-    CODE_AMBIGUOUS_SESSION, CODE_BAD_UNTIL, CODE_NO_ROUTING, CODE_NO_SESSION, CODE_NOT_ALLOWED,
+    CODE_AMBIGUOUS_SESSION, CODE_BAD_UNTIL, CODE_NO_ROUTING, CODE_NO_SESSION,
     CODE_SESSION_NOT_FOUND, CODE_UNKNOWN_ACTION, CODE_UNKNOWN_SESSION, Caller, HandlerError,
     SessionBellArgs, SessionListArgs, SessionPriorityArgs, SessionRenameArgs, SessionReopenArgs,
     SessionRoutingArgs, SessionShowArgs, SessionSnoozeArgs, SessionUnsnoozeArgs, Then, refuse,
@@ -378,16 +378,6 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let id = session_target(&caller, &args.target)?;
         let id = self.live_session_in_scope(&caller, &id).await?;
-        if caller.client.is_some()
-            && (self.bot_of_session(&id).await.is_some()
-                || self.routine_chat_of_session(&id).await.is_some())
-        {
-            let id = session_id::short(&id);
-            let text = format!(
-                "{id} is the chat of a bot or a routine, and external clients cannot rename those"
-            );
-            return Err(refuse(CODE_NOT_ALLOWED, text).into());
-        }
         let name = args.name.trim();
         self.rename_session(&id, name, &caller.session).await?;
         let (id, name) = (session_id::short(&id), quote(name));

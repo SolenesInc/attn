@@ -157,9 +157,10 @@ impl Daemon {
         self: Arc<Self>,
         _: CancelCtx,
         caller: Caller,
-        args: AgentMsgArgs,
+        mut args: AgentMsgArgs,
     ) -> Result<Then, HandlerError> {
-        let sender = self.message_sender(&caller, args.as_user).await?;
+        let sender = self.message_sender(&caller).await?;
+        args.as_user |= caller.client.is_some();
         if args.steer && args.interrupt {
             let refusal = "--steer goes into the running turn and --interrupt stops it; pass one";
             return Err(refuse("steer_and_interrupt", refusal).into());
@@ -243,12 +244,8 @@ impl Daemon {
         Then::answer(&result)
     }
 
-    async fn message_sender(&self, caller: &Caller, as_user: bool) -> Result<Sender, HandlerError> {
+    async fn message_sender(&self, caller: &Caller) -> Result<Sender, HandlerError> {
         if let Some(client) = &caller.client {
-            if as_user {
-                let refusal = "external clients cannot send messages as the user";
-                return Err(refuse("as_user_forbidden", refusal).into());
-            }
             return Ok(Sender {
                 actor: Actor::client(&client.id[..]),
                 profile: caller.profile.clone(),

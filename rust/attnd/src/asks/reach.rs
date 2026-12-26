@@ -334,11 +334,20 @@ impl Daemon {
             }
         }
         let before_save = self.clock.now();
+        let as_user = by.as_client().is_some();
+        let body = match as_user {
+            true => format!(
+                "I withdrew the ask {id} ({}), so no answer will come. Why: {reason}",
+                quote(&withdrawn.subject)
+            ),
+            false => text,
+        };
         let message = Message {
             id: Uuid::new_v4().to_string(),
             sender: Some(by),
-            body: text,
+            body,
             created_at: rfc3339_nano(self.clock.wall()),
+            as_user,
             ..Message::default()
         };
         let to = self.reply_address(withdrawn).await;

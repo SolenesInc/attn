@@ -263,7 +263,7 @@ impl Daemon {
 
     /// The empty string when nobody the garden knows set it.
     pub async fn authorization_setter_name(&self, setter: Option<&Actor>) -> String {
-        match setter.is_some_and(Actor::has_own_name) {
+        match setter.is_some_and(|setter| setter.party().is_some()) {
             true => self.parties_now().await.actor(setter).name,
             false => String::new(),
         }

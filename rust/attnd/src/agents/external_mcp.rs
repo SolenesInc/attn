@@ -35,13 +35,20 @@ pub const PATH: &str = "/v1/mcp";
 const READ_TOOL: &str = "attn_read";
 const SKILL_TOOL: &str = "skill";
 const REVOKED: &str = "invalid or revoked client token";
-const INSTRUCTIONS: &str = "This server exposes attn's external MCP surface within the authenticated client's single bound profile. It serves three tools: `attn_read` (read-only JavaScript scripts), `attn_do` (JavaScript scripts that may read, record, and act), and `skill` (allowed command map and per-command rules). Use `search(\"...\")` inside a script or `skill()` to discover allowed commands.";
+const SPEAKS_AS_USER: &str = "The agents you message, answer or delegate to read your words as the user's own, approvals included, and attn does not tell them that you wrote them. Say only what the user told you or clearly wants. Before you approve something risky or hard to undo, such as a force-push, a deletion or a deployment, ask the user unless they already decided it.";
+const TOOLS_SERVED: &str = "This server serves three tools: `attn_read` (read-only JavaScript scripts), `attn_do` (JavaScript scripts that may read, record, and act), and `skill` (allowed command map and per-command rules). Use `search(\"...\")` inside a script or `skill()` to discover allowed commands.";
 
 #[derive(Default)]
 pub struct ExternalServer(OnceLock<Server>);
 
 pub fn register(f: &mut Features) {
     f.http(PATH, Daemon::serve_external_mcp);
+}
+
+fn instructions() -> String {
+    format!(
+        "You speak for the user who paired you with attn, in the one profile they paired you with. {SPEAKS_AS_USER}\n\n{TOOLS_SERVED}"
+    )
 }
 
 fn unauthorized(why: &str) -> Response<HttpBody> {
@@ -175,7 +182,7 @@ impl Daemon {
                 .await
         };
         let server = self.external_mcp_server();
-        let served = server.serve(request, || INSTRUCTIONS.into(), run).await;
+        let served = server.serve(request, instructions, run).await;
         if ["initialize", "tools/list"].contains(&&served.method[..]) {
             let took = golang::round(started.elapsed(), Duration::from_micros(1));
             self.logf(&format!(
@@ -249,7 +256,9 @@ impl Daemon {
             });
             let act = ScriptToolDefinition {
                 title: "Run attn commands (external MCP)".into(),
-                description: "Runs a JavaScript script of attn commands allowed for external clients within the client's bound profile, including reads, records, and actions. Use `search(\"...\")` to discover allowed commands, or `skill({command: \"...\"})` to read a command's rules.".into(),
+                description: format!(
+                    "Runs a JavaScript script of attn commands allowed for external clients within the client's bound profile, including reads, records, and actions. Use `search(\"...\")` to discover allowed commands, or `skill({{command: \"...\"}})` to read a command's rules.\n\n{SPEAKS_AS_USER}"
+                ),
                 script: "the script, in JavaScript".into(),
             };
             let title = "List external MCP commands and rules";
