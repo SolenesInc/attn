@@ -107,7 +107,6 @@ pub enum Step {
     TileDocumentsHere,
     UpgradeStaleTerminals,
     ValidateSharedPtyHost,
-    WatchEventBus,
     WatchRecoveredLaunches,
     WithdrawAnalytics,
 }
@@ -231,10 +230,7 @@ pub const RECOVER_HOME: Order = &[
 pub const AFTER_RECOVERY: Order = &[(SettleEndedMove, Always)];
 
 /// Runs beside the recovery.
-pub const AFTER_START: Order = &[
-    (ReconcileSeedFileObservations, AtHome),
-    (WatchEventBus, Always),
-];
+pub const AFTER_START: Order = &[(ReconcileSeedFileObservations, AtHome)];
 
 pub const PREPARE_HOME: Order = &[
     (HomeDesktopsListingChanged, AtHome),
