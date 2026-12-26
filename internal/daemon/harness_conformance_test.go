@@ -42,17 +42,17 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			OneShot:        true,
 		},
 		{
-			Harness: harness.Harness{ID: "claude", DisplayName: "Claude Code", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), Provider: harness.Provider{ID: "claude", Name: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg")}}, Kind: harness.Chat, Facts: harness.AdapterFacts{Options: harness.Options{InitialPrompt: true, ModelPin: true, EffortPin: true}, Executable: harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
+			Harness: harness.Harness{ID: "claude", DisplayName: "Claude Code", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), Provider: harness.Provider{ID: "claude", Name: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg")}}, Kind: harness.Chat, Facts: harness.AdapterFacts{Options: harness.Options{Yolo: true, InitialPrompt: true, ModelPin: true, EffortPin: true}, Executable: harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
 			SkillDirs: []string{home + "/.claude/skills"},
 			Offered:   true,
 		},
 		{
-			Harness: harness.Harness{ID: "codex", DisplayName: "Codex", Logo: adapterLogo(t, 24, "../harness/internal/marks/codex.svg"), Provider: harness.Provider{ID: "openai", Name: "ChatGPT", Logo: adapterLogo(t, 411, "../harness/internal/marks/openai.svg")}}, Kind: harness.Chat, Facts: harness.AdapterFacts{Options: harness.Options{InitialPrompt: true, ModelPin: true, EffortPin: true}, Executable: harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE", Own: "node_modules/.bin/codex-acp"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
+			Harness: harness.Harness{ID: "codex", DisplayName: "Codex", Logo: adapterLogo(t, 24, "../harness/internal/marks/codex.svg"), Provider: harness.Provider{ID: "openai", Name: "ChatGPT", Logo: adapterLogo(t, 411, "../harness/internal/marks/openai.svg")}}, Kind: harness.Chat, Facts: harness.AdapterFacts{Options: harness.Options{Yolo: true, InitialPrompt: true, ModelPin: true, EffortPin: true}, Executable: harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE", Own: "node_modules/.bin/codex-acp"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
 			SkillDirs: []string{home + "/.agents/skills"},
 			Offered:   true,
 		},
 		{
-			Harness: harness.Harness{ID: "agy", DisplayName: "agy", Logo: adapterLogo(t, 24, "../harness/internal/marks/antigravity.svg"), Provider: harness.Provider{ID: "agy", Name: "Antigravity", Logo: adapterLogo(t, 24, "../harness/internal/marks/antigravity.svg")}}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "agy", Env: "ATTN_AGY_CHAT_EXECUTABLE", Own: "antigravity"}, Options: harness.Options{InitialPrompt: true, ModelPin: true, EffortPin: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
+			Harness: harness.Harness{ID: "agy", DisplayName: "agy", Logo: adapterLogo(t, 24, "../harness/internal/marks/antigravity.svg"), Provider: harness.Provider{ID: "agy", Name: "Antigravity", Logo: adapterLogo(t, 24, "../harness/internal/marks/antigravity.svg")}}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "agy", Env: "ATTN_AGY_CHAT_EXECUTABLE", Own: "antigravity"}, Options: harness.Options{Yolo: true, InitialPrompt: true, ModelPin: true, EffortPin: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
 			SkillDirs: []string{home + "/.agents/skills"},
 			Offered:   true,
 		},
@@ -64,7 +64,7 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			Offered:        true,
 		},
 		{
-			Harness: harness.Harness{ID: "opencode", DisplayName: "OpenCode"}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_CHAT_EXECUTABLE", Own: "opencode"}, Options: harness.Options{InitialPrompt: true, ModelPin: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
+			Harness: harness.Harness{ID: "opencode", DisplayName: "OpenCode"}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_CHAT_EXECUTABLE", Own: "opencode"}, Options: harness.Options{Yolo: true, InitialPrompt: true, ModelPin: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
 			SkillDirs: []string{home + "/.agents/skills"},
 			Offered:   true,
 		},
@@ -74,7 +74,7 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			Offered:   true,
 		},
 		{
-			Harness: harness.Harness{ID: "attnx", DisplayName: "attnx"}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "attnx", Env: "ATTN_ATTNX_CHAT_EXECUTABLE", Own: "attnx"}, Options: harness.Options{InitialPrompt: true, ModelPin: true, EffortPin: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
+			Harness: harness.Harness{ID: "attnx", DisplayName: "attnx"}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "attnx", Env: "ATTN_ATTNX_CHAT_EXECUTABLE", Own: "attnx"}, Options: harness.Options{Yolo: true, InitialPrompt: true, ModelPin: true, EffortPin: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
 			SkillDirs: []string{home + "/.agents/skills"},
 			Offered:   true,
 		},
