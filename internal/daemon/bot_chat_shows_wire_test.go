@@ -63,9 +63,9 @@ func TestABotsRunsKeepTheBotChatShowsThatTheirAgentStartedWith(t *testing.T) {
 		t.Run(fake.name, func(t *testing.T) {
 			b := newChangedBot(t, fake)
 			session := b.bot.SessionID
-			requireShows(t, b.app, session, "before", "before its first run", "all")
+			requireShows(t, b.app, session, "before", "before its first run", "sent")
 			b.reads("hello")
-			ended := []string{"all"}
+			ended := []string{"sent"}
 			requireEnded(t, b.world, session, "after the first run", ended...)
 			screen := watchChat(t, b.app, string(session), "watching", nil)
 			screen.next()
@@ -145,12 +145,12 @@ func TestABotOnAnACPAgentThatCannotTakeItsSessionUpKeepsItsBotChatShowsUntilItNe
 	b.reads("hello")
 	setSetting(t, b.app, botChatShows, "last")
 	b.reads("and now?")
-	requireEnded(t, b.world, session, "after a change its agent could not restart for", "all", "all")
-	requireShows(t, b.app, session, "kept", "while its agent runs on", "all")
+	requireEnded(t, b.world, session, "after a change its agent could not restart for", "sent", "sent")
+	requireShows(t, b.app, session, "kept", "while its agent runs on", "sent")
 
 	reloadChat(t, b.app, string(session))
 	b.reads("after a reload")
-	requireEnded(t, b.world, session, "once its agent started again", "all", "all", "last")
+	requireEnded(t, b.world, session, "once its agent started again", "sent", "sent", "last")
 }
 
 func TestARoutineRunAndANormalChatCarryNoBotChatShowsAndKeepTheirAgentThroughAChange(t *testing.T) {

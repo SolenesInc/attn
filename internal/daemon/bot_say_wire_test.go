@@ -20,6 +20,20 @@ func launchedWith(t *testing.T, w *world, session protocol.SessionID, query stri
 	return agentToolsCaller{w: w, bearer: agentCredential(t, w, "c."+string(session)), endpoint: "http://" + w.WSAddr + "/mcp" + query}
 }
 
+// launchedAs is the agent of a Claude chat that reaches attn's tools at the URL its own launch gave it.
+func launchedAs(t *testing.T, w *world, session protocol.SessionID, task *fakeagent.HeadlessTask) agentToolsCaller {
+	t.Helper()
+	agent := launchedWith(t, w, session, "")
+	var servers map[string]struct {
+		URL string `json:"url"`
+	}
+	if err := json.Unmarshal(task.MCPServers, &servers); err != nil {
+		t.Fatal(err)
+	}
+	agent.endpoint = servers["attn"].URL
+	return agent
+}
+
 func (c agentToolsCaller) offered(t *testing.T) map[string]string {
 	t.Helper()
 	session, err := c.connect(t)
@@ -271,14 +285,7 @@ func TestABotWhoseSettingChangesFromLastToSentReadsAboutSayIsOfferedItAndIsShown
 		setSetting(t, b.app, botChatShows, value)
 		mark := sendToChat(t, b.app, session, "words-"+value, "hello")
 		task := b.HeadlessTask()
-		agent := launchedWith(t, b.world, b.bot.SessionID, "")
-		var servers map[string]struct {
-			URL string `json:"url"`
-		}
-		if err := json.Unmarshal(task.MCPServers, &servers); err != nil {
-			t.Fatal(err)
-		}
-		agent.endpoint = servers["attn"].URL
+		agent := launchedAs(t, b.world, b.bot.SessionID, task)
 		if _, offered := agent.offered(t)["say"]; offered != wantSay {
 			t.Errorf("under %s the agent at %s is offered say: %t, want %t", value, agent.endpoint, offered, wantSay)
 		}
@@ -294,4 +301,33 @@ func TestABotWhoseSettingChangesFromLastToSentReadsAboutSayIsOfferedItAndIsShown
 	turn("sent", true, func(agent agentToolsCaller) { agent.says(t, "I paid it.") }, "I told them.")
 	b.requireTexts("under sent", []string{"The rent is due.", "I paid it."}, []string{"I told them."})
 	b.awaitLastLine("I paid it.")
+}
+
+func TestABotInAHomeThatNeverSetBotChatShowsRunsUnderSent(t *testing.T) {
+	b := newChangedBot(t, claudeChatFake())
+	session := string(b.bot.SessionID)
+	var read protocol.SettingEntry
+	if err := b.cli.RunCommand("settings get", "", command.SettingsGetArgs{Key: botChatShows}, &read); err != nil {
+		t.Fatal(err)
+	}
+	if value := protocol.Deref(read.Value); value != "sent" {
+		t.Errorf("a home that never set %s reads %q, want sent", botChatShows, value)
+	}
+
+	mark := sendToChat(t, b.app, session, "words-1", "pay the rent")
+	task := b.HeadlessTask()
+	if !strings.Contains(task.Instructions, botText(t, "shows-sent")) {
+		t.Errorf("the bot's agent reads %q, want the bullet for sent", task.Instructions)
+	}
+	agent := launchedAs(t, b.world, b.bot.SessionID, task)
+	if _, offered := agent.offered(t)["say"]; !offered {
+		t.Errorf("the bot's agent at %s is not offered say", agent.endpoint)
+	}
+	task.AskToUse(fakeagent.ToolAsk{Name: "Read", Input: map[string]any{"file_path": "rent.md"}, Says: "Looking up the rent."})
+	answering := b.HeadlessTask()
+	agent.says(t, "I paid the rent.")
+	answering.Answer("I told them.")
+	turnEnded(b.app, session, mark)
+	b.requireTexts("after a turn of two texts and one say", []string{"I paid the rent."}, []string{"Looking up the rent.", "I told them."})
+	requireEnded(t, b.world, b.bot.SessionID, "after the turn", "sent")
 }

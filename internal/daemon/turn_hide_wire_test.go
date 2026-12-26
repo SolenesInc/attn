@@ -40,6 +40,7 @@ func (r *routineWorld) lastLine() string {
 
 func TestABotsWordsInATurnThatANoteStartedShowOnceTheTurnIsDoneUnlessItHidesThem(t *testing.T) {
 	r := newRoutineWorld(t)
+	setSetting(t, r.app, botChatShows, "all")
 	registerSessions(t, r.world, r.cli, "lead")
 	session := string(r.bot.SessionID)
 	r.talk("hello", "Hi.")
@@ -104,6 +105,7 @@ func TestABotsWordsInATurnThatANoteStartedShowOnceTheTurnIsDoneUnlessItHidesThem
 
 func TestACallThatWaitsShowsInATurnTheBotHides(t *testing.T) {
 	r := newRoutineWorld(t)
+	setSetting(t, r.app, botChatShows, "all")
 	registerSessions(t, r.world, r.cli, "lead")
 	session := string(r.bot.SessionID)
 	requireTalked(t, "ask before each call", talkToChat(r.app, "mode-1", protocol.ChatPermissionModeMessage{Cmd: protocol.CmdChatPermissionMode, RequestID: "mode-1", SessionID: r.bot.SessionID, Mode: protocol.ChatPermissionModeAcceptEdits}))
@@ -134,6 +136,7 @@ func TestACallThatWaitsShowsInATurnTheBotHides(t *testing.T) {
 
 func TestABotHidesOnlyATurnThatANoteStartedAndThatTheUserDidNotWriteIn(t *testing.T) {
 	r := newRoutineWorld(t)
+	setSetting(t, r.app, botChatShows, "all")
 	registerSessions(t, r.world, r.cli, "lead")
 	refused := func(who string, session protocol.SessionID, why string) {
 		t.Helper()

@@ -540,6 +540,7 @@ func TestAQuestionFromARunThatShowsNothingOpensTheBotsTurnOnce(t *testing.T) {
 
 func TestAQuestionInAChatThatHomeHidesKeepsTheBotsTurnOpenUntilTheChatIsSeen(t *testing.T) {
 	r, _ := askingBot(t)
+	setSetting(t, r.app, botChatShows, "all")
 	w, app, session := r.world, r.app, string(r.bot.SessionID)
 	showApp(app, true)
 

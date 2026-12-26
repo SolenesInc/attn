@@ -29,17 +29,17 @@ func botText(t *testing.T, name string) string {
 
 func standingText(t *testing.T, form string, b protocol.Bot) string {
 	t.Helper()
-	return standingTextWith(t, form, b, botText(t, "ask-card"))
+	return standingTextWith(t, form, b, botText(t, "ask-card"), "shows-sent")
 }
 
 func routineStandingText(t *testing.T, b protocol.Bot) string {
 	t.Helper()
-	return standingTextWith(t, "tools", b, "")
+	return standingTextWith(t, "tools", b, "", "shows-all")
 }
 
-func standingTextWith(t *testing.T, form string, b protocol.Bot, card string) string {
+func standingTextWith(t *testing.T, form string, b protocol.Bot, card, shows string) string {
 	t.Helper()
-	return strings.TrimSpace(strings.NewReplacer("{{card}}", card, "{{what_shows}}", botText(t, "shows-all"), "{{name}}", b.Name, "{{id}}", b.ID, "{{folder}}", b.Folder).Replace(botText(t, form)))
+	return strings.TrimSpace(strings.NewReplacer("{{card}}", card, "{{what_shows}}", botText(t, shows), "{{name}}", b.Name, "{{id}}", b.ID, "{{folder}}", b.Folder).Replace(botText(t, form)))
 }
 
 // botReads is what the bot's agent has read of attn's text once it took a message. A harness that
