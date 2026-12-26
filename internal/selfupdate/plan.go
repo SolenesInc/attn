@@ -20,7 +20,7 @@ import (
 
 const (
 	BuildTimeoutEnv      = "ATTN_UPDATE_BUILD_TIMEOUT"
-	defaultBuildTimeout  = time.Hour
+	defaultBuildTimeout  = 3 * time.Hour // 59m51s cold with the Rust daemon on a 3-core macOS runner (run 51936272832)
 	StepTimeoutEnv       = "ATTN_UPDATE_STEP_TIMEOUT"
 	defaultStepTimeout   = 5 * time.Minute
 	killedBuildExitLimit = 10 * time.Second
