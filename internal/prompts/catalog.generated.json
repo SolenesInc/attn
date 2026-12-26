@@ -2319,22 +2319,61 @@
                 }
               },
               {
+                "name": "sender_kind",
+                "node": {
+                  "kind": "choose",
+                  "condition": {
+                    "field": {
+                      "name": "reply_to",
+                      "kind": "text",
+                      "description": "Reply target; absent when the sender is an MCP client, which takes no mail."
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "session.peer-sender-agent",
+                      "source": "content/session/peer-sender-agent.md"
+                    },
+                    {
+                      "kind": "text",
+                      "id": "session.peer-sender-client",
+                      "source": "content/session/peer-sender-client.md"
+                    }
+                  ]
+                }
+              },
+              {
                 "name": "reply",
                 "node": {
-                  "kind": "text",
-                  "id": "session.peer-reply",
-                  "source": "content/session/peer-reply.md",
-                  "bindings": [
-                    {
+                  "kind": "when",
+                  "condition": {
+                    "field": {
                       "name": "reply_to",
-                      "node": {
-                        "kind": "input",
-                        "field": {
+                      "kind": "text",
+                      "description": "Reply target; absent when the sender is an MCP client, which takes no mail."
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "session.peer-reply",
+                      "source": "content/session/peer-reply.md",
+                      "bindings": [
+                        {
                           "name": "reply_to",
-                          "kind": "text",
-                          "description": "Reply target."
+                          "node": {
+                            "kind": "input",
+                            "field": {
+                              "name": "reply_to",
+                              "kind": "text",
+                              "description": "Reply target; absent when the sender is an MCP client, which takes no mail."
+                            }
+                          }
                         }
-                      }
+                      ]
                     }
                   ]
                 }
@@ -2374,51 +2413,90 @@
                 }
               },
               {
-                "name": "reply",
+                "name": "sender_kind",
                 "node": {
                   "kind": "choose",
                   "condition": {
                     "field": {
-                      "name": "agent_tools",
-                      "kind": "flag",
-                      "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                      "name": "reply_to",
+                      "kind": "text",
+                      "description": "Reply target; absent when the sender is an MCP client, which takes no mail."
                     },
-                    "test": "enabled"
+                    "test": "present"
                   },
                   "children": [
                     {
                       "kind": "text",
-                      "id": "session.peer-reply-tools",
-                      "source": "content/session/peer-reply-tools.md",
-                      "bindings": [
-                        {
-                          "name": "reply_to",
-                          "node": {
-                            "kind": "input",
-                            "field": {
-                              "name": "reply_to",
-                              "kind": "text",
-                              "description": "Reply target."
-                            }
-                          }
-                        }
-                      ]
+                      "id": "session.peer-sender-agent",
+                      "source": "content/session/peer-sender-agent.md"
                     },
                     {
                       "kind": "text",
-                      "id": "session.peer-reply",
-                      "source": "content/session/peer-reply.md",
-                      "bindings": [
+                      "id": "session.peer-sender-client",
+                      "source": "content/session/peer-sender-client.md"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "reply",
+                "node": {
+                  "kind": "when",
+                  "condition": {
+                    "field": {
+                      "name": "reply_to",
+                      "kind": "text",
+                      "description": "Reply target; absent when the sender is an MCP client, which takes no mail."
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "choose",
+                      "condition": {
+                        "field": {
+                          "name": "agent_tools",
+                          "kind": "flag",
+                          "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                        },
+                        "test": "enabled"
+                      },
+                      "children": [
                         {
-                          "name": "reply_to",
-                          "node": {
-                            "kind": "input",
-                            "field": {
+                          "kind": "text",
+                          "id": "session.peer-reply-tools",
+                          "source": "content/session/peer-reply-tools.md",
+                          "bindings": [
+                            {
                               "name": "reply_to",
-                              "kind": "text",
-                              "description": "Reply target."
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "reply_to",
+                                  "kind": "text",
+                                  "description": "Reply target; absent when the sender is an MCP client, which takes no mail."
+                                }
+                              }
                             }
-                          }
+                          ]
+                        },
+                        {
+                          "kind": "text",
+                          "id": "session.peer-reply",
+                          "source": "content/session/peer-reply.md",
+                          "bindings": [
+                            {
+                              "name": "reply_to",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "reply_to",
+                                  "kind": "text",
+                                  "description": "Reply target; absent when the sender is an MCP client, which takes no mail."
+                                }
+                              }
+                            }
+                          ]
                         }
                       ]
                     }
@@ -2460,51 +2538,90 @@
                 }
               },
               {
-                "name": "reply",
+                "name": "sender_kind",
                 "node": {
                   "kind": "choose",
                   "condition": {
                     "field": {
-                      "name": "agent_tools",
-                      "kind": "flag",
-                      "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                      "name": "reply_to",
+                      "kind": "text",
+                      "description": "Reply target; absent when the sender is an MCP client, which takes no mail."
                     },
-                    "test": "enabled"
+                    "test": "present"
                   },
                   "children": [
                     {
                       "kind": "text",
-                      "id": "session.peer-reply-tools",
-                      "source": "content/session/peer-reply-tools.md",
-                      "bindings": [
-                        {
-                          "name": "reply_to",
-                          "node": {
-                            "kind": "input",
-                            "field": {
-                              "name": "reply_to",
-                              "kind": "text",
-                              "description": "Reply target."
-                            }
-                          }
-                        }
-                      ]
+                      "id": "session.peer-sender-agent",
+                      "source": "content/session/peer-sender-agent.md"
                     },
                     {
                       "kind": "text",
-                      "id": "session.peer-reply",
-                      "source": "content/session/peer-reply.md",
-                      "bindings": [
+                      "id": "session.peer-sender-client",
+                      "source": "content/session/peer-sender-client.md"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "reply",
+                "node": {
+                  "kind": "when",
+                  "condition": {
+                    "field": {
+                      "name": "reply_to",
+                      "kind": "text",
+                      "description": "Reply target; absent when the sender is an MCP client, which takes no mail."
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "choose",
+                      "condition": {
+                        "field": {
+                          "name": "agent_tools",
+                          "kind": "flag",
+                          "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                        },
+                        "test": "enabled"
+                      },
+                      "children": [
                         {
-                          "name": "reply_to",
-                          "node": {
-                            "kind": "input",
-                            "field": {
+                          "kind": "text",
+                          "id": "session.peer-reply-tools",
+                          "source": "content/session/peer-reply-tools.md",
+                          "bindings": [
+                            {
                               "name": "reply_to",
-                              "kind": "text",
-                              "description": "Reply target."
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "reply_to",
+                                  "kind": "text",
+                                  "description": "Reply target; absent when the sender is an MCP client, which takes no mail."
+                                }
+                              }
                             }
-                          }
+                          ]
+                        },
+                        {
+                          "kind": "text",
+                          "id": "session.peer-reply",
+                          "source": "content/session/peer-reply.md",
+                          "bindings": [
+                            {
+                              "name": "reply_to",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "reply_to",
+                                  "kind": "text",
+                                  "description": "Reply target; absent when the sender is an MCP client, which takes no mail."
+                                }
+                              }
+                            }
+                          ]
                         }
                       ]
                     }
@@ -9818,6 +9935,108 @@
             "source": "content/ask/answer.md",
             "bindings": [
               {
+                "name": "closing",
+                "node": {
+                  "kind": "choose",
+                  "condition": {
+                    "field": {
+                      "name": "client",
+                      "kind": "text",
+                      "description": "Name of the MCP client that answered in its own name; absent when the answer is the user's."
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "ask.answer-closing-client",
+                      "source": "content/ask/answer-closing-client.md",
+                      "bindings": [
+                        {
+                          "name": "client",
+                          "node": {
+                            "kind": "input",
+                            "field": {
+                              "name": "client",
+                              "kind": "text",
+                              "description": "Name of the MCP client that answered in its own name; absent when the answer is the user's."
+                            }
+                          }
+                        },
+                        {
+                          "name": "ask_id",
+                          "node": {
+                            "kind": "input",
+                            "field": {
+                              "name": "ask_id",
+                              "kind": "text",
+                              "description": "Ask ID."
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "text",
+                      "id": "ask.answer-closing-user",
+                      "source": "content/ask/answer-closing-user.md",
+                      "bindings": [
+                        {
+                          "name": "ask_id",
+                          "node": {
+                            "kind": "input",
+                            "field": {
+                              "name": "ask_id",
+                              "kind": "text",
+                              "description": "Ask ID."
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "answerer",
+                "node": {
+                  "kind": "choose",
+                  "condition": {
+                    "field": {
+                      "name": "client",
+                      "kind": "text",
+                      "description": "Name of the MCP client that answered in its own name; absent when the answer is the user's."
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "ask.answer-from-client",
+                      "source": "content/ask/answer-from-client.md",
+                      "bindings": [
+                        {
+                          "name": "client",
+                          "node": {
+                            "kind": "input",
+                            "field": {
+                              "name": "client",
+                              "kind": "text",
+                              "description": "Name of the MCP client that answered in its own name; absent when the answer is the user's."
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "text",
+                      "id": "ask.answer-from-user",
+                      "source": "content/ask/answer-from-user.md"
+                    }
+                  ]
+                }
+              },
+              {
                 "name": "subject",
                 "node": {
                   "kind": "input",
@@ -10193,6 +10412,45 @@
                 "source": "content/ask/answer-bot.md",
                 "bindings": [
                   {
+                    "name": "answerer",
+                    "node": {
+                      "kind": "choose",
+                      "condition": {
+                        "field": {
+                          "name": "client",
+                          "kind": "text",
+                          "description": "Name of the MCP client that answered in its own name; absent when the answer is the user's."
+                        },
+                        "test": "present"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "ask.answer-from-client",
+                          "source": "content/ask/answer-from-client.md",
+                          "bindings": [
+                            {
+                              "name": "client",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "client",
+                                  "kind": "text",
+                                  "description": "Name of the MCP client that answered in its own name; absent when the answer is the user's."
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "text",
+                          "id": "ask.answer-from-user",
+                          "source": "content/ask/answer-from-user.md"
+                        }
+                      ]
+                    }
+                  },
+                  {
                     "name": "question",
                     "node": {
                       "kind": "input",
@@ -10221,6 +10479,45 @@
                 "id": "ask.answer-bot-unanswered",
                 "source": "content/ask/answer-bot-unanswered.md",
                 "bindings": [
+                  {
+                    "name": "answerer",
+                    "node": {
+                      "kind": "choose",
+                      "condition": {
+                        "field": {
+                          "name": "client",
+                          "kind": "text",
+                          "description": "Name of the MCP client that answered in its own name; absent when the answer is the user's."
+                        },
+                        "test": "present"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "ask.answer-from-client",
+                          "source": "content/ask/answer-from-client.md",
+                          "bindings": [
+                            {
+                              "name": "client",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "client",
+                                  "kind": "text",
+                                  "description": "Name of the MCP client that answered in its own name; absent when the answer is the user's."
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "text",
+                          "id": "ask.answer-from-user",
+                          "source": "content/ask/answer-from-user.md"
+                        }
+                      ]
+                    }
+                  },
                   {
                     "name": "question",
                     "node": {
@@ -13207,5 +13504,5 @@
       ]
     }
   ],
-  "definitions_hash": "ee08a2377bca83c0ecac5ea8f62bf4a6c7085fd35f7438a4e7a47e63e24d3351"
+  "definitions_hash": "1df9eeae69a6bfbb077488efa68fc99423ebc3c80da8d1133b896a18ab1a993a"
 }

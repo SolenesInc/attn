@@ -2590,4 +2590,4 @@
 ./cmd/attnd TestSessionWaitPrintsWhereEachSessionStands
 ./internal/daemon TestAttnsRecordsNameTheExternalClientThatActed
 ./internal/daemon TestSessionWaitAndAskAnswer
-./internal/daemon TestAnExternalClientSpeaksAsTheUser
+./internal/daemon TestAnExternalClientNamesItselfUnlessItPassesOnTheUsersWords

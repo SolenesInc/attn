@@ -35,7 +35,7 @@ pub const PATH: &str = "/v1/mcp";
 const READ_TOOL: &str = "attn_read";
 const SKILL_TOOL: &str = "skill";
 const REVOKED: &str = "invalid or revoked client token";
-const SPEAKS_AS_USER: &str = "The agents you message, answer or delegate to read your words as the user's own, approvals included, and attn does not tell them that you wrote them. Say only what the user told you or clearly wants. Before you approve something risky or hard to undo, such as a force-push, a deletion or a deployment, ask the user unless they already decided it.";
+const YOUR_NAME: &str = "Messages you send, answers you give to asks, and authorizations you set show your name and say that you are the user's agent outside attn. Pass `as_user: true` only when relaying a message or an answer from the user. It then arrives without your name, as if the user sent it directly. Never use `as_user` for your own judgment, even if you are sure the user would agree.";
 const TOOLS_SERVED: &str = "This server serves three tools: `attn_read` (read-only JavaScript scripts), `attn_do` (JavaScript scripts that may read, record, and act), and `skill` (allowed command map and per-command rules). Use `search(\"...\")` inside a script or `skill()` to discover allowed commands.";
 
 #[derive(Default)]
@@ -47,7 +47,7 @@ pub fn register(f: &mut Features) {
 
 fn instructions() -> String {
     format!(
-        "You speak for the user who paired you with attn, in the one profile they paired you with. {SPEAKS_AS_USER}\n\n{TOOLS_SERVED}"
+        "You are connected to the attn profile the user paired you with. {YOUR_NAME}\n\n{TOOLS_SERVED}"
     )
 }
 
@@ -257,7 +257,7 @@ impl Daemon {
             let act = ScriptToolDefinition {
                 title: "Run attn commands (external MCP)".into(),
                 description: format!(
-                    "Runs a JavaScript script of attn commands allowed for external clients within the client's bound profile, including reads, records, and actions. Use `search(\"...\")` to discover allowed commands, or `skill({{command: \"...\"}})` to read a command's rules.\n\n{SPEAKS_AS_USER}"
+                    "Runs a JavaScript script of attn commands allowed for external clients within the client's bound profile, including reads, records, and actions. Use `search(\"...\")` to discover allowed commands, or `skill({{command: \"...\"}})` to read a command's rules.\n\n{YOUR_NAME}"
                 ),
                 script: "the script, in JavaScript".into(),
             };

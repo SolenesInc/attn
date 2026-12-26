@@ -1,1 +1,1 @@
-The user did not answer "{{question}}".
+{{answerer}} did not answer "{{question}}".

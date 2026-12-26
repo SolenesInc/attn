@@ -19,7 +19,7 @@ use base64::prelude::{BASE64_STANDARD, Engine};
 use serde::Serialize;
 
 use super::ASK_GONE;
-use super::answering::AnswerError;
+use super::answering::{AnswerError, Answerer};
 use super::reading::some_text;
 use crate::daemon::{Daemon, Features};
 
@@ -210,7 +210,13 @@ impl Daemon {
             ..AskAnswerMessage::new()
         };
         let by = Actor::client(&client.id[..]);
-        let answered = self.answer_ask(&message, &caller.profile, Some(&by)).await;
+        let answerer = Answerer {
+            actor: &by,
+            as_user: args.as_user,
+        };
+        let answered = self
+            .answer_ask(&message, &caller.profile, Some(answerer))
+            .await;
         match answered {
             Ok(()) => Then::answer(&AskAnswerCommandResult { id: id.into() }),
             Err(AnswerError::Gone) => Err(refuse("ask_not_open", ASK_GONE).into()),

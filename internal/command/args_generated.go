@@ -495,6 +495,7 @@ type AskAnswerArgs struct {
 	Answers json.RawMessage `json:"answers,omitempty"`
 	Note    string          `json:"note,omitempty"`
 	ToChief bool            `json:"to_chief,omitempty"`
+	AsUser  bool            `json:"as_user,omitempty"`
 }
 
 type AskCloseArgs struct {

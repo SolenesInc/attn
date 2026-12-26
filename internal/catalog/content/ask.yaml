@@ -150,12 +150,13 @@ commands:
     external: true
     clients_only: true
     doc: |
-      Answers an open ask in your profile. The answer reaches the ask's tender or session as the user's own, approvals included. `answers` defaults to an empty list for note-only replies.
+      Answers an open ask in your profile. By default, the answer starts with your name and says that you are the user's agent outside attn. With `as_user`, it arrives without your name, as if the user answered directly. Use `as_user` only when relaying an answer from the user. `answers` defaults to an empty list for note-only replies.
     args:
       - {name: ask, type: text, required: true, cli: pos, placeholder: "<id>", doc: "the ask's id"}
       - {name: answers, type: ask_answers, cli: "--answers", doc: "answers to the ask's questions, as JSON (defaults to [])"}
       - {name: note, type: text, cli: "-m", placeholder: '"<note>"', doc: "optional note to include with the answer"}
       - {name: to_chief, type: bool, cli: "--to-chief", doc: "deliver the answer to the profile's Chief when the ask is stranded"}
+      - {name: as_user, type: bool, cli: "--as-user", doc: "send without your name, as if the user answered directly, only when relaying an answer from the user"}
     result: AskAnswerCommandResult
     errors:
       - {code: ask_not_open, fix: "The ask was already answered or closed; list open asks with ask_list."}

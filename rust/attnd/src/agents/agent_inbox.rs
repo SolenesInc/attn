@@ -466,6 +466,7 @@ fn peer_message_text(sender: &ActorView, reply_to: &str, content: &str) -> Strin
 fn origin(sender: &ActorView, reply_to: &str) -> String {
     match sender.name.trim() {
         name if name.is_empty() || name == reply_to => reply_to.into(),
+        name if reply_to.is_empty() => name.into(),
         name => format!("{reply_to} ({name})"),
     }
 }

@@ -190,12 +190,12 @@ impl Daemon {
         self.in_order_of(&from, holder, answering).await;
     }
 
-    /// Answers an ask for the user, or for the client that answers in their place.
+    /// Answers an ask for the user, or for a client.
     pub async fn answer_ask(
         self: &Arc<Self>,
         m: &AskAnswerMessage,
         profile: &str,
-        client: Option<&Actor>,
+        client: Option<Answerer<'_>>,
     ) -> Result<(), AnswerError> {
         let id = m.ask_id.trim();
         let submission = m.answer_id.as_deref().unwrap_or_default().trim();
@@ -260,7 +260,7 @@ impl Daemon {
         shown: &ShownAsk,
         m: &AskAnswerMessage,
         to: &Address,
-        client: Option<&Actor>,
+        client: Option<Answerer<'_>>,
     ) -> Result<(), AnswerError> {
         let _held = self.asks.attachments.lock().await;
         let stored = &shown.stored;
@@ -270,9 +270,16 @@ impl Daemon {
         let ids: Vec<&String> = m.attachments.iter().chain(on_answers).flatten().collect();
         let files = self.answer_files(profile, id, &ids).await?;
         let names = self.answer_artifact_names(profile, m).await;
+        let shown_as = match client {
+            Some(client) if !client.as_user => {
+                self.parties_now().await.actor(Some(client.actor)).name
+            }
+            _ => String::new(),
+        };
         let sent = || Sent {
             answers: &m.answers,
             note: m.note.as_deref().unwrap_or_default(),
+            client: &shown_as,
             files: &files,
             seen: m.artifacts_seen.as_deref().unwrap_or_default(),
         };
@@ -309,7 +316,7 @@ impl Daemon {
         let note = Note {
             kind: NOTE_KIND_ANSWER.into(),
             body: text,
-            author: client.cloned(),
+            author: client.map(|client| client.actor.clone()),
             ..Note::default()
         };
         let saved = self
@@ -768,6 +775,13 @@ impl Daemon {
         self.cleanup_closed_asks(ids).await;
         self.announce_committed().await;
     }
+}
+
+/// The client that answers an ask, in its own name unless it passes on what the user said.
+#[derive(Clone, Copy)]
+pub struct Answerer<'a> {
+    pub actor: &'a Actor,
+    pub as_user: bool,
 }
 
 /// Why an answer was not taken.

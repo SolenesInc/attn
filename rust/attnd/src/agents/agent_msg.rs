@@ -157,10 +157,9 @@ impl Daemon {
         self: Arc<Self>,
         _: CancelCtx,
         caller: Caller,
-        mut args: AgentMsgArgs,
+        args: AgentMsgArgs,
     ) -> Result<Then, HandlerError> {
         let sender = self.message_sender(&caller).await?;
-        args.as_user |= caller.client.is_some();
         if args.steer && args.interrupt {
             let refusal = "--steer goes into the running turn and --interrupt stops it; pass one";
             return Err(refuse("steer_and_interrupt", refusal).into());

@@ -544,6 +544,8 @@ pub struct AskAnswerArgs {
     pub note: String,
     #[serde(deserialize_with = "zero_if_null")]
     pub to_chief: bool,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub as_user: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

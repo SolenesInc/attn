@@ -1,0 +1,1 @@
+Neither the user nor {{client}} will read what you write back here, and you cannot reply to {{client}}. To follow up, or to ask the user yourself, open a new ask that follows this one: the ask tool with `re` set to {{ask_id}}, or `attn ask --re {{ask_id}}`.

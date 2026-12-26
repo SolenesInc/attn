@@ -1,1 +1,1 @@
-The user answered "{{question}}": {{answer}}
+{{answerer}} answered "{{question}}": {{answer}}
