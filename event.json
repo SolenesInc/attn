@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: ui.choice is not registered as a key owner, so ui.keys around it takes its key and Space/Escape are blocked",
+  "at": "2026-12-26T01:21:04.395Z",
+  "detail": "- Commit: 82d0cade6f5c18f64a5babdb7492e1f57ffefdd9\n- Location: native/crates/attn-tile/src/kinds/mod.rs:830-869\n- Severity: P1\n- Title: ui.choice is not registered in doors.key_owners\n- Trigger: (a) ui.keys wrapping a single ui.choice: child_owner is false, so ui.keys reuses the choice's element, overwrites its key (attn.focus on it stops working) and replaces its on_key (digit picking stops). (b) a focused ui.choice inside ui.keys with onText (Space), or in a sidebar/title-bar screen (Escape): doors.on_a_control is true, so Space never reaches onText and Escape does not blur.\n- Fix: insert drawn_as into doors.key_owners when building ui.choice, as ui.field, ui.list, ui.nameCard and ui.keys do (keep it standing if drawn inside a ui.list row), with a regression test.\n- Confirmed: reviewer and a fresh subagent, targeted test at 918eb7b44.\n"
+}
