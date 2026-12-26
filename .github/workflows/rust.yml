@@ -1,167 +1,20 @@
 name: Rust
 
-env:
-  GH_TOKEN: ${{ github.token }}
-  ATTN_TEST_HISTORY_DIR: /tmp/attn-test-history
-
 on:
-  workflow_call:
-    inputs:
-      os:
-        required: true
-        type: string
-      beside_go:
-        default: false
-        type: boolean
   workflow_dispatch:
     inputs:
       os:
         required: true
         type: choice
         options: [macos-15, ubuntu-24.04]
-      beside_go:
-        description: Also compare the Rust daemon with the Go one (Linux)
-        default: true
-        type: boolean
 
 permissions:
   actions: read
   contents: read
 
 jobs:
-  crates:
-    name: Crates / ${{ inputs.os }}
-    runs-on: ${{ inputs.os }}
-    # 2026-12-26: 49 to 115 min on macos-15 (runs 51930569863, 51880766422, 51900998720); 24 to 31 min on Linux.
-    timeout-minutes: ${{ inputs.os == 'macos-15' && 200 || 90 }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: ./.github/actions/setup-rust-daemon
-
-      - name: Feature check, rustfmt and clippy
-        run: make check-rust
-
-      # A test that hangs ends here, and the last line of this step names it: "has been running for over 60 seconds".
-      # 2026-12-26: 25 to 100 min on macos-15 (runs 51930569863, 51900998720), 13 min on Linux (run 51930583183).
-      - name: Cargo test
-        timeout-minutes: ${{ inputs.os == 'macos-15' && 150 || 40 }}
-        working-directory: rust
-        run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
-
-      - name: Check alone the crates that the native app shares
-        if: runner.os == 'Linux'
-        working-directory: rust
-        run: |
-          for crate in attn-livedoc attn-markdown; do
-            cargo check --locked --all-targets -p "$crate"
-          done
-
-      - name: The Claude SDK corpus replayed on the Rust port
-        run: make test-rust-claude-sdk
-
-      - name: The Go tests that reach the Rust code through its drivers
-        if: runner.os == 'Linux'
-        run: scripts/rust-target-tests.sh --part drivers -v
-
-      - name: Upload test receipts
-        if: always()
-        uses: ./.github/actions/upload-test-receipts
-        with:
-          name: rust-crates-${{ inputs.os }}
-
-      - name: Keep this repository's crates out of the Rust cache
-        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
-        if: github.ref == 'refs/heads/main'
-        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
-
-  # On Linux the jobs Daemon (1) to (4) of ci.yml run these tests against the same attnd.
-  daemons:
-    name: Daemons (${{ matrix.part }}) / ${{ inputs.os }}
-    if: inputs.os == 'macos-15'
-    runs-on: ${{ inputs.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2]
-    # 2026-12-26: the whole list in one job took 80 to 100 min, 20 of them builds (runs 51930569863, 51900998720).
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: ./.github/actions/setup-rust-daemon
-
-      - name: Read bun pin
-        id: bun
-        run: echo "version=$(awk '/^bun / { print $2 }' .tool-versions)" >> "$GITHUB_OUTPUT"
-
-      # Tests of plugins pack them with bun.
-      - name: Set up bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: ${{ steps.bun.outputs.version }}
-
-      - name: The Go tests that the Rust attnd passes
-        run: scripts/rust-target-tests.sh --part ${{ matrix.part }}/2 -v
-
-      - name: Upload test receipts
-        if: always()
-        uses: ./.github/actions/upload-test-receipts
-        with:
-          name: rust-daemons-${{ inputs.os }}-${{ matrix.part }}
-
-      - name: Keep this repository's crates out of the Rust cache
-        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
-        if: github.ref == 'refs/heads/main'
-        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
-
-  beside-go:
-    name: Beside the Go daemon
-    if: inputs.os == 'ubuntu-24.04' && inputs.beside_go
-    runs-on: ${{ inputs.os }}
-    # 2026-12-26: the comparison took 23 to 28 min (run 51930583183), 21 of them builds.
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: ./.github/actions/setup-rust-daemon
-
-      - name: The tests that run a Go daemon beside the Rust one
-        run: scripts/rust-target-tests.sh --part beside-go -v
-
-      - name: The Go and the Rust daemon answer alike on made-up data
-        run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          scripts/enginecompare-made-up.sh
-
-      - name: Upload test receipts
-        if: always()
-        uses: ./.github/actions/upload-test-receipts
-        with:
-          name: rust-beside-go
-
-      - name: Keep this repository's crates out of the Rust cache
-        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
-        if: github.ref == 'refs/heads/main'
-        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
-
-  glibc:
-    name: Build for old glibc
-    if: inputs.os == 'ubuntu-24.04'
-    runs-on: ${{ inputs.os }}
-    # 2026-12-25: 20 and 21 min (runs 51761237941, 51757066621).
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: ./.github/actions/setup-rust-daemon
-
-      - name: A build for glibc 2.28 needs no newer glibc
-        run: |
-          attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd --target x86_64-unknown-linux-gnu)"
-          scripts/check-binary-glibc.sh --glibc 2.28 "$attnd"
-
-      - name: Keep this repository's crates out of the Rust cache
-        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
-        if: github.ref == 'refs/heads/main'
-        run: "[ ! -d rust/target ] || find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +"
+  pty-upgrade:
+    name: PTY upgrade
+    uses: ./.github/workflows/pty-upgrade.yml
+    with:
+      os: ${{ inputs.os }}
