@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A connected phone does not list a shell that left its ask for a tile",
+  "at": "2026-12-26T19:20:31.154Z",
+  "fixesBug": "21d0e007c0a037cbe22db67e1e548303e9ac4767"
+}
