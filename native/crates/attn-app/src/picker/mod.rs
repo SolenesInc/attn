@@ -403,9 +403,9 @@ fn say_yolo(state: &State, which: Which, tx: &mut Tx) {
     };
     let yolo = view::yolo(state, picker);
     let words = match (yolo.locked, yolo.on) {
-        (true, _) => yolo.says,
-        (false, true) => "YOLO on".to_owned(),
-        (false, false) => "YOLO off".to_owned(),
+        (Some(why), _) => why,
+        (None, true) => "YOLO on".to_owned(),
+        (None, false) => "YOLO off".to_owned(),
     };
     tx.announce(words, LiveRegion::Polite);
 }

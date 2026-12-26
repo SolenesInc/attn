@@ -432,7 +432,7 @@ fn new_chats(state: &State, t: &Tokens) -> Block {
             SettingRow::new(
                 "settings.chat.launcher-lists",
                 "Launcher starts",
-                "With CLIs first or Chats first, a switch in the launcher shows the other.",
+                "",
                 segmented(
                     LAUNCHER_LISTS,
                     "Launcher starts",
@@ -448,7 +448,7 @@ fn new_chats(state: &State, t: &Tokens) -> Block {
             SettingRow::new(
                 "settings.chat.start-on",
                 "Start on",
-                "The harness, model and effort a new chat starts on. A pick in the launcher or inside a chat changes that chat alone.",
+                "",
                 route::field_chip(state, t, target(), "New chats start on"),
             )
             .build(t),

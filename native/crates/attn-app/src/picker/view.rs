@@ -101,42 +101,24 @@ fn agent_options(state: &State, launcher: &Launcher, offer: &Offer) -> Vec<Agent
 
 pub(crate) struct Yolo {
     pub(crate) on: bool,
-    pub(crate) locked: bool,
-    pub(crate) says: String,
+    /// Why the switch does not move, where it does not.
+    pub(crate) locked: Option<String>,
 }
 
 pub(crate) fn yolo(state: &State, launcher: &Launcher) -> Yolo {
     let agent = launcher.agent(state);
     let choice = &launcher.choice;
     let name = agents::named(&state.facts.harnesses, &agent);
-    let asks = "Asks before it runs commands.".to_owned();
-    match choice.yolo_for(state, &agent) {
-        Some(true) => Yolo {
-            on: true,
-            locked: false,
-            says: "Runs everything without asking.".to_owned(),
-        },
-        Some(false) => Yolo {
-            on: false,
-            locked: false,
-            says: asks,
-        },
-        None if agent.is_empty() => Yolo {
-            on: choice.yolo,
-            locked: true,
-            says: agents::choose_one(),
-        },
-        None if agent != agents::TERMINAL && choice.runs(state) == Runs::Chat => Yolo {
-            on: true,
-            locked: true,
-            says: format!("{name} always runs everything without asking."),
-        },
-        None => Yolo {
-            on: false,
-            locked: true,
-            says: format!("{name} has no YOLO mode."),
-        },
-    }
+    let (on, locked) = match choice.yolo_for(state, &agent) {
+        Some(on) => (on, None),
+        None if agent.is_empty() => (choice.yolo, Some(agents::choose_one())),
+        None if agent != agents::TERMINAL && choice.runs(state) == Runs::Chat => (
+            true,
+            Some(format!("{name} always runs everything without asking.")),
+        ),
+        None => (false, Some(format!("{name} has no YOLO mode."))),
+    };
+    Yolo { on, locked }
 }
 
 /// Who runs what the launcher starts: CLI or chat, the harness, and whether it asks first.
@@ -148,7 +130,7 @@ pub(crate) fn rail(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         format!("{w}.agents"),
         runs_switch(state, launcher, starts_an_agent, t),
         harnesses(state, launcher, t),
-        starts_an_agent.then(|| yolo_control(launcher.which, &yolo(state, launcher), t)),
+        starts_an_agent.then(|| yolo_control(launcher.which, yolo(state, launcher), t)),
     )
 }
 
@@ -265,33 +247,27 @@ fn harnesses(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         )
 }
 
-fn yolo_control(which: Which, yolo: &Yolo, t: &Tokens) -> El {
+fn yolo_control(which: Which, yolo: Yolo, t: &Tokens) -> El {
     let w = which.key();
+    let locked = yolo.locked.is_some();
     let switch = El::from(attn_ui::system::switch(
         format!("{w}.yolo"),
         "YOLO",
         yolo.on,
         attn_ui::system::Beside::Label,
-        yolo.locked,
+        locked,
         t,
         move |state: &mut State, _: &mut Tx| super::toggle_yolo(state, which),
     ))
     .focusable(false)
-    .shortcut_hint(spoken("alt+q"))
-    .description(yolo.says.clone());
-    Stack::tight()
-        .w_full()
-        .child(
-            Inline::loose()
-                .child(switch)
-                .children((!yolo.locked).then(|| keys_of("alt+q", format!("{w}.yolo.keys"), t))),
-        )
-        .child(
-            words(yolo.says.clone(), Type::Small, t.text_tertiary)
-                .key(format!("{w}.yolo.says"))
-                .wrap()
-                .a11y_hidden(),
-        )
+    .shortcut_hint(spoken("alt+q"));
+    let switch = match yolo.locked {
+        Some(why) => switch.description(why.clone()).help(why),
+        None => switch,
+    };
+    Inline::loose()
+        .child(switch)
+        .children((!locked).then(|| keys_of("alt+q", format!("{w}.yolo.keys"), t)))
 }
 
 fn keys_of(spec: &str, key: String, t: &Tokens) -> El {

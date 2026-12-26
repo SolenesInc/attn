@@ -786,10 +786,6 @@ fn yolo_turns_on_with_alt_q_or_a_click_is_remembered_and_launches_with_it() {
     let mut world = busy_desktop_with(&[], &[]);
     open_dialog(&mut world);
     assert!(!yolo(&world).is("checked"));
-    assert_eq!(
-        yolo(&world).description.as_deref(),
-        Some("Asks before it runs commands.")
-    );
 
     world.gesture(|app| app.press("alt+q"));
     assert!(yolo(&world).is("checked"));
