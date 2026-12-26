@@ -95,15 +95,16 @@ fn webm_opens_in_the_systems_app_though_attn_plays_other_recordings() {
 }
 
 #[cfg(target_os = "macos")]
-mod on_the_mac {
+pub(super) mod on_the_mac {
     use std::time::Duration;
 
     use attn_protocol::{
         Desktop, InitialStateMessage, LeafMoved, OutpostInfo, OutpostsUpdatedMessage, Profile,
-        ProfileArrangementChangedMessage,
+        ProfileArrangementChangedMessage, TileRequestMessage,
     };
     use attn_testkit::tree::{pane, row};
 
+    use super::super::module_shots::{toggle_maximize, unnoticed};
     use super::*;
     use crate::wire::markdown;
 
@@ -137,6 +138,25 @@ mod on_the_mac {
         world
     }
 
+    /// An agent's picture of a tile out of view, which waits for no more than the tile's video to
+    /// load and which the person does not notice.
+    pub(in crate::wire) fn picture_its_video(world: &mut World, desktop: &str, tile: &str) {
+        let answer = unnoticed(world, |world| {
+            world.daemon.emit(TileRequestMessage {
+                request_id: "shot".into(),
+                action: "shot".into(),
+                desktop_id: desktop.into(),
+                tile_id: tile.into(),
+                ..TileRequestMessage::new()
+            });
+            world.settle_until("the window answers with the picture", |world| {
+                !world.daemon.sent_of("tile_result").is_empty()
+            });
+            world.daemon.sent_of("tile_result").remove(0)
+        });
+        assert!(answer["png"].is_string(), "{answer}");
+    }
+
     fn tile() -> serde_json::Value {
         json!({
             "type": "tile", "tile_id": "m", "tile_kind": "video",
@@ -144,13 +164,18 @@ mod on_the_mac {
         })
     }
 
-    /// The app started on a desktop that holds a video tile, `m`.
-    fn tiled() -> World {
-        let mut world =
+    /// The app started on a desktop that holds a video tile, `m`, before its player is on.
+    fn unplayed() -> World {
+        let world =
             markdown::start_with_state(row(vec![pane("a"), tile()]), InitialStateMessage::new());
         world
             .daemon
             .on_file_open(|_| Ok(include_bytes!("../fixtures/twenty-seconds.mp4").to_vec()));
+        world
+    }
+
+    fn tiled() -> World {
+        let mut world = unplayed();
         turn_on(&mut world);
         world
     }
@@ -391,6 +416,26 @@ mod on_the_mac {
             said(&world, "player.m.time").as_deref(),
             Some("0:03 / 0:20")
         );
+    }
+
+    #[test]
+    fn an_agents_picture_of_a_tile_out_of_view_loads_its_recording_and_plays_nothing() {
+        let mut world = unplayed();
+        toggle_maximize(&mut world);
+        turn_on(&mut world);
+        assert_eq!(said(&world, "player.m.time"), None);
+        assert!(world.daemon.sent_of("file_open").is_empty());
+        let desktop = markdown::desktop(serde_json::Value::Null, 1).id;
+        picture_its_video(&mut world, &desktop, "m");
+
+        play_for(&mut world, 3);
+        toggle_maximize(&mut world);
+        assert_eq!(world.daemon.sent_of("file_open").len(), 1);
+        assert_eq!(
+            said(&world, "player.m.time").as_deref(),
+            Some("0:00 / 0:20")
+        );
+        assert_eq!(said(&world, "player.m.play").as_deref(), Some("Play"));
     }
 
     #[test]

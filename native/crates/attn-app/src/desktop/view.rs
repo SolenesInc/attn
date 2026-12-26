@@ -959,6 +959,10 @@ fn drawn_mark(mark: crate::tile_agent::Mark) -> El {
         })
 }
 
+/// Rune draws a layer above 0.001, as a video needs before it can load. Below 1/512 a layer leaves the
+/// window's 8-bit colors as they were.
+const UNSEEN: f32 = 0.0015;
+
 /// A tile an agent's shot or press waits on, laid out where the person would see it and drawn for
 /// nobody. It takes no input but an agent's press, for which it opens under a cover that keeps the
 /// person's pointer off it.
@@ -989,7 +993,7 @@ fn unseen_tile(leaf: &Leaf, place: [f32; 4], cx: &TileCx) -> El {
         .a11y_hidden()
         .transition(rune::Transition::none())
         .paint_order(-1)
-        .child(el().w_full().h_full().layer_opacity(0.0).child(drawn))
+        .child(el().w_full().h_full().layer_opacity(UNSEEN).child(drawn))
         .child(cover);
     let requests = &cx.state.window.tile_requests;
     let layer = layer.children(requests.marks(&leaf.id).into_iter().map(drawn_mark));
