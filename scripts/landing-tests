@@ -109,5 +109,5 @@ cargo rust/attnd-linked
 # Warm on ai-sandbox, 2026-12-24: 31 s with make check-rust. The group runs the whole workspace.
 # The crates embed or read files of many Go packages, so every file under internal/ that does not end in .go counts, and
 # their tests build the host in pty-host/.
-group rust ^rust/(Cargo\.(toml|lock)|clippy\.toml|attn-[^/]+/|attnd/|attnd-linked/approval/)|^cli/(protocol|testdata)/|^docs/guide/|^pty-host/|^(ghostty-vt\.pin|scripts/lib/rust-build-store\.sh)$|^internal/store/(sqlite|migration_[^/]*)\.go$|^internal/.*([^o]|[^g]o|[^.]go)$
+group rust ^rust/(Cargo\.(toml|lock)|clippy\.toml|\.cargo/|attn-[^/]+/|attnd/|attnd-linked/approval/)|^cli/(protocol|testdata)/|^docs/guide/|^pty-host/|^(ghostty-vt\.pin|scripts/lib/rust-build-store\.sh)$|^internal/store/(sqlite|migration_[^/]*)\.go$|^internal/.*([^o]|[^g]o|[^.]go)$
 cargo rust
