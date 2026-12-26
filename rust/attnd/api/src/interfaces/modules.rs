@@ -74,6 +74,7 @@ pub trait ModulesInterface {
         removed: &[String],
         active: &[String],
     );
+    fn wire_module_params(&self, params: &str) -> Option<String>;
     fn module_tile_params(&self, params: &str) -> Result<String, StoreError>;
     fn surface_tile_params(&self, profile: &str, params: &str) -> Result<String, StoreError>;
     fn shown_surface(

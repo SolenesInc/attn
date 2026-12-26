@@ -8,6 +8,7 @@ use rune::Tx;
 use serde::Deserialize;
 
 use crate::State;
+use crate::asks::panel::ScreenFile;
 
 pub(crate) const CHOSEN: &str = "file_openers";
 const EFFECTIVE: &str = "file_openers.effective";
@@ -81,10 +82,7 @@ fn file_type(path: &str) -> Option<String> {
 }
 
 pub(crate) fn follow(state: &mut State) {
-    let at_home = crate::machine::Machines::of(&state.facts).on_app_machine(None);
-    let told = (state.facts.settings.get(EFFECTIVE))
-        .filter(|_| at_home)
-        .map_or("", String::as_str);
+    let told = (state.facts.settings.get(EFFECTIVE)).map_or("", String::as_str);
     let plays_video = crate::files::player::enabled(state);
     let known = &state.readings.openers;
     if known.told == told && known.plays_video == plays_video {
@@ -96,19 +94,25 @@ pub(crate) fn follow(state: &mut State) {
 
 pub(crate) fn show(
     state: &mut State,
-    opener: &str,
-    path: &str,
+    file: ScreenFile,
     start: Option<f64>,
-    beside: Option<&TileKey>,
+    beside: Option<TileKey>,
     tx: &mut Tx,
 ) {
+    if state.window.tile.is_some() {
+        let show = move |state: &mut State, tx: &mut Tx| show(state, file, start, beside, tx);
+        crate::desktop::to_main(state, Box::new(show));
+        crate::frame::raise_main();
+        return;
+    }
     crate::shell::uncover_tiles(state, tx);
-    let (module, screen) = opener.split_once('/').unwrap_or((opener, ""));
-    let subject = serde_json::json!({ "path": path }).to_string();
-    let beside = beside.map(|at| (at.desktop.clone(), at.tile.clone()));
+    let (module, screen) = file.opened_in();
+    let subject = file.subject().to_string();
+    let beside = beside.map(|at| (at.desktop, at.tile));
     match crate::module::show_tile_beside(state, module, screen, Some(&subject), beside, None, tx) {
-        Ok(tile) => crate::files::parts::open(state, tile, path, start, tx),
+        Ok(tile) => crate::files::parts::open(state, tile, &file, start, tx),
         Err(why) => {
+            let path = &file.path;
             state
                 .window
                 .notify(format!("Could not open {path}: {why}"), tx);
