@@ -76,6 +76,9 @@ runs:
       with:
         out: ${{ runner.temp }}/attn-cli-out/attn
 
+    - name: Take the attnd that this run built
+      uses: ./.github/actions/take-built-attnd
+
     - name: Build the packaged app
       shell: bash
       env:

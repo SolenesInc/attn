@@ -1,0 +1,40 @@
+name: Take the debug attnd that this run built
+description: >-
+  Put the debug attnd of ci.yml's Daemon build job into the build store, where every
+  `rust-build-store.sh provide rust-attnd` of the job finds it. The artifact's name
+  holds the store's key, so a job never takes an attnd of other sources. When the run
+  has none with that key, the job compiles attnd itself. That is so on macOS, in a
+  workflow started by hand, and in App acceptance of a pull request that is behind main.
+runs:
+  using: composite
+  steps:
+    - name: Resolve the store entry of attnd
+      id: entry
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        ATTN_RUST_ATTND_PROFILE: debug
+      run: |
+        entry="$(bash scripts/lib/rust-build-store.sh entry rust-attnd)"
+        echo "path=$entry" >> "$GITHUB_OUTPUT"
+        echo "key=$(basename "$entry")" >> "$GITHUB_OUTPUT"
+
+    # A pattern that matches no artifact passes; a name that matches none fails.
+    - name: Download attnd
+      uses: actions/download-artifact@v4
+      with:
+        pattern: attnd-debug-${{ steps.entry.outputs.key }}
+        path: ${{ steps.entry.outputs.path }}
+        merge-multiple: true
+
+    - name: Report where attnd comes from
+      shell: bash
+      env:
+        ATTND: ${{ steps.entry.outputs.path }}/attnd
+      run: |
+        if [ -f "$ATTND" ]; then
+          chmod +x "$ATTND"
+          echo "attnd comes from this run's Daemon build: $ATTND"
+        else
+          echo "::notice title=attnd compiles here::This run holds no debug attnd of these sources, so this job compiles its own."
+        fi

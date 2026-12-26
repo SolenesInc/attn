@@ -70,6 +70,9 @@ jobs:
           cp dist/pty-host/linux_${{ matrix.goarch }}/attn-pty-host ${{ matrix.pty_output }}
           file ${{ matrix.pty_output }}
 
+      - name: A build for glibc 2.28 needs no newer glibc
+        run: scripts/check-binary-glibc.sh --glibc 2.28 ${{ matrix.daemon_output }}
+
       - name: Check the CLI and shared PTY host run where the daemon runs
         run: scripts/check-binary-glibc.sh ${{ matrix.daemon_output }} ${{ matrix.output }} ${{ matrix.pty_output }}
 

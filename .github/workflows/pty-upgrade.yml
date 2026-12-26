@@ -44,7 +44,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
+      - name: Take the attnd that this run built
+        uses: ./.github/actions/take-built-attnd
       - name: Cache attnd builds
+        if: runner.os == 'macOS'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust -> target

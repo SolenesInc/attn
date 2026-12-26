@@ -306,9 +306,47 @@ jobs:
       - name: Check prompt catalog and scenarios
         run: make check-prompts
 
+  # The one debug attnd of the run, for every Linux job that drives attnd. Release Preflight builds the release ones.
+  daemon-build:
+    name: Daemon build
+    needs: changes
+    if: needs.changes.outputs.daemon != 'carried' || needs.changes.outputs.rust != 'carried' || needs.changes.outputs.app_acceptance != 'carried'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-rust-daemon
+
+      - name: Build attnd
+        id: attnd
+        env:
+          ATTN_RUST_ATTND_PROFILE: debug
+        run: |
+          attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd)"
+          # 645 MB with its debug info (2026-12-25), which every job that takes it would strip.
+          strip "$attnd"
+          ls -l "$attnd"
+          echo "path=$attnd" >> "$GITHUB_OUTPUT"
+          echo "key=$(basename "$(dirname "$attnd")")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload attnd
+        uses: actions/upload-artifact@v4
+        with:
+          name: attnd-debug-${{ steps.attnd.outputs.key }}
+          path: ${{ steps.attnd.outputs.path }}
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+          overwrite: true
+
+      - name: Keep this repository's crates out of the Rust cache
+        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
+        if: github.ref == 'refs/heads/main'
+        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+
   backend:
     name: Daemon (${{ matrix.group }})
-    needs: changes
+    needs: [changes, daemon-build]
     if: needs.changes.outputs.daemon != 'carried'
     runs-on: ubuntu-24.04
     strategy:
@@ -357,12 +395,13 @@ jobs:
         with:
           toolchain: '1.100.0'
 
-      - name: Cache pty-host and attnd test builds
+      - name: Take the attnd that this run built
+        uses: ./.github/actions/take-built-attnd
+
+      - name: Cache pty-host test builds
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            pty-host -> target
-            rust -> target
+          workspaces: pty-host -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Ensure ghostty-vt artifacts
@@ -475,7 +514,7 @@ jobs:
 
   pty-compatibility:
     name: PTY upgrade
-    needs: changes
+    needs: [changes, daemon-build]
     if: needs.changes.outputs.daemon != 'carried'
     uses: ./.github/workflows/pty-upgrade.yml
     with:
@@ -598,6 +637,19 @@ jobs:
     uses: ./.github/workflows/rust.yml
     with:
       os: ubuntu-24.04
+      part: crates
+
+  rust-daemon:
+    name: Rust daemon
+    needs: [changes, daemon-build]
+    if: needs.changes.outputs.rust != 'carried'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/rust.yml
+    with:
+      os: ubuntu-24.04
+      part: daemon
       beside_go: ${{ needs.changes.outputs.full == 'true' }}
 
   attn-cli:
@@ -612,7 +664,7 @@ jobs:
 
   app-acceptance-native:
     name: App acceptance (native)
-    needs: changes
+    needs: [changes, daemon-build]
     if: needs.changes.outputs.app_acceptance != 'carried'
     permissions:
       actions: read
@@ -763,12 +815,14 @@ jobs:
       - generated-types
       - script-tests
       - go-lint
+      - daemon-build
       - backend
       - pty-compatibility
       - js-tools
       - mobile
       - native
       - rust
+      - rust-daemon
       - attn-cli
       - app-acceptance-native
       - app-acceptance
@@ -796,12 +850,14 @@ jobs:
       - generated-types
       - script-tests
       - go-lint
+      - daemon-build
       - backend
       - pty-compatibility
       - js-tools
       - mobile
       - native
       - rust
+      - rust-daemon
       - attn-cli
       - app-acceptance-native
       - app-acceptance
@@ -818,11 +874,12 @@ jobs:
         {"attn-cli": ["cli"],
         "generated-types": ["generated"],
         "script-tests": ["script_tests"],
+        "daemon-build": ["daemon", "rust", "app_acceptance"],
         "go-lint": ["daemon"], "backend": ["daemon"], "pty-compatibility": ["daemon"],
         "js-tools": ["js_tools"],
         "mobile": ["mobile"],
         "native": ["native"],
-        "rust": ["rust"],
+        "rust": ["rust"], "rust-daemon": ["rust"],
         "app-acceptance-native": ["app_acceptance"],
         "release-preflight": ["release_preflight"]}
     steps:
