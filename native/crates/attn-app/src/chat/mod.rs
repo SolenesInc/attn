@@ -448,7 +448,7 @@ impl Tile {
                 let deck = self.deck_of(session, leaving, fold);
                 raw.push(Item {
                     turn: go_back::Turn::Deck(Rc::new(deck)),
-                    ..Item::of(format!("chat.{session}.fold"), row)
+                    ..Item::of(go_back::fold_key(session), row)
                 });
                 break;
             }
@@ -888,6 +888,7 @@ pub(crate) fn body(
     let owned_pane = pane.to_owned();
     let keyed = owned_session.clone();
     let doc_ctx = Rc::new(rows::DocContext::for_session(facts, session));
+    let turns_can_move = tile.turns_can_move();
     let list = attn_ui::blocks::chat_rows(list_key(pane))
         .growth(GrowthSpec::default())
         .virtual_rows(
@@ -905,7 +906,13 @@ pub(crate) fn body(
             },
             {
                 let t = *t;
-                move |s: &State, i| rows::build(s, &owned_pane, &owned_session, i, &doc_ctx, &t)
+                move |s: &State, i| {
+                    let row = rows::build(s, &owned_pane, &owned_session, i, &doc_ctx, &t);
+                    match turns_can_move {
+                        true => row.fold_glide(attn_ui::blocks::TURN_ROOM),
+                        false => row,
+                    }
+                }
             },
         )
         .virtual_rows_version(tile.generation)

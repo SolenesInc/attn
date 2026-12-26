@@ -4,7 +4,7 @@ use std::rc::Rc;
 use attn_client::{Chat, Row, RowKind};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    DECK_CARDS, DeckCard, chat_deck_row, chat_mini_deck, chat_notice, chat_turn_deck,
+    DECK_CARDS, DeckCard, TURN_ROOM, chat_deck_row, chat_mini_deck, chat_notice, chat_turn_deck,
     chat_went_back,
 };
 use attn_ui::system::{IconSize, icon_button};
@@ -324,6 +324,11 @@ pub(super) fn refold(chats: &mut Tiles) {
     }
 }
 
+/// The key of the row that holds the turns that leave.
+pub(super) fn fold_key(session: &str) -> String {
+    format!("chat.{session}.fold")
+}
+
 fn choose(state: &mut State, (pane, session): (&str, &str), row: &str, tx: &mut Tx) -> bool {
     let Some(chat) = state.facts.chats.get(session) else {
         return false;
@@ -338,15 +343,26 @@ fn choose(state: &mut State, (pane, session): (&str, &str), row: &str, tx: &mut 
     if talk.sent_back.is_some() {
         return false;
     }
+    let leaving = format!("chat.{session}.{}", row.id());
     talk.choose(point, Message::said_in(row.value()));
     talk::changed(state);
-    super::scroll_to_end(pane, tx);
+    crate::scroll::to_end_as_rows_fold(
+        super::view_key(pane),
+        (leaving, fold_key(session)),
+        TURN_ROOM,
+        tx,
+    );
     tx.focus(composer_key(pane), false);
     state.tick(tx);
     true
 }
 
 impl Tile {
+    /// Whether turns can leave the chat or come back to it.
+    pub(super) fn turns_can_move(&self) -> bool {
+        !self.points.is_empty() || !self.decks.is_empty()
+    }
+
     /// The newest message that the chat can go back to, unless it goes back already.
     pub(super) fn last_point(&self) -> Option<&(String, bool)> {
         self.points.last().filter(|_| self.fold.is_none())
@@ -382,12 +398,11 @@ pub(super) fn step(state: &mut State, at: (&str, &str), by: isize, tx: &mut Tx) 
 /// Puts the turns and the draft back. Answers whether a point was chosen.
 pub(super) fn cancel(state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) -> bool {
     let talk = talk_of(state, session);
-    let Some(row) = talk.staged_point().map(|point| point.row.clone()) else {
+    if !talk.unstage() {
         return false;
-    };
-    talk.unstage();
+    }
     talk::changed(state);
-    crate::scroll::row_into_view(super::view_key(pane), format!("chat.{session}.{row}"), tx);
+    tx.release_stick_bottom(super::view_key(pane));
     state.tick(tx);
     true
 }
@@ -506,7 +521,7 @@ pub(super) fn line(
     });
     let returns = value.get("brings_back").and_then(Value::as_bool) == Some(true);
     let swap = row.went_back().filter(|_| returns).map(|go_back| {
-        let session = session.to_owned();
+        let (pane, session) = (pane.to_owned(), session.to_owned());
         icon_button(
             format!("tile.{pane}.chat.bring_back.{id}"),
             "Bring back",
@@ -515,6 +530,7 @@ pub(super) fn line(
         )
         .help("Bring back")
         .on_press(move |state: &mut State, tx: &mut Tx| {
+            tx.release_stick_bottom(super::view_key(&pane));
             talk::bring_back(state, &session, go_back, tx)
         })
         .build(t)

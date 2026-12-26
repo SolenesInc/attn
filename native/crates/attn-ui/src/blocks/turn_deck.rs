@@ -23,6 +23,10 @@ pub const DECK_CARDS: usize = 4;
 /// The fold of a turn into its deck, near the 480 ms of the mock on s-t0xqm1.
 const FOLD: Spring = Spring::new(0.42, 0.12);
 
+/// The room a turn takes in the chat opens and closes with the flight of its card, and does not
+/// spring past its end, so the turns around it move one way.
+pub const TURN_ROOM: Spring = Spring::new(FOLD.duration, 0.0);
+
 /// An element that flies to the one of the same `flight` which takes its place, as a message does
 /// to its card in a deck and back.
 pub(crate) fn folds(e: El, flight: String) -> El {

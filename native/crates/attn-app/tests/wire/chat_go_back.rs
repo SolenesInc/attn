@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use attn_testkit::{Answer, Daemon, Target, World};
+use attn_testkit::{Answer, Daemon, Driver, Target, World};
 use rune::Key;
 use serde_json::{Value, json};
 
@@ -316,4 +316,160 @@ fn escape_twice_goes_back_to_the_last_message_and_the_brackets_move_the_point() 
 
 fn says_anywhere(world: &World, words: &str) -> bool {
     world.screen().to_string().contains(words)
+}
+
+fn tall_turns() -> Vec<Value> {
+    (0..6i64)
+        .flat_map(|turn| {
+            let long: Vec<String> = (0..9)
+                .map(|line| format!("Line {line} of answer {turn}."))
+                .collect();
+            [
+                said(
+                    &format!("t{turn}"),
+                    turn * 2 + 1,
+                    &format!("Question {turn}"),
+                ),
+                answer(&format!("r{turn}"), turn * 2 + 2, &long.join("\n\n")),
+            ]
+        })
+        .collect()
+}
+
+fn tall_line(turns: usize) -> Value {
+    json!({"_tag": "went_back", "id": "g20", "entry": 20, "turns": turns, "brings_back": true})
+}
+
+fn tall_after_going_back() -> Vec<Value> {
+    let mut rows = tall_turns();
+    rows.truncate(8);
+    rows.extend([
+        tall_line(2),
+        said("t8", 21, "Question 4 again"),
+        answer("r8", 22, "Done."),
+    ]);
+    rows
+}
+
+fn tall_brought_back() -> Vec<Value> {
+    let mut rows = tall_turns();
+    rows.insert(8, tall_line(1));
+    rows
+}
+
+fn scrolls_up(world: &mut World, points: f32) {
+    world.gesture(|app| app.runtime.wheel(700.0, 300.0, points));
+    world.settle();
+}
+
+/// Records `change` and holds that the first `stay` turns of the chat move in one direction, that
+/// some of them show in each frame, and that all rest in its last quarter. With Reduce Motion they take
+/// their new places in one step.
+fn turns_that_stay_move_once(
+    world: &mut World,
+    (what, stay, reduced): (&str, usize, bool),
+    change: impl FnOnce(&Daemon, &mut Driver),
+) {
+    let rec = world.record(30.0, 1.0, change);
+    let staying: Vec<String> = (0..stay)
+        .flat_map(|turn| ["t", "r"].map(|row| format!("/chat.{SESSION}.{row}{turn}")))
+        .collect();
+    let mut held = vec![false; rec.frames];
+    let tracks = rec.tracks.iter();
+    for track in tracks.filter(|track| staying.iter().any(|row| track.path.ends_with(row))) {
+        let shows = track.frames.iter().filter(|(_, at)| at.vis[3] > 0.0);
+        let tops: Vec<(usize, f32)> = shows.map(|(frame, at)| (*frame, at.rect[1])).collect();
+        tops.iter().for_each(|(frame, _)| held[*frame] = true);
+        let steps: Vec<(usize, f32)> = (tops.windows(2))
+            .map(|pair| (pair[1].0, pair[1].1 - pair[0].1))
+            .filter(|(_, step)| step.abs() > 0.01)
+            .collect();
+        let told = format!("{what}, Reduce Motion {reduced}: {} {tops:?}", track.path);
+        assert!(
+            steps.iter().all(|(_, step)| *step < 0.5) || steps.iter().all(|(_, step)| *step > -0.5),
+            "a turn that stays turns around. {told}"
+        );
+        let big = || steps.iter().filter(|(_, step)| step.abs() > 0.5);
+        assert!(
+            big().all(|(frame, _)| *frame < rec.frames * 3 / 4),
+            "a turn that stays is late to its place. {told}"
+        );
+        assert!(!reduced || big().count() <= 1, "a turn slides. {told}");
+    }
+    assert!(
+        held.iter().all(|held| *held),
+        "{what}: no turn that stays shows in {held:?}"
+    );
+}
+
+fn tall_world(reduced: bool) -> World {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    let swaps = [Answer::Reply(talked()), Answer::Reply(talked())];
+    daemon.answer_in_turn("chat_bring_back", swaps);
+    let mut world = opened(daemon);
+    holds(&mut world, 2, "c2", tall_turns());
+    if reduced {
+        world.reduce_motion();
+    }
+    world
+}
+
+#[test]
+fn choosing_moving_and_canceling_a_point_in_a_tall_chat_keep_the_turns_that_stay_in_view() {
+    let foot = ("a message at the foot of the view", 860.0, 4, "back.t4");
+    let starts = [
+        (("the last message at the end", 0.0, 5, "back.t5"), false),
+        (
+            ("a message in the middle of the view", 700.0, 4, "back.t4"),
+            false,
+        ),
+        (foot, false),
+        (foot, true),
+        (
+            ("the last message from the start", 3000.0, 5, "back"),
+            false,
+        ),
+    ];
+    for ((from, up, stay, button), reduced) in starts {
+        let mut world = tall_world(reduced);
+        scrolls_up(&mut world, up);
+        let button = format!("tile.c.chat.{button}");
+        let moves = |world: &mut World, what: &str, stay, change: &dyn Fn(&mut Driver)| {
+            let told = format!("{what} {from}");
+            turns_that_stay_move_once(world, (&told, stay, reduced), |_, app| change(app));
+        };
+        moves(&mut world, "choose", stay, &|app| {
+            app.click(Target::key(button.clone()));
+        });
+        assert!(has(&world, DECK), "{from}: the deck shows");
+        moves(&mut world, "[ after", stay - 1, &|app| app.type_text("["));
+        moves(&mut world, "] after", stay - 1, &|app| app.type_text("]"));
+        moves(&mut world, "cancel after", stay, &|app| app.press("escape"));
+    }
+}
+
+#[test]
+fn sending_and_bringing_back_in_a_tall_chat_keep_the_turns_that_stay_in_view() {
+    for (up, reduced) in [(0.0, false), (120.0, false), (120.0, true)] {
+        let mut world = tall_world(reduced);
+        click(&mut world, "tile.c.chat.back");
+        types(&mut world, "[");
+        press(&mut world, Key::Enter);
+        let takes = |world: &mut World, what: &str, n: i64, rows: Vec<Value>| {
+            let load = json!([{"_tag": "timeline", "timeline": {
+                "conversation": format!("c{n}"), "rows": rows, "state": idle(),
+            }}]);
+            let told = format!("{what}, scrolled up {up}");
+            turns_that_stay_move_once(world, (&told, 4, reduced), |daemon, _| {
+                daemon.deliver(COURIER, n, true, &load);
+            });
+        };
+        takes(&mut world, "send", 3, tall_after_going_back());
+        scrolls_up(&mut world, up);
+        click(&mut world, "tile.c.chat.bring_back.g20");
+        takes(&mut world, "bring back", 4, tall_brought_back());
+        click(&mut world, "tile.c.chat.bring_back.g20");
+        takes(&mut world, "bring back again", 5, tall_after_going_back());
+    }
 }
