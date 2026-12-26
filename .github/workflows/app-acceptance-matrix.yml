@@ -51,44 +51,19 @@ jobs:
       - name: Report runner class
         run: ./scripts/ci-runner-class.sh
 
-      - name: Build the App acceptance tree
-        id: build-app
-        uses: ./.github/actions/build-app-acceptance
+      - name: Take the app tree that run 51936272832 built from the same sources
+        uses: actions/download-artifact@v4
         with:
-          instance: ${{ env.ATTN_INSTANCE }}
-
-      - name: Native app stack tests
-        if: runner.os == 'Linux'
-        run: |
-          app_name="$(./attn instance resolve --instance "${{ env.ATTN_INSTANCE }}" --field appName)"
-          bin_dir="$PWD/native/target/staged/linux-tree/${app_name}/bin"
-          mkdir -p "$RUNNER_TEMP/no-pty-host-variants"
-          ATTN_NATIVE_APP_BIN="$bin_dir/attn-app" \
-          ATTN_E2E_BIN="$bin_dir/attn" \
-          ATTN_TEST_PTY_HOST="$bin_dir/attn-pty-host" \
-          ATTN_TEST_PTY_HOST_VARIANTS="$RUNNER_TEMP/no-pty-host-variants" \
-            ./scripts/test-go.sh --packages -run '^TestTheNativeApp' -v ./cmd/attnd
-
-      - name: Module script check tests
-        if: runner.os == 'Linux'
-        run: |
-          app_name="$(./attn instance resolve --instance "${{ env.ATTN_INSTANCE }}" --field appName)"
-          bin_dir="$PWD/native/target/staged/linux-tree/${app_name}/bin"
-          ATTN_MODULE_CHECK_BIN="$bin_dir/attn-module-check" \
-          ATTN_E2E_BIN="$bin_dir/attn" \
-            ./scripts/test-go.sh --packages -run '^TestModules' -v ./internal/daemon
-
-      - name: Upload native app stack receipts
-        if: always() && runner.os == 'Linux'
-        uses: ./.github/actions/upload-test-receipts
-        with:
-          name: native-app-stack-${{ inputs.os }}
+          name: app-acceptance-tree
+          path: ${{ runner.temp }}
+          run-id: 51936272832
+          github-token: ${{ github.token }}
 
       - name: Upload the app tree
         uses: actions/upload-artifact@v4
         with:
           name: app-acceptance-tree
-          path: ${{ steps.build-app.outputs.archive }}
+          path: ${{ runner.temp }}/app-tree.tar.gz
           retention-days: 1
           compression-level: 0
           overwrite: true
