@@ -44,7 +44,7 @@ func TestAChatWhoseDaemonDiesAsItGoesBackHasGoneBackOnceAndSentItsWordsOnce(t *t
 			task = g.says(protocol.ChatSendMessage{Text: "go on"}, "five")
 			requireRemembers(t, "with the next words", task, "user: first", "assistant: one", "user: another way", "assistant: four")
 			g.bringBack("bring-1", wentBack(t, rows).Entry)
-			requireRows(t, "after bringing the turns back", g.rows(), "user: first | assistant: one | user: second | assistant: two | went_back: 2")
+			requireRows(t, "after bringing the turns back", g.rows(), "user: first | assistant: one | went_back: 2 | user: second | assistant: two")
 		})
 	}
 }

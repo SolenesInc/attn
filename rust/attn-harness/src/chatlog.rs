@@ -139,7 +139,6 @@ impl Log {
                 "held",
                 "harness_session",
                 "session_mark",
-                "go_back",
                 "aside_session",
             ];
             for table in tables {

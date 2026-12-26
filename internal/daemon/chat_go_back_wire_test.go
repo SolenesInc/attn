@@ -87,7 +87,28 @@ func (g *goingBack) bringBack(request string, goBack int64) {
 	bring := protocol.ChatBringBackMessage{Cmd: protocol.CmdChatBringBack, RequestID: request, SessionID: g.session, GoBack: int(goBack)}
 	screen := watchChat(g.t, g.app, string(g.session), "screen-"+request, nil)
 	requireTalked(g.t, "bringing turns back", talkToChat(g.app, request, bring))
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "went_back" && r.RequestID == request })
+	if r := screen.awaitRow(func(r chatRow) bool { return r.RequestID == request }); r.Tag != "went_back" {
+		g.t.Fatalf("bringing turns back ended in row %+v", r)
+	}
+}
+
+// pick switches the chat to a harness, which it waits for.
+func (g *goingBack) pick(h fakeagent.Harness, model string) {
+	g.t.Helper()
+	mark := len(g.app.Log())
+	request := "pick-" + strconv.Itoa(mark)
+	requireTalked(g.t, "a switch to "+string(h), talkToChat(g.app, request, protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: request, SessionID: g.session, Harness: protocol.Ptr(string(h)), Model: model}))
+	testworld.AwaitSessionSince(g.app, mark, string(g.session), func(s protocol.Session) bool { return s.Agent == string(h) })
+}
+
+// codexReads sends words to a chat that Codex runs, and returns the prompt that Codex read once its run has ended.
+func (g *goingBack) codexReads(w *world, words string) string {
+	g.t.Helper()
+	mark := len(g.app.Log())
+	requireTalked(g.t, "words for Codex", g.send(protocol.ChatSendMessage{Text: words}))
+	read := w.AwaitACPRead(acpPrompt).Text
+	turnEnded(g.app, string(g.session), mark)
+	return read
 }
 
 func (g *goingBack) rows() []chatRow {
@@ -185,7 +206,7 @@ func TestAClaudeChatGoesBackToAMessageAndKeepsTheTurnsThatLeftToReadAndToBringBa
 	}
 
 	g.bringBack("bring-1", went.Entry)
-	requireRows(t, "after bringing the turns back", g.rows(), "user: first | assistant: one | user: second | assistant: two | user: third | assistant: three | went_back: 1")
+	requireRows(t, "after bringing the turns back", g.rows(), "user: first | assistant: one | went_back: 1 | user: second | assistant: two | user: third | assistant: three")
 	requireRows(t, "among the turns that left then", g.aside(went.Entry), "user: another way | assistant: four")
 	task = g.says(protocol.ChatSendMessage{Text: "and now?"}, "five")
 	requireRemembers(t, "after bringing the turns back", task, "user: first", "assistant: one", "user: second", "assistant: two", "user: third", "assistant: three")
@@ -243,10 +264,59 @@ func TestAChatGoesBackToItsFirstMessageAndToAPointBeforeAnEarlierGoBack(t *testi
 	requireRows(t, "after going back to the first message", rows, "went_back: 3 | user: start over | assistant: six")
 
 	g.bringBack("bring-1", wentBack(t, rows).Entry)
-	requireRows(t, "after bringing those turns back", g.rows(), "user: first | assistant: one | user: second | assistant: two | went_back: 1 | went_back: 1 | user: third once more | assistant: five | went_back: 1")
-	requireRows(t, "among the turns that the first go-back set aside", g.aside(inner.Entry), "user: third | assistant: three")
+	requireRows(t, "after bringing those turns back", g.rows(), "went_back: 1 | user: first | assistant: one | user: second | assistant: two | went_back: 1 | went_back: 1 | user: third once more | assistant: five")
+	at := slices.IndexFunc(g.rows(), func(r chatRow) bool { return r.ID == inner.ID })
+	requireRows(t, "among the turns that the first go-back set aside", g.aside(g.rows()[at].Entry), "user: third | assistant: three")
 	task = g.says(protocol.ChatSendMessage{Text: "go on"}, "seven")
 	requireRemembers(t, "after bringing those turns back", task, "user: first", "assistant: one", "user: second", "assistant: two", "user: third once more", "assistant: five")
+}
+
+func TestATurnThatCameBackIsGoneBackToAndTheTurnsSetAsideBeforeItStay(t *testing.T) {
+	_, g := claudeChatThatGoesBack(t)
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
+	g.says(protocol.ChatSendMessage{Text: "third"}, "three")
+	g.backTo(g.find("second").Entry, "another way", "four")
+	earlier := wentBack(t, g.rows()).Entry
+	g.bringBack("bring-1", earlier)
+
+	task := g.backTo(g.find("third").Entry, "third again", "five")
+	requireRemembers(t, "after going back to a later message", task, "user: first", "assistant: one", "user: second", "assistant: two")
+	rows := g.rows()
+	requireRows(t, "after going back to a later message", rows, "user: first | assistant: one | went_back: 1 | user: second | assistant: two | went_back: 1 | user: third again | assistant: five")
+	requireRows(t, "among the turns that left first", g.aside(earlier), "user: another way | assistant: four")
+	later := rows[slices.IndexFunc(rows, func(r chatRow) bool { return r.Tag == "went_back" && r.Entry != earlier })].Entry
+	requireRows(t, "among the turns that left last", g.aside(later), "user: third | assistant: three")
+
+	middle := readChatRows(t, g.app, protocol.ChatRowsMessage{SessionID: g.session, From: protocol.Ptr(int(earlier)), To: protocol.Ptr(int(later))}).Rows
+	requireRows(t, "from the first go-back to the last", middle, "went_back: 1 | user: second | assistant: two | went_back: 1")
+	newest := readChatRows(t, g.app, protocol.ChatRowsMessage{SessionID: g.session, To: protocol.Ptr(int(later))}).Rows
+	requireRows(t, "up to the last go-back", newest, "user: first | assistant: one | went_back: 1 | user: second | assistant: two | went_back: 1")
+
+	g.bringBack("bring-2", earlier)
+	requireRows(t, "after swapping the first go-back", g.rows(), "user: first | assistant: one | went_back: 2 | user: another way | assistant: four")
+	requireRows(t, "among the turns that left with a go-back of their own", g.aside(earlier), "user: second | assistant: two | went_back: 1 | user: third again | assistant: five")
+}
+
+func TestTurnsComeBackWithTheirCodexSessionAfterTheChatPassedThroughCodexUnused(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	g := newGoingBack(t, w, app, claudeChatFake().idle(t, w, app))
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
+	g.pick(fakeagent.Codex, "gpt-6.2-astra")
+	g.codexReads(w, "to codex")
+	g.pick(fakeagent.Claude, "claude-sonnet-fake")
+	g.backTo(g.find("second").Entry, "another way", "four")
+	g.pick(fakeagent.Codex, "gpt-6.2-astra")
+	g.pick(fakeagent.Claude, "claude-sonnet-fake")
+
+	g.bringBack("bring-1", wentBack(t, g.rows()).Entry)
+	g.find("to codex")
+	g.pick(fakeagent.Codex, "gpt-6.2-astra")
+	if read := g.codexReads(w, "codex again"); read != "codex again" {
+		t.Fatalf("after its turns came back Codex read %q, want only the new words: its session knows the rest", read)
+	}
 }
 
 func TestAChatRefusesToGoBackToAMessageThatJoinedARun(t *testing.T) {
@@ -300,33 +370,18 @@ func TestASessionOfAnotherHarnessThatSawTheTurnsThatLeftLeavesWithThem(t *testin
 	app := w.App()
 	session := claudeChatFake().idle(t, w, app)
 	g := newGoingBack(t, w, app, session)
-	pick := func(h fakeagent.Harness, model string) {
-		t.Helper()
-		request := "pick-" + strconv.Itoa(len(app.Log()))
-		mark := len(app.Log())
-		requireTalked(t, "a switch to "+string(h), talkToChat(app, request, protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: request, SessionID: g.session, Harness: protocol.Ptr(string(h)), Model: model}))
-		testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.Agent == string(h) })
-	}
-	codexReads := func(words string) string {
-		t.Helper()
-		mark := len(app.Log())
-		requireTalked(t, "words for Codex", g.send(protocol.ChatSendMessage{Text: words}))
-		read := w.AwaitACPRead(acpPrompt).Text
-		turnEnded(app, session, mark)
-		return read
-	}
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
 	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
-	pick(fakeagent.Codex, "gpt-6.2-astra")
-	codexReads("to codex")
+	g.pick(fakeagent.Codex, "gpt-6.2-astra")
+	g.codexReads(w, "to codex")
 	if back := g.find("second").Back; back != nil {
 		t.Fatalf("while Codex runs the chat, a message Claude answered offers %+v, want no going back", back)
 	}
-	pick(fakeagent.Claude, "claude-sonnet-fake")
+	g.pick(fakeagent.Claude, "claude-sonnet-fake")
 
 	g.backTo(g.find("second").Entry, "another way", "four")
-	pick(fakeagent.Codex, "gpt-6.2-astra")
-	read := codexReads("codex again")
+	g.pick(fakeagent.Codex, "gpt-6.2-astra")
+	read := g.codexReads(w, "codex again")
 	if !strings.Contains(read, "another way") || !strings.Contains(read, "first") || strings.Contains(read, "to codex") || strings.Contains(read, "second") {
 		t.Fatalf("Codex read %q, want it told the live chat from its start and nothing that left", read)
 	}

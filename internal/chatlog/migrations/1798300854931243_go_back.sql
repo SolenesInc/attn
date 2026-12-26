@@ -15,13 +15,6 @@ CREATE TABLE session_mark (
 	PRIMARY KEY (chat, entry)
 );
 
-CREATE TABLE go_back (
-	chat TEXT NOT NULL,
-	entry INTEGER NOT NULL,
-	point INTEGER NOT NULL,
-	PRIMARY KEY (chat, entry)
-);
-
 CREATE TABLE aside_session (
 	chat TEXT NOT NULL,
 	go_back INTEGER NOT NULL,

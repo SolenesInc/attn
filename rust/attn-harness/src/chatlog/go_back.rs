@@ -141,7 +141,7 @@ pub(super) fn may_go_back(tx: &Transaction, chat: &str, head: &Head, to: &GoBack
         return Err(SWITCHING.into());
     }
     if to.swap {
-        point_of_go_back(tx, chat, to.to)?;
+        require_go_back(tx, chat, to.to)?;
         return held_before(tx, chat, to.to, &head.harness)?
             .map(drop)
             .ok_or_else(|| NOT_KEPT.into());
@@ -163,16 +163,40 @@ fn point_at(tx: &Transaction, chat: &str, entry: i64) -> Result<Point> {
     point.map(point_named).ok_or_else(|| NOT_IN_CHAT.into())
 }
 
-/// The first message that a live go-back set aside.
-fn point_of_go_back(tx: &Transaction, chat: &str, go_back: i64) -> Result<i64> {
-    let point = tx
-        .query_row(
-            "SELECT point FROM go_back JOIN entry ON entry.chat = go_back.chat AND entry.seq = go_back.entry AND entry.aside = 0 WHERE go_back.chat = ? AND go_back.entry = ?",
-            params![chat, go_back],
-            |row| row.get(0),
-        )
-        .optional()?;
-    point.ok_or_else(|| NOT_KEPT.into())
+fn require_go_back(tx: &Transaction, chat: &str, entry: i64) -> Result<()> {
+    let is_live: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM entry WHERE chat = ? AND seq = ? AND aside = 0 AND substr(id, 1, length(?3)) = ?3)",
+        params![chat, entry, WENT_BACK_ENTRY],
+        |row| row.get(0),
+    )?;
+    is_live.then_some(()).ok_or_else(|| NOT_KEPT.into())
+}
+
+/// Makes room for an entry right before the point and gives its number. The point and all after it get new numbers in the
+/// same order, so that an old number never names another entry.
+fn make_room_before(tx: &Transaction, chat: &str, point: i64) -> Result<i64> {
+    let room = last_seq(tx, chat)? + 1;
+    let by = room + 1 - point;
+    for (table, column) in [
+        ("entry", "seq"),
+        ("entry", "aside"),
+        ("session_mark", "entry"),
+        ("harness_session", "seen"),
+        ("aside_session", "go_back"),
+        ("aside_session", "seen"),
+    ] {
+        tx.execute(
+            &format!(
+                "UPDATE {table} SET {column} = {column} + ?1 WHERE chat = ?2 AND {column} >= ?3"
+            ),
+            params![by, chat, point],
+        )?;
+    }
+    tx.execute(
+        "UPDATE chat SET owed = owed + ?1 WHERE id = ?2 AND owed >= ?3",
+        params![by, chat, point],
+    )?;
+    Ok(room)
 }
 
 /// A session that knows turns which left, with what its harness needs to go on in it.
@@ -253,8 +277,12 @@ impl Log {
     pub async fn deck(&self, chat: &str, go_back: i64) -> Result<Option<Chat>> {
         let chat = self.chat(chat);
         let known = move |tx: &Transaction, chat: &str| {
-            let known = "SELECT EXISTS (SELECT 1 FROM go_back WHERE chat = ? AND entry = ?)";
-            Ok(tx.query_row(known, params![chat, go_back], |row| row.get(0))?)
+            let known = "SELECT EXISTS (SELECT 1 FROM entry WHERE chat = ? AND seq = ? AND substr(id, 1, length(?3)) = ?3)";
+            Ok(
+                tx.query_row(known, params![chat, go_back, WENT_BACK_ENTRY], |row| {
+                    row.get(0)
+                })?,
+            )
         };
         let known: bool = chat.read(known).await?;
         Ok(known.then(|| Chat {
@@ -308,9 +336,21 @@ impl Chat {
             if head.harness != harness {
                 return Err(conflict(format!("{harness} does not hold the chat")));
             }
+            let go_back = match asked.swap {
+                true => {
+                    require_go_back(tx, chat, asked.to)?;
+                    asked.to
+                }
+                false => {
+                    point_at(tx, chat, asked.to)?;
+                    make_room_before(tx, chat, asked.to)?
+                }
+            };
+            let head = read_head(tx, chat)?;
             let turn = Turn {
                 tx,
                 chat,
+                go_back,
                 position: head.position + 1,
                 at,
                 head,
@@ -344,6 +384,8 @@ fn mark_before(tx: &Transaction, chat: &str, point: i64) -> Result<SessionMark> 
 struct Turn<'a> {
     tx: &'a Transaction<'a>,
     chat: &'a str,
+    /// The entry that shows where the chat went back. All that leaves and all that returns stands after it.
+    go_back: i64,
     position: i64,
     at: i64,
     head: Head,
@@ -361,22 +403,18 @@ struct Next {
 impl Turn<'_> {
     fn run(&self, input: &Input, asked: &GoBack, open: Option<SessionRef>) -> Result<Turned> {
         let (tx, chat) = (self.tx, self.chat);
-        let (go_back, point) = match asked.swap {
-            true => (asked.to, point_of_go_back(tx, chat, asked.to)?),
-            false => (last_seq(tx, chat)? + 1, asked.to),
-        };
         let withdrawn = self.withdraw_before(input)?;
         let turns: i64 = tx.query_row(
-            "SELECT count(*) FROM entry WHERE chat = ? AND aside = 0 AND seq >= ? AND kind = 'user'",
-            params![chat, point],
+            "SELECT count(*) FROM entry WHERE chat = ? AND aside = 0 AND seq > ? AND kind = 'user'",
+            params![chat, self.go_back],
             |row| row.get(0),
         )?;
         let next = match asked.swap {
             true => None,
-            false => Some(self.next_after(point, open)?),
+            false => Some(self.next_after(open)?),
         };
-        let returns = self.exchange_sessions(asked, go_back, point)?;
-        self.exchange_entries(go_back, point)?;
+        let returns = self.exchange_sessions(asked)?;
+        self.exchange_entries()?;
         let shown = Notice {
             event: NoticeEvent::WENT_BACK,
             author: Some(input.author.clone()),
@@ -396,7 +434,7 @@ impl Turn<'_> {
             at: self.at,
             ..Notice::default()
         };
-        self.show(input, asked, go_back, point, shown)?;
+        self.show(input, asked, shown)?;
         let next = match (next, returns) {
             (Some(next), _) => next,
             (None, Some(held)) => self.next_of(held)?,
@@ -430,9 +468,9 @@ impl Turn<'_> {
         Ok(withdrawn)
     }
 
-    fn next_after(&self, point: i64, open: Option<SessionRef>) -> Result<Next> {
+    fn next_after(&self, open: Option<SessionRef>) -> Result<Next> {
         let applied = match open {
-            Some(_) => mark_before(self.tx, self.chat, point)?.applied,
+            Some(_) => mark_before(self.tx, self.chat, self.go_back)?.applied,
             None => text_or_empty(&Applied {
                 harness: self.head.harness.clone(),
                 ..Applied::default()
@@ -463,15 +501,10 @@ impl Turn<'_> {
         })
     }
 
-    /// Sets aside every session that has seen the point, and takes back those of the side that returns. Gives the one that
-    /// held the chat then.
-    fn exchange_sessions(
-        &self,
-        asked: &GoBack,
-        go_back: i64,
-        point: i64,
-    ) -> Result<Option<AsideSession>> {
-        let (tx, chat) = (self.tx, self.chat);
+    /// Sets aside every session that has seen what leaves, and takes back those of the side that returns, each for the one
+    /// its harness has now. Gives the one that held the chat then.
+    fn exchange_sessions(&self, asked: &GoBack) -> Result<Option<AsideSession>> {
+        let (tx, chat, go_back) = (self.tx, self.chat, self.go_back);
         let returning: Vec<AsideSession> = tx
             .prepare(&format!(
                 "SELECT {ASIDE_SESSION} FROM aside_session WHERE chat = ? AND go_back = ?"
@@ -482,15 +515,24 @@ impl Turn<'_> {
             "DELETE FROM aside_session WHERE chat = ? AND go_back = ?",
             params![chat, go_back],
         )?;
-        tx.execute(
-            "INSERT INTO aside_session (chat, go_back, harness, session, config, seen, applied, open_from, held_chat)
-            SELECT chat, ?, harness, session, config, seen, applied, '', 0 FROM harness_session WHERE chat = ? AND seen >= ?",
-            params![go_back, chat, point],
-        )?;
-        tx.execute(
-            "DELETE FROM harness_session WHERE chat = ? AND seen >= ?",
-            params![chat, point],
-        )?;
+        let parked: Vec<harness::ID> = tx
+            .prepare("SELECT harness FROM harness_session WHERE chat = ? AND seen > ?")?
+            .query_map(params![chat, go_back], |row| text(row, 0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let leaving = parked
+            .iter()
+            .chain(returning.iter().map(|session| &session.harness));
+        for harness in leaving {
+            tx.execute(
+                "INSERT INTO aside_session (chat, go_back, harness, session, config, seen, applied, open_from, held_chat)
+                SELECT chat, ?, harness, session, config, seen, applied, '', 0 FROM harness_session WHERE chat = ? AND harness = ?",
+                params![go_back, chat, harness],
+            )?;
+            tx.execute(
+                "DELETE FROM harness_session WHERE chat = ? AND harness = ?",
+                params![chat, harness],
+            )?;
+        }
         if self.keeps(asked) {
             let head = &self.head;
             let kept = asked.kept.clone().unwrap_or_default();
@@ -533,28 +575,21 @@ impl Turn<'_> {
         Ok(held)
     }
 
-    fn exchange_entries(&self, go_back: i64, point: i64) -> Result<()> {
+    fn exchange_entries(&self) -> Result<()> {
         self.tx.execute(
-            "UPDATE entry SET aside = CASE aside WHEN 0 THEN ?2 ELSE 0 END WHERE chat = ?1 AND (aside = ?2 OR (aside = 0 AND seq >= ?3 AND seq != ?2))",
-            params![self.chat, go_back, point],
+            "UPDATE entry SET aside = CASE aside WHEN 0 THEN ?2 ELSE 0 END WHERE chat = ?1 AND (aside = ?2 OR (aside = 0 AND seq > ?2))",
+            params![self.chat, self.go_back],
         )?;
         Ok(())
     }
 
-    fn show(
-        &self,
-        input: &Input,
-        asked: &GoBack,
-        go_back: i64,
-        point: i64,
-        shown: Notice,
-    ) -> Result<()> {
+    fn show(&self, input: &Input, asked: &GoBack, shown: Notice) -> Result<()> {
         let (tx, chat) = (self.tx, self.chat);
         let shown = Data::Notice(shown).text()?;
         if asked.swap {
             tx.execute(
                 "UPDATE entry SET data = ?, changed = ? WHERE chat = ? AND seq = ?",
-                params![shown, self.position, chat, go_back],
+                params![shown, self.position, chat, self.go_back],
             )?;
             return Ok(());
         }
@@ -562,16 +597,12 @@ impl Turn<'_> {
             "INSERT INTO entry (chat, seq, id, kind, data, changed) VALUES (?, ?, ?, ?, ?, ?)",
             params![
                 chat,
-                go_back,
+                self.go_back,
                 [WENT_BACK_ENTRY, &input.id].concat(),
                 Kind::Notice.to_string(),
                 shown,
                 self.position
             ],
-        )?;
-        tx.execute(
-            "INSERT INTO go_back (chat, entry, point) VALUES (?, ?, ?)",
-            params![chat, go_back, point],
         )?;
         Ok(())
     }
