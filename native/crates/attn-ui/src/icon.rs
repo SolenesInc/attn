@@ -28,6 +28,13 @@ outline!(
     r#"<path d="M6.2 3.4 10.8 8l-4.6 4.6"/>"#
 );
 outline!(
+    GO_BACK,
+    24.0,
+    "1.7",
+    r#"<path d="M4 8h9a5 5 0 0 1 0 10H8"/><path d="M8 4 4 8l4 4"/>"#
+);
+outline!(SWAP, 24.0, "1.7", r#"<path d="M4 9h15l-4-4M20 15H5l4 4"/>"#);
+outline!(
     CHEVRON_UP_DOWN,
     16.0,
     "1.25",

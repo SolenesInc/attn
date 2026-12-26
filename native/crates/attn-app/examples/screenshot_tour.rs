@@ -10302,6 +10302,93 @@ fn chat_model_picker(dark: bool) {
     }
 }
 
+const CHAT_TURNS: [(&str, &str, &str); 5] = [
+    (
+        "The importer drops rows when a quoted field has a newline in it. Can you find out why?",
+        "Read 6 files, ran 2 commands",
+        "`split_rows` cuts at every newline before anything looks at quotes. Teach it about quotes, or replace it with the `csv` crate.",
+    ),
+    (
+        "Teach split_rows about quotes.",
+        "Edited 3 files, ran 5 commands",
+        "Done. `split_rows` now tracks quotes. The import benchmark is 40% slower.",
+    ),
+    (
+        "That's too slow. Can you make it faster?",
+        "Edited 1 file, ran 9 commands",
+        "Still 19% slower. The faster version needs an `unsafe` block.",
+    ),
+    (
+        "Run the old fixtures against it too.",
+        "Ran 4 commands",
+        "Two fail: both have a Windows line ending inside quotes.",
+    ),
+    (
+        "Use the csv crate instead.",
+        "Edited 4 files, ran 6 commands",
+        "The importer now uses the `csv` crate. All fixtures pass, and it is 8% faster.",
+    ),
+];
+
+fn chat_turns(turns: std::ops::Range<usize>) -> Vec<Value> {
+    turns
+        .flat_map(|i| {
+            let (said, did, answer) = CHAT_TURNS[i];
+            let entry = (i * 3 + 1) as i64;
+            [
+                json!({"_tag": "user", "id": format!("u{i}"), "entry": entry, "text": said,
+                       "back": {"brings_back": true}}),
+                json!({"_tag": "work", "id": format!("w{i}"), "from": entry + 1, "to": entry + 1,
+                       "summary": did, "calls": {"edit": i, "execute": i + 1}, "files": i, "ms": 16000}),
+                json!({"_tag": "assistant", "id": format!("a{i}"), "entry": entry + 2, "text": answer}),
+            ]
+        })
+        .collect()
+}
+
+fn chat_went_back(dark: bool, brings_back: bool, turns: usize, rows: &[Value]) -> World {
+    let mut shown = chat_turns(0..1);
+    shown.push(
+        json!({"_tag": "went_back", "id": "g1", "entry": 20, "turns": turns,
+                      "brings_back": brings_back}),
+    );
+    shown.extend_from_slice(rows);
+    let aside = json!(chat_turns(1..4));
+    chat_beside(dark, chat_timeline(json!(shown), chat_state("idle")), aside)
+}
+
+fn chat_go_back(dark: bool) {
+    let whole = |status: &str| {
+        let rows = json!(chat_turns(0..4));
+        chat_beside(dark, chat_timeline(rows, chat_state(status)), json!([]))
+    };
+    let mut world = whole("idle");
+    let [x, y, w, h] = world.rect("tile.c.chat.back.u1");
+    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
+    world.settle();
+    snap(&mut world, "chat-go-back-point", dark);
+    let mut world = whole("idle");
+    click(&mut world, Target::key("tile.c.chat.back.u1"));
+    snap(&mut world, "chat-go-back-choosing", dark);
+
+    let mut world = whole("working");
+    click(&mut world, Target::key("tile.c.chat.back.u1"));
+    snap(&mut world, "chat-go-back-choosing-working", dark);
+
+    let new = chat_turns(4..5);
+    let mut world = chat_went_back(dark, true, 3, &new);
+    snap(&mut world, "chat-go-back-sent", dark);
+    let mut world = chat_went_back(dark, true, 3, &new);
+    click(&mut world, Target::key("tile.c.chat.aside.g1"));
+    snap(&mut world, "chat-go-back-open", dark);
+
+    let mut world = chat_went_back(dark, true, 1, &chat_turns(1..4));
+    snap(&mut world, "chat-go-back-brought-back", dark);
+
+    let mut world = chat_went_back(dark, false, 3, &new);
+    snap(&mut world, "chat-go-back-final", dark);
+}
+
 fn chat_tile_signed_out(dark: bool) {
     let rows = json!([
         {"_tag": "user", "id": "u1", "entry": 1, "text": "The parser drops the last token of a file with no trailing newline. Can you fix it?"},
@@ -12936,6 +13023,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chat_approval_in_force", || chat_approval_in_force(dark));
         scene("settings_approvals", || settings_approvals(dark));
         scene("chat_tile_signed_out", || chat_tile_signed_out(dark));
+        scene("chat_go_back", || chat_go_back(dark));
         scene("chat_setup", || chat_setup(dark));
         scene("chat_tile_opening", || chat_tile_opening(dark));
         scene("chat_model_picker", || chat_model_picker(dark));

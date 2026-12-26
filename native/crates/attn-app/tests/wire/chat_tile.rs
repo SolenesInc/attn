@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 const DESKTOP: &str = "work/desktop_1";
 pub(super) const SESSION: &str = "sess-chat";
-const COURIER: &str = "wire-client/sess-chat";
+pub(super) const COURIER: &str = "wire-client/sess-chat";
 const VIEW: &str = "tile.c.chat";
 
 pub(super) fn press(world: &mut World, key: Key) {

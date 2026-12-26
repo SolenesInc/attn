@@ -42,36 +42,39 @@ fn compact_markdown(source: &str, max_chars: usize) -> String {
 fn collect_turns(items: &[Item]) -> Vec<Turn> {
     let mut turns: Vec<Turn> = Vec::new();
     for (row_index, item) in items.iter().enumerate() {
-        if item.row.kind() != Some(RowKind::User) {
+        if !item.starts_turn() {
             continue;
         }
-        let text = item
-            .row
-            .value()
-            .get("text")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let pictures = super::pictures::of(item.row.value()).len();
-        let prompt = compact_markdown(
-            &super::composer_md::by_label(text, pictures),
-            PROMPT_MAX_CHARS,
-        );
         turns.push(Turn {
             row_index,
             row_key: item.key.clone(),
-            prompt: match pictures {
-                _ if !prompt.is_empty() => prompt,
-                0 => "User message".to_owned(),
-                count => super::pictures::counted(count),
-            },
+            prompt: said_in_short(item.row.value()),
         });
     }
     turns
 }
 
+/// The words of a person's message on one line, or what it holds in place of words.
+pub(super) fn said_in_short(message: &Value) -> String {
+    let text = message
+        .get("text")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let pictures = super::pictures::of(message).len();
+    let prompt = compact_markdown(
+        &super::composer_md::by_label(text, pictures),
+        PROMPT_MAX_CHARS,
+    );
+    match pictures {
+        _ if !prompt.is_empty() => prompt,
+        0 => "User message".to_owned(),
+        count => super::pictures::counted(count),
+    }
+}
+
 fn turn_reply(items: &[Item], start: usize, end: usize) -> Option<String> {
     items[start..end].iter().rev().find_map(|item| {
-        if item.within.is_some() || item.row.kind() != Some(RowKind::Assistant) {
+        if item.within.is_some() || item.aside || item.row.kind() != Some(RowKind::Assistant) {
             return None;
         }
         let text = item.row.value().get("text").and_then(Value::as_str)?;
@@ -102,7 +105,7 @@ pub(super) fn build(pane: &str, session: &str, tile: &Tile, t: &Tokens) -> Optio
     if tile
         .items
         .iter()
-        .filter(|item| item.row.kind() == Some(RowKind::User))
+        .filter(|item| item.starts_turn())
         .take(MIN_TURNS)
         .count()
         < MIN_TURNS

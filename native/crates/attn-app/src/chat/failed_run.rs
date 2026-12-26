@@ -67,7 +67,7 @@ pub(super) fn rows_before_newest_start(chat: &Chat) -> usize {
             Some(RowKind::Assistant | RowKind::Reasoning | RowKind::Call | RowKind::Work) => true,
             Some(RowKind::End) => !not_started(row),
             Some(RowKind::Notice) => continued(row) && !words_waited,
-            Some(RowKind::Card) | None => false,
+            Some(RowKind::Card | RowKind::WentBack) | None => false,
         };
         if started {
             before = i;

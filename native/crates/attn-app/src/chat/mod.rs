@@ -22,6 +22,7 @@ mod composer_md;
 mod drafts;
 mod failed_run;
 mod files;
+mod go_back;
 mod minimap;
 mod permission;
 mod pictures;
@@ -155,6 +156,15 @@ struct Tile {
     holds_answers_that_made_rules: bool,
     read_rules: bool,
     seen: std::ops::Range<usize>,
+    fold: Option<go_back::Fold>,
+    /// The messages that the chat can go back to, oldest first, and whether each brings back the
+    /// turns that leave.
+    points: Vec<(String, bool)>,
+    said: Vec<String>,
+    flights: HashMap<String, String>,
+    decks: HashMap<String, Vec<String>>,
+    /// Messages went into a deck or came out of one since the chat was last drawn.
+    turns_moved: bool,
 }
 
 /// The calls a working chat made since its last message. They stay out of the list while the live
@@ -237,9 +247,39 @@ struct Item {
     user_run: UserRun,
     /// The row says that the agent did not start, and a later start worked.
     left_behind: bool,
+    turn: go_back::Turn,
+    /// The row lies in an open deck, among the turns a go-back set aside.
+    aside: bool,
+    /// The next row starts a turn, or lies outside the deck.
+    ends_turn: bool,
 }
 
 impl Item {
+    fn of(key: String, row: &Arc<Row>) -> Item {
+        Item {
+            key,
+            row: row.clone(),
+            revision: 0,
+            within: None,
+            repeat: 1,
+            combined_ms: row.value().get("ms").and_then(Value::as_f64),
+            gap: RowGap::None,
+            user_run: UserRun::default(),
+            left_behind: false,
+            turn: go_back::Turn::None,
+            aside: false,
+            ends_turn: false,
+        }
+    }
+
+    /// What the row is drawn as: a fold takes the place of the message it starts at.
+    fn drawn_kind(&self) -> Option<RowKind> {
+        match self.turn {
+            go_back::Turn::Deck(_) => None,
+            _ => self.row.kind(),
+        }
+    }
+
     fn opens(&self) -> bool {
         self.left_behind || rows::opens(&self.row)
     }
@@ -348,13 +388,16 @@ impl Tile {
         session: &str,
         chat: Option<&Arc<Chat>>,
         answers_shown: HashSet<String>,
+        fold: Option<go_back::Fold>,
     ) -> bool {
         let same = match (&self.chat, chat) {
             (Some(held), Some(chat)) => Arc::ptr_eq(held, chat),
             (None, None) => true,
             _ => false,
-        } && self.answers_shown == answers_shown;
+        } && self.answers_shown == answers_shown
+            && self.fold == fold;
         if !same {
+            self.fold = fold;
             self.answers_shown = answers_shown;
             self.chat = chat.cloned();
             self.read(session);
@@ -366,29 +409,28 @@ impl Tile {
         self.on.as_deref()
     }
 
-    fn work_rows_needing_unfold(&self, session: &str) -> Vec<String> {
+    fn work_rows_needing_unfold(&self) -> Vec<String> {
         let Some(chat) = &self.chat else {
             return Vec::new();
         };
-        chat.rows()
-            .filter(|row| row.holds_rows())
-            .filter_map(|row| {
-                let id = row.id();
-                let key = format!("chat.{session}.{id}");
-                (self.is_open(&key, row) && (chat.unfolded(id).is_none() || chat.outdated(row)))
-                    .then(|| id.to_owned())
-            })
+        (self.items.iter())
+            .filter(|item| item.row.holds_rows() && self.is_open(&item.key, &item.row))
+            .map(|item| &item.row)
+            .filter(|row| chat.unfolded(row.id()).is_none() || chat.outdated(row))
+            .map(|row| row.id().to_owned())
             .collect()
     }
 
     fn read(&mut self, session: &str) {
-        let Some(chat) = &self.chat else {
+        let Some(chat) = self.chat.clone() else {
             self.generation += 1;
             self.items.clear();
             self.live = LiveCalls::default();
             self.waiting.clear();
             return;
         };
+        let chat = &*chat;
+        self.follow_turns(session, chat);
         let live = LiveCalls::of(chat, self.open.contains(&live_key(session)));
         let held: HashMap<&str, &Item> = self
             .items
@@ -399,6 +441,15 @@ impl Tile {
         let before_newest_start = failed_run::rows_before_newest_start(chat);
         let mut raw: Vec<Item> = Vec::with_capacity(self.items.len().max(64));
         for (i, row) in chat.rows().enumerate() {
+            if let Some(fold) = self.fold.as_ref().filter(|fold| fold.starts_at(row)) {
+                let leaving = chat.rows().skip(i).map(|row| &**row);
+                let deck = self.deck_of(session, leaving, fold);
+                raw.push(Item {
+                    turn: go_back::Turn::Deck(Rc::new(deck)),
+                    ..Item::of(format!("chat.{session}.fold"), row)
+                });
+                break;
+            }
             if row.kind().is_none() || i >= live.from && !live.open && folds_into_live_line(row) {
                 continue;
             }
@@ -406,58 +457,35 @@ impl Tile {
                 continue;
             }
             let id = row.id();
-            let key = format!("chat.{session}.{id}");
-            raw.push(Item {
-                key: key.clone(),
-                row: row.clone(),
-                revision: 0,
-                within: None,
-                repeat: 1,
-                combined_ms: row.value().get("ms").and_then(Value::as_f64),
-                gap: RowGap::None,
-                user_run: UserRun::default(),
+            let turn = match row.kind() {
+                Some(RowKind::User) => go_back::Turn::Message(self.flight(session, id)),
+                _ => go_back::Turn::None,
+            };
+            let item = Item {
                 left_behind: i < before_newest_start && failed_run::did_not_start(row),
-            });
-            let unfolded = (row.holds_rows() && self.is_open(&key, row))
-                .then(|| chat.unfolded(id))
-                .flatten();
-            for inner in unfolded.into_iter().flat_map(|unfolded| unfolded.rows()) {
-                if let Some(prev) = raw.last_mut()
-                    && prev.within.as_deref() == Some(key.as_str())
-                    && same_repeatable_call(&prev.row, inner)
-                {
-                    prev.repeat += 1;
-                    if let Some(ms) = inner.value().get("ms").and_then(Value::as_f64) {
-                        prev.combined_ms = Some(prev.combined_ms.unwrap_or(0.0) + ms);
-                    }
-                    continue;
-                }
-                raw.push(Item {
-                    key: format!("{key}/{}", inner.id()),
-                    row: inner.clone(),
-                    revision: 0,
-                    within: Some(key.clone()),
-                    repeat: 1,
-                    combined_ms: inner.value().get("ms").and_then(Value::as_f64),
-                    gap: RowGap::None,
-                    user_run: UserRun::default(),
-                    left_behind: false,
-                });
-            }
+                turn,
+                ..Item::of(format!("chat.{session}.{id}"), row)
+            };
+            self.lay_out(chat, item, &mut raw);
         }
         let len = raw.len();
         for i in 0..len {
-            let kind = raw[i].row.kind();
+            let kind = raw[i].drawn_kind();
             if kind == Some(RowKind::User) {
-                let above = i > 0 && raw[i - 1].row.kind() == Some(RowKind::User);
-                let below = i + 1 < len && raw[i + 1].row.kind() == Some(RowKind::User);
+                let joins = |other: &Item| {
+                    other.drawn_kind() == Some(RowKind::User) && other.aside == raw[i].aside
+                };
+                let above = i > 0 && joins(&raw[i - 1]);
+                let below = i + 1 < len && joins(&raw[i + 1]);
                 raw[i].user_run = UserRun { above, below };
             }
-            raw[i].gap = if i + 1 < len {
-                gap_between(kind, raw[i + 1].row.kind())
-            } else {
-                RowGap::None
+            raw[i].gap = match raw.get(i + 1) {
+                Some(next) if next.aside != raw[i].aside => RowGap::Large,
+                Some(next) => gap_between(kind, next.drawn_kind()),
+                None => RowGap::None,
             };
+            raw[i].ends_turn = (raw.get(i + 1))
+                .is_none_or(|next| !next.aside || next.drawn_kind() == Some(RowKind::User));
         }
         for item in &mut raw {
             item.revision = match held.get(item.key.as_str()) {
@@ -469,6 +497,8 @@ impl Tile {
                         && old.gap == item.gap
                         && old.user_run == item.user_run
                         && old.left_behind == item.left_behind
+                        && old.turn == item.turn
+                        && old.ends_turn == item.ends_turn
                         && old.within == item.within =>
                 {
                     old.revision
@@ -496,8 +526,55 @@ impl Tile {
             .collect();
         self.holds_answers_that_made_rules =
             (raw.iter()).any(|item| approval::made_rules(item.row.value()));
+        self.points = (chat.rows())
+            .filter_map(|row| Some((row.id().to_owned(), go_back::brings_back(row)?)))
+            .collect();
         self.items = raw;
         self.live = live;
+    }
+
+    /// Adds `item` to the rows and, while it is open, what it holds.
+    fn lay_out(&self, chat: &Chat, mut item: Item, rows: &mut Vec<Item>) {
+        let (key, row) = (item.key.clone(), item.row.clone());
+        let deck = row.kind() == Some(RowKind::WentBack);
+        if deck {
+            let flights = self.decks.get(row.id()).filter(|_| !item.aside);
+            item.turn = go_back::Turn::Aside(flights.cloned().unwrap_or_else(|| vec![key.clone()]));
+        }
+        let aside = item.aside;
+        rows.push(item);
+        let unfolded = (row.holds_rows() && self.is_open(&key, &row))
+            .then(|| chat.unfolded(row.id()))
+            .flatten();
+        for inner in unfolded.into_iter().flat_map(|unfolded| unfolded.rows()) {
+            let laid = Item::of(format!("{key}/{}", inner.id()), inner);
+            if deck {
+                self.lay_out(
+                    chat,
+                    Item {
+                        aside: true,
+                        ..laid
+                    },
+                    rows,
+                );
+                continue;
+            }
+            if let Some(prev) = rows.last_mut()
+                && prev.within.as_deref() == Some(key.as_str())
+                && same_repeatable_call(&prev.row, inner)
+            {
+                prev.repeat += 1;
+                if let Some(ms) = laid.combined_ms {
+                    prev.combined_ms = Some(prev.combined_ms.unwrap_or(0.0) + ms);
+                }
+                continue;
+            }
+            rows.push(Item {
+                within: Some(key.clone()),
+                aside,
+                ..laid
+            });
+        }
     }
 
     fn at(&self, key: &str) -> Option<usize> {
@@ -516,6 +593,8 @@ fn estimate(items: &[Item]) -> f32 {
 fn typical(item: &Item) -> f32 {
     match item.row.kind() {
         _ if item.left_behind => 24.0,
+        _ if matches!(item.turn, go_back::Turn::Deck(_)) => 96.0,
+        Some(RowKind::WentBack) => 32.0,
         Some(RowKind::User) => 36.0,
         Some(RowKind::Assistant) => 45.0,
         Some(RowKind::End) if failed_run::ends_on_card(&item.row) => failed_run::TYPICAL_CARD,
@@ -620,7 +699,11 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             state.daemon.open_chat(&session);
             chats.revision += 1;
         }
-        chats.talks.entry(session.clone()).or_default();
+        let talk = chats.talks.entry(session.clone()).or_default();
+        if let Some(chat) = state.facts.chats.get(&session) {
+            talk.follow_point(chat);
+        }
+        let fold = talk.fold();
         if !existed {
             let tile = chats
                 .take_remembered(&session)
@@ -639,10 +722,13 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
                 &mut tile.cards_draw,
             )
         });
-        if tile.follow(&session, chat, answers_shown) {
+        if tile.follow(&session, chat, answers_shown, fold) {
             chats.revision += 1;
         }
-        for work_id in tile.work_rows_needing_unfold(&session) {
+        if std::mem::take(&mut tile.turns_moved) {
+            tx.animated();
+        }
+        for work_id in tile.work_rows_needing_unfold() {
             to_unfold.push((session.clone(), work_id));
         }
     }
@@ -1226,6 +1312,10 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(read) = read_of(state, &view, writing, ev, tx) else {
         return false;
     };
+    let again = go_back::escaped_before(state, &session);
+    if matches!(read, Read::Leave) && go_back::cancel(state, (&pane, &session), tx) {
+        return true;
+    }
     let chats = &mut state.window.desk.chats;
     chats.revision += 1;
     let Some(tile) = chats.tiles.get_mut(&session) else {
@@ -1237,6 +1327,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Read::Pending => return true,
         Read::Leave => {
             if tile.on.take().is_some() {
+                go_back::escaped(state, (&pane, &session), false, tx);
                 return true;
             }
             let working = state
@@ -1246,8 +1337,9 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 .is_some_and(|c| talk::working(c));
             if working {
                 talk::stop(state, &session, tx);
+                return true;
             }
-            return working;
+            return go_back::escaped(state, (&pane, &session), again, tx);
         }
         Read::Write(typed) => {
             let talk = chats.talks.entry(session.clone()).or_default();
@@ -1266,6 +1358,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             let Some(key) = tile.row().map(str::to_owned) else {
                 return false;
             };
+            go_back::read_in_place(state, (&pane, &session), &key, tx);
             toggle(state, &session, &key);
             return true;
         }
@@ -1296,7 +1389,7 @@ fn turn_target(tile: &Tile, at: Option<usize>, dir: isize) -> Option<usize> {
         .items
         .iter()
         .enumerate()
-        .filter(|(_, item)| item.row.kind() == Some(RowKind::User))
+        .filter(|(_, item)| item.starts_turn())
         .map(|(i, _)| i)
         .collect();
     if turns.is_empty() {
@@ -1371,6 +1464,9 @@ pub(super) fn fold_or_unfold(state: &mut State, session: &str, key: &str) {
         }
     }
     tile.read(session);
+    if tile.row().is_some_and(|on| tile.at(on).is_none()) {
+        tile.on = None;
+    }
 }
 
 pub(super) fn toggle_live_calls(state: &mut State, session: &str) {

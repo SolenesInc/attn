@@ -274,6 +274,35 @@ fn a_compaction_line_wraps_a_long_failure_between_its_rules_in_the_narrowest_cha
 }
 
 #[test]
+fn the_decks_of_a_chat_that_went_back_and_their_controls_stay_inside_the_narrowest_chat() {
+    for dark in [true, false] {
+        let rt = story(dark, "Blocks/Chat", "Smallest long");
+        let stage = element(&rt, "chat.going_back").rect;
+        for part in [
+            "chat.deck",
+            "chat.deck.cancel",
+            "chat.aside",
+            "chat.bring_back",
+            "chat.aside.open",
+        ] {
+            let part = element(&rt, part).rect;
+            assert!(
+                part[0] >= stage[0] && part[0] + part[2] <= stage[0] + stage[2] + 0.5,
+                "{part:?} leaves the chat {stage:?}"
+            );
+        }
+        let (deck, swap) = (
+            element(&rt, "chat.aside").rect,
+            element(&rt, "chat.bring_back").rect,
+        );
+        assert!(
+            deck[0] + deck[2] <= swap[0],
+            "the deck {deck:?} covers the control {swap:?} that brings it back"
+        );
+    }
+}
+
+#[test]
 fn an_approval_cards_answers_wrap_inside_it_in_the_narrowest_chat() {
     for dark in [true, false] {
         let rt = story(dark, "Blocks/Chat", "Smallest long");
