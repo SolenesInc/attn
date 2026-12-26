@@ -3,13 +3,14 @@ use std::collections::BTreeMap;
 use attn_app::{Action, Keymap};
 use attn_protocol::{
     AutomationProvenance, Bot, BotLineMention, BotVersionsMessage, CrewMember, GardenBed,
-    GardenSeedsUpdatedMessage, HarnessCatalogMessage, InitialStateMessage, ModuleLocalData,
-    ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, PR, PhonePairing,
-    PhonesUpdatedMessage, Seed, Session, SettingsUpdatedMessage,
+    GardenSeedsUpdatedMessage, HarnessCatalogMessage, InitialStateMessage, ModuleScreen,
+    ModuleSourceEvent, NotificationsUpdatedMessage, PR, PhonePairing, PhonesUpdatedMessage, Seed,
+    Session, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::json;
 
+use super::module_kept_data::keep_data;
 use super::queue::{changes, daemon_shows, one_desktop, queue, sent_ids, slotted, snoozed, turn};
 use super::sidebar::{chord, desktop, pane, session, state};
 
@@ -60,17 +61,6 @@ pub(super) fn the_sessions_module() -> ModuleSourceEvent {
                 at: Some("middle".into()),
             },
         ],
-        local_data: [
-            ("filter", "window"),
-            ("lists", "window"),
-            ("peek", "window"),
-            ("view", "machine"),
-        ]
-        .map(|(name, place)| ModuleLocalData {
-            name: name.into(),
-            r#in: place.into(),
-        })
-        .into(),
         ..ModuleSourceEvent::new()
     }
 }
@@ -81,6 +71,7 @@ fn started(sessions: Vec<Session>) -> World {
 
 fn started_with(state: InitialStateMessage) -> World {
     let world = World::start(Daemon::scripted().state(with_the_sessions_sidebar(state)));
+    keep_data(&world, "sessions");
     world.daemon.emit(the_sessions_module());
     let mut world = world;
     world.settle_until("the sessions screen lists its agents", |world| {

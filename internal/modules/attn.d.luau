@@ -330,8 +330,7 @@ declare store: {
 	list: (...any) -> List,
 	read: Read,
 	-- Puts a value into this module's own data at (...parts): store.put("todo", key, value).
-	-- For in = "window" or "machine", attn applies the write at once. For home data, put waits for
-	-- the home and requires "person" in the [data] allow list.
+	-- put waits for the home and requires "person" in the [data] allow list.
 	put: (...any) -> Outcome,
 	-- Removes the value at (...parts) in this module's own data, on put's terms:
 	-- store.remove("todo", key).
@@ -419,7 +418,8 @@ declare attn: {
 	--   bot.set                  { bot, name?, description?, instructions? }  updates the bot
 	--   bot.revert               { bot, what, version? }  brings back the bot's instructions or description from before its newest change; what: instructions or description; version: refused unless it is the newest
 	--   bot.remove               { bot }          asks the person to confirm removing the bot, naming what goes and what stays
-	--   bot.page                 { bot }          opens or focuses the bot's page beside its chat
+	--   bot.page                 { bot, tab? }    opens or focuses the bot's page beside its chat; tab turns it to
+	--                                              profile, instructions, routines, or routines/<id> for one routine
 	-- On routines, while bots are on as above (routine is the routine's id in automations; revision: refused unless it is the newest):
 	--   routine.new              { bot, name, prompt, cron?, at?, time_zone?, catch_up? }  gives the bot a routine; cron or at;
 	--                                              time_zone: the home's clock when absent; catch_up, for runs that
@@ -472,7 +472,7 @@ declare attn: {
 	-- { path }, the file's absolute path, unless the user chose another opener in Settings; needs
 	-- tile_calls_enabled.
 	subject: () -> any?,
-	drawing: () -> string, -- names this drawing of the screen, the same across versions; window data is shared by every drawing in the window, so put what is one drawing's own under it: store.put("filter", attn.drawing(), text)
+	drawing: () -> string, -- names this drawing of the screen, the same across versions: "sidebar" in the sidebar
 	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes
 	-- Puts text in the ui.field keyed key, all selected, and returns whether it changed the field.
 	-- When a handler's first wait is on attn.run or a write to home data, setText after it skips the

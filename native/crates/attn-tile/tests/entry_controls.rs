@@ -584,6 +584,7 @@ return {{
 		return ui.col({{ grow = 1, minH = 0 }}, {{
 			ui.text("heard" .. (store.read.value("notes", "milk") or ""), {{}}),
 			ui.list({{ key = "tasks", from = tasks }}),
+			menu(),
 		}})
 	end,
 }}
@@ -593,7 +594,7 @@ return {{
         world
             .scripts
             .keep_fields(|world| world.scripts.fields_mut());
-        let kept = ["tasks", "notes", "open"].map(|name| (name.to_owned(), Keep::Window));
+        let kept = ["tasks", "notes"].map(|name| (name.to_owned(), Keep::Window));
         let names = Kept::from([("s".to_owned(), kept.into())]);
         let _ = world.scripts.keep("p", names, |_, _| None);
         let title = [("title".to_owned(), Data::from("Buy milk"))];
@@ -611,9 +612,9 @@ return {{
     press(&mut window, Key::Enter);
     assert_eq!(heard(&window), "m");
     click(&mut window, &part_key("s", "more-milk"));
-    assert!(shows(&window, "Remove"));
+    assert!(window.tree().to_string().contains(r#""name":"Remove""#));
     press(&mut window, Key::Escape);
-    assert!(!shows(&window, "Remove"));
+    assert!(!window.tree().to_string().contains(r#""name":"Remove""#));
     press(&mut window, Key::Text("x".into()));
     assert!(window.rt.find(&part_key("s", "tasks/milk")).is_none());
 }

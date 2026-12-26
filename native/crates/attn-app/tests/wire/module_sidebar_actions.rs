@@ -18,7 +18,7 @@ use rune::Key;
 use serde_json::{Value, json};
 
 use super::asks::{ask, prose};
-use super::module_kept_data::every_module;
+use super::module_kept_data::{data_changed, every_module_of, keep_data};
 use super::modules::the_sessions_module;
 use super::queue::{
     ago, changes, crew, daemon_shows, one_desktop, plain, queue, slotted, snoozed, tending, turn,
@@ -54,6 +54,7 @@ pub(super) fn started_sized(
     settings.insert("queue_mode_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), screen.into());
     let world = World::start_sized(Daemon::scripted().state(initial), size);
+    keep_data(&world, "sessions");
     world.daemon.emit(the_sessions_module());
     let mut world = world;
     let module = !screen.is_empty();
@@ -970,9 +971,10 @@ fn sidebar_screen(world: &mut World, screen: &str) {
 }
 
 #[test]
-fn the_sessions_screen_keeps_its_open_list_folds_role_choice_and_filter_across_a_reconnect_and_a_switch()
+fn the_sessions_screen_keeps_its_open_list_folds_role_choice_and_search_across_a_home_restart_and_a_switch()
  {
     let mut world = started(with_roles(), MODULE_SCREEN);
+    let kept = keep_data(&world, "sessions");
     more_agents(&mut world);
     click(&mut world, "queue.role.builders");
     click(&mut world, "queue.chip.builders");
@@ -1002,12 +1004,14 @@ fn the_sessions_screen_keeps_its_open_list_folds_role_choice_and_filter_across_a
         before,
         "the screen stays while the home has yet to send its modules"
     );
-    world.daemon.emit(every_module(vec![the_sessions_module()]));
+    let saved = kept.lock().unwrap().clone();
+    let again = every_module_of("work", [(the_sessions_module(), saved)]);
+    world.daemon.emit(again);
     world.settle();
     assert_eq!(
         held(&world),
         before,
-        "a reconnect keeps what the screen held"
+        "the restarted home gives back what the screen held"
     );
 
     sidebar_screen(&mut world, "");
@@ -1017,10 +1021,74 @@ fn the_sessions_screen_keeps_its_open_list_folds_role_choice_and_filter_across_a
         before,
         "showing attn's own sidebar and back keeps it"
     );
-    assert!(
-        world.daemon.sent_of("change_module_data").is_empty(),
-        "the home was asked to keep it"
+}
+
+#[test]
+fn a_search_made_on_another_client_shows_in_the_field_and_the_list_and_typing_goes_on_from_it() {
+    let mut world = started(with_roles(), MODULE_SCREEN);
+    let there = |world: &mut World, path: [&str; 2], value: Option<Value>| {
+        let path = path.map(str::to_owned).to_vec();
+        world.daemon.emit(data_changed("sessions", path, value));
+        world.settle();
+    };
+    there(&mut world, ["lists", "agents"], Some(json!(true)));
+    let everyone = held(&world);
+    there(&mut world, ["filter", "text"], Some(json!("b")));
+    let searched = held(&world);
+    assert_eq!(searched["typed"], json!("b"));
+    assert_ne!(searched["rows"], everyone["rows"], "the list is filtered");
+
+    world.gesture(|app| app.click(Target::role("text-input")));
+    world.gesture(|app| app.key(plain(Key::End)));
+    world.gesture(|app| app.type_text("1"));
+    let typed = held(&world);
+    assert_eq!(typed["typed"], json!("b1"));
+    assert_eq!(typed["rows"], json!(["Open a", "Open tb", "Open b1"]));
+
+    there(&mut world, ["filter", "text"], None);
+    assert_eq!(held(&world), everyone, "cleared there, cleared here");
+}
+
+#[test]
+fn letters_typed_before_the_home_answers_stay_in_the_field() {
+    let mut world = started(with_roles(), MODULE_SCREEN);
+    more_agents(&mut world);
+    world.gesture(|app| app.click(Target::role("text-input")));
+    world
+        .daemon
+        .on("change_module_data", |_| Vec::<Value>::new());
+    world.gesture(|app| app.type_text("b"));
+    world.gesture(|app| app.type_text("1"));
+    let asked = world.daemon.sent_of("change_module_data");
+    let asked = &asked[asked.len() - 2..];
+    let answer = |world: &mut World, request: &Value| {
+        world.daemon.emit(data_changed(
+            "sessions",
+            serde_json::from_value(request["path"].clone()).unwrap(),
+            Some(request["value"].clone()),
+        ));
+        world
+            .daemon
+            .emit(json!({"event": "change_module_data_result",
+            "request_id": request["request_id"], "success": true}));
+        world.settle();
+    };
+    answer(&mut world, &asked[0]);
+    assert_eq!(held(&world)["typed"], json!("b1"));
+    answer(&mut world, &asked[1]);
+    assert_eq!(held(&world)["typed"], json!("b1"));
+    assert_eq!(
+        held(&world)["rows"],
+        json!(["Open a", "Open tb", "Open b1"])
     );
+}
+
+#[test]
+fn opening_the_agent_list_of_the_sessions_screen_puts_the_keyboard_in_its_search() {
+    let mut world = started(with_roles(), MODULE_SCREEN);
+    more_agents(&mut world);
+    world.gesture(|app| app.type_text("tb"));
+    assert_eq!(held(&world)["typed"], json!("tb"));
 }
 
 #[test]
