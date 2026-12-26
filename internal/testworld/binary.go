@@ -139,17 +139,17 @@ var builtPairs sync.Map
 
 func buildPair(dir string, override buildinfo.Override) (string, error) {
 	once, _ := builtPairs.LoadOrStore(dir, sync.OnceValues(func() (string, error) {
-		return writePatchedPair(dir, override)
+		baseAttn, err := attnBinary()
+		if err != nil {
+			return "", err
+		}
+		return writePatchedPair(dir, baseAttn, override)
 	}))
 	return once.(func() (string, error))()
 }
 
-func writePatchedPair(dir string, override buildinfo.Override) (string, error) {
+func writePatchedPair(dir, baseAttn string, override buildinfo.Override) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	baseAttn, err := attnBinary()
-	if err != nil {
 		return "", err
 	}
 	baseDaemon := filepath.Join(filepath.Dir(baseAttn), "attnd")

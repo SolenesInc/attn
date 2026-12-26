@@ -14,16 +14,30 @@ import (
 func AttnSourceBinaryFrom(t testing.TB, version, repository string) string {
 	t.Helper()
 	dir := filepath.Join(processDir, "bin", fmt.Sprintf("attn-source-%x", sha256.Sum256([]byte(version+repository))))
+	binary, err := buildPair(dir, sourceBuild(version, repository))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return binary
+}
+
+// AttnSourceBuildOf is the attn at attn, with the attnd beside it, as a source-channel build of version.
+func AttnSourceBuildOf(t testing.TB, attn, version, repository string) string {
+	t.Helper()
+	binary, err := writePatchedPair(t.TempDir(), attn, sourceBuild(version, repository))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return binary
+}
+
+func sourceBuild(version, repository string) buildinfo.Override {
 	o := buildinfo.DefaultOverride()
 	o.Version = version
 	o.Channel = "source"
 	o.SourceFingerprint = "git:" + version
 	o.RepositoryPath = repository
-	binary, err := buildPair(dir, o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return binary
+	return o
 }
 
 // FreeWSPort stops the harness holding the WebSocket port, so a daemon attn starts by itself can bind it.

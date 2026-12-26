@@ -161,12 +161,12 @@ func (s *Stack) InstallBuild(attn, host string) {
 	}
 	installed := filepath.Join(dir, "attn")
 	if daemon := filepath.Join(filepath.Dir(attn), "attnd"); isFile(daemon) {
-		replaceFile(s.T, daemon, filepath.Join(dir, "attnd"))
+		ReplaceFile(s.T, daemon, filepath.Join(dir, "attnd"))
 	}
-	replaceFile(s.T, attn, installed)
+	ReplaceFile(s.T, attn, installed)
 	firstRun(s.T, installed, s.env())
 	if host != "" {
-		replaceFile(s.T, host, filepath.Join(dir, ptyhost.BinaryName))
+		ReplaceFile(s.T, host, filepath.Join(dir, ptyhost.BinaryName))
 	}
 	link := filepath.Join(s.Dir, "bin", "attn")
 	if err := os.Remove(link); err != nil {
@@ -191,7 +191,8 @@ func firstRun(t testing.TB, attn string, env []string) {
 	}
 }
 
-func replaceFile(t testing.TB, from, to string) {
+// ReplaceFile puts a copy of the program from in the place of to, which may be running.
+func ReplaceFile(t testing.TB, from, to string) {
 	t.Helper()
 	if err := replaceFileErr(from, to); err != nil {
 		t.Fatal(err)
