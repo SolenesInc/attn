@@ -37,4 +37,15 @@ guide_manifest="$(bash "$work/scripts/source-fingerprint.sh" --field dirty_paths
 [[ "$guide_manifest" == *'docs/guide/reference/example.md'* ]] || { echo 'Guide edits must enter the build manifest'; exit 1; }
 printf 'new guide\n' > "$work/docs/guide/reference/new.md"
 [[ "$guide" != "$(bash "$work/scripts/source-fingerprint.sh")" ]] || { echo 'New guide pages must invalidate the product build'; exit 1; }
+printf 'kept\n' >"$work/internal/prompts/content/removed.md"
+git -C "$work" add internal/prompts/content/removed.md
+rm "$work/internal/prompts/content/removed.md"
+ln -s content/example.md "$work/internal/prompts/link"
+printf 'untracked\n' >"$work/internal/prompts/content/with space.md"
+mkdir "$work/.git/without-perl"
+for tool in bash git sort base64 tr dirname mktemp awk rm readlink cat shasum sha256sum; do
+  if found="$(command -v "$tool")"; then ln -s "$found" "$work/.git/without-perl/$tool"; fi
+done
+with_perl="$(bash "$work/scripts/source-fingerprint.sh" --json)"
+[[ "$with_perl" == "$(PATH="$work/.git/without-perl" bash "$work/scripts/source-fingerprint.sh" --json)" ]] || { echo 'A machine without perl must get the same identity'; exit 1; }
 echo 'source fingerprint tests passed'

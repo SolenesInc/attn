@@ -135,8 +135,76 @@ emit_result() {
   esac
 }
 
+selected_paths() {
+  local relative_path
+  while IFS= read -r -d '' relative_path; do
+    if ! should_exclude_path "${relative_path}"; then
+      printf '%s\0' "${relative_path}"
+    fi
+  done
+}
+
+write_payload_with_perl() {
+  perl -e '
+    chdir shift or die "chdir: $!\n";
+    binmode STDIN;
+    binmode STDOUT;
+    $/ = "\0";
+    while (defined(my $path = <STDIN>)) {
+      chomp $path;
+      print $path, "\0";
+      if (-l $path) {
+        defined(my $target = readlink $path) or die "readlink $path: $!\n";
+        $target =~ s/\n+\z//;
+        print "__SYMLINK__", $target;
+      } elsif (-f $path) {
+        open(my $file, "<:raw", $path) or die "open $path: $!\n";
+        local $/ = \1048576;
+        while (defined(my $chunk = <$file>)) { print $chunk }
+        close $file or die "read $path: $!\n";
+      } else {
+        print "__MISSING__";
+      }
+      print "\0";
+    }
+    close STDOUT or die "write: $!\n";
+  ' "${ROOT_DIR}"
+}
+
+write_payload_with_cat() {
+  local relative_path absolute_path
+  while IFS= read -r -d '' relative_path; do
+    absolute_path="${ROOT_DIR}/${relative_path}"
+    printf '%s\0' "${relative_path}"
+    if [[ -L "${absolute_path}" ]]; then
+      printf '__SYMLINK__%s' "$(readlink "${absolute_path}")"
+    elif [[ -f "${absolute_path}" ]]; then
+      cat "${absolute_path}"
+    else
+      printf '__MISSING__'
+    fi
+    printf '\0'
+  done
+}
+
+write_payload() {
+  if command -v perl >/dev/null 2>&1; then
+    write_payload_with_perl
+  else
+    write_payload_with_cat
+  fi
+}
+
 if ! git -C "${ROOT_DIR}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   emit_result "unknown" "unknown" "unknown" "false" ""
+  exit 0
+fi
+
+commit="$(git -C "${ROOT_DIR}" rev-parse HEAD 2>/dev/null || printf 'unknown')"
+short_commit="$(git -C "${ROOT_DIR}" rev-parse --short=12 HEAD 2>/dev/null || printf 'unknown')"
+
+if [[ "${output_mode}" == "text" && ( "${field}" == "commit" || "${field}" == "short_commit" ) ]]; then
+  emit_result "" "${commit}" "${short_commit}" "" ""
   exit 0
 fi
 
@@ -144,33 +212,17 @@ dirty_paths_base64="$({
   git -C "${ROOT_DIR}" diff --name-only -z --ignore-submodules --
   git -C "${ROOT_DIR}" diff --cached --name-only -z --ignore-submodules --
   git -C "${ROOT_DIR}" ls-files --others --exclude-standard -z
-} | sort -zu | while IFS= read -r -d '' relative_path; do
-  if ! should_exclude_path "${relative_path}"; then
-    printf '%s\0' "${relative_path}"
-  fi
-done | base64 | tr -d '\n')"
-
-if [[ "${output_mode}" == "text" && "${field}" == "dirty_paths_base64" ]]; then
-  printf '%s\n' "${dirty_paths_base64}"
-  exit 0
-fi
-
-commit="$(git -C "${ROOT_DIR}" rev-parse HEAD 2>/dev/null || printf 'unknown')"
-short_commit="$(git -C "${ROOT_DIR}" rev-parse --short=12 HEAD 2>/dev/null || printf 'unknown')"
+} | sort -zu | selected_paths | base64 | tr -d '\n')"
 
 dirty="false"
-while IFS= read -r -d '' relative_path; do
-  if ! should_exclude_path "${relative_path}"; then
-    dirty="true"
-    break
-  fi
-done < <(
-  {
-    git -C "${ROOT_DIR}" diff --name-only -z --ignore-submodules --
-    git -C "${ROOT_DIR}" diff --cached --name-only -z --ignore-submodules --
-    git -C "${ROOT_DIR}" ls-files --others --exclude-standard -z
-  } | sort -zu
-)
+if [[ -n "${dirty_paths_base64}" ]]; then
+  dirty="true"
+fi
+
+if [[ "${output_mode}" == "text" && "${field}" != "fingerprint" ]]; then
+  emit_result "" "${commit}" "${short_commit}" "${dirty}" "${dirty_paths_base64}"
+  exit 0
+fi
 
 if [[ "${dirty}" == "false" ]]; then
   emit_result "git:${commit}" "${commit}" "${short_commit}" "${dirty}" "${dirty_paths_base64}"
@@ -183,21 +235,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-while IFS= read -r -d '' relative_path; do
-  if should_exclude_path "${relative_path}"; then
-    continue
-  fi
-  absolute_path="${ROOT_DIR}/${relative_path}"
-  printf '%s\0' "${relative_path}" >>"${tmp_payload}"
-  if [[ -L "${absolute_path}" ]]; then
-    printf '__SYMLINK__%s' "$(readlink "${absolute_path}")" >>"${tmp_payload}"
-  elif [[ -f "${absolute_path}" ]]; then
-    cat "${absolute_path}" >>"${tmp_payload}"
-  else
-    printf '__MISSING__' >>"${tmp_payload}"
-  fi
-  printf '\0' >>"${tmp_payload}"
-done < <(git -C "${ROOT_DIR}" ls-files -z --cached --others --exclude-standard)
+git -C "${ROOT_DIR}" ls-files -z --cached --others --exclude-standard |
+  selected_paths |
+  write_payload >"${tmp_payload}"
 
 tree_hash="$(hash_file "${tmp_payload}")"
 emit_result "tree:${tree_hash}" "${commit}" "${short_commit}" "${dirty}" "${dirty_paths_base64}"
