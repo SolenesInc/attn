@@ -14,7 +14,15 @@ mod wire {
     /// The words the window draws inside the element keyed `key`, in tree order, whether or
     /// not the accessibility tree holds them; `None` when nothing is keyed so.
     pub(crate) fn drawn_words(world: &attn_testkit::World, key: &str) -> Option<String> {
-        let all = world.runtime().elements();
+        drawn_words_in(world.runtime(), key)
+    }
+
+    /// `drawn_words` of the window that `runtime` draws.
+    pub(crate) fn drawn_words_in(
+        runtime: &rune::Runtime<attn_app::State>,
+        key: &str,
+    ) -> Option<String> {
+        let all = runtime.elements();
         let outer = all.iter().find(|e| e.key.as_deref() == Some(key))?;
         let inside = |e: &rune::ElementInfo| {
             std::iter::successors(Some(e), |e| e.parent.map(|p| &all[p]))

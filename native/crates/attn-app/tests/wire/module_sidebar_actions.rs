@@ -2022,6 +2022,11 @@ return {
 
 /// A world whose sidebar draws `sidebar` and whose desktop holds a tile that draws `tile`.
 fn with_screens(sidebar: &str, tile: &str) -> World {
+    with_screens_and_tile_in(None, sidebar, tile)
+}
+
+/// `with_screens`, whose tile is popped out into a window with the bounds `window` when it names some.
+fn with_screens_and_tile_in(window: Option<Value>, sidebar: &str, tile: &str) -> World {
     let mut initial = the_queue();
     initial
         .settings
@@ -2031,12 +2036,15 @@ fn with_screens(sidebar: &str, tile: &str) -> World {
             ("sidebar.screen".to_owned(), "mine/side".to_owned()),
         ]);
     let desktop = &mut initial.desktops.as_mut().expect("desktops")[0];
-    let shown = json!({
+    let mut shown = json!({
         "type": "tile",
         "tile_id": "tile-mine",
         "tile_kind": "module",
         "tile_params": json!({ "module": "mine", "screen": "panel" }).to_string(),
     });
+    if let Some(window) = window {
+        shown["window"] = window;
+    }
     desktop.tree_json = row([attn_testkit::tree::pane("p0"), shown]).to_string();
     let mut world = World::start_sized(Daemon::scripted().state(initial), (1600.0, 900.0));
     let screen = |name: &str, place: &str| ModuleScreen {
@@ -2059,8 +2067,12 @@ fn with_screens(sidebar: &str, tile: &str) -> World {
     });
     world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
     world.settle_until("both screens draw", |world| {
-        super::drawn_words(world, "module.sidebar").is_some_and(|words| !words.is_empty())
-            && super::drawn_words(world, "tile.tile-mine").is_some_and(|words| !words.is_empty())
+        let window = world.tile_windows().into_iter().next();
+        let tile = window.map_or(world.runtime(), |window| world.tile_runtime(&window.key));
+        let draws = |runtime, key| {
+            super::drawn_words_in(runtime, key).is_some_and(|words| !words.is_empty())
+        };
+        draws(world.runtime(), "module.sidebar") && draws(tile, "tile.tile-mine")
     });
     world
 }
@@ -2120,8 +2132,26 @@ fn a_sidebar_screen_that_exports_action_takes_the_agent_list_action_as_the_perso
 
 #[test]
 fn an_agents_press_that_reaches_the_sidebars_action_stays_the_agents() {
-    let mut world = with_screens(TAKES_ACTIONS, TAKES_ACTIONS);
-    let bounds = |key: &str| world.screen().bounds(Target::key(key)).expect(key);
+    an_agents_press_settles_nothing_and_the_persons_next_one_does(None);
+}
+
+#[test]
+fn an_agents_press_in_a_popped_out_tile_that_reaches_the_sidebars_action_stays_the_agents() {
+    an_agents_press_settles_nothing_and_the_persons_next_one_does(Some(
+        json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0}),
+    ));
+}
+
+fn an_agents_press_settles_nothing_and_the_persons_next_one_does(window: Option<Value>) {
+    let popped_out = window.is_some();
+    let mut world = with_screens_and_tile_in(window, TAKES_ACTIONS, TAKES_ACTIONS);
+    let window = (world.tile_windows().first()).map(|window| window.key.clone());
+    assert_eq!(window.is_some(), popped_out);
+    let screen = match &window {
+        Some(window) => world.tile_screen(window),
+        None => world.screen(),
+    };
+    let bounds = |key: &str| screen.bounds(Target::key(key)).expect(key);
     let [left, top, ..] = bounds("module.tile-mine.body");
     let [x, y, w, h] = bounds("tile.tile-mine:mine.run");
     let answer = world.agent_asks(TileRequestMessage {
@@ -2140,7 +2170,11 @@ fn an_agents_press_that_reaches_the_sidebars_action_stays_the_agents() {
     assert_eq!(heard(&world, "module.sidebar"), "sidebar.agentList");
     assert_eq!(sent(&world, "settle_turn", &["session_id"]), json!([]));
 
-    world.gesture(|app| app.click(Target::key("tile.tile-mine:mine.run")));
+    let all_agents = Target::key("tile.tile-mine:mine.run");
+    match &window {
+        Some(window) => world.tile_gesture(window, |app| app.click(all_agents)),
+        None => world.gesture(|app| app.click(all_agents)),
+    }
     world.settle();
     assert_eq!(
         sent(&world, "settle_turn", &["session_id"]),
