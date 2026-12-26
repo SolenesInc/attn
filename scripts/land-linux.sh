@@ -22,6 +22,7 @@ record_pass() {
 }
 
 cleanup() {
+  [ "$?" -eq 130 ] || record_step scenarios "$SECONDS"
   if [ -n "$runner_pid" ]; then
     kill -TERM -- "-$runner_pid" 2>/dev/null || true
     record_runner_passes
@@ -156,6 +157,7 @@ run_linux_checks() {
 
   cd "$(git rev-parse --show-toplevel)"
   source scripts/lib/github-run.sh
+  source scripts/lib/gate-steps.sh
 
   scenarios="$(git diff --name-only "$base...HEAD" | node app/scripts/real-app-harness/landing-scenarios.mjs "$@")"
   record="$(git rev-parse --git-common-dir)/attn-land-scenarios/$(git diff "$base...HEAD" | git patch-id --verbatim | cut -d' ' -f1)"

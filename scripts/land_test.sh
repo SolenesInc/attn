@@ -21,7 +21,8 @@ set -euo pipefail
 [ "${2:-}" != compile-go ] || exit "${LAND_COMPILE_EXIT:-0}"
 printf '%s\n' "$*" >>"$LAND_CHECK_LOG"
 echo "make ran: $*"
-if [ -p "${LAND_CLIPPY_EXITS:-}" ]; then cat "$LAND_CLIPPY_EXITS" >/dev/null; fi
+if [ "$1" = check-native ] && [ -p "${LAND_CLIPPY_EXITS:-}" ]; then cat "$LAND_CLIPPY_EXITS" >/dev/null; fi
+if [ -n "${LAND_CHECK_STOPS_GATE:-}" ]; then kill -TERM "$PPID"; fi
 if [ "$1" = generate-types ]; then
   printf 'regenerated\n' >internal/protocol/generated.go
   exit 0
@@ -178,6 +179,7 @@ esac
 EOF
 chmod +x "$work/bin/pnpm"
 export PATH="$work/bin:$PATH"
+unset ATTN_LAND_STEPS
 export LAND_CHECK_LOG="$work/checks" LAND_OTHER="$work/other"
 export LAND_REMOTE="$work/remote" LAND_SOAK_REFS="$work/soak-refs"
 export selected=$'go ./internal/example TestExample\ncargo example --lib'
@@ -221,7 +223,7 @@ exit "${LAND_TESTS_EXIT:-0}"
 EOF
 chmod +x scripts/landing-tests.sh
 cp "$root/scripts/land-linux.sh" scripts/land-linux.sh
-cp "$root/scripts/lib/github-run.sh" scripts/lib/github-run.sh
+cp "$root/scripts/lib/github-run.sh" "$root/scripts/lib/gate-steps.sh" scripts/lib/
 cp "$root/scripts/land-resolve.sh" scripts/land-resolve.sh
 cp "$root/scripts/land-record.sh" scripts/land-record.sh
 mkdir -p app/scripts/real-app-harness
@@ -387,29 +389,29 @@ expect_checks "${go_choice[0]}" 'check-types' 'check-go GO_PACKAGES=./...' "${go
 mkdir -p app/scripts/real-app-harness
 printf 'export {};\n' >app/scripts/real-app-harness/example.mjs
 gate 'Harness change'
-expect_checks 'check-harness lint-js' sync
+expect_checks 'check-harness' 'lint-js' sync
 
 mkdir -p native/browser-runtime/src
 printf 'export {};\n' >native/browser-runtime/src/example.ts
 gate 'Browser runtime change'
-expect_checks 'land --group native' 'lint-harness-apps check-browser-runtime check-native NATIVE_CLIPPY=' "landing-tests $selected_units" sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-browser-runtime' 'check-native NATIVE_CLIPPY=' "landing-tests $selected_units" sync
 
 mkdir -p native/crates/demo/src
 printf '[workspace]\n' >native/Cargo.toml
 printf '[package]\n' >native/crates/demo/Cargo.toml
 printf '\n' >native/crates/demo/src/lib.rs
 gate 'Native workspace arrives'
-expect_checks 'land --group native' 'lint-harness-apps check-native NATIVE_CLIPPY=--workspace' "landing-tests $selected_units" sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=--workspace' "landing-tests $selected_units" sync
 
 printf '\n' >>native/crates/demo/src/lib.rs
 gate 'Native crate change'
-expect_checks 'land --group native' 'lint-harness-apps check-native NATIVE_CLIPPY=-p demo' "landing-tests $selected_units" sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=-p demo' "landing-tests $selected_units" sync
 
 mkdir -p native/crates/attn-app/tests/wire/settings
 printf '\n' >native/crates/attn-app/tests/wire.rs
 printf '\n' >native/crates/attn-app/tests/wire/settings/example.rs
 gate 'Wire test change'
-expect_checks 'land --group native' 'lint-harness-apps check-native NATIVE_CLIPPY=' "landing-tests $selected_units" 'cargo in native: test -p attn-app --test wire -- wire::settings::example:: RUNE_PLATFORM=linux' sync
+expect_checks 'land --group native' 'lint-harness-apps' 'check-native NATIVE_CLIPPY=' "landing-tests $selected_units" 'cargo in native: test -p attn-app --test wire -- wire::settings::example:: RUNE_PLATFORM=linux' sync
 
 mkdir -p rust/attnd-linked/bridge-transport/src
 printf '\n' >rust/attnd-linked/bridge-transport/src/lib.rs
@@ -420,6 +422,22 @@ mkdir -p rust/attnd/src
 printf '\n' >rust/attnd/src/main.rs
 gate 'Rust workspace change'
 expect_checks 'land --group rust' 'check-rust' "landing-tests $selected_units" sync
+
+expect_steps() {
+  node -e '
+    const [folder, commit, verdict, ...names] = process.argv.slice(1)
+    const fs = require("node:fs")
+    const runs = fs.readdirSync(folder).map((name) => JSON.parse(fs.readFileSync(folder + "/" + name, "utf8")))
+    const run = runs.find((run) => run.commit === commit)
+    if (!run) throw new Error("no gate run of " + commit + " in " + folder)
+    require("node:assert").deepStrictEqual([run.verdict, ...run.gate.steps.map((step) => step.name).sort()], [verdict, ...names.sort()])
+    for (const seconds of [run.gate.seconds, ...run.gate.steps.map((step) => step.seconds)]) {
+      if (!Number.isInteger(seconds)) throw new Error("not a number of seconds: " + seconds)
+    }
+    if (!run.machine || !(Date.parse(run.startedAt) > 0)) throw new Error("no machine or start in " + JSON.stringify(run))
+  ' "$(git rev-parse --git-common-dir)/attn-land-steps" "$@"
+}
+expect_steps "$(git rev-parse HEAD)" passed choose-tests check-rust landing-tests native-wire-as-linux sync-history
 
 for embedded in rust/attnd-linked/approval/src/lib.rs internal/colors/schemes/example.json internal/modules/builtin/example/module.toml internal/modules/builtin/example/logo.png internal/claudemod/mod/example.tsx internal/attndoc/testdata/golden/example.attndoc; do
   mkdir -p "$(dirname "$embedded")"
@@ -448,12 +466,12 @@ git reset -q --hard HEAD~1
 mkdir -p mobile/core/src
 printf 'export {};\n' >mobile/core/src/example.ts
 gate 'Phone change'
-expect_checks 'lint-harness-apps check-mobile' sync
+expect_checks 'lint-harness-apps' 'check-mobile' sync
 
 mkdir -p pty-host/src
 printf '\n' >pty-host/src/example.rs
 gate 'PTY host change'
-expect_checks 'land --group pty-host --group rust' 'lint-harness-apps check-rust' "landing-tests $selected_units" sync
+expect_checks 'land --group pty-host --group rust' 'lint-harness-apps' 'check-rust' "landing-tests $selected_units" sync
 
 mkdir -p scripts/harnesslint
 printf '\n' >scripts/harnesslint/allow.txt
@@ -470,27 +488,27 @@ printf 'true\n' >scripts/example.sh
 printf 'schema\n' >internal/protocol/schema/example.tsp
 printf 'prompt\n' >internal/prompts/example.md
 gate 'Scripts and generated inputs'
-expect_checks 'land --group prompts --group native --group rust' 'check-types check-prompts check-native NATIVE_CLIPPY= check-rust' "landing-tests $selected_units" sync
+expect_checks 'land --group prompts --group native --group rust' 'check-types' 'check-prompts' 'check-native NATIVE_CLIPPY=' 'check-rust' "landing-tests $selected_units" sync
 expect_output 'the checkout has no script tests'
 
 mkdir -p internal/setting
 printf 'setting\n' >internal/setting/example.txt
 gate 'Settings declaration change'
-expect_checks 'land --group rust' 'check-types check-rust' "landing-tests $selected_units" sync
+expect_checks 'land --group rust' 'check-types' 'check-rust' "landing-tests $selected_units" sync
 
 mkdir -p internal/surface/catalog
 printf 'kind\n' >internal/surface/catalog/example.txt
 gate 'Surface catalog change'
-expect_checks 'land --group rust' 'check-types check-prompts check-rust' "landing-tests $selected_units" sync
+expect_checks 'land --group rust' 'check-types' 'check-prompts' 'check-rust' "landing-tests $selected_units" sync
 
 printf 'Home Gateway\n' >internal/protocol/schema/home_gateway.tsp
 gate 'HomeGateway API change'
-expect_checks 'land --group old-phones --group native --group rust' "check-types check-home-gateway-compat HOME_GATEWAY_COMPAT_BASE=$(git rev-parse HEAD~1) check-native NATIVE_CLIPPY= check-rust" "landing-tests $selected_units" sync
+expect_checks 'land --group old-phones --group native --group rust' "check-types" "check-home-gateway-compat HOME_GATEWAY_COMPAT_BASE=$(git rev-parse HEAD~1)" "check-native NATIVE_CLIPPY=" "check-rust" "landing-tests $selected_units" sync
 
 mkdir -p internal/store
 printf 'schema\n' >internal/store/example.txt
 gate 'Store schema change'
-expect_checks 'land --group rust' "check-migrations MIGRATION_BASE=$(git rev-parse HEAD~1) check-schema check-rust" "landing-tests $selected_units" sync
+expect_checks 'land --group rust' "check-migrations MIGRATION_BASE=$(git rev-parse HEAD~1)" "check-schema" "check-rust" "landing-tests $selected_units" sync
 
 mkdir -p scripts/lib
 printf 'true\n' >scripts/lib/shared.sh
@@ -622,6 +640,28 @@ grep -qF 'make ran: check-go' "$work/failure" || { echo 'the Go checks left no o
 refuses 'a changed scenario that fails on CI' LAND_SOAK_EXIT=1 app/scripts/real-app-harness/scenario-native-row-overview.mjs
 grep -qF 'gh run view 7 --log-failed' "$work/failure" || { echo 'the failed scenario did not say how to read it' >&2; cat "$work/failure" >&2; exit 1; }
 no_land_scenario_refs
+mkdir -p rust/attnd/src
+printf '// a landing test fails\n' >>rust/attnd/src/main.rs
+git add -A
+git commit -qm 'Rust change whose landing tests fail'
+failed_commit="$(git rev-parse HEAD)"
+if LAND_TESTS_EXIT=1 LAND_BASE="$(git rev-parse origin/main)" bash "$root/scripts/land-gate.sh" >"$work/failure" 2>&1; then
+  echo 'a gate whose landing tests failed exited 0' >&2
+  exit 1
+fi
+expect_steps "$failed_commit" failed choose-tests check-rust landing-tests
+git reset -q --hard origin/main
+
+printf '// the gate is stopped\n' >>rust/attnd/src/main.rs
+git add -A
+git commit -qm 'Rust change whose gate is stopped during its first check'
+stopped_commit="$(git rev-parse HEAD)"
+if LAND_CHECK_STOPS_GATE=1 LAND_BASE="$(git rev-parse origin/main)" bash "$root/scripts/land-gate.sh" >"$work/failure" 2>&1; then
+  echo 'a stopped gate exited 0' >&2
+  exit 1
+fi
+expect_steps "$stopped_commit" stopped choose-tests
+git reset -q --hard origin/main
 refuses 'a failed Go compile' LAND_COMPILE_EXIT=1 internal/example/example.go
 refuses 'a changed wire test that fails acting as Linux' LAND_CARGO_EXIT=1 native/crates/attn-app/tests/wire/settings/example.rs
 grep -qF 'these wire tests fail acting as Linux' "$work/failure" || { echo 'the wire tests that failed acting as Linux left no hint' >&2; cat "$work/failure" >&2; exit 1; }
@@ -817,10 +857,11 @@ grep -qF 'set it to github or ssh:<target>' "$work/failure" || { cat "$work/fail
 git config --unset attn.landRunner
 
 # 6. scripts/landing-tests.sh standalone options.
-mkdir -p "$work/tests-repo/scripts"
+mkdir -p "$work/tests-repo/scripts/lib"
 cd "$work/tests-repo"
 git init -q
 cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" scripts/
+cp "$root/scripts/lib/gate-steps.sh" scripts/lib/
 cat >scripts/test-go.sh <<'EOF'
 #!/usr/bin/env bash
 if [ "$1" = --provide-test-binaries ]; then
@@ -848,7 +889,7 @@ grep -qF -- '-vet=off' "$LAND_CHECK_LOG" || { echo '--no-go-vet kept the vet of 
 mkdir -p native
 : >"$LAND_CHECK_LOG"
 scripts/landing-tests.sh --unit 'cargo example --lib' --unit 'cargo .' --unit 'cargo example --test wire' >"$work/output"
-[ "$(grep -c . "$LAND_CHECK_LOG")" = 1 ] && grep -qE '^capture in native: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo . did not run the whole workspace once, from native/, in place of the narrower cargo units' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+[ "$(grep -c '^capture ' "$LAND_CHECK_LOG")" = 1 ] && grep -qE '^capture in native: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo . did not run the whole workspace once, from native/, in place of the narrower cargo units' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 : >"$LAND_CHECK_LOG"
 mkdir -p rust/attnd-linked
 : >"$LAND_CHECK_LOG"
@@ -856,7 +897,12 @@ scripts/landing-tests.sh --unit 'cargo .' --unit 'cargo rust/attnd-linked' --uni
 grep -qE '^capture in native: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" && grep -qE '^capture in attnd-linked: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo rust/attnd-linked did not run its whole workspace from rust/attnd-linked/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 grep -qE '^capture in rust: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo rust did not run the whole rust/ workspace from rust/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 : >"$LAND_CHECK_LOG"
-scripts/landing-tests.sh --unit 'cargo example --test wire' >"$work/output"
+ATTN_LAND_STEPS="$work/steps" scripts/landing-tests.sh --unit 'cargo example --test wire' >"$work/output"
+[ "$(sed 's/^[0-9]* //' "$work/steps")" = $'cargo example --test wire build\ncargo example --test wire run' ] || { echo 'the landing tests did not record how long a cargo unit took to build and to run' >&2; cat "$work/steps" >&2; exit 1; }
+if LAND_CARGO_EXIT=101 scripts/landing-tests.sh --unit 'cargo example --test wire' >"$work/output" 2>&1; then echo 'a cargo unit whose build failed passed on a second try' >&2; exit 1; fi
+: >"$work/steps"
+ATTN_LAND_STEPS="$work/steps" scripts/landing-tests.sh --unit 'cargo example --doc' >"$work/output"
+[ "$(sed 's/^[0-9]* //' "$work/steps")" = 'cargo example --doc run' ] || { echo 'the landing tests built doc tests, which cargo refuses to build ahead' >&2; cat "$work/steps" >&2; exit 1; }
 grep -qF -- "--unit cargo example --test wire --receipt-out" "$LAND_CHECK_LOG" && grep -qF -- '-- --no-fail-fast -p example --test wire' "$LAND_CHECK_LOG" || { echo 'a cargo unit did not run its own target' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 if scripts/landing-tests.sh --unit 'cargo example' >"$work/output" 2>&1; then echo 'a cargo unit without a target ran' >&2; exit 1; fi
 expect_output "'cargo .', 'cargo rust/attnd-linked', 'cargo rust', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"

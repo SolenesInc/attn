@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+source scripts/lib/gate-steps.sh
 
 list=scripts/landing-tests
 groups="$(awk '$1 == "group" { print $2 }' "$list")"
@@ -126,9 +127,12 @@ for ((shard = 0; shard < stack_test_shards; shard++)); do
   add_go_run "go-stack-$shard" "$(awk -v shards="$stack_test_shards" -v shard="$shard" '$2 == "'"$stack_test_package"'" && seen++ % shards == shard' <<<"$go_entries")"
 done
 run_all_go_units() {
-  local name
-  for name in ${go_run_names[@]+"${go_run_names[@]}"}; do run_go_units "$name" "$(cat "$work/$name.units")" & done
-  wait
+  local name runs=()
+  for name in ${go_run_names[@]+"${go_run_names[@]}"}; do
+    run_go_units "$name" "$(cat "$work/$name.units")" &
+    runs+=("$!")
+  done
+  wait "${runs[@]}"
 }
 settle_all_go_units() {
   local name
@@ -150,7 +154,10 @@ run_cargo_units() {
     fi
     echo "landing tests: cargo test ${args[*]} (in $workspace/)"
     status=0
-    (cd "$workspace" && go tool test-history capture cargo ${unit_options[@]+"${unit_options[@]}"} --receipt-out "$work/cargo-$run.json" -- --no-fail-fast "${args[@]}") >"$work/cargo-$run.log" 2>&1 || status=$?
+    if [[ "$unit" != *' --doc' ]]; then
+      (cd "$workspace" && timed_step "$unit build" cargo test --no-run "${args[@]}") >"$work/cargo-$run.log" 2>&1 || status=$?
+    fi
+    (cd "$workspace" && timed_step "$unit run" go tool test-history capture cargo ${unit_options[@]+"${unit_options[@]}"} --receipt-out "$work/cargo-$run.json" -- --no-fail-fast "${args[@]}") >>"$work/cargo-$run.log" 2>&1 || status=$?
     echo "$status" >"$work/cargo-$run.status"
   done <"$work/cargo-units"
 }
@@ -186,7 +193,7 @@ fi
 if [ -n "$go_entries" ]; then
   go_packages=()
   while IFS= read -r package; do go_packages+=("$package"); done < <(awk '!seen[$2]++ { print $2 }' <<<"$go_entries")
-  ./scripts/test-go.sh --provide-test-binaries "$work/test-binaries" "${go_packages[@]}" -- \
+  timed_step "go test binaries" ./scripts/test-go.sh --provide-test-binaries "$work/test-binaries" "${go_packages[@]}" -- \
     -run "^($(awk '!seen[$3]++ { print $3 }' <<<"$go_entries" | paste -sd'|' -))\$" "${go_packages[@]}"
   { read -r ATTN_E2E_BIN; read -r ATTN_FAKEAGENT_BIN; read -r ATTN_TEST_PTY_HOST; read -r ATTN_NATIVE_APP_BIN; read -r ATTN_TEST_PTY_HOST_VARIANTS; read -r ATTN_MODULE_CHECK_BIN; } <"$work/test-binaries"
   export ATTN_E2E_BIN ATTN_FAKEAGENT_BIN ATTN_TEST_PTY_HOST ATTN_NATIVE_APP_BIN
@@ -194,7 +201,7 @@ if [ -n "$go_entries" ]; then
   [ -z "$ATTN_MODULE_CHECK_BIN" ] || export ATTN_MODULE_CHECK_BIN
 fi
 
-run_all_go_units
+if [ "${#go_run_names[@]}" -gt 0 ]; then timed_step "go tests" run_all_go_units; fi
 settle_all_go_units
 
 if [ -n "$cargo_entries" ]; then

@@ -10,6 +10,7 @@ case "$*" in
   *) echo "$usage" >&2; exit 2 ;;
 esac
 
+source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-steps.sh"
 cd "$(git rev-parse --show-toplevel)"
 
 CGO_CFLAGS="$(cat go-cgo-cflags)"
@@ -165,13 +166,13 @@ run_landing_tests() {
 run_go_checks_beside_landing_tests() {
   local go_checks_log go_checks_job status=0
   if [ "${#go_checks[@]}" -gt 0 ]; then
-    make -s compile-go "GO_PACKAGES=$packages $(landing_test_packages)" || return
+    timed_step compile-go make -s compile-go "GO_PACKAGES=$packages $(landing_test_packages)" || return
     go_checks_log="$(mktemp "${TMPDIR:-/tmp}/attn-land-go-checks.XXXXXX")"
-    make "${go_checks[@]}" >"$go_checks_log" 2>&1 &
+    timed_make "${go_checks[@]}" >"$go_checks_log" 2>&1 &
     go_checks_job=$!
   fi
   if [ "${#landing_groups[@]}" -gt 0 ]; then
-    run_landing_tests "$units_file" "${landing_groups[@]}" || status=$?
+    timed_step landing-tests run_landing_tests "$units_file" "${landing_groups[@]}" || status=$?
   fi
   if [ "${#go_checks[@]}" -gt 0 ]; then
     wait "$go_checks_job" || status=$?
@@ -181,8 +182,10 @@ run_go_checks_beside_landing_tests() {
   return "$status"
 }
 
+timed_make() { timed_step "$1" make "$@"; }
+
 run_checks() {
-  local file dir script_tests packages="" targets=() go_checks=()
+  local file dir script_tests packages="" go_checks=()
   touches '(^|/)(AGENTS|CLAUDE)\.md$|^\.(agents|claude)/|^docs/internal/' && scripts/check-agent-docs
   touches '_test\.go$|^scripts/(check-)?rust-target-tests$' && scripts/check-rust-target-tests
   touches '\.(go|rs|sql)$' && scripts/check-go-daemon-changes "$base"
@@ -203,31 +206,28 @@ run_checks() {
     fi
     go_checks=(check-go "GO_PACKAGES=$packages")
   fi
-  touches '^internal/protocol/(schema/|constants\.go|binaryframe\.go)|^internal/(setting|garden|prompts|ask|automation|config|crew|inbox|harness|livedoc|sessioncost|statemarker)/|^cmd/(settingsgen|cligen|surfacegen)/|^internal/catalog/|^internal/surface/|^cli/|^scripts/(generate-rust-protocol\.mjs|harnessdoc/)|^mobile/core/src/goValues\.generated\.ts$|^app/scripts/real-app-harness/goValues\.generated\.mjs$|^docs/guide/reference/harnesses\.md$|^go\.mod$' && targets+=(check-types)
-  touches '^internal/protocol/(schema/home_gateway\.tsp|homegateway/)' && targets+=(check-home-gateway-compat "HOME_GATEWAY_COMPAT_BASE=$base")
-  touches '^internal/store/|^internal/db/|^cmd/db-migrations/' && targets+=(check-migrations "MIGRATION_BASE=$base" check-schema)
-  touches '^internal/prompts/|^cmd/promptgen/|^internal/catalog/content/|^internal/modules/(guide|luau|programs)\.md$|^internal/modules/attn\.d\.luau$|^internal/surface/(guide\.md|catalog/)' && targets+=(check-prompts)
-  touches '^internal/claudesdk/|^internal/sdkparity/corpus/gaps\.txt$|^scripts/sdk-parity/' && targets+=(check-sdk-gaps)
-  touches '^scripts/harnesslint/' && targets+=(lint-harness)
-  touches '^(pty-host|native|cli|mobile)/' && targets+=(lint-harness-apps)
-  touches '^cli/' && targets+=(check-cli)
-  touches '^app/' && targets+=(check-harness)
-  touches '^app/|^sdk/|^cmd/prompt-editor/(web|test)/|^lint/|^\.oxlintrc\.json$' && targets+=(lint-js)
-  touches '^native/browser-runtime/|^native/crates/attn-app/src/browser/runtime\.js$' && targets+=(check-browser-runtime)
-  touches "$native_paths" && targets+=(check-native "NATIVE_CLIPPY=$(native_clippy_scope "$changed")")
-  touches "$rust_paths" && targets+=(check-rust)
-  touches '^mobile/|^lint/|^internal/cloudlink/testdata/|^native/crates/attn-(app/src/desktop/role_icon|ui/src/icon)\.rs$' && targets+=(check-mobile)
+  touches '^internal/protocol/(schema/|constants\.go|binaryframe\.go)|^internal/(setting|garden|prompts|ask|automation|config|crew|inbox|harness|livedoc|sessioncost|statemarker)/|^cmd/(settingsgen|cligen|surfacegen)/|^internal/catalog/|^internal/surface/|^cli/|^scripts/(generate-rust-protocol\.mjs|harnessdoc/)|^mobile/core/src/goValues\.generated\.ts$|^app/scripts/real-app-harness/goValues\.generated\.mjs$|^docs/guide/reference/harnesses\.md$|^go\.mod$' && timed_make check-types
+  touches '^internal/protocol/(schema/home_gateway\.tsp|homegateway/)' && timed_make check-home-gateway-compat "HOME_GATEWAY_COMPAT_BASE=$base"
+  touches '^internal/store/|^internal/db/|^cmd/db-migrations/' && { timed_make check-migrations "MIGRATION_BASE=$base"; timed_make check-schema; }
+  touches '^internal/prompts/|^cmd/promptgen/|^internal/catalog/content/|^internal/modules/(guide|luau|programs)\.md$|^internal/modules/attn\.d\.luau$|^internal/surface/(guide\.md|catalog/)' && timed_make check-prompts
+  touches '^internal/claudesdk/|^internal/sdkparity/corpus/gaps\.txt$|^scripts/sdk-parity/' && timed_make check-sdk-gaps
+  touches '^scripts/harnesslint/' && timed_make lint-harness
+  touches '^(pty-host|native|cli|mobile)/' && timed_make lint-harness-apps
+  touches '^cli/' && timed_make check-cli
+  touches '^app/' && timed_make check-harness
+  touches '^app/|^sdk/|^cmd/prompt-editor/(web|test)/|^lint/|^\.oxlintrc\.json$' && timed_make lint-js
+  touches '^native/browser-runtime/|^native/crates/attn-app/src/browser/runtime\.js$' && timed_make check-browser-runtime
+  touches "$native_paths" && timed_make check-native "NATIVE_CLIPPY=$(native_clippy_scope "$changed")"
+  touches "$rust_paths" && timed_make check-rust
+  touches '^mobile/|^lint/|^internal/cloudlink/testdata/|^native/crates/attn-(app/src/desktop/role_icon|ui/src/icon)\.rs$' && timed_make check-mobile
   script_tests="$(script_tests_for "$changed")"
   if [ -n "$script_tests" ]; then
-    targets+=(test-scripts "SCRIPT_TESTS=$script_tests")
+    timed_make test-scripts "SCRIPT_TESTS=$script_tests"
   elif touches '^scripts/'; then
     echo "land: the checkout has no script tests"
   fi
-  if [ "${#targets[@]}" -gt 0 ]; then
-    make "${targets[@]}"
-  fi
   run_go_checks_beside_landing_tests
-  scripts/native-wire-as-linux "$base"
+  timed_step native-wire-as-linux scripts/native-wire-as-linux "$base"
 }
 
 sync_history() {
@@ -235,10 +235,31 @@ sync_history() {
   go tool test-history sync || echo "land: $1" >&2
 }
 
-forget_old_scenario_passes() {
+forget_old_records() {
   local records
-  records="$(git rev-parse --git-common-dir)/attn-land-scenarios"
-  [ ! -d "$records" ] || find "$records" -type f -mtime +7 -delete 2>/dev/null || true
+  records="$(git rev-parse --git-common-dir)"
+  [ ! -d "$records/attn-land-scenarios" ] || find "$records/attn-land-scenarios" -type f -mtime +7 -delete 2>/dev/null || true
+  # 473 landings in 4 days over all machines at about 1 KB each is 4 MB in 30 days (2026-12-26).
+  [ ! -d "$records/attn-land-steps" ] || find "$records/attn-land-steps" -type f -mtime +30 -delete 2>/dev/null || true
+}
+
+write_steps() {
+  local status="$1" records verdict
+  case "$status" in 0) verdict=passed ;; 130) verdict=stopped ;; *) verdict=failed ;; esac
+  records="$(git rev-parse --git-common-dir)/attn-land-steps"
+  mkdir -p "$records"
+  awk -v commit="$(git rev-parse HEAD)" -v machine="$(hostname)" -v started="$gate_started_at" -v verdict="$verdict" -v seconds="$SECONDS" '
+    { name = $0; sub(/^[0-9]+ /, "", name); steps = steps (NR > 1 ? ", " : "") "{\"name\": \"" name "\", \"seconds\": " $1 "}" }
+    END { printf "{\"commit\": \"%s\", \"machine\": \"%s\", \"startedAt\": \"%s\", \"verdict\": \"%s\", \"gate\": {\"seconds\": %d, \"steps\": [%s]}}\n", commit, machine, started, verdict, seconds, steps }
+  ' "$ATTN_LAND_STEPS" >"$records/${gate_started_at//:/}-$$.json"
+}
+
+finish_gate() {
+  local status=$?
+  stop_scenario_step
+  stop_linux_clippy
+  write_steps "$status" || echo "land: the seconds of the gate steps were not written" >&2
+  rm -f "$units_file" "$linux_clippy_log" "$ATTN_LAND_STEPS"
 }
 
 scenario_step=""
@@ -269,15 +290,19 @@ take_linux_clippy_verdict() {
   return "$status"
 }
 
+gate_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+units_file="$(mktemp "${TMPDIR:-/tmp}/attn-land-units.XXXXXX")"
+linux_clippy_log="$(mktemp "${TMPDIR:-/tmp}/attn-land-linux-clippy.XXXXXX")"
+ATTN_LAND_STEPS="$(mktemp "${TMPDIR:-/tmp}/attn-land-steps.XXXXXX")"
+export ATTN_LAND_STEPS
+trap finish_gate EXIT
+trap 'exit 130' INT TERM HUP
+
 scripts/check-cloud-relay-privacy
 changed="$(git diff --name-only "$base...HEAD")"
 choose_landing_groups
-units_file="$(mktemp "${TMPDIR:-/tmp}/attn-land-units.XXXXXX")"
-linux_clippy_log="$(mktemp "${TMPDIR:-/tmp}/attn-land-linux-clippy.XXXXXX")"
-trap 'stop_scenario_step; stop_linux_clippy; rm -f "$units_file" "$linux_clippy_log"' EXIT
-trap 'exit 130' INT TERM
 
-choose_landing_tests "$units_file"
+timed_step choose-tests choose_landing_tests "$units_file"
 scenarios=()
 while IFS= read -r scenario || [ -n "$scenario" ]; do scenarios+=("$scenario"); done < <(scenarios_failed_on_main "$units_file")
 scripts/land-linux.sh "$base" ${scenarios[@]+"${scenarios[@]}"} &
@@ -292,5 +317,5 @@ scenario_step=""
 wait "$step"
 take_linux_clippy_verdict
 
-sync_history "this landing's test receipts upload at the next sync"
-forget_old_scenario_passes
+timed_step sync-history sync_history "this landing's test receipts upload at the next sync"
+forget_old_records
